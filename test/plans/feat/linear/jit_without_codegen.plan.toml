@@ -20,29 +20,24 @@ tags = ["feat", "linear", "jit", "diagnostics"]
 # returns nullopt at compile time when ENABLE_FASTVM_JIT is on, so a build with a code generator has
 # no program, flag or environment that reaches this code.
 
-[[tests]]
-name = "without_codegen.warning"
-desc = "A build whose JIT has no code generator names RuntimeDiag::JitWithoutCodeGenerator (0x04100018) once, before the program runs, and the program still gives its result under std::jit."
+[defaults]
 kind = "behavior"
 case = "../../../cases/linear/jit/native_registers.cml"
-args = ["${case}", "${run_jit}"]
 silenced_warnings = []
 skip_unless = ["node", "test/tools/have-native-jit.mjs", "--absent"]
 expect_exit = 0
-expect_diagnostic_name = "RuntimeDiag::JitWithoutCodeGenerator"
-expect_stderr_contains = ["[Warn]:", "no native code generator in this build", "(name=RuntimeDiag::JitWithoutCodeGenerator, code=0x04100018)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
+name = "without_codegen.warning"
+desc = "A build whose JIT has no code generator names RuntimeDiag::JitWithoutCodeGenerator (0x04100018) once, before the program runs, and the program still gives its result under std::jit."
+args = ["${case}", "${run_jit}"]
+expect_diagnostic_name = "RuntimeDiag::JitWithoutCodeGenerator"
+expect_stderr_contains = ["[Warn]:", "no native code generator in this build", "(name=RuntimeDiag::JitWithoutCodeGenerator, code=0x04100018)"]
+
+[[tests]]
 name = "without_codegen.silenced"
 desc = "The same warning is silenced by -Wno-jit-without-code-generator and nothing else changes: a build without a code generator is a configuration, and the run is that of fvm."
-kind = "behavior"
-case = "../../../cases/linear/jit/native_registers.cml"
 args = ["-Wno-jit-without-code-generator", "${case}", "${run_jit}"]
-silenced_warnings = []
-skip_unless = ["node", "test/tools/have-native-jit.mjs", "--absent"]
-expect_exit = 0
 expect_output_not_contains = ["no native code generator"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000

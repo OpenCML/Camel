@@ -4,70 +4,59 @@ tier = "fast"
 tags = ["feat", "linear", "loops", "collect"]
 desc = "The graph-level collection slots of a LOOP node (camel/runtime/loop.h): a loop may produce one value per slot each round and have them collected into one array per slot, in round order, the node's value becoming (state…, arrays…). No source syntax declares slots, so the test-only pass `test::loop_collect` gives loops two slots; every native executor and the lowering to tail recursion must collect them, grow the tapes in place (linear, not quadratic) and keep the loop's value exactly what it was without slots."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "loops.collect.shapes"
 desc = "The four sequence-valued shapes with two slots, and a For and a ForWhile that run no rounds: the program's loop value is the sequence of states after the rounds (docs/reference/repetition.cn.md 2.1 and 5), so a finite `for` over an array prints that array, and a while-only loop's value is a stream (docs/reference/repetition.cn.md 5) whose two rows collect the stream in the program and print the collected array. The pass adds its two slots inside the LOOP node and the program reads the sequence member; where the program prints that sequence, the pass prints the two tapes after it, so a printed sequence row is followed by the first slot's tape (the next state) and the second slot's tape (the same value plus one for an int state). A loop whose sequence is not printed adds no rows; the tape slots of such loops are exercised by loops.collect.large (a hundred thousand rounds with the program's value still the sequence) and loops.collect.macro (a tape-carrying loop evaluated ahead of time)."
-kind = "behavior"
 case = "../../../cases/linear/loops/collection.cml"
 args = ["${case}", "test::loop_collect", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1, 3, 6]\n[1, 3, 6]\n[2, 4, 7]\n[1, 2, 3, 4]\n[3, 15]\n[3, 15]\n[4, 16]\n[]\n[]\n[]\n[]\n[]\n[]\n[]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "loops.collect.in_place"
 desc = "A loop that both needs the tape and writes its array state in place: an in-place loop appends into one array, so a tape entry cannot be the array itself -- every entry would be the final array. Each entry is a view of the array at the length its round left it, a prefix of the array the later rounds grow, so the tape keeps the rounds' prefixes of one storage and the printed value shows the states growing round by round, not the final array repeating. The `while` form's value is a stream, so the program's own `->collect` supplies the tape and the array of states it prints; the `for` form over an array already hands out that array."
-kind = "behavior"
 case = "../../../cases/linear/loops/collection_in_place.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]]\n[[0, 7], [0, 7, 7], [0, 7, 7, 7], [0, 7, 7, 7, 7]]\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "loops.collect.macro"
 desc = "std::macro evaluates a collecting loop ahead of time: a two-value state keeps its first component where the program reads it and the two tapes travel with it."
-kind = "behavior"
 case = "../../../cases/linear/loops/macro.cml"
 args = ["${case}", "test::loop_collect", "std::macro", "std::rgir", "std::nop"]
 
-expect_exit = 0
 expect_stdout_contains = ["label=\"500500\""]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "loops.collect.large"
 tier = "slow"
 desc = "A hundred thousand rounds over a finite range, with the two slots `test::loop_collect` adds after the sequence the loop already collects. The interval `for` hands out the array of the states its rounds leave (docs/reference/repetition.cn.md 3.3), so the last state and the length are read from that array (`->last`, `len`), and the loop's value the program reads stays that sequence when the pass adds its slots."
-kind = "behavior"
 case = "../../../cases/linear/loops/collection_large.cml"
 args = ["${case}", "test::loop_collect", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "100000 100000\n100000\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
 name = "loops.collect.oom"
 tier = "slow"
 desc = "A collecting loop over a finite range whose tapes outgrow `--gc heap_limit_mb=` is a memory exhaustion at the loop: the diagnostic names the source loop, whichever executor collects."
-kind = "behavior"
 case = "../../../cases/linear/loops/collection_oom.cml"
 args = ["--gc", "heap_limit_mb=16", "${case}", "test::loop_collect", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 1
 expect_stderr_contains = ["RuntimeDiag::MemoryExhausted", "collection_oom.cml:4:13"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000

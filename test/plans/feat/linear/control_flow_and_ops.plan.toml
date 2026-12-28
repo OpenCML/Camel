@@ -3,13 +3,16 @@ order = 343
 tier = "fast"
 tags = ["feat", "linear", "control_flow", "ops"]
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${run_jit}"]
+expect_exit = 0
+timeout_ms = 10000
+
 [[tests]]
 name = "branch_join.jit"
 desc = "Checks JIT branch lowering on nested joins so each control-flow arm returns the expected value."
-kind = "behavior"
 case = "../../../cases/linear/jit/branch_join.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -23,15 +26,11 @@ verify_script = """
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "comparison_matrix.jit"
 desc = "Checks JIT code generation for the full integer comparison matrix and its packed result encoding."
-kind = "behavior"
 case = "../../../cases/linear/jit/comparison_matrix.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -42,26 +41,18 @@ verify_script = """
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "comparison_after_branch.jit"
 desc = "A comparison whose result is read again after the branch it selects: the JIT fuses a comparison into the branch that follows only while that branch is the result's one reader, so a second reader sees the comparison's boolean on every round, compiled rounds included."
-kind = "behavior"
 case = "../../../cases/linear/jit/comparison_after_branch.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
 expect_stdout_exact = "11\n11\n20\n20\n20\n20\n6\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "operator_branch_mix.jit"
 desc = "Checks JIT ordering when builtin operators feed branch conditions and arithmetic."
-kind = "behavior"
 case = "../../../cases/linear/jit/operator_branch_mix.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -71,15 +62,11 @@ verify_script = """
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "float_arith.jit"
 desc = "Checks JIT floating-point arithmetic stays within the expected numeric range."
-kind = "behavior"
 case = "../../../cases/linear/jit/float_arith.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match, approx }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -88,28 +75,22 @@ verify_script = """
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "neural_forward.nvm"
 desc = "Checks numeric zip/map/fold and floating-point math for a neural-style forward pass."
-kind = "behavior"
 case = "../../../cases/linear/nvm/neuro.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["output: 0.869892"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 
 [[tests]]
 name = "float_compare_branch"
 desc = "Branches on every float comparison and compares 64-bit integers for equality."
-kind = "behavior"
 case = "../../../cases/linear/runtime/float_compare_branch.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
@@ -117,17 +98,13 @@ verify_script = """
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 
 [[tests]]
 name = "float_compare_branch.jit"
 tier = "slow"
 desc = "Branches on every float comparison and compares 64-bit integers for equality."
-kind = "behavior"
 case = "../../../cases/linear/runtime/float_compare_branch.cml"
-args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
@@ -135,27 +112,22 @@ verify_script = """
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "integer_wraparound"
 desc = "Integer arithmetic wraps around at the type's width (design principles 7.1): the sum, the difference, the product and the quotient are the two's-complement result of the operation, and the one quotient that does not fit -- the smallest integer divided by -1 -- comes back as the smallest integer. The four back ends run one program and print six values; the entry pins all six and requires the four to agree byte for byte. The arithmetic is written in the kernels as the unsigned operation and converted back to the same bits, so nothing here depends on what a build makes of a signed overflow."
-kind = "behavior"
 case = "../../../cases/linear/runtime/integer_wraparound.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["-9223372036854775808\n-9223372036854775808\n-9223372036854775808\n-2\n9223372036854775807\n-9223372036854775808"]
 timeout_ms = 60000
 
 [[tests]]
 name = "integer_wraparound_cpp"
 desc = "`std::cpp` prints the program as C++ for the kernel runtime, and the integer arithmetic of the printed program is the wrapping helpers of the kernel runtime -- `rt::add`, `rt::sub`, `rt::mul`, `rt::neg`, `rt::div` -- not a C++ `+`, `-` or `*` on two signed values. The helpers are written in `camel/rt/num.h` in the unsigned type and converted back, the same writing the kernels use, so the printed program computes the six values the four back ends print. The entry pins the helper calls; a printed sum of two `int64_t` would fail it."
-kind = "behavior"
 case = "../../../cases/linear/runtime/integer_wraparound.cml"
 args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["rt::add(", "rt::sub(", "rt::mul(", "rt::neg(", "rt::div("]
 expect_output_not_contains = ["int64_t{9223372036854775807} + "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

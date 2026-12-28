@@ -3,55 +3,42 @@ order = 343
 tier = "fast"
 tags = ["feat", "linear", "match"]
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
 [[tests]]
 name = "multi_pattern"
 desc = "`case a | b => body` enters the body when any pattern matches (only the first used to be read); a wildcard among the alternatives makes the case the default (nvm)."
-kind = "behavior"
 case = "../../../cases/linear/match/multi_pattern.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 
 [[tests]]
 name = "multi_pattern"
 tier = "slow"
 desc = "`case a | b => body` enters the body when any pattern matches (every alternative is read, not only the first); a wildcard among the alternatives makes the case the default (jit, prl and inline_jit)."
-kind = "behavior"
 case = "../../../cases/linear/match/multi_pattern.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit", "prl", "inline_jit"]
-expect_exit = 0
 expect_stdout_exact = "vowel\nvowel\nvowel\nboth\nrare\nrare\nother\n10\n20\n30\n-1\n-1\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "wildcard_first"
 desc = "Nothing after the wildcard case is reachable: the case after it used to be entered for every value that matched no pattern (nvm)."
-kind = "behavior"
 case = "../../../cases/linear/match/wildcard_first.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "0\n0\n7\n7\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "let_multi_binding"
 desc = "`let a, b = 1, 2` and `var c, d = 3, 4` bind every name; only the last used to be bound (nvm)."
-kind = "behavior"
 case = "../../../cases/linear/match/let_multi_binding.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n20\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 
 
@@ -59,24 +46,14 @@ timeout_ms = 8000
 name = "wildcard_first"
 tier = "slow"
 desc = "Nothing after the wildcard case is reachable: a value that matches no pattern is taken by the wildcard case, not by the case after it (jit, prl and inline_jit)."
-kind = "behavior"
 case = "../../../cases/linear/match/wildcard_first.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit", "prl", "inline_jit"]
-expect_exit = 0
 expect_stdout_exact = "0\n0\n7\n7\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "let_multi_binding"
 tier = "slow"
 desc = "`let a, b = 1, 2` and `var c, d = 3, 4` bind every name, not only the last (jit, prl and inline_jit)."
-kind = "behavior"
 case = "../../../cases/linear/match/let_multi_binding.cml"
-args = ["${case}", "${backend}"]
 backends = ["jit", "prl", "inline_jit"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n20\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000

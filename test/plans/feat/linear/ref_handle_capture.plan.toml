@@ -12,14 +12,16 @@ tags = ["feat", "linear", "var", "ref", "capture", "graph"]
 # The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
 # pointer is held across a safepoint while the collector moves objects.
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/linear/byref/ref_handle_capture.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "ref_handle_capture.graph"
 desc = "A `var` holding a `state::Ref` is a holder, not a cell: reading or writing the name from a closure's body captures the handle, so the graph builds no `:var/new` for either declaration and the port the closure captures carries a value (`Ref<int>`), not a cell (`var Ref<int>`). The program is translated with `std::jgir` and the document is read: zero `:var/new` and zero `:var/new/empty` nodes over every graph, and the two closures' capture tables hold exactly two ports, both named `box` and typed `Ref<int>`. The cell put back for either declaration fails this entry even when it still answers the right number. Pipeline: std::jgir."
-kind = "behavior"
-case = "../../../cases/linear/byref/ref_handle_capture.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
@@ -62,11 +64,7 @@ timeout_ms = 10000
 name = "ref_handle_capture.runs"
 tier = "slow"
 desc = "The handle a closure captured is the box's handle: the read through the first closure answers the value `state::set` wrote (`5`), and the write through the second closure lands in the same box (`9`). In this value representation a closure holds a count on each reference it captures, so the two boxes it carries are still live when the program stops and the exit disposes them; `--gc-check foreign` reads that: two made, none released while the program ran, two live and two disposed, none missing. Pipeline: default (no pass)."
-kind = "behavior"
-case = "../../../cases/linear/byref/ref_handle_capture.cml"
 args = ["--gc-check", "foreign", "${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split('\n')

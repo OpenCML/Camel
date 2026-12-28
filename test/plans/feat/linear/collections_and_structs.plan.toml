@@ -3,13 +3,17 @@ order = 341
 tier = "fast"
 tags = ["feat", "linear", "collections", "structs"]
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
 [[tests]]
 name = "duplicate_inputs.nvm"
 desc = "Checks repeated use of one input value survives tuples, arrays, and calls without aliasing mistakes."
-kind = "behavior"
 case = "../../../cases/linear/nvm/duplicate_inputs.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -21,60 +25,35 @@ verify_script = """
     assert(Number(found[5]) === 14, `expected y=14, got ${found[5]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "fill_mixed.nvm"
 desc = "Checks array literals can mix constants and computed values without reordering elements."
-kind = "behavior"
 case = "../../../cases/linear/nvm/fill_mixed.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["1\n2\n3"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "render_grid.nvm"
 desc = "Checks nested iteration and membership tests can render a small grid correctly."
-kind = "behavior"
 case = "../../../cases/linear/nvm/render.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["..........\n..........\n..........\n..........\n..........\n.....O....\n.....O....\n.....O....\n..........\n.........."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "tuple_index_pipeline.nvm"
 desc = "Checks tuple-field access and array indexing inside a small processing pipeline."
-kind = "behavior"
 case = "../../../cases/linear/nvm/index.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["Analyzer: [(2, 4), (9, 19)]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "mapping_pipeline.nvm"
 desc = "Checks match expressions, struct transforms, and method-style pipelines on one NVM path."
-kind = "behavior"
 case = "../../../cases/linear/nvm/mapping.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["many 1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "unique_subgraph.nvm"
 desc = "Checks branch-local helper bodies remain distinct instead of collapsing onto one subgraph."
-kind = "behavior"
 case = "../../../cases/linear/nvm/inline_unique_subgraph.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -83,27 +62,19 @@ verify_script = """
     assert(Number(found[2]) === 42, `expected b=42, got ${found[2]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "builtin_operator_chain.jit"
 desc = "Checks JIT execution of chained builtin helpers over arrays and strings."
-kind = "behavior"
 case = "../../../cases/linear/jit/builtin_operator_chain.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 expect_stdout_contains = ["count=4 text=jit-ops-ok"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "list_transform.jit"
 desc = "Checks JIT preserves chained map, slice, and concat list transforms end to end."
-kind = "behavior"
 case = "../../../cases/linear/jit/list_transform.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -116,16 +87,12 @@ verify_script = """
     assert(Number(found[6]) === 25, `expected zs4=25, got ${found[6]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "list_transform_chain.jit"
 desc = "Checks a longer chained list-transform pipeline so JIT keeps intermediate slices, concat results, and final list state coherent."
-kind = "behavior"
 case = "../../../cases/linear/jit/list_transform_chain.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -138,16 +105,12 @@ verify_script = """
     assert(Number(found[6]) === 25, `expected zs4=25, got ${found[6]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "tuple_pipeline.jit"
 desc = "Checks JIT keeps tuple values coherent through indexing, calls, and reconstruction."
-kind = "behavior"
 case = "../../../cases/linear/jit/tuple_pipeline.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -158,16 +121,12 @@ verify_script = """
     assert(Number(found[4]) === 19, `expected b1=19, got ${found[4]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "struct_match.jit"
 desc = "Checks JIT match lowering reconstructs structs with the correct field values."
-kind = "behavior"
 case = "../../../cases/linear/jit/struct_match.cml"
 args = ["${case}", "${run_jit}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, match }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -177,18 +136,12 @@ verify_script = """
     assert(Number(found[3]) === 5, `expected p3y=5, got ${found[3]}`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 
 [[tests]]
 name = "nested_array_type"
 desc = "The type expression T[][] is an array of arrays (parameter, return type, var, lambda parameter, three dimensions); it used to be taken as T[], so indexing it once gave the element type."
-kind = "behavior"
 case = "../../../cases/linear/nvm/nested_array_type.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["nested_array_type head=3.0 g21=21 acc=[[20, 21, 22]] lens=[3, 3, 3] corner=8"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000

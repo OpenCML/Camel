@@ -3,159 +3,102 @@ order = 346
 tier = "fast"
 tags = ["feat", "linear", "var", "capture", "wait"]
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/linear/byref/order_direct_user.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "order_direct_user.default"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: default (no pass)."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.fvm"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::fvm."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user"
 tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::jit. / A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.inline"
 tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::cxx::inline."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::cxx::inline"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.opt"
 tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::opt."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro"
 tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro"
 tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::fvm. / A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::jit. / A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["fvm", "jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro_inline"
 tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::cxx::inline."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro", "std::cxx::inline"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro_opt"
 tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::opt."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.inline_fvm"
 tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::cxx::inline std::fvm."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.simplify_tf"
 tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::opt std::prl."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::opt", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro_opt_jit"
 tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::opt std::jit."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "2\n2011\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.graph"
 tier = "slow"
 desc = "`before(i + 1); modify(i)` in a sync body, read against the three edges of docs/design/evaluation/evaluation.cn.md. `before` is a statement of the block's chain because its body prints (design principles 3.4: a sync block orders the effects written in it), so a sync edge carries it to the chain tail `GATE` -- the print `before` makes is the `2` the program prints before `2011`. `modify` is not on that chain: assigning a `var` is not an effect (3.1), the final value of a `var` parameter is one more value the function returns (3.1, 3.5), so `modify`'s body holds only computations, and a call whose body only computes is arranged freely and stands on no chain (3.4). The read written after `modify` takes the value the call returned by a data edge: the write is ordered by the value and not by a statement place. The entry asserts the new shape and, beside it, the absence of the old one: the kind \"control edge\" no longer exists (docs/design/evaluation/evaluation.cn.md 2 and 17), so the dump carries no CTRL edge anywhere and the pair the old shape read as `before` -> `modify` is not one. `test/plans/feat/linear/effects_model_edges.plan.toml` reads the same clause on the frozen input, and `test/plans/feat/compile/chain.plan.toml` reads the chain question in both directions."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const text = input.normalized.stdout
@@ -232,69 +175,46 @@ timeout_ms = 10000
 [[tests]]
 name = "lambda_capture_write.default"
 desc = "A lambda bound to a name in the same function has a body the call site can see: `f()` is a write of the `Ref` `c` the lambda captured as a handle, its `sync` body runs with the call, and the read written after it prints 1. Pipeline: default (no pass)."
-kind = "behavior"
 case = "../../../cases/linear/byref/lambda_capture_write.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "lambda_capture_write.fvm"
 desc = "A lambda bound to a name in the same function has a body the call site can see: `f()` is a write of the `Ref` `c` the lambda captured as a handle, its `sync` body runs with the call, and the read written after it prints 1. Pipeline: std::fvm."
-kind = "behavior"
 case = "../../../cases/linear/byref/lambda_capture_write.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "lambda_capture_write"
 tier = "slow"
 desc = "A lambda bound to a name in the same function has a body the call site can see: `f()` is a write of the `Ref` `c` the lambda captured as a handle, its `sync` body runs with the call, and the read written after it prints 1. Pipeline: std::jit. / A lambda bound to a name in the same function has a body the call site can see: `f()` is a write of the `Ref` `c` the lambda captured as a handle, its `sync` body runs with the call, and the read written after it prints 1. Pipeline: std::prl."
-kind = "behavior"
 case = "../../../cases/linear/byref/lambda_capture_write.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "lambda_capture_ignored.default"
 desc = "The same lambda with nothing reading the `Ref` after the call: the write runs anyway. An outside write is used by the region it runs in, so a call that writes runs even when nothing reads the value it gives (the rule; design principles 3.1 and 3.4), and the body prints what it wrote: `1`, and then the `0` of `main`. Red when the body stops running or when the value it prints is wrong. Pipeline: default (no pass)."
-kind = "behavior"
 case = "../../../cases/linear/byref/lambda_capture_ignored.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n0\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "lambda_capture_ignored.fvm"
 desc = "The same lambda with nothing reading the `Ref` after the call: the write runs anyway. An outside write is used by the region it runs in, so a call that writes runs even when nothing reads the value it gives (the rule; design principles 3.1 and 3.4), and the body prints what it wrote: `1`, and then the `0` of `main`. Pipeline: std::fvm."
-kind = "behavior"
 case = "../../../cases/linear/byref/lambda_capture_ignored.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1\n0\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "lambda_capture_ignored.reports_nothing"
 tier = "slow"
 desc = "The same program with the JSON output format: the call through the `let`-bound lambda runs, so the body prints `1` and `main` its `0`, and nothing is reported for it -- the write is an outside write, the region it runs in uses it (the rule; design principles 3.1 and 3.4), and a warning that describes no defect would be the same mistake in the other direction. The entry used to pin the never-executed warning at the call, which named the call as never executed; it is renamed because what it pins now is the absence of a report. The lambda writes a `Ref` it captured as a handle (design principles 3.5: a closure cannot assign a name of the body around it)."
-kind = "behavior"
 case = "../../../cases/linear/byref/lambda_capture_ignored.cml"
 args = ["--diag-format", "json", "${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
