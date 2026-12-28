@@ -64,8 +64,20 @@ $releaseAt = $runScript.IndexOf('release_slot 7', [Math]::Max($callAt, 0))
 $planAt = $runScript.IndexOf('$planRunStage', [Math]::Max($callAt, 0))
 Check 'the build slot goes back after that move and before the plan' ($callAt -gt $retainAt -and $releaseAt -gt $callAt -and $planAt -gt $releaseAt) "retain $retainAt, move $callAt, release $releaseAt, plan $planAt"
 Check 'only a copy this build kept is read' ($runScript.Contains('if [ -z "`$kept_now" ]; then slot_stays=')) 'the move does not ask whether this build kept its install'
-Check 'only a check that reads the build tree keeps the slot' ($runScript.Contains('elif [ -n ''$slotCheckList'' ]; then slot_stays=') -and $runScript.Contains('$slotCheckList = @($checkNames | Where-Object { -not $checkers[$_].sourcesOnly })')) 'the slot is kept by a list that is not the build-tree checks'
-Check 'the citation walk every reading carries reads sources only' ($runScript -match "(?m)^\s*'check-doc-links'\s*=.*sourcesOnly = \`$true") 'its row is not marked sourcesOnly, so every run with a plan would keep its build slot'
+Check 'only a check that reads the build tree keeps the slot' ($runScript.Contains('elif [ -n ''$slotCheckList'' ]; then slot_stays=') -and $runScript.Contains('$slotCheckList = @($checkNames | Where-Object { $checkers[$_].buildTree })')) 'the slot is kept by a list that is not the build-tree checks'
+# A row that compiles by the build's own paths or reads objects says so; one that does not say it leaves the
+# slot, and would then read a tree another run is building in.
+$rows = [regex]::Matches($runScript, "(?m)^    '([a-z0-9-]+)'\s*= @\{.*script = '([^']+)'.*$")
+Check 'the table of checks is read' ($rows.Count -gt 20) "rows $($rows.Count)"
+$unmarked = @($rows | Where-Object {
+        $rowScript = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) $_.Groups[2].Value
+        ($_.Value -match 'compiles = \$true' -or $_.Value -match "'--build'" -or
+            ((Test-Path $rowScript) -and (Get-Content -Raw $rowScript) -match 'compile_commands|conan_toolchain')) -and
+        $_.Value -notmatch 'buildTree = \$true'
+    } | ForEach-Object { $_.Groups[1].Value })
+Check 'every check that needs the build tree is marked so' ($unmarked.Count -eq 0) ($unmarked -join ' ')
+$holding = @($rows | Where-Object { $_.Value -match 'buildTree = \$true' } | ForEach-Object { $_.Groups[1].Value }) -join ' '
+Check 'the checks a lane hands back with give the slot back' ($holding -notmatch 'ast-hashes|process-traces|plan-debt|plan-fields|check-doc-links|gate-static') $holding
 
 . (Join-Path $PSScriptRoot 'git-bash.ps1')
 $bash = Get-GitBash
