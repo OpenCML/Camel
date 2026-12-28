@@ -3,9 +3,8 @@
 // outside the program is used by the region it is written in, so a call whose result nobody takes
 // still runs, `sync` body or not.
 //
-// The nested `sync` block used to be an open question (docs/reference/evaluation.cn.md
-// section 4), recorded as "its tail is dropped with the enclosing non-sync body". A block is not
-// a region the program chooses to run or not, so it is no longer a question: 3.1 answers it.
+// A nested `sync` block (docs/reference/evaluation.cn.md section 4) keeps its tail: a block is not
+// a region the program chooses to run or not (3.1).
 
 // A statement whose result is unused, in a function whose body is not a `sync` block.
 func plain(x: int) => int {

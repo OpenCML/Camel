@@ -6,7 +6,7 @@ desc = "`main` with parameters: the entry graph takes them, `--arg name=value` b
 
 [[tests]]
 name = "entry_args.scalars_default"
-desc = "A `main` with int, float, string and bool parameters runs on the default pipeline with its values from `--arg`; the value it returns (4) is the function's own and gives no exit code, so the exit code is 0 (design principles 10.6). It used to end in an unlocated internal error on every pipeline: the entry graph called main with no arguments."
+desc = "A `main` with int, float, string and bool parameters runs on the default pipeline with its values from `--arg`; the value it returns (4) is the function's own and gives no exit code, so the exit code is 0 (design principles 10.6)."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
 args = ["${case}", "--arg", "n=3", "--arg", "rate=0.5", "--arg", "name=hi", "--arg", "loud=true"]

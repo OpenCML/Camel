@@ -1,5 +1,5 @@
-// The condition of an `if` is a bool (docs/reference/statements.cn.md 4.1). A string used to be compared
-// bit for bit with `true`, and the `else` arm was taken without a word.
+// The condition of an `if` is a bool (docs/reference/statements.cn.md 4.1). A string is
+// refused; it is never compared bit for bit with `true`.
 func main() sync {
     let s = 'a' + 'b'
     println(if s then 1 else 2)

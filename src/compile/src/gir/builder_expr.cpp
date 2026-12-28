@@ -1344,9 +1344,9 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         const auto &e = opt.value();
         // The layer's own name as one call's set: a module exports a body-less `from` declaration
         // of a name and a declaration of the same name with a body as ONE entity (design
-        // principles 9.4), and this call site used to take one half of it. The layers are not
+        // principles 9.4), so this call site takes both halves of it. The layers are not
         // merged: what a layer below declares under the same spelling is not a candidate beside
-        // this layer's name (10.2), and the built-in layer is one name of two places
+        // this layer's name (14.2), and the built-in layer is one name of two places
         // (`builtinLayerNamed`).
         //
         // The one exception 10.2 states one sentence later is an operator's overloads, which are

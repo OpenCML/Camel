@@ -53,7 +53,7 @@ const SHORT_FRAME = ': [Error]: '
 const RICH_HEADER = /error\[/
 
 /// How a tool asks for a form: the option, on the command line of the run it starts. There is no
-/// other way to ask: the environment variable that used to answer is gone (design principles 10.3).
+/// other way to ask: there is no environment variable for it (design principles 10.3).
 const ASKS_SHORT = [/--diag-format[=\s]+short/]
 
 /// How a tool starts `camel`.

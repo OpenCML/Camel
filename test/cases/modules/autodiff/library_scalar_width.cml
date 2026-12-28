@@ -9,7 +9,7 @@
  * refuses at run time instead of filing it in the wrong width, and is still to be written.
  *
  * A gradient handed to the accumulator is of the parameter's own element type (design principles
- * 12.1), and this is where the scalar path used to break that. `w * x` on an `f32` parameter runs
+ * 12.1), and the scalar path is where that is easiest to break. `w * x` on an `f32` parameter runs
  * `tensor:multiply`, whose rule reduces the scalar operand's gradient with `tensor:sum` -- a
  * float64 operator. Stored as it was, the float64 node sat in the f32 parameter's tangent and was
  * read at f32's width: 6.0 is 0x4018000000000000, whose low half is 0x00000000, so the program

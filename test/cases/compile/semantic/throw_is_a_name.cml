@@ -1,8 +1,8 @@
 /**
  * `throw` is not a keyword and not a statement: it is an ordinary name, and nothing declares
- * it, so writing it is an unresolved reference (design principles 3.6). What used to be the
- * same shape is now an error value handed out where the declared type is not a `T!`
- * (err_error_outside_fallible.cml).
+ * it, so writing it is an unresolved reference (design principles 3.6). An error
+ * leaves a function as a value; one handed out where the declared type is not a `T!`
+ * is refused (err_error_outside_fallible.cml).
  */
 
 func check(x: int) => int {

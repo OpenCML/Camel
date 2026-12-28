@@ -4,7 +4,7 @@
  * `counted` runs a loop whose condition compares the round counter with `int(x)`, and `x` is the
  * value the batch is spread over: row `j` would run `int(xs[j])` rounds, so one batched loop would
  * have to run to the slowest row with the rows that finished masked out -- the masked loop the
- * design names (2026-12-02, `docs/design/transforms/README.cn.md`) -- and that shape is not
+ * design names (`docs/design/transforms/README.cn.md`) -- and that shape is not
  * built yet: this is a reading of the tier as it stands, not a rule of the design.
  *
  * The sentence has to point at the loop, not a node inside it. A loop is a region of the graph and

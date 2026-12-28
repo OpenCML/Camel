@@ -87,7 +87,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.encode_function"
-desc = "json encode takes the types with a JSON form by a `when` condition instead of a parameter of type `any` (design principles 7.10); a function is refused when the call is compiled (WhenConditionUnmet, naming `has_json_form`). It used to compile and fault at run time."
+desc = "json encode takes the types with a JSON form by a `when` condition instead of a parameter of type `any` (design principles 7.10); a function is refused when the call is compiled (WhenConditionUnmet, naming `has_json_form`)."
 kind = "negative"
 case = "../../../cases/compile/any_typing/encode_function.cml"
 args = ["${case}"]
@@ -148,7 +148,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.if_condition_string"
-desc = "The condition of an `if` is a bool (docs/reference/statements.cn.md 4.1). Found with defect D5: a string condition used to be compared bit for bit with `true`, silently."
+desc = "The condition of an `if` is a bool (docs/reference/statements.cn.md 4.1). A string condition is refused, never compared bit for bit with `true`."
 kind = "negative"
 case = "../../../cases/compile/any_typing/if_condition_string.cml"
 args = ["${case}"]

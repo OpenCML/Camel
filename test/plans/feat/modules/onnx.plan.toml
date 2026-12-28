@@ -1834,7 +1834,7 @@ tier = "slow"
 
 [[tests]]
 name = "ort_slice_bounds"
-desc = "A slice whose end depends on the model input (x[0 : int(sum(x))]) exported alone and inside a branch on the data: on ONNX Runtime, ends within [0, n] give the NumPy slice and any other end makes the run fail, as Camel faults (design principles 3.6; a bound of the core's slice node is a position from 0 to the length and a negative one is the fault, so the negative ends are outside). The ONNX Slice alone clamps, so each bound the exporter cannot prove in range goes through a Gather guard; it used to return the clamped slice."
+desc = "A slice whose end depends on the model input (x[0 : int(sum(x))]) exported alone and inside a branch on the data: on ONNX Runtime, ends within [0, n] give the NumPy slice and any other end makes the run fail, as Camel faults (design principles 3.6; a bound of the core's slice node is a position from 0 to the length and a negative one is the fault, so the negative ends are outside). The ONNX Slice alone clamps, so each bound the exporter cannot prove in range goes through a Gather guard."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_slice_bounds.py"

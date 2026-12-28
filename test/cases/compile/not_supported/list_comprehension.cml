@@ -1,6 +1,5 @@
 /**
- * A list comprehension is `filter` then `map` (design principles 6.2). It used to be refused
- * as not implemented, and before that compiled as the empty array.
+ * A list comprehension is `filter` then `map` (design principles 6.2).
  */
 
 func main() sync {

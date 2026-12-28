@@ -13,7 +13,7 @@
 //
 // The adjoint of reading a parameter by member **is** the parameter's cotangent, assembled member by
 // member -- `Tangent<(float, float)>` is the tuple of the members' tangents, `Tangent<Point>` the
-// struct of them, in the declaration's order (design principles 12.1; author, 2026-11-04: a member
+// struct of them, in the declaration's order (design principles 12.1: a member
 // read accumulates onto the parameter). A member nobody read gets the zero of its own tangent space,
 // which says "read, not differentiated" -- so `g_0` answers `(4.0, 0.0)` and `g_1` answers
 // `(0.0, 3.0)`, the member order of the **parameter** and not the order the body read them in.

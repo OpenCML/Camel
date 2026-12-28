@@ -219,7 +219,7 @@ expect_stdout_starts_with = "echo: n=1 ratio=0.5 label=mine flag=false\ncamel-ra
 [[tests]]
 name = "module_import.adds_no_pass"
 tier = "slow"
-desc = "Importing a module adds no pass to the pipeline (design principles 10.2): the case imports tensor, which registers tensor::fuse and, with the test passes, tensor::echo, yet only the scheduler written on the command line runs. It used to insert the registered passes before std::fvm, and echo would have printed."
+desc = "Importing a module adds no pass to the pipeline (design principles 10.2): the case imports tensor, which registers tensor::fuse and, with the test passes, tensor::echo, yet only the scheduler written on the command line runs."
 args = ["${case}", "std::fvm"]
 
 expect_exit = 0

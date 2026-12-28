@@ -108,7 +108,7 @@ expect_output_contains = ["function_name_bound_at_a_used_tail.cml:5:5: [Error]: 
 
 [[tests]]
 name = "surface.if_without_else"
-desc = "`if c then println(...)` compiles and runs: an if without else has no value and its arm may be of any type (design principles 4.1). It used to be an error."
+desc = "`if c then println(...)` compiles and runs: an if without else has no value and its arm may be of any type (design principles 4.1)."
 kind = "behavior"
 case = "../../../cases/compile/surface/if_without_else.cml"
 args = ["--diag-format", "short", "${case}"]

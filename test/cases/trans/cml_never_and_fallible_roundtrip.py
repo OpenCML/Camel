@@ -2,9 +2,8 @@
 
 `never` is a type the language writes in a signature (`func boom() => never`, and the corpus'
 `consistency/fail_never/` family does), and `T!` is written by the same sentence that writes `T?`
-(design principles 3.6; `text.cpp#tupleParts` spells it `payload` + `!`). Both used to be refused
-by the printer -- `never` fell off the auxiliary-type table, and `isTagged()` was refused together
-with `isCell()` -- so a program that named either in a signature could not be printed at all.
+(design principles 3.6; `text.cpp#tupleParts` spells it `payload` + `!`). A program that names
+either in a signature is printed like any other.
 
 The reading is the round trip, in the shape `print_and_recompile` uses and not a matter of exit
 status:
