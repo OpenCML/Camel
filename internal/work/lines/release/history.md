@@ -763,3 +763,7 @@
 ## 2026-12-29T02:06+08:00 D-1229-35/36：1028 点名 run 已自行跑完结清；1093 新卡（enclosingTable 索引）；记录批频改攒推
 - **D-1229-35（已回执）**：①01:43 那趟 lane/C-1216-1028 = lane-nvm-residual 的 run 41440-20261229014406，**已自行跑完**（不是被收掉）；02:12 `-Cancel -CancelCheckout fn-values` 复核「no run holds the lock; the record it left was stale and is cleared: run=41440…」，宿主 checkout 空、本地进程退；更早 29284-20261229013919 本地 pid 已杀、宿主 run 01:45 收掉；不再重发。跑完读数只作参考（4657 总，8 红逐名在 379 表、新旧 0；tip eb866255e7、binary sha256 7975d9e123fd；196 plans）。②**记录批频**：history/work-lines 不再逐事件推，攒着随批落点或≤每小时一笔；只有晋级要读的卡表（新卡/新红行）即时推（本次 1093 卡即为一例）。
 - **D-1229-36（已回执）**：1028 落地方向对，但 `Program::enclosingTable`（program.cpp）每次线性扫全部表条目、外层每级再扫，80–90 处调用不少在逐节点循环（节点数×标准库条目数）→ 开 **C-1216-1093（function-value；由 lane-nvm-residual 做，进批 5）**：表集自带「图→所属表」索引（建表集时一次建、随表集失效、由条目推出、只在表集一处、不放回 Program）；循环内同图问提外；先量 p_opt/p_empty/math 各一、1028 前后两构建 --time-phases ×5 中位，改后再量。module-cache 时间拆分等 1093 落点后量。
+
+## 2026-12-29T02:12+08:00 D-1229-37：1091 卡移 defects；1086 普通函数也拒；383 仍 measure（02:19 前后判词）
+- D-1229-37（defects）：1091 移卡与修法（并集、原则 7.2、报告诊断共用小函数、TypeId/指针次序审计）；1086 普通函数带默认 with 同位置拒绝（探针原文已报）；等负责人答复再动。
+- 974 预核 rc=0（083f5e0da4 → 尖 9fab98e364，树 d84adc99、revertRisks 0）；等 lane-graph-fuse 交回 r6 读数与两问后放行。1092：首趟无 Release 安装 exit 1，链 retained 安装重跑、等 test 槽。1091 车道先 fetch 再建枝（从届尖）。

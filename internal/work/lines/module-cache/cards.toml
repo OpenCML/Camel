@@ -65,8 +65,3 @@ done = "热跑调 math 的图是 OPER 内核还是 CALL 体（冷热各一行）
 id = "C-1216-1088"
 do = "产出封闭（二）：①带捕获函数常量（拒绝删、捕获值须表内常量）；③C++ 函数值写 URI/签名/语义键；④图捕获只看自身声明与函数体、valueHoldsClosureShape 删；⑤函数体里规则=函数引用+序号、装载换编号（ruleCacheReason/ruleNumberInBody 删）；⑥宏函数体带标记照写照读；②（974）、#impl（1078）不重做；落后起。"
 done = "每类一例放在同一用例（被导入的用户模块）、冷写热读命中输出相同；cacheRecordRefusal 只剩有错误的单位、其余拒绝分支删净；净行数减少；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
-id = "C-1216-1091"
-do = "新红 defun.family_shape.by_structure（晋级 380 @16f7ffe05e：verify 期望 '() => void uses var console'、输出 '() => void'）——先读读数哪条断言不过、实际输出是什么；嫌疑 1073 或闭包那几笔（1013 形状记录不排除）；若只是图上闭包数/间接调用数随建图变了，要说清为什么变，不直接改期望。"
-done = "该红转绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
