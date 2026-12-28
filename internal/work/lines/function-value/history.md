@@ -472,3 +472,8 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-29T01:54+08:00 D-1229-31：grad_vmap_f.prl 同挂 1083；1084 恢复本义
 - 卡表改：`compositions grad_vmap_f.prl → C-1216-1083`（与 fvm 同卡）；1084 仍为「S6：BIND 目标按名」按名引用收尾。决策者：经由 map 里被捕获的闭包求导那张卡等 1083 落再写（不由我倒填）。lane-nvm-residual 的 1028 换底枝（尖 eb866255e7）+ 点名重读收尾后转 1084（等 974 落点）。
+
+## 2026-12-29T02:06+08:00 D-1229-36：开 C-1216-1093（enclosingTable 表集索引 + 循环外提）；先量后改
+- 决策者抽查 1028：方向对（表只有一处记录、查不到不猜），代价要马上补：`Program::enclosingTable`（src/kernel/runtime/program.cpp）每问线性扫全部模块表条目、外层链每级再扫；80–90 处调用不少在逐节点循环（`calleeOf(program.enclosingTable(graph), graph, ref)`）=节点数×标准库条目数（以前一次哈希查）。
+- 卡 **C-1216-1093**（do 200 / done 155）：表集自带「图→所属表」索引，建表集一次建好、随表集失效、由条目推出、只在表集一处（不放回 Program）；循环内反复问同图提到循环外问一次。先量：p_opt/p_empty/math 各一，1028 落地前后两构建（1028 父 vs 1176b9fa94）--time-phases 各 5 次中位报 ms；改后再量。交回带读数原文/索引与提外代码行/规则 29/30/-Changed NEW 0/guards/AST/traces/树净/merge-tree。**由 lane-nvm-residual（写 1028 的车道）做，进批 5，排 1079① 前**；module-cache 时间拆分在 1093 落点后才量。
+- 1028 点名 run 收尾：run 41440 自行跑完（4657/8 红全在 379 表/新旧 0）；checkout 空、锁清除（见 release 段）。

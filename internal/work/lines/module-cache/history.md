@@ -429,3 +429,6 @@
 ## 2026-12-29T01:58+08:00 D-1229-33：1091 修法确认；1079① 派 lane-nvm-residual
 - D-1229-33：1091 按产出处修（是）；383 照常发、382 不单独发（同意）；1072 净减 18,398 行（好）。D-1229-32：1091 答案须 02:10 前——已 01:55 给出；promote「只判不发」开关归决策者，我们不动。
 - **1079① 改派 lane-nvm-residual**（e5e5540f；1028 点名重读收尾即做；新枝 `lane/C-1216-1079-declaration-choices-export` 从届尖起；删 module_source.cpp 导出三段、不改 ledger、改由冷热对照用例看输出，规则 29 单列；-Changed fast 看 `registry.no_env_switches` 转绿）；lane-moved-witness 改先 1092 两 selftest 再 1091 修。
+
+## 2026-12-29T02:06+08:00 1079① 开工（lane-nvm-residual）；时间拆分等 1093
+- lane-nvm-residual 起 1079 新枝：先删 declarationChoiceText/dumpDeclarationChoices/CAMEL_TEST_DECLARATION_CHOICES 三段；`choices.readback`（declaration-choices.test.mjs）去 dump 后能只靠冷/热输出行核对就保留，否则删条目+测试、由 facts.declared/all_stdlib.rows/reader.container_readback 接手；两种都规则 29 单列；-Changed fast 交回。**次序**：1093（D-1229-36，前卡）先于或紧接 1079①；module-cache 时间拆分等 1093 落点（D-1229-36）。
