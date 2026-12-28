@@ -2238,3 +2238,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 决策者：**1029 只交 A，A 落即关**（同意）；**A 换来的报错仍须是按名拒绝、不出错数**（已令 lane-moved-witness 贴 A-only 下 cube/linear nvm/fvm 拒因原文与退出码）。
 - **1123 定走 a，b 不再考虑**：闭包捕获的方向对切线函数来说就是一个线性输入，和它的参数同等，应作为参数传进去，转置时它也得到自己的余切。
 - **1123 开工先答半页（答清再动码）**：① 成员的代码在编译期读不到时，谁捕获里哪几项是值、哪几项是方向（类型、标记，还是提升时记下的）；② 求导结果里捕获方向的余切加回到哪里。先发我转决策者，认了再动码；A 交回照常先走。
+
+## 2026-12-29T07:30+08:00 1103 撤放宽后 4 条 loop_gradient 转红（归新卡 C-1216-1124）；C-1216-1123 重新落卡
+- lane-prl-each 按 D-1229-84 撤掉 call-of-value 放宽（`git diff cb9404d822 -- members/call_func.cpp` 只剩 askForParametersBehind 5 处）后，4 条 388 表外（base 绿）的 loop_gradient 转红：`branch_arms_several_tangents.fvm`、`recursion_not_in_tail_position.fvm`、`same_name_callees.fvm`、`recursion_that_is_not_a_tail_is_not_rewritten.nvm`；同一句 `skip=call-no-transpose node=18 callee=none value=3:PORT with=11:OPER reason=not-a-data-node` → `skip=arm arm=1` → `cause=arm`。根因：cut 把 `transpose(lin)` 算在后向体里（lin=OPER 11）；base 绿靠旧臂 inline call-of-value 现算（D-1229-81 禁）。1103 撤放宽、换共享成员走查（walk.cpp −1211 行等 9 文件 +424/−1063）后它们走到 not-a-data-node。
+- **处置（默认，已报决策者）**：不改 4 条期望；**另开 `C-1216-1124`（defects，after 1123，do 195/done 153）**：do=后向体里 transpose 调 cut 算出的函数值（lin=OPER 11）→ not-a-data-node、arm 跳过；base 绿靠旧臂 inline 现算（D-1229-81 禁）；先只读答 lin 走 1123 线性输入参数还是 transpose call 规则；done=这 4 条 fvm/nvm 正确、not-a-data-node 不再现。**1103 交回照交**（三例改写+②撤，读数对 388 表，NEW 4 逐条点名归 1124）。决策者若判改期望/并入 1123 再改。
+- **`C-1216-1123` 重新落卡**（defects，after 1029；前一次 add 未进提交被 reset 冲掉，07:29 重加成功）：do=1029 step4 新墙…（同前 198 字），done=…（189 字）。**教训：uncommitted 卡改动后不得 reset --hard**——add 完当轮即 commit。

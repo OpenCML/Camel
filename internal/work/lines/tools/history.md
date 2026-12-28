@@ -617,3 +617,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **D-1229-83 只读查（hostname `tangshan88`，07:05–07:06 快照）**：07:00 时 1 号=run `62080`（call-record / 1106，编译，06:46:24–07:02:23）；2 号=run `61152`（prl-each / 1103，06:40:31 起，已出 plan，跑 `check-node-kind-switch`）；3 号=run `43452`（refcount-base / 1088，06:38:24 起，跑 `check-plan-slots`）；0 号空。**无已结束未放槽**（holder pid 均活）。排队等的是宿主编译位（build-1..3 锁），非工作站锁；原文 `[camel-remote] waiting for a free build slot (/home/zjwei/camel-slots/build-<n>.lock, every slot this run may take is held)`。debug-info 走 0 号保留位（run `68116`，06:43:15–06:49:33）。
 - **D-1229-85 答**：原因是工具——**要读编译目录的检查让整趟运行占着编译位，连测试和别的检查也一起占**。已改并推 `fsh-dev` **`bdebf77f7bf45f4a47cd72622a35929ffe1f9dc3`**（提交 `facf46ecd1` "camel-remote: a check that reads the build tree runs before the build slot goes back" + 并入 integration `1d24c2a862`）：这类检查改到**编译刚完、放位之前**跑，跑完就放，测试不再占编译位；各车道换底或从尖更新工具后生效。
 - 已请 merge-seat-1 按快车道（改 camel-remote：推前不带计划最小运行一次）落 fsh-dev@bdebf77f7b 并报落点；落点后要看**头一趟带 `check-node-kind-switch` 的运行**：占位多久、那几行检查结果是否照常出现在汇总里，回决策者。
+
+## 2026-12-29T07:30+08:00 fsh-dev 修复已落 `c2234dbe6f`/`33d4bcd2e20d`；先合者=fast-lane watcher；带 check-node-kind-switch 的运行仍待观察
+- 决策者 D-1229-85 的修复（`facf46ecd1`，读编译树的检查改到编译刚完、放位前跑）已进 integration：`06e8d02f54e6`（07:14:03）→ `c2234dbe6f`（07:19:15）；后 seat-1 重并空合并 `33d4bcd2e20d`（树同 `a8f82fd7f2ab`）。**先合者不是席位而是 fast-lane watcher**（pid 67352，`scripts/fast-lane.mjs --seat fast-lane --watch`，自动合 fsh-dev），不是 2 号位（2 号位在跑 390）。
+- **头一趟带 `check-node-kind-switch` 的运行还没看到**：批次 AW 的最小运行没带 `-Check`（`slotCheckList` 空），所以没跑；等下一趟正常批或点名带该检查的车道；到时记占位多久、那几行检查结果是否照常出现在汇总里，回报决策者。
