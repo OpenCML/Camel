@@ -469,3 +469,6 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 ## 2026-12-29T01:48+08:00 删枝 1028-s6-remaining（dbe74538bb，由 d4bd01ddc2 覆盖）；1028 后新尖点名重发
 - lane-nvm-residual 确认 `lane/C-1216-1028-s6-remaining` @ dbe74538bb（12-28 12:17）不再做、不属 1028 落点；同刻重放版 d4bd01ddc2 已随 1025（3f5c2e825e，12-28 15:02）落进整合，concept（noteEnvTableSet/programOfEnvTable/envTableSetOwner/programOfRuntimeGraphForFacts/adoptProgram）在 d6e8 与 1028 树里都在 → 已 `git branch -D`（1 笔留本段作数）。
 - 1028 落点 1176b9fa94 后：lane-nvm-residual 枝 ff 到 origin/integration（eb866255e7，1176 后只 internal/work 4 文件、src/test 同 1176）→ 新尖重发点名（29 plan + feat/compile，这回带 build；旧树那趟已杀）；1084 等 974 落点。
+
+## 2026-12-29T01:54+08:00 D-1229-31：grad_vmap_f.prl 同挂 1083；1084 恢复本义
+- 卡表改：`compositions grad_vmap_f.prl → C-1216-1083`（与 fvm 同卡）；1084 仍为「S6：BIND 目标按名」按名引用收尾。决策者：经由 map 里被捕获的闭包求导那张卡等 1083 落再写（不由我倒填）。lane-nvm-residual 的 1028 换底枝（尖 eb866255e7）+ 点名重读收尾后转 1084（等 974 落点）。
