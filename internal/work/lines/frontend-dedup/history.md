@@ -610,3 +610,8 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 ## 2026-12-28T07:52+08:00 D-1228-149（frontend-dedup，taken）：1047 由 lane-frontend-typing 一条做到底；下一条空出的车道先绑 1049；1045 照旧等 1013
 - **决策者 D-1228-149**（15:50 答复）：“下一条空出的车道先绑 1049（两条新红挡发布，且由 1003 引起，趁记忆新修），再是其他。1047 就由 lane-frontend-typing 一条做到底，不再绑第二条：七步多处同碰 builder_call.cpp，分两条只会互等。1045 照旧等 1013。”
 - **处置**：D-1228-148 里“下一条空车道来帮 1047 第 3 步”作废；1047 一条车道做七步（顺序自定：1 步在做 → 3/4/5/7 → 2/6 等 1014 落点）；**队序 = 下一条空出的车道先绑 1049**（modules.tensor binary_roundtrip、modules.tiles returned_closure_captures，1003 ① 引起，卡表两行已认领），再是其他（1045 照旧等 1013 落点后接，1048 在 fact-layer 上不变）；已转 seat-1/seat-2/lane-frontend-typing。
+
+## 2026-12-28T15:29+08:00 关卡 C-1216-1003（b3fce52ab7）：fallback entries and the NoMatch record land; -Changed NEW 0; 补关
+
+## 2026-12-28T08:06+08:00 Q 批落 20bf13eb0cb8（1013+1025）；1003 补关（P 批落 b3fce52ab7ee）；1049 仍排下一空车道
+- **Q 批落** `20bf13eb0cb8`（1013 合并 26a89ce41c、1025 合并 3f5c2e825e）；**1041 随 1013 落点关、1025 关、1013 留开做笔二**（已告 kernel-tidy）。**1003 补关**：P 批 `b3fce52ab7ee` 早已落（① c72585bf86 ② 0e8e0e733f ③ a6b8fb1b6c），卡当时漏关（插件报“枝已合入、卡还开着 1 张：C-1216-1003”）；已 `lines.mjs close C-1216-1003 --remote origin --commit b3fce52ab7ee --result "fallback entries and the NoMatch record land; -Changed NEW 0; 补关"`。**1049** 仍排下一空出的车道（D-149），已认领两行在卡表；**974** 对现尖 rc=1（unitcache.plan.toml 冲突）已告 lane-graph-fuse 换底重读。
