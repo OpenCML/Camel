@@ -554,3 +554,7 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 
 ## 2026-12-29T00:03+08:00 1070 交回（批 4）；1062 接
 - 1070（lane-loop-delivery）交回：`a4538354c190`（底 14b08；22 文件 +474/−710：21 计划 +110/−710、moved-entries +364；40 族各 1 行 backends=[union]、删 52 条、100 副本、measured 1336=1336）；fast 773 项 757/1/15 `[NEW] 0`（红 loop_grad_zero_rounds 378 表内）；slow 403 项 364/7/32（6 tools.selfchecks 环境红 + capacity.fold_clone_limit 每日慢表）；AST exit 0；guards/plan-fields/normalizers/doc-links/traces/moved-entries 绿；对 485e9485a6 merge-tree rc=0 树 6124dc6342；规则 29（38 条 desc 改+3 处引用更新、断言零改）/30 不涉 src/compile。**交回后接 1062→1071→1072**；压力 6 族读数留合入/晋级。
+
+## 2026-12-29T00:55+08:00 1062 探针表与定稿；1070 在批 4
+- **1062 探针**（lane-loop-delivery，基 4d23dd8353 + 未提交探针）：三形（`debug::print(7)`、`debug::print<'{:d}'>(8)`、流形体内/d 外层 print）记录全 Undecided status=4 candidates=3（CamelFunction 流形 `(s: T.., place='')`、OperatorRule native debug:print with 形、无 with 形）；四后端 stdout `7`/`8`/`[1, 2]`。Undecided 主因在 fitCall L1289-1293（with 缺省无声明默认）与 L1315-1331（norm 缺省）返回 Undecided；fitOperator.askRuleResolver L2033-2059 第二入口。**改法定稿（照 D-173）**：检查器 native 候选缺 with/norm 槽：有声明默认→补槽继续 fit，无默认→该候选 NoMatch；程序候选缺省不动；记录加 `filledDefaults`（isWith/index/value=声明默认表达式节点）Selected 时写、CallSpec 不动；builder 删 `nativeDefaults_[uri]`、按记录/声明签名查 `defaults_`、删 builder_calls.cpp:1341-1343「签名不同放弃」段、place 仍 CallSpec callSiteAtArity 补。**tie-break 口径（给）**：stream 形沿用既有 builder 语义选程序流规则（改前 stdout 已 `[1, 2]`）；最小 tie-break「程序候选 applicable 且内建非 exact → 程序候选胜」只许这一处，交回写「沿用既有语义非新语言规则」+改前改后 stdout 对照；stream 之外再出 Ambiguous 停手报。已准码。
+- 1070（a4538354c190）在批 4 5 枝内。

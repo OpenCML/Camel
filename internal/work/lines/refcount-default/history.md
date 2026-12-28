@@ -757,3 +757,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-29T00:11+08:00 线状态：不标停；1066 读数；1a5d 落点后回线
 - D-1229-3：849 余下未做完（850 560 第二段、772、726 等仍开）→ 线不标停；1a5d（stream-s3-fuse）1066 落点后拨回本线（先核 850 前置 failed/uncovered 都为 0；949 时 failed 0/uncovered 291）；lane-graph-fuse 974 交回进批 5 后回本线。
 - 1066（"流类型拼写"）读数：narrow_argmax/stream_value_translates PASS、agree_with_fvm 基线红；净 400；批 4 候选。
+
+## 2026-12-29T00:55+08:00 850 前置未满；772/757 暂缓；D-1229-11：1085 uncovered 291→0 两车道
+- **850 前置未满足**（1a5d，现尖 88b5418a42，run 20261229_001534_63812_2d2d）：`PLAN_SLOTS_SWEEP cases=5846 read=4173 graphs=183181 checked=182890 passed=182890 failed=0 uncovered=291 skipped=1673 silent=0`——failed 0 绿、**uncovered 291 未归零**（与 949 时同；16 族：packed 89、loop-nested 66、loop-deliver-spacecap 28、each-position-spacecap 24、loop-deliver-consumed 19、loop-components 13、loop-deliver-state-slots 12、branch-result 10、each-position-run 7、join-terminal 6、join-inputs 5、loop-plain-run 3、loop-plain-state-init 3、loop-plain-states 2、each-keyed 2、loop-collect-nonfor 1、loop-deliver-filter 1）。850 未起。
+- **短暂指派（被 D-1229-11 取代）**：1a5d 曾定接 772、改拨 757（我一次口误把 R2 44 条挂到 763 号；实为 **772=loop-state ending 超线性、757=R2 44 条、763=非崩族 39 条**；lane 核对卡面后改绑 757）；lane-graph-fuse 回线先定 772（726 已并入 727 关）。
+- **D-1229-11（taken）**：**先把 uncovered 291 清零，不接 772**（850 是删旧机制那一步、后面七八张卡等它；772 超线性多半在 850 要换掉的行上，修了可能白修，等 850 后重测；726 照旧不提前）。**新卡 `C-1216-1085`（849 收尾：uncovered 291→0）**：1a5d 与回线的 974 车道（lane-graph-fuse）两条一起，按形状分不碰同一段：**1a5d = packed、branch-result、join-inputs、join-terminal**；**graph-fuse = loop-* 与 each-* 各族**；先各回半页：这一族缺哪一条通用规则、几族能否由同一条收掉；十六族写成十六个特例不收。判据：sweep uncovered 0/failed 0 保持、通用规则收、-Changed NEW 0、规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。

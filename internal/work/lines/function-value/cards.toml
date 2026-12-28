@@ -2,3 +2,8 @@
 id = "C-1216-1028"
 do = "S5 后半：表索引收进函数值——tableForGraph 121、tableForEntry 7、Program::envTables_ 30、graphTables_ 16、rebind 17；S5 判据余项；承 1025（adoptProgram/applier/transforms 7/env_table owner_ 收完）。"
 done = "表索引与 rebind 清零或写明余项归属；旧路删净（一处）；guards/AST/traces；规则 29/30；树净/枝尖/merge-tree；-Changed NEW 0。"
+
+[[card]]
+id = "C-1216-1084"
+do = "S6 余项：BIND 目标与规则标签引用改按名（graph_encode.cpp bindTargets/ruleGraphs，复用 974 的 by-name 写法一处）；删 rebindProgramGraphRefs（program.cpp:522-541、program.h:935、builder_cache.cpp:6218-6226）；占位空壳不动（另卡）；974 落点后起。"
+done = "入口 encode by-value 指向 placeholder 条数=0（编码器自检留码）；rebindProgramGraphRefs grep 0；规则 29 0 处期望变、规则 30 一处+旧路删净+快照；读数 -Changed 对届时表 NEW 0；guards/AST/traces；树净/枝尖/底/merge-tree。"
