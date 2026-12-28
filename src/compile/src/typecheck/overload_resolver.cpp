@@ -1133,23 +1133,24 @@ Type *argumentMatchType(const ArgView &arg, Type *parameter, const ResolveEnv &e
     return arg.type;
 }
 
-/// Whether a written composite literal takes the parameter's type its position states. The graph
+/// Whether a written composite literal argument takes the type its position states. The graph
 /// builder builds a written literal at the parameter's type while it makes the value
-/// (`Builder::compositeWithHolesInType`, `literalDataInType`): a constant literal enters the type
-/// by the shared entrance rule (a length, a field or an element the type does not have is no
-/// entrance); a literal with computed elements takes the type when its shape is the position's
-/// and it wrote at least one element of its own, and a computed element the position does not
-/// take is reported at the element itself by that build. A literal whose elements are all
-/// computed keeps the type its own elements give it (`pick([n])` with `n: int` is an `int[1]`),
-/// so the position states nothing about it.
-bool writtenCompositeTakesPosition(const ArgView &arg, Type *parameter) {
+/// (`Builder::compositeWithHolesInType`, `literalDataInType`). A composite literal takes the
+/// position when the position already holds the type of its value, or when its length or its
+/// fields are the position's and every element enters the type the position gives that element: an
+/// element that is already a value of a type enters by ordinary assignment, whether it was written
+/// as a constant or computed, and a constant written out enters by its value. A literal of
+/// constants enters by the shared rule (`gct::literalEntersPosition`); a literal with computed
+/// elements by the checker's answer for the fill the build makes
+/// (`env.computedLiteralAtPosition`).
+bool writtenCompositeTakesPosition(const ArgView &arg, Type *parameter, const ResolveEnv &env) {
     if (arg.fromDefault || arg.node == nullptr || parameter == nullptr) {
         return false;
     }
     gct::node_ptr_t value = arg.node;
     if (value->type() != gct::NodeKind::DATA) {
         // A literal with computed elements is lowered as the operand block whose last child is
-        // the literal's DATA (`GCT::computedCompositeLiteral`); a constant literal is its DATA.
+        // the literal's DATA (`GCT::computedCompositeLiteral`); a literal of constants is its DATA.
         if (!gct::computedCompositeLiteral(value)) {
             return false;
         }
@@ -1161,64 +1162,22 @@ bool writtenCompositeTakesPosition(const ArgView &arg, Type *parameter) {
         value->data()->type() == nullptr) {
         return false;
     }
-    const gct::data_ptr_t data = value->data();
+    const gct::data_ptr_t &data = value->data();
     if (!camel::core::type::isComposite(data->type()->code()) ||
         data->type()->code() != parameter->code()) {
         return false;
     }
     const gct::Tree *tree = gct::Tree::of(value);
-    if (const auto *spreads = tree->spreadItemsOf(data); spreads != nullptr && !spreads->empty()) {
-        // The value is the concatenation of the spread operands, not one composite the position
-        // gives its type to.
-        return false;
+    const auto *spreads   = tree->spreadItemsOf(data);
+    const auto composed   = std::dynamic_pointer_cast<camel::core::data::CompositeData>(data);
+    const bool computed =
+        (composed != nullptr && !composed->resolved()) || (spreads != nullptr && !spreads->empty());
+    if (computed) {
+        // The checker answers whether the fill the build makes takes the position's type.
+        return env.computedLiteralAtPosition != nullptr &&
+               env.computedLiteralAtPosition(env.computedLiteralContext, value, parameter);
     }
-    if (gct::literalEntersPosition(value, parameter)) {
-        return true;
-    }
-    const auto composed = std::dynamic_pointer_cast<camel::core::data::CompositeData>(data);
-    if (composed == nullptr || composed->resolved()) {
-        return false;
-    }
-    const std::vector<size_t> holes = composed->holes();
-    if (parameter->code() == TypeCode::Array) {
-        const auto *array    = static_cast<const camel::core::type::ArrayType *>(parameter);
-        const auto arrayData = std::dynamic_pointer_cast<camel::core::data::ArrayData>(data);
-        if (arrayData == nullptr || array->elemType() == nullptr ||
-            array->elemType()->code() == TypeCode::Void ||
-            !gct::arrayLiteralFitsShape(tree, array, data)) {
-            return false;
-        }
-        // A literal with no element of its own written has no element type either: the position
-        // takes no part in it and it keeps the type its elements give it.
-        return holes.size() < arrayData->raw().size();
-    }
-    if (parameter->code() == TypeCode::Tuple) {
-        const auto *tuple    = static_cast<const camel::core::type::TupleType *>(parameter);
-        const auto tupleData = std::dynamic_pointer_cast<camel::core::data::TupleData>(data);
-        if (tupleData == nullptr || tupleData->raw().size() != tuple->size()) {
-            return false;
-        }
-        return holes.size() < tupleData->raw().size();
-    }
-    if (parameter->code() == TypeCode::Struct) {
-        const auto *structType = static_cast<const camel::core::type::StructType *>(parameter);
-        const auto object      = std::dynamic_pointer_cast<camel::core::data::StructData>(data);
-        if (structType == nullptr || object == nullptr ||
-            object->raw().size() != structType->size()) {
-            return false;
-        }
-        for (const auto &[name, member] : object->raw()) {
-            (void)member;
-            if (!structType->findField(name).has_value()) {
-                return false;
-            }
-        }
-        // A literal whose fields are all computed still takes the position: the builder judges
-        // each field against the type the position gives it and reports the one that does not
-        // enter at the field.
-        return true;
-    }
-    return false;
+    return gct::literalEntersPosition(value, parameter);
 }
 
 // ---- A function value at a bounded position --------------------------------------------------
@@ -2060,7 +2019,7 @@ Fit fitCall(
     for (size_t i = 0; i < fixedNorm; ++i) {
         const ArgView &arg = site.normArgs[i];
         if (positionsArguments && writtenCompositeLiteral(arg) &&
-            writtenCompositeTakesPosition(arg, signature->normTypeAt(i))) {
+            writtenCompositeTakesPosition(arg, signature->normTypeAt(i), env)) {
             // The call's one declaration gives the literal its type: the position is the type it
             // is written for, so it is not left open for the builder to type.
             Type *written = signature->normTypeAt(i);
@@ -2262,8 +2221,6 @@ Fit fitCall(
         // it win over the generic one the builder can still resolve from its own argument
         // types. The record stays undecided and the builder's own reading answers the call.
         // A composite literal at a position the call's one declaration states takes the
-        // parameter's type (design principles 5.1); the graph builder builds the argument so.
-        // A composite literal at a position the call's one declaration states takes the
         // parameter's type (design principles 5.1) only where the build gives it that type: a
         // literal the position does not take keeps the type its own elements give it, and the
         // candidate fits it as that type or not at all.
@@ -2271,7 +2228,7 @@ Fit fitCall(
             Type *parameter = resolved->normTypeAt(i);
             return positionsArguments && writtenCompositeLiteral(site.normArgs[i]) &&
                    parameter != nullptr && camel::core::type::isComposite(parameter->code()) &&
-                   writtenCompositeTakesPosition(site.normArgs[i], parameter);
+                   writtenCompositeTakesPosition(site.normArgs[i], parameter, env);
         };
         for (size_t i = 0; i < normCount; ++i) {
             const ArgView &arg = site.normArgs[i];

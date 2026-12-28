@@ -104,6 +104,15 @@ struct ResolveEnv {
     /// the declaration has no body this stage can read or the exit type cannot be stated.
     camel::core::type::Type *(*exitTypeOf)(void *context, const Candidate &candidate) = nullptr;
     void *exitContext                                                                 = nullptr;
+    /// Whether a written composite literal takes the type its position states: the entrance rule
+    /// the build fills the literal by (`Builder::compositeWithHolesInType`) -- the literal's length
+    /// or its fields are the position's and every element enters the slot the position gives it,
+    /// an element that already has a type by ordinary assignment whether it was written or
+    /// computed -- supplied by the checker. Null when the caller keeps no walk; then a literal
+    /// takes no position it has not been given.
+    bool (*computedLiteralAtPosition)(
+        void *context, const gct::Node *literal, camel::core::type::Type *expected) = nullptr;
+    void *computedLiteralContext = nullptr;
     /// The declaration template of a generic function node, supplied by the checker. Null for a
     /// node that has no template yet (a generic written inside a body).
     const camel::compile::Template *(*templateOf)(void *context, const gct::Node *function) =

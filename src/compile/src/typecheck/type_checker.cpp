@@ -2098,7 +2098,12 @@ struct TypeChecker::Impl {
             return nullptr;
         };
         env.templateContext = this;
-        env.declaringModules = instanceDepth_ > 0;
+        env.computedLiteralAtPosition =
+            [](void *context, const gct::Node *literal, Type *expected) -> bool {
+            return static_cast<Impl *>(context)->computedLiteralAtPosition(literal, expected);
+        };
+        env.computedLiteralContext = this;
+        env.declaringModules       = instanceDepth_ > 0;
         env.operatorSets     = &operatorCandidateSets_;
         Resolution resolution = resolveOverload(site, env);
         if (conditionOracle.operatorSite &&
@@ -5796,6 +5801,26 @@ struct TypeChecker::Impl {
             return expected;
         }
         return valueType;
+    }
+
+    /// Whether a composite literal argument takes the type a position states: the rule
+    /// `Builder::compositeWithHolesInType` fills the literal by. A literal that is already a value
+    /// of the position's type takes it; otherwise the position must hold the literal's length or
+    /// its fields and every element must enter the type the position gives that element -- an
+    /// element that is already a value of a type by ordinary assignment, whether it was written or
+    /// computed, and a written constant by its value (`computedCompositeEntersExpected`). The
+    /// walk's own tolerance for an element that only enters a `T[]` position by being put into a
+    /// form is not a fill the build makes, so it is not part of this answer.
+    bool computedLiteralAtPosition(const gct::Node *literal, Type *expected) {
+        if (literal == nullptr || expected == nullptr || !isConcrete(expected)) {
+            return false;
+        }
+        gct::node_ptr_t node = const_cast<gct::Node *>(literal);
+        if (Type *valueType = computedCompositeType(node, nullptr);
+            valueType != nullptr && expected->assignableFrom(valueType)) {
+            return true;
+        }
+        return computedCompositeEntersExpected(node, literal->data(), expected);
     }
 
     /// A literal's own type: the type its data was made with. One whose data still names the
