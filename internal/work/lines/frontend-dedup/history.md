@@ -797,3 +797,21 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - **补问**：实例里 rules 已给定时，`Match<rules>` 为什么仍算不出来？检查器若能读到这个编译期值就该直接求值；读不到是缺哪条记录，写清楚（那是第 4 步的事）。
 - **重做**：按此在 `cea71fd08d` 上重做；判据 66 条变 Selected + 写一个外形已定、元素未定的小例；**1050 正在加「守卫值决定选哪臂」，同一段代码——先对 1050 的枝，别写两份**。
 - 处置：卡 1063 已闭不能复用编号 → **新开 C-1216-1096 于 frontend-dedup**（do 196/done 149，含上述）；lane-fmt 从 1063 重绑到 1096（枝 lane/C-1216-1063-instance-reselect @ cea71fd08d）；883 新枝暂缓（枝留，1063 重做完再做）。
+
+## 2026-12-29T03:05+08:00 D-1229-44：1096 从届尖切（碰 type_checker.cpp）；883 暂缓；1089 追问答数先做
+- 决策者：碰 1059 四文件的枝才换底；**1096 会改 type_checker.cpp → 不从 cea71fd08d 旧底起，从届尖 250e880031（fetch 后尖）切新枝**（名以 1096 开头）；先读 1050 枝同段对齐。883 新枝暂缓。**1089 追问答数先做**（不 import 时 f32 数组 a+b、int/i32 各宽度各运算符现状、预置声明后空程序启动毫秒；先报不改）。
+
+## 2026-12-29T03:12+08:00 D-1229-42 五口子只读计数（lane-rule-engine-b）：5945 个 .cml 编译一次，五口子都 >0、无 0 次删除笔
+- 范围：test/cases 5852 + src/stdlib 58 + examples 35 = **5945 个 .cml**，`--no-cache ... std::gir >/dev/null`（P6，树根）；5829 个 60s 内完成；16 个 gir 输出过大超 60s → 用 `std::nop`（同一构建器建图）重跑全部完成、0 超时 0 命中（未计入主数）；失败/被拒照计；rules 205 个用 std::nvm、macro 目录用 std::macro 全跑后命中集合与基线逐行相同（11 条、0 新增）→ 运行期无需另加。日志 /tmp/camel-gate-hits-1229.log、timeouts、rerun-nop、rules-macro-probe；脚本 /tmp/gate-corpus.sh 等。
+- **计数（原始命中/去重 file:line）**：① NoMatch 不读 **51/48**（examples/models/naive-in-expert-out/accuracy.cml:39,:48,:56；examples/perf/fibs.cml:11 空文本；test/cases/compile/array_alias/type_text.cml:11）；② 同签名多声明 writtenMatches>1 **3/2**（compile/overloads/when_ordinary_disjoint.cml:37 label(7)；compile/when_overloads/values.cml:17 pick<true,false>(1)×2）；③ record 选中但构建类型不接受 **7/7**（array_shape/err_literal_length.cml:9；edit_view_b/a_pure_position_refuses_an_impure_value.cml:21；literals/context_argument_name.cml:13；literals/context_struct_argument_shape.cml:14；effects/err_inferred_not_pure.cml:18）；④ Undecided **45/33**（src/stdlib/tree.cml:62 f(t, ...(static for j in indices ts do ts.[j]))×11；compile/diag_render/sem_independent.cml:15；compile/edit_view/sec2_log_as_argument.cml:10 空文本；compile/enum/generic_tree.cml:59；compile/fold_calls/positions_refused_when.cml:17）；⑤ 调用点无记录 **62/57**（compile/decorators/blocks.cml:69,:87；compile/enum/gc_stress.cml:34×2,:42；compile/function_values/partial_application_span.cml:10）。总命中 168。**五口子都 >0，无 0 次者，没有同枝删除笔**。
+- 处置：已转决策者按例子定补法（D-1229-39「走到 0 次的口子连同代码直接删」不适用）；lane-rule-engine-b 先撤临时计数器（不提交、不留在树）、按 D-1229-44 换底 250e880031 重读 1058；第 4 步（旧三段选择整段删）仍算 1058 的活，交回写明其状态。
+
+## 2026-12-29T03:15+08:00 D-1229-45：五口子补法+次序；1058 按现状交回；拆 1097–1100；1096 先合再数④
+- 决策者：数很好——5945 文件共一百多处走旧路，**第 4 步可一次收掉**。**先把每条命中分甲（最终编过，旧路选出来了）/乙（最终被拒）**——日志里按这个再分一次，不必重跑全部，只跑命中的文件。
+- **① NoMatch**：乙类直接用记录报错、文字以记录为准；甲类是检查器判错（程序合法而检查器说没有匹配，如 accuracy.cml、fibs.cml）→ 逐条在检查器修。
+- **② 同签名多声明**：when 由检查器判完，**记录存选中声明的稳定身份（模块+声明序号）**，构建器按身份取图，**writtenMatches 整段删**。
+- **③ 选中但构建类型不收**：例子都是该拒的（字面量长度、pure 位置给有效应值、字面量进结构体）→ **判据进检查器候选适用判断、当场拒**；构建器这里只剩内部错误。
+- **④ Undecided**：乙类由检查器说清拒绝理由；甲类如 tree.cml:62 展开包 `...(static for …)` 类型在实例里已知，检查器实例检查时该算出来再选。**1096 会顺带消掉 ④ 的一部分——先合 1096 再数 ④**。
+- **⑤ 没有记录**：装饰器块、枚举、部分应用三处——找出检查器没走到的是哪种节点、补上走查；**与 1058 的部分应用一并做**。
+- **次序**：**1058 先按现状交回进批，不等这些**；**②⑤ 接着做，然后 ③，再 ①④**；**最后一笔把三段选择连同只为它活着的辅助函数整段删掉，净行数要是负的**。期望文字若变，只许更具体，逐条列给决策者。
+- 处置：**1058 done 改为「四例记录+五口子计数已给」**（去掉第 4 步要求）；新开 **1097（②⑤+甲/乙分类）、1098（③）、1099（①④，1096 先合再数④）、1100（最后删三段选择+辅助函数、净负）** 于 frontend-dedup。lane-rule-engine-b 按次序领。
