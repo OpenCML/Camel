@@ -4,7 +4,7 @@
 
 ## 1. 职责
 
-`std::prl` 追求并发（`../../architecture/abstractions.cn.md` 第 13、16 节），只回答哪些计算同时进行；每段顺序的计算执行 `std::fvm` 的同一份字节码，单线程时就是 `std::fvm`，工作开销接近 1（原则 13.1、4.2）。它自己不解释任何节点，分叉点、记号都是图的派生物，语义以图为准。
+`std::prl` 追求并发，只回答哪些计算同时进行；每段顺序的计算执行 `std::fvm` 的同一份字节码，单线程时就是 `std::fvm`，工作开销接近 1（原则 13.1、4.2）。它自己不解释任何节点，分叉点、记号都是图的派生物，语义以图为准。
 
 ## 2. 边界与接口
 
@@ -31,7 +31,7 @@
 
 ## 4. 与相邻组件
 
-[fvm-jit.cn.md](fvm-jit.cn.md)、[exec-relation.cn.md](exec-relation.cn.md)、[nvm.cn.md](nvm.cn.md)、[values-memory.cn.md](values-memory.cn.md)；规则出处 [../principles.cn.md](../principles.cn.md) 3.3、3.6、3.9、9.5、9.10，[../execution/scheduling.cn.md](../execution/scheduling.cn.md)，[../evaluation/concurrency.cn.md](../evaluation/concurrency.cn.md)。
+[fvm-jit.cn.md](fvm-jit.cn.md)、[exec-relation.cn.md](exec-relation.cn.md)、[nvm.cn.md](nvm.cn.md)、[values-memory.cn.md](values-memory.cn.md)；规则出处 [../design-principles.cn.md](../design-principles.cn.md) 3.3、3.6、4.2、10.4、13.1，[../execution/scheduling.cn.md](../design/execution/scheduling.cn.md)，[../evaluation/concurrency.cn.md](../design/evaluation/concurrency.cn.md)。
 
 ## 5. 链的分叉形态
 

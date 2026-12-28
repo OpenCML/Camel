@@ -2,7 +2,7 @@
  * A composite loop state whose gradient depends on a value that is computed outside the loop and
  * read only inside its body. The final state of the loop is read through a projection after
  * the loop; the projection's gradient must reach the loop's site, so the loop counts as active
- * when what its regions read from around it is active (design principles 9.9).
+ * when what its regions read from around it is active (design principles 12.1).
  *
  * `pair` keeps a two-value state and adds `s = w * 2` once per round: the value is 12 and the
  * gradient is 6. `table` keeps an array state grown by `append<a>`, with `a = w + 1` computed
@@ -22,7 +22,7 @@ with <w: float>
 func table() => float {
     let a = w + 1.0
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
-// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+// (`docs/reference/repetition.cn.md` 36); the old claim here was the other one.
     // The condition can stop the loop before the first round, so the empty sequence answers
     // the initial state -- the list holding 0.0.
     let initial: float[] = [0.0]

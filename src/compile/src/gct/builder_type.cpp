@@ -137,7 +137,7 @@ Type(TypeType type) :=
     | FuncType | SpecType | RefType | EnumType | PackType ;
 An `InferType` node never reaches this dispatch: it is the marker of a type left out of a
 lambda's parameter list, and the signature builders read it where it stands (design
-principles 5.9).
+principles 7.9).
 */
 Type *Builder::visitType(const AST::node_ptr_t &ast) {
     ENTER("Type");
@@ -219,7 +219,7 @@ Type *Builder::visitType(const AST::node_ptr_t &ast) {
     if (res != nullptr && res->code() == TypeCode::TypeFunc && !asTypeFunctionBase &&
         !asTypeFunctionArgument) {
         const auto *typeFunc = static_cast<TypeFunctionType *>(res);
-        // A generic function type is a value-level type (design principles 5.5): it stands where a
+        // A generic function type is a value-level type (design principles 7.5): it stands where a
         // value's type stands, not where a type function application is expected.
         if (!typeFunc->functionValue()) {
             diags_->of(SemanticDiag::TypeFunctionArguments)
@@ -281,7 +281,7 @@ Type *Builder::visitNullableType(const AST::node_ptr_t &ast) {
     Type *payload       = visitType(ast->atAs<AST::TypeLoad>(0));
     const bool fallible = ast->loadAs<AST::NullableTypeLoad>()->fallible();
     // The same mark twice (`T??`, `T!!`) adds nothing a program could tell apart; `T?!` and
-    // `T!?` are allowed (design principles 3.8).
+    // `T!?` are allowed (design principles 3.7).
     if (TupleType *inner = asTagged(payload); inner && inner->isFallible() == fallible) {
         diags_->of(SemanticDiag::TaggedTypeNesting)
             .at(ast->load()->tokenRange())
@@ -329,7 +329,7 @@ Type *Builder::visitTypeExpr(const AST::node_ptr_t &ast) {
         res = typeOfPlaceholder(visitData(ast->at(0)));
     } break;
     case AST::TypeOp::Pack: {
-        // `..E`: a type expression written once for each member of a pack (design principles 5.6).
+        // `..E`: a type expression written once for each member of a pack (design principles 7.6).
         // The pack is not written where the expansion stands. It is either one of the head
         // parameters of the enclosing declaration that was written with `..`, or a pack the body
         // computes (`..ParamsOf<F>`, a pack written out); what the body may not do is name two
@@ -388,13 +388,13 @@ Type *Builder::visitArrayType(const AST::node_ptr_t &ast) {
         const bool pack = group.pack != AST::DimPack::None;
         if (pack && (group.packRepeated || group.packItem + 1 != group.itemCount)) {
             // A pack is the trailing dimensions the type does not name; it can only be last,
-            // and only once (design principles 5.4).
+            // and only once (design principles 7.4).
             diags_->of(SemanticDiag::DimensionAfterAnyRank).at(ast->load()->tokenRange()).commit();
             throw BuildAbortException();
         }
         // A container's element count is fixed when the container is built, while a stream's
         // elements arrive as the place that consumes it reads them, so `T..[3]` has no meaning
-        // (design principles 5.4).
+        // (design principles 5.1).
         // The dimension is read against the stream here, so the element of the array the
         // dimension would make is refused before the array is built.
         if (type != nullptr && type->code() == TypeCode::Stream) {
@@ -491,7 +491,7 @@ FuncType(Modifier[] modifiers, string uri)
 A `with` parameter may write a default (`with <rounds: int = 8>`). The default is not part of
 the function type: it is lowered here, in the scope of the signature, and handed to the caller
 (visitFuncData keeps it on the FUNC node) so that GIR evaluates it once, where the declaration
-is, and fills the value into each call that leaves the parameter out (design principles 4.4).
+is, and fills the value into each call that leaves the parameter out (design principles 6.4).
 */
 Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults *defaultsOut) {
     ENTER("FuncType");
@@ -501,13 +501,13 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
     // Extract the function type load from the AST node
     auto const &typeLoad = ast->loadAs<AST::FuncTypeLoad>();
 
-    // A declaration declares its type variables at its head (design principles 5.5): the names in
+    // A declaration declares its type variables at its head (design principles 7.5): the names in
     // `::<T, ...>` are the type variables of the signature and of the body, and a use of one in
     // a type is an occurrence an argument can bind. A plain name that no head declares is an
     // ordinary type name; if no type answers it, it is an unknown type (UnresolvedTypeReference).
     const bool signature = std::exchange(declSignature_, false);
     const bool open      = std::exchange(openSignature_, false);
-    // Named dimensions (design principles 5.4). A declaration gets a scope of its own, and only
+    // Named dimensions (design principles 7.4). A declaration gets a scope of its own, and only
     // its parameter types bind into it; the return type may use the names the parameters bound.
     // A function type nested in another signature sees those names but binds none of its own.
     struct DimGuard {
@@ -603,7 +603,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
     }
     dimBindAllowed_ = false;
     // A generic function type declares its type variables at its own head (`<F>(f: F) => F!`,
-    // design principles 5.5). They are in scope for its parameter and return types, and they go
+    // design principles 7.5). They are in scope for its parameter and return types, and they go
     // out of scope with the type: unlike a declaration's head they are not the names of a body
     // that follows.
     const bool genericFunctionType = !signature && !open && !typeLoad->typeParams().empty();
@@ -634,7 +634,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
         // The head names are in scope from here on: a parameter type, a return type, a function
         // type nested in either, and the body all resolve them before any type of the module. A
         // name declared here therefore wins over a type of the same name, which is the point of
-        // declaring it (design principles 5.5).
+        // declaring it (design principles 7.5).
         for (const AST::TypeParam &param : typeLoad->typeParams()) {
             const std::string &name = param.name();
             if (std::find(declaredTypeVars_.begin(), declaredTypeVars_.end(), name) !=
@@ -682,7 +682,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
 
     std::unordered_set<string> paramNames;
 
-    // The parameters of a lambda that leave their type out (design principles 5.9). The
+    // The parameters of a lambda that leave their type out (design principles 7.9). The
     // signature stands `void` in their place; the index (with parameters first) and the origin
     // of the pair go to the FUNC node, and GIR, which alone knows the function type the lambda
     // stands in, fills the type or reports the parameter.
@@ -710,7 +710,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
 
     // A function type's parameter written `..P` where `P` is a type variable, or `..E` for a type
     // expression `E`, is a pack of parameters: one parameter for each member of the pack once it
-    // is known (design principles 5.6). A name that is no type variable keeps its meaning of
+    // is known (design principles 7.6). A name that is no type variable keeps its meaning of
     // "any parameter list". A declaration's own rest parameter is not one (it is typed
     // `..xs: ..A`, below).
     const auto packOf = [&](const AST::node_ptr_t &paramPair, const string &name) -> Type * {
@@ -729,7 +729,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             // A name the declaration's head does not declare, written after `..` in a parameter
             // list of its signature, is a pack bound at its first occurrence by the function the
             // argument turns out to be, as a dimension name is bound by the first shape that
-            // writes it (design principles 5.4, 5.6).
+            // writes it (design principles 7.4, 7.6).
             Type *variable = TypeVarType::create(name, false);
             typeScope_->insert(Reference(name), variable);
             declaredTypeVars_.push_back(name);
@@ -742,7 +742,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
     };
 
     // Process "with" parameters (context parameters)
-    // Their types use the type variables the head declares (design principles 5.5), like the
+    // Their types use the type variables the head declares (design principles 7.5), like the
     // ordinary parameters below.
     Tree::ParameterDefaults defaults;
     // The last `with` parameter that wrote a default: a later parameter without one is refused,
@@ -764,7 +764,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             // A pack among the `with` parameters (`with <..args>`): last, like the rest parameter
             // of the ordinary ones, and typed or not. A pack that writes a type (`with <..args:
             // T>`) takes `with` arguments of that type, on the rule an ordinary parameter follows
-            // one type further out (design principles 4.4, 5.6); `with <..args>` takes any type.
+            // one type further out (design principles 6.4, 7.6); `with <..args>` takes any type.
             // What the body may do with the pack is built where the body is.
             if (wi + 1 != withParams.size()) {
                 diags_->of(SemanticDiag::RestParameterNotLast)
@@ -792,7 +792,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
         Type *type = nullptr;
         if (paramLoad->isConstas()) {
             // A `constas` parameter of the `with` list is a value a call gives in angle brackets
-            // (design principles 5.4); it writes its type and may default.
+            // (design principles 7.4); it writes its type and may default.
             if (!signature) {
                 throw std::runtime_error("A constas parameter outside a function declaration.");
                 throw BuildAbortException();
@@ -810,7 +810,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             dimBindAllowed_ = false;
         }
 
-        // The default of a `with` parameter (design principles 4.4). The
+        // The default of a `with` parameter (design principles 6.4). The
         // expression is lowered here, in the scope of the signature; GIR evaluates it where the
         // declaration is, once, when it builds the graph (visitFuncNode / visitDeclNode).
         node_ptr_t defaultExpr = nullptr;
@@ -844,7 +844,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
     // Process normal parameters
     const auto &normParams = *ast->atAs<AST::RepeatedLoad>(1);
     // The last ordinary parameter that wrote a default. The rule is the same as for `with`
-    // parameters (design principles 4.4): a later one must write a default too, so that a call
+    // parameters (design principles 6.4): a later one must write a default too, so that a call
     // that leaves an earlier one out can still be read as giving the others by name.
     std::string lastNormDefaultName;
     for (size_t pi = 0; pi < normParams.size(); ++pi) {
@@ -859,7 +859,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             // Only a function declaration offers `constas` in its parameter list (the parser
             // admits it nowhere else). A declaration may have any number of them, in any
             // position, and their values are not read by a type necessarily: the body may use
-            // them (design principles 5.4).
+            // them (design principles 7.4).
             if (!signature) {
                 // The parser admits `constas` only in a declaration's own parameter list
                 // (`parseParentParams(true, true)`, the single call site in parser.cpp), so this
@@ -874,9 +874,9 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
                 throw BuildAbortException();
             }
             Type *const type = visitType(paramPair->at(0));
-            // The default of a `constas` parameter (design principles 4.4): the same rule as
+            // The default of a `constas` parameter (design principles 6.4): the same rule as
             // the parameters of the `with` list, whose compile-time values are the same kind of
-            // parameter (design principles 5.4). The expression is lowered here, in the scope of
+            // parameter (design principles 7.4). The expression is lowered here, in the scope of
             // the signature; GIR evaluates it where the declaration is, once, and fills the
             // value into each call that leaves the parameter out.
             node_ptr_t defaultExpr = nullptr;
@@ -908,7 +908,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
                 factory.addNormArg(name + "_" + std::to_string(pi), pack, false);
                 continue;
             }
-            // A rest parameter is untyped and last (design principles 5.5); it stands in the
+            // A rest parameter is untyped and last (design principles 7.5); it stands in the
             // signature as a `void` parameter that no call passes a value for.
             if (open && !signature) {
                 // A lambda's rest parameter (`(..xs) => body`) stands for the parameters of the
@@ -961,7 +961,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             type            = paramTypeOf(paramPair, name);
             dimBindAllowed_ = false;
         }
-        // The default of an ordinary parameter (design principles 4.4):
+        // The default of an ordinary parameter (design principles 6.4):
         // the same rule as for a `with` parameter. The expression is lowered here, in the
         // scope of the signature; GIR evaluates it where the declaration is, once, when it
         // builds the graph, and fills the value into each call that leaves the parameter out.
@@ -1006,7 +1006,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
     }
     // A type parameter declared at the head and written nowhere in the signature is a name the
     // declaration never uses: no argument could give it a type, and the function could never be
-    // instantiated (design principles 5.5).
+    // instantiated (design principles 7.5).
     if (signature) {
         std::vector<std::string> used;
         collectTypeVarsWithoutPlaceholders(built, used);
@@ -1028,7 +1028,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
         }
     }
     // A dimension name written once constrains nothing: another parameter (or the return type)
-    // would have to write it to make it a relation (design principles 5.4).
+    // would have to write it to make it a relation (design principles 7.4).
     if (signature && dimUses_) {
         for (const auto &[name, uses] : *dimUses_) {
             if (uses == 1) {
@@ -1038,13 +1038,13 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
             }
         }
     }
-    // The clause the type writes (design effects plan 3.1): what a call through a value of this
+    // The clause the type writes (docs/design/evaluation/resources.cn.md 4): what a call through a value of this
     // type touches. A type without one stays Generic, which promises nothing, so nothing is set
     // and a call through it is read conservatively.
     const sem::ResourceSignature resources = resourceSignatureOf(ast, built);
     // A clause that writes the capability and nothing else is Generic (`f! spelling`): it promises
     // nothing about resources, but it is still a clause the type has to carry, or a caller and the
-    // check of the body would read a signature that says nothing at all (design principles 9.5).
+    // check of the body would read a signature that says nothing at all (design principles 10.4).
     if (resources.mode == sem::ResourceSignature::Mode::Concrete || resources.spelling) {
         if (built->asOpen() != nullptr) {
             // An open signature is not interned and is resolved by each call site; it is this
@@ -1060,7 +1060,7 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
     }
     if (genericFunctionType) {
         // The type expression is the function type over its type variables, wrapped as the
-        // generic function type it is (design principles 5.5). The wrapper is structural: two
+        // generic function type it is (design principles 7.5). The wrapper is structural: two
         // writings of the same function type, up to renaming the variables, are one type.
         std::vector<std::string> names;
         names.reserve(typeLoad->typeParams().size());
@@ -1169,7 +1169,7 @@ void Builder::packPatternNamesOf(const AST::node_ptr_t &typeAst, std::vector<std
         return;
     }
     // The names the case has written so far, and the types the scopes and the imports answer,
-    // decide which of the pattern's names are new (design principles 5.4 binds a dimension name the
+    // decide which of the pattern's names are new (design principles 7.4 binds a dimension name the
     // same way: a name a type here already answers is a reference).
     const auto &members = *typeAst->atAs<AST::RepeatedLoad>(0);
     // The members the pattern writes out bind first, then the rest binds what is left of the pack.
@@ -1242,7 +1242,7 @@ Type *Builder::visitStaticErrorType(const AST::node_ptr_t &ast) {
 
 /*
 MatchTypeType : Type subject, RepeatedLoad TypeCase ;
-A `match type` in a type position (design principles 5.6): a type of its own while the subject
+A `match type` in a type position (design principles 7.6): a type of its own while the subject
 still has a type variable, the type of the case that selects the subject once it has not.
 */
 Type *Builder::visitMatchTypeType(const AST::node_ptr_t &ast) {
@@ -1261,7 +1261,7 @@ Type *Builder::visitMatchTypeType(const AST::node_ptr_t &ast) {
         MatchTypeArm arm;
         const auto caseLoad = armAst->loadAs<AST::TypeCaseLoad>();
         // A case that writes the rest of a pack (`case (W, ...Rest)`) takes the subject pack apart,
-        // and the names it writes stand for the members it reached (design principles 5.6: a type
+        // and the names it writes stand for the members it reached (design principles 7.6: a type
         // pack takes apart the way a value pack does). A case that writes an array whose dims pack
         // it names (`case E[...Dims]`) or leaves anonymous (`case E[...]`) takes an array type
         // apart the same way: `E` is the element type and `Dims` the dimensions after it. They are
@@ -1729,7 +1729,7 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
     // argument means is the type's business (`Type::applyArguments`); an argument the type does
     // not accept is an error here, never dropped.
     std::vector<TypeArgument> arguments;
-    // What a position takes decides how its argument is read (design principles 5.6): a parameter
+    // What a position takes decides how its argument is read (design principles 7.6): a parameter
     // the declaration wrote `constas` takes a compile-time value, written `const <expression>`, and
     // every other parameter takes a type. The kinds are the declaration's, so an argument is read
     // as what its position says, never guessed from what the argument denotes.
@@ -1746,7 +1746,7 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
         std::optional<TypeValue> value;
         // The name of a `constas` parameter the application waits for: a use in a signature's
         // own result type (`ShapeOf<F, const has_aux>`) names the value the call binds, so the
-        // application is kept whole and the call's value enters it (design principles 5.4).
+        // application is kept whole and the call's value enters it (design principles 7.4).
         bool waitsForParameter = false;
     };
     std::vector<std::optional<ValueArgument>> values;
@@ -1772,7 +1772,7 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                 throw BuildAbortException();
             }
             // The parameter's own type says whether a compile-time value exists for it at all
-            // (design principles 5.6: the set is closed). A parameter written over a stream, a map
+            // (design principles 7.6: the set is closed). A parameter written over a stream, a map
             // or a runtime value has none, so the argument is refused here and the report names
             // what it is -- a number written there would otherwise read as "not a constant".
             {
@@ -1800,7 +1800,7 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
                 child->loadAs<AST::DataLoad>()->dataType() == AST::DataType::Ref) {
                 // The value may be the name of a declaration around the use binds: `Buf<T, const
                 // m>` inside a declaration that takes `m` is `T[m]`, and the instance resolves what
-                // the name stands for (design principles 5.4, 5.6). A bool a `constas` parameter of
+                // the name stands for (design principles 7.4, 7.6). A bool a `constas` parameter of
                 // the signature being written takes cannot be resolved that way at all: no extent
                 // stands for a bool, and only the call knows the value, so the application waits
                 // for it with the name in place of the value (`TypeValue::ofParam`), and the
@@ -1882,8 +1882,8 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
     }
     if (base->code() == TypeCode::TypeFunc) {
         // A type declared with parameters: the arguments replace them in its body, in the order
-        // written (design principles 5.6). A parameter the use leaves out takes the default the
-        // declaration writes; one that writes no default must be given (design principles 4.4).
+        // written (design principles 7.6). A parameter the use leaves out takes the default the
+        // declaration writes; one that writes no default must be given (design principles 6.4).
         const size_t paramCount = typeFunc->params().size();
         if (arguments.size() > paramCount) {
             diags_->of(SemanticDiag::TypeFunctionArguments)
@@ -2002,7 +2002,7 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
             // case this module wrote is folded from its source with those values (`foldGuard`), and
             // a guard that reads anything else answers nothing, so the match waits for the build
             // that runs Camel. Choosing here and not later is what keeps the case and the
-            // instance's type settled in one place (design principles 5.5).
+            // instance's type settled in one place (design principles 7.5).
             struct GuardAnswers {
                 TypeCaseGuardEvaluator saved;
                 explicit GuardAnswers(TypeCaseGuardEvaluator installed)
@@ -2129,7 +2129,7 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
         Type *keyType = arguments.front().type;
         // A stream is read where it is consumed, so it cannot be the key of a map or the
         // element of a set: this refusal answers first, before the key rules read the type for
-        // anything else (design principles 5.4).
+        // anything else (design principles 5.1).
         if (keyType->code() == TypeCode::Stream) {
             diags_->of(SemanticDiag::StreamInContainer)
                 .at(ast->load()->tokenRange())
@@ -2164,7 +2164,7 @@ Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
         throw BuildAbortException();
     }
     // A stream is read where it is consumed, so the value of a map cannot be one either
-    // (design principles 5.4). The element of a set and the key of a map are refused by the key
+    // (design principles 5.1). The element of a set and the key of a map are refused by the key
     // rules already ('values of this type have no order'); this is the value of a map, which no
     // key rule looks at.
     if (const CollectionType *coll = asCollectionTypeOrPrototype(res); coll != nullptr) {
@@ -2263,7 +2263,7 @@ Builder::visitExtents(const AST::DimGroup &group, const AST::node_ptr_t &ast) {
     using camel::core::type::ExtentForm;
     if (group.pack == AST::DimPack::Named) {
         // A pack name lives in its own namespace: it may be reused, but it may not name a
-        // dimension too (design principles 5.4).
+        // dimension too (design principles 7.4).
         if (dimBindAllowed_) {
             if (dimNames_ != nullptr && dimNames_->contains(group.packName)) {
                 diags_->of(SemanticDiag::DimensionNameAlreadyBound)
@@ -2344,7 +2344,7 @@ camel::core::type::ExtentForm Builder::visitExtent(const AST::node_ptr_t &ast) {
             // A dimension pack written where an extent stands is how many dimensions it stands for
             // -- the count `indices` walks in the value layer, spelled with the name the type
             // already gave the pack: `int[rest]` is the array of the rank `rest` reaches, and a
-            // `match type` case that binds `Dims` writes `int[Dims]` (design principles 5.4).
+            // `match type` case that binds `Dims` writes `int[Dims]` (design principles 7.4).
             return ExtentForm::linear({{name, 1}});
         }
         if (constasExtentNames_.contains(name)) {
@@ -2369,7 +2369,7 @@ camel::core::type::ExtentForm Builder::visitExtent(const AST::node_ptr_t &ast) {
         }
         if (dimBindAllowed_ && dimNames_ != nullptr) {
             // The first plain name in a parameter type binds the dimension; the ones after it
-            // in the same signature write the same extent (design principles 5.4).
+            // in the same signature write the same extent (design principles 7.4).
             dimNames_->insert(name);
             if (boundDims_ != nullptr) {
                 boundDims_->insert(name);
@@ -2438,7 +2438,7 @@ camel::core::type::ExtentForm Builder::visitExtent(const AST::node_ptr_t &ast) {
                                                         : addExtents(lhs, rhs, -1);
         case AST::BinaryDataOp::Mul:
             // A constant multiple keeps the extent linear; the product of two named dimensions is
-            // an expression, evaluated once its names are bound (design principles 5.4).
+            // an expression, evaluated once its names are bound (design principles 7.4).
             if (!lhs.isComputed() && !rhs.isComputed()) {
                 if (lhs.isConstant() && !rhs.isUnknown()) {
                     return scaleExtent(rhs, lhs.constant());

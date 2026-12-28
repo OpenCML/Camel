@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Enums in the C++ a Camel program is translated into (docs/design/cpp-standalone).
+ * Enums in the C++ a Camel program is translated into (docs/design/targets/cpp.cn.md).
  *
  * A value of an enum type is a struct the generated file declares for that type: a tag, the
  * position of the variant, and a std::variant holding the payload of that variant (monostate

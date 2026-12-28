@@ -18,7 +18,7 @@
 // someone names it; a repo plan is outside the language suite, so the whole tree and the release
 // gate leave it out and a run names `test/plans/repo` when it wants it. Everything that needs to
 // know which directory is which, or what "the whole tree" means on a shared host, imports it from
-// here instead of spelling it again. The design is docs/design/testing/README.cn.md; the
+// here instead of spelling it again. The design is docs/design/testing/suite.cn.md; the
 // conventions are docs/test-plans.md, "Five Kinds Of Plan".
 
 import fs from 'node:fs'

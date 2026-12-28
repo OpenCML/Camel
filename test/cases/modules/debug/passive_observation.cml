@@ -2,8 +2,8 @@
  * A passive observation does not force the computation it would print. The read below would fault
  * (`NotFound`) if it ran; the observation's result is unused, so the read is not computed, no debug
  * line is written, and the program still prints `done`. The same holds for the observation inside a
- * branch the program never takes: a passive observation never makes a branch run (design release
- * principles 121; evaluation/resources 66-67).
+ * branch the program never takes: a passive observation never makes a branch run (design
+ * principles 3.1; docs/design/evaluation/resources.cn.md 3).
  *
  * The read is `fs::read_text` through `!`, so a run of it is the observable difference: the test
  * would exit 1 instead of 0.

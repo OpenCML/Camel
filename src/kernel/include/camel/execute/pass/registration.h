@@ -4,7 +4,7 @@
 /*
  * The registry of pass kernels: **the operator's URI -> the C++ implementation**.
  *
- * A pass is a function of the standard library (design principles 9.3): its name, its
+ * A pass is a function of the standard library (design principles 10.1): its name, its
  * documentation and its parameters are one body-less declaration in `stdlib/<module>.cml`, and
  * the pipeline resolves a name by module and function. What C++ contributes is the implementation
  * and nothing else, and it contributes it from the file that implements the pass, as a
@@ -158,7 +158,7 @@ template <class Pass, class... Args> PassMaker makePass(Args &&...args) {
 /// read as the empty path.
 std::string pathArgument(const PassArgs &args, const std::string &name);
 
-/// The `constant_budget` parameter of the passes that fold (design principles 9.6): the bytes of
+/// The `constant_budget` parameter of the passes that fold (design principles 10.5): the bytes of
 /// constants folding may materialize in a graph. A negative value is read as 0, which materializes
 /// none of them. Its declaration is in stdlib/std.cml.
 size_t constantBudgetOf(const PassArgs &args);

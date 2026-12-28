@@ -86,7 +86,7 @@ void ParserImpl::parseType() {
     const size_t m = mark();
     if (cur_ == TK::DotDot || cur_ == TK::Ellipsis) {
         // `...E`: a type pack expanded, one member for each member of the packs `E` uses (design
-        // principles 5.6). It is read where a type is, and the builder says where it may stand.
+        // principles 7.6). It is read where a type is, and the builder says where it may stand.
         // The body is a whole type expression, so `...A[]` is the expansion of the array type
         // `A[]` and not the array of `...A`: an expansion is one type, and an array of it is
         // written `(...A)[]` or after a parenthesised body. A `...` here is reported as the
@@ -177,7 +177,7 @@ void ParserImpl::parseArrayDim() {
                     bump();
                 } else if (cur_ == TK::DotDot || cur_ == TK::Ellipsis) {
                     // The trailing pack of a dimension list is written `...` -- `T[...]` for any
-                    // rank, `f32[n, ...rest]` for the rest of them (design principles 5.4). A `...`
+                    // rank, `f32[n, ...rest]` for the rest of them (design principles 7.4). A `...`
                     // is reported as that spelling and read on, so one mistake is one sentence.
                     if (cur_ == TK::DotDot) {
                         unexpected({e(TK::Ellipsis)});
@@ -240,7 +240,7 @@ void ParserImpl::parseSpecType() {
                 // A literal written where a type argument stands is a data argument without its
                 // `const`; it is kept as one (the typeOrData alternative that is data) so the
                 // semantic layer says it is a value where a type is required, instead of the
-                // parser refusing the spelling (design principles 5.6: the angle brackets hold
+                // parser refusing the spelling (design principles 7.6: the angle brackets hold
                 // types and `const <expression>` values).
                 const size_t bm = mark();
                 parseLiteral();
@@ -292,7 +292,7 @@ void ParserImpl::parseAngledTypes() {
 
 /// matchTypeType : 'match' 'type' typeExpr '{' typeArm* '}'
 /// A type function's body that chooses by the shape or the identity of a type (design principles
-/// 5.6): the cases are those of the `match type` of values, and each gives a type.
+/// 7.6): the cases are those of the `match type` of values, and each gives a type.
 void ParserImpl::parseMatchTypeType() {
     const size_t m = mark();
     bump(); // match
@@ -321,7 +321,7 @@ void ParserImpl::parseMatchTypeType() {
 
 /// typeArm : 'case' typeCasePattern ('|' typeCasePattern)* whenClause? '=>' typeExpr
 /// A case of a type function's `match type` takes the guard a value-level `match` case takes
-/// (design principles 5.5): `case _ when is_numeric::<T>() => int[0]` is
+/// (design principles 7.5): `case _ when is_numeric::<T>() => int[0]` is
 /// taken only where the predicate holds, and a case whose guard does not hold falls through to
 /// the one written after it.
 void ParserImpl::parseTypeArm() {
@@ -462,7 +462,7 @@ void ParserImpl::parsePrimaryType() {
 
 /// structType  : '{' (keyTypePair (',' keyTypePair)*)? ','? '}'
 /// keyTypePair : tagUse* identDef ':' typeExpr
-/// A field may be tagged (`#tag x: int`, design principles 6.2).
+/// A field may be tagged (`#tag x: int`, design principles 9.2).
 void ParserImpl::parseStructType() {
     const size_t m = mark();
     bump();
@@ -533,13 +533,13 @@ void ParserImpl::parseFuncType() {
 ///   (',' usesEntry)* ']' | 'uses' 'only' '[' onlySelector (',' onlySelector)* ']' | 'pure')*
 /// onlySelector : 'var'? (identRef | '*' | 'handle')
 ///
-/// What a function type says about the resources a call touches (design effects plan 3.1):
+/// What a function type says about the resources a call touches (docs/design/evaluation/resources.cn.md 4):
 /// `pure` says none; `uses` names parameters (the values a call touches) and resources
 /// (ambient state, a module's resource, or a group of them). A bare `uses` names one resource;
 /// two or more are one bracket list. A comma after a bare `uses` is therefore not a second entry:
 /// it belongs to the enclosing parameter or field list, as the comma in
 /// `g(f: () => int uses fs, n: int)` does. `spelling` is the clause's leading
-/// word and says something of the same kind (design principles 9.5): the body may read the
+/// word and says something of the same kind (design principles 10.4): the body may read the
 /// spelling of the program -- a name, a source position, creation order and creation numbers, the
 /// text a node shows -- which is a capability rather than an effect, so it is written in this
 /// clause and carried by the same type. It is leading for the same reason `pure` is: the AST
@@ -548,7 +548,7 @@ void ParserImpl::parseFuncType() {
 /// a `uses` is read here and refused when the clause is compiled (PureAndUses), so the error names
 /// the two words rather than the token after them.
 ///
-/// `panic` is the fourth word of this position (design principles 3.9): a call of
+/// `panic` is the fourth word of this position (design principles 3.6): a call of
 /// the operator it is written on can fail, and a declaration that leaves it out promises that no
 /// call does. It takes no list, unlike `uses`, and it is written beside `pure`. It is consumed in
 /// the run of words before `uses` -- the run `Builder::visitResourceClause` reads as the clause's

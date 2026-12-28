@@ -2,7 +2,7 @@ id = "compile.range_shared_names"
 order = 953
 tier = "fast"
 tags = ["feat", "compile", "overloads"]
-desc = "A name is one set of candidates: the prelude's `Range` functions of `map`/`filter`/`foreach` and the array operators of the same spelling are chosen by the argument type (design principles 4.4), from any module"
+desc = "A name is one set of candidates: the prelude's `Range` functions of `map`/`filter`/`foreach` and the array operators of the same spelling are chosen by the argument type (design principles 6.4), from any module"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

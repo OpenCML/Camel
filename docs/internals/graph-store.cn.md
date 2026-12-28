@@ -1,6 +1,6 @@
 # 图存储与提交
 
-这一篇回答：图在内核里怎样存、怎样读、怎样改、怎样成为新版本、怎样被回收，提交时查什么，改写后怎样追溯值。读者是改节点种类或端口组、加读图谓词、写会改图的遍、加提交检查的人。语言层规定见 [../graph-model/model.cn.md](../graph-model/model.cn.md)、[../graph-model/storage.cn.md](../graph-model/storage.cn.md)。
+这一篇回答：图在内核里怎样存、怎样读、怎样改、怎样成为新版本、怎样被回收，提交时查什么，改写后怎样追溯值。读者是改节点种类或端口组、加读图谓词、写会改图的遍、加提交检查的人。语言层规定见 [../graph-model/model.cn.md](../design/graph-model/model.cn.md)、[../graph-model/storage.cn.md](../design/graph-model/storage.cn.md)。
 
 ## 1. 职责
 
@@ -69,7 +69,7 @@
 
 封印检查被发布的图本身：区域表自洽；入口、出口、输出、返回、端口与闭包的编号有效；出口等落在随函数体一定运行的位置（祖先不含 `Arm`、`LoopCond`、`LoopBody`）；流作为值的位置合法（流不作集合元素、不被闭包带过调用）；输入段与负载在范围内；按种类的最小结构（`GATE` 恰一个数据输入与至少一个同步前驱，`PICK` 的普通输入是选择子加每臂一个结果等）；每个 `PICK` 的臂区域与结果对应、臂里无节点等待它、节点只读同一或包住它的控制区域里的节点；沿全部输入边无环（给出环上路径）；边上类型相容；块里语句成一条链；`FUNC` 的实参数等于被调图端口数；图端口就是自己签名声明的参数；引用表自洽（`checkGraphCrossReferences`）。违规一次收集、带图名与节点号报告；新加检查先写成只收集的测试遍清完已有违规再强制。
 
-分档检查是图编辑六项里的后两项：**效应包含**（函数体足迹必须在自己类型声明的子句内，分析说不出名字的足迹也拒绝；起点版本本就超出自己类型的按编译器缺陷 `GraphBeforeEditBeyondType` 报告）与**顺序完整**（同一区域内同一资源上至少一个写的两个访问必须有路径相连；同一 `PICK` 的不同臂之间不要求有先后，循环内外经循环节点排序，`unordered` 资源不作承诺）。问不问由编辑决定（表见 [../graph-editing/README.cn.md](../graph-editing/README.cn.md) 8.1）：只用不新增访问的编辑（`replace`、`erase`、`eval`、`outline`）时两项是定理、发行构建不问，用了 `inline`、`order` 或底层原地改的照问；范围缩到这次碰过的区域及其外层。顺序完整没有豁免：程序里不出现无序的冲突对（前端给每个冲突对排先后，表里空着的格子是定理），提交碰到的区域里有没有序的对就是这次提交自己的事；特化与克隆也一样，它复制来的对在来源图里已经有序。命令行 `--commit-check all` 让每张图答每个问题。
+分档检查是图编辑六项里的后两项：**效应包含**（函数体足迹必须在自己类型声明的子句内，分析说不出名字的足迹也拒绝；起点版本本就超出自己类型的按编译器缺陷 `GraphBeforeEditBeyondType` 报告）与**顺序完整**（同一区域内同一资源上至少一个写的两个访问必须有路径相连；同一 `PICK` 的不同臂之间不要求有先后，循环内外经循环节点排序，`unordered` 资源不作承诺）。问不问由编辑决定（表见 [../design/graph-editing/README.cn.md](../design/graph-editing/README.cn.md) 8.1）：只用不新增访问的编辑（`replace`、`erase`、`eval`、`outline`）时两项是定理、发行构建不问，用了 `inline`、`order` 或底层原地改的照问；范围缩到这次碰过的区域及其外层。顺序完整没有豁免：程序里不出现无序的冲突对（前端给每个冲突对排先后，表里空着的格子是定理），提交碰到的区域里有没有序的对就是这次提交自己的事；特化与克隆也一样，它复制来的对在来源图里已经有序。命令行 `--commit-check all` 让每张图答每个问题。
 
 **遍边界**（`src/kernel/execute/pass.cpp`）。遍前：整个程序的函数体效应不超出声明的实现体（`judgeImplBodyEffects`），带多种写法而遍不收则报 `PassNeedsExtraction`。遍后（`passBoundaryViolation`）：不出现遍没拿到的图；选了保序的遍，效应、顺序与资源须与遍前相配；算子端口按声明；根图入口出口合法；每个效应都站在一次读或链上的位置上（保留却无人读的效应是孤儿）；最后对整个程序做分档检查。保序比较只在被选中时做。
 
@@ -81,4 +81,4 @@
 - [frontend.cn.md](frontend.cn.md)：经 `GraphTransaction` 建图；[modules-units.cn.md](modules-units.cn.md)：缓存读写冻结图。
 - [passes-rewrite.cn.md](passes-rewrite.cn.md)：遍与重写引擎经会话改图，遍驱动与边界检查。
 - [exec-relation.cn.md](exec-relation.cn.md)：执行计划按图版本缓存；[operators.cn.md](operators.cn.md)：算子记录；[values-memory.cn.md](values-memory.cn.md)：类型、常量、回收器；[overview.cn.md](overview.cn.md)：分层。
-- 规则出处：[../principles.cn.md](../principles.cn.md)（2.3、3.1、9.1、9.5、9.12、10.5）；[../graph-model/README.cn.md](../graph-model/README.cn.md)；[../graph-editing/README.cn.md](../graph-editing/README.cn.md)；[../../architecture/abstractions.cn.md](../../architecture/abstractions.cn.md) 第 1、2 节。
+- 规则出处：[../design-principles.cn.md](../design-principles.cn.md)（2.3、3.1、10.1、10.4、11.3、14.4）；[../design/graph-model/README.cn.md](../design/graph-model/README.cn.md)；[../design/graph-editing/README.cn.md](../design/graph-editing/README.cn.md)。

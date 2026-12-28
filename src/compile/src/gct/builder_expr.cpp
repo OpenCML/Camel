@@ -151,7 +151,7 @@ void Builder::reportExitInUnusedArm(const AST::node_ptr_t &exit) {
         return;
     }
     // `return null` and a bare `return` are reported like any other: an arm needs no value
-    // to compile (design principles 3.7: an `if` without `else` has none, and its arm may
+    // to compile (design principles 4.1: an `if` without `else` has none, and its arm may
     // be of any type), so one written there was most likely meant to leave the function.
     // One report per statement: the arm of `case a | b` is lowered once for each pattern.
     const auto range = exit->load()->tokenRange();
@@ -178,7 +178,7 @@ node_ptr_t Builder::makeExec(bool synced, bool operands) {
 Whether this subtree writes a `return` of its own: one that ends a block of the body it is written
 in rather than the body of a function written inside it.
 
-A block's body has no `return` (design `docs/design/graph-editing/README.cn.md` 2 and 15.1): the
+A block's body has no `return` (design `docs/design/graph-editing/edit.cn.md` 1): the
 body ends where it ends, and an edit block's commit is written after it, so a `return` written in
 the body ends the body before that commit -- the block would hand on neither the committed function
 nor the draft's changes. "Leave the function alone" is written by writing no edit: a `view` first,
@@ -375,7 +375,7 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         *bodyNode << overNameNode << draftVar << execNode << commit;
     }
     // The head's name is the block's root, and a view's body runs as a call of a closure that takes
-    // it as its first argument (design `docs/design/graph-editing/README.cn.md` 90), so the
+    // it as its first argument (design `docs/design/graph-editing/edit.cn.md` 1), so the
     // parameter is in that closure's type: a view's root is the read-only graph. An edit's root is
     // the draft, which the body's own closure binds from `operator edit` -- there is no parameter
     // to give, because nothing outside that closure has the draft.
@@ -448,7 +448,7 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
     // which is `T!` of the closure's result. A `view` block reads and
     // changes nothing, so it keeps the plain call: a fault in a view is the program's, not a value.
     // The block closure's one parameter is the block's root: the handle the compiler gives the
-    // body, which no source name reaches (design `docs/design/graph-editing/README.cn.md` 64). It
+    // body, which no source name reaches (design `docs/design/graph-editing/edit.cn.md` 1). It
     // is asked for from the head's function value -- the block's `f` -- and the operator answers
     // with the read-only graph; a view's root is a `Graph` like a handle.
     node_ptr_t rootHandle = nullptr;
@@ -493,7 +493,7 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         "gct.block.call");
     // What this node is: the block's own value, the place the type the position gives the block is
     // stated. A position that knows a type states it on this node instead of converting the value
-    // to it (`design/graph-editing` 2, 15.1: the block is where the declaration is written).
+    // to it (`docs/design/graph-editing/edit.cn.md` 1: the block is where the declaration is written).
     tree_->setBlockValue(valueNode);
     LEAVE("BlockHeaded");
     return valueNode;
@@ -501,7 +501,7 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
 
 /*
 TryExpr(StmtBlock body) : Data ;
-A `try` block (design principles 3.9) is a block applied where it is written, the way a headed
+A `try` block (design principles 3.6) is a block applied where it is written, the way a headed
 block's body already is: a function with no parameters whose body is that block, made where the
 block stands, so a name the body uses from outside is captured as any block's is. What is
 different is the boundary: the block is its own graph, and what the graph does at its exit is
@@ -570,7 +570,7 @@ node_ptr_t Builder::visitDecoratedBlock(const AST::node_ptr_t &ast) {
 
 node_ptr_t Builder::visitValueExpecting(const AST::node_ptr_t &ast, Type *expected) {
     // Only a block-headed expression has a type to take from its position here: a block's value
-    // is `G!`, the expectation (`design/graph-editing` 2, 15.1), and the block is the one place
+    // is `G!`, the expectation (`docs/design/graph-editing/edit.cn.md` 1), and the block is the one place
     // the declaration is written, so the block takes it while it is lowered. Every other value is
     // built as it stands and checked where it is used, which is where it was checked before.
     if (expected != nullptr && ast != nullptr && ast->type() == AST::LoadType::Data) {
@@ -643,7 +643,7 @@ node_ptr_t Builder::visitStmtBlock(const AST::node_ptr_t &ast, bool decorators) 
     // The ExecLoad node represents the execution of the statement block
     const auto &stmtBlock = ast->loadAs<AST::StmtBlockLoad>();
     // Numeric permissions are permission tags, resolved by the graph builder where they are
-    // written (design principles 7.2, 7.5): the statement block carries none of its own.
+    // written (design principles 8.2, 8.5): the statement block carries none of its own.
     node_ptr_t execNode = makeExec(stmtBlock->synced());
     // An `atomic` block: its list is read where the block is written, outside the block, and a
     // second `atomic` inside it is refused (it would take resources while holding some).
@@ -666,7 +666,7 @@ node_ptr_t Builder::visitStmtBlock(const AST::node_ptr_t &ast, bool decorators) 
     // Push a new scope for the statement block
     pushScope();
     // The `using namespace` written in the block apply to the whole block, and to it only
-    // (design principles 10.2).
+    // (design principles 14.2).
     std::vector<Reference> blockUsings;
     for (const auto &stmt : *ast->atAs<AST::RepeatedLoad>(0)) {
         if (stmt->type() == AST::LoadType::Stmt &&
@@ -731,7 +731,7 @@ node_ptr_t Builder::visitStmtBlock(const AST::node_ptr_t &ast, bool decorators) 
     setOriginFromAst(context_, execNode, ast, camel::source::OriginKind::GctNode, "gct.block");
     registerGctSemantic(context_, execNode, ast);
     // The tags written before the block (`#kernel { ... }`): they hold for the statements
-    // written in it (design principles 6.2).
+    // written in it (design principles 9.2).
     attachTagUses(execNode, ast);
     // Return the ExecLoad node representing the processed statement block
     return execNode;
@@ -1029,7 +1029,7 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
 
     // A subscript writes each dimension of the value it reads: a position `i`, a range `a:b`
     // (either end left out, a step after a second colon) or an integer array `idx` (design
-    // principles 5.4). A dimension written `:` names nothing and is kept whole. Every written
+    // principles 7.4). A dimension written `:` names nothing and is kept whole. Every written
     // dimension is one node of the core's own -- the index along that dimension for a position or
     // an integer array, which drops the dimension, and the slice along it for a range, which keeps
     // it -- so they are collected here in the order the subscript wrote them and built from the
@@ -1060,7 +1060,7 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
     }
 
     // A subscript is one node per written dimension, from the last dimension written back to the
-    // first (design principles 5.4). Going backwards is what keeps the axis of every dimension the
+    // first (design principles 7.4). Going backwards is what keeps the axis of every dimension the
     // one the subscript gave it: a node takes or slices one dimension and leaves the number of
     // every dimension before it as it was, so `t[a..b, c]` slices on axis 0 and then takes the
     // position on axis 1 of that slice, and the reading of the sliced dimension is the same one
@@ -1202,19 +1202,19 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
     switch (binaryExpr->op()) {
     case AST::BinaryDataOp::LogicalOr:
     case AST::BinaryDataOp::LogicalAnd: {
-        // `||` and `&&` are branches, not operators (design principles 4.2).
+        // `||` and `&&` are branches, not operators (design principles 6.2).
         node_ptr_t res = visitLogicalExpr(ast);
         LEAVE("BinaryExpr");
         return res;
     }
     case AST::BinaryDataOp::StrictEq: {
-        // `a === b` is the elementwise equality (design principles 4.2): the group holding the
+        // `a === b` is the elementwise equality (design principles 6.2): the group holding the
         // scalar comparison, which the tensor module also exports its array entry into. The
         // whole comparison is `==`, the reduction of this one, and is a different group.
         opNode = tree_->makeDRef("__strict_eq__");
     } break;
     case AST::BinaryDataOp::StrictNeq: {
-        // `a !== b` is the negation of `a === b` (design principles 4.2, 4.3): the comparison
+        // `a !== b` is the negation of `a === b` (design principles 6.2, 6.3): the comparison
         // built here is `===`'s, resolved in its group with whatever overloads `===` has, and
         // the negation is wrapped around its call below, so the operands are evaluated once and
         // the result is negated element by element. It is built here rather than in the builder
@@ -1224,7 +1224,7 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         opNode = tree_->makeDRef("__strict_eq__");
     } break;
     case AST::BinaryDataOp::Index:
-        // A subscript is built above, one node per dimension it writes (design principles 5.4).
+        // A subscript is built above, one node per dimension it writes (design principles 7.4).
         throw std::runtime_error("A subscript reached the ordinary binary operands");
         return nullptr;
     default: {
@@ -1301,7 +1301,7 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
         nodeOrigin(lhsNode)};
 
     // The right-hand side of an ordinary binary operator. A subscript never reaches here: it is
-    // built above, one node per dimension it writes (design principles 5.4).
+    // built above, one node per dimension it writes (design principles 7.4).
     {
         const auto &rhsASTNode = ast->atAs<AST::DataLoad>(1);
         node_ptr_t rhsNode     = visitData(rhsASTNode);
@@ -1341,7 +1341,7 @@ node_ptr_t Builder::visitBinaryExpr(const AST::node_ptr_t &ast) {
 
 /*
 `a && b` is `if a then b else false`, `a || b` is `if a then true else b` (design principles
-2.11): a branch on the left side with the right side as one arm, so the right side is
+6.2): a branch on the left side with the right side as one arm, so the right side is
 evaluated only when the left does not decide. The node built has the children the `if` would
 have; its kind keeps what was written (see BranchKind). Neither can be overloaded: no
 name is looked up for them. The eager, overloadable pair is `&` and `|` (`__and__`,
@@ -1418,7 +1418,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
     case AST::ReservedDataOp::NullThen:
     case AST::ReservedDataOp::ErrorThen: {
         // `a ?? b` / `a !! b`: a branch on the tag of `a` whose first arm is `b` (design
-        // principles 3.9). The graph builder knows the types; it adds the arm that takes the
+        // principles 3.6). The graph builder knows the types; it adds the arm that takes the
         // value out of `a`.
         const bool onNull = reservedExpr->op() == AST::ReservedDataOp::NullThen;
         res               = tree_->makePick(onNull ? BranchKind::NullThen : BranchKind::ErrorThen);
@@ -1445,7 +1445,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
     } break;
     case AST::ReservedDataOp::Unwrap: {
         // `x!`: the value out of `x`, and the failure it carries becomes a fault (design
-        // principles 3.9). Whether `x` is a `T?` or a `T!` is a question of its type, which this
+        // principles 3.6). Whether `x` is a `T?` or a `T!` is a question of its type, which this
         // builder does not know, so the two arms are made by the graph builder; what is written
         // here is the branch and the value it takes apart. The node is located at the mark.
         res = tree_->makePick(BranchKind::Unwrap);
@@ -1464,7 +1464,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
         const auto &kwargsNode = ast->atAs<AST::RepeatedLoad>(2);
         // A positional argument written after a named one is refused where the call is built:
         // the parser keeps it apart (an argument list writes its positional arguments first),
-        // and the call names itself in the report (design principles 4.4).
+        // and the call names itself in the report (design principles 6.4).
         if (const camel::source::origin_id_t stray = reservedExpr->positionalAfterNamed();
             stray != camel::source::kInvalidOriginId) {
             AST::node_ptr_t at = lhsASTNode;
@@ -1520,7 +1520,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
         int32_t argSlot                                      = 0;
         // The name of each argument, aligned with the arguments in the order written: empty for
         // a positional one. The name is not a child of the LINK; the call checks it against the
-        // callee when the call is resolved (design principles 4.4).
+        // callee when the call is resolved (design principles 6.4).
         std::vector<std::optional<std::string>> argNames;
         const auto appendArgument = [&](node_ptr_t gctArg) {
             *res << gctArg;
@@ -1560,7 +1560,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
             appendArgument(gctArg);
         }
         for (const auto &argNode : *kwargsNode) {
-            // `f(1, by: 2)`: an ordinary argument given by name (design principles 4.4). The
+            // `f(1, by: 2)`: an ordinary argument given by name (design principles 6.4). The
             // value is an argument of the call like any other; the name is kept beside it and
             // resolved against the callee's declaration when the call is built.
             const auto &named = argNode->loadAs<AST::NamedDataLoad>();
@@ -1584,7 +1584,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
         *res << visitData(lhsASTNode);
         for (const auto &argument : *ast->atAs<AST::RepeatedLoad>(1)) {
             if (argument->type() == AST::LoadType::NamedType) {
-                // `A = int`: the name as a constant, then the type (design principles 5.9).
+                // `A = int`: the name as a constant, then the type (design principles 7.9).
                 const auto &named = argument->loadAs<AST::NamedTypeLoad>();
                 *res << tree_->makeData(std::make_shared<StringData>(named->getRef().toString()));
                 node_ptr_t namedType = tree_->makeType(visitType(argument->at(0)));
@@ -1628,7 +1628,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
         int32_t argSlot                                      = 0;
         // The name of each argument, aligned with the arguments; empty for a positional one.
         // The name is not a child of the WITH: the binding checks it against the callee when
-        // the call is resolved (design principles 4.4).
+        // the call is resolved (design principles 6.4).
         std::vector<std::optional<std::string>> argNames;
         for (auto &argNode : *argsNode) {
             node_ptr_t gctArg = visitData(argNode);
@@ -1660,7 +1660,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
 
     case AST::ReservedDataOp::Comp:
     case AST::ReservedDataOp::Compose: {
-        // `a..b` is the interval and `a <> b` the composition (design principles 4.2). GCT has no
+        // `a..b` is the interval and `a <> b` the composition (design principles 6.2). GCT has no
         // types, so each goes on as a call of the compiler's own name for it, which the GIR
         // builder resolves: `Comp` is the interval alone and `Compose` the composition alone; the
         // token the program wrote decides which, so no reader has to guess from the operands.
@@ -1754,7 +1754,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
             asTagged(dstType) == nullptr && !intoCollection) {
             const auto &data        = dataNode->data();
             const CastSafety safety = dstType->castSafetyFrom(data->type());
-            // `as` is the conversion `T(x)` (design/release/operators/integers, section 4): a
+            // `as` is the conversion `T(x)` (docs/design/operators/integers, section 4): a
             // pair the table conversion accepts (`5 as float`, `200 as i8`, `'42' as int`) is a
             // CAST node like any other cast, so the conversion happens when the program runs --
             // a value the target cannot hold is the run-time fault of section 4, warned about
@@ -1836,7 +1836,7 @@ node_ptr_t Builder::visitIfExpr(const AST::node_ptr_t &ast) {
     // Whether this `if` is a statement whose value nothing takes: its arms are then lowered
     // as arms of an unused branch (see ValueUse).
     const bool valueUnused = std::exchange(valueUse_.unusedCtrl, nullptr) == ast.get();
-    // Design principles 3.7: an `if` without `else` has no value, so it can only stand as
+    // Design principles 4.1: an `if` without `else` has no value, so it can only stand as
     // a statement. (As the last statement of a block it gives the block no value either;
     // what then expects one reports the missing value by the type.)
     const bool isStatement = std::exchange(valueUse_.stmtExpr, nullptr) == ast.get();
@@ -1925,7 +1925,7 @@ LoopExpr(state, binder) : Repeated Data inits, Optional Data sequence, Optional 
                           Optional Data filter, StmtBlock body ;
 The filter child is written only when the loop has an `if`; without it the body is the fourth child,
 with it the fifth (src/parse/include/camel/parse/ast/data.h, LoopExprLoad).
-A loop (design principles 3.10) becomes one LOOP node (camel/compile/gct/node.h,
+A loop (design principles 4.3) becomes one LOOP node (camel/compile/gct/node.h,
 Node::loopKind): the first values and the sequence are expressions where the loop is; the
 condition and the body are scopes of their own, the way the arms of an `if` are; a loop body
 written in a block or a function under a permission tag is part of it. The names of the state
@@ -1958,7 +1958,7 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
         elements.push_back(name.toString());
     }
     // A dimension name lives only in types: a loop state or element name may not share it
-    // (design principles 5.4; types.cn.md 5.2). `_` binds no name.
+    // (design principles 7.4; types.cn.md 5.2). `_` binds no name.
     if (dimNames_ != nullptr && !dimNames_->empty()) {
         const auto rejectDimensionName = [&](const Reference &name) {
             if (name.ident() == "_" || !dimNames_->contains(name.ident())) {
@@ -2151,7 +2151,7 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
     *pickNode << subjectNode;
     const node_ptr_t dRefNode = subjectNode;
     // A dimension name lives only in types: a name a `match` pattern binds may not share it
-    // (design principles 5.4; types.cn.md 5.2). `_` binds no name.
+    // (design principles 7.4; types.cn.md 5.2). `_` binds no name.
     const auto rejectDimensionName = [&](const std::string &name, auto where) {
         if (name.empty() || name == "_" || dimNames_ == nullptr || !dimNames_->contains(name)) {
             return;
@@ -2203,7 +2203,7 @@ node_ptr_t Builder::visitMatchExpr(const AST::node_ptr_t &ast) {
             caseLoadType == AST::LoadType::Data &&
             aCaseNode->front()->loadAs<AST::DataLoad>()->dataType() == AST::DataType::Ref) {
             // `case v` / `case error` / `case error e`: the fixed patterns over a `T?` / `T!`
-            // (design principles 3.8). `error` at the start of a pattern is a keyword, not a name:
+            // (design principles 3.7). `error` at the start of a pattern is a keyword, not a name:
             // the pattern's own reference is that word, and the child, if any, is the name the
             // error is bound to. So `case error` matches the error and binds nothing, and `case
             // error e` binds it under `e`. The graph builder, which knows the scrutinee's type,
@@ -2308,7 +2308,7 @@ node_ptr_t Builder::visitMatchType(const AST::node_ptr_t &ast) {
         bool catchAll        = false;
         bool unreachableSeen = false;
         // A guarded `_` selects the types its predicate holds for, so a case after it is
-        // reachable (design principles 5.5).
+        // reachable (design principles 7.5).
         const bool guarded = AST::typeCaseGuardOf(caseAst) != nullptr;
         for (const AST::TypeCasePattern &pattern : caseLoad->patterns()) {
             const GCT::TypeCaseKind kind = static_cast<GCT::TypeCaseKind>(pattern.kind);

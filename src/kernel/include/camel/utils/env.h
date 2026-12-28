@@ -19,7 +19,7 @@
 /*
  * The process environment, at the one place where it is read and written.
  *
- * Names and values are UTF-8, like every Camel string (design principles 11.1). On Windows the
+ * Names and values are UTF-8, like every Camel string (design principles 14.5). On Windows the
  * environment is UTF-16: reading it through the narrow C runtime decodes it in the process code
  * page, so a value or a `PATH` entry that page cannot express (a user name in Chinese, an emoji
  * in a directory name) came back as bytes that are not UTF-8 at all. The wide interface returns

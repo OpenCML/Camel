@@ -8,7 +8,7 @@
  *
  * and the diagnostics of each step. The concrete tree is kept whatever the outcome: the tools
  * that describe a file being edited (the language server, the formatter) work on it.
- * See docs/technical/34_handwritten_parser.md.
+ * See docs/internals/frontend.cn.md 4.
  */
 
 #pragma once

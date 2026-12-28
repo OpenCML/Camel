@@ -1,10 +1,10 @@
 /// A `constas` value the use gives is what a case's guard reads: `Bag<f32, const 4>` and
 /// `Bag<f32, const 7>` differ only in that value, and each takes the arm its own guard selects.
 /// The predicate is folded where the use gives the value, so a type function divides by the value
-/// the program writes and nothing about the two instances is decided later (design principles 5.6).
+/// the program writes and nothing about the two instances is decided later (design principles 7.6).
 ///
 /// The two calls of `width` are two instances of one declaration, told apart by the value alone:
-/// the value is part of the instance key (design principles 5.4), so `n = 4` and `n = 7` have one
+/// the value is part of the instance key (design principles 7.4), so `n = 4` and `n = 7` have one
 /// body each rather than one body asked twice.
 import { is_same } from types
 

@@ -7,9 +7,9 @@
  *
  * `unit_cache.h` owns the container, which is a text header of the keys a unit is valid under and
  * a record of what the unit is. What it does not own is the unit's own bytes, and this is their
- * format: `docs/design/graph-model/README.cn.md` says the container is a file header, the module's
+ * format: `docs/design/graph-model/model.cn.md` says the container is a file header, the module's
  * interface, the graph blocks and the unit's own number table, and
- * `docs/design/module-cache/README.cn.md` says what the body holds -- the unit's top-level segment
+ * `docs/design/modules/cache.cn.md` says what the body holds -- the unit's top-level segment
  * and function graphs, the generic instances it asked for, and one interface. This version writes
  * the function graphs and the interface; the top-level segment is not in it yet.
  *
@@ -19,7 +19,7 @@
  * program: a callee written as a program number would mean a different graph after a load that
  * numbered the units in another order, so a callee is written as the other unit's module key and
  * the graph's id inside that unit, and the load turns those into program numbers
- * (`resolveUnitBody`, and `docs/design/module-cache/README.cn.md` on references to other units).
+ * (`resolveUnitBody`, and `docs/design/modules/cache.cn.md` on references to other units).
  *
  * The body also carries its unit's type table. A `TypeId` is a handle this process gave a type and
  * means nothing in another process, so a graph block names every type by its index in this table

@@ -1,6 +1,6 @@
 // `pure` says a call writes nothing. The body of `say` writes the standard output, so the
 // signature promises something the body does not keep: the declaration is refused where it is
-// written, and the resource the clause leaves out is named (design effects plan, step 5).
+// written, and the resource the clause leaves out is named (docs/design/evaluation/resources.cn.md, step 4).
 
 /// The clause promises no write; the body writes `console`.
 func say() => int pure sync {

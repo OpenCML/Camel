@@ -1,5 +1,5 @@
 /**
- * Rules that declare `with` parameters (design principles 5.5, rewrite design 2 (second version)
+ * Rules that declare `with` parameters (design principles 7.5, rewrite design 2 (second version)
  * 1), and the passes that use them.
  *
  * A rule's `with` parameters are written before the declaration, as a function writes its own,

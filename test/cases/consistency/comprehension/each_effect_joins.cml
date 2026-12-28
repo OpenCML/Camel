@@ -1,6 +1,6 @@
 /**
  * Three joins, with a round that prints. An EACH says its rounds have no order among them, and
- * nothing else (design principles 3.6): a repetition the program wrote with `each` keeps that shape
+ * nothing else (design principles 4.2): a repetition the program wrote with `each` keeps that shape
  * whatever its rounds write, and the join is the one the repetition names -- `each ... if` over the
  * stream read by `->first` stops at the first kept round, `each arrived` answers the round it meets
  * first, `each ... if` keeps the rounds that hold, and `each` collects every round by position.

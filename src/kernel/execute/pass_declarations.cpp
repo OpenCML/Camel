@@ -20,7 +20,7 @@ namespace camel::execute::detail {
 namespace {
 
 /// The file a module's declarations are in, when the module resolves to one: the file the name
-/// stands for, as the loader resolves it (`Context::getModulePath`, design principles 10.2) -- the
+/// stands for, as the loader resolves it (`Context::getModulePath`, design principles 14.2) -- the
 /// importing module's own directory first, and for a name the pipeline resolves from the entry
 /// program that is the entry program's own directory, then the module roots, then the standard
 /// library. A module is a file, and a pass's parameters are the declaration's `with` list in that
@@ -29,7 +29,7 @@ namespace {
 /// name the roots do not answer: a library pass asks the roots, as it always did.
 ///
 /// A `.cmo` stands for its module and the `.cml` beside it is that module's declaration module
-/// (design principles 6.4), which is where the parameters are written.
+/// (design principles 9.4), which is where the parameters are written.
 std::optional<std::string>
 resolvedDeclarationFile(const std::string &module, const camel::core::context::context_ptr_t &ctx) {
     if (module.empty() || module.find("::") != std::string::npos || !ctx) {
@@ -51,7 +51,7 @@ resolvedDeclarationFile(const std::string &module, const camel::core::context::c
 }
 
 /// The files a declaration of `module` could be in, as the file system writes them. A module root
-/// is Camel text (UTF-8, design principles 11.1), so it meets the file system through
+/// is Camel text (UTF-8, design principles 14.5), so it meets the file system through
 /// `camel::utils::pathFromUtf8` and not through `std::filesystem::path`'s narrow constructor: that
 /// one decodes the bytes in the process code page, and a root outside it then names a file that
 /// does not exist -- the search "found" nothing while every candidate the message printed looked
@@ -61,7 +61,7 @@ resolvedDeclarationFile(const std::string &module, const camel::core::context::c
 /// the fallback of the lookup below for a name that resolves to no module file at all. The entry
 /// program's own directory is a candidate in the one case the roots cannot answer: the module the
 /// pipeline names from the entry program (`entryModuleNameOf`), whose file is the entry program and
-/// whose directory is deliberately not a module root (design principles 10.2). For every other
+/// whose directory is deliberately not a module root (design principles 14.2). For every other
 /// module this is the list it always was, in the order it always had.
 std::vector<std::filesystem::path> declarationCandidatesFor(
     const std::string &module, const camel::core::context::context_ptr_t &ctx) {
@@ -91,7 +91,7 @@ std::vector<std::filesystem::path> declarationCandidatesFor(
 /// The file the declarations of `module` are in, or empty when nothing names one. A pass resolves
 /// through this for every word of the pass list: a module the entry program declares is asked the
 /// loader's way first (`resolvedDeclarationFile`: the file the name stands for, design principles
-/// 10.2 and 6.4), because the entry program's directory is not a module root and no root can name
+/// 14.2 and 9.4), because the entry program's directory is not a module root and no root can name
 /// it; then the roots as the report lists them, and each search builds the candidate paths and asks
 /// the file system about them, so a search that found its file is kept, under the module and the
 /// directories it searched. A module that is not the entry program's is asked the roots first, as

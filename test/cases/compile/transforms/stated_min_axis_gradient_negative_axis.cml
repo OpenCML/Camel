@@ -3,7 +3,7 @@
 // This program used to read the gradient of `sum(min<-1, false>(x))` -- `-1` as "the last axis", the
 // lane minimum of each row, with a tie in the first row -- and the axis reductions refuse a negative
 // axis now: an axis is a position counted from 0, and the row of this `[2, 3]` operand is axis `1`
-// (design principles 5.4). The numbers the old spelling read are the ones the same program gives
+// (design principles 7.4). The numbers the old spelling read are the ones the same program gives
 // with `min<1, false>`: lanes `[1.0, 4.0]`, value `5.0`, and the tie's gradient
 // `[[0.0, 1.0, 1.0], [0.0, 1.0, 0.0]]` -- `stated_min_axis_gradient_tie.cml` is that reading now,
 // and this case reads the refusal instead, because a fault case reads nothing after it.
@@ -16,7 +16,7 @@
 import { grad } from autodiff
 import { min, sum } from tensor
 
-/// The engine's spelling: the differentiated value is the `with` parameter (design principles 9.9).
+/// The engine's spelling: the differentiated value is the `with` parameter (design principles 12.1).
 with <w: float[...]>
 func total() => float {
     return sum(min<-1, false>(w))

@@ -219,7 +219,7 @@ Type *computeTangent(Type *primal, Audience audience) {
             // tangent *is* the aggregate -- the named struct a caller holds, and not a second type
             // with the same fields. The same reading an array takes below when its element's answer
             // is the element: a tangent space has the shape of the space it differentiates, and a
-            // gradient of a struct is the struct (principle 9.9).
+            // gradient of a struct is the struct (principle 12.1).
             return primal;
         }
         return isStruct ? static_cast<Type *>(factory.build())
@@ -228,7 +228,7 @@ Type *computeTangent(Type *primal, Audience audience) {
     case TypeCode::Stream: {
         // The tangent of a stream is the array of its positions' tangents: a stream is a sequence
         // whose positions a consumer pulls one at a time, and a finite one has as many of them as
-        // its producer's rounds (design principles 9.9). The tangent space is the element's
+        // its producer's rounds (design principles 12.1). The tangent space is the element's
         // alone: the terminal is the value handed over when the stream ends, read through the
         // terminal port and not a position, so it is no part of the sequence's tangent. An element
         // without a tangent leaves the stream without one too.
@@ -299,7 +299,7 @@ Type *computeTangent(Type *primal, Audience audience) {
 namespace {
 
 /// The answer of `computeTangent` for one audience, cached. A type is its structure (design
-/// principles 5.2): the mapping is cached by canonical id, so `f32[n]` and `f32[m]` are one entry
+/// principles 7.2): the mapping is cached by canonical id, so `f32[n]` and `f32[m]` are one entry
 /// and one answer, and a comparison of a gradient type with a parameter type never meets two
 /// objects of one type. The two audiences keep separate tables, since one type answers two
 /// different questions. A type the table does not hold is computed each time.

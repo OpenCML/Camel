@@ -121,7 +121,7 @@ SemanticDiag::EffectInRuleAction	test/cases/modules/rules/actions/effect_denied.
 SemanticDiag::EffectInRuleCondition	test/cases/modules/rules/condition_writes.cml
 SemanticDiag::ElementTypeMismatch	test/cases/compile/literals/context_struct_field_variable.cml
 SemanticDiag::EmptyArrayWithoutType	test/cases/consistency/entering/err_empty_array_untyped.cml
-SemanticDiag::EntryModuleMissingMain	docs/tutorial/examples/shapes.cml
+SemanticDiag::EntryModuleMissingMain	test/cases/compile/entry_args/library_without_main.cml
 SemanticDiag::EnumConstructionMismatch	test/cases/compile/enum/err_struct_missing_field.cml
 SemanticDiag::EnumFieldAccess	test/cases/compile/enum/err_field_access.cml
 SemanticDiag::EnumFieldTypeMismatch	test/cases/compile/enum/err_field_type.cml

@@ -10,7 +10,7 @@
 #include <string>
 
 /// What a JSON GIR document is: the display document every reader has seen since version 1, or
-/// the canonical document of `docs/technical/gir-interchange.md` (version 2), which keeps only
+/// the canonical document of `docs/design/testing/checking.cn.md` 9 (version 2), which keeps only
 /// what graph equivalence is defined on.
 struct JsonGirOptions {
     bool canonical = false;
@@ -29,7 +29,7 @@ std::string dumpJsonRuntimeGraph(
     const camel::core::context::context_ptr_t &ctx, const JsonGirOptions &options = {});
 /// The canonical document of `root`: reachable graphs only, names, origins and node ids erased,
 /// annotation regions (inline, block) dissolved, types as a structural table with named
-/// declarations as atoms. `docs/technical/gir-interchange.md`, "Canonical documents".
+/// declarations as atoms. `docs/design/testing/checking.cn.md` 9.
 std::string
 dumpCanonicalRuntimeGraph(const camel::runtime::Program &program, camel::runtime::GCGraph *root);
 /// The implementation of `std::jgir`; its name, documentation and parameters are the

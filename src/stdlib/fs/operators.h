@@ -11,7 +11,7 @@ namespace ctx = camel::core::context;
 
 // The kernels. What the file system can refuse is an error value (`T!`) whose kind is
 // `NotFound`, `PermissionDenied`, `AlreadyExists` or `IOError`, and a wrong argument is a fault
-// (design principles 3.9); the text functions are written in Camel over the binary ones.
+// (design principles 3.6); the text functions are written in Camel over the binary ones.
 slot_t __fs_read_bytes__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
 slot_t __fs_read_chunk__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
 slot_t __fs_write_bytes__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);

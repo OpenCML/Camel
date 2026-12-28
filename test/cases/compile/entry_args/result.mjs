@@ -9,7 +9,7 @@
  *   - a `main` that returns nothing: RuntimeDiag::EntryResultNotWritten at main, exit 1.
  * On standard output (no `-o`): the tuple is printed as `println` prints it, after the
  * program's own output; an int result is written there too, and the exit code is 0 unless the case
- * calls `exit(code)` (design principles 9.8).
+ * calls `exit(code)` (design principles 10.6).
  *
  * Usage: node result.mjs
  */

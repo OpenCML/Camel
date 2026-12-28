@@ -11,7 +11,7 @@
 namespace camel::runtime {
 
 /// Replaces a statement, or the statements of an outlined region, by the node `call` a rewrite
-/// wrote in its place, and moves the *order* onto it (docs/design/effects/edges.cn.md 4):
+/// wrote in its place, and moves the *order* onto it (docs/design/evaluation/evaluation.cn.md 7):
 ///
 /// Each replaced node hands its statement place to `call` (`GraphDraft::takeStatementPlace`),
 /// which is what makes the host statements written around the replacement keep their order

@@ -195,7 +195,7 @@ std::atomic<bool> gCommitCheckCounts{false};
 std::atomic<bool> gLiveVersionHolders{false};
 
 /// In-place updates, as the execution plan decided them and as the array answered at run time
-/// (docs/design/arrays-memory/README.cn.md 4.3.1): `gUpdatePlannedReuse` and
+/// (docs/design/values/semantics.cn.md 2): `gUpdatePlannedReuse` and
 /// `gUpdatePlannedByCount` are the marks of every plan built during the run, and
 /// `gArrayCountInPlace` / `gArrayCountCopied` the answers of the update operators that asked the
 /// array itself. The first pair is what the plan decided, the second what happened.
@@ -1129,7 +1129,7 @@ void reportText(std::ostream &os, const ReportOptions &options) {
         formatBytes(toDevice),
         formatBytes(toHost));
     os << std::format("  synchronisations     {}\n", syncs);
-    // In-place updates (docs/design/arrays-memory/README.cn.md 4.3.1): the marks of the plans
+    // In-place updates (docs/design/values/semantics.cn.md 2): the marks of the plans
     // built during the run, then the answers of the update operators that asked the array itself.
     // A run that planned none and asked none prints nothing here, so a report of a program that
     // has no update stays what it was.

@@ -241,11 +241,11 @@ std::optional<Type *> sumToInfer(const InferContext &ctx) {
 /// The signature of `sum_to`, `broadcast_like`, `expand_axis`, `gelu_grad`, `erf_grad` and the
 /// two matmul gradients: `::<T>(g: T[..], like: T[..])`. The result is
 /// argument `index`'s shape and element type, and the other argument is that same element type. A
-/// gradient is read at the width of the value it is the gradient of (design principles 9.9): an
+/// gradient is read at the width of the value it is the gradient of (design principles 12.1): an
 /// f32 fill read as f64 is 0.0078125, not the derivative.
 ///
 /// Two operands whose element types differ match no arm -- there is no conversion between numeric
-/// types to reach one (design principles 5.1) -- so the call is refused by the signature, not
+/// types to reach one (design principles 7.1) -- so the call is refused by the signature, not
 /// narrowed into an arm. The element type is the one the type carries, so it is read whatever is
 /// known about the shapes: an operand whose extents no fact pins down still has its own element
 /// type, and an f64 array of unknown shape beside an f32 one is as mixed as a known one. Only a
@@ -266,7 +266,7 @@ InferFn gradientLikeTyped(size_t index) {
 
 /// layer_norm_grad(x, gamma, dy, which, eps?): the answer is written at the input's element type --
 /// `layerNormGradArm<Code>` is chosen by `x`'s dtype and writes all three answers at it (design
-/// principles 9.9: a gradient is the width of the value it belongs to). This stated `f32` whatever
+/// principles 12.1: a gradient is the width of the value it belongs to). This stated `f32` whatever
 /// the input was, which is not what the kernel does: for an `f64` input the two statements disagree,
 /// and this is the half that was wrong. Aligning it moves no value -- an `f64` model's gradient
 /// already read as `f64` through the VJP that emits this operator (`to_bytes` 48 bytes for an `f64`
@@ -324,7 +324,7 @@ OpDef internal(
 // ---------------------------------------------------------------- tangent space
 
 /// An integer or boolean tensor is discrete: its derivative is zero by definition (design
-/// principles 9.9). It has no tangent space, but a value computed from a parameter and held in
+/// principles 12.1). It has no tangent space, but a value computed from a parameter and held in
 /// one -- an argmax result, a comparison mask -- neither loses a gradient nor must be refused
 /// when it is converted back to float: the derivative there is zero.
 bool tensorIsDiscrete(const type::Type *type) {
@@ -492,9 +492,9 @@ std::vector<OpDef> gradientOps() {
     // read for its shape -- so no value of the program stands in for a length (the extents are the primal's runtime shape, which is what a
     // list is, and not the type, which is what a tensor operand's facts are).
     //
-    // The kernel admits f32 and f64 and refuses int64 and bool by name (design principles 5.1: no
+    // The kernel admits f32 and f64 and refuses int64 and bool by name (design principles 7.1: no
     // conversion to reach an arm); the result is at the input's element type, which is also the
-    // gradient's width (design principles 9.9).
+    // gradient's width (design principles 12.1).
     defs.push_back(internal(
         "sum_to",
         {{"t", ParamKind::Tensor}, {"at", ParamKind::IntArray}},
@@ -592,7 +592,7 @@ std::vector<OpDef> gradientOps() {
     setVjp(defs, "zeros_like", &camel::core::noGradient);
     setVjp(defs, "ones_like", &camel::core::noGradient);
     // numel and dim answer with an integer, and a discrete value's derivative is zero by
-    // definition (design principles 9.9): reading a shape is locally constant in the tensor it
+    // definition (design principles 12.1): reading a shape is locally constant in the tensor it
     // reads. Without a rule the backward pass, which visits any operator one of whose inputs is
     // active, refused them with "no derivative rule" — a shape query in a loss was refused
     // although its contribution is exactly zero, exactly as `shape` already was.

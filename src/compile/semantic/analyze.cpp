@@ -516,7 +516,7 @@ class ModelBuilder {
 
         std::istringstream input(options_.text);
         auto parser     = std::make_shared<camel::parse::CamelParser>(diagnostics);
-        // The entry module is named by its file, as in a run (design principles 10.2): the
+        // The entry module is named by its file, as in a run (design principles 14.2): the
         // semantic service of an editor and the command line must resolve `counts::twice` in
         // `counts.cml` the same way, or the editor reports references the compiler accepts.
         auto mainModule = std::make_shared<UserDefinedModule>(
@@ -936,13 +936,13 @@ class ModelBuilder {
                 ext.signatures.push_back(sourceSpelling(graph->funcType()->toString()));
             }
         } else if (entity.isValue()) {
-            // A constant a C++ module exports (`math::pi`; design principles 10.1).
+            // A constant a C++ module exports (`math::pi`; design principles 14.1).
             ext.kind = ExternalName::Kind::Value;
             if (const auto &value = entity.value(); value && value->type() != nullptr) {
                 ext.signatures.push_back(sourceSpelling(value->type()->toString()));
             }
         } else if (EntityAccess::isNode(entity)) {
-            // An exported value (design principles 10.1): a node of the program's root graph,
+            // An exported value (design principles 14.1): a node of the program's root graph,
             // there once a module has used the value.
             ext.kind = ExternalName::Kind::Value;
             auto *value =

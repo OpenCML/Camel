@@ -62,7 +62,7 @@ CompilationState createCompilationStateForPath(const std::string &path) {
     // its first error like the command line's.
     ctx->runtimeDiagSink()->setConfig(runtimeDiagsConfig());
     GlobalConfig::SetInspectionMode(true);
-    // The entry module is named by its file (design principles 10.2), as in the CLI.
+    // The entry module is named by its file (design principles 14.2), as in the CLI.
     const std::string entryModuleName = camel::utils::moduleNameOfFile(path);
     auto diagnostics = std::make_shared<Diagnostics>(entryModuleName, path, ctx->sourceContext());
     diagnostics->setConfig(compileDiags);

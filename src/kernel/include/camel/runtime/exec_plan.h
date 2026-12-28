@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The execution plan of a graph version (docs/design/graph-store 4.6).
+ * The execution plan of a graph version (docs/design/execution/execution.cn.md 3).
  *
  * What every back end needs to run a graph and would otherwise compute for itself: the order its
  * live nodes run in, where each arm of a branch starts, the callee and the argument slots of each
@@ -162,7 +162,7 @@ struct ExecEachKeyedRegion {
 inline constexpr uint32_t kEachRunWindow = 4;
 
 /// A LOOP node whose condition and body are regions of the graph, as a back end runs it in the
-/// frame of the graph (docs/technical/39_loops.md). In `topo` the nodes of the condition are one
+/// frame of the graph (docs/internals/exec-relation.cn.md 5). In `topo` the nodes of the condition are one
 /// range, those of the body the next, and the LOOP node follows them: [begin, condEnd) is the
 /// condition -- with the `if` filter, when the loop has one -- and [condEnd, position) the body. A
 /// round is the condition, the test of the round (at `testAt`), the filter when there is one, the
@@ -362,7 +362,7 @@ struct ExecLoop {
     /// `iterableSlot` holds the array, and the round takes its element at the round number.
     /// `true` (Interval): Norm input 0 is the pair of the interval's two bounds, and the round
     /// takes `intervalFrom + round` while it is below `intervalTo`; no array of the interval
-    /// exists (`for i in a..b`: the compiler fuses it, design principles 4.2).
+    /// exists (`for i in a..b`: the compiler fuses it, design principles 6.2).
     bool intervalIterates = false;
     /// One bound of an interval iterable: the integer the rounds are taken from, and where the
     /// plan has it. A bound the graph computes is read from its slot in the frame; one the graph
@@ -543,7 +543,7 @@ struct ExecLoop {
 /// What the memory plan decided about an update node's storage: an "returns a new value" update
 /// (a path assignment, a rebinding like `xs = xs->sort`) either reuses the storage of the value it
 /// is given or copies, and the decision is made once, here, from the graph
-/// (docs/design/arrays-memory/README.cn.md 4.3.1). Every back end runs the node the plan names for
+/// (docs/design/values/semantics.cn.md 2). Every back end runs the node the plan names for
 /// it (ExecPlan::operatorUriFor) instead of deciding for itself.
 ///
 /// These are the plan's own answers and only these: every member is a value `storageReuseAt` really
@@ -915,7 +915,7 @@ class ExecPlan {
     /// not data about the graph, so it lives in a table the back end owns and keys by the plan.
 
     /// ---- In-place updates: where the decision lives
-    /// (docs/design/arrays-memory/README.cn.md 4.3.1) -------------------
+    /// (docs/design/values/semantics.cn.md 2) -------------------
     //
     // An update node is an OPER node that could reuse the storage of the value it is given: it
     // is the *copying* form of an operator that has an in-place one (`v = v->append(x)`,
@@ -937,7 +937,7 @@ class ExecPlan {
 
     /// ---- The references that come back: route 4's plan half ------------------------------------
     //
-    // Design principles 10.5: a value is freed by counting alone, the count equals the number of
+    // Design principles 3.5: a value is freed by counting alone, the count equals the number of
     // its holders, and the count comes from one last-use analysis on the execution plan that every
     // back end follows. What follows is that analysis's output. It is laid out from the "position
     // of the last use" column below, and the four back ends execute it through one call --
@@ -1325,7 +1325,7 @@ class ExecPlan {
     };
     /// Checks the table alone (no graph, no frame): every source full, every target empty, the
     /// frame left with only the result, no reference asked for twice along any path the plan has
-    /// (docs/design/release/internals/slot-ownership.cn.md §9).
+    /// (docs/internals/slot-ownership.cn.md §9).
     SlotCheck checkSlotOwnership() const;
     /// By data slot: the position in `topo` of the node whose rows run where the instruction that
     /// writes the slot runs, and `kNotInPlan` for a slot no such node writes. A back end that runs
@@ -1559,7 +1559,7 @@ void noteCountedCreationAt(const void *graph, size_t pc, uint64_t boxes) noexcep
 // they were made earlier in the same round, and the plan's rows are placed after their producers.
 //
 // Executing the rows is not instrumentation and is not gated on `--gc-check`: what a run releases
-// is the program's behaviour (design principles 10.5), and the flag only says whether the process
+// is the program's behaviour (design principles 3.5), and the flag only says whether the process
 // reports what it released.
 //
 // This is the one entry point, and it is the same one for all four back ends -- no back end derives
@@ -1721,7 +1721,7 @@ void applyRefEntriesForDeliveredValue(
 /// The same rows of every loop of `frame`'s graph that the run is still inside, given back because
 /// the run is not going to leave them: a fault -- or any other exception -- unwinds past
 /// `loopEnd`'s leaving branch, so the moment those rows were waiting for never comes, and the last
-/// round's hold is never given back. The count is the number of holders (design principles 10.5),
+/// round's hold is never given back. The count is the number of holders (design principles 3.5),
 /// and a frame that is going back holds nothing, so the rows a loop was still holding a value for
 /// run here instead.
 ///

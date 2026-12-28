@@ -6900,7 +6900,7 @@ struct TypeChecker::Impl {
     }
 
     /// The prelude's named `Range`: the type every interval `a..b` is, whether or not the module
-    /// imported the name (design principles 4.2, 5.4). The interval's type is the library's, never
+    /// imported the name (design principles 6.2, 7.4). The interval's type is the library's, never
     /// a name the module may shadow or import in its place.
     Type *preludeRangeType() {
         const auto &context = module.context();
@@ -8561,7 +8561,7 @@ struct TypeChecker::Impl {
             }
         }
         // A lambda written after `->` that leaves its parameter's type out takes it from the
-        // receiver (design principles 5.1, 5.9): the position of its parameter is the value the
+        // receiver (design principles 7.1, 7.9): the position of its parameter is the value the
         // pipe hands it. Its walk waits until the arguments are walked, whose types the position
         // is built from; it is walked below with the other children.
         const bool pipeLambdaCallee = node->size() > 0 && node->at(0) != nullptr &&
@@ -8647,7 +8647,7 @@ struct TypeChecker::Impl {
         }
         const std::string &name = named->name();
         if (name == camel::core::kCompositionCall) {
-            // `a..b` is the interval value (design principles 4.2, 5.4): its type is the library's
+            // `a..b` is the interval value (design principles 6.2, 7.4): its type is the library's
             // named `Range`, never an array or a fabricated integer range. The bounds were walked
             // above; the node's type is the only place the rounds are read from.
             if (Type *range = preludeRangeType(); range != nullptr) {
@@ -8738,7 +8738,7 @@ struct TypeChecker::Impl {
         // A conversion written as a type variable the instance has bound to a concrete type
         // (`T(x)` in `sum::<T>`): where the written name has no declaration of its own, the
         // builder reads it as the conversion named after that type (`f32(x)` where `T = f32`;
-        // design principles 5.1). Asked under that name, the conversion group's rules decide the
+        // design principles 7.1). Asked under that name, the conversion group's rules decide the
         // call the way they decide a written `f32(x)`, so the rule selected here is the one the
         // builder builds. A variable bound to a type with no conversion named after it, and a
         // variable an open template has not bound, keep the reading they had.
@@ -9620,7 +9620,7 @@ struct TypeChecker::Impl {
 
         // The result: an array or stream of the declared states (one state, or the tuple of them),
         // and with no state an array or stream of the body's value. The delivery is the position's
-        // (design/release reference `repetition` 5): an expected stream is delivered as a stream
+        // (docs/reference/repetition.cn.md 5): an expected stream is delivered as a stream
         // whatever the space is, as an expected array is for `each`. A stream is also delivered
         // when the space is a stream -- written so, a tuple with a stream component, or a type
         // whose own `operator for` answers a stream -- there is no finite space (`while`), or a
@@ -9647,8 +9647,8 @@ struct TypeChecker::Impl {
         }
         const bool hasBodyValue =
             stateCount > 0 || (bodyType != nullptr && bodyType->code() != TypeCode::Void);
-        // What the loop hands out is the shape its position asks for (design/release reference
-        // `repetition` 5): an array position collects the rounds whatever the space -- a stream
+        // What the loop hands out is the shape its position asks for (
+        // docs/reference/repetition.cn.md 5): an array position collects the rounds whatever the space -- a stream
         // space, a `while`-only head and a spread stream included -- and a stream position hands
         // them out one at a time; with no array or stream position the space decides. The `each`
         // reads its delivery the same way (`deliversStream` there), so the two repetitions state
@@ -10331,8 +10331,8 @@ struct TypeChecker::Impl {
         // its source, so a stream space does not make the comprehension a stream. An `each` -- the
         // COMPREHENSION node kind written with the form `each` -- answers the shape its position
         // asks for, an array or a stream, and without one follows the space it walks, or the run
-        // its round spreads: a run that is a stream is handed out as one (design/release reference
-        // `repetition` 5). The rounds' delivery is that same shape beside the body: a body that
+        // its round spreads: a run that is a stream is handed out as one (
+        // docs/reference/repetition.cn.md 5). The rounds' delivery is that same shape beside the body: a body that
         // gives a value, no bracket comprehension and no array position, a stream-shaped space or
         // a stream run -- the builder reads this one answer (`EachFacts.stream`), whether or not
         // the body's type is known yet.
@@ -10919,7 +10919,7 @@ struct TypeChecker::Impl {
 
     /// A lambda's parameters that left their type unwritten, and a pack its `with` list writes
     /// (`<...ws> (...xs) => ...`), take what they stand for from the function type of the position
-    /// the lambda stands in (design principles 5.9). The completion is what the graph builder
+    /// the lambda stands in (design principles 7.9). The completion is what the graph builder
     /// reads: the written signature with every pack expanded into its members (`ws_0`, `xs_0`,
     /// ..., a `with` list the lambda does not write adopted from the position), the packs its
     /// list wrote, or the first parameter the position does not determine, with the name and the
@@ -10937,7 +10937,7 @@ struct TypeChecker::Impl {
         const auto *unwritten = tree.unwrittenParamsOf(node);
         // A pack among the `with` parameters is open in the same sense a parameter without a
         // type is: the function type of the position says what it stands for (the pack rule of
-        // design principles 5.6). It is not in the GCT's unwritten list -- that list is about
+        // design principles 7.6). It is not in the GCT's unwritten list -- that list is about
         // parameter types -- so it joins the holes here, at its own index (the `with` parameters
         // are numbered first).
         const bool withPack = funcType->hasWithRest();
@@ -10997,7 +10997,7 @@ struct TypeChecker::Impl {
             }
         }
         // A lambda takes the `with` list it does not write from the position it stands in as well
-        // (design principles 5.9: the types it does not write come from the function type of the
+        // (design principles 7.9: the types it does not write come from the function type of the
         // position). A transform's result declares the differentiated function's own `with` list
         // -- `Vjp<F>` is `<..WithOf<F>> (..ParamsOf<F>) => ...` -- and the library's `vjp` answers
         // a lambda written `(..xs) => ...`, so this is the one place the two lists differ: without
@@ -11081,7 +11081,7 @@ struct TypeChecker::Impl {
         Completion completion;
         size_t withAdded = 0;
         size_t normAdded = 0;
-        // The `with` list a lambda does not write is the position's (design principles 5.9), and a
+        // The `with` list a lambda does not write is the position's (design principles 7.9), and a
         // call numbers `with` parameters before the ordinary ones, so the adopted list goes in
         // first.
         for (size_t k = 0; k < adoptedWith; ++k) {
@@ -11296,7 +11296,7 @@ struct TypeChecker::Impl {
         }
         auto *funcType = camel::core::type::asFunctionType(declared);
         // A lambda's unwritten parameters and packs take what they stand for from the function type
-        // of the position the lambda stands in (design principles 5.9). The completion is recorded
+        // of the position the lambda stands in (design principles 7.9). The completion is recorded
         // for the graph builder, which completes nothing of its own; a refusal is recorded and the
         // builder states it, so no body is walked here. An argument lambda stands before the
         // call's overload is resolved, so its position is known only after the call is selected;
@@ -11352,7 +11352,7 @@ struct TypeChecker::Impl {
             return;
         }
         if (node->name().empty()) {
-            // A lambda's value is the function type it writes (design principles 3.9, 5.9): the
+            // A lambda's value is the function type it writes (design principles 3.6, 7.9): the
             // parameters it leaves unwritten and the result the position decides stay the graph
             // builder's until the body check and the call moves. Where the completion above
             // filled the signature, the record is the completed type the builder reads.
@@ -11512,7 +11512,7 @@ struct TypeChecker::Impl {
                 tailExpected != nullptr && last && !declaration && !(bindsAName && tailDropsValue);
             const bool unused   = valueDropped || hasValueAfter(i);
             Type *childExpected = tailPosition ? tailExpected : nullptr;
-            // A block written inside a body is a block of its own (design principles 7.3): a
+            // A block written inside a body is a block of its own (design principles 8.3): a
             // `return` in it gives its value, not the function's.
             const bool childBody = child->type() != gct::NodeKind::EXEC && place.atFunctionBody;
             walk(child, Place{childExpected, childBody, place.declaredExit, unused});
@@ -11554,7 +11554,7 @@ struct TypeChecker::Impl {
         bool valueless               = false;
         if (first != nullptr && first->caseType() == gct::CaseType::True) {
             // An `if` without `else`, or whose `else` is empty, has no value (design
-            // principles 3.7).
+            // principles 4.1).
             valueless =
                 !(last != nullptr && last->caseType() == gct::CaseType::Else && last->size() == 1 &&
                   last->at(0) != nullptr && last->at(0)->size() > 0);
@@ -11737,7 +11737,7 @@ struct TypeChecker::Impl {
                     node->at(0),
                     Place{place.expected, place.atFunctionBody, place.declaredExit, false});
             } else {
-                // The condition of an `if` is a `bool` (design principles 3.7): the position's
+                // The condition of an `if` is a `bool` (design principles 4.1): the position's
                 // type does not reach into it.
                 walk(
                     node->at(0),

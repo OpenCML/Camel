@@ -28,7 +28,7 @@
  *     CAST              payload: the target type; flag: written on a declaration
  *     EXIT              tag: ExitType
  *     EXEC              flags: sync block, scope of operands; tag: the numeric permissions
- *                       in force in it (design principles 7.5)
+ *                       in force in it (design principles 8.5)
  *     EXPT              payload: the list of exported names
  *     LOOP              payload: the names of the state, then the name of the element with
  *                       `for`; tag: camel::core::LoopKind
@@ -182,7 +182,7 @@ class Node {
         return *payload_.name;
     }
 
-    /// FUNC: the function a decorated block is (`@d { ... }`, language reference 7.6): its body
+    /// FUNC: the function a decorated block is (`@d { ... }`, docs/reference/tags.cn.md 1): its body
     /// is the block, its ANNO children are the block's decorators, and the LINK that is its
     /// parent calls it where the block is written.
     bool decoratedBlock() const {
@@ -207,7 +207,7 @@ class Node {
         flags_ |= kFlagA;
     }
 
-    /// FUNC: a body-less declaration (design principles 6.4, step 1). The FUNC
+    /// FUNC: a body-less declaration (design principles 9.4, step 1). The FUNC
     /// the parser built has its type as its only child and no graph is built from it; the DECL the
     /// module makes of it stands for an operator of a C++ module, and what it declares is its
     /// signature.
@@ -220,7 +220,7 @@ class Node {
         flags_ |= kFlagB;
     }
 
-    /// FUNC: the function a rule with `with` parameters is written as (design principles 5.5).
+    /// FUNC: the function a rule with `with` parameters is written as (design principles 7.5).
     /// Its `with` parameters are the rule's, its body makes the `Rule`, and a use of its name as
     /// a value -- `name<value>`, or `name` alone with every parameter defaulted -- is a call of
     /// it, not a function value, so the graph builder reads this mark where the name is used.
@@ -301,7 +301,7 @@ class Node {
         check(NodeKind::EXEC);
         flags_ |= kFlagA;
     }
-    /// EXEC: an `atomic` block (design concurrency, layer 4): its statements are one indivisible
+    /// EXEC: an `atomic` block (docs/design/evaluation/concurrency.cn.md 4): its statements are one indivisible
     /// step between the rounds of an `each`-family body, and the resources it locks are on the tree
     /// (`Tree::atomicLocksOf`).
     bool atomic() const {
@@ -332,7 +332,7 @@ class Node {
     }
 
     /// LOOP: `loop s1 = a1, ..., sk = ak (for x in xs)? (while c)? (if f)? do b` (design
-    /// principles 3.10). The children, in order: the k first values a1 ... ak; with `for`, the
+    /// principles 4.3). The children, in order: the k first values a1 ... ak; with `for`, the
     /// sequence xs; with `while`, an EXEC holding the condition c; with `if`, an EXEC holding the
     /// filter f; last, the EXEC of the body b. A head that writes the type of its states
     /// (`loop s: int[] = []`) adds one TYPE child for each state after the body, in the order the
@@ -530,7 +530,7 @@ class Node {
     }
     /// CASE: the case carries a guard (`case p when c => ...`). A guarded case is taken only
     /// when its pattern matches *and* the guard holds, so it covers nothing on its own: the
-    /// exhaustiveness checks (design principles 3.7, language reference 6.8.2) pass it by.
+    /// exhaustiveness checks (design principles 4.1, docs/reference/statements.cn.md 4.2) pass it by.
     bool guardedCase() const {
         check(NodeKind::CASE);
         return (flags_ & kFlagB) != 0;
@@ -544,7 +544,7 @@ class Node {
         return *payload_.name;
     }
     /// CASE of an enum variant (CaseType::Enum): the variant as written, and the fields the
-    /// pattern binds (design principles 5.3). For a tuple pattern the bindings are one per
+    /// pattern binds (design principles 7.3). For a tuple pattern the bindings are one per
     /// position, in order, with an empty name for `_`; for a struct pattern `fields` and
     /// `bindings` are the fields written, in the order written.
     struct EnumCase {
@@ -570,7 +570,7 @@ class Node {
         return (flags_ & kFlagA) != 0;
     }
 
-    /// TCASE: the shapes it selects, as a mask of typeCaseBit (design principles 5.5).
+    /// TCASE: the shapes it selects, as a mask of typeCaseBit (design principles 7.5).
     uint16_t typeCasePatterns() const {
         check(NodeKind::TCASE);
         return tag_;
@@ -578,7 +578,7 @@ class Node {
     /// TCASE: the tag patterns of the case (`case #leaf`), in the order written after the shapes.
     /// A tag is not a shape -- the mask above cannot hold a name -- so the names are kept beside
     /// it: the case selects a type when the type's declaration carries one of them (design
-    /// principles 6.2).
+    /// principles 9.2).
     size_t typeCaseTagCount() const {
         check(NodeKind::TCASE);
         return payload_.caseLists != nullptr ? payload_.caseLists->tagCount : 0;

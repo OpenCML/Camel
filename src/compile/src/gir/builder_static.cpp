@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * `match type` (design principles 5.5 step 1): the subject is a type known
+ * `match type` (design principles 7.5 step 1): the subject is a type known
  * after instantiation, and only the case its shape selects is built. The selected body is
  * straight-line code in the current graph: no branch node, no region, nothing left of the
  * cases that are not selected.
@@ -127,7 +127,7 @@ std::string typePatternText(const GCT::node_ptr_t &caseNode) {
     return text.empty() ? std::string("(none)") : text;
 }
 
-/// Whether two types have the same shape (design principles 5.5): the same kind, the same number
+/// Whether two types have the same shape (design principles 7.5): the same kind, the same number
 /// of members and, for a struct, the same field names in the same order. A same-shape
 /// comprehension takes the field names and the kind from the type written as its head, and its
 /// member types from the rounds' values, so a head whose member types are other than the walked
@@ -361,7 +361,7 @@ void Builder::walkStaticBodyNames(
         if (!found && restBindingNamed(node->name()) != nullptr) {
             found = true;
         }
-        // The value an arrow hands to the call it names (`$passed`, design principles 3.9) is the
+        // The value an arrow hands to the call it names (`$passed`, design principles 3.6) is the
         // arrow's own name, bound where the arrow is built and not by the source: a body read
         // ahead of its instance has nothing to look it up in, and the call it stands in is what
         // receives it.
@@ -450,7 +450,7 @@ void Builder::walkStaticBodyNames(
     }
     case GCT::NodeKind::CASE: {
         // The pattern binds its names in the arm's body only: `case v`, `case error e`,
-        // `case Shape::Rect { w, h }` (design principles 5.3). A `case` written as a value
+        // `case Shape::Rect { w, h }` (design principles 7.3). A `case` written as a value
         // (`case 1`) binds nothing, and the value it compares is read outside the bindings.
         const GCT::CaseType pattern = node->caseType();
         const size_t bodyAt =
@@ -482,7 +482,7 @@ void Builder::walkStaticBodyNames(
     case GCT::NodeKind::LOOP: {
         // `loop s1 = a1, ... (for x in xs)? (while c)? do b`: the first values and the sequence
         // are read where the loop is, the condition sees the state's names, and the body sees
-        // the state's names and the element (design principles 3.10).
+        // the state's names and the element (design principles 4.3).
         const size_t states = node->loopStateCount();
         for (size_t j = 0; j < states; ++j) {
             walkStaticBodyNames(node->loopInitial(j), locals, intoFunctions);
@@ -555,7 +555,7 @@ bool Builder::typeCaseMatches(Type *subject, const GCT::node_ptr_t &caseNode) {
     if (isTuple && (patterns & typeCaseBit(GCT::TypeCaseKind::Tuple)) != 0) {
         return true;
     }
-    // A tag pattern selects the types whose declaration carries the tag (design principles 6.2),
+    // A tag pattern selects the types whose declaration carries the tag (design principles 9.2),
     // and the fact is read where that declaration is written.
     for (size_t i = 0; i < caseNode->typeCaseTagCount(); ++i) {
         const std::optional<camel::core::tag::TagId> tagId = tagNamed(caseNode->typeCaseTagAt(i));
@@ -639,7 +639,7 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
             GUARD(caseNode->type() == GCT::NodeKind::TCASE, "A case of match type is a TCASE.");
             const uint16_t patterns = caseNode->typeCasePatterns();
             // A guarded `_` selects the types its predicate holds for, not every type, so a case
-            // written after it is reachable (design principles 5.5). A tag pattern selects nothing
+            // written after it is reachable (design principles 7.5). A tag pattern selects nothing
             // of the sort: it selects the types a declaration marked, so a case after it may
             // still be needed.
             const bool guarded = tree_->caseGuardOf(caseNode) != nullptr;
@@ -652,7 +652,7 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
                 throw BuildAbortException();
             }
             // A tag pattern selects the types whose declaration carries the tag, so each name has
-            // to name a tag this module declares or imports (design principles 6.2). The name is
+            // to name a tag this module declares or imports (design principles 9.2). The name is
             // kept as written until here: the module tree builds types without resolving imports.
             for (size_t k = 0; k < caseNode->typeCaseTagCount(); ++k) {
                 const std::string &tag = caseNode->typeCaseTagAt(k);
@@ -742,7 +742,7 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
             // The guard of the case is a Camel predicate, read here with the type arguments of the
             // instance bound. A case whose guard does not hold sends the subject on to the case
             // written after it, exactly as the guard of a value `match` does (design principles
-            // 5.5); a predicate that cannot be read here is reported as the
+            // 7.5); a predicate that cannot be read here is reported as the
             // defect it is, rather than as a type no case selects.
             const GCT::node_ptr_t guardNode = tree_->caseGuardOf(caseNode);
             if (guardNode == nullptr) {
@@ -821,7 +821,7 @@ struct StaticAccessDepthScope {
 /// The round key of a `static for` over a tuple or a constant sequence is an integer a type
 /// written in the round may name as an extent (`int[i]`, `int[i + 1]`): the round's number is
 /// substituted for it, and the binding the round found is put back after it (types.cn.md 5.2;
-/// design principles 5.4). A round that binds no number -- `fields` over a struct or an enum --
+/// design principles 7.4). A round that binds no number -- `fields` over a struct or an enum --
 /// passes an empty name and changes nothing.
 struct StaticExtentScope {
     ExtentValues &values;
@@ -1673,7 +1673,7 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         return current.front();
     }
     // Several states are a tuple, as a run-time loop's several states are (design principles
-    // 3.10). The pack is the one a comprehension makes; the loop itself has no node.
+    // 4.3). The pack is the one a comprehension makes; the loop itself has no node.
     return packStaticValues(false, nullptr, current, gct, "gir.static.loop.states");
 }
 
@@ -1686,7 +1686,7 @@ std::any Builder::visitStaticComprehensionNode(const GCT::node_ptr_t &gct) {
     // `T { ... }` names the shape: the field names and the kind come from the head, so that one
     // `case struct | tuple` branch covers both kinds. The head is a type expression
     // (`Tangent<(float, int)>`), not a name, and its member types need not be the walked type's:
-    // the member types are the rounds' values (design principles 5.5, which is what lets an
+    // the member types are the rounds' values (design principles 7.5, which is what lets an
     // expansion such as `tree_map` change the leaves and keep the shape). What the head and the
     // walked type must share is the shape itself.
     const bool sameShape = gct->comprehensionSameShape();

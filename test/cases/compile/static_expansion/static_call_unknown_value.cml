@@ -2,7 +2,7 @@
  * A `static` call whose arguments the build knows is expanded where it stands: the body is
  * built at the call, the values the build knows are computed, and what the build does not
  * know -- here `computed`, a top-level value computed when the program starts -- stays the
- * code that computes it (design principles 6.5).
+ * code that computes it (design principles 9.7).
  */
 
 func seven() => int {

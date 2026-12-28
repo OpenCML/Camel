@@ -6,7 +6,7 @@
  *
  * A token is twelve bytes: a byte range of the source text, its kind and two flags that say
  * what stood between it and the token before it. The flags are what the two layout rules of
- * the grammar are decided on (docs/technical/34_handwritten_parser.md):
+ * the grammar are decided on (docs/internals/frontend.cn.md 4):
  *
  *   - SpaceBefore: white space or a comment separates the token from the previous one. A call,
  *     an index, an angle-bracket argument list and the postfix `!` require its absence.

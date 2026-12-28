@@ -9,7 +9,7 @@
  */
 
 // The declaration of the one fixed signature of the C++ module `lib/nn` (design principles
-// 6.4). This file is the one source of `save_params`'s signature;
+// 9.4). This file is the one source of `save_params`'s signature;
 // the C++ side keeps the kernel, the executor, the operator traits, the resource and the
 // semantics.
 //

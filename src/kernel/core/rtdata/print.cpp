@@ -115,7 +115,7 @@ bool isPrintedByParts(const Type *type) {
 /// own print does not descend into values (string, bytes, function, tensor, ...).
 void printScalar(std::ostream &os, slot_t data, const Type *type) {
     if (type->code() == TypeCode::Function) {
-        // A function value's text is its signature (design principles 5.2: a function value has no
+        // A function value's text is its signature (design principles 7.2: a function value has no
         // identity, so which graph it came from is neither observable nor printable -- the same
         // function compiled twice would read as two values). The signature is written by the type's
         // own formatter, the one a diagnostic and `value_type` print, so the text of the value and
@@ -166,7 +166,7 @@ void printScalar(std::ostream &os, slot_t data, const Type *type) {
         os << camel::utils::floatText(fromSlot<Float64>(data));
         break;
     case TypeCode::BFloat16:
-        // A bf16 or an f16 prints by the one float text rule of design principles 7.7, measured
+        // A bf16 or an f16 prints by the one float text rule of design principles 8.7, measured
         // against its own type's rounding: `0.1 as bf16` is `0.1`, not the text of the f32 it
         // widens to (`0.100097656`). The slot holds
         // the type's own pattern, which names the value (camel/core/rtdata/half.h), and reading
@@ -208,7 +208,7 @@ void pushError(std::vector<PrintItem> &stack, slot_t error) {
 /// The identity text of a function value: the graph it stands for and how many slots it captures.
 /// A DOT label and a JSON `label` field name the node, and which graph a constant stands for is
 /// part of that naming, so the graph view keeps this text. It is not the value's text: nothing a
-/// program can do observes which graph a function value came from (design principles 5.2), so
+/// program can do observes which graph a function value came from (design principles 7.2), so
 /// `printScalar` writes the signature. A slot whose type says Function while its value is a tagged
 /// value names no graph, and asking that value for its text stopped the process in `variant.cpp`
 /// (`enumTypeOf`: the type code it was handed is not an enum); this path keeps the readable refusal
@@ -292,7 +292,7 @@ void printValueImpl(std::ostream &os, slot_t data, Type *type, size_t arrayLimit
             // and a nested one leaves its element open too) says `Void`, and the elements of such
             // a value print by the element type the value holds; the parts are the extents, not
             // the extent of dimension 0 (`Array::size()`), which is what `Array::print` does for
-            // `show` (design principles 5.1, 5.2; the rank-2 short print and the `null` element
+            // `show` (design principles 7.1, 7.2; the rank-2 short print and the `null` element
             // came from taking both from the declaration).
             const Type *declared = static_cast<const ArrayType *>(t)->elemType();
             const Type *elemType = (declared == nullptr || declared->code() == TypeCode::Void)

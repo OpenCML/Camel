@@ -1,5 +1,5 @@
 /**
- * Escape route three read through a second closure (design principles 3.5, 197): `inner` captures
+ * Escape route three read through a second closure (design principles 3.5): `inner` captures
  * `acc`, a `var` of `make`'s call, and `outer` captures `inner`. Returning `outer` hands the value
  * out inside a value whose type cannot show what it holds -- the capture travels one level down, so
  * anything that has to follow a captured value has to follow it into the closure it is. That is

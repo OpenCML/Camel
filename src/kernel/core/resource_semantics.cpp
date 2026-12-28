@@ -252,7 +252,7 @@ std::optional<std::string> checkResources(const ResourceSpec &spec) {
         // double statement; each half is checked on its own above.
         //
         // What no declaration can mean is an access to the very operand that carries the function:
-        // a function value has no identity (design principles 5.2), so it is not a resource, and
+        // a function value has no identity (design principles 7.2), so it is not a resource, and
         // an access bound to that operand would say the operand is one.
         for (const ResourceAccess &access : spec.accesses) {
             if (access.binding.kind == at.kind && access.binding.index == at.index) {
@@ -389,7 +389,7 @@ ResourceEqualities equalitiesOf(const ResourceModifiers &modifiers, AccessMode m
     }
     // A write is an effect: by default it satisfies none of the four, and each word of the
     // declaration grants one. `observed` is the exception that erases the access in the semantics
-    // (the implementation keeps the node: that is the other layer, design effects README).
+    // (the implementation keeps the node: that is the other layer, docs/design/evaluation/resources.cn.md).
     equalities.erase   = modifiers.observed;
     equalities.discard = modifiers.observed;
     equalities.copy    = modifiers.idempotent || modifiers.overwriting;
@@ -801,7 +801,7 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source) {
     // owns (Builder::checkInferredResources), where the clause the writer made is in hand.
     // Comparing it here would refuse every body written in place against a position whose type
     // promises `pure`, and a lambda has no clause to write the capability in (design
-    // principles 5.9, 9.5).
+    // principles 7.9, 10.4).
     return true;
 }
 
@@ -906,8 +906,8 @@ bool declaresOutside(const ResourceSpec &spec) {
         return true;
     }
     // An observed access is the debug channel the observation writes; it says nothing about the
-    // program reaching outside, and the semantic layer is nothing (design release principles 121;
-    // evaluation/resources 66-67), so it is not an outside declaration.
+    // program reaching outside, and the semantic layer is nothing (design principles 3.1;
+    // docs/design/evaluation/resources.cn.md 3), so it is not an outside declaration.
     return std::any_of(
         spec.accesses.begin(),
         spec.accesses.end(),

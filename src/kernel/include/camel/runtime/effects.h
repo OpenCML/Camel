@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The effect summary of a graph (docs/design/op-semantics 11.2, I20; 8.3): what running it may do
+ * The effect summary of a graph (docs/design/evaluation/effect-facts.cn.md 1, I20; 8.3): what running it may do
  * besides computing its value. A graph-level concept: the facts, the definition checks and the
  * loop accessors read it, none of which is about loops.
  */
@@ -15,7 +15,7 @@
 namespace camel::runtime {
 
 /// What running a graph may do besides computing its value, through the graphs it calls and the
-/// loops it runs (docs/design/op-semantics 11.2, I20). Computed from the nodes each time it is
+/// loops it runs (docs/design/evaluation/effect-facts.cn.md 1, I20). Computed from the nodes each time it is
 /// asked for, so it cannot disagree with them.
 struct EffectSummary {
     /// An operator with an effect outside the program's variables (the accesses its record

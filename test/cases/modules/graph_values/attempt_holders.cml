@@ -1,6 +1,6 @@
 /**
  * `try { f(x) }` isolates a fault of `f` at the call; `f` itself still faults when called
- * directly afterwards, and its graph is the same (design principles 3.9, 9.1).
+ * directly afterwards, and its graph is the same (design principles 3.6, 10.1).
  */
 import { Graph, Node, constant, inputs, nodes, op, op_name } from graph
 

@@ -1,7 +1,7 @@
 /**
  * Effects in a fixed order and nothing else: two prints written one after the other, then a call
  * whose body prints one line per round of a loop, then a last print. The console is one resource
- * (docs/design/effects/edges.cn.md 1), so the six lines come out in the order they are written,
+ * (docs/design/evaluation/evaluation.cn.md 2), so the six lines come out in the order they are written,
  * and every back end must print them in that order -- a schedule that reorders them prints a
  * different program.
  *

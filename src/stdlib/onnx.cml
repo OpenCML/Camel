@@ -9,13 +9,13 @@
  * nor a GPU; only a run of `save` writes a file.
  */
 
-// The declarations of the C++ module `lib/onnx` (design principles 6.4). This file is the one
+// The declarations of the C++ module `lib/onnx` (design principles 9.4). This file is the one
 // source of the operators' signatures; the C++ side keeps the kernels, the executor and the
 // purity.
 //
 // The `with` parameters are declared once, with their defaults: a call gives them by name, leaves
 // out the ones with a default, and the value it left out is this declaration's constant (design
-// principles 4.4). The module's kernel settles the facts a declaration cannot write: `example` is
+// principles 6.4). The module's kernel settles the facts a declaration cannot write: `example` is
 // the argument of a one-parameter `fn` or one example per parameter.
 //
 // `supported_operators` only reads the lowering table compiled into the module: it is registered

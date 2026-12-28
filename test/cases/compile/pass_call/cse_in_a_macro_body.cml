@@ -1,4 +1,4 @@
-// `std::macro` is an ordinary pass and a macro body is ordinary code (design principles 8): what the
+// `std::macro` is an ordinary pass and a macro body is ordinary code (design principles 9.8): what the
 // body calls is what executes, at evaluation time. Applying a rewrite pass to a function value inside
 // a macro body is therefore the same call it is in the run -- `opt::cse` rewrites the graph it is
 // given and answers a function value of the same type.

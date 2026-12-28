@@ -4,7 +4,7 @@
 /*
  * Reading the pass declarations of a module out of its `.cml` file.
  *
- * This is the parse layer's half of pass resolution (design principles 9.3): a body-less function
+ * This is the parse layer's half of pass resolution (design principles 10.1): a body-less function
  * declaration conditioned on `is_function` is a pass, and its `with` list is the parameters the
  * pipeline binds. What it produces -- `camel::execute::detail::DeclarationFile` -- is a value, and
  * that is the whole interface: the pipeline's own files (`src/kernel/execute/pass.cpp`,
@@ -78,7 +78,7 @@ std::optional<std::string> operatorUriOf(const ast::node_ptr_t &declaration) {
 }
 
 /// Whether the type of a body-less declaration is the shape of a pass, `(f: F): F!` (design
-/// principles 9.1): one ordinary parameter written as a name and the failable form of that name as
+/// principles 10.1): one ordinary parameter written as a name and the failable form of that name as
 /// the result. A declaration of another shape that is conditioned on `is_function` declares an
 /// operator of a function value, not a pass.
 bool hasPassShape(const ast::node_ptr_t &funcType) {
@@ -126,7 +126,7 @@ void collectDeclarations(
             declaration.when                  = data->whenText();
             declaration.appliesToRootFunction = data->whenAppliesToRootFunction();
             // `from 'module:name'`: the URI of the operator this declaration stands for, when the
-            // name written here is not that URI (design principles 6.2). The declaration is where
+            // name written here is not that URI (design principles 9.2). The declaration is where
             // a source name and an operator meet; the pipeline reads both from this record.
             declaration.operatorUri = operatorUriOf(node);
             // A pass declares when it applies (`when is_function::<F>()`). An ordinary body-less

@@ -1,7 +1,7 @@
 // A member nobody read, whose tangent space is an aggregate: the parameter is a tuple whose first
 // member is a struct of floats and the body reads only the second member. The cotangent of the
 // unread member is the zero of its space, built member by member -- `Tangent<Point>` is `Point`
-// itself (a struct of numbers is its own tangent space, design principles 9.9), so its zero is the
+// itself (a struct of numbers is its own tangent space, design principles 12.1), so its zero is the
 // struct of the members' zeros, the way its sum is the struct of the members' sums.
 //
 // The answer is `({ a: 0.0, b: 0.0 }, 4.0)`: nothing flows back to the struct, and the second member

@@ -28,7 +28,7 @@ func describe(f: (x: int) => int) => string spelling {
 
 // The same pass reached the other way: an import brings the name by name, and the bare name is the
 // value the module exports (`import { opt } from std`). A name an import brings by name is the name
-// the program means, whatever it is (design principles 10.2) -- and a pass is a function of its
+// the program means, whatever it is (design principles 14.2) -- and a pass is a function of its
 // module like any other.
 func main() spelling sync {
     let f = opt

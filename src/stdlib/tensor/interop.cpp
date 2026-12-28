@@ -42,7 +42,7 @@ ArrayInference inferArrayType(slot_t slot, type::Type *valueType) {
 
         // The shape the value itself has: a rank-2 array (`f32[2, 2]`) is one array of that
         // shape, and reading its first extent alone would make a tensor of its first row
-        // (design principles 5.4). A rank-1 value gives the one extent it always did, and the
+        // (design principles 7.4). A rank-1 value gives the one extent it always did, and the
         // rows of an array of arrays extend the shape below.
         std::vector<int64_t> ownShape;
         if (array == nullptr) {
@@ -83,7 +83,7 @@ void flattenArray(const Array *array, type::Type *valueType, Array *tensor, uint
     auto *arrayType      = static_cast<type::ArrayType *>(valueType);
     type::Type *elemType = arrayType->elemType();
     // Every element of the value, in the order it holds them: a rank-2 array's four elements are
-    // four, not the two its first extent names (design principles 5.4).
+    // four, not the two its first extent names (design principles 7.4).
     for (size_t i = 0; i < array->numel(); ++i) {
         slot_t value = array->getSlot(i);
         if (elemType->code() == type::TypeCode::Array) {
@@ -129,7 +129,7 @@ double scalarToDouble(type::TypeCode code, slot_t value) {
         return rtdata::fromSlot<rtdata::Float64>(value);
     // The element types the tensor module stores as doubles: a bf16 or f16 scalar is read as the
     // f32 it widens to, exactly, so an array of one becomes a tensor of it with no second rounding
-    // (`new(bf16_array)`; design principles 7.3, camel/core/rtdata/half.h).
+    // (`new(bf16_array)`; design principles 8.3, camel/core/rtdata/half.h).
     case type::TypeCode::BFloat16:
         return static_cast<double>(rtdata::halfToFloat<rtdata::BFloat16>(value));
     case type::TypeCode::Float16:
@@ -194,7 +194,7 @@ std::vector<int64_t> parseIntArray(const Array *array, const type::Type *arrayTy
             return {}; // `[]`: no element to take a type from
         }
         // The type states no element type (its element is `Void`, the "a numeric scalar, which one
-        // is not fixed yet" marker of design principles 5.4), so the type
+        // is not fixed yet" marker of design principles 7.4), so the type
         // cannot say whether this is an integer list. The value can: read its own element type
         // and refuse here when it is not integer, instead of refusing the unstated spelling.
         elemCode = array->dtype();

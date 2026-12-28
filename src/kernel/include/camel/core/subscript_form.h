@@ -7,7 +7,7 @@
  *
  * The language has three of these forms, and a reader that meets one of their nodes has to tell
  * them apart to know how many ordinary operands the node carries and which of them is the step
- * (design principles 5.4, "subscripts and slices"): `t[i]` reads an element at a position,
+ * (design principles 7.4, "subscripts and slices"): `t[i]` reads an element at a position,
  * `t[a..b:s]` is a view of one axis, and `range(a, b, s)` is the integers of a step. `range` is
  * not written with brackets, and it is the same family: it is the form that *carries* a step, so
  * a reader deciding what a constant step of zero means asks the same question of it.

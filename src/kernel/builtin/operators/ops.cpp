@@ -140,7 +140,7 @@ template <typename T> slot_t integerInv(ArgsView &norm) {
 // kept in an object whose parts are exactly f32 values, so the float specialization computes
 // the same bits as an f32 operation. Division by the complex zero is the IEEE division of each
 // part, and so it is not a fault: 1/0 is an infinity and 0/0 a NaN, as for a float (design
-// principles 7.1).
+// principles 8.1).
 
 template <typename T> std::complex<T> asComplex(const Complex *value);
 
@@ -274,7 +274,7 @@ slot_t __builtin__and__(ArgsView &with, ArgsView &norm, Context &ctx) {
 // `==` and `!=`. Floats compare as numbers (IEEE: NaN equals nothing, itself included, and
 // the two zeros are equal), which is what FastVM and the JIT compile `==` on floats to;
 // comparing the slots would compare bit patterns. Arrays, tuples and structs compare by
-// content, element by element (design principles 4.2).
+// content, element by element (design principles 6.2).
 slot_t __builtin__eq__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return toSlot<Bool>(valuesEqualByContent(norm.slot(0), norm.slot(1), norm.type(0)));
 }
@@ -419,7 +419,7 @@ slot_t __builtin__mul__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 // The two float quotients have kernels of their own that raise nothing: a float division by zero is
 // the IEEE division of the two operands, +-inf or NaN, so `:op/div_f` and `:op/div_d` state no
-// `panic` (design principles 7.1). The dispatching `__builtin__div__` below is what the untyped
+// `panic` (design principles 8.1). The dispatching `__builtin__div__` below is what the untyped
 // `:op/div` runs; its two integer arms fault on a zero divisor.
 slot_t __builtin__div_f__(ArgsView &, ArgsView &norm, Context &) {
     return toSlot(norm.get<Float32>(0) / norm.get<Float32>(1));
@@ -524,14 +524,14 @@ slot_t __builtin__idx__(ArgsView &with, ArgsView &norm, Context &ctx) {
             return element;
         }
         case TypeCode::Array: {
-            // The array's own position (design principles 5.4): the i-th element along the axis
+            // The array's own position (design principles 7.4): the i-th element along the axis
             // the call names, 0 -- the first dimension -- when it names none. The tuple, struct
             // and string positions below are the same operator's other container kinds.
             return __index_arr__(with, norm, ctx);
         }
         case TypeCode::String: {
             // A string is valid UTF-8 and its indices count code points (design principles
-            // 11.1): `'中文'[0]` is `'中'`. The result is the string of that one character.
+            // 14.5): `'中文'[0]` is `'中'`. The result is the string of that one character.
             String *str                 = norm.get<String *>(0);
             Int64 raw                   = norm.get<Int64>(1);
             const std::string_view text = str->view();
@@ -605,7 +605,7 @@ slot_t __builtin__neg__(ArgsView &with, ArgsView &norm, Context &ctx) {
     case TypeCode::Complex128:
         return complexNegate<double>(norm, TypeCode::Complex128);
 
-    // The two reduced-precision floating types (design principles 7.3): negation is exact for
+    // The two reduced-precision floating types (design principles 8.3): negation is exact for
     // them, so it flips the sign bit of the value itself, computed in f32 and rounded once.
     case TypeCode::BFloat16:
         return __builtin__neg_bf__(with, norm, ctx);

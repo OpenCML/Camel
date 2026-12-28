@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The run-time object of `Map<K, V>` and `Set<T>` (docs/technical/31_map_and_set.md, section 5).
+ * The run-time object of `Map<K, V>` and `Set<T>` (docs/internals/values-memory.cn.md, section 4).
  *
  * A collection is a persistent B+ tree of Tables. A Table is one allocation, either a leaf or
  * a branch; `height` says which.

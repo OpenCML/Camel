@@ -189,7 +189,7 @@ Object *makeGCRefFromGCTracedData(const data_ptr_t &data, camel::core::mm::IAllo
         auto arrayData        = tt::as_shared<camel::core::data::ArrayData>(data);
         const auto *arrayType = tt::as_ptr<camel::core::type::ArrayType>(arrayData->type());
         if (arrayData->isRankZero()) {
-            // A value with no dimension is the element it holds (design principles 5.4): the run
+            // A value with no dimension is the element it holds (design principles 7.4): the run
             // makes of it the rank-zero array a slot of `T[..]` reads, not an array of one
             // element, so it prints and compares as the element itself.
             slot_t element = NullSlot;
@@ -204,7 +204,7 @@ Object *makeGCRefFromGCTracedData(const data_ptr_t &data, camel::core::mm::IAllo
             }
             return Array::createRankZero(allocator, arrayType, element);
         }
-        // The shape a type states as constants is the value's shape (design principles 5.4): a
+        // The shape a type states as constants is the value's shape (design principles 7.4): a
         // rank-2 constant written as a nested literal is one array of that shape, not a flat run
         // of its elements. A type that states none (`f32[]`, `f32[n]`) keeps the length the
         // elements give it, which is what the append below grows to.

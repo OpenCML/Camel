@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The resolution of a written name, for both front ends (design principles 10.2, "模块与命名空间";
+ * The resolution of a written name, for both front ends (design principles 14.2, "模块与命名空间";
  * the graph model, section 8). `name_layers.h` is the one list of rows and the one decision of
  * precedence; this file asks it for a type name and a value name, and records what each lookup
  * found for the later steps. The builders keep their own tables and their own answers for a row;
@@ -46,7 +46,7 @@ Type *Builder::lookupTypeByRows(const Reference &ref, const AST::node_ptr_t &ast
     if (poisonedTypes_.contains(written)) {
         throw BuildAbortException();
     }
-    // The module's own name may qualify its names (design principles 10.2).
+    // The module's own name may qualify its names (design principles 14.2).
     std::string own = written;
     if (const std::string &self = module_->name(); !self.empty() && own.starts_with(self + "::")) {
         own = own.substr(self.size() + 2);
@@ -108,7 +108,7 @@ Type *Builder::lookupTypeByRows(const Reference &ref, const AST::node_ptr_t &ast
                     }
                     // A use of a name the declaration declares at its head is a binding
                     // occurrence: an argument at that position can give the variable its type
-                    // (design principles 5.5). The scope entry is the declaration's own
+                    // (design principles 7.5). The scope entry is the declaration's own
                     // occurrence, so a name of an enclosing declaration (or a static-for's
                     // dimension) is still a plain use.
                     if (scoped.value()->code() == TypeCode::TypeVar && headTypeVarTypes_) {
@@ -137,7 +137,7 @@ Type *Builder::lookupTypeByRows(const Reference &ref, const AST::node_ptr_t &ast
                 // The types the module itself exports without a type declaration in this
                 // file: a `.cml` beside a `.cmo` is that C++ module's declaration module, so
                 // what the C++ module exports is directly visible here, as if it were written
-                // at the top of this file (design principles 6.4, rule 1).
+                // at the top of this file (design principles 9.4, rule 1).
                 if (const auto exported = module_->getExportedType(Reference(own));
                     exported.has_value()) {
                     return RowAnswer<TypeName>::has(TypeName{exported.value(), 0, false});
@@ -174,7 +174,7 @@ Type *Builder::lookupTypeByRows(const Reference &ref, const AST::node_ptr_t &ast
             case NameRow::UsingNamespace: {
                 // The types a `using namespace` in force brings. Two frames that bring
                 // different types are one written name with several meanings -- the row's own
-                // rule (design principles 10.2) -- and the report is the table's.
+                // rule (design principles 14.2) -- and the report is the table's.
                 std::vector<std::string> shown;
                 std::vector<Type *> types;
                 std::vector<origin_id_t> origins;
@@ -229,7 +229,7 @@ Type *Builder::lookupTypeByRows(const Reference &ref, const AST::node_ptr_t &ast
             }
             case NameRow::AmbientImport: {
                 // What the built-in module and the modules of operators bring along (design
-                // principles 10.2).
+                // principles 14.2).
                 if (const auto ambient = module_->getImportedType(ref, ImportLayer::Ambient)) {
                     return RowAnswer<TypeName>::has(TypeName{ambient.value(), 0, true});
                 }
@@ -279,8 +279,8 @@ Type *Builder::lookupTypeByRows(const Reference &ref, const AST::node_ptr_t &ast
     // A plain name that answers no type is an unknown type -- unless the name stands for a value:
     // a dimension name, and the name of a `constas` parameter, denote compile-time numbers the
     // types count with, so where a type is written such a name is a value and no type can be made
-    // of it (design principles 5.4, 5.6). A declaration's type variables are declared at its head,
-    // never inferred from a parameter type (design principles 5.5).
+    // of it (design principles 7.4, 7.6). A declaration's type variables are declared at its head,
+    // never inferred from a parameter type (design principles 7.5).
     if (dimNames_ != nullptr && dimNames_->contains(written)) {
         diags_->of(SemanticDiag::ValueWhereTypeRequired)
             .at(ast->load()->tokenRange())
@@ -759,7 +759,7 @@ Builder::ValueLookup Builder::resolveValueName(
     }
 
     // A name a body-less `from` declaration and a declaration with a body both write is one
-    // overload set (design principles 6.4). A name a nested scope declares is that scope's
+    // overload set (design principles 9.4). A name a nested scope declares is that scope's
     // before it is the module's or an import's, so the set is asked only where no scope inside
     // the module has the name.
     const auto declaredInsideAFunction = [&] {
@@ -840,7 +840,7 @@ Builder::ValueLookup Builder::resolveValueName(
     if (module_ != nullptr) {
         // A body-less declaration of this module, or a name the C++ module it declares brings
         // (its constants among them), is this module's own too, and is looked up here, before
-        // what an import brings under the same name (design principles 10.1; rule 1: the
+        // what an import brings under the same name (design principles 14.1; rule 1: the
         // `.cml` and the `.cmo` are one module).
         for (const std::string &candidate : {preludeName, written}) {
             auto native = ownNativeEntity(Reference(candidate));

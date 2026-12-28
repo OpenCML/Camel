@@ -5,7 +5,7 @@
  * principles 3.1), with a `sync` body and without one alike.
  *
  * The first line is 0 and not 1: `store` reads `x`, and a closure reads the value the name had
- * where the closure was made (3.5, 197) -- the write-back of `y` counts after the call, so `x` is
+ * where the closure was made (3.5) -- the write-back of `y` counts after the call, so `x` is
  * still 0 inside the body, and the line after it is 1, the write-back. While the by-reference
  * capture stood, the two names were one cell and the first line read 1.
  *

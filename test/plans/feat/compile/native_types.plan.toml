@@ -2,7 +2,7 @@ id = "compile.native_types"
 order = 928
 tier = "fast"
 tags = ["feat", "compile", "types", "modules"]
-desc = "Types a C++ module provides (design principles 10.4): `export type Graph` and `export type Node<T>` are declared without a right side, like a function without a body, and their identity is the module and the name; the argument of such a type is any type expression, a type variable included."
+desc = "Types a C++ module provides (design principles 8.8): `export type Graph` and `export type Node<T>` are declared without a right side, like a function without a body, and their identity is the module and the name; the argument of such a type is any type expression, a type variable included."
 
 [defaults]
 kind = "behavior"
@@ -29,7 +29,7 @@ expect_output_contains = ["'Nope'", "'not_provided'"]
 
 [[tests]]
 name = "native_types.type_function_no_body"
-desc = "A parameterised declaration without a right side is a type function a module may answer; a use that no loaded module answers is refused at the use, not at the declaration (design principles 5.6)."
+desc = "A parameterised declaration without a right side is a type function a module may answer; a use that no loaded module answers is refused at the use, not at the declaration (design principles 7.6)."
 kind = "negative"
 case = "../../../cases/compile/native_types/type_function_no_body.cml"
 args = ["${case}"]

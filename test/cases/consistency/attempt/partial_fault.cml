@@ -1,7 +1,7 @@
 /**
  * One element of a parallel map faults while the elements below it are still queued.
  *
- * Design principles 3.6, as ruled on 2026-10-31: the elements that have started run to their end;
+ * Design principles 4.2, as ruled on 2026-10-31: the elements that have started run to their end;
  * of the elements that have not started, those with an index above the smallest faulting index
  * known do not start, and those with an index below it still do. So every element below the
  * faulting one runs whether or not it had started when the fault was known, the fault reported is

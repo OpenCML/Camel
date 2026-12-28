@@ -114,7 +114,7 @@ bool isTensorLeaf(Type *type) { return camel::tensor::isTensorType(type); }
 
 /// Rebuilds one array of a trainable tree, element by element and with the length the primal
 /// value has. An array is walked like a record: its tangent is the array of its elements'
-/// tangents (design principles 9.9), so `blocks.0.wq` and `blocks.1.wq` are separate leaves.
+/// tangents (design principles 12.1), so `blocks.0.wq` and `blocks.1.wq` are separate leaves.
 void walk(
     Type *type, std::span<const slot_t> in, std::span<slot_t> out, OperId op,
     const LeafUpdate &leaf);
@@ -240,7 +240,7 @@ void walk(
 /// another type), and a leaf whose type states none has its element type written in its value
 /// alone -- `full([3, 2], 0.1)` is an f64 tensor, and "unstated" means the type does not say it,
 /// not that the value is f32. A written element type is kept exactly and is never narrowed either (design
-/// principles 7.4: the element type is exact; computing at a lower precision than the program
+/// principles 8.4: the element type is exact; computing at a lower precision than the program
 /// wrote would need the `change_precision` permission of 7.2-7.3).
 TypeCode leafElementType(const Array *t) {
     const TypeCode dtype = t->dtype();

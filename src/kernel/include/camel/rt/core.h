@@ -3,7 +3,7 @@
 
 /*
  * The runtime of the programs std::cpp writes: faults, the recursion limit, the end of a
- * program, and the thread it runs on (docs/design/cpp-standalone/README.cn.md, sections 7 and
+ * program, and the thread it runs on (docs/design/targets/cpp.cn.md, sections 6 and
  * 3.3).
  *
  * This header belongs to the kernel's public surface (camel/rt.h) and uses the C++20 standard
@@ -162,7 +162,7 @@ struct ExitRequest {
 
 // ---- The bottom type ----
 
-/// `never` (design principles 3.9): the type nothing inhabits. A value of it stands where a value
+/// `never` (design principles 3.6): the type nothing inhabits. A value of it stands where a value
 /// of any type is wanted -- the arm of a branch that gives no value, the right of a `let`, the
 /// argument of a call -- so it converts to every type, and no conversion is ever taken: the only
 /// way to be of this type is to end the program.
@@ -174,7 +174,7 @@ struct Never {
 
 /// `fail('Kind', message)` (:op/fail, src/kernel/builtin/operators/tagged.cpp): the fault the
 /// program raises itself, reported where the call stands, under the kind the program wrote (design
-/// principles 3.9). Nothing of it is returned.
+/// principles 3.6). Nothing of it is returned.
 [[noreturn]] inline Never fail(const Site &site, std::string_view message) {
     fault(site, {std::string(message)});
 }
@@ -182,7 +182,7 @@ struct Never {
 // ---- The recursion limit ----
 
 /// The number of calls that are open, not in tail position, below the current function (design
-/// principles 3.9; camel/execute/limits.h). It is an argument of every generated function that
+/// principles 3.6; camel/execute/limits.h). It is an argument of every generated function that
 /// makes calls, so that it lives in a register.
 using Depth = uint32_t;
 
@@ -229,7 +229,7 @@ inline std::size_t stackBytesFor(uint32_t limit) {
 /// Runs the entry of a generated program and gives the process's exit code.
 ///
 /// `entry` runs `main` and gives 0, or 1 when `main`'s declared `T!` failed (nobody handled the
-/// error value). The exit code of the program is `exit(n)`'s alone (design principles 9.8): the
+/// error value). The exit code of the program is `exit(n)`'s alone (design principles 10.6): the
 /// value `main` returns is an ordinary function's value and never a code. A fault ends the
 /// program: the output written so far is flushed, then the report is written to standard error,
 /// which is where `camel` writes its own diagnostics (src/tools/camel-cli/check.cpp), so the
@@ -239,7 +239,7 @@ inline std::size_t stackBytesFor(uint32_t limit) {
 /// `translatedLimit` is the limit the program was translated with.
 template <typename Entry> int run(uint32_t translatedLimit, Entry &&entry) {
 #ifdef _WIN32
-    // The program writes the same bytes on every platform (design principles 11.5): no CRLF.
+    // The program writes the same bytes on every platform (design principles 14.5): no CRLF.
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
     recursionLimit = translatedLimit;
@@ -260,7 +260,7 @@ template <typename Entry> int run(uint32_t translatedLimit, Entry &&entry) {
             // is the same whether it ended in a fault or not (see run()). The form is the text one:
             // a generated program has no `--diag-format` of its own, and the format is a switch of
             // the compiler's rather than a setting read from the environment (design principles
-            // 9.3, `docs/technical/47_command_line_over_environment.md`).
+            // 10.3, `docs/design/tooling/cli.cn.md 4`).
             const std::string report = f.report(false);
             std::fwrite(report.data(), 1, report.size(), stderr);
             std::fwrite("\n", 1, 1, stderr);

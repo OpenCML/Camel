@@ -1,5 +1,5 @@
 // The `leaf` tag the tree library exports says that a value of the type is one leaf of the tree,
-// whatever the type is made of (design principles 6.2, 13.5): `tree_paths` gives the path of the
+// whatever the type is made of (design principles 9.2, 14.6): `tree_paths` gives the path of the
 // value itself and does not walk into its fields, while a type without the tag is walked.
 // The tag is `tree`'s, so it is written through the module that declares it.
 

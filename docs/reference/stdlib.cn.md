@@ -1,6 +1,6 @@
 # 标准库参考：总览
 
-标准库是随语言发布的那组模块，与语言同一个版本；它们是普通的单位，规矩与用户的模块一样（原则 8.8、11）。本组分三篇：本篇写分层与约定，[stdlib-core.cn.md](stdlib-core.cn.md) 写前奏与基础模块，[stdlib-system.cn.md](stdlib-system.cn.md) 写系统、资源、数据格式与图操作的模块。领域库（张量、网络层、ONNX、tiles、绘图、嵌入 Python 等）不在本组。
+标准库是随语言发布的那组模块，与语言同一个版本；它们是普通的单位，规矩与用户的模块一样（原则 8.8、14.5）。本组分三篇：本篇写分层与约定，[stdlib-core.cn.md](stdlib-core.cn.md) 写前奏与基础模块，[stdlib-system.cn.md](stdlib-system.cn.md) 写系统、资源、数据格式与图操作的模块。领域库（张量、网络层、ONNX、tiles、绘图、嵌入 Python 等）不在本组。
 
 ## 1. 分层
 
@@ -23,4 +23,4 @@
 
 函数接口按模块成篇，每个模块列出它的导出，模块内按主题分组。每个函数一条签名，写明尖括号里的 `with` 参数、普通参数与结果；下面写它的契约：纯的写 `Pure.`，带效应的写 `With effects: ...`，会失败的写 `Failure: ...`（给出错误值 `T!`，或说明是哪一种故障），再给一个最小例子。没有失败项的条目不会失败；效应写作 `Pure.`、`With effects: ...`，或由正文说明函数实参带来的效应。
 
-这些契约的源头是声明处的 `///` 注释（英文），完整参考由 `scripts/stdlib-reference.mjs` 生成，见 [Standard Library Reference](../../../stdlib-reference.md)；那一页也说明怎样读一条条目。本组三篇（本篇与 [stdlib-core.cn.md](stdlib-core.cn.md)、[stdlib-system.cn.md](stdlib-system.cn.md)）按主题写分层、约定与设计期的契约，模块的接口以生成参考为准。
+这些契约的源头是声明处的 `///` 注释（英文），完整参考由 `scripts/stdlib-reference.mjs` 生成，见 [Standard Library Reference](../stdlib-reference.md)；那一页也说明怎样读一条条目。本组三篇（本篇与 [stdlib-core.cn.md](stdlib-core.cn.md)、[stdlib-system.cn.md](stdlib-system.cn.md)）按主题写分层、约定与设计期的契约，模块的接口以生成参考为准。

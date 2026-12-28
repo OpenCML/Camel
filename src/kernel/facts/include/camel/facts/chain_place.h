@@ -35,7 +35,7 @@ using ChainCalleeOf = std::function<const graph::Graph *(const graph::Graph &, g
 
 /// The region a node's statements belong to: its own, looking through the regions a splice put
 /// around code that came from another function (`RegionKind::Inline`). That code is the code of
-/// the block it was moved into (edges.cn.md 5.7).
+/// the block it was moved into (docs/design/evaluation/evaluation.cn.md 4).
 graph::RegionId statementRegionOf(const graph::GraphView &view, graph::NodeRef node);
 
 /// Whether `node` or anything reading it (through a normal or a context port) is the value of the
@@ -51,7 +51,7 @@ bool reachesBlockValue(
 bool isOrphanedChainGate(const graph::GraphView &view, graph::NodeRef node);
 
 /// Whether `node` stands for a control region it owns: a branch, a loop or an each whose arm or
-/// part runs as a whole with its owner (edges.cn.md 4.6).
+/// part runs as a whole with its owner (docs/design/graph-model/model.cn.md 5.2).
 bool standsForItsRegion(const graph::GraphView &view, graph::NodeRef node);
 
 /// The chain-place answer for `node`, following a direct call through `callee`. A node that does

@@ -66,8 +66,8 @@ enum class NodeKind : uint8_t {
     EXIT,   // `return`; child: the value
     EXEC,   // a block
     EXPT,   // the names a module exports
-    LOOP,   // a loop (design principles 3.10); children: see Node::loopKind
-    TMTCH,  // `match type` (design principles 5.5); children: TYPE, TCASE...
+    LOOP,   // a loop (design principles 4.3); children: see Node::loopKind
+    TMTCH,  // `match type` (design principles 7.5); children: TYPE, TCASE...
     TCASE,  // a case of `match type`; one child, the body
     SFOR,   // `static for`: children: TYPE, EXEC; payload: the value and type names
     SACC,   // `t.[key]`: children: the target, the key expression
@@ -118,8 +118,8 @@ std::string to_string(AssignmentForm form);
 ///  - ErrorThen: `a !! b`. Children: a, CASE(True)[EXEC b].
 ///  - Unwrap: `x!`. Children: a. The graph builder makes both arms from the tag `a` carries
 ///    (a `T?` or a `T!`): the arm the tag selects raises the fault, and the other is the value
-///    taken out (design principles 3.9).
-///  - LogicalAnd: `a && b`, which is `if a then b else false` (design principles 4.2).
+///    taken out (design principles 3.6).
+///  - LogicalAnd: `a && b`, which is `if a then b else false` (design principles 6.2).
 ///    Children: a, CASE(True)[EXEC b], CASE(Else)[EXEC false].
 ///  - LogicalOr: `a || b`, which is `if a then true else b`.
 ///    Children: a, CASE(True)[EXEC true], CASE(Else)[EXEC b].
@@ -130,24 +130,24 @@ enum class BranchKind : uint8_t { Cond, NullThen, ErrorThen, LogicalAnd, Logical
 /// The pattern of a CASE node.
 ///  - Value: a value the scrutinee is compared with. Children: the value, the body.
 ///  - True / Else: the arms of an `if`. One child, the body.
-///  - Bind: `case v` over a tagged scrutinee (design principles 3.8): the value taken out of
+///  - Bind: `case v` over a tagged scrutinee (design principles 3.7): the value taken out of
 ///    a `T?` / `T!` under the name binding(). One child, the body.
-///  - Error: `case error` / `case error e` (design principles 3.8): the error of a failed `T!`.
+///  - Error: `case error` / `case error e` (design principles 3.7): the error of a failed `T!`.
 ///    `error` is the keyword that starts the pattern, and the name is what the pattern wrote after
 ///    it: `case error` binds nothing (binding() is empty) and `case error e` binds the error under
 ///    `e`. One child, the body.
 ///  - Enum: `case Shape::Rect { w, h }`: a variant of an enum. One child, the body; the
 ///    variant and the fields the pattern binds are in the node's EnumCase (design principles
-///    5.3). Which variant that is, and what its fields are, the graph builder decides from
+///    7.3). Which variant that is, and what its fields are, the graph builder decides from
 ///    the type of the value matched.
 enum class CaseType : uint8_t { Value, True, Else, Bind, Error, Enum };
 
-/// What a `match type` case selects, in the same order as the AST (design principles 5.5, R3).
+/// What a `match type` case selects, in the same order as the AST (design principles 7.5, R3).
 /// Struct, Tuple, Func and Wildcard are shapes and a TCASE holds a mask of them:
 /// `case struct | tuple` selects either. Identity (`case int`, `case T`) is not a shape: the
 /// TCASE holds the type to compare the subject with, exactly, in a separate list. A tag pattern
 /// (`case #leaf`) names no shape either: the TCASE holds the tag's name in a list of its own
-/// (design principles 6.2).
+/// (design principles 9.2).
 enum class TypeCaseKind : uint8_t {
     Struct = 0,
     Tuple  = 1,
@@ -173,7 +173,7 @@ inline constexpr uint16_t typeCaseBit(TypeCaseKind kind) {
 /// is not an identifier, so no program can write it.
 inline constexpr const char *kPassedValueName = "$passed";
 /// The name of `let _ = e`: the value of `e` is dropped on purpose and no name is bound
-/// (design principles 3.9). An NREF with this name declares nothing.
+/// (design principles 3.6). An NREF with this name declares nothing.
 inline constexpr const char *kDiscardName = "_";
 
 /// The type a `var` holds, which its writes enter their value as (the graph builder's

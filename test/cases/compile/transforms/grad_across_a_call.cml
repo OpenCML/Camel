@@ -34,7 +34,7 @@ func h(x: float) => float {
     return 2.0 * x * x
 }
 
-// `grad` differentiates the first `with` parameter (design principles 9.9), so each function above
+// `grad` differentiates the first `with` parameter (design principles 12.1), so each function above
 // is read through a `with` one; the calls, and the cut they cross, are the ones the case is about.
 with <x: float>
 func g_at() => float {

@@ -1,6 +1,6 @@
 /**
  * A map is one iteration space, walked the same way by `for` and by `each` (design principles
- * 3.10, 11.3): both resolve it through its `__iter__`, which answers the `(key, value)` pairs in
+ * 4.3, 14.5): both resolve it through its `__iter__`, which answers the `(key, value)` pairs in
  * key order, and the builder asks one function for the elements either of them walks. So one map
  * walked both ways answers the same pairs, for the empty map too. A row prints both answers and
  * whether they are equal, so the equality is read from text that is the assertion.

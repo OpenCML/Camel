@@ -1,5 +1,5 @@
 /**
- * `a += b` on a type of the program follows its own `operator +` (design principles 4.2, 4.3):
+ * `a += b` on a type of the program follows its own `operator +` (design principles 6.2, 6.3):
  * `a = a + b`, whoever declared the type.
  */
 

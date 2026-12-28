@@ -1,5 +1,5 @@
 // A loop whose state is a struct with no leaves, the zero-leaf case of "a struct's fields are
-// the loop's state components" (design principles 3.10, the split of). That rule allows this
+// the loop's state components" (design principles 4.3, the split of). That rule allows this
 // shape as its degenerate case: no rule and no diagnostic of its own. The state carries
 // nothing, so the loop runs for the elements it is given; its value is that same zero-leaf
 // struct, and only the body's effects show the rounds.

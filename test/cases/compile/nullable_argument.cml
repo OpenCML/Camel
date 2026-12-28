@@ -1,5 +1,5 @@
 /**
- * A `T` enters a `T?` formal parameter as it enters every other position (design principles 3.8):
+ * A `T` enters a `T?` formal parameter as it enters every other position (design principles 3.7):
  * the entering happens where the value meets the position, and an argument is the first position
  * named. An argument that reads a variable is linked from the read taken where the argument is
  * written, because an argument after it may write that variable (design principles 3.3, the `uses`

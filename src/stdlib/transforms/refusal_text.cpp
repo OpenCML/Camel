@@ -351,7 +351,7 @@ std::string refusalSentence(const TransposeRefusal &refusal) {
                 // not "nobody wrote the law": the transposition of `last(xs)` is `ct` at the last
                 // position of an array of zeros whose length is `len(xs)`, and that length is a
                 // value of the forward side -- a transposition is handed the cotangent and no
-                // forward value (design principles 4.3), while `T[]` carries no length in its type
+                // forward value (design principles 6.3), while `T[]` carries no length in its type
                 // (5.4). So no law can be written for it, and the sentence says what is missing
                 // rather than sending a reader to write one. `vjp` is where the length is in hand:
                 // the forward half of the read states it (`jvp_last_arr` passes `len(xs)`).

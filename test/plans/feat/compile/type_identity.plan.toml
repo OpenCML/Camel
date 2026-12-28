@@ -2,7 +2,7 @@ id = "compile.type_identity"
 order = 925
 tier = "fast"
 tags = ["feat", "compile", "types", "identity", "casts"]
-desc = "One identity per type and one table for `as` (design principles 5.1, 5.2): `equals`, assignability and the canonical id agree; `void` discards only in the result of a function; the common type of two branch arms exists for tuples, structs, `T?` and functions; `as` is another spelling of the scalar conversion table (`operators/integers` 4)."
+desc = "One identity per type and one table for `as` (design principles 7.1, 7.2): `equals`, assignability and the canonical id agree; `void` discards only in the result of a function; the common type of two branch arms exists for tuples, structs, `T?` and functions; `as` is another spelling of the scalar conversion table (`operators/integers` 4)."
 
 [defaults]
 kind = "behavior"

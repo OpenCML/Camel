@@ -1,5 +1,5 @@
 // A field whose value is a variable does not stop the empty array literal in a sibling field
-// from taking the element type of the position it stands in (design principles 5.1, 5.2): `[]`
+// from taking the element type of the position it stands in (design principles 7.1, 7.2): `[]`
 // in `Node.children` is the empty `Node[]` whether the fields around it are literals or values
 // the program computes. The declared type is what the literal is read against, so the empty
 // array is typed where it stands, not left as the array whose element type nobody wrote.

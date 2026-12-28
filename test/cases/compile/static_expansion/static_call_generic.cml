@@ -2,7 +2,7 @@
  * A `static` call of a generic function whose arguments are all known is settled where the
  * instance is built: the type argument binds the instance's types, and the marked call
  * gives the value the same instance gives at run time. With an argument the build does not
- * know, the call is expanded at the instance's body instead (design principles 6.5).
+ * know, the call is expanded at the instance's body instead (design principles 9.7).
  */
 
 func twice::<T>(x: T) => T {

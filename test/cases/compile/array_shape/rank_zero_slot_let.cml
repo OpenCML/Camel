@@ -1,5 +1,5 @@
 // The `let` slot, both writings of the value: a literal (`= 1.0`) and a value the program computed
-// (`= one`), each declared `f32[...]`. The rule is one (design principles 5.4: `T[...]` includes rank
+// (`= one`), each declared `f32[...]`. The rule is one (design principles 7.4: `T[...]` includes rank
 // zero, and the rank-zero array is the element itself), so both writings print their element and
 // nothing of the array the slot holds is visible.
 //

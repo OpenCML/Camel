@@ -57,14 +57,14 @@ constexpr std::string_view kCompLhs       = "$comp_f";
 constexpr std::string_view kCompRhs       = "$comp_g";
 // The built-in `to_range(start, stop, step)`, which is what the interval reading of `..` is: the
 // range as a value of the library's own type, not the array of the integers it names (design
-// principles 4.2, 5.4). Referred to by the name the compiler writes for a built-in operator, made
+// principles 6.2, 7.4). Referred to by the name the compiler writes for a built-in operator, made
 // by `core::compilerNamedOperator`, the one place such a name is built.
 const std::string kRangeCall = camel::core::compilerNamedOperator("to_range");
 } // namespace
 
 node_handle_t
 Builder::buildComposition(const GCT::node_ptr_t &gct, Type *expected, bool intervalOnly) {
-    // `a..b` is the interval and nothing else (design principles 4.2): `range(a, b, 1)` over two
+    // `a..b` is the interval and nothing else (design principles 6.2): `range(a, b, 1)` over two
     // integers, and an operand of any other type is refused by `buildCompositionWith`. It is not
     // a composition with a `..` spelling, so the type this position expects says nothing about
     // its operands.
@@ -72,7 +72,7 @@ Builder::buildComposition(const GCT::node_ptr_t &gct, Type *expected, bool inter
     // that lambda is typed, so the function type the position expects gives the composed function
     // its input - the parameter of `f` - and its output - the result of `g` - and it instantiates
     // the operands where they stand, as the lambda's two calls are instantiated (design
-    // principles 5.9, 5.5).
+    // principles 7.9, 7.5).
     FunctionType *expectedFunc = nullptr;
     if (!intervalOnly && expected != nullptr && expected->code() == TypeCode::Function) {
         auto *candidate = tt::as_ptr<FunctionType>(expected);
@@ -144,7 +144,7 @@ node_handle_t Builder::buildCompositionWith(
         auto *lhsFunc = static_cast<FunctionType *>(lhsType);
         auto *rhsFunc = static_cast<FunctionType *>(rhsType);
         // `f` is unary: the composed function takes the one argument `f` takes (design
-        // principles 4.2).
+        // principles 6.2).
         if (lhsFunc->normTypesCount() != 1 || lhsFunc->withTypesCount() != 0 ||
             !lhsFunc->hasExitType()) {
             diags_->of(SemanticDiag::CompOperandNotUnary)
@@ -154,7 +154,7 @@ node_handle_t Builder::buildCompositionWith(
         }
         return composeFunctionValue(lhs, rhs, lhsFunc, rhsFunc, gct);
     }
-    // Two integers are the interval `[a, b)` (design principles 4.2), and so is either end left
+    // Two integers are the interval `[a, b)` (design principles 6.2), and so is either end left
     // out: an end that is not written is the `null` literal the tree holds where the separator has
     // no operand, and a value with no type of its own -- the literal is `void` until a position
     // gives it one -- is that end. An end that is written is an `int`: the language's integer type
@@ -218,7 +218,7 @@ node_handle_t Builder::buildCompositionWith(
 node_handle_t Builder::composeFunctionValue(
     node_handle_t lhs, node_handle_t rhs, FunctionType *lhsType, FunctionType *rhsType,
     const GCT::node_ptr_t &gct) {
-    // The composition is the lambda `(x) => g(f(x))` and nothing else (design principles 4.2):
+    // The composition is the lambda `(x) => g(f(x))` and nothing else (design principles 6.2):
     // it has the parameter
     // of `f`, the result of `g`, and the two functions as its captures. Its type, its generic
     // instantiation and its overloads are the ones that lambda has, because it is built as one.
@@ -280,8 +280,8 @@ node_handle_t Builder::intervalValue(
     node_handle_t lhs, node_handle_t rhs, const GCT::node_ptr_t &gct, bool openLeft,
     bool openRight) {
     // `a..b` of two integers is the range from `a` up to, not including, `b` -- left closed and
-    // right open, as the slice `t[a..b]` is (design principles 4.2). The value is the library's
-    // named type `Range`, not an array (design principles 5.4), and it is the step-1 case of
+    // right open, as the slice `t[a..b]` is (design principles 6.2). The value is the library's
+    // named type `Range`, not an array (design principles 7.4), and it is the step-1 case of
     // `to_range`, written out as that call with the step: `to_range(a, b, 1)`. `range(a, b, 1)`
     // is the array of the same integers and is built only where one is asked for (`to_array`),
     // so the two spellings are no longer one node.

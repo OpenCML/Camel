@@ -4,7 +4,7 @@
 
 // What each back end does with an axis written as a position, and with one written `-1`.
 //
-// An axis is a position counted from 0 (design principles 5.4), and a negative one is not a
+// An axis is a position counted from 0 (design principles 7.4), and a negative one is not a
 // position: the interpreter's kernel refuses it (`tensor:sum_axis`, reduce.cpp#reduceAxis) and
 // names the axis in the fault, and the C++ the `std::cpp` pass writes refuses it in the same words.
 // The axes a value has are still written the ordinary way of course (`0`, `1`, and the last one as

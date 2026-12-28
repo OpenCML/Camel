@@ -53,10 +53,10 @@ using namespace camel::core::type;
 namespace camel::compile::gir {
 
 /// Whether an argument's own type is an unnamed struct. Such an argument is the entering form of
-/// a named type (design principles 5.2: an unnamed struct value may be used directly as the
+/// a named type (design principles 7.2: an unnamed struct value may be used directly as the
 /// structurally identical named type), so where a type variable occurs at this position and at a
 /// named one, the binding takes the named type: the exact form first, the entering one after
-/// (design principles 5.1). `update(opt, qd, g, t)` with `params: P` and `state: AdamState<P>`,
+/// (design principles 7.1). `update(opt, qd, g, t)` with `params: P` and `state: AdamState<P>`,
 /// where `qd` is a `tree_map` result whose type is the unnamed `{ w: Tensor, b: Tensor }` and `t`
 /// is an `AdamState<Tensors>` for the `Tensors` that structure is named, binds `P = Tensors`;
 /// binding the unnamed occurrence first would make `P` the written-out form and refuse `t` as
@@ -189,7 +189,7 @@ data_ptr_t dataOfStaticValue(Type *type, slot_t value) {
 /// True for a type whose compile-time values an instance can be keyed by: the kinds a value in a
 /// static slot has (an integer, a real, a bool or a string). A rule's `with` value is half of the
 /// key its instance is made under and is read from that slot, so a value of any other type has no
-/// instance to name (design principles 5.4, 5.5).
+/// instance to name (design principles 7.4, 7.5).
 bool ruleValueKind(Type *type) {
     if (type == nullptr) {
         return false;
@@ -357,7 +357,7 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
         if (child->nativeDeclaration()) {
             // A body-less declaration is a rule of an operator, generic or not; a generic one is
             // instantiated by its resolver when it is called, not from a template (design
-            // principles 10.4).
+            // principles 8.8).
             continue;
         }
         Type *type = child->at(0)->dataType();
@@ -365,7 +365,7 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
             continue;
         }
         // The generic functions of one name declared in one block are overloads, told apart by
-        // their parameter types exactly as ordinary ones are (design principles 4.4): a call
+        // their parameter types exactly as ordinary ones are (design principles 6.4): a call
         // takes the one its arguments fit. Two that their parameters cannot tell apart are one
         // signature, and the second is a redeclaration, which rejectRedeclaredFunction reports.
         // An operator takes its overloads from every layer instead (builder_operators.cpp).
@@ -428,7 +428,7 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
         }
         // The defaults of the declaration's parameters are evaluated where the
         // declaration is written, once, and every instance takes the same values: a default is
-        // a compile-time constant (design principles 4.4).
+        // a compile-time constant (design principles 6.4).
         evaluateDefaults(child, tmpl->funcType, tmpl.get(), false);
         const std::string declaredSignature =
             tmpl->funcType != nullptr ? tmpl->funcType->toString() : std::string();
@@ -717,7 +717,7 @@ std::vector<std::string> Builder::typeParameterNames(const generic_template_ptr_
 /// declaration writes them: a rule's `with` parameters are those, and every function the rule
 /// becomes takes one per parameter. Empty when the declaration does not declare `expected` of
 /// them, which is how the maker learns that the values it was given are not the ones the rule
-/// takes (design principles 5.4, 5.5).
+/// takes (design principles 7.4, 7.5).
 std::vector<std::string>
 Builder::constasParameterNames(const generic_template_ptr_t &tmpl, size_t expected) const {
     std::vector<std::string> names;
@@ -915,7 +915,7 @@ compile_graph_ptr_t Builder::instantiateSelectedGeneric(
     compile_graph_ptr_t graph = instantiateGeneric(tmpl, bindings, {}, {}, origin);
     if (graph == nullptr) {
         // A body that does not compile is the error of this call: candidates are chosen by
-        // signature and `when` only (design principles 5.6; generics 6). The returned nullptr is
+        // signature and `when` only (design principles 7.6; generics 6). The returned nullptr is
         // reached only under a speculative scope, where the attempt is abandoned as a whole.
         why = "its body does not compile for these types";
         return nullptr;
@@ -1028,7 +1028,7 @@ Builder::resolveHostEntry(const std::string &entryName, const std::vector<Type *
     std::vector<Fit> fits;
     // Each candidate's refusal, in the order the candidates are read, and the candidates whose
     // parameters took the arguments and whose own `when` is false: the two reports a call that
-    // reaches no candidate gets, as the compile-time call makes them (design principles 4.4).
+    // reaches no candidate gets, as the compile-time call makes them (design principles 6.4).
     std::vector<std::string> reasons;
     std::vector<std::string> unmet;
     // A `with` parameter the host gives no value for, when the candidate has no default for it:
@@ -1221,7 +1221,7 @@ void Builder::settleGenericRuleMaker(
     // (`name__lhs`, `name__rhs`, and `name__when` when it has a condition); each `with` parameter
     // follows them as the value it is bound to, in the order the declaration writes them, so the
     // rule value is a `Rule` of the values it was bound to and the instance is the one for the
-    // type arguments and those values together (design principles 5.4, 5.5).
+    // type arguments and those values together (design principles 7.4, 7.5).
     constexpr size_t kFixed = 4;
     if (normInputs.size() <= kFixed) {
         return;
@@ -1357,7 +1357,7 @@ void Builder::settleGenericRuleMaker(
     // The rule value keeps the name of its module and the values it was bound to, and the maker is
     // called with them: what a rule that is instantiated holds is not a function of the program
     // being built, so nothing of the declaration enters this graph but those (design principles
-    // 5.5; the rule on generic-rule-instantiation).
+    // 7.5; the rule on generic-rule-instantiation).
     std::vector<Argument> values(
         normInputs.begin() + static_cast<ptrdiff_t>(firstValue),
         normInputs.end());
@@ -1465,11 +1465,11 @@ void Builder::settleGenericFactMaker(
     // `__fact(name, <the fact's type parameters>, <its functions>, withCount, <with arguments>,
     // <queried nodes>, <case triples>)`, what the front end writes for a `fact` declaration. A
     // fact whose head declares type parameters is one fact per type argument (design principles
-    // 5.5): the functions it is made of are templates and have no value of their own, so the
+    // 7.5): the functions it is made of are templates and have no value of their own, so the
     // instances of the fact this call stands for are built here, from the instance of the fact's
     // query -- the type arguments are the ones that instance was resolved with, the ones written
     // at the query (`range::<int>(n)`), which is the channel rules and facts share (design
-    // principles 5.9) and the only channel a caller that holds a node has. A query whose arguments
+    // principles 7.9) and the only channel a caller that holds a node has. A query whose arguments
     // fix none of them is reported here and asks for them. They are part of what the fact is: two
     // instances at two types are two facts, and the written arguments name it (`range<int>`).
     constexpr size_t kTypes   = 1;
@@ -1592,7 +1592,7 @@ bool Builder::instantiateRuleTemplates(
     }
     // The values the rule value carries are the `constas` parameters of every function of the
     // declaration -- one per `with` parameter, in the order the declaration writes them -- and the
-    // instance reads each from a static slot (design principles 5.4, 5.5). They are part of the
+    // instance reads each from a static slot (design principles 7.4, 7.5). They are part of the
     // instance key, and an integer one is an extent the declaration's types may use.
     FunctionType *templateSignature =
         lhsTemplate != nullptr ? lhsTemplate->funcType
@@ -1916,7 +1916,7 @@ node_handle_t Builder::genericFunctionFromContainer(const GCT::node_ptr_t &call)
     // Which element: the index must be a value the program fixed when it was compiled -- a
     // constant, a name of one, or the round of a static expansion. Any other index chooses the
     // template while the program runs, and the site that applies the value could not say which
-    // template it applies (design principles 5.5; generics 5.4).
+    // template it applies (design principles 7.5; generics 5.4).
     const GCT::node_ptr_t &indexExpr = call->at(2);
     node_handle_t indexNode          = valueNodeOf(visit(indexExpr));
     std::optional<int64_t> index;
@@ -1988,7 +1988,7 @@ node_handle_t Builder::genericValueFor(
     const auto generic = genericDrefs_.find(node);
     GUARD(generic != genericDrefs_.end(), "Not the name of a generic function.");
     // A name with several generic functions stands for the one the type expected here fixes
-    // (design principles 5.5), as a name with several ordinary ones does (overloadValueFor).
+    // (design principles 7.5), as a name with several ordinary ones does (overloadValueFor).
     const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(node);
     const bool expectedIsFunctionValue = expected != nullptr &&
                                          expected->code() == TypeCode::TypeFunc &&
@@ -2021,7 +2021,7 @@ node_handle_t Builder::genericValueFor(
     // answer for the use: its Value record (`typecheck/type_checker.cpp#recordResolution`) names
     // the template and carries the instance bindings. A selected declaration is instantiated
     // from those bindings, and the candidates are not fitted against the expected type a second
-    // time (design principles 4.4; 5.5).
+    // time (design principles 6.4; 7.5).
     const GCT::TypedTree::TypedNode *const typed = typedRecordOf(origin);
     const GCT::TypedTree::ResolutionRecord *const record =
         typed != nullptr ? typed->resolution.get() : nullptr;
@@ -2323,7 +2323,7 @@ void Builder::takeConstasValues(
         if (data == nullptr && expr != nullptr && expr->type() == GCT::NodeKind::LINK) {
             // A call of a pure function with constant arguments is a constant, and this place
             // needs one: a call that does not reduce to one is refused by its own name
-            // (design principles 5.1, 6.5), not as a value without a constant.
+            // (design principles 7.1, 9.7), not as a value without a constant.
             const FoldedCall folded = foldConstantCall(expr);
             if (folded.data != nullptr) {
                 data = folded.data;
@@ -2331,7 +2331,7 @@ void Builder::takeConstasValues(
                 reportFoldRefusal(folded, expr);
             }
         }
-        // The set of compile-time values is closed (design principles 5.6): a type that has none is
+        // The set of compile-time values is closed (design principles 7.6): a type that has none is
         // refused whichever argument reached here, and the report names it -- a stream and a map
         // are fixed in different ways, and "not a constant" would leave the writer guessing. Asked
         // before the constant is, because an argument of such a type has no constant to find.
@@ -2419,7 +2419,7 @@ void Builder::takeConstasValues(
 /// parameter. The value is one the compiler knows while the program is compiled -- a literal, a
 /// constant, a `static for` counter, a `constas` forwarded, a pure call that reduces to one -- and
 /// it is of a kind an instance can be keyed by: what a rule is bound to is part of the key its
-/// instance is made under (design principles 5.4, 5.5). Anything else is refused where it is
+/// instance is made under (design principles 7.4, 7.5). Anything else is refused where it is
 /// written, and the attempt throws.
 data_ptr_t Builder::ruleWithArgumentValue(
     const Argument &argument, Type *declared, const std::string &ruleName,
@@ -2443,8 +2443,8 @@ data_ptr_t Builder::ruleWithArgumentValue(
         }
     }
     if (data == nullptr && expr != nullptr && expr->type() == GCT::NodeKind::LINK) {
-        // A call of a pure function with constant arguments is a constant (design principles 5.1,
-        // 6.5): one that does not reduce to a constant is refused here by name, not as a value
+        // A call of a pure function with constant arguments is a constant (design principles 7.1,
+        // 9.7): one that does not reduce to a constant is refused here by name, not as a value
         // without one.
         const FoldedCall folded = foldConstantCall(expr);
         if (folded.data != nullptr) {
@@ -2710,7 +2710,7 @@ bool Builder::genericCandidateBinds(
         if (entersImplicitly(wanted, actual)) {
             continue;
         }
-        // A literal enters the parameter's type as it does at the call (design principles 5.1):
+        // A literal enters the parameter's type as it does at the call (design principles 7.1):
         // `fold<f, 0>` with `U` bound to `float` has `initial: float`.
         if (i < withInputs.size()) {
             const std::optional<literal::Value> written = literalValueOfExpr(withInputs[i].expr);
@@ -2726,7 +2726,7 @@ bool Builder::genericCandidateBinds(
     }
     // The declaration's `when`, now that the arguments have bound its type variables: a
     // false condition makes this declaration inapplicable, not erroneous, so it is not a
-    // fit and the call goes on to the other candidates (design principles 4.4).
+    // fit and the call goes on to the other candidates (design principles 6.4).
     if (const auto *when = GCT::Tree::of(tmpl->func)->whenOf(tmpl->func)) {
         std::unordered_map<std::string, data_ptr_t> withValues;
         for (size_t i = 0; i < signature->withTypesCount() && i < withInputs.size(); ++i) {
@@ -2805,7 +2805,7 @@ bool bodyReadsParameter(const GCT::node_ptr_t &func, const std::string &name) {
 }
 
 /// `funcType` with each such parameter taking the type the call's actual value fixed, `with`
-/// parameters and ordinary ones alike (release principles 3.3: a parameter's open resources are
+/// parameters and ordinary ones alike (principles 3.3: a parameter's open resources are
 /// read at the call, whichever kind of parameter and whichever member of its type carries them;
 /// the rebuild deletes the difference the `$resources:` binding once stood for). `adopted`, when
 /// the caller asks for it, collects the sets those parameters' own function type takes: what the
@@ -3157,7 +3157,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         &valueBindings);
     // A `constas n: T` parameter is bound by an argument written at its position, in the angle
     // brackets or the parentheses: a compile-time constant, not a runtime one. It selects the
-    // instance and is then dropped from the call's inputs (design principles 5.4). A declaration
+    // instance and is then dropped from the call's inputs (design principles 7.4). A declaration
     // may have any number of them, in any position.
     const size_t declaredWithCount = signature->withTypesCount();
     const size_t withCount         = declaredWithCount - signature->withConstasCount();
@@ -3249,7 +3249,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     }
     // A call may leave a `constas` parameter out that the declaration writes a default for: the
     // value is the declaration's constant, as it is for any parameter a call leaves out (design
-    // principles 4.4), and it is completed here so that the arity below is the one the
+    // principles 6.4), and it is completed here so that the arity below is the one the
     // declaration has.
     const std::vector<std::optional<ParameterDefaultValue>> *normDefaults = nullptr;
     if (const auto registered = defaults_.find(tmpl.get()); registered != defaults_.end()) {
@@ -3324,7 +3324,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     }
     // The type a variable is bound to here: a range in a parameter that states an array (`xs: T[]`)
     // binds the variable to the element the range's array has, so the position states an array and
-    // the range answers with its own (design principles 5.4), as the conversion does once the
+    // the range answers with its own (design principles 7.4), as the conversion does once the
     // callee is known (`coerceTo`). Every other actual type is what the argument writes.
     const auto bindingActualAt = [&](size_t i) -> Type * {
         Type *actual  = actualAt(i);
@@ -3386,7 +3386,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             shown);
     };
     // 1. Each variable takes the type found at its first binding position. An argument that is
-    // not of the form of a `T?` / `T!` parameter enters it (design principles 3.8), so it
+    // not of the form of a `T?` / `T!` parameter enters it (design principles 3.7), so it
     // binds the variables of the payload: `or_zero(5, 0)` with `x: T?` gives
     // `T = int`. `null` binds nothing.
     //
@@ -3398,7 +3398,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     boundSoFar = &bindings;
     // Whether the argument at `i` is a literal written there — a number, a composite literal, or
     // an expression of literals only that folds to one. A literal's own type is the default its
-    // kind has (design principles 5.1): the type of the position it is passed to is what it
+    // kind has (design principles 7.1): the type of the position it is passed to is what it
     // takes, so the position has its say before the literal is bound. A name is a value of its
     // type, even when a `let` bound it to a constant, and keeps it: a value is not converted.
     const auto literalArgument = [&](size_t i) {
@@ -3438,12 +3438,12 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     };
     // 1. The arguments that have a type of their own bind the variables they mention first, as
     // they always have: what a value says about a variable stands, and the position a call stands
-    // in never converts it (design principles 5.1). A literal argument is left to the position.
+    // in never converts it (design principles 7.1). A literal argument is left to the position.
     //
     // A parameter whose type holds a type function of one of its own variables states a type only
     // once that variable is bound: `f: (acc: U, item: FoldItem<T>) => U` cannot be compared with a
     // function value until `T` is, since the position the value has to fit is the type the function
-    // computes (design principles 5.6). The call's `with` arguments stand before the ordinary ones,
+    // computes (design principles 7.6). The call's `with` arguments stand before the ordinary ones,
     // so that position is met before the argument that says what its `T` is, and binding in the
     // order the parameters are written would read it as an argument that does not fit. It is
     // therefore tried again after the arguments have bound what they say (step 4): a position that
@@ -3482,7 +3482,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         }
     }
     // 3. The callee's result type aligned with the type of the position the call stands in solves
-    // every variable it mentions (design principles 5.1, 5.5; the rule on
+    // every variable it mentions (design principles 7.1, 7.5; the rule on
     // `expected-type-through-literals-and-calls`): not only a variable that appears in the result
     // alone, and not only one no value argument mentions. It stands before the literals, which
     // take the type it gives them: `keep([1.0, 2.0], 2)` in an `f32[]` position is `T = f32` and
@@ -3660,7 +3660,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         // A variable the arguments bound to a type that states no element type is not inferred:
         // the only argument that mentions it was an empty literal, which says no element type and
         // leaves the position to say one, and a generic parameter states none (design principles
-        // 5.1, 5.2). `void` is the "no value" marker, not an element type, so the binding is not
+        // 7.1, 7.2). `void` is the "no value" marker, not an element type, so the binding is not
         // a type the call can be made at.
         if (isElementTypeUnstated(bound)) {
             diags_->of(SemanticDiag::FunctionTypeArgumentNotInferred)
@@ -3750,7 +3750,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             }
         }
         // A literal enters the parameter's type as every literal does (design principles
-        // 5.1): with `T` fixed to `f32` by the position or by another argument, `[1.0]` in the
+        // 7.1): with `T` fixed to `f32` by the position or by another argument, `[1.0]` in the
         // `T[]` parameter is an `f32[]` and `1.0` in the `T` parameter is an `f32`, converted
         // once from the value written. The conversion is the one an ordinary call makes
         // (enterParameters); a literal that does not fit is refused at its element or at the
@@ -3780,7 +3780,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
             note);
     }
     // A `constas` value is held to the type of its parameter like any other argument; its type
-    // may still name a variable another argument bound (design principles 5.4).
+    // may still name a variable another argument bound (design principles 7.4).
     for (size_t p = 0; p < declaredWithCount + declaredNormCount; ++p) {
         const bool inWith = p < declaredWithCount;
         if (inWith ? !signature->withIsConstasAt(p)
@@ -3817,7 +3817,7 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
         value.type = wanted;
     }
     // The declaration's `when`, now that every type variable has a type: a false condition
-    // makes this candidate inapplicable (design principles 4.4), so the call is reported with
+    // makes this candidate inapplicable (design principles 6.4), so the call is reported with
     // the condition it could not meet rather than with a mismatch of types.
     if (const auto *when = GCT::Tree::of(tmpl->func)->whenOf(tmpl->func)) {
         std::unordered_map<std::string, data_ptr_t> withValues;
@@ -4299,7 +4299,7 @@ Type *Builder::resolveConstasValueApplications(
     // for and a bool is what a case's guard asks about. The same data are what the guard sees,
     // because the predicate is read by this build while the application is computed
     // (`GuardValueScope`): the value layer cannot run a Camel function, and this is the build that
-    // can (design principles 5.5).
+    // can (design principles 7.5).
     std::map<std::string, TypeValue> bound;
     std::unordered_map<std::string, data_ptr_t> forGuards;
     bound = constasValueBindings(constas, &forGuards);
@@ -4576,7 +4576,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         return true;
     };
     // The `constas` values are part of the instance key too: two calls that differ only in a
-    // string (or bool, or any other constant) are two instances (design principles 5.4).
+    // string (or bool, or any other constant) are two instances (design principles 7.4).
     const auto sameConstas = [&](const ConstasValues &other) {
         if (other.size() != constas.size()) {
             return false;
@@ -4787,8 +4787,8 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     // an instance at every level (`T`, then `T[]`, then `T[][]`), so the family of instances has
     // no fixed point and no count of them is what bounds it. This is refused where the growth
     // first appears rather than by the count below, which stays as the bound of design principles
-    // 5.5 for the recursion whose type arguments are many but do not contain one another.
-    // Design principles 5.4: a named dimension is not such a growth -- it is not part of the
+    // 7.5 for the recursion whose type arguments are many but do not contain one another.
+    // Design principles 7.4: a named dimension is not such a growth -- it is not part of the
     // instance key at all -- so only the types the key is made of are compared.
     if (!checkOnly) {
         for (const GenericInstance &open : tmpl->instances) {
@@ -5071,7 +5071,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         if (!checkOnly) {
             if (const auto declaring = program_->units_.find(tmpl->module.get());
                 declaring != program_->units_.end() && !tmpl->name.empty()) {
-                // Shown with the module that declares it (design principles 10.2).
+                // Shown with the module that declares it (design principles 14.2).
                 graph->setName(qualifiedName(*declaring->second, instanceName));
             }
         }
@@ -5205,7 +5205,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             &constas,
             genericValueParameters);
         // The instance carries the generic declaration's facts on its exit node, the way a named
-        // function's graph does: `#macro` is one of them (design principles 8), read back by
+        // function's graph does: `#macro` is one of them (design principles 9.8), read back by
         // tag::declaresMacro rather than written as a flag, and `#jit` another (tag::declaresJit).
         camel::core::tag::markMacro(graph->edit(), tags.declaration);
         camel::core::tag::markJit(graph->edit(), tags.declaration);

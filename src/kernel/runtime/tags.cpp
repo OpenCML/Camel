@@ -10,7 +10,7 @@
  * a C++ module, the value builder of the decorator form).
  *
  * Declaration tags live on the module that declares the function, type or field. A module is
- * the identity of its declarations (design principles 6.2: "标签属于声明（名字）"), and it is
+ * the identity of its declarations (design principles 9.2: "标签属于声明（名字）"), and it is
  * what survives compilation into the runtime program, so a pass reads them with
  * ofDeclaration/ofField without touching the graph layout.
  */
@@ -95,7 +95,7 @@ void declareStandardTags() {
         // not larger, even though the bits change. Not granted by default; `#strict` revokes it
         // with every other permission.
         add("refine_accuracy", sem::kRefineAccuracy, on);
-        // `finite_math` is the group of the four assumptions (design principles 7.2), not a
+        // `finite_math` is the group of the four assumptions (design principles 8.2), not a
         // permission of its own.
         Decl finite;
         finite.name    = "finite_math";
@@ -107,7 +107,7 @@ void declareStandardTags() {
             Reference("no_signed_zeros"),
             Reference("flush_subnormals")};
         standard.push_back(declare(std::move(finite)));
-        // `strict` (design principles 7.4): the function or block it marks uses no permission at
+        // `strict` (design principles 8.4): the function or block it marks uses no permission at
         // all, the default grants of 7.3 included. It is a tag, not a permission: it grants no
         // bit, and it is the one tag whose meaning is that the effective set is empty (see
         // effectivePermissions).
@@ -117,7 +117,7 @@ void declareStandardTags() {
         strict.on    = static_cast<Positions>(Func | Nodes);
         standard.push_back(declare(std::move(strict)));
         // `from`: the carrier of the `from 'module:name'` clause a declaration without a body
-        // writes (design principles 6.4). The clause is one fact of the declaration; the graph
+        // writes (design principles 9.4). The clause is one fact of the declaration; the graph
         // builder lowers it to a use of this name, and the declaration's readers read that one
         // use (`Builder::nativeOperatorUri`, the name table, the pass declarations). The name is
         // a keyword, so `#from` cannot be written; it is not listed among the standard tags a
@@ -129,7 +129,7 @@ void declareStandardTags() {
         from.params = {{"uri", "string"}};
         (void)declare(std::move(from));
 
-        // `impl<f>` (design principles 10.4): the Camel body of the function is its semantics,
+        // `impl<f>` (design principles 8.8): the Camel body of the function is its semantics,
         // and the body-less declaration `f` of the same module is the operator that runs it.
         // f is a kernel, not a value: a body-less declaration has no function value, so the
         // argument is the name as written, not an expression. A standard tag, so no import.
@@ -144,7 +144,7 @@ void declareStandardTags() {
         impl.params       = {{"kernel", "string"}};
         standard.push_back(declare(std::move(impl)));
 
-        // `macro` (design principles 8): the function may be evaluated ahead of time by the
+        // `macro` (design principles 9.8): the function may be evaluated ahead of time by the
         // `std::macro` pass, which materialises the result as a constant of the graph. It is a
         // standard tag, so a program writes it without an import. The pass is optional: without
         // it the function is an ordinary function, so the tag names no reader.
@@ -155,7 +155,7 @@ void declareStandardTags() {
         standard.push_back(declare(std::move(macro)));
 
         // `#independent` on a function: its elements do not depend on each other (design
-        // principles 3.6), so a scheduler may run its element calls at once. The fact is on
+        // principles 4.2), so a scheduler may run its element calls at once. The fact is on
         // the declaration and, through markIndependentElements, on the graph's exit node.
         Decl independent;
         independent.name  = "independent";
@@ -168,7 +168,7 @@ void declareStandardTags() {
         // same entry `std::jit` uses. A standard tag, so a program writes it without an import. It
         // is a declaration fact only -- what a call to the function becomes is the pass's rewrite,
         // not this record's -- and, like `#on`, a pipeline that holds no `jit::compile` warns that
-        // the label has no reader (design principles 9.4) rather than pretending the code was
+        // the label has no reader (design principles 9.6) rather than pretending the code was
         // compiled.
         Decl jit;
         jit.name  = "jit";
@@ -176,7 +176,7 @@ void declareStandardTags() {
         jit.on    = Func;
         standard.push_back(declare(std::move(jit)));
 
-        // `#recompute` on a function (design principles 9.9): a call of it stores no residual
+        // `#recompute` on a function (design principles 12.1): a call of it stores no residual
         // across a derivative's cut and is computed again on the backward pass from what the cut
         // carries. It is a standard tag, so a program writes it without an import, and it is a
         // declaration fact only: what changes is the cut `split` leaves, which is the transform's
@@ -187,8 +187,8 @@ void declareStandardTags() {
         recompute.on    = Func;
         standard.push_back(declare(std::move(recompute)));
 
-        // The place a function, block or namespace block runs on (design principles 13.4,
-        // docs/design/release/targets/gpu/placement.cn.md): a standard tag over a compile-time `Place`
+        // The place a function, block or namespace block runs on (design principles 13.7,
+        // docs/design/targets/gpu/placement.cn.md): a standard tag over a compile-time `Place`
         // value. The fact is the tuple `(kind, index)`, the two fields of `Place`; the kernel
         // carries the generic tuple and the library that defines a place claims it. The inner
         // value wins where scopes nest; two different values on one node are refused
@@ -323,7 +323,7 @@ sem::PermissionMask permissionOfName(std::string_view name) {
     if (decl->permission != 0) {
         return decl->permission;
     }
-    // `finite_math` stands for its four assumptions (design principles 7.2): a group grants
+    // `finite_math` stands for its four assumptions (design principles 8.2): a group grants
     // what its members grant.
     sem::PermissionMask mask = 0;
     for (const Reference &member : decl->aliases) {
@@ -436,7 +436,7 @@ sem::PermissionMask permissionsOfTags(attr::AttrSetId tags) {
     return mask;
 }
 
-/// The tag `strict` (design principles 7.4): a standard tag, declared once with the others.
+/// The tag `strict` (design principles 8.4): a standard tag, declared once with the others.
 TagId strictTag() {
     static const TagId id = [] {
         const auto found = find(std::string_view{}, "strict");
@@ -547,7 +547,7 @@ attr::AttrKey macroKey() {
     return decl != nullptr ? decl->key : attr::kNoKey;
 }
 
-// `jit` is a standard tag of the core (design principles 13.4), read the way `macro` is: by the
+// `jit` is a standard tag of the core (design principles 13.7), read the way `macro` is: by the
 // declaration's fact, and on the exit node of the graph that declaration built.
 constexpr std::string_view kJit = "jit";
 

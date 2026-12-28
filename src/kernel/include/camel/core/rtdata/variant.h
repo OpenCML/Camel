@@ -3,7 +3,7 @@
 
 /*
  * The value of an enum: a tag and the fields of the variant it names, stored in the order
- * written (design principles 5.3). A unit variant has no field. The object does not store its
+ * written (design principles 7.3). A unit variant has no field. The object does not store its
  * static type: every method is given it, which is how the collector traces the fields with the
  * types of the variant the value happens to name.
  *
@@ -109,8 +109,8 @@ class Variant : public Object {
 };
 
 // The header before the tag, the field count and the enum type is the value's own: the vtable
-// pointer and the object header (design section 1.2). The type pointer is the one the header did
-// not have before value representation V2 (design section 1.3), so the store can tell which
+// pointer and the object header (docs/internals/values-memory.cn.md 4). The type pointer is the one the header did
+// not have before value representation V2 (docs/internals/values-memory.cn.md 4), so the store can tell which
 // fields of this tag hold references.
 static_assert(
     sizeof(Variant) == sizeof(Object) + 2 * sizeof(uint32_t) + sizeof(const void *),

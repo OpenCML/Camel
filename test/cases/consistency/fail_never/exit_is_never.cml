@@ -1,5 +1,5 @@
 /**
- * `exit` gives no value either: its result type is `never` (design principles 3.9), so a
+ * `exit` gives no value either: its result type is `never` (design principles 3.6), so a
  * function whose declared result type is an int may end with it, and the code it is given is the
  * code the program leaves with.
  */

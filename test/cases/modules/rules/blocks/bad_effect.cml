@@ -1,6 +1,6 @@
 /**
  * The right side writes a resource the left side only reads: the definition is refused, because
- * an access the left side did not make has no place to be ordered at the match (principle 9.11).
+ * an access the left side did not make has no place to be ordered at the match (principle 11.2).
  */
 import state
 import { rewrite } from rewrite

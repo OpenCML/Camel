@@ -108,7 +108,7 @@ golden = "golden/int_div_mod_sign.txt"
 
 [[tests]]
 name = "value.float_div_zero"
-desc = "A float divided by zero is the IEEE result, at the scalar, in an array, in a tensor and in the complex: 1.0/0.0 is `inf`, -1.0/0.0 is `-inf`, 0.0/0.0 is `nan`, the elements of `[1.0, -1.0]` divided by 0.0 are `[inf, -inf]`, the elements of a `[2, 2]` tensor divided by itself are NaN (so its shape is still `[2, 2]` and its sum is `nan`), and the two parts of `(1.0 + 0.0i) / (0.0 + 0.0i)` are the IEEE results of that division, one infinity and one NaN (`inf+nani` on this platform, the value of its `std::complex` division); the program goes on after each of them and exits 0, on four back ends (design principles 7.1, 7.3)."
+desc = "A float divided by zero is the IEEE result, at the scalar, in an array, in a tensor and in the complex: 1.0/0.0 is `inf`, -1.0/0.0 is `-inf`, 0.0/0.0 is `nan`, the elements of `[1.0, -1.0]` divided by 0.0 are `[inf, -inf]`, the elements of a `[2, 2]` tensor divided by itself are NaN (so its shape is still `[2, 2]` and its sum is `nan`), and the two parts of `(1.0 + 0.0i) / (0.0 + 0.0i)` are the IEEE results of that division, one infinity and one NaN (`inf+nani` on this platform, the value of its `std::complex` division); the program goes on after each of them and exits 0, on four back ends (design principles 8.1, 8.3)."
 case = "../../../cases/consistency/values/float_div_zero.cml"
 golden = "golden/float_div_zero.txt"
 
@@ -126,7 +126,7 @@ golden = "golden/int_min_div.txt"
 
 [[tests]]
 name = "value.int_compound_wrap"
-desc = "Compound assignment wraps like the plain operators (design principles 5.1): += -= *= past the ends of int and i32, and /= and %= of the smallest value by -1 without a hardware trap."
+desc = "Compound assignment wraps like the plain operators (design principles 7.1): += -= *= past the ends of int and i32, and /= and %= of the smallest value by -1 without a hardware trap."
 case = "../../../cases/consistency/values/int_compound_wrap.cml"
 golden = "golden/int_compound_wrap.txt"
 
@@ -214,13 +214,13 @@ golden = "golden/with_params.txt"
 
 [[tests]]
 name = "value.float_special"
-desc = "Infinities, NaN and negative zero, printed and compared, against the golden text. A NaN has one text (`nan`, never `-nan`, language reference 2.5.2) on every back end and in every form: without a specification, under a precision, under a width, and with the `+` sign flag. (The NaN text used to depend on the C library: with glibc `printf` a computed negative NaN printed as `-nan` under a specification, so this case was compared between back ends only.)"
+desc = "Infinities, NaN and negative zero, printed and compared, against the golden text. A NaN has one text (`nan`, never `-nan`, docs/design/operators/floating.cn.md 7) on every back end and in every form: without a specification, under a precision, under a width, and with the `+` sign flag. (The NaN text used to depend on the C library: with glibc `printf` a computed negative NaN printed as `-nan` under a specification, so this case was compared between back ends only.)"
 case = "../../../cases/consistency/values/float_special.cml"
 golden = "golden/float_special.txt"
 
 [[tests]]
 name = "value.max_min_special"
-desc = "math::max and math::min are IEEE 754-2019 maximum and minimum (design principles 7.7): a NaN on either side gives NaN, -0 is below +0 on either side (max(-0, 0) was -0: the first argument won a tie)."
+desc = "math::max and math::min are IEEE 754-2019 maximum and minimum (design principles 8.7): a NaN on either side gives NaN, -0 is below +0 on either side (max(-0, 0) was -0: the first argument won a tie)."
 case = "../../../cases/consistency/values/max_min_special.cml"
 golden = "golden/max_min_special.txt"
 
@@ -247,7 +247,7 @@ name = "value.deep_enum_chain"
 desc = "A million-node recursive enum (`Chain::Cons(i, rest)`) built by a loop, printed and compared. Both walks are explicit stacks (src/core/rtdata/print.cpp, equality.cpp); the C++ backend boxes the recursive field and does the same (camel/standalone/recursive.h)."
 case = "../../../cases/consistency/values/deep_enum_chain.cml"
 golden = "golden/deep_enum_chain.txt"
-# Out of the poison sweep (docs/technical/24, deleted with the moving heap): poisoning moved the young generation at every
+# Out of the poison sweep (docs/internals/passes-rewrite.cn.md, deleted with the moving heap): poisoning moved the young generation at every
 # safepoint, and a million nodes built one per safepoint turn that into quadratic copying
 # (measured: over the 200 s timeout baseline). The program still runs in this plan.
 sweep = false

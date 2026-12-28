@@ -197,7 +197,7 @@ inline std::span<const draft_node_ref_t> withInputsOf(node_handle_t node) {
 }
 
 /// The statement this one is written directly after in the same `sync` block, if any
-/// (docs/design/effects/edges.cn.md 1.5).
+/// (docs/design/evaluation/evaluation.cn.md 2).
 inline std::span<const draft_node_ref_t> syncInputsOf(node_handle_t node) {
     return nodeDraftOf(node)->syncInputsOf(node.id);
 }

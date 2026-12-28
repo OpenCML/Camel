@@ -219,7 +219,7 @@ bool staticTypeMayNameFunctions(Type *type) {
 
 // The static slots this draft reads as values: a function value that is passed on, stored or
 // returned is a program value read through the static slot, so a new graph keeps that value in the
-// program it was (principles 9.12). A function constant used only as a CALL's callee is a call, not
+// program it was (principles 11.3). A function constant used only as a CALL's callee is a call, not
 // a value read: the call follows the graph the new program holds. A slot both read and called is
 // kept as a value, and a direct call is a FUNC whose callee id follows the new program's graph.
 std::unordered_set<size_t> staticSlotsReadAsValues(const GraphDraft &draft) {
@@ -413,7 +413,7 @@ slot_t cloneStaticSlot(
         // value by its dtype then refused (`sum: Unsupported Tensor dtype`, `matmul: ...`,
         // `subtract: ...`) and a reader that asks for the width of an element got one the value
         // has not (`to_bytes`). A native multidimensional array is its element type and its shape
-        // (design principles 5.4), and an unstated element type means the type does not say which
+        // (design principles 7.4), and an unstated element type means the type does not say which
         // one the value has — not that the value has none — so the clone takes the value's, the
         // rule the `nn`/`optim` tensor leaf already follows.
         if (array != nullptr && array->isCompact()) {
@@ -2375,7 +2375,7 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectClosureAndCarried(size_t
         // A commit hands back a program of the graphs its closure named, and a program holds more
         // than the root reaches: the semantic body of an `#impl` function, the graph of a type
         // specialization, and the graphs a static entry table names are read on demand rather than
-        // called from the root (design principles 10.4), so no walk from the root reaches them. A
+        // called from the root (design principles 8.8), so no walk from the root reaches them. A
         // program that loses them loses what a consumer that looks inside reads -- `jvp` and
         // `pullback` expand a body when they need it, and a pass that handed on a program without
         // the bodies made the next pass answer from the kernel instead. `Program::holders` is the
@@ -2430,8 +2430,8 @@ void RuntimeGraphDraftSession::closeDrafts(const std::vector<GCGraph *> &closure
             close && draft.writings().empty() && draft.normalizeChainPlaces() > 0;
         const bool dissolved = close && draft.dissolveUnorderedGates() > 0;
         // An order edge whose two ends a rewrite left in different control regions is written on
-        // the node that owns the region the deeper end runs in (docs/design/effects/edges.cn.md
-        // 4.6). It is the last thing a commit does to the edges: dissolving gates above splices
+        // the node that owns the region the deeper end runs in (docs/design/graph-model/model.cn.md
+        // 5.2). It is the last thing a commit does to the edges: dissolving gates above splices
         // order edges over the nodes it removes.
         const bool rehomed = close && draft.rehomeOrderEdges() > 0;
         if (written || normalized || dissolved || rehomed) {
@@ -3076,7 +3076,7 @@ void RuntimeGraphDraftSession::askCommitChecks(
     const CommitEncoding &encoding, const camel::core::type::FunctionType *declaration,
     bool declarationStated) {
     // The commit checks of the effect analysis and of the calculus
-    // (docs/design/effects/analysis.cn.md 4.1), asked of every graph this commit changed, through
+    // (docs/design/evaluation/effect-facts.cn.md 4), asked of every graph this commit changed, through
     // the one function every commit path uses (`camel::runtime::commitViolation`): a pass written
     // in Camel reaches a rewrite only through the graph module, and the graph module's `commit` is
     // this commit, so this is the single place both paths answer the same question. A rewrite
@@ -3235,7 +3235,7 @@ void RuntimeGraphDraftSession::askCommitChecks(
                 }
             }
         }
-        // The other half of the tier (docs/design/graph-editing/README.cn.md 8.1): the existing
+        // The other half of the tier (docs/design/evaluation/effect-facts.cn.md 4): the existing
         // nodes the draft changed in place through the low-level interface -- an operand added or
         // taken away, an operator swapped -- which owes the effect and the order checks although it
         // made no node at all. `made` alone cannot see it, and a commit that read only `made`
@@ -3244,7 +3244,7 @@ void RuntimeGraphDraftSession::askCommitChecks(
         // The tier the record owes (GraphDraft::editTier): the kinds this draft used, read off the
         // edit record both entries write (src/kernel/runtime/draft_edit.cpp). A draft whose record
         // names only edits that keep both promises passes neither flag and is not asked either
-        // question, which is the table of docs/design/graph-editing/README.cn.md 8.1 read as the
+        // question, which is the table of docs/design/evaluation/effect-facts.cn.md 4 read as the
         // rule it is -- the tier is a fact about *which edit was used*, not about whether a node
         // was made. A draft this commit cannot read the record of owes both, as every commit did
         // before the record existed: no record is no promise.
@@ -3256,7 +3256,7 @@ void RuntimeGraphDraftSession::askCommitChecks(
             if (const auto at = drafts_.find(graph);
                 at != drafts_.end() && at->second->transaction) {
 #ifndef NDEBUG
-                // docs/design/graph-editing/README.cn.md 8.1: a debug build asks all six questions
+                // docs/design/evaluation/effect-facts.cn.md 4: a debug build asks all six questions
                 // whatever the record names -- the test layer runs on a debug build, and a check
                 // whose only caller is a run that may skip it is not checked. No switch turns this
                 // off, and the `#else` branch is the line that stood here, so the release path is
@@ -3316,7 +3316,7 @@ void RuntimeGraphDraftSession::retractUnreachedGraphs(
     // reaches is what keeps a program's declarations equal to the program.
     //
     // Reachable from the root is not reachable at all: the walk from the root skips a graph only
-    // a nested reference leads to (design principles 10.4), and a program that holds such a graph
+    // a nested reference leads to (design principles 8.8), and a program that holds such a graph
     // still reads it on demand. So what is asked of each claimed graph is whether the program keeps
     // it, and the program is asked through the one list of its holders (`Program::holders`: the
     // root, the semantic body of each `#impl` function, the graph of each type specialization, the

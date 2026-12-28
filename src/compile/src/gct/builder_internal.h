@@ -448,7 +448,7 @@ inline bool validateIdent(const std::string &str) {
 template <typename T> inline data_ptr_t makeDataFromLiteral(const T &value);
 
 // A primitive type whose values are integers (`i8`..`i64`, `u8`..`u64`, `int`): a float literal
-// is not converted to one by itself (design principles 5.1, "数值类型不做隐式转换").
+// is not converted to one by itself (design principles 7.1, "数值类型不做隐式转换").
 inline bool isIntegerPrimitive(Type *type) {
     return type != nullptr && type->isPrimitive() &&
            camel::core::type::isIntegerScalar(type->code());
@@ -460,12 +460,12 @@ inline bool isIntegerPrimitive(Type *type) {
 // which type, and why.
 //
 // A text where a number is expected, or a number where a text is expected, is not this failure:
-// there is no implicit conversion either way (design principles 5.1), and the GIR layer reports
+// there is no implicit conversion either way (design principles 7.1), and the GIR layer reports
 // it as the type mismatch the position gives any other value (DeclaredTypeMismatch or
 // DynamicCastForbidden). The GCT leaves those literals to the annotation or cast node.
 //
 // `written` is the element's text as it is in the source, when the caller can read it (design
-// principles 5.1: the message quotes the source's spelling); empty falls back to the value.
+// principles 7.1: the message quotes the source's spelling); empty falls back to the value.
 template <typename Diags, typename Range>
 inline void reportLiteralCastFailure(
     Diags &diags, const Range &range, const data_ptr_t &data, Type *type,

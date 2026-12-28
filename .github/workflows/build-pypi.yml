@@ -121,7 +121,7 @@ jobs:
             platform_tag: manylinux_2_28_x86_64
             # Instruction-set baseline of the published libcamel (cmake/Options.cmake,
             # docs/build-options.en.md). Never `native`: the wheel must run on CPUs other than
-            # the runner's. The owner's decision (2026-10-21, docs/design-principles 9.10):
+            # the runner's. The owner's decision (2026-10-21, docs/design-principles 13.1):
             # x86-64-v3, i.e. AVX2 and FMA. A wheel built for v3 refuses to start on a machine
             # without AVX2 -- that is the accepted cost of the performance. It is an x86-64
             # level, so the arm64 cell overrides it with `baseline`.

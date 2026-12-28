@@ -95,7 +95,7 @@ bool refinesType(camel::core::type::Type *actual, camel::core::type::Type *forma
 }
 
 /// The parameter type an instance of a declaration gets from one argument, as design principles
-/// 5.5 states it: the declaration with its type variables substituted, and with every extent the
+/// 7.5 states it: the declaration with its type variables substituted, and with every extent the
 /// declaration leaves undetermined kept as declared. An extent that is not a constant asks
 /// nothing at a call (5.4), so an argument's exact length is a property of the value and never
 /// part of the instance — which is what lets a recursion that writes `int[]`, `T[?]` or a
@@ -245,7 +245,7 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
         }
         // A node inside a control region runs with the node that owns the region: it is not a
         // place the body's own order is written. Attaching the spliced call's predecessors to
-        // it would put an order edge into the region (docs/design/effects/edges.cn.md 4.6).
+        // it would put an order edge into the region (docs/design/graph-model/model.cn.md 5.2).
         if (control.controlOf(sourceRef) != 0) {
             continue;
         }
@@ -321,7 +321,7 @@ std::vector<gc_node_ref_t> collectExecutableEntryRoots(
         }
         // A node inside a control region runs with the node that owns the region: it is not a
         // place the body's own order is written. Attaching the spliced call's predecessors to
-        // it would put an order edge into the region (docs/design/effects/edges.cn.md 4.6).
+        // it would put an order edge into the region (docs/design/graph-model/model.cn.md 5.2).
         if (control.controlOf(sourceRef) != 0) {
             continue;
         }
@@ -391,7 +391,7 @@ DraftNodeInit snapshotNodeInit(
         .payload      = draft.payloadOf(nodeId),
         .normInputs   = draft.normInputsOf(nodeId),
         .withInputs   = draft.withInputsOf(nodeId),
-        // The order and sync runs are part of what the node is (docs/design/effects/edges.cn.md 4):
+        // The order and sync runs are part of what the node is (docs/design/evaluation/evaluation.cn.md 7):
         // a rewrite that replaces it and drops them loses where it stood -- the statement written
         // before it in its block's chain, and what ordered it -- and the chain it was part of dies
         // with it (a devirtualized call would take the whole `sync` block's effects down).
@@ -568,8 +568,8 @@ bool onCallCycle(const Program &program, const GCGraph *graph) {
 /// True when node `id` runs inside an arm of a branch of the draft (between a PICK and its merge).
 /// True when node `id` runs inside an arm of a branch of the draft (between a PICK and its merge).
 ///
-/// Asked of the regions, which is where an arm says what is in it (docs/design/effects/edges.cn.md
-/// 5.2). This is not a reachability walk from every PICK through the nodes its edges reach,
+/// Asked of the regions, which is where an arm says what is in it (docs/design/graph-model/model.cn.md
+/// 6). This is not a reachability walk from every PICK through the nodes its edges reach,
 /// stopped at the merge -- the only way into an arm such a walk has is the ctrl edge the builder
 /// draws from the PICK to the arm's first node. That edge is a position the regions already carry,
 /// and the answer here decides something else: whether binding constants into a call may unroll a
@@ -635,7 +635,7 @@ std::vector<DraftFormalBinding> collectDirectFuncSpecializations(
             // bound, not a constant (that unrolls a recursion, a rewrite with a budget of its own)
             // and not a refined parameter type (that re-infers the copy's types). A function value
             // is not an object in the language's sense: it has no identity (design principles
-            // 5.2), so nothing observable can tell the copy from the call.
+            // 7.2), so nothing observable can tell the copy from the call.
             if (staticValue.valid() && staticValue.type->isGCTraced() &&
                 staticValue.type->code() == camel::core::type::TypeCode::Function) {
                 bindings.push_back(
@@ -910,7 +910,7 @@ std::vector<RuntimeSpecializationBindingKey> mergeBindingKeys(
 /// (`eraseFormalFromDraft`), so every position after it moves down one. A clause copied from the
 /// base graph would keep the old numbers and name a parameter the specialized graph no longer has:
 /// the call site would declare a use on parameter 1 of a graph that takes one, and the containment
-/// check (docs/design/effects/analysis.cn.md 4.1) would read the specialized graph's own body as
+/// check (docs/design/evaluation/effect-facts.cn.md 4) would read the specialized graph's own body as
 /// reaching past that declaration -- which is what specializing a defunctionalized function through
 /// its captured handle did.
 ///
@@ -1092,7 +1092,7 @@ GCGraph *specializeGraphWithBindings(
     // asked, and the graph a miss is made from: a copy is the root with a set of formals erased,
     // whichever call made it, so the copy of a copy is the same graph under another name -- one
     // graph per round over one request instead of the reuse the table promises
-    // (design principles 5.11: an instance the ring already has is reused).
+    // (design principles 7.11: an instance the ring already has is reused).
     const GCGraph *root = baseGraph;
     std::vector<RuntimeSpecializationBindingKey> accumulated{};
     bool onCopy = false;
@@ -2037,7 +2037,7 @@ bool devirtualizeClosureCallInDraft(
 }
 
 /// True when `from` runs after `target`, over every kind of edge the cycle check follows (value,
-/// `with`, control, sync and order alike: docs/technical/17_graph_rewrite_api_contracts.md, 4.2
+/// `with`, control, sync and order alike: docs/design/graph-model/model.cn.md, 5.2
 /// rule 1). Names the statement a call is written after among the arguments it reads.
 bool waitsOnAnyEdge(const GraphDraft &draft, gc_node_ref_t from, gc_node_ref_t target) {
     return draft.waitsOn(from, target);
@@ -2070,7 +2070,7 @@ bool declaredPort(const GraphDraft &draft, gc_node_ref_t id) {
     return false;
 }
 
-/// The nodes a spliced body's order edges have to cover (docs/design/effects/edges.cn.md 5.7): the
+/// The nodes a spliced body's order edges have to cover (docs/design/evaluation/evaluation.cn.md 4): the
 /// effect and may-fault nodes of the body, i.e. exactly the ones the model does not let a pass
 /// arrange freely (design principles 3.4). The same predicate is what an order edge may sit on at
 /// all, so the seal check cannot refuse an edge this writes (4.6).
@@ -2083,8 +2083,8 @@ bool splicedBodyNeedsOrder(const GraphTransaction &transaction, gc_node_ref_t id
     return !camel::facts::nodeIsFreelyArrangeable(draft, id);
 }
 
-/// The node that takes the call's place in the chain of its block (docs/design/effects/edges.cn.md
-/// 5.7): the body's result, when the splice made it and nothing has written it into a chain yet. A
+/// The node that takes the call's place in the chain of its block (docs/design/evaluation/evaluation.cn.md
+/// 4): the body's result, when the splice made it and nothing has written it into a chain yet. A
 /// node the caller brought in (a forwarded argument, a constant) is not the splice's to make one
 /// statement of the caller's block, and a node the body's own chain already ends in keeps that
 /// place -- an order edge or a sync edge moved onto it would fork the chain. Either way the GATE
@@ -2280,7 +2280,7 @@ bool devirtualizeStaticCallInDraft(
 }
 
 /// A statement of a block follows one other statement of it at most, and is followed by one: a
-/// block's statements are one chain (docs/design/effects/edges.cn.md 5.3). A chain that forks is
+/// block's statements are one chain (docs/design/graph-model/model.cn.md 5.3). A chain that forks is
 /// therefore not a chain, yet a splice can leave one: it reads the end of the body's chain while
 /// the body's own calls are still to be spliced, so the statement written after the call is written
 /// after a statement that gains a follower later, when the code the call stands for is spliced in
@@ -2302,7 +2302,7 @@ void resolvePlaceForks(GraphDraft &draft) {
     // (the graph would lie on a cycle of inputs). The answer is exact (`GraphDraft::waitsOn`).
     //
     // Every kind of input is walked, the order ones included. An order edge is as real an ordering
-    // as a sync one (docs/design/effects/edges.cn.md 1), and the check the frozen graph gets walks
+    // as a sync one (docs/design/evaluation/evaluation.cn.md 2), and the check the frozen graph gets walks
     // it beside them (graph_edges.cpp, `findCycle`: "every edge kind takes part, the sync and order
     // ones included"). Walking four of the five kinds is not a narrowing that stays safe: a chain
     // end whose only way back to the statement runs along an order edge -- the edge a write to a
@@ -2506,7 +2506,7 @@ DraftInlineResult inlineCallableInDraft(
 
     // What the body has to wait on: the control predecessors of the call, and the statement the
     // call was written after in its `sync` block (the chain is an ordering of its own,
-    // docs/design/effects/edges.cn.md 1.5). The bodies of the statements in it are a chain of
+    // docs/design/evaluation/evaluation.cn.md 2). The bodies of the statements in it are a chain of
     // another block, so the order crosses to them as control, exactly as it does for the other
     // ordering the call carried.
     std::vector<gc_node_ref_t> ctrlPreds =
@@ -2522,7 +2522,7 @@ DraftInlineResult inlineCallableInDraft(
     const bool callCarriesWait = !ctrlPreds.empty();
     const bool callOnAChain    = draft.hasWaits(funcNodeId);
     // The body waits where the call waited: a wait of its own, or a place on a block's chain. The
-    // chain is what carries the order into the body (docs/design/effects/edges.cn.md 5.3), so it is
+    // chain is what carries the order into the body (docs/design/graph-model/model.cn.md 5.3), so it is
     // asked as a fact of its own and not only as part of the predecessors read above.
     const bool hasExternalCtrl = callCarriesWait || callOnAChain;
     // The statement(s) written after the call in its block: the call is replaced by the body's
@@ -2544,7 +2544,7 @@ DraftInlineResult inlineCallableInDraft(
     // is one the body has to wait for, because the call did -- and for an *access* among them that
     // is not only an input, it is an order: in a `sync` block the chain link is left out where the
     // statement reads the link's node as a value, and the data edge is then the only thing that
-    // says the read came first (docs/design/effects/edges.cn.md 5.7). Read here, with the other
+    // says the read came first (docs/design/evaluation/evaluation.cn.md 4). Read here, with the other
     // edges, because replacing the call's uses below is what makes them the body's predecessors
     // too.
     const std::vector<gc_node_ref_t> callValuePreds(
@@ -2753,7 +2753,7 @@ DraftInlineResult inlineCallableInDraft(
     // entry node are not entry points. (Nothing of a body with no root reads them, so
     // the predecessors would end at nodes nothing follows.) A body with
     // several roots gets no SYNC node standing for the predecessors, which the model
-    // deletes (docs/design/effects/edges.cn.md 5.3): the wait is written on the roots themselves.
+    // deletes (docs/design/graph-model/model.cn.md 5.3): the wait is written on the roots themselves.
     bool calleeHasSyncChain = false;
     for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
          ++id) {
@@ -3034,7 +3034,7 @@ DraftInlineResult inlineCallableInDraft(
     // written after the call are written after its tail. That is handed over below, once the body's
     // statements are laid out and the data edges of the reads it holds are final -- the chain then
     // finds a read where its nearest write left it instead of moving the read
-    // (docs/design/effects/edges.cn.md 2, 5.6). A body that carries no chain of its own keeps the
+    // (docs/design/evaluation/evaluation.cn.md 1). A body that carries no chain of its own keeps the
     // value gate `spliceChainAnchor` builds: the gate is what the block's value reads and what the
     // chain runs through.
     const bool callHasChainPlace =
@@ -3084,7 +3084,7 @@ DraftInlineResult inlineCallableInDraft(
     };
     BodyChain bodyChain = scanBodyChain();
     // The chain the call stood in has to run through the body once the body is spliced in: its
-    // statements are statements of the caller's block (docs/design/effects/edges.cn.md 5.7), and a
+    // statements are statements of the caller's block (docs/design/evaluation/evaluation.cn.md 4), and a
     // block's statements are one chain (5.3). The builder writes that chain statement by statement,
     // and it leaves one link of it out where the statement reads, as a value, the node the link
     // would run from: the data edge already orders the two, so `chainLinkSaysSomething`
@@ -3225,7 +3225,7 @@ DraftInlineResult inlineCallableInDraft(
         };
         // The body's result reads the tail of the body's chain: with the value standing in a chain
         // of its own, the caller's chain reaches the value itself and the body's tail stays on it
-        // (edges.cn.md 5.3). A value that carries no chain (a constant) leaves the chain ending at
+        // (docs/design/graph-model/model.cn.md 5.3). A value that carries no chain (a constant) leaves the chain ending at
         // the body's last statement, so that statement takes the place instead.
         gc_node_ref_t bodyTail = kInvalidNodeRef;
         bool valueInChain      = false;
@@ -3269,7 +3269,7 @@ DraftInlineResult inlineCallableInDraft(
     // What the body ordered before those statements is not carried as one order edge into the
     // body's anchor: an order edge only orders something that has
     // an order, and the following statement is a plain statement of the block, not an effect
-    // (docs/design/effects/edges.cn.md 1.5, 4.6). The ordering it named is what the body's region
+    // (docs/design/evaluation/evaluation.cn.md 2). The ordering it named is what the body's region
     // carries once it stands on the chain as one statement of the block.
     draft.closeChainOver(funcNodeId);
     // The call has left the chain: what stood before it and after it is joined above, and the
@@ -3310,7 +3310,7 @@ DraftInlineResult inlineCallableInDraft(
     // 5.7: the chain the body brought with it stands where the call stood. Written here, after the
     // body's statements are laid out and the data edges of the reads it holds are final: a read of
     // a captured `var` keeps the place its nearest write gave it, and the chain is joined around it
-    // rather than taking the read with it (docs/design/effects/edges.cn.md 2, 5.6).
+    // rather than taking the read with it (docs/design/evaluation/evaluation.cn.md 1).
     //
     // The place the call stood in is its `sync` predecessor, or -- while a block's chain is still
     // carried as control edges beside the sync ones -- the control predecessor that names the same
@@ -3320,7 +3320,7 @@ DraftInlineResult inlineCallableInDraft(
     std::vector<gc_node_ref_t> placePreds = callSyncInputs;
     if (placePreds.empty()) {
         // A block's chain link is left out where the statement reads, as a value, the node the link
-        // would run from (docs/design/effects/edges.cn.md 5.7;
+        // would run from (docs/design/evaluation/evaluation.cn.md 4;
         // src/compile/src/gir/builder_helpers.h, `chainLinkSaysSomething`): the data edge orders
         // the two already. The statement the call is written after is then the argument the call
         // reads, not that argument's own predecessor. Handing the body the control frontier instead
@@ -3356,7 +3356,7 @@ DraftInlineResult inlineCallableInDraft(
     }
     // The statement written after the call is the one its sync edge names, and only that one: a
     // sync edge is what says one statement is written directly after another of its block
-    // (docs/design/effects/edges.cn.md 1.5, 4.6), and a block's statements are one chain (5.3). The
+    // (docs/design/evaluation/evaluation.cn.md 2), and a block's statements are one chain (5.3). The
     // call can have more nodes waiting on it than that -- a read of a `var` it writes, a gate
     // carrying the block's value, the tuple a `let` takes apart -- and those wait on it as an
     // order, not as the block's next statement: the order edges the splice wrote above already give

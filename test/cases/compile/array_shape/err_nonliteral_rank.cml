@@ -1,6 +1,6 @@
 // A one-dimensional constant that is not written as a nested literal at the position: it is an
 // `f32[4]` of four elements where the annotation states `f32[2, 2]`. 2 * 2 is its element count,
-// and that alone does not make it one array of that shape (design principles 5.1, 5.4): only a
+// and that alone does not make it one array of that shape (design principles 7.1, 7.4): only a
 // source whose own nesting already gives the shape -- a nested literal, a constant a folded
 // `reshape` names -- is read as the shape the position states. Nothing is reshaped to fit.
 

@@ -1,4 +1,4 @@
-// `xs[positions]` (design principles 5.4): the elements the positions name, in that order, and a
+// `xs[positions]` (design principles 7.4): the elements the positions name, in that order, and a
 // copy of them -- the array they were taken from keeps what it had. A position can repeat, and a
 // fixed-size value is taken the same way.
 

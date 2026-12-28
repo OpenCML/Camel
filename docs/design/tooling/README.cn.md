@@ -27,4 +27,4 @@
 - [执行](../execution/README.cn.md)：程序的入口、退出码、`--arg` 与 `--result` 的含义；命令行上的写法在本组。
 - [模块与编译单位](../modules/README.cn.md)：缓存命中时原样重放编译期的警告，诊断的格式与过滤是重放时的事。
 - [检验](../testing/README.cn.md)：`camel bench`、`check-module`、差分对照的用法与内容。
-- [参考](../reference/README.cn.md)：每条规则出错时报哪个诊断。
+- [参考](../../reference/README.cn.md)：每条规则出错时报哪个诊断。

@@ -11,7 +11,7 @@
  * invalidate expects it to miss (`cache.keymismatch`) and compile from source. Every row prints the
  * same answer before and after unless the change is a function body whose value the program prints.
  *
- * The table is the one `docs/design/release/modules/cache.cn.md` asks for: a change to a function
+ * The table is the one `docs/design/modules/cache.cn.md` asks for: a change to a function
  * body that leaves the interface alone does not invalidate the importer; a comment added elsewhere
  * does not; a change to the interface does; and a change to the arrangement facts of a declared
  * function -- whether a call of it may be arranged freely -- does, since the arrangement facts are

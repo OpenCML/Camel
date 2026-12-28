@@ -319,7 +319,7 @@ expect_stdout_contains = ["label=\"f\"", "label=\"N::f\""]
 
 [[tests]]
 name = "ns.p33_reopen_using"
-desc = "Reopening a namespace block does not carry the `using namespace` of an earlier block of it (design principles 10.2): the first block uses `inc` unqualified, the second cannot."
+desc = "Reopening a namespace block does not carry the `using namespace` of an earlier block of it (design principles 14.2): the first block uses `inc` unqualified, the second cannot."
 kind = "negative"
 case = "../../../cases/compile/namespace_rules/p33_reopen_using.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -330,7 +330,7 @@ expect_output_contains = ["Unresolved reference: 'inc'"]
 
 [[tests]]
 name = "ns.p34_ambiguous_qualified"
-desc = "An ambiguous name lists its candidates by their full names, `module::path::name`, whatever aliases the imports gave the modules (design principles 10.2)."
+desc = "An ambiguous name lists its candidates by their full names, `module::path::name`, whatever aliases the imports gave the modules (design principles 14.2)."
 kind = "negative"
 case = "../../../cases/compile/namespace_rules/p34_ambiguous_qualified.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -341,7 +341,7 @@ expect_output_contains = ["The name 'inc' is ambiguous here: lib::Tools::inc, li
 
 [[tests]]
 name = "ns.p35_ambiguous_type"
-desc = "The same for a type name: the candidates by their full names (design principles 10.2)."
+desc = "The same for a type name: the candidates by their full names (design principles 14.2)."
 kind = "negative"
 case = "../../../cases/compile/namespace_rules/p35_ambiguous_type.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -352,7 +352,7 @@ expect_output_contains = ["The name 'P' is ambiguous here: libt1::Shapes::P, lib
 
 [[tests]]
 name = "ns.p36_own_value_before_prelude"
-desc = "A value name this module declares and the prelude also exports (`join`): the module's own is the name the value means. The row above the prelude is this module's own names, and the two are not merged (design principles 10.2; the rows are one list in src/compile/src/name_layers.h)."
+desc = "A value name this module declares and the prelude also exports (`join`): the module's own is the name the value means. The row above the prelude is this module's own names, and the two are not merged (design principles 14.2; the rows are one list in src/compile/src/name_layers.h)."
 kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p36_own_value_before_prelude.cml"
 args = ["${case}"]
@@ -361,7 +361,7 @@ expect_stdout_exact = "own\n"
 
 [[tests]]
 name = "ns.p37_own_type_before_prelude"
-desc = "The same for a type name: the module declares its own `Range` and the prelude exports one too (`export type Range = { start: int?, stop: int?, step: int }`). The shapes differ, so taking the prelude's answer would not typecheck the program at all. Design principles 10.2."
+desc = "The same for a type name: the module declares its own `Range` and the prelude exports one too (`export type Range = { start: int?, stop: int?, step: int }`). The shapes differ, so taking the prelude's answer would not typecheck the program at all. Design principles 14.2."
 kind = "behavior"
 case = "../../../cases/compile/namespace_rules/p37_own_type_before_prelude.cml"
 args = ["${case}"]

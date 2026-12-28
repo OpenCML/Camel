@@ -1,5 +1,5 @@
 /**
- * Slices of a subscript on a tensor (design principles 5.4): `t[a..b]`, `t[..b]`, `t[a..]`, `t[..]`
+ * Slices of a subscript on a tensor (design principles 7.4): `t[a..b]`, `t[..b]`, `t[a..]`, `t[..]`
  * along the first axis, a view sharing the block of a tensor of rank 1. An end equal to the
  * extent is in range, an end before the start is the empty slice.
  */

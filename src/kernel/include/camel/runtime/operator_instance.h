@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The operator semantics of one OPER node of a frozen graph (docs/design/op-semantics,
- * sections 3 and 5): what the node's operator declares, instantiated with what the graph knows
+ * The operator semantics of one OPER node of a frozen graph (docs/design/operators/record.cn.md,
+ * sections 1 and 5): what the node's operator declares, instantiated with what the graph knows
  * at the node.
  *
  * The facts are the types of the node's inputs (a tensor type with its shape) and the values
@@ -66,7 +66,7 @@ std::optional<camel::core::sem::IndexedInstance> instanceOf(
  * What a back end may do with the reduction of the OPER node `node` (design 7.3): the law its
  * instance combines by, with the permissions the program granted the node
  * (GCGraph::nodePermissions). nullopt when the node has no instance or its instance does not
- * reduce. A consumer with a default relaxation (design principles 7.3) passes its
+ * reduce. A consumer with a default relaxation (design principles 8.3) passes its
  * policy; the default asks for nothing the program did not write.
  */
 std::optional<camel::core::sem::ReorderFreedom> reorderFreedomOf(

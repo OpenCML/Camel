@@ -38,18 +38,18 @@ Camel 的程序是图。图上的节点只要输入到齐就能执行，没有"�
 | [`effect-facts.cn.md`](effect-facts.cn.md) | 唯一的效应分析、由足迹回答的各个问题、提交检查、遍边界的比较 |
 | [`errors.cn.md`](errors.cn.md) | 分支与 `match`、可空 `T?`、错误 `T!` 与故障、`try`、`fail`、`panic`、诊断与越界 |
 
-## 与目标架构的对应
+## 与实现说明的对应
 
-本组的规则在实现里落到目标架构（`docs/design/architecture/`）的这几处：
+本组的规则在实现里落到实现说明（`docs/internals/`）的这几处：
 
-| 架构的条目 | 本组的对应 |
+| 实现说明的条目 | 本组的对应 |
 |---|---|
-| `docs/design/architecture/README.cn.md` 2.2"唯一的执行语义"：语义层算出哪些节点被用到、每个节点执行前等谁 | 执行规则与三种边（`evaluation.cn.md` 第 1、2 节）；全仓库只有一处列举"执行前要等的边"，各后端读它 |
-| `docs/design/architecture/README.cn.md` 2.3"唯一的事实"、`docs/design/architecture/abstractions.cn.md` 第 4 节 | 效应、资源、可能出故障、可自由安排只有一套分析，建图器在草稿上、提交在新版本上、遍在任意时刻用的都是它（`effect-facts.cn.md`） |
-| `docs/design/architecture/README.cn.md` 2.4"唯一的算子定义"、`docs/design/architecture/abstractions.cn.md` 第 3 节 | 算子的资源（`pure`/`uses`）与故障（`panic`）挂在算子记录上，两个入口只能有一份答案（`resources.cn.md` 第 4 节） |
-| `docs/design/architecture/abstractions.cn.md` 第 2 节"编辑记录说清自己做了什么"、第 7 节 | 提交检查按编辑种类分档、只在碰过的区域里查（`effect-facts.cn.md` 第 4 节） |
-| `docs/design/architecture/abstractions.cn.md` 第 16 节"并发模型" | 运行时的先后由图上的顺序边保证，不靠锁；锁只出现在 `do atomic` 的轮上（`concurrency.cn.md`） |
-| `docs/design/architecture/abstractions.cn.md` 第 14 节、原则 3.5 | 原地更新与回收属于 `values/`；本组只用到"值没有可观察的身份""程序的值不成环" |
+| `docs/internals/exec-relation.cn.md`"唯一的执行语义"：语义层算出哪些节点被用到、每个节点执行前等谁 | 执行规则与三种边（`evaluation.cn.md` 第 1、2 节）；全仓库只有一处列举"执行前要等的边"，各后端读它 |
+| `docs/internals/facts.cn.md`"唯一的事实" | 效应、资源、可能出故障、可自由安排只有一套分析，建图器在草稿上、提交在新版本上、遍在任意时刻用的都是它（`effect-facts.cn.md`） |
+| `docs/internals/operators.cn.md`"唯一的算子定义" | 算子的资源（`pure`/`uses`）与故障（`panic`）挂在算子记录上，两个入口只能有一份答案（`resources.cn.md` 第 4 节） |
+| `docs/internals/graph-store.cn.md` 编辑记录、`docs/internals/passes-rewrite.cn.md` | 提交检查按编辑种类分档、只在碰过的区域里查（`effect-facts.cn.md` 第 4 节） |
+| `docs/internals/prl.cn.md` 并发 | 运行时的先后由图上的顺序边保证，不靠锁；锁只出现在 `do atomic` 的轮上（`concurrency.cn.md`） |
+| `docs/internals/values-memory.cn.md`、原则 3.5 | 原地更新与回收属于 `values/`；本组只用到"值没有可观察的身份""程序的值不成环" |
 
 ## 与相邻组的边界
 

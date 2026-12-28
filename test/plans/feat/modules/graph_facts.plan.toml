@@ -2,7 +2,7 @@ id = "modules.graph_facts"
 order = 372
 tier = "fast"
 tags = ["feat", "modules", "facts", "semantics"]
-desc = "Graph facts (camel/facts/facts.h, docs/design/op-semantics section 10, docs/technical/40_graph_facts.md): the one store, its registry of kinds and stamps checked on every read, the core's kinds as `camel inspect --facts` prints them, how rewrites make facts stale and nothing stale is reused, and the closure that carries a callee's change to its caller's facts."
+desc = "Graph facts (camel/facts/facts.h, docs/internals/facts.cn.md section 4, docs/internals/facts.cn.md): the one store, its registry of kinds and stamps checked on every read, the core's kinds as `camel inspect --facts` prints them, how rewrites make facts stale and nothing stale is reused, and the closure that carries a callee's change to its caller's facts."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -154,7 +154,7 @@ for (const l of [
 ]) line(l)
 
 // Why: std::cxx::inline adds no operator declaration. The epoch is part of a fact's stamp
-// (docs/design/op-semantics 10.3), so the graphs the pass did not change can keep every fact.
+// (docs/internals/facts.cn.md 3), so the graphs the pass did not change can keep every fact.
 const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
 const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
 assert(seedEpoch === checkEpoch, `std::cxx::inline added a declaration (epoch ${seedEpoch} -> ${checkEpoch}); this case asserts that it does not`)
@@ -291,7 +291,7 @@ for (const l of [
 
 // Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
 // rules library, whose import declares its operators. The epoch is part of a fact's stamp
-// (docs/design/op-semantics 10.3), so a declaration change invalidates it even when the graph
+// (docs/internals/facts.cn.md 3), so a declaration change invalidates it even when the graph
 // it is about did not change.
 const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
 const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
@@ -434,7 +434,7 @@ for (const l of [
 
 // Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
 // rules library, whose import declares its operators. The epoch is part of a fact's stamp
-// (docs/design/op-semantics 10.3), so a declaration change invalidates it even when the graph
+// (docs/internals/facts.cn.md 3), so a declaration change invalidates it even when the graph
 // it is about did not change.
 const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
 const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')

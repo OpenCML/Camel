@@ -1,5 +1,5 @@
 /**
- * `#impl` keeps two answers for one function (design principles 10.4): the kernel declared beside
+ * `#impl` keeps two answers for one function (design principles 8.8): the kernel declared beside
  * it runs the program, and its body is the meaning the passes that look inside expand. The two have
  * to answer the same thing, so one program asks both about the subjects the body of `split` has more
  * than one branch for: an empty separator, where the body cuts with its comprehension and `cut`

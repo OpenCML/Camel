@@ -2,7 +2,7 @@
  * A pooling's transposed law is refused instead of answered, and what refuses it is the **promise**,
  * not the law: `max_pool2d_t`'s right side is `max_pool2d_grad<2, 2, 0>(x, ct)` and reads `x`; `x`
  * is a parameter, and a parameter whose value a law really reads is a port of the transposed member
- * (design principles 9.9), so the member takes `x` beside the cotangent and answers `x`'s cotangent
+ * (design principles 12.1), so the member takes `x` beside the cotangent and answers `x`'s cotangent
  * (`(float[1, 1, 6, 6], float) => (float[1, 1, 6, 6],)`, `ports=2 promised=1`). The type
  * `transpose(f)` is written from is `FunctionType` and no body, so it promises the cotangent alone
  * and has no parameter for the value: the operator stops where the two counts are known and names
@@ -15,7 +15,7 @@
  * types (`transforms/transpose/rules.cpp#chooseTransposedRule` builds the instance from the
  * cotangent's element type and the node's operands, not from its `with` arguments), so every
  * window -- `<2, 2, 0>` included -- is refused here for this same reason. The two debts that would
- * widen a law's coverage are the two owed changes `docs/technical/25_tensor_stack_and_onnx_export.md`
+ * widen a law's coverage are the two owed changes `docs/internals/operators.cn.md 6`
  * states ("A law names one window"), and the window not being compared when a law is chosen is
  * recorded there beside them.
  */

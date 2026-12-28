@@ -1,5 +1,5 @@
 /**
- * `t[a..b, c]`: a range on one dimension and a position on another (design principles 5.4). The
+ * `t[a..b, c]`: a range on one dimension and a position on another (design principles 7.4). The
  * nodes are built from the last written dimension back, so the range on axis 0 reads exactly what
  * `t[a..b]` alone reads: `s = m[0..2]` is an `f32[2, 3]` and `m[0..2, 1]` an `f32[2]`, and the
  * distance between `m[0..2, 1]` and `s[.., 1]` -- the same slice with the same position on it -- is

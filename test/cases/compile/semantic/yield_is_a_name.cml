@@ -1,6 +1,6 @@
 /**
  * `yield` is not a keyword and not a statement: it is an ordinary name, here a function and
- * an `each` loop variable (design principles 3.9). A stream is made by a repetition instead.
+ * an `each` loop variable (design principles 5.1). A stream is made by a repetition instead.
  */
 
 func yield(x: int) => int {

@@ -1,6 +1,6 @@
 /**
  * The overloads of `f` are asked first with the value as it is, `when` conditions included
- * (design principles 3.9): a function that takes the `T?` itself, or a generic `T` its condition
+ * (design principles 3.6): a function that takes the `T?` itself, or a generic `T` its condition
  * allows to be a `T?`, is called with the wrapped value, and the pipe takes it apart only when none
  * does.
  */

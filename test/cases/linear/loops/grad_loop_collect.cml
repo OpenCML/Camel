@@ -1,7 +1,7 @@
 /**
  * A loop state that starts as `[]` and is only appended to is a collection output (design
- * principles 3.10): the state's type is written at its head, because an empty array has no
- * element type of its own (design/release reference `repetition` :38, principles 5.1); the driver
+ * principles 4.3): the state's type is written at its head, because an empty array has no
+ * element type of its own (docs/reference/repetition.cn.md :38, principles 7.1); the driver
  * builds the array in one pass, and the state stays the program's value and its gradient channel.
  * The loop hands the sequence of states (repetition :36); `->last` reads the final array, which is
  * the program's value. The gradient reads the appended values back through the state, and the

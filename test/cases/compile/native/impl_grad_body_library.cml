@@ -2,7 +2,7 @@
  * The program of `impl_grad_body.cml` under the library's `grad` (`stdlib/vjp.cml`): the transforms
  * read a call of an `#impl` function as the call of its body, so the derivative is the body's and
  * not the kernel's, as the engine's is. What autodiff differentiates for a direct call of an
- * `#impl` function (design principles 10.4): the body is the semantics and the kernel is the
+ * `#impl` function (design principles 8.8): the body is the semantics and the kernel is the
  * execution, so the derivative is the body's, and the kernel's own registered rule does not take
  * part.
  *

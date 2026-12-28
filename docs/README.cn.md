@@ -17,7 +17,7 @@
 [Camel 之禅](#camel-之禅) ·
 [先睹为快](#先睹为快) ·
 [快速开始](#快速开始) ·
-[教程](tutorial/01_five_minutes.cn.md) ·
+[教程](tutorial/README.cn.md) ·
 [文档](#文档) ·
 [路线图](roadmap.cn.md) ·
 [English](../README.md)
@@ -174,15 +174,16 @@ y = stats.normalize(x)               # NumPy 数组零拷贝进出
 
 | | |
 |---|---|
-| 📘 [教程](tutorial/01_five_minutes.cn.md) | 从第一个程序到规则、遍、求梯度与导出 |
+| 📘 [教程](tutorial/README.cn.md) | 从第一个程序到图操作、遍与导数 |
 | 💡 [为什么是 Camel](why.cn.md) | Camel 解决什么问题，程序为什么应该就是图 |
-| 📖 [语言参考](language/README.md) | 每个构造的精确规则 |
+| 📖 [语言参考](reference/README.cn.md) | 每个构造的精确规则 |
 | 📚 [标准库](stdlib-reference.md) | 每个模块、每个函数 |
 | 🧪 [示例](../examples/README.cn.md) | 按任务组织的短程序：文件、JSON、命令行工具、并行 `map`、训练一步 |
 | ⌨️ [命令行](cli.cn.md) · [诊断](diagnostics.md) | 选项、遍，以及 `camel explain <名字>` |
 | 🤖 [给 AI 的 Camel](reference/camel-for-ai.md) · [`llms.txt`](../llms.txt) | 模型写 Camel 需要知道的 |
 | 🧱 [设计原则](design-principles.cn.md) | 语言建立在哪些规则上 |
-| ⚙️ [技术文档](technical/README.md) | 编译流水线、图 IR、运行时 |
+| 🗺️ [设计文档](design/README.cn.md) | 语言与系统各部分的设计 |
+| ⚙️ [实现说明](internals/README.cn.md) | 编译流水线、图 IR、运行时 |
 
 ## 状态
 

@@ -120,7 +120,7 @@ void writeArguments(
 // The text of one call is built whole and handed to the console in one write
 // (camel/utils/console.h), so calls running at the same time never cut each other's lines.
 // `print` ends nothing with a line end, with a format or without; `println` ends what it
-// writes with exactly one (design principles 10.6). Neither gives back the value it wrote: the
+// writes with exactly one (design principles 13.2). Neither gives back the value it wrote: the
 // program's output is an effect and not a value (design principles 3.1), and watching a value is
 // `debug::print`.
 slot_t __op_print__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -167,8 +167,8 @@ slot_t __op_eprintln__(ArgsView &with, ArgsView &norm, Context &ctx) {
 // stays apart from what the debugger sees.
 //
 // A value the format cannot render changes no program result: one explanatory line goes to the
-// debug channel, the original value is returned, and no fault enters the program (design release
-// principles 121; evaluation/resources 66-67). `print` and `println` still report the same
+// debug channel, the original value is returned, and no fault enters the program (design
+// principles 3.1; docs/design/evaluation/resources.cn.md 3). `print` and `println` still report the same
 // formatting failure as a fault of the program; the observation owns the failure because its
 // write is the debugger's, not the program's.
 slot_t __op_debug_print__(ArgsView &with, ArgsView &norm, Context &ctx) {

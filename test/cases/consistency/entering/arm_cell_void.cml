@@ -1,7 +1,7 @@
 /**
  * A position that takes no value (the rule on the arm of a branch): no value
  * is joined and what the arms give is dropped, while the arms' effects happen as they do
- * anywhere. It is one rule with an `if` written without an `else` (design principles 3.7).
+ * anywhere. It is one rule with an `if` written without an `else` (design principles 4.1).
  * The first function is the program the rule was written from, verbatim.
  */
 

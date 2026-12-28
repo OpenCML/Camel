@@ -7,7 +7,7 @@
  * both pure.
  *
  * The signatures are written once, in the declaration module `stdlib/time.cml` (design principles
- * 6.4). What is left here is what only C++ knows: the kernels in
+ * 9.4). What is left here is what only C++ knows: the kernels in
  * operators.cpp, the executor that runs them, and the operator traits declared at load.
  */
 
@@ -44,7 +44,7 @@ bool TimeModule::load() {
             {"strftime", true},
             {"strptime", true},
         });
-    // What the time operators touch (docs/design/op-semantics 8): the clock, written rather than
+    // What the time operators touch (docs/design/operators/record.cn.md 1): the clock, written rather than
     // read (design principles 3.3: it moves on without the program, so a moment is not a value to
     // be reused). This is the **operator's** own footprint, and it is what a declaration's clause
     // is held to: `now` promises `uses var clock` where it is declared, and the compiler refuses

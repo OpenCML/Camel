@@ -197,7 +197,7 @@ struct OptimizeRewriteConfig {
     /// GC-managed argument stays dynamic (an object's identity is observable); on, the copies are
     /// one per (callee, function) pair and no recursion is unrolled on a constant, which is what
     /// lets the pass that turns this on run without a growth budget. A function value has no
-    /// identity (design principles 5.2), so binding it changes only which calls are known.
+    /// identity (design principles 7.2), so binding it changes only which calls are known.
     bool specializeOnFunctionValues = false;
     /// Bound on growth. Specializing a call copies its callee and inlining copies it into the
     /// caller; with constant arguments the two unroll a recursion one level per round

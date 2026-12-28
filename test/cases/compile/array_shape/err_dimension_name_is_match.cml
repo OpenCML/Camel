@@ -1,6 +1,6 @@
 /**
  * A `match` pattern binds a runtime variable, so its name may not be the name of a dimension
- * the signature binds: dimension names live only in types (design principles 5.4; types.cn.md
+ * the signature binds: dimension names live only in types (design principles 7.4; types.cn.md
  * 5.2).
  */
 func f(xs: f32[n], ys: f32[n]) => int {

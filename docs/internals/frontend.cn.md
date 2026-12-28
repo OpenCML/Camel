@@ -1,10 +1,10 @@
 # 前端：从源码到图
 
-本篇回答：源码怎样变成一张图，前端各阶段各管哪一件事、交给下一阶段什么、哪些不变式必须成立。读者是要改文法、名字规则、重载与泛型、建图翻译、诊断，或给前端新增一种语法结构的人。目标是 `docs/design/architecture/README.cn.md` 第 4 节与 `docs/design/architecture/abstractions.cn.md` 第 8 节的前端：阶段各管一件事；类型在检查阶段定下；建图只做机械的翻译；效应不在建图器里算；每条诊断唯一归属一层。语言侧规则见 [原则](../principles.cn.md) 的 3.5、4.1、4.2、5.1、5.5、5.7、10.1、10.2 与 `docs/design/release/types/generics.cn.md`。
+本篇回答：源码怎样变成一张图，前端各阶段各管哪一件事、交给下一阶段什么、哪些不变式必须成立。读者是要改文法、名字规则、重载与泛型、建图翻译、诊断，或给前端新增一种语法结构的人。前端的目标形状是：阶段各管一件事；类型在检查阶段定下；建图只做机械的翻译；效应不在建图器里算；每条诊断唯一归属一层。语言侧规则见 [原则](../design-principles.cn.md) 的 3.5、6.1、6.2、7.1、7.5、7.7、14.1、14.2 与 `docs/design/types/generics.cn.md`。
 
 ## 1. 职责
 
-编译只有一件事：把源码变成图（原则 8、10.1）。源码保留书写形态（链式管道、复合赋值、推导式、`&&`、`||`、格式化字符串），图只有少数几种节点；中间隔着名字、类型、重载、泛型实例与捕获这些决定。前端分五个阶段，每个决定只在一处做：
+编译只有一件事：把源码变成图（原则 9.8、10.1）。源码保留书写形态（链式管道、复合赋值、推导式、`&&`、`||`、格式化字符串），图只有少数几种节点；中间隔着名字、类型、重载、泛型实例与捕获这些决定。前端分五个阶段，每个决定只在一处做：
 
 ```
 源码 ─词法、语法→ CST ─AST 构建→ AST ─GCT 降低→ GCT ─名字阶段→ 名字表 ─类型检查→ 树＋旁表 ─建图→ 草稿图 ─链接、全程序分析→ 冻结的图
@@ -25,7 +25,7 @@
 - `src/compile/include/camel/compile/gir/encode.h#encodeToRuntimeProgram`：草稿编码成冻结图，前端交给图存储的唯一出口。
 - `src/compile/include/camel/compile/semantic_recorder.h#SemanticRecorder`：可选观察口，语言服务器经它得到按位置的语义模型。
 
-前端向下用内核的类型、算子表、模块与导出表、`SourceContext`，向上只交出图与各模块的导出。遍只看图，不读语法树、不调解析或编译（`abstractions.cn.md` 第 9 节）；编译器不引用执行器与遍。规则、遍声明、遍参数需要解析器与 AST，由解析层实现、装载时登记给执行层，执行层不引用解析器（原则 8.8）。
+前端向下用内核的类型、算子表、模块与导出表、`SourceContext`，向上只交出图与各模块的导出。遍只看图，不读语法树、不调解析或编译（[overview.cn.md](overview.cn.md)）；编译器不引用执行器与遍。规则、遍声明、遍参数需要解析器与 AST，由解析层实现、装载时登记给执行层，执行层不引用解析器（原则 14.4）。
 
 模块的装载是一台按阶段推进的状态机（`src/kernel/core/module/userdef.cpp#UserDefinedModule::compile`，`CompileStage { None, AST, GCT, Declared, Done }`）：`AST` 解析；`GCT` 建 GCT、读名字表、类型检查；`Declared` 声明；`Done` 建图并链接。只有入口模块驱动最后一步，别的模块停在 `Declared`，由入口模块连同整个导入闭包一次建出。
 
@@ -58,6 +58,8 @@
 - 作废写法与负字面量：装饰器在这里被拒绝（`rejectDecorator`）；作用于数字字面量的一元负号折成负字面量。
 
 **与解析器共用文法的两处读取**：资源子句（`src/parse/include/camel/parse/resource_clause.h`）读成唯一的表示（`camel/core/resource_set.h`）并能写回文本，解析器、格式化器、代码生成、遍声明都调这一处；遍声明与遍参数（`src/parse/src/pass_declarations.cpp`、`pass_spec_reader.cpp`）供流水线知道哪些无体声明是遍、把命令行 `key=value` 按声明类型读成常量（原则 10.3）。
+
+**新增一种语法形式**要改的地方是固定的。先在 `token_kinds.def` 加关键字、在 `node_kinds.def` 加节点；再写解析函数，在分派处加一支，能开头一条语句的还要加进 `ParserImpl::startsStmt`；然后是 AST 构建器（`src/parse/src/ast/`）、格式化器（`src/tools/format/fmt.cpp`）、语法索引（`src/compile/semantic/syntax_index.cpp`）各加一支；最后把产生式写进语言参考的文法块，补齐之前 `scripts/check-grammar.mjs` 不通过。解析器是手写的，没有要重新生成的表。
 
 **不变式**：
 
@@ -119,6 +121,8 @@
 - **捕获按值绑定**：函数用到外层图的值经捕获端口取得（`src/compile/src/gir/captures.cpp`）；端口记着它代表的节点即"来源"，调用者按同一个来源取值（`captureInto`），不按名字重找，捕获沿调用链向上传到计算这个值的图。
 - **`var` 与 SSA**：`var` 没有单元，每次写是一个新值，名字重新绑定到它（原则 3.5）。`src/compile/src/gir/ssa_env.h#SsaEnv` 的信息单位是声明不是名字，`rebind` 是写动绑定的唯一地方；分支的臂各记自己的写、臂结束时还原再按写入合流，循环头把声明作为端口携带。
 - **编译期展开**：`match type` 只建被形状选中的分支，`static for`、`static loop` 按字段展开，`static` 调用与带 `..ts` 的调用就地展开，图里不留下它们（`src/compile/src/gir/builder_static.cpp#Builder::visitTypeMatchNode`、`src/compile/include/camel/compile/gir/static_expand.h`）。
+- **`for` 取元素**：数组按第一维取，是核心规则，不经任何模块。若改成调模块的算子，取元素的位置就成了算子节点，常量数组的长度对事实 `core.loopDomain` 就看不见了。字符串与映射先经 `__iter__` 算子（`struct/iter_str`、`coll/map_items`，按类型决议）换成数组，所以各后端只有一套取元素的驱动。程序为自己的类型写的 `func operator for` 落进同一个算子组，可以交回流：`for` 每轮拉取一次，`each` 没有这种形式，由调用者拒绝。入口是 `src/compile/src/gir/builder_control.cpp#Builder::iterableElements`。
+- **只追加的循环状态**：初值是 `[]`、循环体只往后追加的状态，逐轮传整个数组没有必要。建图器认出它（`Builder::collectLoopAppends`），给 `LOOP` 一个收集槽，循环体每轮只交出追加的那个值。循环的值与体的每轮结果都是"先状态、后收集槽"，哪个分量在哪里一律问 `src/kernel/include/camel/runtime/loop.h#LoopLayout`，读者不自己加偏移。
 - **标签与装饰块**：`#` 标签在这里解析一次，作用于节点的标签变成节点属性，随块的区域累加，块的标签成为只标注、不改顺序的 `Block` 区域（`builder_tags.cpp`）。
 
 **输出。** 产物是 `src/compile/include/camel/compile/gir/draft_graph_builder.h#DraftGraphBuilder` 上的草稿，编译期的图只住在它上面；冻结时 `src/compile/src/gir/graph_encode.cpp` 一次编码出不可变的图（见 [图存储与提交](graph-store.cn.md)）。
@@ -130,7 +134,7 @@
 
 ## 8. 全程序分析
 
-跨函数的性质（捕获的不动点、效应与资源）写成事实，用工作队列推进，不按轮重扫整个程序（`abstractions.cn.md` 第 8 节）。函数的资源由函数体推出（原则 3.3），资源又是函数类型的一部分（原则 7.2），所以前端按调用图的强连通分量自下而上逐个推进各阶段。链接时求捕获的不动点；测量各函数体触碰的资源、求效应摘要的不动点，再做依赖摘要的检查与警告（被丢弃的效应、`do atomic`、引用的状态规则、句柄的范围）。判定归事实层（[事实](facts.cn.md)），不在建图的翻译里；分析的结果是函数类型里的资源分量与警告，不是建图的输入，建图的翻译不因效应而改变形状。
+跨函数的性质（捕获的不动点、效应与资源）写成事实，用工作队列推进，不按轮重扫整个程序。函数的资源由函数体推出（原则 3.3），资源又是函数类型的一部分（原则 7.2），所以前端按调用图的强连通分量自下而上逐个推进各阶段。链接时求捕获的不动点；测量各函数体触碰的资源、求效应摘要的不动点，再做依赖摘要的检查与警告（被丢弃的效应、`do atomic`、引用的状态规则、句柄的范围）。判定归事实层（[事实](facts.cn.md)），不在建图的翻译里；分析的结果是函数类型里的资源分量与警告，不是建图的输入，建图的翻译不因效应而改变形状。
 
 ## 9. 位置映射与诊断
 
@@ -149,7 +153,7 @@
 - **中毒**：失败声明本该绑定的名字被记下（`poisonedNames_`、`failedBodies_`、`poisonedTypes_`，按作用域），之后对它的引用静默失败，只报独立的错误。
 - **重复**：与已记录的某条的码、位置与文字都相同的错误不再记录（`Diagnostics::add`）。
 
-**警告与目录。** `WarningPolicy`（`-W…` 选项）在诊断入库时应用：被关掉的不入库，被升为错误的标 `promoted`，码仍保留警告的严重度位；源文件里没有关掉警告的写法。每个诊断先在 `src/kernel/diagnostics/registry.tsv` 声明，`scripts/diagnostics-catalog.mjs` 由它生成枚举头文件、消息表与 `docs/diagnostics.md`，`--check`、`--verify-doc` 在构建与测试计划 `compile.diag_catalog` 里运行，手改的编号进不了构建。
+**警告与目录。** `WarningPolicy`（`-W…` 选项）在诊断入库时应用：被关掉的不入库，被升为错误的标 `promoted`，码仍保留警告的严重度位；源文件里没有关掉警告的写法。每个诊断先在 `src/kernel/diagnostics/registry.tsv` 声明，`scripts/diagnostics-catalog.mjs` 由它生成枚举头文件、消息表与 `docs/diagnostics.md`，`--check`、`--verify-doc` 在构建与测试计划 `compile.diag_catalog` 里运行，手改的编号进不了构建。新诊断的编号一栏留空，由 `--write` 分配。两条分支各自取到同一个编号，合并后会撞；这时运行 `node scripts/diagnostics-renumber.mjs --write`，它只给本树新增的声明重新分配，已发布的编号不动，因为测试、文档与用户手里的版本都可能提到它。
 
 **按位置问编译器。** 语言服务器的位置查询由两个来源合起来：对解析树（含有语法错误的文件恢复出的树）的语法索引，与建图器经 `SemanticRecorder` 报告的事实（以 AST 或 GCT 节点的 origin 为键；没有记录器时报告点只是一次空指针判断，报告不改变所建的东西）。对不上任何声明或引用的事实被丢掉，所以模型只会说得少，不会说错；编译器没说话处由作用域规则回答并标为非编译器所定（`RefFacts::resolved` 为假），重命名靠这个差别拒绝猜。
 
@@ -163,4 +167,4 @@
 - 前端交出的图的结构与提交：[图存储与提交](graph-store.cn.md)；效应与资源的判定：[事实](facts.cn.md)。
 - 算子定义与类型规则：[算子定义](operators.cn.md)；模块、单位与缓存：[模块、单位与缓存](modules-units.cn.md)。
 - 规则与遍声明被谁用：[遍与改写](passes-rewrite.cn.md)；`pc → origin` 的消费者：[NVM](nvm.cn.md)；语言服务器与命令行：[宿主与工具](host-tools.cn.md)。
-- 设计依据：[原则](../principles.cn.md)、`docs/design/architecture/README.cn.md` 第 4 节、`docs/design/architecture/abstractions.cn.md` 第 8、9 节。
+- 设计依据：[原则](../design-principles.cn.md)。

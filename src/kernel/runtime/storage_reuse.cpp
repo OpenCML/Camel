@@ -150,7 +150,7 @@ std::optional<UpdateVerdict> updateVerdictOf(const ExecPlan &plan, gc_node_ref_t
     // state it was handed the same way -- and no in-place form can say it: the value is a *tree*
     // the operator walks leaf by leaf, not the one array `setInPlaceForm` names. The declaration is
     // the operator's own promise that the write asks the array's count at the leaf (design
-    // principles 10.5), so the node is an update; without it the node was left out and a training
+    // principles 3.5), so the node is an update; without it the node was left out and a training
     // step read `updates 0` -- silence about the one update such a program makes.
     const bool declaredReuse = table.reusesOperand(uri);
     // Only a node whose only claim is the declaration reads `declared`. An in-place form that also
@@ -421,7 +421,7 @@ std::optional<gc_node_ref_t> stateValueOf(
 }
 
 /// The plan's own computation of the decision it writes at a loop state's chain, for one value of
-/// one loop's state (docs/design/arrays-memory/README.cn.md 4.3.1). Everything it reads is the
+/// one loop's state (docs/design/values/semantics.cn.md 2). Everything it reads is the
 /// frozen graph the plan is built on; nothing it reads is the decision `planLoopStateReuse` wrote,
 /// which is the answer it is compared against. The rule:
 ///
@@ -572,7 +572,7 @@ StateRead readLoopState(
     // construction of a round with several values, a GATE that forwards it, a member read that
     // takes one out) is walked past, and a read that cannot keep what it reads (a length, the
     // emptiness, the last element) is not a reader of the value. Anything else is a holder, and a
-    // holder is what makes the write a copy (design principles 10.5, 11.3).
+    // holder is what makes the write a copy (design principles 3.5, 14.5).
     const auto assemblesTheValue = [&](gc_node_ref_t node) {
         const GCNode *held = graph.node(node);
         if (held == nullptr) {

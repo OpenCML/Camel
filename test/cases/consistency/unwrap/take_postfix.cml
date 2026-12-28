@@ -1,5 +1,5 @@
 /**
- * The take is a postfix mark that touches the value just before it (design principles 3.9): an
+ * The take is a postfix mark that touches the value just before it (design principles 3.6): an
  * index, a call and a parenthesized expression are all taken from, and the take binds before the
  * operators around it. `!=` keeps its own reading, so a take followed by `!=` is the take and then
  * the comparison, and never a `!` that swallowed the `=`.

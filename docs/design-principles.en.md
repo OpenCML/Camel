@@ -1,6 +1,6 @@
 # Camel Design Principles
 
-This document holds the rules of the Camel language: what Camel is, what each construct is on the graph, how a program is evaluated and how it produces effects, what types and numerics promise, and what passes and libraries may do. It is normative: each entry gives a rule and one sentence of reason. The full spelling (syntax, boundaries, diagnostics, examples) is in `docs/design/release/reference/`, and the trade-offs and derivations are in the design groups at `docs/design/release/<group>/README.cn.md`. Those documents obey this one and cite it without repeating it. When an implementation, another document or a test conflicts with this document, this document prevails and the conflict is recorded as a defect; semantics are not changed to make a test pass.
+This document holds the rules of the Camel language: what Camel is, what each construct is on the graph, how a program is evaluated and how it produces effects, what types and numerics promise, and what passes and libraries may do. It is normative: each entry gives a rule and one sentence of reason. The full spelling (syntax, boundaries, diagnostics, examples) is in `docs/reference/`, and the trade-offs and derivations are in the design groups at `docs/design/<group>/README.cn.md`. Those documents obey this one and cite it without repeating it. When an implementation, another document or a test conflicts with this document, this document prevails and the conflict is recorded as a defect; semantics are not changed to make a test pass.
 
 Read this document before changing semantics, passes, schedulers, exporters or program transformations. Questions this document does not cover, and the questions listed in section 16, are not decided ad hoc. Section numbers are fixed; code, tests and documents cite them as "design principles N.M". An entry marked as a "tendency" is not a hard rule and is not implemented or checked as a prohibition.
 
@@ -36,11 +36,11 @@ Graph-nativeness is the central feature, and everything else is its natural prod
 
 ## 2. Programs and graphs
 
-Reference: `docs/design/release/reference/graph.cn.md`; design: `docs/design/release/graph-model/README.cn.md`.
+Reference: `docs/reference/graph.cn.md`; design: `docs/design/graph-model/README.cn.md`.
 
 ### 2.1 Language elements and the graph
 
-Reason: designing or understanding any construct starts from "what it is on the graph". The table below is a summary; the full correspondence for each construct and the behaviour that follows from it are in section 12 of `docs/design/release/graph-model/model.cn.md`.
+Reason: designing or understanding any construct starts from "what it is on the graph". The table below is a summary; the full correspondence for each construct and the behaviour that follows from it are in section 12 of `docs/design/graph-model/model.cn.md`.
 
 | Language element | What it is on the graph |
 |---|---|
@@ -87,7 +87,7 @@ Reason: designing or understanding any construct starts from "what it is on the 
 
 ## 3. Evaluation and effects
 
-Reference: `docs/design/release/reference/evaluation.cn.md`, `docs/design/release/reference/statements.cn.md`, `docs/design/release/reference/errors.cn.md`; design: `docs/design/release/evaluation/README.cn.md`, `docs/design/release/values/README.cn.md`.
+Reference: `docs/reference/evaluation.cn.md`, `docs/reference/statements.cn.md`, `docs/reference/errors.cn.md`; design: `docs/design/evaluation/README.cn.md`, `docs/design/values/README.cn.md`.
 
 ### 3.1 Evaluation by dependency
 
@@ -153,7 +153,7 @@ Reference: `docs/design/release/reference/evaluation.cn.md`, `docs/design/releas
 
 ## 4. Structures on the graph
 
-Reference: `docs/design/release/reference/expressions.cn.md`, `docs/design/release/reference/repetition.cn.md`; design: `docs/design/release/structures/README.cn.md`, `docs/design/release/execution/README.cn.md`.
+Reference: `docs/reference/expressions.cn.md`, `docs/reference/repetition.cn.md`; design: `docs/design/structures/README.cn.md`, `docs/design/execution/README.cn.md`.
 
 ### 4.1 Branches and `match`
 
@@ -202,7 +202,7 @@ Reference: `docs/design/release/reference/expressions.cn.md`, `docs/design/relea
 
 ## 5. Streams
 
-Reference: `docs/design/release/reference/streams.cn.md`; design: `docs/design/release/streams/README.cn.md`.
+Reference: `docs/reference/streams.cn.md`; design: `docs/design/streams/README.cn.md`.
 
 ### 5.1 What a stream is
 
@@ -228,7 +228,7 @@ Reference: `docs/design/release/reference/streams.cn.md`; design: `docs/design/r
 
 ## 6. Syntax and functions
 
-Reference: `docs/design/release/reference/lexical.cn.md`, `docs/design/release/reference/expressions.cn.md`, `docs/design/release/reference/statements.cn.md`; design: `docs/design/release/operators/syntax.cn.md`, `docs/design/release/types/functions.cn.md`.
+Reference: `docs/reference/lexical.cn.md`, `docs/reference/expressions.cn.md`, `docs/reference/statements.cn.md`; design: `docs/design/operators/syntax.cn.md`, `docs/design/types/functions.cn.md`.
 
 ### 6.1 Lexing and statements
 
@@ -258,7 +258,7 @@ Reference: `docs/design/release/reference/lexical.cn.md`, `docs/design/release/r
 
 ## 7. The type system
 
-Reference: `docs/design/release/reference/types.cn.md`; design: `docs/design/release/types/README.cn.md`.
+Reference: `docs/reference/types.cn.md`; design: `docs/design/types/README.cn.md`.
 
 ### 7.1 Basic types and numeric types
 
@@ -323,7 +323,7 @@ Reference: `docs/design/release/reference/types.cn.md`; design: `docs/design/rel
 
 ## 8. Operators and the numeric contract
 
-Reference: `docs/design/release/reference/types.cn.md`, `docs/design/release/reference/tags.cn.md`; design: `docs/design/release/operators/README.cn.md`.
+Reference: `docs/reference/types.cn.md`, `docs/reference/tags.cn.md`; design: `docs/design/operators/README.cn.md`.
 
 ### 8.1 The canonical algorithm
 
@@ -372,7 +372,7 @@ Reference: `docs/design/release/reference/types.cn.md`, `docs/design/release/ref
 
 ## 9. Tags, decorators and staging
 
-Reference: `docs/design/release/reference/tags.cn.md`, `docs/design/release/reference/graph.cn.md`; design: `docs/design/release/staging/README.cn.md`.
+Reference: `docs/reference/tags.cn.md`, `docs/reference/graph.cn.md`; design: `docs/design/staging/README.cn.md`.
 
 Decorators and tags are two mechanisms that differ greatly underneath, and their spellings are clearly distinguished.
 
@@ -424,7 +424,7 @@ Decorators and tags are two mechanisms that differ greatly underneath, and their
 
 ## 10. Passes and pipelines
 
-Reference: `docs/design/release/reference/graph.cn.md`, `docs/design/release/reference/program.cn.md`; design: `docs/design/release/passes/README.cn.md`, `docs/design/release/optimizer/README.cn.md`.
+Reference: `docs/reference/graph.cn.md`, `docs/reference/program.cn.md`; design: `docs/design/passes/README.cn.md`, `docs/design/optimizer/README.cn.md`.
 
 ### 10.1 Passes and stages
 
@@ -473,7 +473,7 @@ Reference: `docs/design/release/reference/graph.cn.md`, `docs/design/release/ref
 
 ## 11. Graph editing
 
-Reference: `docs/design/release/reference/graph.cn.md`; design: `docs/design/release/graph-editing/README.cn.md`.
+Reference: `docs/reference/graph.cn.md`; design: `docs/design/graph-editing/README.cn.md`.
 
 ### 11.1 Graph rewriting and effects
 
@@ -506,7 +506,7 @@ Reference: `docs/design/release/reference/graph.cn.md`; design: `docs/design/rel
 
 ## 12. Program transformation
 
-Design: `docs/design/release/transforms/README.cn.md`.
+Design: `docs/design/transforms/README.cn.md`.
 
 ### 12.1 Automatic differentiation
 
@@ -520,7 +520,7 @@ Design: `docs/design/release/transforms/README.cn.md`.
 
 ## 13. Execution and targets
 
-Reference: `docs/design/release/reference/host.cn.md`; design: `docs/design/release/execution/README.cn.md`, `docs/design/release/targets/README.cn.md`.
+Reference: `docs/reference/host.cn.md`; design: `docs/design/execution/README.cn.md`, `docs/design/targets/README.cn.md`.
 
 ### 13.1 Schedulers and back ends
 
@@ -561,7 +561,7 @@ Reference: `docs/design/release/reference/host.cn.md`; design: `docs/design/rele
 
 ## 14. Modules and libraries
 
-Reference: `docs/design/release/reference/modules.cn.md`, `docs/design/release/reference/stdlib.cn.md`; design: `docs/design/release/modules/README.cn.md`.
+Reference: `docs/reference/modules.cn.md`, `docs/reference/stdlib.cn.md`; design: `docs/design/modules/README.cn.md`.
 
 ### 14.1 Modules and the graph
 
@@ -596,7 +596,7 @@ Reference: `docs/design/release/reference/modules.cn.md`, `docs/design/release/r
 
 ## 15. Tools
 
-Reference: `docs/design/release/reference/tooling.cn.md`; design: `docs/design/release/tooling/README.cn.md`.
+Reference: `docs/reference/tooling.cn.md`; design: `docs/design/tooling/README.cn.md`.
 
 ### 15.1 The debugger
 

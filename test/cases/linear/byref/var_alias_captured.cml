@@ -3,7 +3,7 @@
  * was made, so `f()` reads what the name held then, and the write to `v[0]` must not reach `big`'s
  * array. The cell of `v` took the array as a second name of it, which the array's own count
  * records, so the write copies and `big` keeps the value it was read as
- * (docs/design-principles.cn.md 3.5, 6.11, 8.3).
+ * (docs/design-principles.cn.md 3.5).
  *
  * The closure mentions `v0`, the `let` binding of the value `v` held when the closure was made:
  * a capture takes the value, so an assignment to `v` afterwards would not reach the closure. Binding

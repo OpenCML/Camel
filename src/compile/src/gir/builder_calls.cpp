@@ -101,7 +101,7 @@ node_handle_t Builder::namedValueOf(
     if (keepGenericValue && genericDrefs_.contains(node)) {
         // An element of an array literal: the generic function value stays the template it is,
         // with its type parameters open; the literal is a container of templates (design
-        // principles 5.5; generics 5.4).
+        // principles 7.5; generics 5.4).
         return genericValueFor(node, nullptr, origin, true);
     }
     rejectNameWithoutValue(node, name, origin);
@@ -147,7 +147,7 @@ node_handle_t Builder::functionValueOf(node_handle_t node, const GCT::node_ptr_t
             // with those `with` values packed in the tuple of its instance.
             return node;
         }
-        // `f<w>` as a value is a partial application (design principles 4.4). The binding
+        // `f<w>` as a value is a partial application (design principles 6.4). The binding
         // is reported here, not dropped without a word. It is located at `f<w>` itself, not at the
         // statement the binding is written in (1.6).
         const auto withIt        = boundWithOrigin_.find(node);
@@ -419,7 +419,7 @@ node_handle_t Builder::partialApplicationOf(
     // Where the whole binding is: the `f<w>` expression (boundWithOrigin_), otherwise the position
     // the caller gives (a value passed where a function of a type is expected). The expression is
     // the union of the node's own span (`<w>`) and its operands, as for a call (design
-    // principles 5.1): the callee and the angled arguments together.
+    // principles 7.1): the callee and the angled arguments together.
     const auto originIt         = boundWithOrigin_.find(target);
     const GCT::node_ptr_t where = originIt != boundWithOrigin_.end() ? originIt->second : origin;
     const auto exprSpan         = callExpressionSpan(context_, where);
@@ -437,7 +437,7 @@ node_handle_t Builder::partialApplicationOf(
         if (arg.name) {
             // A function value has no parameter names to bind a name to, and the binding it
             // would make is not the prefix of parameters a value carries: name a parameter
-            // only in a call (design principles 4.4).
+            // only in a call (design principles 6.4).
             diags_->of(SemanticDiag::WithArgumentInValue)
                 .atOrigin(arg.expr != nullptr ? arg.expr->origin() : at)
                 .commit(*arg.name);
@@ -456,7 +456,7 @@ node_handle_t Builder::partialApplicationOf(
     // position says which function it wants, with the parameters that are left).
     //
     // A context argument chooses its overload exactly as an ordinary call does (design
-    // principles 4.4, 5.1): a function whose `with` parameters take the bound values
+    // principles 6.4, 7.1): a function whose `with` parameters take the bound values
     // exactly is tried first, and only when no function takes them exactly may a literal
     // enter a parameter type. With `with <k: int>` and `with <k: f32>` both declared,
     // `scale<2>` is the `int` one; `half<2>` with only `with <k: f32>` still binds the
@@ -481,7 +481,7 @@ node_handle_t Builder::partialApplicationOf(
                 return false;
             }
             // A `with` parameter is a position with an expected type, like an ordinary
-            // parameter (design principles 4.4, 5.1): `scale<2>` with `with <k: f32>` and
+            // parameter (design principles 6.4, 7.1): `scale<2>` with `with <k: f32>` and
             // `at<[7.0, 8.0]>` with `with <xs: f32[]>` bind, and the values are converted
             // below.
             if (entersImplicitly(param, boundTypes[i])) {
@@ -545,7 +545,7 @@ node_handle_t Builder::partialApplicationOf(
         candidates.push_back(tt::as_ptr<FunctionType>(type));
     }
     // Exact matches first; a literal enters a parameter type only when there is none. Several
-    // candidates in the pass that is used are an ambiguity (design principles 5.1): it
+    // candidates in the pass that is used are an ambiguity (design principles 7.1): it
     // is recorded here and reported when the binding is refused for good, because the position
     // may still say which function is meant (a parameter of function type, overloadValueFor,
     // or the type of the call this value is passed to). Declaration order never chooses, and
@@ -624,7 +624,7 @@ node_handle_t Builder::partialApplicationOf(
     }
     // A literal bound as a context argument takes the type of its `with` parameter here, now
     // that the callee is known, exactly as a literal argument does at a call (design principles
-    // 5.1): the captured value is of the parameter's type, so the call the partial application
+    // 7.1): the captured value is of the parameter's type, so the call the partial application
     // makes receives it as it is. A value the type cannot hold is reported by coerceTo — for a
     // composite literal, at the element. A name still does not convert.
     for (size_t i = 0; i < bound.size(); ++i) {
@@ -833,7 +833,7 @@ node_handle_t Builder::ruleBindingValueOf(node_handle_t target, const GCT::node_
     }
     // A parameter the value does not bind is filled from its default. A parameter that has none
     // leaves no `Rule` to write: the rule is a function of it, and the name is a call of that
-    // function only when every parameter is bound (design principles 5.5).
+    // function only when every parameter is bound (design principles 7.5).
     const std::vector<std::optional<ParameterDefaultValue>> *withDefaults = nullptr;
     if (const auto it = defaults_.find(graph.get());
         it != defaults_.end() && !it->second.with.empty()) {
@@ -843,8 +843,8 @@ node_handle_t Builder::ruleBindingValueOf(node_handle_t target, const GCT::node_
     // What the rule is bound to: one value per `with` parameter, in the order the declaration
     // writes them, written beside the name or given by the parameter's default. A rule value
     // carries them, and they are the value half of the instance key the engine makes the rule's
-    // sides at, so each is a compile-time value of the parameter's type (design principles 5.4,
-    // 5.5).
+    // sides at, so each is a compile-time value of the parameter's type (design principles 7.4,
+    // 7.5).
     std::vector<data_ptr_t> withValues;
     withValues.reserve(calleeType->withTypesCount());
     for (size_t i = 0; i < calleeType->withTypesCount(); ++i) {
@@ -1010,7 +1010,7 @@ StaticArg Builder::staticArgOf(node_handle_t node) const {
 // The part of a "no matching function" message for a call that wrote every argument in the
 // parentheses although `name` takes all but the first `normCount` in angle brackets: the
 // standard library's convention is that the value worked on is an ordinary argument and what
-// configures the operation a with-argument (design principles 11.4). Names the misplaced
+// configures the operation a with-argument (design principles 14.5). Names the misplaced
 // arguments and gives the call as it should be written.
 std::string Builder::withArgumentsHint(
     const std::string &name, const std::vector<Argument> &arguments, size_t normCount) const {
@@ -1134,7 +1134,7 @@ void Builder::evaluateDefaults(
     // A default that reads a parameter of the same declaration is not a constant, and the
     // parameter is only a name where the declaration's own scope is in force. Elsewhere the
     // name is not looked up at all, so that a module-level value of the same name is not taken
-    // for it. Both kinds of parameter are checked (design principles 4.4).
+    // for it. Both kinds of parameter are checked (design principles 6.4).
     const auto readsParameter = [&](const GCT::node_ptr_t &node, const auto &self) -> bool {
         if (node == nullptr) {
             return false;
@@ -1221,7 +1221,7 @@ void Builder::evaluateDefaults(
         return false;
     };
     // Evaluated here, where the declaration is, once: the value is remembered and filled into
-    // every call that leaves the parameter out (design principles 4.4). A `with` parameter and
+    // every call that leaves the parameter out (design principles 6.4). A `with` parameter and
     // an ordinary one follow the same rule; only the diagnostic and the parameter list differ.
     const auto evaluate = [&](const std::vector<GCT::Tree::ParameterDefault> &list,
                               size_t count,
@@ -1369,7 +1369,7 @@ std::optional<Builder::CalleeSet> Builder::declarationsOfCallee(node_handle_t ca
     // position is not one a named argument can reach. A `constas` parameter has a position and a
     // name like any other parameter -- the call names the value it gives, and what the signature
     // leaves out of the instance's own call list is a fact about the instance, not about which
-    // name reaches which position (design principles 4.4, 5.4) -- so a declaration that takes one
+    // name reaches which position (design principles 6.4, 7.4) -- so a declaration that takes one
     // is readable by name; a rest parameter still is not, because it stands for however many
     // arguments a call writes.
     const auto withNamesOf = [](FunctionType *funcType, CalleeDeclaration &declaration) {
@@ -1397,7 +1397,7 @@ std::optional<Builder::CalleeSet> Builder::declarationsOfCallee(node_handle_t ca
         const auto &target = nodeGraphOf(callee)->drefTarget(callee);
         if (std::holds_alternative<oper_group_ptr_t>(target)) {
             // The rules of an operator group are the declarations of its name (design principles
-            // 6.4): whether a call can give an argument by name does not depend on whether the
+            // 9.4): whether a call can give an argument by name does not depend on whether the
             // callee is a Camel declaration or a group of rules a C++ module registered. The name
             // has to mark the same position in every rule, exactly as it has to in every
             // declaration of a name, and a rule that cannot place a name (a signature that follows
@@ -1639,7 +1639,7 @@ bool Builder::completeWithFor(
     std::vector<Argument> &inputs, camel::core::type::type_vec_t &types) {
     // A pack among the `with` parameters (`with <..ws>`) is not a parameter a call names or a
     // default fills: it stands for the `with` arguments a call writes beyond the fixed ones
-    // (design principles 4.4, 5.6), so the parameters to complete end before its `void` slot.
+    // (design principles 6.4, 7.6), so the parameters to complete end before its `void` slot.
     const size_t arity = signature->withTypesCount() - (signature->hasWithRest() ? 1 : 0);
     if (inputs.size() > arity) {
         return false;
@@ -1871,7 +1871,7 @@ void Builder::bindArguments(
             throw BuildAbortException();
         }
         // The default is one constant of the declaration: the call gets a static node holding
-        // it, and no expression is evaluated here (design principles 4.4). Two calls in one
+        // it, and no expression is evaluated here (design principles 6.4). Two calls in one
         // graph that leave the same parameter out share that node: the value was computed once.
         const ParameterDefaultValue &value = *(*defaults)[i];
         node_handle_t dataNode             = defaultArgumentNode(value);
@@ -1886,7 +1886,7 @@ void Builder::bindArguments(
 
 node_handle_t Builder::defaultArgumentNode(const ParameterDefaultValue &value) {
     // The default is one constant of the declaration: the call gets a static node holding
-    // it, and no expression is evaluated here (design principles 4.4). Two calls in one
+    // it, and no expression is evaluated here (design principles 6.4). Two calls in one
     // graph that leave the same parameter out share that node: the value was computed once.
     node_handle_t dataNode = recordedDefaultNode(value.expr);
     if (dataNode == nullptr) {

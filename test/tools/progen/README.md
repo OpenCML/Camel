@@ -92,11 +92,11 @@ with `--features all,modules`.
 | `comprehension` | `[e for x in xs if c]` with a pure element expression and condition (the condition is left out in two of five), over arrays of every element type, nested in any expression |
 | `nullable` | `T?`: functions that return `T?` (`if c then e else null`) and take one (`x ?? d`); `let o: T? = ...`; a plain value, `null` or a `T?` written where a `T?` is expected (argument, typed `let`, `return`); `a ?? d` and `a ?? b ?? d`, with a nullable right side too; a nullable value printed by itself |
 | `partial` | functions with one or two context parameters (`with <k: T>`), called in place (`f<w>(x)`), bound (`let g = f<w>`), and handed to `map` / `filter` / user functions as `f<w>` |
-| `ifnoelse` | `if c then e` as a statement of a sync block with one expression as its arm: a `println`, a call with effects, or a pure value of any type that is dropped (a literal or a name: a dropped call of a pure operator is UnusedPureResult since design principles 11.3) |
+| `ifnoelse` | `if c then e` as a statement of a sync block with one expression as its arm: a `println`, a call with effects, or a pure value of any type that is dropped (a literal or a name: a dropped call of a pure operator is UnusedPureResult since design principles 14.5) |
 | `modules` (not on by default) | two to four top-level `let`s of scalar types (each a pure expression over literals and the ones made before it), written in a shuffled order and used by functions and by `main`; and the program split into three modules: `<name>_vals` exports the values and the struct types, `<name>_funcs` exports a random set of functions that call only each other and imports what it uses from `<name>_vals`, the entry module imports both by name and keeps the rest. The reference is the same as for the program in one file: the values are evaluated once, before `main` |
-| `append` | `xs->append<v>` as an array expression (a new array; `xs` unchanged), and `acc = acc->append<v>` as a write of an array variable, also in `foreach` element functions, where it is the rebinding the compiler carries out in place (design principles 11.3) |
-| `loop` | loops (design principles 3.10): `while` with a counter against a small bound, `for` over a generated array, `for ... while`, one or two values of state (the loop's value or one member of its tuple), struct and tuple states, and `let n = loop ... do sync { effects; next }` statements whose body runs its effects every round; the reference runs the condition first, then takes the element |
-| `opover` | operator overloads of the program on the struct `P` (`func operator +(a: P, b: P) => P`, unary `-`, `*` of an int and a `P`, `<`, `[]`), used wherever a `P`, a `bool` or an `int` is generated, next to the built-in operators (design principles 4.3) |
+| `append` | `xs->append<v>` as an array expression (a new array; `xs` unchanged), and `acc = acc->append<v>` as a write of an array variable, also in `foreach` element functions, where it is the rebinding the compiler carries out in place (design principles 14.5) |
+| `loop` | loops (design principles 4.3): `while` with a counter against a small bound, `for` over a generated array, `for ... while`, one or two values of state (the loop's value or one member of its tuple), struct and tuple states, and `let n = loop ... do sync { effects; next }` statements whose body runs its effects every round; the reference runs the condition first, then takes the element |
+| `opover` | operator overloads of the program on the struct `P` (`func operator +(a: P, b: P) => P`, unary `-`, `*` of an int and a `P`, `<`, `[]`), used wherever a `P`, a `bool` or an `int` is generated, next to the built-in operators (design principles 6.3) |
 
 The spelling of a program varies without touching the random stream (a seed still names the
 same program): `+`, `-` and `*` are written with both spaces, with none, or with one (`a - b`,
@@ -138,7 +138,7 @@ checks it on every generated and every reduced program:
 6. **No fault can happen**: no division by zero, no index out of range, recursion depth at
    most 9 (far below 256), no macro evaluation deeper than the limit by construction of the
    depth arguments. A program whose reference evaluation meets one is discarded.
-7. **Pipelines are not assumed to commute** (principles section 9, misreading 8). Nothing is
+7. **Pipelines are not assumed to commute** (principles section 10, misreading 8). Nothing is
    compared between two pipelines. Each run is compared with the reference, and the claim
    checked is only "a standard pass must not make a determined program print something else".
    A pipeline may decline: a located diagnostic of a pass before anything ran is the outcome
@@ -146,7 +146,7 @@ checks it on every generated and every reduced program:
 8. **A closure does not carry a `var` out of the call that declares it** (3.5, rule two; the
    front end's `SemanticDiag::ClosureCaptureEscapes`). The rule is withdrawn: a closure captures a
    value, so leaving the call with it is legal, and the front end refuses the write instead
-   (`SemanticDiag::ClosureAssignsCapturedName`, design principles 3.5, 197). `model.escape_violations`
+   (`SemanticDiag::ClosureAssignsCapturedName`, design principles 3.5). `model.escape_violations`
    stays as it is and is now a filter of the shape rather than a check of a rule: it still keeps every generated and reduced program away from the two ways such
    a closure used to leave -- as the result of the call whose cell it holds, and handed to a callee
    whose result can carry a function -- which is why the corpora carry no program of those shapes
@@ -234,7 +234,7 @@ the rewrite sequence it was found with and under `std::cxx::inline`, `std::opt`,
   outside sync blocks, element functions of `map` / `filter` that print, `para` operators).
   `std::prl` is in the matrix, but only on programs whose output is determined.
 - Writes to one variable from several places outside a sync block, where the order is open
-  (principles section 15, undecided).
+  (principles section 16, undecided).
 - Effects that run on demand: nothing checks that an unused effect outside a sync block does
   *not* run.
 - Module-level variables (`var`), imports of whole modules and qualified names (`m::f`),
@@ -260,8 +260,8 @@ the rewrite sequence it was found with and under `std::cxx::inline`, `std::opt`,
   `null` (a `return null` there is reported by the warning ExitInUnusedBranch);
   the arm may be one expression of any type, which the feature
   `ifnoelse` writes (`generate.VERSION` 3, with `comprehension`, `nullable` and `partial`).
-  `generate.VERSION` 5 adds `append` and `opover` (design principles 11.3).
-  `generate.VERSION` 6 adds `loop` (design principles 3.10). Seeds 1-100 under `--matrix full`:
+  `generate.VERSION` 5 adds `append` and `opover` (design principles 14.5).
+  `generate.VERSION` 6 adds `loop` (design principles 4.3). Seeds 1-100 under `--matrix full`:
   10100 cells, all agree with the reference.
   `generate.VERSION` 8 writes the state a closure may not carry out of its call as a counter
   called inside that call and as a chain of values, instead of a factory that returns the

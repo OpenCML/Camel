@@ -32,7 +32,7 @@ class EntityAccess {
             std::move(decorated), std::move(overloads)});
     }
     /// One name's whole overload set: the rules of its operator group and the functions of the
-    /// name it also declares with a body (design principles 6.4). The three function forms are
+    /// name it also declares with a body (design principles 9.4). The three function forms are
     /// optional and may be null; `ops` is not. Exported and imported as one entity for the same
     /// reason as `makeDecoratedOverloads` above.
     static Entity makeOverloadSet(
@@ -45,13 +45,13 @@ class EntityAccess {
     static const Entity::overload_set_payload_t *overloadSetOf(const Entity &entity) {
         return std::get_if<Entity::overload_set_payload_t>(&entity.storage_);
     }
-    /// A tag declared by the module (design principles 6.2): its id, later resolved through
+    /// A tag declared by the module (design principles 9.2): its id, later resolved through
     /// camel/core/tags.h.
     static Entity makeTag(uint32_t tag) { return Entity(tag); }
 
     /// The generic functions a name declares, as the GIR builder hands them to the module that
     /// imports the name: one template for a name declared once, all of them when the name is
-    /// declared as several generic overloads (design principles 4.4). The payload is always the
+    /// declared as several generic overloads (design principles 6.4). The payload is always the
     /// list, so every producer and every reader of it agree on one representation: one entity
     /// names the templates of its overloads, and a call (a Camel call or a host's, design
     /// principles 13.3) picks the one it fits.

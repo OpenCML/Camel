@@ -4,7 +4,7 @@ tier = "fast"
 tags = ["feat", "consistency", "unwrap", "runtime"]
 desc = "The take `x!`: the value out of a `T?` or a `T!`, and the failure it carries raised as a fault"
 
-# `x!` is the inverse of `attempt` (design principles 3.9): it takes the value out of a `T!` and
+# `x!` is the inverse of `attempt` (design principles 3.6): it takes the value out of a `T!` and
 # raises the failure as a fault with the error's own kind and message, and takes `null` out of a
 # `T?` as the fault `NullValue`. The report is located at the `!`, where the program said the
 # take has to succeed; the error a `try` block hands back for a take records the place the error

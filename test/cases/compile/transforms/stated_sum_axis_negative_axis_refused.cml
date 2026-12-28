@@ -1,6 +1,6 @@
 /**
  * A negative axis is refused at the operator rather than resolved to a position counted from the
- * last one. An axis is a position counted from 0 (design principles 5.4), so a call that means the
+ * last one. An axis is a position counted from 0 (design principles 7.4), so a call that means the
  * last dimension writes that position -- `len(shape(x)) - 1` -- and nothing converts a negative
  * axis on the way in; the library used to spell "the last dimension" as `-1`, which is why this
  * case pins the refusal on the very call that used to work.

@@ -1,5 +1,5 @@
 // A loop whose state is written as `int[]` and starts as the empty array keeps that type
-// (design principles 5.1, 5.2). How the body gives the next state -- the expression, or a `return`
+// (design principles 7.1, 7.2). How the body gives the next state -- the expression, or a `return`
 // in a block -- does not decide it: a round hands the next state either way, and the loop hands
 // out the sequence of them.
 func rounds(n: int) => int[] sync {

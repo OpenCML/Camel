@@ -46,7 +46,7 @@ BlockStats &stats() {
 // are the same bytes noteBytesAdded already adds, only bucketed; nothing runs while the switch is
 // off. The switch is the pass parameter `std::profile block_trace=true`, which the pass hands to
 // mm::enableBlockTrace (camel/core/mm.h): what a run records is decided by the program and its
-// command line, not by the environment (design principles 9.3).
+// command line, not by the environment (design principles 10.3).
 constexpr size_t kTraceBucket  = 256 * 1024;
 constexpr size_t kTraceBuckets = 257; // 0 .. 64 MB in 256 KB steps, the last one is "larger"
 

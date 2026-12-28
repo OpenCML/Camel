@@ -19,7 +19,7 @@
  * that descriptor, the entry program's `__root__` shell included, with one rule for the shell: a
  * cold compile hangs the top-level generic instances it built for the units it compiled from
  * source in the shell as role-less held references, while a hit unit's instances come back with
- * its body and the unit's instance table names them (design principles 84: a top-level generic
+ * its body and the unit's instance table names them (design principles 2.2: a top-level generic
  * instance is referenced by name through the environment table, not held by value; 71: a generic
  * function is a subgraph template, one subgraph per concrete call), so the warm shell's reference
  * table names fewer of them. The shell is therefore compared on its nodes, payload words, edges

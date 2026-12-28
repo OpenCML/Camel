@@ -54,7 +54,7 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
-// ---- Operator overloads of the program (design principles 10.2) --------------------------
+// ---- Operator overloads of the program (design principles 14.2) --------------------------
 //
 // Where this meets the resolution of names: an operator is the one kind of name that does not
 // take the first row having it (`name_layers.h` is the one list of those rows, and
@@ -109,7 +109,7 @@ Builder::OperatorOverloads Builder::operatorOverloadsOf(const std::string &group
         }
     }
     // The prelude's own bodies of the name are overloads of the same set: the ambient layer is
-    // the one a name needs no import for (design principles 10.2, layer 5), so a body it declares
+    // the one a name needs no import for (design principles 14.2, layer 5), so a body it declares
     // under the name is a candidate of the call like one this module declares or an import
     // brings. Without this the set is the group's rules and this program's functions, and a call
     // only the prelude's body takes -- `(0 .. n)->map<f>`, the prelude's `map` over a range --
@@ -126,7 +126,7 @@ Builder::OperatorOverloads Builder::operatorOverloadsOf(const std::string &group
     }
     set.ops = imported.ops;
     // The rules of this module's own body-less declarations are its operator overloads too
-    // (design principles 10.2): a call written here reaches them, and
+    // (design principles 14.2): a call written here reaches them, and
     // the comparison of the candidates counts them. They come before what an import brings, and
     // a fixed rule before a generic one (a call both accept is the more specific rule's).
     if (module_ != nullptr) {
@@ -156,7 +156,7 @@ Builder::OperatorOverloads Builder::operatorOverloadsOf(const std::string &group
 
 std::optional<Builder::OperatorOverloads> Builder::mergedOverloadsNamed(const std::string &name) {
     // A name a body-less declaration and a declaration with a body both write is one overload
-    // set -- at the one layer both are reachable from. Design principles 10.2: a name takes the
+    // set -- at the one layer both are reachable from. Design principles 14.2: a name takes the
     // first layer that has it, and every layer but an operator's is one layer's name only.
     //
     // So this gathers THIS module's layer and nothing else: the functions of the name with a
@@ -266,7 +266,7 @@ std::optional<Builder::OperatorOverloads>
 Builder::overloadsOfLayer(const camel::core::module::entity &e) {
     // One layer's name as one call's overload set: a module exports a body-less `from`
     // declaration of a name and a declaration of the same name with a body as ONE entity
-    // (design principles 6.4; ProgramExports::exportedEntity), so a name that reaches this
+    // (design principles 9.4; ProgramExports::exportedEntity), so a name that reaches this
     // module from that layer carries both forms here.
     using camel::core::module::detail::EntityAccess;
     const auto *set = EntityAccess::overloadSetOf(e);
@@ -333,14 +333,14 @@ void Builder::gatherOverloads(
 std::optional<Builder::OperatorOverloads>
 Builder::builtinLayerNamed(const std::string &name, const camel::core::module::entity &answered) {
     // The built-in layer's name, assembled. The prelude IS the built-in layer (design principles
-    // 10.2), and the two halves of such a name are kept in two places only because a `from`
+    // 14.2), and the two halves of such a name are kept in two places only because a `from`
     // declaration of the prelude installs its rules into the built-in module's group of that name
     // rather than keeping them (builder_modules.cpp, the `preludeModule` branch). So `filter`,
     // `map`, `len` and `fold` are ONE set here: the built-in group's rules and the functions
     // the prelude declares under the name -- the array's `map` and the range's, not one of the
     // two.
     //
-    // This is not the cross-layer merge design principles 10.2 forbids: those two halves are one
+    // This is not the cross-layer merge design principles 14.2 forbids: those two halves are one
     // layer, and a lookup that answered from one of them alone reported "no overload takes an
     // `int[]`" (the functions without the rules) or "no overload takes a `Range`" (the rules
     // without the functions) about a name that has both.
@@ -428,7 +428,7 @@ const Builder::OperatorOverloads &Builder::importedOperatorOverloadsOf(const std
 const Builder::OperatorOverloads &
 Builder::preludeOperatorOverloadsOf(const std::string &group, bool fromInsidePrelude) {
     // The prelude is the ambient layer: what it exports is reachable without an import (design
-    // principles 10.2, layer 5), and it is not a module of this program, so the import sets do not
+    // principles 14.2, layer 5), and it is not a module of this program, so the import sets do not
     // bring it. What it declares under `group` with a body is an overload of the name's operator
     // group like one this module declares or an import brings, and this is the set
     // `operatorOverloadsOf` merges. A declaration of the name without a body is a rule of a group
@@ -508,7 +508,7 @@ Builder::preludeOperatorOverloadsOf(const std::string &group, bool fromInsidePre
     return preludeOperators_.emplace(group, std::move(set)).first->second;
 }
 
-// ---- An operator of the module that declares the operand's type (design principles 5.7) ----
+// ---- An operator of the module that declares the operand's type (design principles 7.7) ----
 //
 // Names are looked up lexically where the expression is written. A value of a dependent type
 // variable is also operated on as its type's declaration means, so an instance looks for the
@@ -623,7 +623,7 @@ bool Builder::addDeclaringModuleOverloads(
         return false;
     }
     // `!=` and `!==` have no overloads of their own: an overload of `==` gives the first and an
-    // overload of `===` the second (design principles 4.2, 4.3), exactly as for the overloads
+    // overload of `===` the second (design principles 6.2, 6.3), exactly as for the overloads
     // the program declares (operatorDrefOf). What the program wrote says that, not the group
     // the call resolves in: for the built-in rule the DREF's group is already the comparison's.
     const char *negatedWhole = negatedWholeOf(writtenGroup);
@@ -758,7 +758,7 @@ bool Builder::hasProgramOperatorOverloadsFor(
 
 node_handle_t Builder::operatorDrefOf(const std::string &group, const GCT::node_ptr_t &gct) {
     OperatorOverloads set = operatorOverloadsOf(group);
-    // `!=` is not overloaded itself: an overload of `==` gives it (design principles 4.2, 4.3).
+    // `!=` is not overloaded itself: an overload of `==` gives it (design principles 6.2, 6.3).
     // Where one applies, the call is the negation of that overload's call; where none does, it is
     // the negation of the built-in `==` as well, and the DREF below names `==`'s group so that the
     // call itself resolves it and builds the negation over its one result (visitLinkNode). The
@@ -826,7 +826,7 @@ void Builder::rejectOperatorConflict(
     // A built-in (or C++ module) overload declared for exactly these parameter types is as
     // specific as this one: the two cannot both be meant. One that takes them as members of a
     // family of types (by content, a type rule over several types) is less specific, and this
-    // one is preferred where both apply (design principles 4.3; the resolver's operator choice).
+    // one is preferred where both apply (design principles 6.3; the resolver's operator choice).
     const bool sameAsBuiltin =
         set.ops != nullptr && std::ranges::any_of(set.ops->resolvers(), [&](const auto &entry) {
             const FunctionType *fixed = entry.second->fixedSignature();
@@ -1109,7 +1109,7 @@ node_handle_t Builder::overloadValueFor(
                 continue;
             }
             // The rule is one of the call's overloads only where its own `when` says so
-            // (design principles 4.4): a rule whose condition is false for these arguments
+            // (design principles 6.4): a rule whose condition is false for these arguments
             // cannot be the one the value means, so it is not a second candidate and the
             // writing order of two declarations never decides (the same question
             // the resolver answers for a call).
@@ -1574,7 +1574,7 @@ bool Builder::plainOperatorAvailableFor(
     }
     // A built-in operator, or one a module registers for the types it declares (the `+` the
     // tensor module declares for a numeric array): the group answers for the operand types
-    // alone (design principles 4.3).
+    // alone (design principles 6.3).
     if (operatorOverloadsOf(group).ops->resolve({}, normTypes, statics).has_value()) {
         return true;
     }
@@ -1584,7 +1584,7 @@ bool Builder::plainOperatorAvailableFor(
         return true;
     }
     // The module that declares the operand's type offers the operator with the type
-    // (design principles 5.7): asked of the types, as the operator itself is.
+    // (design principles 7.7): asked of the types, as the operator itself is.
     return hasDeclaringModuleOperator(group, {}, normTypes);
 }
 

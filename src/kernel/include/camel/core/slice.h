@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The positions a range takes along one axis (design principles 5.4).
+ * The positions a range takes along one axis (design principles 7.4).
  *
  * A slice is a range read on one axis: the walk starts at the first position it takes, moves by
  * `step`, and stops at a bound it does not take. The ends are bounds of an integer sequence and

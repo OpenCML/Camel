@@ -32,7 +32,7 @@ namespace camel::standalone {
 using namespace camel::rt;
 
 /// `str:codepoints`: the code points of the text as numbers, one step a code point. A string is
-/// always valid UTF-8 (design principles 11.1), so the walk always moves forward.
+/// always valid UTF-8 (design principles 14.5), so the walk always moves forward.
 inline Array<int64_t> codePoints(const Str &s) {
     const std::string_view text = s.view();
     Array<int64_t> out;

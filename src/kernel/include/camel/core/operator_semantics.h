@@ -3,8 +3,8 @@
 
 /*
  * The semantics of an operator: the versioned record that every pass and back end reads to
- * understand an operator it does not know by name (docs/design/op-semantics, sections 3, 4 and
- * 6; design principles 7).
+ * understand an operator it does not know by name (docs/design/operators/record.cn.md, sections 1, 4 and
+ * 6; design principles 8).
  *
  * It sits beside the operator table's traits (camel/core/operator_table.h): the traits are the
  * five bits a hot path tests, the semantics are the richer facts a pass or a back end asks for
@@ -22,20 +22,20 @@
  *   Permission         the relaxations a program grants with the standard permission tags,
  *                      `finite_math` split into its four assumptions: one mask
  *
- * Phase 2 adds the index semantics (design section 5, camel/core/index_semantics.h):
+ * Phase 2 adds the index semantics (docs/design/operators/properties.cn.md 5, camel/core/index_semantics.h):
  *
  *   indexing           the instantiation function: for the facts known at one call, the
  *                      iteration domain, the access map of every operand and the write map
  *   laws               the reduction laws (section 7) its instances combine contributions by
  *
- * Phase 4 adds the resources (design section 8, camel/core/resource_semantics.h):
+ * Phase 4 adds the resources (docs/design/evaluation/resources.cn.md, camel/core/resource_semantics.h):
  *
  *   resources          what the operator reads and writes besides its operands' values: which
  *                      operand names which resource, which part of it, how it is accessed, how
  *                      the result relates to it, and whether running it is visible outside
  *                      the program
  *   definition         a Camel function, exported by a library module, that is the operator's
- *                      normative definition (design section 9, camel/runtime/definitions.h)
+ *                      normative definition (docs/internals/operators.cn.md 4, camel/runtime/definitions.h)
  *
  * An operator's declaration says only what the operator does. Permissions are never part of
  * it: they are written by the program on its own code and stored on the graph, one mask per
@@ -91,7 +91,7 @@ struct OperatorKey {
     bool operator==(const OperatorKey &) const = default;
 };
 
-// ---- Permissions (design principles 7.5) --------------------------------------------------
+// ---- Permissions (design principles 8.5) --------------------------------------------------
 
 /**
  * One relaxation of the canonical algorithm, granted by the program with a tag on a function
@@ -133,7 +133,7 @@ std::optional<PermissionMask> parsePermission(std::string_view name);
 /// bits when all four are present. Empty for the empty set.
 std::string permissionsText(PermissionMask mask);
 
-// ---- Numeric semantics (design section 6.2) -----------------------------------------------
+// ---- Numeric semantics (docs/design/operators/properties.cn.md 2) -----------------------------------------------
 
 enum class NumericClass : uint8_t {
     /// Nothing declared: every permission is assumed to matter and nothing is known about
@@ -179,7 +179,7 @@ struct NumericSemantics {
     std::string algorithm;
 };
 
-// ---- Numeric policy (design principles 7.3) -----------------------------------------
+// ---- Numeric policy (design principles 8.3) -----------------------------------------
 
 /**
  * Which relaxations a consumer applies on top of what the program grants. The permissions of a
@@ -222,7 +222,7 @@ struct NumericPolicy {
 
 /**
  * The error a rewrite may introduce, from the numeric contract of the operators it uses
- * (design principles 7.2-7.4; rewrite design 4, `check`). `declaredUlps` is the sum of the
+ * (design principles 8.2-8.4; rewrite design 4, `check`). `declaredUlps` is the sum of the
  * declarations of the operators the rule's two sides use: none for an exact operator, one ulp
  * for a correctly rounded step, the declared `ulpBound` of a bounded math function, and one for
  * an operator that declares nothing. `steps` is the number of the rule's rounding steps.
@@ -255,7 +255,7 @@ struct RewriteErrorBound {
 
 /**
  * The element epsilon of a floating element type: its machine epsilon, the relative spacing
- * between adjacent values of that type, 2^(1-p) (design principles 7.3; reference/types.cn.md
+ * between adjacent values of that type, 2^(1-p) (design principles 8.3; reference/types.cn.md
  * 2.3). It is the unit a rule's error bound is measured in (`RewriteErrorBound.ulps`) and the
  * tolerance every floating comparison in the rule checker uses (`agreeFloat` and
  * `refScalarsAgree` in modules/rewrite/module.cpp); an instance is measured at its own element
@@ -285,7 +285,7 @@ double stepUlps(const NumericSemantics &numeric);
 /// declare `declaredUlps` between them (see RewriteErrorBound).
 RewriteErrorBound rewriteErrorBound(PermissionMask needs, size_t steps, double declaredUlps);
 
-// ---- Binary algebra (design section 7b) -----------------------------------------------------
+// ---- Binary algebra (docs/design/operators/properties.cn.md 3) -----------------------------------------------------
 
 /**
  * What a binary operator satisfies over one element type, declared beside the reduction laws
@@ -393,7 +393,7 @@ struct FaultSpec {
     bool operator==(const FaultSpec &) const = default;
 };
 
-// ---- Definition (design section 9) ---------------------------------------------------------
+// ---- Definition (docs/internals/operators.cn.md 4) ---------------------------------------------------------
 
 /// The value an optional operand has when a call leaves it out (softmax's axis: -1).
 using DefinitionDefault = std::variant<int64_t, double, bool>;
@@ -414,7 +414,7 @@ struct DefinitionParam {
 };
 
 /**
- * The definition of an operator (design section 9; design principles 7.1: "a definition graph
+ * The definition of an operator (docs/internals/operators.cn.md 4; design principles 8.1: "a definition graph
  * is normative"): a function written in Camel, exported by a library module, that computes
  * exactly what the operator computes: the axis, the numeric stabilization, the accumulator
  * type, every conversion. A kernel, fused or hand-written, must agree with it (bit for bit on
@@ -447,7 +447,7 @@ enum class ElementShape : uint8_t {
 
 /**
  * The declaration of an operator that calls the function value it receives (design principles
- * 3.6), in the way `shape` says. Schedulers choose how to run it from this record, not from the
+ * 4.2), in the way `shape` says. Schedulers choose how to run it from this record, not from the
  * operator's name: the function is the first ordinary operand. The operator must be declared
  * `callsGraphs` in its traits, and every such operator has the native implementation (the
  * function-call service, camel/execute/function_call.h) that a scheduler without a fast path for
@@ -464,7 +464,7 @@ struct ElementCalls {
 /**
  * What the operator does besides compute its result (design principles 3.3), derived from its
  * access list (`resources`) and its fault table (`faults`) and never declared on its own
- * (docs/design/op-semantics/README.cn.md, 4.2). The `OperatorTraits` effect bits are read
+ * (docs/design/operators/record.cn.md, 1). The `OperatorTraits` effect bits are read
  * from this and are not a second declaration.
  *
  *   Pure        its access list is empty: nothing but its arguments decides its result. A read
@@ -501,7 +501,7 @@ struct OperatorSemantics {
     bool callsGraphs = false;
     /// It reads the graphs of the function values it receives instead of only calling them.
     bool readsGraphs = false;
-    /// The operator is a macro operator (design principles 8): `std::macro` may evaluate a call
+    /// The operator is a macro operator (design principles 9.8): `std::macro` may evaluate a call
     /// of it ahead of time when its arguments are constants. `grad` and `with_grad` are the
     /// macro operators of this repository; a declaration tag is not an operator trait.
     bool macro = false;
@@ -519,7 +519,7 @@ struct OperatorSemantics {
     InstantiateFn indexing;
     /// The reduction laws its instances name (IndexedInstance::law indexes this list): one
     /// per element type the operator reduces over, since the same operation is a different law
-    /// on another type (design section 7).
+    /// on another type (docs/design/operators/properties.cn.md 4).
     std::vector<ReductionLaw> laws;
     NumericSemantics numeric;
     /// The binary laws (section 7b); nullopt: not a binary operator the laws speak of.
@@ -534,8 +534,8 @@ struct OperatorSemantics {
     std::optional<ElementCalls> elementCalls;
     /// The faults the operator can raise. nullopt: not declared, the operator's mayFault trait
     /// decides ("may fault, anyhow"). An empty list: the operator never decides to fail itself —
-    /// together with purity that is what makes a node freely schedulable (docs/design/effects/
-    /// edges.cn.md 4.6), so moving the node past another effect does not reorder a failure. It does
+    /// together with purity that is what makes a node freely schedulable (docs/design/evaluation/resources.cn.md
+    /// docs/design/graph-model/model.cn.md 5.2), so moving the node past another effect does not reorder a failure. It does
     /// not promise that the process cannot run out of memory: that limit is the host's, reported at
     /// the process boundary as RuntimeDiag::MemoryExhausted, and it belongs to no operator.
     std::optional<std::vector<FaultSpec>> faults;
@@ -543,7 +543,7 @@ struct OperatorSemantics {
     /// conservatively from the traits (conservativeResources): a pure operator touches none;
     /// any other reads and writes every operand and may return any of them.
     std::optional<ResourceSpec> resources;
-    /// The definition graph (design section 9), nullopt when the operator has none.
+    /// The definition graph (docs/internals/operators.cn.md 4), nullopt when the operator has none.
     std::optional<Definition> definition;
     /// Its calls may be evaluated ahead of time and their results kept as values: the compiler
     /// and the passes may fold them, move them, merge them with an identical call and drop them
@@ -558,7 +558,7 @@ struct OperatorSemantics {
     /// `:struct/copy_arr` exists to make, and the rounds append to it in place. A pass therefore
     /// may not put a constant in the place of a call of it -- a constant is one value every run of
     /// the graph shares, so the write would carry one run's state into the next (design principles
-    /// 11.3). Not the same fact as `foldable`, and not "the result allocates": an allocated value
+    /// 14.5). Not the same fact as `foldable`, and not "the result allocates": an allocated value
     /// nothing writes in place may be folded like any other.
     bool freshResult = false;
     /// Running a call of it may not end (operator_table.h, OperatorTraits::mayNotTerminate):
@@ -567,7 +567,7 @@ struct OperatorSemantics {
     bool mayNotTerminate = false;
     /// A call of it does not answer where it is written: the node that holds it registers the wait
     /// with the runtime's table, the walk stops at it, and the node is complete when the arrival
-    /// comes (design principles 3.3; docs/language/04_execution_model.md, "the wait belongs to the
+    /// comes (design principles 3.3; docs/reference/evaluation.cn.md 10.2, "the wait belongs to the
     /// runtime"). A walk that can stop (std::prl's linear walkers) treats the node as `Wait`; the
     /// structured path refuses a graph that holds one; the back ends that run a call to its end
     /// (std::nvm, std::fvm, std::jit) still call the kernel, and the node's completion is the
@@ -587,14 +587,14 @@ struct OperatorSemantics {
     /// what every kernel did before this fact existed.
     bool outsideRegionKernel = false;
 
-    // ---- The effect, derived (docs/design/op-semantics/README.cn.md 4.2) ----------------------
+    // ---- The effect, derived (docs/design/operators/record.cn.md 1) ----------------------
 
     /// The effect, read from the access list and the fault table (see `Effect`). A declared
     /// `Effectful` that the list does not itemize still counts as one: a module that has not
     /// itemized its accesses yet says at least that they exist.
     Effect effect() const;
-    /// The fact a debug observation is known by (design release principles 121;
-    /// evaluation/resources 66-67): its whole semantic touch is an observed write, with no other
+    /// The fact a debug observation is known by (design principles 3.1;
+    /// docs/design/evaluation/resources.cn.md 3): its whole semantic touch is an observed write, with no other
     /// access, allocation, external effect or function operand.
     /// Derived from the declared resources and never declared beside them; the debug channel is
     /// readable by nobody in the language, so the semantic layer has nothing to see. Being passive

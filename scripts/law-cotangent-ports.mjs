@@ -20,7 +20,7 @@
 // promised. Nothing compared the two sentences, so nothing said so.
 //
 // A port is written **as the answer is**: `T[...]` covers a rank-zero answer and an array answer
-// alike, because design principles 5.4 makes a rank-zero array *be* its element -- the same value,
+// alike, because design principles 7.4 makes a rank-zero array *be* its element -- the same value,
 // the same printing, the same comparison -- and the language converts between the two spellings
 // wherever a value enters a position of the other one (`ArrayType::castSlotFrom` ->
 // `Array::createRankZero`, inserted by `Builder::coerceTo`; the exporter writes it as
@@ -107,7 +107,7 @@ const LAW_DIRECTORY = 'src/stdlib/rulesets'
 
 // One family per module: `src/stdlib/rulesets/jvp.cml` is the forward family, whose ports are the
 // tangents of the operands, and `src/stdlib/rulesets/transpose.cml` is the reverse one, whose ports are
-// the cotangents of the answer. A module serves one family (design principles 9.9).
+// the cotangents of the answer. A module serves one family (design principles 12.1).
 const FAMILY_OF_FILE = new Map([
     ['jvp.cml', 'forward'],
     ['transpose.cml', 'reverse'],
@@ -297,7 +297,7 @@ function kindOfType(text, declaration = null) {
         if (kinds.size === 1) return kinds.values().next().value
         return 'either'
     }
-    // The pack the spelling puts inside the brackets is `...` (design principles 5.6): an escaped
+    // The pack the spelling puts inside the brackets is `...` (design principles 7.6): an escaped
     // `\.\.` here cannot be seen by `scripts/migrate-pack-dots.mjs`, because a backslash sits between
     // the dots, so this pattern is the one place the migration had to be told about by hand. With
     // `\.\.` left in it, `T[...]` fell through to 'unknown' and every port written in the canonical
@@ -908,7 +908,7 @@ const PROBES = {
     'element_port_open_rank.cml': [
         '// The pair the 2026-11-04 04:20 ruling withdrew the allowance for: a port of one number handed',
         '// to a parameter declared as that same number\'s open rank, with no prefix and no extents.',
-        '// Design principles 5.4 makes the two the same value and the language makes the box where the',
+        '// Design principles 7.4 makes the two the same value and the language makes the box where the',
         '// value enters an array position -- so a body that reads an array is written `ct: T[...]`, and a',
         '// law that writes `T` over such a body is reported like any other disagreement. This is the',
         '// third negative control, beside the fixed extent and the array port.',

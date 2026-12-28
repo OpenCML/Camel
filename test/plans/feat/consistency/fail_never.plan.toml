@@ -114,7 +114,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 # the rule on the bottom type `never` and on `fail` (design principles
-# 3.9): an argument of type `never` makes the call itself `never` (the call never runs, so no
+# 3.6): an argument of type `never` makes the call itself `never` (the call never runs, so no
 # overload is chosen for it and the warning names the argument); a `fail` on a line of its own is
 # no effect, so in a body that is not `sync` it does not run and the statements after it do; and
 # where it does run, the statements written after it in the same block are never reached. Each of

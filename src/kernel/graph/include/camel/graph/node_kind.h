@@ -4,15 +4,15 @@
 /*
  * Which kind a node is and which node a reference names: the vocabulary the questions `graph.h` and
  * `camel/graph/graph_placement.h` are asked in. The kinds themselves -- `GCNodeKind` -- are stated
- * in `camel/graph/stored_kinds.h`, with the graph model's values (docs/design/graph-model,
- * section 3.5); a `gc_node_ref_t` names one node of a frozen graph by its index.
+ * in `camel/graph/stored_kinds.h`, with the graph model's values (docs/design/graph-model/model.cn.md,
+ * section 4.1); a `gc_node_ref_t` names one node of a frozen graph by its index.
  *
  * These declarations live here rather than in `camel/runtime/graph.h` so a header that only names a
  * kind or a node id -- a table of node ids, a function that hands one on, a question asked about a
  * kind -- does not have to hold the frozen graph's layout. `graph.h` includes this header, so a
  * reader of the graph still gets the kinds; what it does not get is the reverse: this header knows
  * nothing of `GCGraph`. The vocabulary is the graph layer's: the namespace stays
- * `camel::runtime` until a later rename (docs/technical/12_namespace_convention.md).
+ * `camel::runtime` until a later rename (docs/reference/modules.cn.md 4).
  */
 
 #pragma once
@@ -87,7 +87,7 @@ enum class EffectContribution : uint8_t {
 /// answers are a question asked of another place: the operator's record, the graph a function
 /// names. A loop's own answer is "nothing" -- the walk reads its body and condition, which are
 /// regions of the same graph -- and so is a branch's: a kind that owns a region does not fault by
-/// being that kind (design principles 3.9).
+/// being that kind (design principles 3.6).
 enum class OwnFault : uint8_t {
     /// The node itself cannot fault: a value, a port, a branch, a binding, a gate, an each, a dead
     /// place, and a loop (what faults is in its condition, filter and body, and in the producer

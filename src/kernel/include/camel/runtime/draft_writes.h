@@ -53,7 +53,7 @@ bool isWrittenInPlace(const GraphDraft &draft, gc_node_ref_t id);
  * the write is a dead write at all. It is declared here, and implemented next to
  * `isWrittenInPlace`, because that header is the one that names the draft: the two sides of a
  * commit answer the same question with one implementation, so a rule admitted on the draft and the
- * check made on the graph cannot disagree (design principles 9.7).
+ * check made on the graph cannot disagree (design principles 11.1).
  */
 bool writeIsRooted(const GraphDraft &draft, gc_node_ref_t ref);
 bool deadWrite(const GraphDraft &draft, gc_node_ref_t ref);

@@ -113,7 +113,7 @@ static void parseRunBodyAndSetPasses(const std::string &body) {
     }
 }
 
-/// The launch of a debug session: what to run and how (docs/technical/35_debugger.md, 7.3).
+/// The launch of a debug session: what to run and how (docs/design/tooling/debugger.cn.md, 1).
 static void applyLaunchOptions(const nlohmann::json &j) {
     auto &st           = getState();
     const auto strings = [&](const char *key, std::vector<std::string> &into) {
@@ -138,7 +138,7 @@ static void applyLaunchOptions(const nlohmann::json &j) {
         {"stopOnEntry", j.value("stopOnEntry", false)},
         {"stopOnPassEntry", j.value("stopOnPassEntry", false)}};
     if (auto frames = j.find("frames"); frames != j.end()) {
-        configure["frames"] = *frames; // "functions" or "subgraphs" (35_debugger.md, 5.4)
+        configure["frames"] = *frames; // "functions" or "subgraphs" (docs/design/tooling/debugger.cn.md, 1)
     }
     core::DebugCore::instance().command("configure", configure);
     core::DebugCore::instance().command(

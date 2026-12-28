@@ -16,6 +16,10 @@
 
 **块表** `cmake/components.json` 是唯一的事实：`components`（恰好三行，每个源文件归目录前缀最长的一行或一个模块；`deps` 是代码依赖，`public` 是模块可包含的头的根）；`layers`（只在内核一行，自下而上：`utils`、`core`、`ops`、`graph`、`facts`、`rest`、`builtin`，总是一起链接）；`modules`（根 `src/stdlib`、`test/passes`）；`consumers`（命令行、`camel-cpp`、代码生成、格式化器、语言服务器、剖析器、调试器、Python 绑定，各写直接用到的块与模块）。模块的依赖写在 `add_camel_module` 的 `LINK_MODULES`（`cmake/camel_module.cmake`），不进块表。CMake（`cmake/components.cmake`、`cmake/layout-blocks.cmake`）、两个守卫与 `scripts/gen-registrations.mjs` 都读这张表。
 
+**谁可以依赖谁**：块之间，`std` 与 `compiler` 各自只依赖内核，彼此不见面；模块依赖内核、`std` 与它声明的模块；使用方在最上面。内核内部再分层，每层只用同层与下面的层：`utils` 是与 Camel 无关的基础工具；`core` 是值、类型、内存、上下文、诊断与模块装载；`ops` 是算子记录；`graph` 是图的种类与视图；`facts` 是事实框架；`rest` 是图的存储与编辑会话、执行计划与遍的驱动；`builtin` 是内建算子。加一个文件前先问它最少要知道什么，放在知道得最少的那一层；放高了，下层想用时只能反过来引用。
+
+**依赖反转**：下层需要上层做事时，下层定义接口，上层登记实现。内核按名字调用 Camel 函数，不认识是谁实现的；驱动遍的代码不逐个引用遍；读源码由内核定义装载接口、编译器实现并登记。
+
 **公开头**：内核的 `src/kernel/include` 与 `ops`、`graph`、`facts`、`builtin` 下的 `include`；生成的程序只包含门面头 `src/kernel/builtin/include/camel/rt.h`（`camel::rt`，只有转发）。模块只包含内核与 `std` 的公开头和 `LINK_MODULES` 闭包的头，不含 `compiler`；测试模块（`test/passes`）另可含内核与 `std` 的任何头和 `compiler`。
 
 **登记与安装**：每块与每个模块有自己的登记表与安装入口，没有登记全部的入口，否则静态链接会把全部对象拖进封闭的程序。登记宏一种一个：`CAMEL_PASS_KERNEL`、`CAMEL_EXECUTOR_FACTORY`、`CAMEL_BUILTIN_MODULE`、`CAMEL_GRAPH_CALLER`、`CAMEL_PASS_CALL_OPERATOR`、`CAMEL_FACT_KIND`；`gen-registrations.mjs` 生成并入库登记表，构建时重新生成比对（`--check`）。安装入口为 C 链接、带名字、可重复调用：内核有 `camel_install_kernel`（`src/kernel/runtime/install.cpp`）、`camel_install_builtin`（`src/kernel/builtin/install.cpp`）、`camel_install_kernel_analysis`；`camel_install_std`（`src/stdlib/std/install.cpp`）与 `camel_install_compiler`（`src/compile/src/module_source.cpp`）先装内核三个再装自己的；每个模块一个 `camel_module_create_<名>`。宿主启动入口 `camel::boot()`（`src/stdlib/std/install.cpp`）装内核与 `std`，并把 `compiler` 的提供者 `camel_install_compiler_provider` 交给内核。
@@ -41,8 +45,9 @@
 
 ## 4. 组件地图
 
-本组 14 篇，自下而上：
+各篇自下而上：
 
+- [architecture.cn.md](architecture.cn.md)：贯穿各篇的约束，即哪几件事只许有一处、守护、规模、头文件、命名空间；不属于某一层。
 - [values-memory.cn.md](values-memory.cn.md)：值的表示、内存与回收；最下层。
 - [operators.cn.md](operators.cn.md)：算子记录与表、资源与效应声明。
 - [graph-store.cn.md](graph-store.cn.md)：图的冻结布局、草稿、编码、版本、提交检查、来源追踪。依赖值与算子。
@@ -59,4 +64,4 @@
 
 ## 5. 与相邻组件
 
-规则出处：[../principles.cn.md](../principles.cn.md)（10.4、10.5、10.6）；[../../architecture/README.cn.md](../../architecture/README.cn.md)、[../../architecture/abstractions.cn.md](../../architecture/abstractions.cn.md) 第 9 节；[../modules/README.cn.md](../modules/README.cn.md)。
+规则出处：[../design-principles.cn.md](../design-principles.cn.md)（8.8、13.2、14.4）；[../design/modules/README.cn.md](../design/modules/README.cn.md)。

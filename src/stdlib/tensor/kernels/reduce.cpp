@@ -131,7 +131,7 @@ Tensor reduceAxis(
                                                     : "tensor:argmin_axis";
     // The axis is read once, by `camel/core/rtdata/axis.h`, and the two faults are told apart only
     // so that the message can name this reduction: a negative axis is not a position (design
-    // principles 5.4) and a run-time fault names the operator, while an axis past the rank is the
+    // principles 7.4) and a run-time fault names the operator, while an axis past the rank is the
     // shape's own fault and says so.
     const size_t axis = core::rtdata::requireAxis(
         axisArg,
@@ -179,7 +179,7 @@ Tensor reduceAxis(
         outType = TypeCode::Int64;
     } else if (outType == TypeCode::Bool && (op == ReduceOp::Sum || op == ReduceOp::Mean)) {
         // A bool has no sum or mean of its own: both answer the int64 count of its `true`
-        // elements, which is the one width a count has (design principles 5.1, 7.7). No call
+        // elements, which is the one width a count has (design principles 7.1, 8.7). No call
         // reaches either -- `is_numeric` excludes `bool` -- so this is the declaration evaluator's
         // arithmetic, kept at the width the declaration states. `max_axis` and `min_axis` keep the
         // bool: an extreme of bools is one of them.
@@ -200,10 +200,10 @@ Tensor reduceAxis(
                 // Accumulation type: `double` for every floating element type (f32, f64, bf16,
                 // f16), from +0 in ascending order, with one rounding when the element is stored
                 // into the result — never an f32 accumulator and never a rounding per step
-                // (design principles 7.3; stdlib/array.cml
+                // (design principles 8.3; stdlib/array.cml
                 // `sum` follows the same rule, so the two paths agree bit for bit). Integers and
                 // bools have no float accumulator: they accumulate exactly in int64, wrapping on
-                // overflow as integer arithmetic does (design principles 5.1, 7.7): the
+                // overflow as integer arithmetic does (design principles 7.1, 8.7): the
                 // addition is done on uint64_t, where it is defined to wrap.
                 using Acc = std::conditional_t<
                     camel::core::rtdata::is_ieee_float_v<T>, double, uint64_t>;
@@ -261,7 +261,7 @@ Tensor reduceAxis(
             case ReduceOp::Min: {
                 // No accumulator and no accumulation type: the fold carries an element of T
                 // (from the identity, minmax.h) and IEEE 754-2019 maximum/minimum are exactly
-                // associative and commutative (design principles 7.7), so this order is one of
+                // associative and commutative (design principles 8.7), so this order is one of
                 // many that give the same bits; a NaN anywhere gives the canonical NaN. Nothing
                 // here rounds, so the one-rounding rule of Sum/Mean does not apply.
                 T best = op == ReduceOp::Max ? maximumIdentity<T>() : minimumIdentity<T>();
@@ -277,7 +277,7 @@ Tensor reduceAxis(
                 // As Max and Min: no accumulator and no rounding, so no accumulation type is
                 // chosen here. The position of the first maximum (minimum) is taken by IEEE
                 // 754-2019 maximum (minimum): the first NaN if there is one, +0 above -0, the
-                // first on a tie (design principles 7.7; beyondExtreme in minmax.h).
+                // first on a tie (design principles 8.7; beyondExtreme in minmax.h).
                 const bool max  = op == ReduceOp::ArgMax;
                 T best          = src[base];
                 int64_t bestIdx = 0;
@@ -311,8 +311,8 @@ double sumAll(const Array *input) {
             }
             return acc;
         } else {
-            // int64 and bool: exactly in int64, wrapping on overflow (design principles 5.1,
-            // 7.7), then the one conversion to the double answer.
+            // int64 and bool: exactly in int64, wrapping on overflow (design principles 7.1,
+            // 8.7), then the one conversion to the double answer.
             return static_cast<double>(sumAllInt64(input));
         }
     });
@@ -320,7 +320,7 @@ double sumAll(const Array *input) {
 
 int64_t sumAllInt64(const Array *input) {
     // The exact int64 accumulator of an int64 or bool tensor: the addition is done on uint64_t,
-    // where wrapping is defined (design principles 5.1, 7.7). An int64 result is this value as
+    // where wrapping is defined (design principles 7.1, 8.7). An int64 result is this value as
     // it is; `sumAll` converts it to double once for the callers that answer f64.
     return dispatchDType(input->dtype(), [&]<typename T>() -> int64_t {
         uint64_t acc = 0;
@@ -333,7 +333,7 @@ int64_t sumAllInt64(const Array *input) {
 }
 
 double extremumAllFloat(ReduceOp op, const Array *input) {
-    // No accumulator: the fold carries an element of T from the identity of design principles 7.7
+    // No accumulator: the fold carries an element of T from the identity of design principles 8.7
     // (minmax.h), and IEEE 754-2019 maximum/minimum are exactly associative and commutative, so
     // the row-major order is one of many that give the same bits. A NaN anywhere gives the
     // canonical NaN, -0 stays below +0, and nothing rounds -- the one conversion below is into the
@@ -354,7 +354,7 @@ double extremumAllFloat(ReduceOp op, const Array *input) {
 }
 
 int64_t extremumAllInt(ReduceOp op, const Array *input) {
-    // The integral fold, exact: an element of the tensor as it stands (design principles 7.7 has
+    // The integral fold, exact: an element of the tensor as it stands (design principles 8.7 has
     // no conversion and no rounding here), taken from the type's lowest or largest value.
     return dispatchDType(input->dtype(), [&]<typename T>() -> int64_t {
         const T *src = input->dataAs<T>();
@@ -367,7 +367,7 @@ int64_t extremumAllInt(ReduceOp op, const Array *input) {
 }
 
 int64_t argExtremumAll(ReduceOp op, const Array *input) {
-    // The position of the first extremum in the stored order (design principles 7.7). `beyondExtreme`
+    // The position of the first extremum in the stored order (design principles 8.7). `beyondExtreme`
     // is the axis form's comparison (minmax.h), so the whole-tensor form and the axis form say the
     // same thing about NaN, -0 and a tie: the first NaN wins, +0 is above -0, the earlier position
     // stays. A tie therefore keeps the smallest position, which is the one this fold keeps.
@@ -393,7 +393,7 @@ enum class SoftmaxKind { Softmax, LogSoftmax };
 /**
  * softmax and log_softmax along `axis`.
  *
- * softmax is computed exactly as its definition (design principles 7.1: the definition is
+ * softmax is computed exactly as its definition (design principles 8.1: the definition is
  * canonical, a fused kernel must agree with it bit for bit):
  *
  *     m = max(x, axis, keepdims)          IEEE maximum (minmax.h)

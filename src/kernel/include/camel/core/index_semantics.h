@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The index semantics of an operator (docs/design/op-semantics, section 5): which elements of
+ * The index semantics of an operator (docs/design/operators/properties.cn.md, section 5): which elements of
  * which operands one result element is computed from, as data a pass or a back end can read
  * without knowing the operator by name.
  *
@@ -29,7 +29,7 @@
  *                 gather index within the operand), the fault when it does not, and the
  *                 expressions that state the legal interval (OperandCheck)
  *
- * A ReductionLaw (design section 7), declared with the operator's semantics, says how the
+ * A ReductionLaw (docs/design/operators/properties.cn.md 4), declared with the operator's semantics, says how the
  * contributions that meet at one result coordinate combine: the operation, the accumulator
  * type, the starting value, the canonical order, and the exact algebraic facts (associativity,
  * commutativity, identity) that decide, together with the node's permissions, whether a back
@@ -337,7 +337,7 @@ struct IndexedInstance {
     std::optional<std::vector<int64_t>> extents() const;
 };
 
-// ---- Reduction laws (design section 7) ------------------------------------------------------
+// ---- Reduction laws (docs/design/operators/properties.cn.md 4) ------------------------------------------------------
 
 /**
  * How contributions that meet at one result coordinate combine. The same name means different

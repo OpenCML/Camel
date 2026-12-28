@@ -1,5 +1,5 @@
 /**
- * A `loop` hands out what its position expects (design/release reference `repetition` 5): an
+ * A `loop` hands out what its position expects (docs/reference/repetition.cn.md 5): an
  * `int[]` position collects the rounds of every space, the stream ones as well as the finite
  * ones, and of a `while`-only head as well. `loop for n in stream([1, 2, 3]) do n + 1` under
  * `int[]` is the array `[2, 3, 4]` -- a stream space under an array position collects instead of

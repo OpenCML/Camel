@@ -69,7 +69,7 @@ Type *cotangentPortOf(
 ///
 /// A key holds one law in most families, and then this answers it. It holds several when one
 /// spelling names several shapes: `t[0]` on a `T[]` is the element and on a `T[..]` it is the
-/// open-rank array (design principles 5.4), so the index laws are two laws of one key with two
+/// open-rank array (design principles 7.4), so the index laws are two laws of one key with two
 /// parameter-type lists. Which one answers is decided by the operands' own types, the way a call
 /// decides -- an instance's ports have to take them (`Type::assignableFrom`) -- and among the laws
 /// that take them the narrowest wins (`T[]` beside `T[..]`, `rulePortsOf`/`narrowerPortsThan`).
@@ -290,7 +290,7 @@ std::string operandRanksText(
 ///   * an extent a type leaves open (`float[]`, `float[n, 3]` over a name nothing binds) states no
 ///     extent at that axis and is not compared there;
 ///   * a side whose rank is open (`T[..]`, `T[3, ..]`) states no rank at all -- `T[..]` includes
-///     rank 0, a rank-zero array being the element itself (design principles 5.4) -- so such a side
+///     rank 0, a rank-zero array being the element itself (design principles 7.4) -- so such a side
 ///     is not compared on rank either;
 ///   * a value that is not an array is a rank-zero value (5.4), so a number answered for an array
 ///     operand is a rank disagreement and is named as one.
@@ -370,7 +370,7 @@ std::optional<std::string> statedShapeDisagreement(const Type *answer, const Typ
 /// is judged at the types the node has, not at one `float` for every port. One criterion, two
 /// instantiations: not two classifications.
 ///
-/// What is *not* a mismatch is a rank. Design principles 5.4 says `T[..]` includes rank 0, that a
+/// What is *not* a mismatch is a rank. Design principles 7.4 says `T[..]` includes rank 0, that a
 /// rank-zero array is the element itself, the same value and the same type. So a port written
 /// `T[..]` takes a `float`, one law covers both shapes `tensor:multiply` is called with (two
 /// arrays, and an array and a number). A rank a law does not serve is a body that

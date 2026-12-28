@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Pure data: the type-system predicate behind the data block (design principles 10.5).
+ * Pure data: the type-system predicate behind the data block (design principles 3.5).
  *
  * A type is pure data when a value of it contains no reference to a Camel object: a number, a
  * boolean, a complex number, or a struct or tuple whose fields are all pure data. Such a value

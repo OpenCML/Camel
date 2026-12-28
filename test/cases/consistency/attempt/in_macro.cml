@@ -1,8 +1,8 @@
 /**
  * A macro function whose body uses `try`. Without std::macro in the pipeline it is an
- * ordinary function (design principles 8). With std::macro, a call whose arguments are all
+ * ordinary function (design principles 9.8). With std::macro, a call whose arguments are all
  * constants is evaluated ahead of time, and the body's `try` block is a graph of its own that the
- * evaluator calls like any other step (design principles 8: a macro body is a body, and what it
+ * evaluator calls like any other step (design principles 9.8: a macro body is a body, and what it
  * calls is what executes). The block's exit is what turns the failing division into the error
  * value the `!! -1` arm reads, so the two answers are the ones the program prints when it runs.
  */

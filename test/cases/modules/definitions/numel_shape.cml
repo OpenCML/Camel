@@ -1,7 +1,7 @@
 // An element count is a shape, not data whose gradient is dropped: the definition graph of
 // `tensor_definitions::mean` is the sum and the division in f64 with one rounding into the element
 // type, and differentiating it must use `numel(x)` as a constant shape count. The gradient of the
-// mean is 1/n per element, so its sum is 1.0 (design principles 9.9, 5.4). The mean of an f32
+// mean is 1/n per element, so its sum is 1.0 (design principles 12.1, 7.4). The mean of an f32
 // tensor answers f32 (the element type, not the f64 the accumulator holds), so the caller asks for
 // the f64 it prints.
 import { grad } from autodiff

@@ -7,7 +7,7 @@
  * per name, and no `TensorLike`, `TensorOrScalar` or optional parameter). The C++ operators in
  * `lib/tensor` are the one source of these types; this file is for reference only (it is not
  * compiled) and feeds `docs/stdlib-reference.md` and the `--verify-ops` check. The fixed
- * signatures are declared in `lib/tensor/tensor.cml` (design principles 6.4).
+ * signatures are declared in `lib/tensor/tensor.cml` (design principles 9.4).
  */
 
 // ---- creation ----
@@ -216,16 +216,16 @@ export native func one_hot(labels: int64[...] | number[], classes: int) => f32[.
 /// `f64` accumulator (`float(x)`), the additions happen in `f64` in row-major order from +0, and
 /// their sum is rounded into `T` once, at the end — the same element type and the same one
 /// rounding as the axis form below, so the full form and the axis form agree bit for bit
-/// (design principles 7.3). An `int64`, `int32` or `bool` tensor has no float accumulator: it is
+/// (design principles 8.3). An `int64`, `int32` or `bool` tensor has no float accumulator: it is
 /// summed exactly in `int64`, wrapping on overflow as integer arithmetic does (design principles
-/// 5.1, 7.7), and that exact value is the answer — `int64` as it stands, `int32` truncated into
+/// 7.1, 8.7), and that exact value is the answer — `int64` as it stands, `int32` truncated into
 /// its element type, `bool` as `int64`.
 /// @example sum([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // 10.0
 export native func sum::<T>(t: T[...]) => T pure from 'tensor:sum'
 
 /// The sum of each lane along one axis, accumulated in `f64` from `+0` in ascending order and
 /// rounded once into the element type. The axis and the flag are the call's `with` arguments --
-/// `sum<0>`, `sum<1, true>` -- under the whole reduction's name (design principles 7.3), and
+/// `sum<0>`, `sum<1, true>` -- under the whole reduction's name (design principles 8.3), and
 /// `keepdims` leaves the reduced axis as an extent of one.
 /// The result's extents are the operand's, with that axis removed or kept as an extent of one, so
 /// the type a call reads states them (`float[2, 3]` along axis 0 is a `float[3]`).
@@ -254,16 +254,16 @@ export native func mean::<T>(t: T[...]) => T pure from 'tensor:mean'
 /// The mean of each lane along one axis: the sum and the count both in `f64`, one rounding into
 /// the element type. An empty axis is a fault. The axis and the flag are the call's `with`
 /// arguments -- `mean<0>`, `mean<1, true>` -- under the whole reduction's name (design principles
-/// 7.3). The result's extents are the operand's, with that axis removed or kept as an extent of
+/// 8.3). The result's extents are the operand's, with that axis removed or kept as an extent of
 /// one.
 /// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis is empty
 /// @example mean<1>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [1.5, 3.5]
 with <axis: int, keepdims: bool = false>
 export native func mean::<T>(t: T[...]) => T[...] pure from 'tensor:mean_axis'
 
-/// IEEE 754-2019 maximum of every element (design principles 7.7): a NaN anywhere gives `nan`, and
+/// IEEE 754-2019 maximum of every element (design principles 8.7): a NaN anywhere gives `nan`, and
 /// -0 is below +0. An extremum has no identity, so a tensor with no element is a fault rather than
-/// an answer. The axis form below is the same name, chosen by arity (design principles 7.3).
+/// an answer. The axis form below is the same name, chosen by arity (design principles 8.3).
 /// @fails fault `InvalidArgument` when the tensor has no element
 /// @example max([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // 4.0
 export native func max::<T>(t: T[...]) => T pure from 'tensor:max'
@@ -276,7 +276,7 @@ export native func min::<T>(t: T[...]) => T pure from 'tensor:min'
 
 /// The position of the maximum of every element, counted in row-major order and answered as an
 /// `int`: the first NaN's position if there is one, +0 above -0, and the earliest position on a
-/// tie (design principles 7.7). A tensor with no element is a fault.
+/// tie (design principles 8.7). A tensor with no element is a fault.
 /// @fails fault `InvalidArgument` when the tensor has no element
 /// @example argmax([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // 3
 export native func argmax::<T>(t: T[...]) => int pure from 'tensor:argmax'
@@ -290,7 +290,7 @@ export native func argmin::<T>(t: T[...]) => int pure from 'tensor:argmin'
 
 /// The largest element of each lane along one axis. An empty axis is a fault, as for the whole
 /// tensor. The axis and the flag are the call's `with` arguments -- `max<0>`, `max<1, true>` --
-/// under the whole reduction's name (design principles 7.3). The result's extents are the
+/// under the whole reduction's name (design principles 8.3). The result's extents are the
 /// operand's, with that axis removed or kept.
 /// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis has no element
 /// @example max<0>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [3.0, 4.0]
@@ -299,7 +299,7 @@ export native func max::<T>(t: T[...]) => T[...] pure from 'tensor:max_axis'
 
 /// The smallest element of each lane along one axis. An empty axis is a fault: a minimum over no
 /// element has no identity to return. The axis and the flag are the call's `with` arguments --
-/// `min<1>`, `min<0, true>` -- under the whole reduction's name (design principles 7.3). The
+/// `min<1>`, `min<0, true>` -- under the whole reduction's name (design principles 8.3). The
 /// result's extents are the operand's, with that axis removed or kept.
 /// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis has no element
 /// @example min<1>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [1.0, 3.0]
@@ -309,7 +309,7 @@ export native func min::<T>(t: T[...]) => T[...] pure from 'tensor:min_axis'
 /// The position of the largest element of each lane along one axis, an `int` index along that
 /// axis. A tie keeps the earlier position. An empty axis is a fault. The axis and the flag are the
 /// call's `with` arguments -- `argmax<1>`, `argmax<0, true>` -- under the whole reduction's name
-/// (design principles 7.3). The result's extents are the operand's, with that axis removed or
+/// (design principles 8.3). The result's extents are the operand's, with that axis removed or
 /// kept.
 /// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis has no element
 /// @example argmax<1>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [1, 1]
@@ -318,7 +318,7 @@ export native func argmax(t: float[...]) => int64[...] pure from 'tensor:argmax_
 
 /// The position of the smallest element of each lane along one axis; a tie keeps the earlier
 /// position. An empty axis is a fault. The axis and the flag are the call's `with` arguments --
-/// `argmin<0>`, `argmin<1, true>` -- under the whole reduction's name (design principles 7.3). The
+/// `argmin<0>`, `argmin<1, true>` -- under the whole reduction's name (design principles 8.3). The
 /// result's extents are the operand's, with that axis removed or kept.
 /// @fails fault `RuntimeError` when the axis is outside the rank, and fault `InvalidArgument` when the axis has no element
 /// @example argmin<0>([[1.0, 2.0], [3.0, 4.0]] as float[2, 2])    // [0, 0]
@@ -444,8 +444,8 @@ export native func ones_like(t: float[...]) => float[...] pure from 'tensor:ones
 
 /// The tensor a NumPy `.npy` file holds, as the element type the program declares: the extents are
 /// the file's (read them with `shape`, or check them with `as`), and the file's element type must
-/// be `T` -- a file of another element type is a fault, never a conversion (design principles 5.1,
-/// 5.5). `T` is `f32`, `f64`, `i32`, `i64` or `bool`, the element types the format's storage types
+/// be `T` -- a file of another element type is a fault, never a conversion (design principles 7.1,
+/// 7.5). `T` is `f32`, `f64`, `i32`, `i64` or `bool`, the element types the format's storage types
 /// (`'<f4'`, `'<f8'`, `'<i4'`, `'<i8'`, `'|b1'`) map to, exactly the type given. It is written at
 /// the call (`load_npy::<f32>(p)`) or taken from the type of the position the call stands in
 /// (`f32[3]`, `f32[...]`); `T` is the one type variable no parameter mentions, so a call

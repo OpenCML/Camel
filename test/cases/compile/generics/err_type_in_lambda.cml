@@ -1,7 +1,7 @@
 /**
  * A lambda cannot declare type parameters, and a name inside its parameter type is resolved
  * like any other type name: one that denotes nothing is an unknown type (design principles
- * 5.5).
+ * 7.5).
  */
 
 func main() sync {

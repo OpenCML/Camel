@@ -5,7 +5,7 @@
  * The environment of the process: the value of a variable and the current working directory.
  *
  * The signatures are written once, in the declaration module `stdlib/env.cml` (design principles
- * 6.4). What is left here is what only C++ knows: the kernels in
+ * 9.4). What is left here is what only C++ knows: the kernels in
  * operators.cpp, the executor that runs them, and the operator traits declared at load -- the
  * purity and the `env` resource both names read.
  */
@@ -36,7 +36,7 @@ bool EnvModule::load() {
             {"get_env", false},
             {"get_cwd", false},
         });
-    // What each touches (docs/design/op-semantics 8): the environment of the process.
+    // What each touches (docs/design/operators/record.cn.md 1): the environment of the process.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;

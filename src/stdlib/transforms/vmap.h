@@ -36,7 +36,7 @@
  * call the family holds no rule for is a call of the callee batched itself (design 4.1): one graph
  * per callee, taking the batch of each of its parameters. A primitive with no rule and any other
  * construct (a branch, a loop) is refused *by name* at the node it was written at -- never copied
- * and hoped for (design principles 9.9). The count is part of the answer: `asked=1 found=0
+ * and hoped for (design principles 12.1). The count is part of the answer: `asked=1 found=0
  * missing=1` at a call says the family was asked and had nothing, which is a hole somebody can
  * fill; `asked=0` would say the walk never arrived. A reduction is batched in terms of the axis it
  * was given (`sum_axis` at one axis further in), and the reductions over every axis (`tensor:sum`)

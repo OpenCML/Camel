@@ -1,7 +1,7 @@
 /**
  * An overloaded predicate in a condition goes through the ordinary choice of an overload by its
  * arguments: `pick('s')` is the `string` one, which holds. The first declaration of the name is
- * not the answer to every call (design principles 4.3).
+ * not the answer to every call (design principles 6.3).
  */
 
 func pick::<T>(a: int) => bool {

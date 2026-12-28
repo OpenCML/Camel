@@ -4,7 +4,7 @@
 /*
  * The operator table: one entry per operator URI, referred to by a 32-bit OperId.
  *
- * Part of the graph data model (docs/design/graph-model, sections 3.2, 3.5 and 3.8). An OPER
+ * Part of the graph data model (docs/design/graph-model/storage.cn.md, section 3). An OPER
  * node holds the OperId of the operator it calls instead of the URI text, and everything a
  * pass may ask about an operator without running it is a field of its entry:
  *
@@ -18,16 +18,16 @@
  *   type folder    the value its result has whenever the argument types fix it
  *   semantics      the versioned record of what it computes (camel/core/operator_semantics.h):
  *                  its stable key "protocol:name@major.minor", its numeric semantics and
- *                  faults (docs/design/op-semantics, section 4)
+ *                  faults (docs/design/operators/record.cn.md, section 1)
  *
  * Generic graph passes (constant folding, CSE, DCE) must not know about any particular
  * module, yet they need to know whether an operator may be evaluated early, merged or
  * dropped. Modules and the builtin operator set declare those properties here when they are
  * loaded; passes only query. An operator nobody declared is treated conservatively: it has
- * side effects and may fault (design principles 3.9).
+ * side effects and may fault (design principles 3.6).
  *
  * Passes and back ends recognise an operator by its OperId, never by comparing URI text
- * (design section 3.8, R10). The operators the core itself knows have compile-time ids
+ * (docs/design/operators/record.cn.md 3). The operators the core itself knows have compile-time ids
  * (namespace `oper` below): the table interns their URIs first, in a fixed order. An operator
  * of a module that a pass of the same module recognises is interned once by that pass and
  * compared by id. Families are flags of the entry, derived from the URI when it is interned:
@@ -383,7 +383,7 @@ struct OperatorTraits {
     /// when it runs, so it is never folded, merged or moved across a write; it is not an effect a
     /// user can observe, so it is not reported as one (effect trace).
     bool stateOnly = false;
-    /// The operator can raise a fault (design principles 3.9: division by zero, an index out
+    /// The operator can raise a fault (design principles 3.6: division by zero, an index out
     /// of range, a conversion whose value does not fit). True unless the module declares
     /// otherwise. Passes read it: `src/kernel/runtime/graph.cpp#nodeMayFault` answers with it
     /// (beside `elementwise`, for shapes the type states in full), and `core.arrangeable` hands
@@ -406,9 +406,9 @@ struct OperatorTraits {
     /// The operator reads the graphs of the function values it receives as arguments (it
     /// compiles, exports or differentiates them) instead of only calling them. Such an operator
     /// sees the program's own graphs, with their structure (a LOOP node and its regions:
-    /// docs/design/op-semantics 11.4).
+    /// docs/design/structures/repetition.cn.md 6).
     bool readsGraphs = false;
-    /// The operator is a macro operator (design principles 8): a call of it whose arguments are
+    /// The operator is a macro operator (design principles 9.8): a call of it whose arguments are
     /// constants is evaluated ahead of time by `std::macro`, and the result is materialised as a
     /// constant. `grad` and `with_grad` declare it; an ordinary operator does not.
     bool macro = false;
@@ -438,7 +438,7 @@ struct OperatorTraits {
     /// contract is that the storage it hands back may be written (a loop state's private copy,
     /// which the rounds append to in place). A pass may therefore not put a constant in the place
     /// of a call of it: a constant is one value every run of the graph shares, so the writes that
-    /// follow would carry one run's state into the next (design principles 11.3). This is not
+    /// follow would carry one run's state into the next (design principles 14.5). This is not
     /// "the result allocates": a value that is allocated and never written in place may be folded
     /// like any other, and `:struct/append_arr` is one of those. The fact is the write the
     /// operator promises to its holder, declared with it and read by both folds (`opt.cml` and
@@ -474,7 +474,7 @@ using TypeFolder = std::function<std::optional<slot_t>(
 
 /**
  * What the compiler does at a call of the operator because of what the operator is (design
- * principles 6.6): facts of the operator, declared with it, instead of names the compiler
+ * principles 8.8): facts of the operator, declared with it, instead of names the compiler
  * knows. Declared at module load time (OperatorTable::declareCallSpec).
  */
 struct CallSpec {
@@ -678,7 +678,7 @@ class OperatorTable {
         return facts != nullptr && facts->readsGraphs;
     }
 
-    /// True when the operator is a macro operator (design principles 8): `std::macro` may
+    /// True when the operator is a macro operator (design principles 9.8): `std::macro` may
     /// evaluate a call of it ahead of time. Lock-free.
     bool isMacro(OperId id) const {
         const sem::OperatorSemantics *facts = record(id);
@@ -711,7 +711,7 @@ class OperatorTable {
     /// nobody declared and for one that declared nothing about this.
     bool arrivesLater(std::string_view uri) const;
 
-    // ---- In-place forms (design principles 11.3) --------------------------------------
+    // ---- In-place forms (design principles 14.5) --------------------------------------
     //
     // An operator returns a new value and never changes its arguments (`sort` returns a new
     // array). Where a variable is bound to the result of the operator applied to the
@@ -752,7 +752,7 @@ class OperatorTable {
     std::string writtenName(std::string_view uri) const;
 
     /// Declares that the operator `uri` may return one of its operands, changed in place, when
-    /// the compiler hands it a value no one else holds (design principles 11.3; the block must
+    /// the compiler hands it a value no one else holds (design principles 14.5; the block must
     /// also be unshared and Camel-owned at run time, Array::canWriteInPlace). One fact, written
     /// where the operator is registered; the builder's temporary-value analysis reads it.
     void declareReusesOperand(std::string_view uri, bool reuses = true);
@@ -807,7 +807,7 @@ class OperatorTable {
 
     // ---- The implementation of a pass ------------------------------------------------------
     //
-    // A pass is a function of the standard library (design principles 9.3) and it is an operator
+    // A pass is a function of the standard library (design principles 10.1) and it is an operator
     // like any other: its name, documentation and parameters are one body-less declaration in
     // `stdlib/<module>.cml`, and what C++ contributes is the function that makes it. That function
     // is held **here**, on the operator's entry -- beside the operator's traits, rule, semantics
@@ -849,7 +849,7 @@ class OperatorTable {
     // reader needs to know is "which of the four does this node perform". The answer is the
     // operator's (`Record::shape`, camel/core/oper_shape.h), stated here where the operator is
     // registered with its implementation -- one statement, read by the operator's identity, and no
-    // reader comparing the letters of a URI (design section 3.8, R10).
+    // reader comparing the letters of a URI (docs/design/operators/record.cn.md 3).
 
     /// Declares which of the four `uri` is (module load time). An operator that is not one of them
     /// declares nothing, which is what `shapeOfOperator` (camel/graph/oper_shape.h) reads as
@@ -860,7 +860,7 @@ class OperatorTable {
     //
     // `t[i]`, `t[a..b:s]` and the `range(a, b, s)` that writes a step are three forms a reader has
     // to tell apart to know how many ordinary operands the node carries and which of them is the
-    // step (design principles 5.4). The answer is a fact of the operator
+    // step (design principles 7.4). The answer is a fact of the operator
     // (`Record::subscript`, camel/core/subscript_form.h), stated here where the operator is
     // registered, so a reader asks what kind of form it is instead of comparing URI text. These
     // three deliberately have **no** compile-time id: an id would say which operator it is, and
@@ -951,7 +951,7 @@ class OperatorTable {
         /// declares for its C++ side (`#impl(sum_kernel)` and the `from 'array:sum_l'` that names
         /// one instance), whose name is not one a program writes. Such an operator has a name in
         /// this table and no name in the language, which is a different thing from an operator
-        /// nobody declared, so the printer says which (design principles 6.4).
+        /// nobody declared, so the printer says which (design principles 9.4).
         bool kernelDeclaration = false;
         /// Whether the module that declared this shape exports the name. A body-less declaration
         /// is not the same thing as a private one: the body says where the implementation is, the
@@ -1025,11 +1025,11 @@ class OperatorTable {
     const TypeFolder *typeFolder(OperId id) const;
     const TypeFolder *typeFolder(std::string_view uri) const;
 
-    // ---- Semantics (docs/design/op-semantics, section 4) ------------------------------------
+    // ---- Semantics (docs/design/operators/record.cn.md, section 1) ------------------------------------
 
     /**
      * Declares (or replaces) the semantics of the operator `uri`, at module load time. The
-     * record is checked before it is published (design section 4.4); a record that fails is
+     * record is checked before it is published (docs/design/operators/record.cn.md 2); a record that fails is
      * rejected with std::invalid_argument naming the operator and the reason, and the table
      * is left as it was. The checks:
      *
@@ -1055,19 +1055,19 @@ class OperatorTable {
      *
      * The instances an instantiation function returns cannot be checked here (it is code);
      * sem::instantiate validates each one structurally, and the property tests compare the
-     * declarations with the kernels (docs/design/op-semantics, section 12).
+     * declarations with the kernels (docs/design/testing/checking.cn.md, section 4).
      *
      * Every declaration, new or replacing, increments declarationEpoch().
      */
     void declareSemantics(std::string_view uri, sem::OperatorSemantics semantics);
 
-    /// Declares the resources of the operator `uri` (docs/design/op-semantics, section 8): its
+    /// Declares the resources of the operator `uri` (docs/design/operators/record.cn.md, section 1): its
     /// semantics record gets them, a record of its own (`uri@1.0`, nothing else declared) when
     /// it has none, otherwise the same record one minor version up. Checked as
     /// declareSemantics checks (check 5); throws std::invalid_argument when rejected.
     void declareResources(std::string_view uri, sem::ResourceSpec resources);
 
-    /// Declares the definition of the operator `uri` (docs/design/op-semantics, section 9): a
+    /// Declares the definition of the operator `uri` (docs/internals/operators.cn.md, section 4): a
     /// function of a library module written in Camel that is its normative definition. Its
     /// semantics record gets it, as declareResources gives resources (a record of its own, or
     /// the existing one a minor version up: a definition is a fact added). Checked as
@@ -1120,7 +1120,7 @@ class OperatorTable {
         std::initializer_list<std::pair<std::string_view, sem::ResourceSpec>> operators);
 
     /// Declares the faults of the operator `uri` — the one place "it may fault" is stated
-    /// (design principles 3.3, docs/design/op-semantics/README.cn.md 4.2). An empty list declares
+    /// (design principles 3.3, docs/design/operators/record.cn.md 1). An empty list declares
     /// the operator has no fault path at all, which is what a pure one needs to be freely
     /// schedulable (design principles 3.4); an operator that declares none may fault. The
     /// record gets the table the way it gets a trait -- the same facts one step further, with no

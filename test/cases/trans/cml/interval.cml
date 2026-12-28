@@ -1,4 +1,4 @@
-// The interval `a..b` in a value position (design principles 4.2): the library's range value --
+// The interval `a..b` in a value position (design principles 6.2): the library's range value --
 // the three numbers that name the integers -- and not the array of the integers themselves. A
 // printed program has to spell the interval again, `a..b`, rather than the `to_range` call the
 // graph holds, so the round trip stays a round trip.

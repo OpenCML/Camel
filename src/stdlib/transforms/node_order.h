@@ -67,7 +67,7 @@ dependencyOrderOf(const camel::runtime::GCGraph &graph);
  * A cycle in the value edges (not a shape this graph model describes: a loop's round feeds back
  * through its region, not through a node input) leaves the nodes the walk could not place at the
  * *front* here, in descending id. Nothing is dropped, and the contract that the edges are a DAG is
- * `docs/technical/17_graph_rewrite_api_contracts.md` 4.2.
+ * `docs/design/graph-model/model.cn.md` 5.2.
  */
 std::vector<camel::runtime::gc_node_ref_t>
 reverseDependencyOrderOf(const camel::runtime::GCGraph &graph);

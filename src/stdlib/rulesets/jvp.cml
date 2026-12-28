@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The `jvp` ruleset: how a forward transform lifts a value (design principles 9.9, program
+ * The `jvp` ruleset: how a forward transform lifts a value (design principles 12.1, program
  * transforms).
  *
  *     let (y, dy) = lift(3.0);   // 3.0 and its zero tangent
@@ -40,7 +40,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 import { print } from debug
 // The `nn` module's primitives, whose forward rules file below. This is the first `import` from a
 // module that is a library into a module that is a ruleset, and it is the direction design
-// principles 10.1 allows (modules may import each other; only a *type* cycle is diagnosed) -- the
+// principles 14.1 allows (modules may import each other; only a *type* cycle is diagnosed) -- the
 // one-way layering the build enforces is the C++ kernel's (10.5), and `rulesets` and `nn` are both
 // modules on the same side of it. What a ruleset needs of the library is the operator's own name:
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
@@ -188,7 +188,7 @@ export rule jvp_print_tensor::<T>(x: T[...], place: string) { print(x) => func (
 /// Each term is `matmul_stated` and not `matmul`, for the reason `jvp_sum` states `shape(xs)` for its
 /// adjoint and `jvp_mul_tensor` below does the same for the element-wise product: the reverse law has
 /// to reduce each cotangent to its own operand's shape, and the operand whose cotangent is being
-/// answered is a tangent on that side -- `float[...]`, no extents in its type (design principles 5.4).
+/// answered is a tangent on that side -- `float[...]`, no extents in its type (design principles 7.4).
 /// Here `a` and `b` are values, so the two lists are values of the primal, and
 /// `lib/rulesets/transpose.cml#matmul_stated_t` reads them and nothing of the position it answers.
 /// Both terms state the **primal** operands' shapes and not the tangents': a tangent has its value's
@@ -244,13 +244,13 @@ export rule jvp_matmul::<T>(a: T[...], b: T[...]) when is_float::<T>() { matmul(
 // `sum` and `mean` are **linear** -- a sum, a mean add nothing a tangent does not already carry
 // through -- so the forward rule of a reduction is the operator itself applied to the tangents, and
 // the right side names that operator rather than an arithmetic this ruleset would have to keep in
-// step with it. A reduction over an axis has the whole reduction's name (design principles 7.3), so
+// step with it. A reduction over an axis has the whole reduction's name (design principles 8.3), so
 // the axis laws below are written `mean<axis, keepdims>(xs)`: the name, with the axis and the flag in
 // angle brackets where the node keeps them as context ports -- one name and one spelling.
 //
 // `reshape`, `permute` and `softmax` are the operators that state a deciding value in angle brackets
 // -- `reshape<shape>(x)`, `permute<perm>(x)`, `softmax<axis>(x)` -- because the shape, the
-// permutation and the axis are what decides which function this is (design principles 4.4: `<...>` is
+// permutation and the axis are what decides which function this is (design principles 6.4: `<...>` is
 // configuration, `(...)` is the data). A rule's parameters are the operator's ports in port order,
 // the `<>` ones included, so the *pattern* half names that position the way it names an operand:
 // `reshape<dims>(x)` binds the value the node writes, and the right side receives it as a value it
@@ -307,7 +307,7 @@ export rule jvp_matmul::<T>(a: T[...], b: T[...]) when is_float::<T>() { matmul(
 // carry, so the **linear call states it**: one known actual argument beside the tangent, and the law
 // that answers it (`src/stdlib/rulesets/transpose.cml`, `sum_stated_t` and its two neighbours) reads
 // that argument and nothing of the operand the cotangent comes back through. A transpose law may
-// read only known operands, and `T[...]` carries no extents in its type (design principles 5.4).
+// read only known operands, and `T[...]` carries no extents in its type (design principles 7.4).
 // `jvp_idx_arr` below is the same arrangement for a read, and `tensor:pick_at` is the operator it
 // states a length to.
 //
@@ -484,7 +484,7 @@ export rule jvp_append::<T>(xs: T[], value: T) { append<value>(xs) => func (dxs:
 /// That tangent is read in the spelling that states how many elements the array has: `last(xs)` takes
 /// the position `len(xs) - 1`, a value of the primal, and the law answering the read's transposition
 /// is a scatter into an array of that length which the reverse side cannot see -- a transpose rule is
-/// handed the cotangent and no forward value (design principles 4.3), and `T[]` carries no length in
+/// handed the cotangent and no forward value (design principles 6.3), and `T[]` carries no length in
 /// its type (5.4). So the linear half states it, exactly as the array read states its count to
 /// `pick_at` (`jvp_idx_arr` above passes `len(xs)`): the two sides of one rule do not say the same
 /// thing, and the point is that the reverse reading is handed the one fact it cannot compute.
@@ -689,7 +689,7 @@ func mul_tensor::<T>(x: T[...], w: T[...]) => T[...] when is_float::<T>() {
 /// The tangent call is `mul_stated` and not `*`, for the reason `jvp_sum` states `shape(xs)` for its
 /// adjoint: a product's reverse law has to reduce each cotangent to the shape of the operand it
 /// answers, and on the reverse side that operand is a **tangent** -- `float[...]`, which states no
-/// extents (design principles 5.4). Here both operands are values, so `shape(...)` of each is a value
+/// extents (design principles 7.4). Here both operands are values, so `shape(...)` of each is a value
 /// of the primal the cut carries, and `lib/rulesets/transpose.cml#mul_stated_t` reads the two lists
 /// and nothing of the position it answers.
 ///
@@ -767,7 +767,7 @@ func softmax_of::<T>(x: T[...], axis: int) => T[...]
 /// call has one port and the law above names two, so this law writes the axis the default means --
 /// `len(shape(x)) - 1`, the operand's last position, the way `vmap.cml` spells a trailing axis -- and
 /// hands it over as a value: an axis is a position counted from 0, so `softmax<-1>(x)` is a call the
-/// operator refuses rather than another way to write this one (design principles 5.4).
+/// operator refuses rather than another way to write this one (design principles 7.4).
 export rule jvp_softmax_axis_omitted::<T>(x: T[...]) when is_float::<T>() { softmax(x) => func (dx: T[...]) {
     mul_stated(
         softmax_of(x, len(shape(x)) - 1),
@@ -935,7 +935,7 @@ export rule jvp_layer_norm::<T>(x: T[...], gamma: T[...], beta: T[...]) when is_
 /// carries it
 /// as a residual, and the *linear* half is one `mul_stated` -- the product with the two operands'
 /// extents stated beside it. The lists are load-bearing rather than polite: the right operand is the
-/// tangent, whose type states no extents (design principles 5.4), so `mul_tensor`'s reverse law
+/// tangent, whose type states no extents (design principles 7.4), so `mul_tensor`'s reverse law
 /// cannot read the shape of the position it is answering for and the walk stops there
 /// (`skip=parameter-shape uri=tensor:multiply`). Both lists are `shape(x)`, which is also `dx`'s:
 /// a tangent lives in its own space -- the arrangement `jvp_erf` below records for the same reason.
@@ -1061,7 +1061,7 @@ export rule jvp_abs::<T>(x: T[...]) when is_float::<T>() { abs(x) => func (dx: T
 /// **Both operators in the linear half state their extents**, for the reason `jvp_relu` records about
 /// the product: the reverse law reduces each cotangent to the shape of the operand it answers for,
 /// and on that side the dividend, the divisor and the product's second operand are **tangents** --
-/// `float[...]`, which states no extents (design principles 5.4) -- so `divide_t`'s `shape(x)` and
+/// `float[...]`, which states no extents (design principles 7.4) -- so `divide_t`'s `shape(x)` and
 /// `mul_tensor_t`'s name a position nothing stands at and the walk stops the program by name. The
 /// wall this entry was marked on is the division (`skip=parameter-shape uri=tensor:divide`), because
 /// the walk meets a node before recursing into its operands; the product behind it is the same shape
@@ -1202,7 +1202,7 @@ export rule jvp_divide::<T>(x: T[...], w: T[...]) when is_float::<T>() { divide(
 
 /// `x[i]`: what `:op/idx_arr` means, and the left side this rule is filed under. The operand is a
 /// tensor of any rank (`T[...]`): a rank-1 array is the case the position is in the first dimension,
-/// and a value of open rank is read at a position in its flat element order (design principles 5.4).
+/// and a value of open rank is read at a position in its flat element order (design principles 7.4).
 /// @example index_into([1.0, 2.0, 3.0], 2)    // 3.0
 func index_into::<T>(x: T[...], i: int) => T {
     return x[i]
@@ -1216,7 +1216,7 @@ func index_into::<T>(x: T[...], i: int) => T {
 /// length stated). The law that answers the read's transposition builds its zeros from that length and
 /// reads nothing of the array, which is what a transpose rule is allowed to do: `xs` is the operand the
 /// cotangent comes back through, so on the reverse side it has no value, and `T[]` carries no length in
-/// its type (design principles 5.4).
+/// its type (design principles 7.4).
 ///
 /// A tensor of rank above one is read at a flat position, so the tangent is first flattened to one
 /// dimension with the extents it came from stated (`reshape_stated`, the identity at rank 1) and the
@@ -1456,7 +1456,7 @@ export rule jvp_slice_four::<T>(t: T[...], axis: int, start: int?, end: int?) {
 //     REINTERP jvp function=read skip=rule uri=tensor:pick_at reason=the operator has no forward rule bound at all
 //
 // A read moves no element: it answers one element of the array it is given, and its tangent has that
-// array's own shape (`T[]` of the same length, design principles 5.4). So the tangent of the read is
+// array's own shape (`T[]` of the same length, design principles 7.4). So the tangent of the read is
 // the read of the tangent, and the **same** `at` answers both -- which is why this rule needs no
 // stated twin the way `sum`, the axis mean and `take` do. Those three state extents because their
 // adjoints have to build an array of the operand's shape and nothing in the cotangent says how long
@@ -1604,7 +1604,7 @@ func pow::<T>(x: T[...], w: T[...]) => T[...] when is_float::<T>() {
 ///
 /// The two products and the sum joining them are the **stated** forms, for the reason
 /// `jvp_mul_tensor` states at length: on the reverse side both operands are tangents, whose types
-/// state no extents (design principles 5.4), so a bare `+` of the two terms would be a sum whose
+/// state no extents (design principles 7.4), so a bare `+` of the two terms would be a sum whose
 /// operand count the reverse half cannot read. Every list here is `shape(x * w)` -- the product's
 /// extents, which is what both terms have -- and never `shape(dx)`: a list derived from a tangent is
 /// a value the cut cannot put on either side of itself.
@@ -2353,11 +2353,11 @@ export rule jvp_log_d(x: float) { log_d(x) => func (dx: float) {
 //
 // `zeros_like(t)` answers the zeros of `t`'s shape and element type and reads nothing of its
 // *value*, so as a function of what it was made from it is constant, and the derivative of a
-// constant is the zero of the tangent type (design principles 9.9). The tangent the rule hands
+// constant is the zero of the tangent type (design principles 12.1). The tangent the rule hands
 // back is therefore the zero, in the tangent's own type and shape.
 //
 // The zero is written `dt * 0.0` and not built from the shape: a tensor's extents are not in its
-// type (design principles 5.4), so the zero has to be carried by a value in hand, and the only
+// type (design principles 7.4), so the zero has to be carried by a value in hand, and the only
 // value this rule may read is the tangent it was handed -- a node derived from the *primal* cannot
 // be placed on either side of the cut (`jvp_matmul` above records the reason: `split does not
 // build this function`). Scaling the tangent by zero reads no number of it: whatever arrived, the
@@ -2381,7 +2381,7 @@ export rule jvp_zeros_like(t: float[...]) {
 //
 // `ones_like` and `zeros_like` are one law in two spellings: the array it answers is the same for
 // every value of `t`, so as a function of what it was made from it is constant and its derivative
-// is the zero of the tangent type (design principles 9.9). Nothing of the difference between the
+// is the zero of the tangent type (design principles 12.1). Nothing of the difference between the
 // two numbers reaches the forward half -- the derivative does not carry the constant, because the
 // tangent is what multiplies it, not what it becomes.
 //
@@ -2401,7 +2401,7 @@ export rule jvp_ones_like(t: float[...]) {
 //
 // `one_hot(labels, classes)` reads a label and writes a row, and the row does not move with
 // anything a derivative can see: a label is a discrete value, and a discrete value's gradient is
-// the zero of its own type (design principles 9.9). The result is `f32[...]`, so the tangent the
+// the zero of its own type (design principles 12.1). The result is `f32[...]`, so the tangent the
 // walk needs is the zero array of the *result's* shape.
 //
 // That shape is the labels' extent with the class count appended, and it is read off the primal:
@@ -2473,7 +2473,7 @@ func conv2d_over::<T>(x: T[...], w: T[...], b: T[...], stride: int, padding: int
 ///
 /// The sums are `add_stated`, and what they are handed is the extents of the **output** -- which
 /// none of the operands' own shapes is. A tangent states no extents in its type (`float[...]`,
-/// design principles 5.4), so a sum over tangents has to be handed them as values, and this
+/// design principles 7.4), so a sum over tangents has to be handed them as values, and this
 /// operator has no side that reads them off (`matmul_stated` is the one that does).
 ///
 /// The three tangent convolutions are `conv2d_stated`, with the extents of the **primal** input and

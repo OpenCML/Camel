@@ -1,6 +1,6 @@
 # 遍与改写：遍的框架、规则引擎、`graph` 模块与优化器
 
-这一篇回答：流水线上的名字怎样变成对程序施加的遍；改图的三条路（C++ 遍、规则、Camel 写的遍）怎样落到同一个草稿与提交；带多种写法的值、规则引擎、`graph` 模块、优化器各自的边界。读者是改遍驱动、规则引擎、`graph` 模块或 `opt` 模块的人。设计见 [遍与流水线](../passes/README.cn.md)、[图编辑](../graph-editing/README.cn.md)、[优化器](../optimizer/README.cn.md)。
+这一篇回答：流水线上的名字怎样变成对程序施加的遍；改图的三条路（C++ 遍、规则、Camel 写的遍）怎样落到同一个草稿与提交；带多种写法的值、规则引擎、`graph` 模块、优化器各自的边界。读者是改遍驱动、规则引擎、`graph` 模块或 `opt` 模块的人。设计见 [遍与流水线](../design/passes/README.cn.md)、[图编辑](../design/graph-editing/README.cn.md)、[优化器](../design/optimizer/README.cn.md)。
 
 ## 1. 职责
 
@@ -70,10 +70,10 @@
 
 **`graph` 模块**：句柄种类 `Program`、`Graph`、`Node<T>`、`Region`、`TypeRef`、`Op`、`Tag`、`Draft<F>`。读经 `resolve.h#viewOf` 一次解析为图视图，已提交与草稿对读者无差别；`nodes` 给规范顺序，草稿只有创建顺序，对草稿节点问规范编号是错误。`graph` 与 `spelling` 是只读资源，读它们记进类型（`uses graph`），不产生顺序边。编辑算子（`replace`、`replace_input`、`erase`、`eval`、`order`、`inline`、`inline_call`、`outline`、`fuse`、`add_param`、`add_constant`、`merge_attributes`、`equate`）在块里当场检查，块尾提交；`equate` 与 `saturate` 同一契约。`edit d from f { … }` 对被编辑值的类型调 `operator edit` 解冻、块尾调 `operator commit` 冻结。
 
-**优化器**：Camel 遍在 `src/stdlib/opt.cml`：`cse`、`dce`（只删"值"：常量、闭包、纯而不会故障且能提前算的运算）、`fold`（数值由 `eval` 按算子内核算，只会故障的常量表达式留在原处并警告，`constant_budget` 限常量字节数）、`algebra`、`saturate`、`inline`（规则 `unfold`…，被调者须是自己的图、不递归、不带 `#vjp`/`#jvp`/`#transpose`，花 `growth_budget`）、`fuse`、`optimize`（按 inline、fuse、fold、cse、algebra、dce 重复到交回同一函数或 `max_rounds`）。`std::opt` 先去函数化（每个函数值成为所属家族 `enum` 的一个变体，看不全的拒绝，实现 `std/cxx/opt/defun/defunctionalize.cpp`，求导、`std::cpp`、导出也调它）再跑 `optimize`。C++ 一侧：驱动 `std::cxx::opt`（`opt/opt.cpp#OptimizeRewritePass`）先去函数化再由 `generic/generic.cpp#simplifyGraph` 最多 16 轮，`growth_budget` 跨轮共用；各阶段另成独立遍。Camel 一侧读不到而 C++ 引擎知道的四处差别（调用图强连通分量、分支臂头、内联历史、直接调用数）在 `src/stdlib/opt.cml` 点名。新的改写写在 Camel 一侧。
+**优化器**：Camel 遍在 `src/stdlib/opt.cml`：`cse`、`dce`（只删"值"：常量、闭包、纯而不会故障且能提前算的运算）、`fold`（数值由 `eval` 按算子内核算，只会故障的常量表达式留在原处并警告，`constant_budget` 限常量字节数）、`algebra`、`saturate`、`inline`（规则 `unfold`…，被调者须是自己的图、不递归、不带 `#vjp`/`#jvp`/`#transpose`，花 `growth_budget`）、`fuse`、`optimize`（按 inline、fuse、fold、cse、algebra、dce 重复到交回同一函数或 `max_rounds`）。`std::opt` 先去函数化（每个函数值成为所属家族 `enum` 的一个变体，看不全的拒绝，实现 `std/cxx/opt/defun/defunctionalize.cpp`，求导、`std::cpp`、导出也调它）再跑 `optimize`。C++ 一侧：驱动 `std::cxx::opt`（`opt/opt.cpp#OptimizeRewritePass`）先去函数化再由 `generic/generic.cpp#simplifyGraph` 最多 16 轮，`growth_budget` 跨轮共用；各阶段另成独立遍。内联引擎对每个看过而没有内联的直接调用记一条 `InlineDeclined`：原因（枚举 `InlineDecline`，如预算、递归、复制代价、规则标签、故障边界）、节点数与调用的位置；改完的图上看不出一个调用为什么还在，只有这份记录说得清。整份 `InlineReport` 交回调用引擎的遍，也作为遍事实（`src/stdlib/std/cxx/opt/include/camel/passes/opt/config.h#kInlineReportFactKey`）留在上下文。新增一种拒绝条件就在枚举里点名，不静默跳过。Camel 一侧读不到而 C++ 引擎知道的四处差别（调用图强连通分量、分支臂头、内联历史、直接调用数）在 `src/stdlib/opt.cml` 点名。新的改写写在 Camel 一侧。
 
 ## 5. 与相邻组件
 
 - 草稿、提交与检查分档见 [graph-store.cn.md](graph-store.cn.md)；事实与代价见 [facts.cn.md](facts.cn.md)；算子的算术与折叠见 [operators.cn.md](operators.cn.md)。
 - 变换、求导、tiles、导出与 `std::cpp` 是遍或库，见 [transforms-tiles.cn.md](transforms-tiles.cn.md)；`std` 模块的遍如何装载见 [modules-units.cn.md](modules-units.cn.md)。
-- 设计出处：[原则](../principles.cn.md)（9.1 至 9.3、9.11、9.12）、[遍与流水线](../passes/README.cn.md)、[图编辑](../graph-editing/README.cn.md)、[优化器](../optimizer/README.cn.md)、[目标架构](../../architecture/README.cn.md)。
+- 设计出处：[原则](../design-principles.cn.md)（10.1 至 10.3、11.2、11.3）、[遍与流水线](../design/passes/README.cn.md)、[图编辑](../design/graph-editing/README.cn.md)、[优化器](../design/optimizer/README.cn.md)。

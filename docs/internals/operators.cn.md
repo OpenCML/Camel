@@ -4,7 +4,7 @@
 
 ## 1. 职责
 
-算子有许多面：签名、资源、故障、数值语义、能否重排、下标读写、代价、执行。任何一面有两处说法，迟早不一致；无处可查，编译器里就长出"如果是 `div` 就……"。所以一个算子只有一条完整记录，所有消费者读同一条（原则 10.3、8.8；设计组 `operators/record.cn.md`）。资源同理：一种表示、一份分析（原则 3.3；设计组 `evaluation/resources.cn.md`）。
+算子有许多面：签名、资源、故障、数值语义、能否重排、下标读写、代价、执行。任何一面有两处说法，迟早不一致；无处可查，编译器里就长出"如果是 `div` 就……"。所以一个算子只有一条完整记录，所有消费者读同一条（原则 8.8；设计组 `operators/record.cn.md`）。资源同理：一种表示、一份分析（原则 3.3；设计组 `evaluation/resources.cn.md`）。
 
 记录含：签名；效应与资源（带读写方式）；故障（`panic`）；属性（原地追加、切片类、区间类、逐元素等，用数据表达，不按名字特判）；数值语义与下标语义；代价；定义图。求导、转置、批处理的规则不挂记录：规则集是显式交给变换的编译期值（原则 12.1、11.2；[transforms-tiles.cn.md](transforms-tiles.cn.md)）。
 
@@ -33,7 +33,11 @@
 
 **模块原生算子**：`load()` 只做让声明成立的事（执行器工厂、实现事实、类型导出）；`import` 不执行代码（原则 14.1），进程级资源在首次用到的算子里取。`.cmo` 只导出 `camel_module_abi_version()` 与 `camel_module_create`；加载器 `src/kernel/core/module/dynamic.cpp#loadCmoModule` 先比 ABI 版本，跨边界布局变了就提高版本。
 
+**调用函数值的 C++ 算子**：算子收到函数值又要调用它，就在特性里声明 `callsGraphs`，并只经 `src/kernel/include/camel/execute/function_call.h#invokeFunction` 调用。真正执行被调图的是当前后端：它在算子调用外装一个 `FunctionCallScope`，把自己的调用方式交进去，所以算子不认识后端。没有声明的算子得到空作用域，去调用就按故障拒绝。实参是借来的，调用期间由算子保证它们活着；被调入口自己给需要计数的形参各取一份，算子手里的仍归算子。
+
 **实现挂在记录上**：执行器内核、字节码、JIT、C++ 代码生成、ONNX 降低、`tiles` 降低按算子编号登记，只提供实现，不另定语义；故障行为由记录给出，各后端照做并由一致性测试逐个比对（整数除零同一故障，浮点除零按 IEEE）。没实现的算子怎么办由各消费者自己定，自带后端拒绝并报错。
+
+**发布前检查语义声明自身是否一致**（`src/kernel/core/operator_table.cpp#checkSemantics`），不过就拒绝并点名算子。键里的协议与名字和 URI 一致；同一 URI 不以更低的版本替换；声明"从不故障"的不能同时列出故障。数值部分按类别查：未声明的（`Opaque`）对每项许可都敏感；精确类没有 ulp 上界，只可能受 `finite_math` 的假设影响；正确舍入类没有 ulp 上界，写明各步在哪个浮点类型里舍入；有界类的 ulp 上界为正，对 `approx_math` 敏感，写明在哪个浮点类型里算。每条归约律通过 `checkLaw`。纯算子不声明写、分配、外部效应或函数操作数，读不影响纯；不纯的算子至少声明其中一项或一次访问。定义项写明库模块、函数与每个形参绑哪个操作数；定义的签名、效应与自递归在库编译时查。
 
 **契约**（原则 8.8）：接口层保证（无全局注册表，函数值只经内核接口构造，加载完成后的登记被拒）、运行时检查（类型标识；出故障查有无 `panic`）、测试时检查（后端一致性、顺序对并行、冷对热）。字面 URI 只出现在定义与登记处，有故障路径必须声明 `panic`，两条由检查脚本守。
 
@@ -64,7 +68,7 @@
 
 ### 5.2 下标语义
 
-后端与遍常要问"结果的这个元素由哪些操作数的哪些元素算出"。算子**用数据说明自己的下标语义**（设计组 `docs/design/release/operators/README.cn.md`），消费者不认识名字也能读出；数据只写逻辑映射，不知存储，后端把它与自己的存储映射复合。
+后端与遍常要问"结果的这个元素由哪些操作数的哪些元素算出"。算子**用数据说明自己的下标语义**（设计组 `docs/design/operators/README.cn.md`），消费者不认识名字也能读出；数据只写逻辑映射，不知存储，后端把它与自己的存储映射复合。
 
 - 结构：拟仿射表达式池（`ExprPool`）；域 `Domain`（各维范围与角色 `Parallel`、`Reduction`、`Sequential`，符号参数，先决条件，守卫，点按字典序即规范次序）；每操作数的访问 `Access`（含失效处置 `OnInvalid`、间接访问）；写 `Write`；进入检查 `OperandCheck`；对一次调用的汇总 `IndexedInstance`。
 - 算子声明实例化函数 `InstantiateFn`，在一次调用已知的事实 `InstanceContext` 上调用，返回实例或**什么也没有**（秩未知、广播某轴不定、常量实参非常量）；入口 `instantiate(oper, context)`。
@@ -74,7 +78,7 @@
 
 ### 5.3 代价
 
-多种等价写法时按代价挑一种。原则（9.11）：被多处读的值只算一次；代价是由各目标库提供的显式函数值；内核只提供"按给定代价提取"的机制。
+多种等价写法时按代价挑一种。原则（11.2）：被多处读的值只算一次；代价是由各目标库提供的显式函数值；内核只提供"按给定代价提取"的机制。
 
 - 库给单价，引擎记账：`price: (n: Node) => float` 只回答节点自己跑一次多贵，不含所读的值，必须为正（`src/kernel/include/camel/runtime/writings.h#CostModel::nodeCost`）。标准库 `std::cost`（`src/stdlib/std.cml#cost`）读记录上的单价（`src/stdlib/graph/read.cpp#relativeCostKernel`）；`tiles` 给设备目标一份。引擎总价是被选中且可达的节点单价之和、每节点一次（`src/kernel/runtime/writings_extract.cpp#DraftWritings::selectChoice`）。
 - 提取（`choiceByCost`）确定有界：自底向上算树价作初值，再按规范顺序逐值换写法，总价下降才换，一轮无降即停，结果与机器快慢无关。精确提取由库提供。
@@ -107,4 +111,4 @@
 
 ## 8. 与相邻组件
 
-[facts.cn.md](facts.cn.md)（判定与形状从记录推出）、[exec-relation.cn.md](exec-relation.cn.md)、[nvm.cn.md](nvm.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)、[prl.cn.md](prl.cn.md)（后端挂实现）、[passes-rewrite.cn.md](passes-rewrite.cn.md)（提取用代价）、[transforms-tiles.cn.md](transforms-tiles.cn.md)、[modules-units.cn.md](modules-units.cn.md)；规则出处 [../principles.cn.md](../principles.cn.md)（3.3、7.2、9.3、9.6、9.11、10.1、10.4、10.5）、[../../architecture/README.cn.md](../../architecture/README.cn.md)（2.4）。
+[facts.cn.md](facts.cn.md)（判定与形状从记录推出）、[exec-relation.cn.md](exec-relation.cn.md)、[nvm.cn.md](nvm.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)、[prl.cn.md](prl.cn.md)（后端挂实现）、[passes-rewrite.cn.md](passes-rewrite.cn.md)（提取用代价）、[transforms-tiles.cn.md](transforms-tiles.cn.md)、[modules-units.cn.md](modules-units.cn.md)；规则出处 [../design-principles.cn.md](../design-principles.cn.md)（3.3、8.2、8.8、10.5、11.2、14.1、14.4）。

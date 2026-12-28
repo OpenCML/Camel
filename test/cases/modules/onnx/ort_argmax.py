@@ -1,4 +1,4 @@
-"""argmax exported to ONNX follows design principles 7.7 on ONNX Runtime.
+"""argmax exported to ONNX follows design principles 8.7 on ONNX Runtime.
 
 ort_argmax.cml exports argmax over axis 1, over axis 1 with keepdims and over axis 0, from a
 float input and (MODE=int) from an int64 input. Camel's rule: the position of the first NaN
@@ -37,7 +37,7 @@ PROGRAM = HERE / "ort_argmax.cml"
 
 
 def reference(a: np.ndarray, axis: int, keepdims: bool) -> np.ndarray:
-    """argmax by design principles 7.7 (integers: the first maximum)."""
+    """argmax by design principles 8.7 (integers: the first maximum)."""
     a = np.asarray(a)
     ax = axis if axis >= 0 else axis + a.ndim
     moved = np.moveaxis(a, ax, -1)

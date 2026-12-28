@@ -1244,7 +1244,7 @@ const out = input.normalized.stdout
 // to it. This is the same node it always was, so it is pinned by that URI.
 // The `as f32[2, 3]` over the reshape is not a node of its own: the reshape's result type is
 // already `f32[2, 3]` (its shape argument states it), and an explicit conversion to the type the
-// value already has is the value itself, adding no node (design principles 5.1). The conversion
+// value already has is the value itself, adding no node (design principles 7.1). The conversion
 // that remains is `as f32[?, 3]`, whose operand is the open `f32[...]` of the call.
 const conversions = out.split('\n').filter((line) => line.includes('label="std:op/cast"') && line.includes('type="OPER"'))
 assert(conversions.length === 1, `the conversion of a constant is not the node the view prints: ${conversions.length} 'std:op/cast' OPER nodes, so the zero after folding would mean nothing`)

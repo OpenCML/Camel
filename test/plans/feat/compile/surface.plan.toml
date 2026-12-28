@@ -108,7 +108,7 @@ expect_output_contains = ["function_name_bound_at_a_used_tail.cml:5:5: [Error]: 
 
 [[tests]]
 name = "surface.if_without_else"
-desc = "`if c then println(...)` compiles and runs: an if without else has no value and its arm may be of any type (design principles 3.7). It used to be an error."
+desc = "`if c then println(...)` compiles and runs: an if without else has no value and its arm may be of any type (design principles 4.1). It used to be an error."
 kind = "behavior"
 case = "../../../cases/compile/surface/if_without_else.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -127,7 +127,7 @@ expect_output_not_contains = ["gt", "Error"]
 
 [[tests]]
 name = "surface.array_element_type"
-desc = "An array literal with an element of another type is reported at that element (it had no position). An integer and a decimal literal in one array widen to the decimal type instead (design principles 5.1, `context.data_literal`)."
+desc = "An array literal with an element of another type is reported at that element (it had no position). An integer and a decimal literal in one array widen to the decimal type instead (design principles 7.1, `context.data_literal`)."
 kind = "negative"
 case = "../../../cases/compile/surface/array_element_type.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -147,7 +147,7 @@ expect_output_contains = ["import_missing.cml:1:1: [Error]: Module 'nosuch_modul
 
 [[tests]]
 name = "surface.self_import"
-desc = "A file that imports a module of its own name imports itself (the compiler crashed, then it was ImportCycle): modules may import each other (design principles 10.1), and a module importing itself is that cycle at its shortest; nothing is wrong."
+desc = "A file that imports a module of its own name imports itself (the compiler crashed, then it was ImportCycle): modules may import each other (design principles 14.1), and a module importing itself is that cycle at its shortest; nothing is wrong."
 kind = "behavior"
 case = "../../../cases/compile/surface/self_import.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -198,7 +198,7 @@ expect_output_not_contains = ["Warn", "Error"]
 
 [[tests]]
 name = "surface.main_implicit_result"
-desc = "A `main` without a declared return type whose body ends in `println(...)`: the body has the value that call returns, but only a main that declares its return type has a result (design principles 9.8), so the line appears once. (It appeared twice: the value was written as the result of the program.)"
+desc = "A `main` without a declared return type whose body ends in `println(...)`: the body has the value that call returns, but only a main that declares its return type has a result (design principles 10.6), so the line appears once. (It appeared twice: the value was written as the result of the program.)"
 kind = "behavior"
 case = "../../../cases/compile/surface/main_implicit_result.cml"
 args = ["${case}"]
@@ -236,7 +236,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.type_recursion_through_map"
-desc = "A struct that mentions itself through a map is admitted by design principles 5.2, and the shape it needs is not built: the declaration names the rule and what to write instead of leaving the name unresolved. The array form of a struct field is a positive case in recursive_struct.plan.toml."
+desc = "A struct that mentions itself through a map is admitted by design principles 7.2, and the shape it needs is not built: the declaration names the rule and what to write instead of leaving the name unresolved. The array form of a struct field is a positive case in recursive_struct.plan.toml."
 kind = "negative"
 case = "../../../cases/compile/semantic/type_recursion_through_map.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -251,7 +251,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.type_alias_recursion_array"
-desc = "An alias whose right-hand side mentions itself through an array: the rule admits recursion through an array, a map, a set or an enum (design principles 5.2), and an alias cannot be read with its own name in scope, so the declaration names the rule and what to write instead. The array form of a struct field is built."
+desc = "An alias whose right-hand side mentions itself through an array: the rule admits recursion through an array, a map, a set or an enum (design principles 7.2), and an alias cannot be read with its own name in scope, so the declaration names the rule and what to write instead. The array form of a struct field is built."
 kind = "negative"
 case = "../../../cases/compile/semantic/type_alias_recursion_array.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -266,7 +266,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "semantic.enum_where_type_expected"
-desc = "An enum written where a type is expected: an enum is a named type, declared in a `type` declaration, and the name that declaration gives it is what is written where a value of it is expected (design principles 5.3)."
+desc = "An enum written where a type is expected: an enum is a named type, declared in a `type` declaration, and the name that declaration gives it is what is written where a value of it is expected (design principles 7.3)."
 kind = "negative"
 case = "../../../cases/compile/semantic/enum_where_type_expected.cml"
 args = ["--diag-format", "short", "${case}"]

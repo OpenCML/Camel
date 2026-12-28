@@ -1086,7 +1086,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 opperf::ScopeTimer _timer(bc->opcode);
 
                 // A construct that delivers its product as a stream is not run where it stands: its
-                // value is the recipe of its rounds, not the rounds (design/release streams 2.1
+                // value is the recipe of its rounds, not the rounds (docs/internals/exec-relation.cn.md 9
                 // and 2.4). The recipe goes into the construct's own slot and the run leaves the
                 // whole construct for the instruction after its End -- the rounds keep their
                 // instructions, and a consumption of the stream enters them in a frame of its own
@@ -1229,7 +1229,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     currFrame == rootActiveFrame) {
                     // A producer's run is over at the event that ends its round: the round that ran
                     // hands its element out, and the run keeps the pc the next pull begins the
-                    // round after it at (design/release streams 2.3). Nothing after the construct
+                    // round after it at (docs/internals/exec-relation.cn.md 9). Nothing after the construct
                     // is this run's to do.
                     if (camel::execute::loopEnd(
                             *currFrame,
@@ -2445,7 +2445,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         DEF_BIN_DIV_LABEL(IDIV, Int32, 0);
         DEF_BIN_DIV_LABEL(LDIV, Int64, 0);
         // A float division by zero is the IEEE division of the two operands, +-inf or NaN, and so
-        // it has no fault path (design principles 7.1): it is the plain `/`.
+        // it has no fault path (design principles 8.1): it is the plain `/`.
         DEF_BIN_OP_LABEL(FDIV, Float32, /);
         DEF_BIN_OP_LABEL(DDIV, Float64, /);
 

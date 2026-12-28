@@ -1,6 +1,6 @@
 /// A `#on(tiles::gpu(0))` scope leaves a host-side operator on the host when all it does is decide
 /// a shape, a plan or a control and what it reads is a host-side value
-/// (docs/design/release/targets/gpu/placement.cn.md 4). A computation on the elements of an array
+/// (docs/design/targets/gpu/placement.cn.md 4). A computation on the elements of an array
 /// is not that: `tanh` over a constant array is still a computation over those elements, and a
 /// host effect printing its result does not make it bookkeeping. The scope is refused for it and
 /// names the operator.

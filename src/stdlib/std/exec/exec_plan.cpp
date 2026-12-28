@@ -176,8 +176,8 @@ namespace {
 /// (`OperShape::Emptiness`) or takes the last element (`OperShape::LastElement`) and nothing else.
 /// One cell is the value the last round produced, so it answers both, and one cell is all the slot
 /// keeps. A reader that counts the elements (`OperShape::LengthOnly`) is not one of these: its
-/// answer is the number of rounds the array holds, and one cell would answer 1 (design/release
-/// reference `repetition/values` 2.1).
+/// answer is the number of rounds the array holds, and one cell would answer 1 (
+/// docs/reference/repetition.cn.md 2.1).
 ///
 /// `lengthOnly`: every reader of the slot asks only its length. The number of rounds answers it,
 /// so a lowering need not keep any round; a slot whose round hands out a run is not marked.
@@ -440,7 +440,7 @@ stateTupleOf(const camel::core::type::Type *type, bool terminal = false) {
 /// was made once, when the loop started.
 ///
 /// The question this asks is about the *body*: is the tuple it returns an artefact of the state
-/// being several values (design principles 3.10) or a value in its own right? Only when nothing
+/// being several values (design principles 4.3) or a value in its own right? Only when nothing
 /// but the loop reads it, and every component is computed inside the body (not a port and not a
 /// captured value: the state is written into those slots every round), is it the former.
 ///
@@ -763,7 +763,7 @@ void buildLoopTables(
         if (kind != ViewKind::Loop && !each) {
             continue;
         }
-        // A loop is its regions (design principles 3.10): a LOOP node without a body region is not
+        // A loop is its regions (design principles 4.3): a LOOP node without a body region is not
         // a loop this plan can run, and there is no other form for it to be. The two regions come
         // back from `regionsOwnedBy`, and which is which is on each region's own record; a region
         // the graph does not have is 0, as `loopRegionOf` answered one. An EACH owns a body and,
@@ -1097,7 +1097,7 @@ void buildLoopTables(
             if (iterableForm == camel::core::LoopIterableForm::Interval) {
                 // The sequence is the pair of the interval's two bounds: the loop computes the
                 // element of a round from them and the round number, and no array of the interval
-                // is ever built (`for i in a..b`, design principles 4.2).
+                // is ever built (`for i in a..b`, design principles 6.2).
                 loop.intervalIterates = true;
                 // The pair is read where the iterable is, behind the gates that order it after
                 // statements (line above). A bound of it that is a constant is read as that
@@ -1660,7 +1660,7 @@ bool valueMadeHere(
 }
 
 /// Whether the graph shows that nothing but the update `update` reads the value `value` -- the
-/// proof an update needs before it may reuse that value's storage (design principles 10.5: at the
+/// proof an update needs before it may reuse that value's storage (design principles 3.5: at the
 /// old value's last use a "returns a new value" operation happens in place, and that is a
 /// guarantee, not an optimisation).
 ///
@@ -1807,7 +1807,7 @@ void checkLoopBodyRanges(const GCGraph &graph, const ExecPlan &plan) {
 }
 
 /// Where each in-place update runs and whether it reuses the storage of the value it is given
-/// (docs/design/arrays-memory/README.cn.md 4.3.1). The update node is the copying form of an
+/// (docs/design/values/semantics.cn.md 2). The update node is the copying form of an
 /// operator that has an in-place one. The plan asks three things of the value the update is given:
 /// that this graph *made* it (`valueMadeHere`), that nothing but this update reads it
 /// (`nothingElseReadsIt`), and that this update is the value's last use. Where all three hold the
@@ -1819,7 +1819,7 @@ void checkLoopBodyRanges(const GCGraph &graph, const ExecPlan &plan) {
 /// caller no longer holds the value, so an update of a capture is planned Copy. Every other
 /// update copies, including one of a local value the graph did not make and one whose value is
 /// read again after the update: whether the old value is still observed is a property of the
-/// graph, answered here by the same last-use answer the frame slots use (design principles 10.5,
+/// graph, answered here by the same last-use answer the frame slots use (design principles 3.5,
 /// "都证明不了就拷贝"). An update that is already in its in-place form decides for itself at run
 /// time, from the array's own count, and the plan records nothing for it.
 
@@ -1934,7 +1934,7 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
     const auto &table      = camel::core::OperatorTable::instance();
     const size_t nodeCount = graph.nodeCount();
     // Who reads each value, along the data edges (the two data roles, `normal` and `with`, are
-    // the same edge kind here: edges.cn.md 1.5).
+    // the same edge kind here: docs/design/evaluation/evaluation.cn.md 2).
     std::vector<std::vector<gc_node_ref_t>> users(nodeCount);
     for (size_t idx = 0; idx < count; ++idx) {
         if (plan.step[idx] == ExecStep::BranchHead) {
@@ -3247,7 +3247,7 @@ void planValueUses(
 /// held from outside that repetition: a loop's round runs its range again, and this value's
 /// production is not in the range that repeats here.
 ///
-/// The count is one last use on the execution order (design principles 10.5:
+/// The count is one last use on the execution order (design principles 3.5:
 /// the analysis is the plan's, once, and every back end follows it), and the execution
 /// order of a loop is not linear -- its round's range [begin, position] is run again. That changes
 /// nothing for a value the round itself makes: its holds and its give-backs are both inside the

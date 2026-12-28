@@ -53,7 +53,7 @@ using namespace camel::core::type;
 
 namespace camel::compile::gct {
 
-// The resource model of a function type (design effects plan 2.2, 3.1): short, as `Type` is.
+// The resource model of a function type (docs/design/evaluation/resources.cn.md 4): short, as `Type` is.
 namespace sem = camel::core::sem;
 namespace res = camel::core::sem::resource;
 
@@ -129,7 +129,7 @@ Builder::extractData(const node_ptr_t &node, node_ptr_t &execNode, bool &danglin
 
 void Builder::initInnerTypes() {
     typeScope_->clear();
-    // The integer types of design/release/operators/integers, section 1: `i8`..`i64` and
+    // The integer types of docs/design/operators/integers, section 1: `i8`..`i64` and
     // `u8`..`u64`; `int` is the name `i64` is written under.
     typeScope_->insert(Reference("i8"), Type::Int8());
     typeScope_->insert(Reference("i16"), Type::Int16());
@@ -145,20 +145,20 @@ void Builder::initInnerTypes() {
     typeScope_->insert(Reference("float"), Type::Float64());
     typeScope_->insert(Reference("c64"), Type::Complex64());
     typeScope_->insert(Reference("c128"), Type::Complex128());
-    // Reduced-precision tensor element types (design principles 7.3). They are names a
+    // Reduced-precision tensor element types (design principles 8.3). They are names a
     // program writes only as an argument of an array spelling and of `from_bytes::<...>`; no
     // literal or scalar operator produces a value of either.
     typeScope_->insert(Reference("bf16"), Type::BFloat16());
     typeScope_->insert(Reference("f16"), Type::Float16());
     typeScope_->insert(Reference("bool"), Type::Bool());
     typeScope_->insert(Reference("string"), Type::String());
-    // The type of binary data (design principles 11.1), a built-in name like `string`.
+    // The type of binary data (design principles 14.5), a built-in name like `string`.
     typeScope_->insert(Reference("Bytes"), camel::core::type::BytesType::get());
     typeScope_->insert(Reference("void"), Type::Void());
-    // The bottom type (design principles 3.9): `never` is the type of a function that never
+    // The bottom type (design principles 3.6): `never` is the type of a function that never
     // returns and of an expression that leaves the function.
     typeScope_->insert(Reference("never"), Type::Never());
-    // The built-in collection types, written `Map<K, V>` and `Set<T>` (design principles 11.3).
+    // The built-in collection types, written `Map<K, V>` and `Set<T>` (design principles 14.5).
     typeScope_->insert(Reference("Map"), MapType::prototype());
     typeScope_->insert(Reference("Set"), SetType::prototype());
 }
@@ -189,7 +189,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
     }
     presetExports_.clear();
 
-    // Loading in steps (design principles 10.1: modules may import each other; the graph
+    // Loading in steps (design principles 14.1: modules may import each other; the graph
     // model, 3.9.4). First every import is bound: the modules are found, nothing of them is
     // compiled. Then the module declares its types, compiling an imported module only when one
     // of its types is named. Then the imported modules are compiled as far as their
@@ -217,7 +217,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
     attachNamespaceTagScopes(ast);
 
     // The namespaces the module declares, and the `using namespace` of its top level, which
-    // apply to the whole module whatever their position (design principles 10.2).
+    // apply to the whole module whatever their position (design principles 14.2).
     ownNamespaces_.clear();
     namespacePath_.clear();
     usingFrames_.clear();
@@ -264,7 +264,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
             const auto &load = stmt->loadAs<AST::StmtLoad>();
             // A module's top level is evaluated once, so a name written there is bound once and
             // no later statement rebinds it: a `var` there has nothing to rebind (design
-            // principles 205). The refusal is here, where every top-level declaration is lowered
+            // principles 14.1). The refusal is here, where every top-level declaration is lowered
             // and nowhere else, so a module's own top level and an imported module's are the same
             // reading. A value the module keeps and its functions change is a resource (3.3).
             //
@@ -287,7 +287,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
             blockPath = load->declaredIn();
             if (load->stmtType() == AST::StmtType::Func) {
                 // An operator is named without its namespaces (it belongs to the module,
-                // design principles 4.3); it is still lowered in the block it is written in.
+                // design principles 6.3); it is still lowered in the block it is written in.
                 const auto &func = stmt->loadAs<AST::FuncDeclLoad>();
                 path = func->operatorSymbol().empty() ? func->ref().paths() : func->declaredIn();
             } else if (load->stmtType() == AST::StmtType::Type) {
@@ -335,7 +335,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
     };
     std::vector<node_ptr_t> visited(stmtNodes->size(), nullptr);
     std::vector<bool> failed(stmtNodes->size(), false);
-    // A tag declaration is registered before anything is lowered (design principles 6.2): a `#`
+    // A tag declaration is registered before anything is lowered (design principles 9.2): a `#`
     // use written before it in this module reads it, and so does every tag of a type or a
     // field. It lowers to no node, so it takes no part in the two passes below.
     for (const auto &stmt : *stmtNodes) {
@@ -348,8 +348,8 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
         } catch (const BuildAbortException &) {
         }
     }
-    // A resource declaration is registered before anything is lowered (design effects plan
-    // 3.2): a clause written above it reads it, and so does every signature. It lowers to no
+    // A resource declaration is registered before anything is lowered (docs/design/evaluation/resources.cn.md
+    // 1): a clause written above it reads it, and so does every signature. It lowers to no
     // node, so it takes no part in the two passes below. The groups are checked once every
     // member is known, so a group may name a resource declared later in the module.
     for (const auto &stmt : *stmtNodes) {
@@ -364,7 +364,7 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
     }
     // A `var` at the top level is not a resource of the module, and no resource is declared for
     // one: a `var` says a name may be rebound, and at a module's top level nothing rebinds it
-    // (design principles 205, 3.5 -- "a `var` is not a resource"), so the declaration is refused
+    // (design principles 14.1, 3.5 -- "a `var` is not a resource"), so the declaration is refused
     // where it is lowered (`visitTopLevel`). A value the module keeps and its functions change is
     // a named reference type the module declares itself.
     try {
@@ -439,18 +439,18 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
                 // The condition goes with the declaration record too, for every function and not
                 // only for a body-less one: a body-less declaration with the pass applicability
                 // is a pass, not an operator, and the graph builder tells them apart by it
-                // (design principles 9.3), and for a function with a body the record is where the
+                // (design principles 10.1), and for a function with a body the record is where the
                 // condition of the declaration is read while the declarations of one name are
                 // compared -- two of them whose conditions exclude each other are overloads and
-                // may stand side by side (design principles 4.4).
+                // may stand side by side (design principles 6.4).
                 if (const auto *when = tree_->whenOf(node); when != nullptr) {
                     tree_->setWhen(declNode, *when);
                 }
                 if (node->nativeDeclaration()) {
                     // The declaration keeps what makes it one: no body, so the graph builder
-                    // makes an operator rule of it instead of a graph (design principles 10.4),
+                    // makes an operator rule of it instead of a graph (design principles 8.8),
                     // and its tag uses go with it (`from 'module:function'`; design principles
-                    // 6.2).
+                    // 9.2).
                     declNode->setNativeDeclaration();
                     if (const auto *uses = tree_->tagUsesOf(node); uses != nullptr) {
                         tree_->addTagUses(declNode, *uses);
@@ -630,7 +630,7 @@ void_ptr_t Builder::visitImport(const AST::node_ptr_t &ast) {
     const auto &fullPath = load->getPath();
     const auto &refs     = load->refs();
     // `from m::N`: the module `m`, and the namespace `N` of it the names are taken from
-    // (design principles 10.2).
+    // (design principles 14.2).
     const size_t nsAt      = fullPath.find("::");
     const std::string path = nsAt == std::string::npos ? fullPath : fullPath.substr(0, nsAt);
     std::vector<std::string> nsPath;
@@ -679,7 +679,7 @@ void_ptr_t Builder::visitImport(const AST::node_ptr_t &ast) {
         throw BuildAbortException();
     }
 
-    // A module importing itself: allowed, and it has no effect (design principles 10.1). Its
+    // A module importing itself: allowed, and it has no effect (design principles 14.1). Its
     // names are its own already (with or without its own name in front, 10.2); the import
     // binds nothing, and records no import a cycle could be made of.
     if (mod == module_) {
@@ -711,7 +711,7 @@ void_ptr_t Builder::visitImport(const AST::node_ptr_t &ast) {
     // in name/operator resolution after a normal import.
     if (refs.empty()) {
         module_->importDefaultRefsFromMod(mod);
-        // `import m` binds `m`, `import m as x` binds `x` (design principles 10.2), `import
+        // `import m` binds `m`, `import m as x` binds `x` (design principles 14.2), `import
         // m::N` binds `N` to that namespace of the module.
         if (nsPath.empty()) {
             const Reference localNamespace =
@@ -907,7 +907,7 @@ node_ptr_t Builder::visitDataDecl(const AST::node_ptr_t &ast) {
     const auto &dataNodes    = ast->atAs<AST::RepeatedLoad>(1);
 
     // A local variable may not share a name with a dimension the enclosing signature binds:
-    // dimension names live only in types (design principles 5.4; types.cn.md 5.2). `dimNames_`
+    // dimension names live only in types (design principles 7.4; types.cn.md 5.2). `dimNames_`
     // is the set of the body the declaration is in; outside a function body it is empty.
     const auto rejectDimensionName = [&](const Reference &ref) {
         if (dimNames_ == nullptr || !dimNames_->contains(ref.ident())) {
@@ -925,7 +925,7 @@ node_ptr_t Builder::visitDataDecl(const AST::node_ptr_t &ast) {
 
     if (dataNodes->size() == 0) {
         // `export let inf: float`: no right side. The value is the one the C++ module of the
-        // declaration registers under the name (design principles 6.4); the declaration is its
+        // declaration registers under the name (design principles 9.4); the declaration is its
         // type, and the graph builder reads the module.
         if (refs.size() != 1 || typeNodes->size() != 1 || isVar) {
             diags_->of(SemanticDiag::TupleUnpackingCountMismatch)
@@ -1142,7 +1142,7 @@ void Builder::checkOperatorDeclaration(
         }
     }
     // `for x in c` reads what the operator answers round by round, so what it answers is a
-    // stream (design principles 5.4): `func operator for(r: Range): int..`. A `for` that answers
+    // stream (design principles 5.1): `func operator for(r: Range): int..`. A `for` that answers
     // a value has no reading in a loop, and a loop that would use it cannot be the place that
     // finds out.
     if (symbol == "for") {
@@ -1168,7 +1168,7 @@ tagDecl : 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions w
         | 'export'? 'tag' identDef '=' bracketIdents ;
 The tag is registered here, before any type is declared (visitModule), so that a `#` use reads
 it. It lowers to no node: a tag is a compile-time name, not a value of the program (design
-principles 6.2).
+principles 9.2).
 */
 void Builder::visitTagDecl(const AST::node_ptr_t &ast) {
     ENTER("TagDecl");
@@ -1178,7 +1178,7 @@ void Builder::visitTagDecl(const AST::node_ptr_t &ast) {
     tag.ident  = decl->ref().toString();
     // A program may not declare a tag with the name of a core permission or of `strict`:
     // `#reassociate` in the program would still mean the core's permission, so the declaration
-    // would never be read (design principles 6.2, 7.4).
+    // would never be read (design principles 9.2, 8.4).
     if (tag.ident == "finite_math" || tag.ident == "strict" ||
         camel::core::sem::parsePermission(tag.ident).has_value()) {
         diags_->of(SemanticDiag::TagShadowsPermission)
@@ -1211,7 +1211,7 @@ void Builder::visitTagDecl(const AST::node_ptr_t &ast) {
 
     {
         // The declaration rows the cache writes keep the tag's facts as the declaration states
-        // them (design principles 9.4, the tag row): the places it applies to, its parameters
+        // them (design principles 9.6, the tag row): the places it applies to, its parameters
         // and their kinds, its type parameters and aliases, and its condition. The parameter
         // kinds are resolved in the second pass and filled in by resolveTagParamTypes.
         camel::compile::gct::DeclaredAux declared;
@@ -1400,7 +1400,7 @@ node_ptr_t Builder::visitResourceDecl(const AST::node_ptr_t &ast) {
     }
     }
     if (module_->resource(decl->ref()) != nullptr) {
-        // One name, one resource (design principles 10.2: a name is declared once in a scope).
+        // One name, one resource (design principles 14.2: a name is declared once in a scope).
         diags_->of(SemanticDiag::Redeclaration).at(ast->load()->tokenRange()).commit(name);
         throw BuildAbortException();
     }
@@ -1469,7 +1469,7 @@ bool Builder::resolveAmbientResource(
             if (in.get() == module_.get() || decl->exported) {
                 if (decl->members.empty()) {
                     // A resource of a module is named with the module, as an operator of one is
-                    // (design principles 10.2): `fs::handle` is one thing, wherever it is used.
+                    // (design principles 14.2): `fs::handle` is one thing, wherever it is used.
                     // A name shown for a resource of this module leaves the module out, since
                     // there is nothing to tell it apart from; the module the resource is declared
                     // in is half of its identity, and that is what the operator's own declaration
@@ -1484,7 +1484,7 @@ bool Builder::resolveAmbientResource(
                             .external = true,
                             // The words the declaration wrote: how the effects on the resource may
                             // be ordered follows from them, and a clause may write a `readonly`
-                            // resource never (design principles 9.12, 15.5).
+                            // resource never (design principles 11.3, 3.3).
                             .modifiers = decl->modifiers});
                     return true;
                 }
@@ -1648,11 +1648,11 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
     // that capability without promising anything about the rest: the same reading as a declaration
     // that writes no clause at all, which promises nothing (Generic). Otherwise the word could only
     // be written beside a full account of the body's resources -- and a pass that reads the
-    // spelling and does anything else could not declare it (design principles 9.5), while `panic`
+    // spelling and does anything else could not declare it (design principles 10.4), while `panic`
     // would claim the empty resource set (`pure`) merely by being written. A fault statement is not
     // a promise about effects: an operator that faults may still write `console` (design principles
-    // 3.9), and the resources a declaration publishes stay the operator's own (design effects plan
-    // 2.2).
+    // 3.6), and the resources a declaration publishes stay the operator's own (docs/design/evaluation/resources.cn.md
+    // 4).
     if ((reading.spelling || reading.panic) && reading.clause.form() == res::ClauseForm::Open) {
         return signature;
     }
@@ -1662,7 +1662,7 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
         throw BuildAbortException();
     }
     if (reading.clause.isPure()) {
-        // `pure` promises no write (design effects plan 4.3, step 5; design principles 3.3: a read
+        // `pure` promises no write (docs/design/evaluation/resources.cn.md 4, step 5; design principles 3.3: a read
         // is a dependency and not an effect, so what the body reads keeps the promise). The
         // signature published here is the empty one, because the reads are the function's own
         // business: a caller is told what it may assume, and what it may assume is that nothing is
@@ -1809,7 +1809,7 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
             // a `var` is not one, and a module's top level holds no `var` (205), so there is no
             // "the module's own cell" for a clause to name and nothing to refuse here.
             if (entry.modifiers.readonly && use.write) {
-                // A read-only resource is only ever read (design principles 9.12, 15.5): the graph
+                // A read-only resource is only ever read (design principles 11.3, 3.3): the graph
                 // a function is and the spelling of a name are values nothing that runs writes, so
                 // no clause can declare a write of one. The refusal names the resource and the
                 // modifier that forbids it, so that it reads as the declaration's answer and not
@@ -1889,7 +1889,7 @@ std::vector<GCT::TagUse> Builder::tagUsesOf(const AST::node_ptr_t &ast) {
     }
     for (size_t i = 0; i < ast->size(); ++i) {
         const auto &child = ast->at(i);
-        // Where the implementation of a declaration without a body lives (design principles 6.4):
+        // Where the implementation of a declaration without a body lives (design principles 9.4):
         // the `from` clause is one fact of the declaration, carried as a use of the `from` clause
         // (it cannot be written as `#from`: `from` is a keyword). The declaration's readers read
         // that one use.
@@ -1969,7 +1969,7 @@ node_ptr_t Builder::visitFuncDecl(const AST::node_ptr_t &ast) {
     const auto &funcDataNode = ast->atAs<AST::FuncDataLoad>(ast->size() - 1);
     const auto &declLoad     = ast->loadAs<AST::FuncDeclLoad>();
     if (!declLoad->operatorSymbol().empty()) {
-        // `func operator +(a: V, b: V): V` (design principles 4.3): the function of the
+        // `func operator +(a: V, b: V): V` (design principles 6.3): the function of the
         // operator's reserved name, which the parser and the AST builder chose.
         checkOperatorDeclaration(declLoad->operatorSymbol(), funcDataNode, ast);
     } else if (!validateIdent(funcDataNode->loadAs<AST::FuncDataLoad>()->ref().ident())) {
@@ -1982,7 +1982,7 @@ node_ptr_t Builder::visitFuncDecl(const AST::node_ptr_t &ast) {
         throw BuildAbortException();
     }
     funcDeclPending_    = true;
-    // An exported function that is not generic writes the type it gives (design principles 4.4):
+    // An exported function that is not generic writes the type it gives (design principles 6.4):
     // a module that imports it reads the declaration and never the body, and a function with no
     // head parameter has nothing the result's type could be read from, so what it gives is
     // written after `=>`. A function the module keeps private may leave it out and have it
@@ -2007,7 +2007,7 @@ node_ptr_t Builder::visitFuncDecl(const AST::node_ptr_t &ast) {
     if (declLoad->ruleBinding()) {
         // The function a rule with `with` parameters is written as: a use of its name as a value
         // is the call that binds them and gives the `Rule`, not a function value (design
-        // principles 5.5). The graph builder reads the mark from the FUNC node.
+        // principles 7.5). The graph builder reads the mark from the FUNC node.
         funcNode->setRuleBinding();
     }
     switch (declLoad->ruleSide()) {
@@ -2152,7 +2152,7 @@ void findTypeMention(
             return;
         }
         // An array or another collection type holds its elements by reference, which is what
-        // lets a type contain itself (design principles 5.2). Anything else holds its parts in
+        // lets a type contain itself (design principles 7.2). Anything else holds its parts in
         // the value.
         const bool indirect =
             inCollection || typeType == AST::TypeType::Array || typeType == AST::TypeType::Spec;
@@ -2222,7 +2222,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         ~FieldTagOwner() { self.fieldTagOwner_ = outer; }
     } fieldTagOwner(*this, declNode);
     // A parameter of a type function may take a compile-time value rather than a type
-    // (`type Buf<T, constas n: int> = T[n]`, design principles 5.6). Which parameters those are
+    // (`type Buf<T, constas n: int> = T[n]`, design principles 7.6). Which parameters those are
     // is read from the declaration's parameter list, in the order it writes it.
     std::vector<bool> valueParams(typeLoad->params().size(), false);
     std::vector<AST::node_ptr_t> valueParamNodes;
@@ -2307,7 +2307,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
     } else if (
         !typeNode && !typeLoad->params().empty() &&
         camel::core::type::findNativeType(module_->name(), typeLoad->ref().toString()) == nullptr) {
-        // `export type PayloadOf<T>`: a type function (design principles 5.6) -- any parameterised
+        // `export type PayloadOf<T>`: a type function (design principles 7.6) -- any parameterised
         // type declared without a body that no native module provides, in any module --
         // declared here without a body; the compiler answers it, because what it answers is a field
         // of the type that a `match type` case cannot name. A module may answer one too (`Jvp<F>`,
@@ -2361,7 +2361,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         type = function;
     } else if (!typeNode) {
         // `export type Graph`, `export type Txn<F>`: the type is provided by the C++ module of
-        // the same name, under this name (design principles 10.4), like a function without a
+        // the same name, under this name (design principles 8.8), like a function without a
         // body. Its identity is the module and the name.
         type = camel::core::type::findNativeType(module_->name(), typeLoad->ref().toString());
         if (type == nullptr) {
@@ -2376,11 +2376,11 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         type = declareEnumType(typeNode, typeLoad.get(), decorators);
     } else if (typeNode->loadAs<AST::TypeLoad>()->typeType() == AST::TypeType::Struct) {
         // `type Name<params> = { field: T, ... }` declares a named struct type (design
-        // principles 5.2). A name used where a value of a struct type is expected declares
+        // principles 7.2). A name used where a value of a struct type is expected declares
         // nothing: `type Alias = Other` stays an alias for the type `Other` (structural).
         if (typeLoad->params().empty()) {
             // A type that mentions itself where a value of it would have to be held: a cycle
-            // that can never be built (design principles 5.2). Recursion through an array, a map,
+            // that can never be built (design principles 7.2). Recursion through an array, a map,
             // a set or an enum is admitted by the rule and needs a shape this compiler does not
             // have, so it is named rather than left unresolved.
             TypeMention mention;
@@ -2408,7 +2408,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         // A type that mentions itself where a value of it would have to be held: a cycle that
         // can never be built. Only an enum is declared with its name in scope, so any other
         // self-reference is reported here, with the chain that closes it (design principles
-        // 5.2: recursion is through an array, a map, a set or an enum).
+        // 7.2: recursion is through an array, a map, a set or an enum).
         TypeMention mention;
         findTypeMention(typeNode, typeLoad->ref().toString(), false, false, mention);
         if (mention.any) {
@@ -2431,7 +2431,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
     } else {
         // A type function (`type Pair<T> = (T, T)`, `type Buf<T, constas n: int> = T[n]`): the
         // right-hand side is an ordinary type expression in which the type parameters are type
-        // variables and a value parameter's name is an extent (design principles 5.4, 5.6). A use
+        // variables and a value parameter's name is an extent (design principles 7.4, 7.6). A use
         // gives the values its own way -- `Buf<f32, const 4>` -- and the body computes the type it
         // means (visitSpecType); nothing of the declaration reaches a graph.
         const string typeName = typeLoad->ref().toString();
@@ -2460,7 +2460,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         bindTypeParameters(typeLoad.get(), ast, typeName, &valueParams);
         // The names of the value parameters are what the right-hand side reads where an extent is
         // written, and a name that stands for a value is not a type: both come from here
-        // (dimNames_, design principles 5.4).
+        // (dimNames_, design principles 7.4).
         dimNames_  = std::make_shared<std::set<std::string>>();
         boundDims_ = std::make_shared<std::set<std::string>>();
         dimPacks_  = std::make_shared<std::set<std::string>>();
@@ -2481,7 +2481,7 @@ node_ptr_t Builder::visitTypeDecl(const AST::node_ptr_t &ast) {
         if (!values.empty()) {
             // What a use is checked and completed against: the type of each value and the default
             // the declaration writes. Kept on the declaration, which the modules importing it use
-            // (design principles 4.4, 5.6).
+            // (design principles 6.4, 7.6).
             function->setValueParamDefs(std::move(values));
         }
         type = function;
@@ -2532,8 +2532,8 @@ std::vector<Type *> Builder::bindTypeParameters(
         const string &param = decl->params()[index];
         if (valueParams != nullptr && index < valueParams->size() && (*valueParams)[index]) {
             // A value parameter is no type variable: its name is what a use gives a value to, and
-            // the right-hand side reads it where an extent is written (design principles 5.4,
-            // 5.6), so it binds nothing here.
+            // the right-hand side reads it where an extent is written (design principles 7.4,
+            // 7.6), so it binds nothing here.
             continue;
         }
         const Reference paramRef(param);
@@ -2569,7 +2569,7 @@ std::vector<TypeValueParam> Builder::bindTypeValueParameters(
         const string &name = decl->params()[index];
         if (!valueParams[index]) {
             // A type parameter writes no default, so a type parameter after one that does could
-            // never be left out by a use (design principles 4.4).
+            // never be left out by a use (design principles 6.4).
             if (!lastDefaultName.empty()) {
                 diags_->of(SemanticDiag::ParamAfterDefault)
                     .at(ast->load()->tokenRange())
@@ -2586,7 +2586,7 @@ std::vector<TypeValueParam> Builder::bindTypeValueParameters(
         }
         if (nextParamNode >= ast->size()) {
             // The declaration writes a value parameter but the tree does not carry its type, and a
-            // use's value is read as that type (design principles 5.4).
+            // use's value is read as that type (design principles 7.4).
             diags_->of(SemanticDiag::ConstasTypeRequired)
                 .at(ast->load()->tokenRange())
                 .commit(name);
@@ -2603,14 +2603,14 @@ std::vector<TypeValueParam> Builder::bindTypeValueParameters(
             throw BuildAbortException();
         }
         // The declared type of the value: what a use's value is read as, and what says so when it
-        // is not a number a type can count with (design principles 5.4).
+        // is not a number a type can count with (design principles 7.4).
         Type *type = visitType(paramNode->at(0));
         const auto &defaultNode =
             paramNode->size() > 1 ? paramNode->optAtAs<AST::DataLoad>(1) : nullptr;
         TypeValueParam value{name, type};
         if (defaultNode) {
             // The default is a value the declaration writes once, so it must be readable here: a
-            // use that leaves the parameter out computes the type with it (design principles 4.4).
+            // use that leaves the parameter out computes the type with it (design principles 6.4).
             // A default is of the type the parameter declares: a number for `int`, a bool for
             // `bool`, and a value of another kind is no default a use could take.
             const std::optional<TypeValue> folded = foldTypeValue(defaultNode);
@@ -2770,7 +2770,7 @@ Type *Builder::declareStructType(
     const node_ptr_t fieldTagOwner = std::exchange(fieldTagOwner_, nullptr);
     // A non-generic declaration is read with its own name in scope, so a field may hold the
     // type being declared behind an array (`type Node = { children: Node[] }`, design
-    // principles 5.2). The names are collected first, the instance is made from them, and the
+    // principles 7.2). The names are collected first, the instance is made from them, and the
     // field types are filled in when they have been read: the one type object is what the name
     // denotes inside the fields and after the declaration.
     StructType *instance = nullptr;
@@ -2800,7 +2800,7 @@ Type *Builder::declareStructType(
         }
         ++fieldIndex;
         // The fields are read in the order written: that order is the type's, and every
-        // instance keeps it (design principles 5.2).
+        // instance keeps it (design principles 7.2).
         Type *fieldType = visitType(child->atAs<AST::TypeLoad>(0));
         if (generic && !fieldNames.insert(fieldName).second) {
             diags_->of(SemanticDiag::DuplicateDictKey)
@@ -2867,7 +2867,7 @@ Builder::buildEnumVariants(const AST::node_ptr_t &ast, const EnumType *instance)
         for (const auto &field : *fieldTypes) {
             variant.fieldTypes.push_back(visitType(field));
             // Where the field's type is written: a field that cannot be a key is reported
-            // there (a map key of enum type, design principles 11.3).
+            // there (a map key of enum type, design principles 14.5).
             variant.fieldOrigins.push_back(field->load()->origin());
         }
         if (variant.shape == VariantShape::Struct) {
@@ -2893,7 +2893,7 @@ node_ptr_t Builder::visitUsingNamespaceDecl(const AST::node_ptr_t &ast) {
     GUARD(ast->type() == AST::LoadType::Stmt, "Expected StmtLoad type for UsingNamespace");
     const auto &load = ast->loadAs<AST::UsingNamespaceLoad>();
     // It applies to the block it is written in (visitStmtBlock, visitModule), and what it
-    // names is found where a name is used (design principles 10.2); here it is only checked.
+    // names is found where a name is used (design principles 14.2); here it is only checked.
     if (!usableNamespace(load->ref())) {
         diags_->of(SemanticDiag::UnresolvedReference)
             .at(ast->load()->tokenRange())

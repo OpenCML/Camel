@@ -49,7 +49,7 @@ namespace {
 /// `with` parameters are the same parameters a pipeline word gives (`std`'s `jgir::<F>` is declared
 /// `with <canonical: bool = false, egraph: bool = false>`), and the declaration is what names them:
 /// the slots of the call's `with` view are in the declaration's order, so a parameter is matched to
-/// its name by its place (design principles 9.3).
+/// its name by its place (design principles 10.3).
 ///
 /// The value is written the way the declaration's type reads a word. A `string` parameter takes a
 /// word as written, so the value is quoted and its quotes and backslashes escaped: a value with a
@@ -112,7 +112,7 @@ std::string passSpecOfCall(
 /// The pass-as-function path, one kernel for every pass a program can name: the operator the call
 /// runs names the pass (its URI is what the stage registered its kernel under), the ordinary
 /// argument is the function value it is applied to, and the answer is a function value of the same
-/// type -- `(f: F) => F!`, design principles 9.1.
+/// type -- `(f: F) => F!`, design principles 10.1.
 ///
 /// The base a pass is given is the closure of the function value the call names:
 /// `applyRegisteredPass` holds the value's graphs and environment tables in a closure program, so a
@@ -130,7 +130,7 @@ std::string passSpecOfCall(
 ///
 /// Then the word the command line would have written is what runs: `applyRegisteredPass` resolves
 /// the pass, builds it with the declaration's parameters, runs it, and asks the boundary checks it
-/// asks a pipeline word (docs/design/effects/analysis.cn.md 4.1). That is what makes a program's
+/// asks a pipeline word (docs/design/evaluation/effect-facts.cn.md 4). That is what makes a program's
 /// call and a pipeline's word one entry rather than two implementations that agree today -- the
 /// call's `with` arguments are written into that word (`passSpecOfCall`), so a parameter means the
 /// same thing on both sides.

@@ -7,7 +7,7 @@
  * shape whose name in the report was one the compiler made (`'$tagged0'`): the refusal was the
  * closure rule's, borrowed through the forwarder graph's body, so the message named a temporary
  * instead of the binding the program wrote. A module's top level holds no `var` (design principles
- * 205), so the cell is declared where it is used. The name it prints must be `total`, the name in
+ * 14.1), so the cell is declared where it is used. The name it prints must be `total`, the name in
  * the source, in either shape.
  */
 

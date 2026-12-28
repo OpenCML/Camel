@@ -1,4 +1,4 @@
-// What a call touches, written on the declaration (design effects plan 3.1): a resource of the
+// What a call touches, written on the declaration (docs/design/evaluation/resources.cn.md 4): a resource of the
 // module, a group of them, a handle type and `uses` on a handle parameter and on a group. How it
 // touches each one is written the way a parameter is (design principles 3.3): an entry without
 // `var` reads the resource and one with `var` writes it. A variable is never written in a clause --

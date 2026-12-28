@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The size of a value, by its kind (design section 1.5): the sweep, the profiler and everything
+ * The size of a value, by its kind (docs/internals/values-memory.cn.md 4): the sweep, the profiler and everything
  * else asks here, and no value records its own size. The kind names the class, and the class's
  * `sizeof` is the fixed part of the answer; the rest is what that value's payload is made of,
  * read from the value's own fields (a string's length, an array's rank and the bytes it was born

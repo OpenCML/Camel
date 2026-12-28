@@ -128,7 +128,7 @@ std::vector<camel::runtime::gc_data_idx_t> eachCaptureSlots(
 /// loop's state, a runtime local or a parameter named in the loop's condition or body. A recipe
 /// runs the construct in a frame of its own, so these are the values the fresh frame would
 /// otherwise not have; constants are read where they stand and are not captures (design principles
-/// 3.10, `LoopView::externalInputs(false)`), so they are left out.
+/// 4.3, `LoopView::externalInputs(false)`), so they are left out.
 std::vector<camel::runtime::gc_data_idx_t> constructCaptureSlots(
     const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
     const camel::runtime::ExecLoop &construct) {

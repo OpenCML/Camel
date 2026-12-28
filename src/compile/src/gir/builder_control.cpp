@@ -57,7 +57,7 @@ namespace camel::compile::gir {
 
 node_handle_t
 Builder::castNodeTo(node_handle_t value, Type *target, const GCT::node_ptr_t &origin) {
-    // 装入不是转换 (design principles 5.1): the step the compiler
+    // 装入不是转换 (design principles 7.1): the step the compiler
     // inserts to make two types meet always succeeds. It is not a conversion -- it asks no safety
     // table and it is not `:op/cast` -- and it never fails at run time. Two things follow, and both
     // are stated here:
@@ -225,7 +225,7 @@ Builder::conversionNodeOf(node_handle_t value, Type *target, const GCT::node_ptr
 
 node_handle_t
 Builder::refineExtentNodeOf(node_handle_t value, Type *target, const GCT::node_ptr_t &origin) {
-    // The check the compiler makes where a shape is not in the type (design principles 5.4). A
+    // The check the compiler makes where a shape is not in the type (design principles 7.4). A
     // parameter's type may write its extent over the names the call bound (`f32[n - w + 1]`) or
     // leave one open (`?`); the argument's own type says what the compiler knows and no more, so
     // where the two do not meet as types the check that the value really has that shape is made
@@ -576,7 +576,7 @@ node_handle_t projectPart(node_handle_t value, const Type *type, size_t step) {
     }
     node_handle_t source = value;
     // A gate forwards its value unchanged; an identity CAST between two spellings of the same
-    // struct layout does not move a field (design principles 5.2). Both are looked through, so
+    // struct layout does not move a field (design principles 7.2). Both are looked through, so
     // that a struct written in a `sync` body or under a named type still gives its parts.
     for (size_t depth = 0; depth < 16; ++depth) {
         if (nodeIsKind(source, runtime::GCNodeKind::Gate)) {
@@ -747,7 +747,7 @@ node_handle_t Builder::branchArmTuple(
 bool Builder::branchTakesNoValue(const GCT::node_ptr_t &gct) const {
     // A `return` in a function declared `: void`, and the tail of such a body, stand in a
     // position whose type is `void`: nothing takes what the branch gives there (design
-    // principles 3.7).
+    // principles 4.1).
     if (expectedValueType_ != nullptr && expectedValueType_->code() == TypeCode::Void) {
         return true;
     }
@@ -796,7 +796,7 @@ Type *Builder::expectedExitTypeHere() const {
         // Inside a branch arm, the selected body of a `match type`, or a block written inside a
         // body, the value of a `return` is that construct's value, so its position is the one the
         // construct stands at; the function's declared return type has nothing to do with it
-        // (design principles 5.1, language reference 7.3).
+        // (design principles 7.1, docs/reference/statements.cn.md 5).
         return expectedValueType_;
     }
     return declaredExitTypeHere();
@@ -807,7 +807,7 @@ node_handle_t Builder::adaptExitValue(const GCT::node_ptr_t &gct, node_handle_t 
     Type *valueType = valueTypeOf(nodeTypeOf(value));
     if (valueType != nullptr && valueType->equals(errorType())) {
         // An error value handed out by a function that declares a `T!` is that type's failed
-        // arm (design principles 3.9): `return error('DivByZero', '...')` fails with that
+        // arm (design principles 3.6): `return error('DivByZero', '...')` fails with that
         // error. This holds wherever the exit stands, an arm of a branch included -- there the
         // arm's own position may be nothing at all (the branch is a statement whose value
         // nothing uses), and the function's declaration is what the error value is read
@@ -822,16 +822,16 @@ node_handle_t Builder::adaptExitValue(const GCT::node_ptr_t &gct, node_handle_t 
                                                         : castNodeTo(failed, fallible, gct->at(0));
         }
     }
-    // `return v` under a declared `T?` / `T!` puts `v` into that form (design principles 3.8;
+    // `return v` under a declared `T?` / `T!` puts `v` into that form (design principles 3.7;
     // coerceTo): it is the position a value enters by itself, and an error value written there
     // becomes the failed arm of that `T!`. The declared type is also the name the value is used
     // as: an unnamed
     // struct value in a declared named type is given that type here (a CAST that moves
     // nothing, or a copy when the fields are written in another order; design principles
-    // 5.1, 5.2), so a named type is never erased to its shape. Applying the position's type
+    // 7.1, 7.2), so a named type is never erased to its shape. Applying the position's type
     // unless the value already has it is the same rule checkValue applies everywhere else;
     // a value that fits neither way is left alone for checkDeclaredReturn to report. In a
-    // branch arm the position is the arm's (design principles 5.1: a `return` there is not the
+    // branch arm the position is the arm's (design principles 7.1: a `return` there is not the
     // function's return).
     Type *position = expectedExitTypeHere();
     if (position != nullptr && !position->equals(valueType)) {
@@ -954,7 +954,7 @@ node_handle_t Builder::visitTaggedPickNode(const GCT::node_ptr_t &gct) {
     const char *symbol = onNull ? "??" : "!!";
 
     // The left side is a `T?` (`T!`) as the name it is, and the right side is a `T` or the
-    // same `T?` (design principles 3.8): neither is in the position the whole expression
+    // same `T?` (design principles 3.7): neither is in the position the whole expression
     // stands at, so neither takes that position's type. The position's type applies to the
     // branch's value once, where the branch stands (`checkValue`); leaking it down here gave
     // the subject's arms a `float?` and the right side the form of the whole result.
@@ -963,7 +963,7 @@ node_handle_t Builder::visitTaggedPickNode(const GCT::node_ptr_t &gct) {
         ExpectedValueScope subjectScope(expectedValueType_, nullptr);
         subject = valueNodeOf(visit(gct->at(0)));
     }
-    // `a ?? d` where `a` cannot be null is allowed, with a warning (design principles 3.8): a
+    // `a ?? d` where `a` cannot be null is allowed, with a warning (design principles 3.7): a
     // plain value has no null case at all, and a name an `if` around it already narrowed to a
     // `T` is that same case one step later, so both are put back into `T?` and built as an
     // ordinary `??`. A `void` left side is not a value and a `T!` carries the other mark:
@@ -1005,7 +1005,7 @@ node_handle_t Builder::visitTaggedPickNode(const GCT::node_ptr_t &gct) {
         ExpectedValueScope fallbackScope(expectedValueType_, payload);
         arms[0] = buildArm(exec);
     }
-    // Design principles 3.8: the right-hand side is a `T`, and the result is a `T`; or
+    // Design principles 3.7: the right-hand side is a `T`, and the result is a `T`; or
     // it is itself a `T?` (`T!` for `!!`), and the result is that: `a ?? b ?? 9` tries
     // `a`, then `b`, then gives the default. Arm 1 then hands on `a` as it is instead of
     // taking the value out. Either way it is one branch.
@@ -1038,7 +1038,7 @@ node_handle_t Builder::visitTaggedPickNode(const GCT::node_ptr_t &gct) {
     return buildBranch(gct, tagNode, &arms);
 }
 
-// `x!` (design principles 3.9): the value out of `x`, and the failure it carries becomes a fault.
+// `x!` (design principles 3.6): the value out of `x`, and the failure it carries becomes a fault.
 // It is the same structure as `x !! fail(...)`: a branch on the tag of `x`, whose arm taken when
 // the value is null (has failed) raises the fault, and whose other arm is the value taken out. The
 // mark does not say which tag it takes apart -- the type of `x` does -- so both arms are made here:
@@ -1073,7 +1073,7 @@ node_handle_t Builder::visitUnwrapPickNode(const GCT::node_ptr_t &gct) {
     // The arm the tag selects: there is no value to take out, so the take raises the fault.
     arms[0] = buildArm(gct, [&] {
         if (onNull) {
-            // `null` becomes the fault `NullValue` (design principles 3.9). The kind says what
+            // `null` becomes the fault `NullValue` (design principles 3.6). The kind says what
             // happened, and the value gives no message of its own.
             const auto textNode = [&](const char *text) {
                 const data_ptr_t data =
@@ -1088,7 +1088,7 @@ node_handle_t Builder::visitUnwrapPickNode(const GCT::node_ptr_t &gct) {
         }
         // The error out of the value, and its own kind, message and position out of the error: the
         // position is the one the error value records as text, and the report says it beside the
-        // `!` it stands at (design principles 3.9).
+        // `!` it stands at (design principles 3.6).
         node_handle_t info   = applyTagOperator(camel::core::oper::TagErrorInfo, name, gct);
         node_handle_t kind   = memberReadNodeOf(info, Type::String(), "kind", gct);
         node_handle_t notice = memberReadNodeOf(info, Type::String(), "message", gct);
@@ -1137,7 +1137,7 @@ node_handle_t Builder::faultNodeOf(
     }
     if (withLocation) {
         // The position the error value records, which the `!` passes on so that the report can say
-        // where the error was made beside the `!` it stands at (design principles 3.9).
+        // where the error was made beside the `!` it stands at (design principles 3.6).
         *call << make(tree_->makeDRef(bindTemporary(location)));
     }
     recordMadeCallOperator(call, internalOperatorGroup(camel::core::constructedOperators().fail));
@@ -1145,7 +1145,7 @@ node_handle_t Builder::faultNodeOf(
 }
 
 // `x -> f` where `x` is a `T?` or a `T!` and no overload of `f` takes it as it is (design
-// principles 3.9): a branch on the tag of `x`. The arm taken when `x` is null (has failed) hands it
+// principles 3.6): a branch on the tag of `x`. The arm taken when `x` is null (has failed) hands it
 // on as the result; the other arm calls `f` with the value taken out, and gives a `U?` (`U!`; a
 // `U` that is already of that form is kept). The value taken out may itself be tagged (`T?!`), in
 // which case the call there takes it apart again.
@@ -1260,7 +1260,7 @@ Builder::visitTaggedMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, T
     if (taggedCase == nullptr) {
         // The side that did not open is named with a binding, the way the value's side above names
         // both of its spellings: the word `error` is the keyword that takes that side (design
-        // principles 3.8), and the name after it is what the arm reads the failure under. A
+        // principles 3.7), and the name after it is what the arm reads the failure under. A
         // `T?`'s side binds nothing, so it is named as written.
         malformed(type->isNullable() ? "'case null' is missing" : "'case error e' is missing");
     }
@@ -1425,7 +1425,7 @@ void collectNullTests(const GCT::node_ptr_t &expr, bool negated, std::vector<Nul
 
 /// The operands that `&&` joins in `expr` (`expr` itself when it is not an `&&`). Each of
 /// them holds where `expr` does: a test against null among them narrows the then arm
-/// (design principles 3.8).
+/// (design principles 3.7).
 void conjunctsOf(const GCT::node_ptr_t &expr, std::vector<const GCT::Node *> &conjuncts) {
     if (isLogicalBranch(expr, GCT::BranchKind::LogicalAnd)) {
         conjunctsOf(expr->at(0), conjuncts);
@@ -1474,7 +1474,7 @@ node_handle_t Builder::nullComparison(
     if (asNullable(subjectType) == nullptr) {
         // A value whose type is never null (`5`, an `int`, a name already narrowed to a `T`):
         // the test is allowed and its result is fixed, which is worth a warning (design
-        // principles 3.8). The value itself is not needed, so nothing evaluates it. `null`
+        // principles 3.7). The value itself is not needed, so nothing evaluates it. `null`
         // itself (type `void`) is left to the comparison of two `null`s, which is refused.
         if (subjectType == nullptr || subjectType->code() == TypeCode::Void) {
             return nullptr;
@@ -1512,7 +1512,7 @@ bool Builder::isNarrowedName(const GCT::node_ptr_t &expr) {
 node_handle_t Builder::reopenKnownNotNull(
     const GCT::node_ptr_t &expr, node_handle_t subject, const GCT::node_ptr_t &at,
     const char *construct) {
-    // Design principles 3.8: the construct is still allowed on a left side that cannot be
+    // Design principles 3.7: the construct is still allowed on a left side that cannot be
     // null; it is applied to the value put back into `T?`, so that it is checked and built
     // exactly as on a `T?` (the right side of `??` still has to fit, the cases of the `match`
     // still have to be its fixed patterns), and only its null arm can never be taken.
@@ -1555,7 +1555,7 @@ node_handle_t Builder::visitConditionPickNode(const GCT::node_ptr_t &gct) {
         return nullptr; // an `if` that tests no name against null
     }
 
-    // `&&` and `||` are branches (design principles 4.2), but their operands are not in the
+    // `&&` and `||` are branches (design principles 6.2), but their operands are not in the
     // position the whole expression stands at: the condition and both sides are `bool`
     // whatever that position wants. The position's type applies to the branch's value once,
     // where the branch stands (`checkValue`); leaking it down here made a `bool?` operand out
@@ -1563,7 +1563,7 @@ node_handle_t Builder::visitConditionPickNode(const GCT::node_ptr_t &gct) {
     Type *const operandType = logical ? Type::Bool() : expectedValueType_;
     ExpectedValueScope operandScope(expectedValueType_, operandType);
 
-    // Narrowing (design principles 3.8). In the arm of `if x != null then A else B`
+    // Narrowing (design principles 3.7). In the arm of `if x != null then A else B`
     // that excludes null, `x` is a `T`: the arm starts by taking the value out of `x`, and
     // the name `x` stands for that value inside the arm, as `v` does in
     // `match x { case null => B  case v => A }`. The value is taken out inside the arm
@@ -1725,7 +1725,7 @@ node_handle_t Builder::visitConditionPickNode(const GCT::node_ptr_t &gct) {
         const bool rightIsThen = kind == Kind::LogicalAnd;
         requireBool(arms[rightIsThen == thenFirst ? 0 : 1]->exitType(), "right", rightSideOf(gct));
     }
-    // An `if` without `else` has no value (design principles 3.7; see buildBranch).
+    // An `if` without `else` has no value (design principles 4.1; see buildBranch).
     const bool valueless = !logical && elseArm.exec->size() == 0;
     return buildBranch(gct, condNode, &arms, valueless);
 }
@@ -1744,12 +1744,12 @@ node_handle_t Builder::visitPickNode(const GCT::node_ptr_t &gct) {
         return node;
     }
     // `&&`, `||`, and an `if` whose condition compares names with `null` (design principles
-    // 3.8). Any other `if`, and every `match`, is built below.
+    // 3.7). Any other `if`, and every `match`, is built below.
     if (node_handle_t node = visitConditionPickNode(gct)) {
         LEAVE("PICK");
         return node;
     }
-    // The condition of an `if` is a `bool` (design principles 3.7), and the value a `match`
+    // The condition of an `if` is a `bool` (design principles 4.1), and the value a `match`
     // selects on is of its own type: neither is in the position the branch stands at, so the
     // position's type must not leak into what is built there. The position applies to
     // the branch's value once, where the branch stands.
@@ -1768,7 +1768,7 @@ node_handle_t Builder::visitPickNode(const GCT::node_ptr_t &gct) {
     // visitTaggedPickNode).
     if (asTagged(valueTypeOf(nodeTypeOf(condNode))) == nullptr && isNarrowedName(gct->at(0))) {
         // `match x { case null => ...  case v => ... }` where an `if` around it already
-        // narrowed `x` to a `T` (design principles 3.8): allowed, with a warning. A match
+        // narrowed `x` to a `T` (design principles 3.7): allowed, with a warning. A match
         // without `case null` is an ordinary match on the `T`.
         const bool nullCase = std::any_of(gct->begin() + 1, gct->end(), [](const auto &c) {
             return c->caseType() == GCT::CaseType::Value && isNullLiteral(c->at(0));
@@ -1787,7 +1787,7 @@ node_handle_t Builder::visitPickNode(const GCT::node_ptr_t &gct) {
             if (boundCase->caseType() == GCT::CaseType::Bind ||
                 boundCase->caseType() == GCT::CaseType::Error) {
                 // The two patterns that bind are the fixed forms of `T?` and `T!` (design
-                // principles 3.8): over any other type there is no mark to take apart.
+                // principles 3.7): over any other type there is no mark to take apart.
                 const bool isError = boundCase->caseType() == GCT::CaseType::Error;
                 diags_->of(SemanticDiag::IdentifierPatternNeedsNullableOrErrorType)
                     .atOrigin(boundCase->origin())
@@ -1843,7 +1843,7 @@ void Builder::requireMatchDefault(const GCT::node_ptr_t &gct, node_handle_t scru
     if (type == Type::Bool() && hasTrue && hasFalse) {
         return; // every value of the type has a case
     }
-    // Design principles 3.7: a `match` must have a default case, and the compiler adds no
+    // Design principles 4.1: a `match` must have a default case, and the compiler adds no
     // arm the program does not show. A `match` without `case _` is therefore refused here
     // (the fixed patterns over `T?` / `T!` never reach this function).
     diags_->of(SemanticDiag::MatchWithoutDefault).atOrigin(gct->origin()).commit(type->toString());
@@ -1879,7 +1879,7 @@ node_handle_t Builder::buildCaseChain(std::vector<CaseStep> &steps, const GCT::n
     // The condition of a case: the test of its pattern and, when it has a guard, that guard as
     // well. The guard is read in the arm the pattern's test enters, so it sees the names the
     // pattern binds and is not evaluated at all for a value the pattern does not match
-    // (design principles 4.2: `a && b` is `if a then b else false`).
+    // (design principles 6.2: `a && b` is `if a then b else false`).
     const auto conditionOf = [&](CaseStep &step) {
         const auto guardValue = [&] {
             node_handle_t guard = valueNodeOf(visitInPosition(step.guard, Type::Bool()));
@@ -1956,7 +1956,7 @@ node_handle_t Builder::buildCaseChain(std::vector<CaseStep> &steps, const GCT::n
 node_handle_t Builder::buildGuardedMatch(const GCT::node_ptr_t &gct, node_handle_t condNode) {
     // The value is read once, into a name every case is compared with: a case value is a
     // literal, and the comparison is the one `==` of that type makes, so `case 3` against an
-    // `f32` compares it with 3.0 (design principles 5.1) exactly as the branch that dispatches
+    // `f32` compares it with 3.0 (design principles 7.1) exactly as the branch that dispatches
     // by case value does, and a case value of another type is the same report that branch gives.
     const std::string name = bindTemporary(condNode);
     Type *subjectType      = valueTypeOf(nodeTypeOf(condNode));
@@ -2060,7 +2060,7 @@ node_handle_t Builder::buildBranch(
     }
     // A position that takes no value joins nothing: an `if` without `else` is one (`valueless`,
     // `dropsArmValues`), and so is a branch at a `void` position or written as a statement whose
-    // value the block drops. One rule (design principles 3.7):
+    // value the block drops. One rule (design principles 4.1):
     // the arms' effects happen, no value is joined,
     // and what the arms give is dropped. It is known before the arms are added, and an `if` that
     // does write an `else` does not undo it.
@@ -2081,7 +2081,7 @@ node_handle_t Builder::buildBranch(
         Type *exitType = arm->exitType();
 
         if (absentElse || joinsNoValue) {
-            // Design principles 3.7: an `if` without `else` has no value, and neither has a
+            // Design principles 4.1: an `if` without `else` has no value, and neither has a
             // branch at a position that takes no value. Its arm may be of any type and what the
             // arm gives is dropped: the join takes nothing. The arm written is evaluated as any
             // arm is; the one not written is an empty arm.
@@ -2093,7 +2093,7 @@ node_handle_t Builder::buildBranch(
         } else {
             // Arms must agree up to refinement: unify widens (for example two
             // tensors whose shapes differ in one extent) or fails. Failing that, one arm may
-            // enter the form of the other (design principles 3.8): `if c then 1 else null`
+            // enter the form of the other (design principles 3.7): `if c then 1 else null`
             // is an `int?`, `if c then v else failed` a `T!`. The arm that is not of the
             // joined type gets the CAST at its exit once the type is known (below).
             Type *unified = joinTypes(joinType, exitType);
@@ -2103,7 +2103,7 @@ node_handle_t Builder::buildBranch(
             }
             if (unified == nullptr) {
                 // Two arrays whose element types do not unify have no common type either, and the
-                // element type of a value is part of its type (design principles 5.1): the join
+                // element type of a value is part of its type (design principles 7.1): the join
                 // names the element type each arm gives, with the conversion that would make the
                 // two one, rather than only reporting that the arms disagree.
                 if (joinType->code() == TypeCode::Array && exitType->code() == TypeCode::Array) {
@@ -2137,7 +2137,7 @@ node_handle_t Builder::buildBranch(
             switch (caseNode->caseType()) {
             case GCT::CaseType::True: {
                 GUARD(caseNode->size() == 1, "True case should have only one child.");
-                // An `if`: the condition is a bool (language reference 6.8.1: no truth-value
+                // An `if`: the condition is a bool (docs/reference/statements.cn.md 4.1: no truth-value
                 // conversion). Anything else was compared bit for bit with `true`.
                 Type *condType = valueTypeOf(nodeTypeOf(condNode));
                 if (condType->code() != TypeCode::Bool) {
@@ -2164,7 +2164,7 @@ node_handle_t Builder::buildBranch(
                 // the integer as a string, and crashed).
                 Type *subjectType = valueTypeOf(nodeTypeOf(condNode));
                 // A pattern literal takes the type of the value it is matched against (design
-                // principles 5.1): `match x { case 3 => ... }` with `x: f32` compares the f32
+                // principles 7.1): `match x { case 3 => ... }` with `x: f32` compares the f32
                 // with 3.0, not with a pattern of another numeric type.
                 if (const std::optional<literal::Value> pattern =
                         literalValueOfExpr(caseNode->at(0));
@@ -2416,7 +2416,7 @@ node_handle_t Builder::buildBranch(
             noteLoopStateWrite(ssaCarried[i], value);
         }
     }
-    // The arms of this branch exclude each other (design principles 5.4): the check on the built
+    // The arms of this branch exclude each other (design principles 7.4): the check on the built
     // graph reads which arm a read stands in from the region of the PICK node, so nothing is
     // recorded here.
 
@@ -2508,7 +2508,7 @@ node_handle_t Builder::attachVisibleLoopSequence(
     const GCT::node_ptr_t &gct) {
     // The value is the states after the rounds, in round order: one array, whose element is the
     // state -- the state itself when the head declares one, and the tuple the head writes when it
-    // declares several (design/release reference `repetition` 2.1: the round's value is the state,
+    // declares several (docs/reference/repetition.cn.md 2.1: the round's value is the state,
     // and a head of several states writes them as one tuple). The array is the loop's collection
     // slot, which sits after every state in the LOOP's With inputs; the state the last round left
     // is still there, in front of it, for the `var`s the body wrote and for autodiff, and the
@@ -2526,7 +2526,7 @@ node_handle_t Builder::attachSpreadLoopSequence(
     node_handle_t loopNode, Type *sequenceType, uint32_t member, const GCT::node_ptr_t &gct) {
     // A loop of no state whose round hands out a run: the value is the one collection slot the
     // runs were joined into, read as the array it is -- there is no state for an array of them to
-    // hold, so the value is `T[]` and not `T[][]` (`docs/design/release/structures/delivery.cn.md`
+    // hold, so the value is `T[]` and not `T[][]` (`docs/design/structures/delivery.cn.md`
     // 3.1: a loop with no state is worth its body's value each round, and the rounds' values join
     // in round order). The plan's layout says which member the slot is (`k == 0`); a state count
     // does not.
@@ -2723,31 +2723,31 @@ Type *Builder::iterableElements(
     node_handle_t &iterable, Type *type, const GCT::node_ptr_t &expr, node_handle_t &streamed,
     const char *originLabel) {
     // An array gives its own elements along its first dimension. A string and a map give theirs
-    // through the `__iter__` operator their type declares (design principles 3.10, 11.1, 11.3):
+    // through the `__iter__` operator their type declares (design principles 4.3, 14.5):
     // the code points of a string as one-character strings, and the (key, value) pairs of a map in
     // key order. The operator is resolved like any other, by the type of the sequence; the
     // repetition then takes the array it gives, on every back end, with one driver.
     //
     // A repetition over an array of any rank is the core's, and no module takes part in it: `t[i]`
-    // takes the i-th along the first dimension (design principles 5.4), so the round of a rank-1
+    // takes the i-th along the first dimension (design principles 7.4), so the round of a rank-1
     // array is its element and the round of a higher-rank one is the row one dimension shorter
     // (ArrayType::firstDimensionElement). The tensor module declares no `__iter__` for a numeric
     // array (`tensor:iter`, sub-arrays along the first dimension): asking it here would make the
     // iterable position an OPER node, which would hide a constant array's row count from
-    // `core.loopDomain` (runtime/core_facts.cpp, constantLength). Design principles 5.4 states it
+    // `core.loopDomain` (runtime/core_facts.cpp, constantLength). Design principles 7.4 states it
     // once, in the core, for every array (one thing, one spelling).
     //
     // `__iter__` reaches a compilation unit only if it imports the module that declares it, and
     // the standard library's own array code compiles without it.
     //
     // One `__iter__` answers in one of two shapes, and the shape the operator answers with is what
-    // the repetition does (design principles 5.4: `for` also takes a value that turns into a
+    // the repetition does (design principles 5.1: `for` also takes a value that turns into a
     // stream): an array, which it takes as it takes any array, or a stream (`int..`), which a `for`
     // walks one pull per round and an EACH has no form for -- `streamed` is that value, and the
     // caller refuses it. A stream is a recipe, so that form is written in Camel and not as a
     // kernel: the string's and the map's `__iter__` are kernel operators, and a range declares
     // none -- it is walked by index, which is the form the round is built from (design principles
-    // 4.2, 5.7).
+    // 6.2, 7.7).
     //
     // Nothing answering for a type is not reported here: the caller says it in its own words -- a
     // `for` names the value and its type (`LoopSequenceNotIterable`), an `each` names the type
@@ -2848,7 +2848,7 @@ Type *Builder::iterableElements(
         node_handle_t elements = nullptr;
         std::optional<oper_idx_ptr_t> resolved;
         const std::vector<StaticArg> statics(1);
-        // `__iter__` is the operator group a `for` calls (design principles 4.3), and the operator
+        // `__iter__` is the operator group a `for` calls (design principles 6.3), and the operator
         // is `for`: a program declares `func operator for(v: V): T..` and it lands in this group,
         // exactly as `func operator []` lands in `__idx__`. What it declares is taken first, as the
         // more specific overload (4.3), from the module the repetition is written in and from what
@@ -2880,7 +2880,7 @@ Type *Builder::iterableElements(
             elements = array;
         }
         if (elements == nullptr) {
-            // A named type's own module says how to walk it (design principles 5.7), which is
+            // A named type's own module says how to walk it (design principles 7.7), which is
             // where a range's stream stands: the prelude declares `Range` and its `for` together,
             // and a program that walks a range imports neither. The module is the one the type's
             // declaration records, so nothing is searched for by name.
@@ -2930,7 +2930,7 @@ const GCT::Node *Builder::writtenNameOf(const GCT::node_ptr_t &assign) const {
 // head of a repetition written inside it (that repetition's state and element are declared where it
 // stands, which is in this body), and the elements this repetition hands the round. A name declared
 // anywhere else cannot be written by a round: the repetition has no state and its rounds are not
-// ordered among themselves (design principles 3.6), so the value the statement after it reads would
+// ordered among themselves (design principles 4.2), so the value the statement after it reads would
 // be the one the round that last ran wrote.
 //
 // Which declaration a write means is the innermost one whose block encloses the write, not whether
@@ -3375,12 +3375,12 @@ node_handle_t Builder::visitKeyedEachNode(const GCT::node_ptr_t &gct) {
 node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     ENTER("EACH");
     // A round has nowhere to leave a value: what it hands out is the round's own value, by
-    // position, and the rounds are not ordered among themselves (design principles 3.6). A write to
+    // position, and the rounds are not ordered among themselves (design principles 4.2). A write to
     // a name the body does not declare would be read by the statement after the repetition whatever
     // the other rounds did -- on a parallel back end, while they are still running. The graph it
     // made was legal node by node and crossed the repetition's region, which a back end refuses;
     // the report belongs where the write is written
-    // (docs/design/release/structures/delivery.cn.md 3.2).
+    // (docs/design/structures/delivery.cn.md 3.2).
     if (gct->eachForm() != camel::core::RepetitionForm::Comprehension) {
         reportEachRoundsWritingOutside(gct);
     }
@@ -3389,7 +3389,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     }
     const EachCombiner combiner = eachJoinOf(gct);
     // A spread written where the body's value goes asks the EACH to put the round's whole run into
-    // its value, where the round stands (design/release pick-join `join` 2). The body is a block
+    // its value, where the round stands (docs/design/structures/join.cn.md 2). The body is a block
     // whose value is its last statement, so only that position is a round's run; a spread elsewhere
     // is an array literal's item or a call's rest argument and has its own position.
     bool spreadBody                          = false;
@@ -3407,7 +3407,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     }
     // The names the rounds are given. Several of them pair several sequences: the space is the
     // tuple of those sequences, and a round takes one element from each of them, the round after
-    // the last one any of them has ending the repetition (design/release reference `repetition`
+    // the last one any of them has ending the repetition (docs/reference/repetition.cn.md
     // 2.2). Each name is a field of the round's tuple.
     const size_t nameCount = gct->eachNameCount();
     {
@@ -3434,7 +3434,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         shownNames += (i == 0 ? "" : ", ") + gct->eachElementName(i);
     }
     // The iteration space is an array, and the rounds are its elements. It is not the EACH's value,
-    // so the position the EACH stands in does not reach it (design principles 5.1), exactly as for
+    // so the position the EACH stands in does not reach it (design principles 7.1), exactly as for
     // a loop's sequence.
     node_handle_t sequence  = nullptr;
     node_handle_t spaceNode = nullptr;
@@ -3453,7 +3453,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // An interval written with an end left out names no integers, and a comprehension walks the
     // integers it names: `each for x in 1..` has no stop to count to, so the mistake is named
     // here, where the walk is written, and the value `1..` itself is not refused -- what a
-    // subscript does with it is fill the end in from the array it slices (design principles 4.2).
+    // subscript does with it is fill the end in from the array it slices (design principles 6.2).
     if (isOpenIntervalExpr(gct->eachSpace())) {
         diags_->of(SyntaxDiag::OpenIntervalHasNoFinishedEnd)
             .atOrigin(gct->eachSpace()->origin())
@@ -3463,7 +3463,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
 
     // The space is an array, or a range. A range is iterated by index -- the element of a round is
     // the integer its two bounds and the round's number give, and no array of it is ever built
-    // (design principles 4.2) -- so it is one form of the same node, not an array made first. The
+    // (design principles 6.2) -- so it is one form of the same node, not an array made first. The
     // type of a range is the one the prelude's `to_array(r: Range): int[]` names, read there
     // rather than spelled here (builder_literal.cpp, rangeValueType).
     // The lookup this line stands on (`rangeValueType`, builder_literal.cpp) reads a stdlib
@@ -3475,17 +3475,17 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // other lowering, which is the one wrong answer a test cannot see.
     const bool intervalSpace =
         spaceType != nullptr && rangeValueType() != nullptr && spaceType->equals(rangeValueType());
-    // The space is an array, a range, a stream, or a value `for` walks (design principles 3.10): a
+    // The space is an array, a range, a stream, or a value `for` walks (design principles 4.3): a
     // string's code points, a map's pairs in key order, a tensor's rows, a value of a named type
     // whose module declares `operator for`. An array and a range keep the two forms of the node --
     // a range's element is computed from its bounds and the round's number, and no array of it is
     // built. Anything else is resolved by the one lookup a loop's `for` makes
     // (`iterableElements`), and the rounds are the elements of the array it answers.
     //
-    // A space whose type is a stream is walked as one (design principles 5.4;
-    // docs/design/release/reference/streams.cn.md sections 2 and 3): the port keeps the type it
+    // A space whose type is a stream is walked as one (design principles 5.1;
+    // docs/reference/streams.cn.md sections 2 and 3): the port keeps the type it
     // declares, the element of a round is one element as it arrives, and its index is the
-    // element's position in the stream (design principles 3.6). Nothing is added to the node for
+    // element's position in the stream (design principles 4.2). Nothing is added to the node for
     // it: the space port's type says the walk is over a stream, and the form of the iteration
     // space stays the array one, because a stream is not one of the forms that enumeration names.
     // A value that is not a stream but answers `for` with one is a space of the same shape, and
@@ -3532,7 +3532,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // repetition ends at the shortest counted component or at the first stream that has nothing
     // left. Nothing is counted here and no interval of positions is built for that space, and the
     // delivery follows it the way the repetition table says: a tuple with a stream component is
-    // delivered as a stream (`docs/design/release/reference/repetition.cn.md` section 5).
+    // delivered as a stream (`docs/reference/repetition.cn.md` section 5).
     const bool tupleSpace = spaceType != nullptr && spaceType->code() == TypeCode::Tuple;
     const auto *spaceTuple = tupleSpace ? tt::as_ptr<TupleType>(spaceType) : nullptr;
     // Whether a component is a stream, i.e. whether the space is pulled rather than counted: one
@@ -3884,7 +3884,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
 
     // A comprehension is the sugar for "the value of each round, by position", and its rounds are
     // ordered: it is built as the LOOP that collects them, whatever the space is, and the unordered
-    // shape is a pass's answer for the rounds it can show do not meet (design principles 3.6). A
+    // shape is a pass's answer for the rounds it can show do not meet (design principles 4.2). A
     // stream space is walked the same way: the LOOP pulls one element a round and its collected
     // value is the array of the rounds' results. Nothing is reported: the shape is the meaning the
     // program wrote, not a lowering it was talked out of, and a round that writes is no reason to
@@ -3924,7 +3924,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     //
     // Delivery follows the position the repetition stands in: an array position takes the array of
     // the rounds' results, a stream position the stream they make as they arrive. Without a
-    // position it follows the space (design principles 3.6, 5.4; the repetition reference, delivery
+    // position it follows the space (design principles 4.2, 5.4; the repetition reference, delivery
     // section): a space that is a stream -- written so, a tuple with a stream component, or a type
     // whose own `operator for` answers one -- is delivered as a stream, and a counted space as an
     // array. The type checker states that shape once (`EachFacts.stream`), from the same position,
@@ -3987,7 +3987,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     linkNodes(LinkType::Norm, sequence, eachNode);
     // A range's two bounds are the EACH's own normal inputs, after the space: the round's element
     // is computed from them and the round's number, and no array of the range is ever built
-    // (design principles 4.2). They are read from the graph -- the normal inputs of the space's
+    // (design principles 6.2). They are read from the graph -- the normal inputs of the space's
     // `:range/to_range` -- rather than from the shape of the source, so the same fact has one
     // source. The order is fixed: input 0 is the space, 1 the lower bound, 2 the upper bound, and
     // an array space has only input 0 (exec_plan.cpp reads them in that order). A counted tuple
@@ -4099,7 +4099,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     const bool hasIterable = camel::core::loopHasIterable(kind);
 
     // A spread written where the body's value goes asks the repetition to put the round's whole
-    // segment into what it hands out, where the round stands (design/release pick-join `join` 2).
+    // segment into what it hands out, where the round stands (docs/design/structures/join.cn.md 2).
     // A loop whose head declares a state has no such position: every round hands on the next
     // state, and a state is one value. A loop without one hands out the run its round's body
     // gives: the rounds' runs join in round order, which the region records as its exit's kind
@@ -4130,7 +4130,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         }
     }
 
-    // The names of the head are declared once, together (design principles 3.10).
+    // The names of the head are declared once, together (design principles 4.3).
     {
         std::unordered_set<std::string> names;
         for (size_t j = 0; j < k + (hasIterable ? 1 : 0); ++j) {
@@ -4165,7 +4165,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // names of the head). The loop's value is the sequence of its rounds -- the state itself for
     // one state, the tuple of the states for several -- so each first value stands at the
     // sequence's element, or at the component of that element tuple, and a numeric literal
-    // written there takes that type (design principles 5.1): `let ns: f32.. = loop s = 0.0
+    // written there takes that type (design principles 7.1): `let ns: f32.. = loop s = 0.0
     // while s < 3.0 do s + 1.0` is a loop of `f32`, and the body's and the condition's literals
     // follow from the state's type. A state written as the empty literal is not typed by the
     // loop's position: an empty array has no type of its own, so the head states the state's type
@@ -4473,7 +4473,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // Whether the loop walks an interval as the interval it is (the counted form) instead of
     // pulling a stream of it: a finite range is a finite iteration space, so its two ends are the
     // rounds' count and every form of the repetition that walks one -- the `loop` statement here
-    // and the comprehension in `visitEachNode` -- writes it the same way (design principles 4.2).
+    // and the comprehension in `visitEachNode` -- writes it the same way (design principles 6.2).
     bool intervalIterable = false;
     // The space is several sequences written as one tuple (`for (x, y) in (a, b)`): a round takes
     // the element each component has at that position, and the components are read in the round's
@@ -4505,7 +4505,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // The elements of the sequence are the rounds, resolved in one place for the two repetitions
     // (`iterableElements`): an array's own along its first dimension, or the array a `__iter__`
     // overload answers for a string, a map, a tensor or a value of a named type.
-    // `for i in a..b` reads the value the interval is (design principles 4.2, 5.4): the library's
+    // `for i in a..b` reads the value the interval is (design principles 6.2, 7.4): the library's
     // `Range`, whose two bounds are its normal inputs once the builder has made the interval a
     // `:range/to_range` call (`intervalValue`, builder_composition.cpp). A finite range is an
     // iteration space of a known count -- `(b - a + step - 1) / step` -- so the loop walks it as
@@ -4519,7 +4519,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // count to: `loop s = 0 for x in 1.. do …` is refused where the walk is written, the same
         // judgement the comprehension makes (visitEachNode). A head that also writes a `while`
         // counts to a condition of its own, so only the head with none is refused, and the value
-        // `1..` itself is not (design principles 4.2).
+        // `1..` itself is not (design principles 6.2).
         if (isOpenIntervalExpr(expr) && !camel::core::loopHasCondition(kind)) {
             diags_->of(SyntaxDiag::OpenIntervalHasNoFinishedEnd)
                 .atOrigin(expr->origin())
@@ -4528,7 +4528,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         }
         {
             // The sequence is not the loop's value, so the position the loop stands in does not
-            // reach it (design principles 5.1): its literals have the types they are written with.
+            // reach it (design principles 7.1): its literals have the types they are written with.
             ExpectedValueScope sequenceScope(expectedValueType_, nullptr);
             const node_handle_t spaceValue = valueNodeOf(visit(expr));
             // The type the space declares, read before its runtime form: a stream value is encoded
@@ -4577,7 +4577,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // of it is pulled. The rounds walked are the rounds' numbers, and the arm writes the
         // range's integer of that round (`declarePorts`); the EACH form reads a range value the
         // same two ways (visitEachNode), because a range is one iteration space however it is
-        // spelled (design principles 4.2).
+        // spelled (design principles 6.2).
         if (!intervalIterable && sequenceType != nullptr && rangeValueType() != nullptr &&
             sequenceType->equals(rangeValueType()) && rangeCountGraph_ != nullptr &&
             rangeNthGraph_ != nullptr) {
@@ -4625,7 +4625,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             // construct, and a value that is a function value is one call of it. No form of the
             // space is written into the graph, so a space that is a name or a parameter reads the
             // same as one that is a call: the value is a recipe and the consumption is the
-            // reader's (design principles 5.4).
+            // reader's (design principles 5.3).
             // A round's `x` is one element of the stream, and the space's type states it.
             elementType =
                 static_cast<camel::core::type::StreamType *>(spaceDeclaredType)->elemType();
@@ -5035,8 +5035,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             }
             components[declaredStates + j] = next;
         }
-        // The head state's next value has to fit the type the head gave it (design/release
-        // reference `repetition` 2.1: a body's value is the next state, and a value that does not
+        // The head state's next value has to fit the type the head gave it (
+        // docs/reference/repetition.cn.md 2.1: a body's value is the next state, and a value that does not
         // fit the state's type is a `LoopBodyTypeMismatch`). A `var` the body writes is its own
         // next value, so the components checked here are the head's.
         for (size_t j = 0; j < declaredStates; ++j) {
@@ -5103,7 +5103,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         stateType = nextType;
     }
     // What a head of no state hands out is what its body gives, one position a round
-    // (design/release reference `repetition` 2.1): read the body's value here, while it still
+    // (docs/reference/repetition.cn.md 2.1): read the body's value here, while it still
     // exists, because the state machinery below otherwise replaces it with the empty tuple the
     // head carries. A body whose value is void gives no position.
     Type *noStateBodyType          = nullptr;
@@ -5116,7 +5116,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                                  noStateBodyType != nullptr &&
                                  noStateBodyType->code() != camel::core::type::TypeCode::Void;
     // The body gives the next state: of the state's type, or a value that enters it (an
-    // `int` where the state is an `int?`, design principles 3.8).
+    // `int` where the state is an `int?`, design principles 3.7).
     //
     // A head with no state (`loop for x in xs do println(x)`) has nothing to hand on: the body's
     // value is not a state, and a loop written for its effects is free to give one anyway
@@ -5165,10 +5165,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // state's components, as if the loop had declared one state per part. The body hands back a
     // tuple of their next values, and the struct is rebuilt from them: once per round, in the slot
     // the rounds are collected in, for a loop whose value is the sequence of those rounds
-    // (docs/design/reference `repetition` 2.1: the value is the state after each round, in round
+    // (docs/reference/repetition.cn.md 2.1: the value is the state after each round, in round
     // order, with no initial state).
     //
-    // What this buys is the in-place guarantee of design principles 10.5 for an array field: the
+    // What this buys is the in-place guarantee of design principles 3.5 for an array field: the
     // field is a state of its own, so `s.xs->append<v>` grows the loop's own array each round
     // instead of copying the struct's array. A part that never changes is still handed on, and
     // nothing observable changes: an array part is copied once when the loop is entered, and the
@@ -5194,7 +5194,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // A loop whose value is a stream hands its positions on as the rounds make them: the value
         // is the loop itself and nothing is rebuilt from the parts, so a struct state stays whole
         // there. A loop whose value is the sequence of its rounds is the case this split is for: a
-        // struct's fields are the state's components (design principles 10.5), and the collection
+        // struct's fields are the state's components (design principles 3.5), and the collection
         // assembles each round's struct from them.
         if (deliversStream) {
             return false;
@@ -5523,11 +5523,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         }
     }
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
-    // the loop is written (design/release reference `repetition` 2.1): several declared states hand
+    // the loop is written (docs/reference/repetition.cn.md 2.1): several declared states hand
     // out one sequence per state, and a struct state hands out a sequence of the struct. A head of
     // no state hands out what its body gives, one position a round; a body whose value is void
     // gives no position and the loop hands nothing out. The shape the sequence takes
-    // (design/release reference `repetition` 5) is the type stage's answer (`LoopFacts.stream`): an
+    // (docs/reference/repetition.cn.md 5) is the type stage's answer (`LoopFacts.stream`): an
     // array position collects the rounds whatever the space -- a stream space, a tuple space with a
     // stream component, a spread stream or a `while`-only head included -- and a stream position
     // hands them out one at a time; with no array or stream position the space decides. The run the
@@ -5561,11 +5561,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
 
     // A delivering loop collects nothing: its positions are handed out one at a time, and the
-    // construct the outer walk skips has no array to fill (design/release streams 2.4).
+    // construct the outer walk skips has no array to fill (docs/internals/exec-relation.cn.md 9).
     //
     // An empty-array state whose only use is `append` becomes a collection slot: the loop then
     // hands out the appended values as one array, built by the driver in one pass, beside the state
-    // the program sees (design principles 3.10; the tape autodiff and the exporter read). The state
+    // the program sees (design principles 4.3; the tape autodiff and the exporter read). The state
     // stays the program's value and its gradient channel; the slot is internal, and the FILL below
     // hides it from the loop's users. A declared state the program reads as a sequence is one
     // collection slot of its own, whatever its shape: a loop of several states hands out one array
@@ -5622,7 +5622,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             loopValueType = spreadValueTupleType;
         }
     } else if (deliversStream) {
-        // The positions are the states the head declares (design/release repetition, "the state
+        // The positions are the states the head declares (docs/reference/repetition.cn.md, "the state
         // after each round"): a `var` the body writes is carried as the loop's state so its final
         // value reaches the name after the loop, but it is not a position the stream hands out. A
         // head of no state hands out what its body gives; one that carries a state and declares
@@ -5699,13 +5699,13 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // `loop i = 0 while …` whose body writes an outer `var` is still worth its `i`).
     //
     // A head that declares no state hands out the values its body gives; a body whose value is
-    // void hands nothing out, and the loop's value is void (design principles 3.10), so it is
+    // void hands nothing out, and the loop's value is void (design principles 4.3), so it is
     // written where a statement goes and there is no value to bind. The node's own value is still
     // the state the rounds hand on -- the empty tuple, or the `var`s the body wrote -- which is the
     // plan's business and not the program's.
     //
     // A head that declares state hands the sequence of the states its rounds leave
-    // (design/release reference `repetition` 2.1), or the stream those positions make where the
+    // (docs/reference/repetition.cn.md 2.1), or the stream those positions make where the
     // space is one. A body that ends in a branch or a `match` hands that sequence too: the merge
     // forwards one arm's tuple, and the collection reads each state's next value off the merge. A
     // body the collection cannot read as the states leaves no sequence to hand out, and a loop that
@@ -5716,12 +5716,12 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     node_handle_t loopValue = nullptr;
     if (spreadBody) {
         // The array run's sequence is the collection slot; a stream run's value is the recipe
-        // itself, as a delivering loop's value is (`design/release streams 2.4`).
+        // itself, as a delivering loop's value is (docs/internals/exec-relation.cn.md 9).
         loopValue =
             deliversStream ? loopNode : attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
     } else if (deliversStream) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
-        // outer walk hands on (design/release streams 2.4). The states -- or, for a head of no
+        // outer walk hands on (docs/internals/exec-relation.cn.md 9). The states -- or, for a head of no
         // state, the values its body gives -- are the stream's positions, so nothing here hands a
         // state out of the loop.
         loopValue = loopNode;
@@ -5746,7 +5746,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             gct);
     } else if (declaredStates == 0) {
         // Nothing is wanted of it: a head of no state written for its effects hands nothing, and a
-        // loop is not a value where none is read (design principles 3.10).
+        // loop is not a value where none is read (design principles 4.3).
         const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
         loopValue       = currGraph_->view().ref(node);
         registerNodeOrigin(context_, loopValue, gct, "gir.loop.value");
@@ -5894,7 +5894,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     // already read that statement needs the edge -- with it, a GATE to carry the order. A value
     // that came out of that statement (the `v` of `v = 2; v`) is ordered after it already, so it
     // takes no control edge and no GATE, and the tail `return v` and a body whose last statement
-    // is `v` ask this once and build one graph (docs/design/effects/edges.cn.md 5.3).
+    // is `v` ask this once and build one graph (docs/design/graph-model/model.cn.md 5.3).
     node_vec_t syncInputs;
     for (node_handle_t ctrlInput : pendingCtrlInputs) {
         if (!valueNeedsSyncEdge(resNode, ctrlInput)) {
@@ -5903,7 +5903,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         syncInputs.push_back(ctrlInput);
     }
     // The chain tail's sync edge may only sit on a value node this block alone owns
-    // (docs/design/effects/edges.cn.md 5.3): a node some other block already reaches by a sync edge
+    // (docs/design/graph-model/model.cn.md 5.3): a node some other block already reaches by a sync edge
     // -- the value of a body the call at this position expanded (5.7) -- is not this block's to
     // wait on, so the wait is carried by a GATE of this block's own. An unread GATE stays either
     // way: it is what keeps the edge, and the chain it ends, able to reach the graph's exit.
@@ -5920,12 +5920,12 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
                                                       nodeIdOf(outputAnchor))) {
             if (ctrlInput == lastSyncedNode_) {
                 // The chain's tail: the statement the chain ends with reaches the value the graph
-                // hands on by a sync edge (docs/design/effects/edges.cn.md 5.3).
+                // hands on by a sync edge (docs/design/graph-model/model.cn.md 5.3).
                 writeSyncStatement(ctrlInput, outputAnchor);
             } else {
                 // The `var` modifier of the returned value: it only orders -- the modifier is
                 // reached by the data port that reads it, so nothing here carries "used" -- and an
-                // edge that only orders is an order edge (docs/design/effects/edges.cn.md 1, 5.6;
+                // edge that only orders is an order edge (docs/design/evaluation/evaluation.cn.md 2;
                 // design principles 3.1).
                 linkNodes(LinkType::Order, ctrlInput, outputAnchor);
             }
@@ -5949,7 +5949,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         arm->returned = true;
     } else if (currentBlock_ != functionBody_) {
         // A `return` written in a block that is itself a statement gives that block's value, not
-        // the function's (design principles 7.3): the block hands it to whatever takes the block,
+        // the function's (design principles 8.3): the block hands it to whatever takes the block,
         // and the statement it is gives it to what takes that. The function's exit is written by
         // the `return` of its own body only, so a block's `return` never overwrites the value the
         // function hands on.
@@ -5975,7 +5975,7 @@ node_handle_t Builder::visitBodyNode(const GCT::node_ptr_t &gct) {
     const node_handle_t outerLast = std::exchange(lastSyncedNode_, {});
     // The last statement of a body is the value the body hands on: a branch there (`if c then
     // … else …` as a function's whole body) stands in the position of that value, and so do
-    // the `return`s written in its arms (design principles 5.1: an arm's `return` takes the type of
+    // the `return`s written in its arms (design principles 7.1: an arm's `return` takes the type of
     // position the arm is at, never the declared type of the function around it). The position
     // is passed to visitExecNode, which builds that statement through the same expected-type
     // channel every other position uses.
@@ -6035,7 +6035,7 @@ node_handle_t Builder::buildCollectedLoop(
     }
     // The space is the repetition's own, and a range is walked as the interval it is: the LOOP's
     // first input is then the pair of its two bounds and a round takes `from + round`, so no array
-    // of the range is ever built (design principles 4.2). The pair is a construction -- a FILL of
+    // of the range is ever built (design principles 6.2). The pair is a construction -- a FILL of
     // the two integers -- because that is what a reader of the graph asks for the bounds
     // (`GCGraph::intervalBoundsOf`), and the kind is the type it makes. A range whose bounds are
     // not two inputs of the space has none to read: that one is walked as the array the prelude's
@@ -6206,7 +6206,7 @@ node_handle_t Builder::buildCollectedLoop(
     }
     // The state the rounds hand on is the array they are collected in, and an array that starts
     // empty and is only appended to is the collection slot the exporter and the tape autodiff read
-    // (design principles 3.10). The recogniser is the hand-written `loop … append` one, so a
+    // (design principles 4.3). The recogniser is the hand-written `loop … append` one, so a
     // repetition and the loop it stands for are one shape and not two: the slot is internal, and
     // the access after the LOOP gives the program the array of the rounds' results, which is the
     // value the repetition is.
@@ -6289,8 +6289,8 @@ std::vector<Type *> Builder::collectLoopAppends(
     }
     auto &draft = currGraph_->transaction().edit();
     if (stateCount == 0) {
-        // A head of no state hands out what its body gives, one position a round (design/release
-        // reference `repetition` 3.1): the one collection's element is the body's value, and the
+        // A head of no state hands out what its body gives, one position a round (
+        // docs/reference/repetition.cn.md 3.1): the one collection's element is the body's value, and the
         // round hands the loop a tuple whose only component it is -- the head carries no state, so
         // there is nothing in front of it. The value was read before the state machinery replaced
         // the body's value with the empty tuple the head carries.
@@ -6589,7 +6589,7 @@ std::vector<Type *> Builder::collectLoopAppends(
         // so the state's next value this round is the template's member there. What a round
         // writes is not the shape of the value: the value of a loop of several states is one
         // array of the tuples its rounds leave, and a constant element is part of a round's tuple
-        // like any other (design/release reference `repetition` 2.1).
+        // like any other (docs/reference/repetition.cn.md 2.1).
         const auto fill = camel::runtime::fillPayloadOf(*nodeDraftOf(returned), nodeIdOf(returned));
         const node_handle_t tmpl =
             fill.has_value() ? nodeDraftOf(returned)->ref(fill->tmpl) : nullptr;
@@ -6605,7 +6605,7 @@ std::vector<Type *> Builder::collectLoopAppends(
     }
     if (deliversOneRow) {
         // The round's value of a head of several states is the tuple the head writes, so the
-        // sequence is one array of those tuples (design/release reference `repetition` 2.1): one
+        // sequence is one array of those tuples (docs/reference/repetition.cn.md 2.1): one
         // slot whose element is the tuple, not one slot per state. The tuple the body hands on is
         // that value already; a body that hands on something else -- a body of several states whose
         // value the builder assembles, or the parts a split made of one struct state -- is built

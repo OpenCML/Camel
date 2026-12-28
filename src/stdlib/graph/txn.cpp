@@ -14,9 +14,9 @@
  * value made there must not move or be collected while Camel code runs. A string constant is
  * therefore copied into the permanent space, which is neither collected nor moved (a number is
  * the slot itself); the draft's static slot keeps that reference until `commit` encodes it.
- * Design principles 3.9 and the graph-store note, 4.2.
+ * Design principles 3.6 and the graph-store note, 4.2.
  *
- * Design principles 9.3 keeps the semantics on the module's side: a caller names a node and a
+ * Design principles 10.1 keeps the semantics on the module's side: a caller names a node and a
  * value, not a place in a list.
  */
 
@@ -387,7 +387,7 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
         draft.replaceAllValueUses(handed, toRef);
         return NullSlot;
     }
-    // A named edit of the table (docs/design/graph-editing/README.cn.md 8.1), whose answer to the
+    // A named edit of the table (docs/design/evaluation/effect-facts.cn.md 4), whose answer to the
     // effect and the order checks is a theorem about `replace` itself: the nodes this touches are
     // therefore not the low-level changes that would make the commit answer for them
     // (`GraphDraft::NamedEdit`).
@@ -463,7 +463,7 @@ slot_t eraseKernel(ArgsView &, ArgsView &norm, Context &) {
 /// is a node of. The operator writes one of the two statements a parameter is -- the node its body
 /// computes with -- and not the other: the declaration is the entry of the function type a caller
 /// is told about, and nothing outside a block head can write a signature for an edit
-/// (docs/design/graph-editing/README.cn.md 8.4 puts `add_param` after that head for exactly this
+/// (docs/design/graph-editing/edit.cn.md 1 puts `add_param` after that head for exactly this
 /// reason). So the graph this leaves is a graph whose port list is one entry longer than its
 /// signature, which is what a commit refuses and names (`EdgeChecker::checkPortTypes`,
 /// src/kernel/runtime/graph_edges.cpp); a caller that also states the widened signature publishes,
@@ -515,7 +515,7 @@ class StaticArgsView final : public ArgsView {
 
 /// The static value and its type, or nothing: what `eval` reads its operands from and what the
 /// C++ fold's `staticValueOf` reads (minus its walk through a GATE, which the module's reads do
-/// not make; docs/technical/45_graph_module.md).
+/// not make; docs/internals/passes-rewrite.cn.md).
 template <class Draft>
 std::optional<std::pair<slot_t, Type *>> staticValue(const Draft &draft, gc_node_ref_t ref) {
     const auto *h = draft.header(ref);
@@ -539,7 +539,7 @@ std::optional<std::pair<slot_t, Type *>> staticValue(const Draft &draft, gc_node
 /// Null when `n` is no operation (a conversion, a copy, a fill and an access are not evaluated
 /// here; the C++ fold has a case for each), when an operand is no constant of the graph, when
 /// the operator has no kernel, or when evaluating it faults. A fault is not an error value: a
-/// constant expression that can only fault is left as written (design principles 3.9), so this
+/// constant expression that can only fault is left as written (design principles 3.6), so this
 /// raises the warning the C++ fold raises and answers null, and the program behaves the same
 /// with and without the fold.
 slot_t evalKernel(ArgsView &, ArgsView &norm, Context &ctx) {
@@ -572,7 +572,7 @@ slot_t evalKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     // A pure operator that is its ordinary operand 0's value and touches no resource
     // (`OperatorTable::valueIdentity`, the public `tiles:upload` and `tiles:download`) is a value
     // identity. A constant's value lives on the host and is not moved
-    // (docs/design/release/targets/gpu/values.cn.md 4), so the result is that constant rather than a
+    // (docs/design/targets/gpu/values.cn.md 4), so the result is that constant rather than a
     // moved block: the fold replaces the call by the constant itself. Only a call over constants
     // is evaluated here; a call over a changing value stays where it is to move that value.
     StaticArgsView with({}, {});
@@ -717,7 +717,7 @@ uint32_t commonRegionOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t a
 /// Whether a region only records where its code came from: an inlined body, a block carrying
 /// tags or a decorator, or an atomic block. Such a region "holds no execution of its own" -- it is
 /// a grouping mark a pass may dissolve, and its nodes are the nodes of the region around it
-/// (docs/design/effects/edges.cn.md 5.8) -- so it is looked through wherever the graph is read.
+/// (docs/design/graph-model/model.cn.md 6) -- so it is looked through wherever the graph is read.
 bool regionIsLookedThrough(camel::runtime::GCRegionKind kind) {
     return kind == camel::runtime::GCRegionKind::Inline ||
            kind == camel::runtime::GCRegionKind::Block ||
@@ -1015,7 +1015,7 @@ gc_node_ref_t spliceCallInDraft(
 /// first binds the callee's first parameter and so on, and the count is the callee's parameter
 /// count. An argument that is a node of the draft is the call's input at that position; any other
 /// value is written into the draft as a constant of its type. `at` decides the place as well
-/// (docs/design/graph-editing/README.cn.md 7 and 15.3):
+/// (docs/design/graph-editing/edit.cn.md 3):
 ///
 /// * `at` is the call `fn` is made at, written with no argument list -- the shape
 ///   `replace(call, inline(call, ...))` expands in place: the body is spliced where the call stood,
@@ -1115,7 +1115,7 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
     // Every other `at`: the body is made as a call of its own, `args` are that call's actuals, and
     // the call is spliced where `at` stands. An argument that is a node of the draft is the call's
     // input at its position; any other value is written into the draft as a constant of its type,
-    // which is what a value written into a graph is (design principles 7: a closure `(y) => f(3,
+    // which is what a value written into a graph is (design principles 2.3: a closure `(y) => f(3,
     // y)` is how a constant is specialized in, and `add_constant` was the `inline(at, () => v)`
     // case of the same).
     //
@@ -1278,7 +1278,7 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
 /// into the call's place, its parameters bound to the call's arguments and its captures carried in
 /// by the function value -- and the node that holds the body's value is what the operator answers.
 /// The call is gone afterwards, and the body has its place in the block's chain and its order edges
-/// (docs/design/graph-editing/README.cn.md 7 and 15.3).
+/// (docs/design/graph-editing/edit.cn.md 3).
 ///
 /// It is the same splice `inline(t, at, fn)` makes, asked with the call alone: the callee is
 /// whatever graph that call names, read the way `callee(at)` reads it, and not a function value the
@@ -1379,7 +1379,7 @@ slot_t calleeIsSelfKernel(ArgsView &, ArgsView &norm, Context &) {
 
 /// `outline(t, ns)`: the group `ns` of one graph becomes a graph of its own and a call of it takes
 /// the place of the value the group handed on; that call is what the operator answers. It is
-/// `inline`'s reverse (docs/design/graph-editing/README.cn.md 7, 15.3), and the graph it makes is a
+/// `inline`'s reverse (docs/design/graph-editing/edit.cn.md 3), and the graph it makes is a
 /// graph this transaction *made* -- in no program before the edit -- so the commit delivers it
 /// through `noteMadeGraph` and not through what the drafts reach (2.5, 8.1).
 ///
@@ -1472,7 +1472,7 @@ slot_t outlineKernel(ArgsView &, ArgsView &norm, Context &) {
 /// The changed function (of the type that was opened, `F`), or the error value `GraphInvalid` when
 /// a graph it edited breaks an invariant (the message names it). The transaction is over either
 /// way. The commit is a value: it never installs the context's program, whoever the transaction
-/// was opened on (design principles 9.1: a transform gives a new value and changes nothing
+/// was opened on (design principles 10.1: a transform gives a new value and changes nothing
 /// another holder sees). Only the pass driver installs a program, the one a pass hands on
 /// (src/kernel/execute/camel_pass.cpp).
 slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
@@ -1528,7 +1528,7 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
                 !declaration->assignableFrom(const_cast<FunctionType *>(published))) {
                 // The second of the declaration's questions: what the commit published is not
                 // usable where the block's declaration is used. It is a usability question and not
-                // an identity one (design principles 5.2): a body that writes fewer resources than
+                // an identity one (design principles 7.2): a body that writes fewer resources than
                 // the declaration names goes through, and one that writes past it is refused -- the
                 // published type in the words below names the resources it reaches. Answered here,
                 // at the same entry, so no commit answer is asked twice and none is asked

@@ -2,7 +2,7 @@ id = "compile.type_array"
 order = 341
 tier = "fast"
 tags = ["feat", "compile", "types", "array", "intern", "selftest"]
-desc = "The core array type carries dimensions (docs/design/arrays-memory/plan.cn.md section 3.1): one interned object per shape, the relations (equality, assignability, the checked conversion, unification, widening) on the dimensioned type, the call-site binding of dimension names and packs, and the runtime shape check that moved in from the tensor module."
+desc = "The core array type carries dimensions (docs/design/values/arrays.cn.md section 2): one interned object per shape, the relations (equality, assignability, the checked conversion, unification, widening) on the dimensioned type, the call-site binding of dimension names and packs, and the runtime shape check that moved in from the tensor module."
 
 [defaults]
 kind = "behavior"

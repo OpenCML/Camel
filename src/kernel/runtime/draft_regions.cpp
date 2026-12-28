@@ -194,8 +194,8 @@ void GraphDraft::inheritRegion(gc_node_ref_t input, gc_node_ref_t user, DraftEdg
     // runs, not what it reads: moving the user to where the producer runs would change when the
     // user runs -- an effect would run once per pass of a loop it was never written in -- and it
     // would leave the edges the user already carried pointing out of the region it was moved into.
-    // A pair like that is ordered on the node that owns the region (docs/design/effects/edges.cn.md
-    // 4.6), which is the writer's business, not this move's.
+    // A pair like that is ordered on the node that owns the region (docs/design/graph-model/model.cn.md
+    // 5.2), which is the writer's business, not this move's.
     if (slot != DraftEdgeSlot::NormalPorts && slot != DraftEdgeSlot::ContextPorts) {
         return;
     }

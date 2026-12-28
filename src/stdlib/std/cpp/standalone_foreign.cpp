@@ -10,7 +10,7 @@
  * a copy is another handle, and the last release deletes it and hands the object back to the
  * collector. The text is the runtime's own, because only the runtime knows how its objects print.
  * Both are why this half of the type lives here and not in the header: only the runtime can count
- * its own handles and print its own objects (docs/design/cpp-standalone/README.cn.md, section 9).
+ * its own handles and print its own objects (docs/design/targets/cpp.cn.md, section 8).
  */
 
 #include "camel/standalone/foreign.h"

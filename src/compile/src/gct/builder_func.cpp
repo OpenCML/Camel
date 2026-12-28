@@ -122,7 +122,7 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
         }
     };
     signatureVisit_ = false;
-    // The parameters of a lambda whose type was left out (design principles 5.9), filled by GIR
+    // The parameters of a lambda whose type was left out (design principles 7.9), filled by GIR
     // from the function type the lambda stands in.
     const std::vector<Tree::UnwrittenParam> unwrittenParams =
         std::exchange(pendingUnwrittenParams_, {});
@@ -195,7 +195,7 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
         }
     }
     // The applicability condition is built in the scope of the signature: it sees the type
-    // parameters declared at the head and the `with` parameters (design principles 4.4). It is
+    // parameters declared at the head and the `with` parameters (design principles 6.4). It is
     // not evaluated here -- instantiation is where its type parameters have types -- so it is
     // kept on the FUNC, beside the type, for the graph builder.
     node_ptr_t whenNode = nullptr;
@@ -247,21 +247,21 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
         funcType = funcType->withResources(written);
     }
     node_ptr_t typeNode = tree_->makeType(funcType);
-    // A declaration without a body declares an operator of a C++ module (design principles 6.4):
+    // A declaration without a body declares an operator of a C++ module (design principles 9.4):
     // it has a signature and nothing to build, so the FUNC carries its type alone and is marked
     // as a declaration. The graph builder turns it into an operator group instead of a graph
     // (step 1) -- unless its condition is the pass applicability, in which case it
-    // declares a pass and the pipeline reads it (design principles 9.3).
+    // declares a pass and the pipeline reads it (design principles 10.1).
     const bool nativeDeclaration = ast->size() < 2;
     // A pack among the `with` parameters is allowed on a declaration with a body as on one without.
     // The pack rule is the one the ordinary parameters follow
-    // (design principles 4.4, 5.6). Its binding of the call's `with` arguments, and what the body
+    // (design principles 6.4, 7.6). Its binding of the call's `with` arguments, and what the body
     // may do with it, are built where the body is; here the signature keeps it as the `void` slot
     // `addWithRest` writes, which a call never passes a value for.
     // A `.cml` found beside a `.cmo` of the same name is that C++ module's *declaration*
     // module, in which the C++ operators are declared; it may also hold Camel definitions.
     // One module is the pair: declarations and Camel definitions in the `.cml`, the
-    // native kernels they name in the `.cmo` (design principles 10.4).
+    // native kernels they name in the `.cmo` (design principles 8.8).
     if (nativeDeclaration) {
         if (!funcType->hasExitType()) {
             diags_->of(SemanticDiag::NativeDeclarationIncomplete)
@@ -318,7 +318,7 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
     }
     // The dimension names the signature's parameter types bound are in scope in the body: a type
     // the body writes (`let out: f32[n] = ...`) names the extent those parameters bound, exactly
-    // as the return type does (design principles 5.4). They are this signature's names and
+    // as the return type does (design principles 7.4). They are this signature's names and
     // nothing else: a name bound in another declaration is not visible here, and a nested
     // declaration or a nested function type pushes a scope of its own, so these are not visible
     // inside it either.
@@ -375,7 +375,7 @@ node_ptr_t Builder::visitFuncData(const AST::node_ptr_t &ast) {
         }
     }
     // A dimension name lives only in types: it may not be the name of a runtime parameter of the
-    // same signature (design principles 5.4; types.cn.md 5.2). The names bound above are the
+    // same signature (design principles 7.4; types.cn.md 5.2). The names bound above are the
     // signature's own; the parameters of the declaration are its runtime names. `constas` is a
     // compile-time value, not a runtime variable, so it is not one of these.
     if (dimNames_ != nullptr && !dimNames_->empty()) {

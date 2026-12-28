@@ -14,7 +14,7 @@
 
 namespace camel::parse::ast {
 
-// `Name` was the retired `use` declaration (design principles 10.2); the value is kept so that
+// `Name` was the retired `use` declaration (design principles 14.2); the value is kept so that
 // the numbering of the others does not change.
 enum class StmtType { Name, Data, Type, Func, Expr, Exit, Block, UsingNamespace, Tag, Resource };
 
@@ -23,7 +23,7 @@ enum class StmtType { Name, Data, Type, Func, Expr, Exit, Block, UsingNamespace,
 /// writes is not a rule side even when its name ends the way a side's name does.
 enum class RuleSide : uint8_t { None, Left, Right, Condition };
 
-/// Where a tag may be written (design principles 6.2). The bits are those of
+/// Where a tag may be written (design principles 9.2). The bits are those of
 /// camel::core::tag::Position: the AST builder converts them with a cast.
 enum class TagPosition : uint8_t {
     None  = 0,
@@ -49,7 +49,7 @@ class StmtLoad : public Load {
     void setDoc(std::string doc) { doc_ = std::move(doc); }
 
     /// For a declaration written in namespace blocks: the `using namespace` written in those
-    /// blocks (design principles 10.2: a `using` applies to the block it is written in; the
+    /// blocks (design principles 14.2: a `using` applies to the block it is written in; the
     /// blocks are flattened into the module's declarations, so each declaration carries them).
     const std::vector<Reference> &scopeUsings() const { return scopeUsings_; }
     void addScopeUsings(const std::vector<Reference> &usings) {
@@ -58,7 +58,7 @@ class StmtLoad : public Load {
 
     /// For a declaration written in namespace blocks: the namespaces of the blocks it is written
     /// in, outermost first. A declaration's name is qualified by them except an operator's, whose
-    /// name is the operator's (design principles 4.3) and which is lowered in its block; it is
+    /// name is the operator's (design principles 6.3) and which is lowered in its block; it is
     /// the same scope the declaration's names are looked up in. Empty for a declaration written
     /// at the module's top level.
     const std::vector<std::string> &declaredIn() const { return declaredIn_; }
@@ -96,7 +96,7 @@ class FuncDeclLoad : public StmtLoad {
 
     const Reference &ref() const { return ref_; }
 
-    /// An operator overload, `func operator +(...)` (design principles 4.3): the symbol as
+    /// An operator overload, `func operator +(...)` (design principles 6.3): the symbol as
     /// written (`+`, `[]`); empty for an ordinary function. ref() is then the reserved name of
     /// the operator's function (`__add__`), or `operator <symbol>` when the symbol cannot be
     /// overloaded with that many parameters, which the GCT builder reports.
@@ -105,7 +105,7 @@ class FuncDeclLoad : public StmtLoad {
 
     /// The function the compiler writes for a rule that declares `with` parameters: the rule's
     /// own parameters, and a call of it (`name<value>`) is what gives the `Rule` (design
-    /// principles 5.5). A program never writes one; the rule declaration does.
+    /// principles 7.5). A program never writes one; the rule declaration does.
     bool ruleBinding() const { return ruleBinding_; }
     void setRuleBinding() { ruleBinding_ = true; }
 
@@ -115,7 +115,7 @@ class FuncDeclLoad : public StmtLoad {
     void setRuleSide(RuleSide side) { ruleSide_ = side; }
 
     /// The implementation a `native` declaration names, `from 'module:name'` after its signature
-    /// (design principles 6.4): the operator of a C++ module, which is what the declaration means
+    /// (design principles 9.4): the operator of a C++ module, which is what the declaration means
     /// when it has no Camel body. Empty when the declaration names none: a declaration with a
     /// body, or one written `native` and refused for the missing clause.
     const std::string &nativeFrom() const { return nativeFrom_; }
@@ -163,7 +163,7 @@ class TypeDeclLoad : public StmtLoad {
     bool derived_   = false;
 };
 
-/// A resource declaration (design effects plan 3.1, design principles 3.3, 9.12):
+/// A resource declaration (docs/design/evaluation/resources.cn.md 4, design principles 3.3, 11.3):
 ///
 ///   resource fs
 ///   resource io = [console, fs]
@@ -255,7 +255,7 @@ class StmtBlockLoad : public StmtLoad {
     void sync() { synced_ = true; }
     bool synced() const { return synced_; }
 
-    /// An `atomic` block (design concurrency, layer 4). Its list of resources, when it wrote one,
+    /// An `atomic` block (docs/design/evaluation/concurrency.cn.md 4). Its list of resources, when it wrote one,
     /// is the child "AtomicLock" below.
     void setAtomic() { atomic_ = true; }
     bool atomic() const { return atomic_; }
@@ -263,7 +263,7 @@ class StmtBlockLoad : public StmtLoad {
     // The children of a block, in this order (each only when it is there):
     //   [0] RepeatedLoad("Stmt")          the statements (always)
     //   [1] RepeatedLoad("FuncAnno")      the decorators after the statements' child, in the
-    //                                    order written (`@d { ... }`, language reference 7.6)
+    //                                    order written (`@d { ... }`, docs/reference/tags.cn.md 1)
     //   [2] RepeatedLoad("TagUse")        the tag uses written `#tag` before the block
     //       RepeatedLoad("AtomicLock")    the list written after `atomic`: data expressions, each
     //                                    a resource the block locks (only when a list was written)
@@ -277,7 +277,7 @@ class StmtBlockLoad : public StmtLoad {
     bool atomic_ = false;
 };
 
-/// One `#` form (design principles 6.2): `#name`, `#name(args)`, and each member of
+/// One `#` form (design principles 9.2): `#name`, `#name(args)`, and each member of
 /// `#[a, b(v)]`. Its arguments, when it has any, are one RepeatedLoad("Data") child of data
 /// expressions (compile-time values). The tag is resolved where it is written, when the tree is
 /// built: a tag written at a position it does not list, or with the wrong number of arguments,
@@ -299,7 +299,7 @@ class TagUseLoad : public Load {
     uint32_t scope_ = 0;
 };
 
-/// A tag declaration (design principles 6.2):
+/// A tag declaration (design principles 9.2):
 ///
 ///   tag width(w: int) on field
 ///   export tag vjp::<F>(rule: F) on func when is_function::<F>()

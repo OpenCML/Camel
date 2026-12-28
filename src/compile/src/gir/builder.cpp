@@ -205,7 +205,7 @@ void Builder::buildEntryCall() {
     }
     if (entryGraph == nullptr && libraryEntryExpected_ != nullptr) {
         // A pass is a generic function of the function it transforms (`(f: F) => F!`, design
-        // principles 9.1): the entry is its instance that is a function of the expected type.
+        // principles 10.1): the entry is its instance that is a function of the expected type.
         if (auto group = genericAt(entryName); group.has_value()) {
             if (GenericGroup *templates = genericGroupOf(group.value()); templates != nullptr) {
                 for (const generic_template_ptr_t &tmpl : *templates) {
@@ -265,7 +265,7 @@ void Builder::buildEntryCall() {
             // The entry graph takes the same parameters, and a pack among the `with` ones is not
             // one of them: a pack is the arguments a call writes beyond the fixed parameters, and
             // the entry graph is called with the values given from outside, one per parameter
-            // (design principles 4.4, 5.6).
+            // (design principles 6.4, 7.6).
             const size_t entryWithPorts =
                 entryType->withTypesCount() - (entryType->hasWithRest() ? 1 : 0);
             for (size_t i = 0; i < entryWithPorts; ++i) {
@@ -336,7 +336,7 @@ void Builder::buildEntryCall() {
     }
     // The root graph is the program's own exit: a fault that no `try` block of the program caught
     // reaches it, and there the program ends at the position the fault carries (design principles
-    // 3.9). A pass's root is the root of the program it runs, so this is also where a pass says
+    // 3.6). A pass's root is the root of the program it runs, so this is also where a pass says
     // what happens to a fault that leaves it.
     program_->rootGraph_->edit().setExitBehavior(camel::runtime::GraphExitBehavior::Terminate);
     // The module's own root graph holds the top-level statements and is finished here, where no
@@ -549,7 +549,7 @@ void Builder::rejectRedeclaredFunction(
     // signatures, one with other names for the type variables, so the second is a
     // redeclaration too: the two write the same call (`generic_same_signature`). Two that write
     // `when` conditions are told apart by them, exactly as two ordinary declarations of one
-    // signature are (design principles 4.4: "同一检查适用于所有带 `when` 的同名重载（有函数体的
+    // signature are (design principles 6.4: "同一检查适用于所有带 `when` 的同名重载（有函数体的
     // 普通函数也一样），不是 `#impl` 声明的特例"): the same separation the loop below asks about
     // ordinary functions, asked here about two generic ones.
     if (auto group = templateScope_->get(name, false);
@@ -708,8 +708,8 @@ void Builder::rejectRedeclaredFunction(
         if (sameParameters(graph->funcType(), funcType)) {
             // Two declarations of one name with the same parameters are told apart by their
             // conditions, if they write any: `when` is the applicability condition of an
-            // overload (design principles 4.4), so two whose conditions exclude each other cover
-            // one family of argument types each and are overloads (design principles 4.4: the same
+            // overload (design principles 6.4), so two whose conditions exclude each other cover
+            // one family of argument types each and are overloads (design principles 6.4: the same
             // check applies to every same-named overload that has `when`, ordinary functions with
             // bodies included).
             if (const auto *ownWhen = GCT::Tree::of(gct)->whenOf(gct)) {
@@ -848,7 +848,7 @@ node_handle_t Builder::resolveNodeByRef(const std::string &name) {
     if (!optSrcNode.has_value()) {
         // A name that is another module's exported top-level `var`: the place it stands for is
         // the module's own cell, and both sides read and write that one place (design principles
-        // 10.1, the module's values). No version of the name is made here and no cell is made
+        // 14.1, the module's values). No version of the name is made here and no cell is made
         // where the name is used: the cell the module declares is what the name denotes.
         optSrcNode = importedModuleVariableCell(name);
     }
@@ -1154,7 +1154,7 @@ bool Builder::isPassDeclaration(const GCT::node_ptr_t &gct) {
     if (when == nullptr) {
         return false;
     }
-    // A pass is a function transform `(f: F) => F!` (design principles 9.1): one ordinary
+    // A pass is a function transform `(f: F) => F!` (design principles 10.1): one ordinary
     // parameter and the same type, failable, as the result, and `when is_function::<F>()`. That is
     // the whole classification; what implements it does not enter. A body-less declaration of
     // another shape that is conditioned the same way declares an operator of a function value
@@ -1230,7 +1230,7 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
     ENTER("DECL");
     if (gct->nativeDeclaration()) {
         if (isPassDeclaration(gct)) {
-            // A pass is a function transform `(f: F) => F!` (design principles 9.1), and the
+            // A pass is a function transform `(f: F) => F!` (design principles 10.1), and the
             // command line's word names it (9.3). This records the name: the export list reads it,
             // and that is where a pass that a program may call becomes an entity of the module --
             // when its declaration is the name the module answers under, which is a question about
@@ -1239,7 +1239,7 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
             currentUnit()->passDeclarationNodes[gct->name()] = gct;
             // A pass-shaped declaration is also the operator it names when the operator table has
             // traits for that URI: those are the passes a program may call as a function through
-            // the general pass-call entry (design principles 9.1, 9.3). A declaration whose `from`
+            // the general pass-call entry (design principles 10.1). A declaration whose `from`
             // names no such operator is the pass alone: its `from` names the kernel the pipeline's
             // word runs, checked where it is written, and no operator rule is made for it.
             if (!declarationHasOperator(gct)) {
@@ -1260,10 +1260,10 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
                 return nullptr;
             }
         }
-        // A body-less declaration declares an operator of a C++ module (design principles 6.4):
+        // A body-less declaration declares an operator of a C++ module (design principles 9.4):
         // it is checked and kept as an operator rule, not as a graph (step 1).
         // A `constas` parameter is the declaration's compile-time parameter, and a body-less
-        // declaration carries it the same way a function with a body does (design principles 5.4):
+        // declaration carries it the same way a function with a body does (design principles 7.4):
         // the parameter sits in the declaration's function type, and the call that supplies it is
         // held to a compile-time constant by that type. The operator it declares needs nothing
         // else -- the value reaches it as one of the call's `with` slots, as a `with` parameter's
@@ -1282,7 +1282,7 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
     if (!gct->isFunc()) {
         currentUnit()->typeDecls[Reference(gct->name())] = type;
         // The tags written before the declaration (`#tag type P = ...`) belong to it, and so do
-        // those written on the fields of the struct it writes (design principles 6.2). They are
+        // those written on the fields of the struct it writes (design principles 9.2). They are
         // read from C++ with tag::ofDeclaration / tag::ofField.
         const TagFacts tags = tagFactsOf(gct, camel::core::tag::Type);
         camel::core::tag::attachToDeclaration(*module_, Reference(gct->name()), tags.declaration);
@@ -1312,13 +1312,13 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
     if (const auto *when = GCT::Tree::of(gct)->whenOf(gct)) {
         // The declaration's condition, kept while the declarations of one name are read: the
         // next declaration of the name is compared with this one before either body is built
-        // (`rejectRedeclaredFunction`; design principles 4.4, and the rule on
+        // (`rejectRedeclaredFunction`; design principles 6.4, and the rule on
         // `impl-declaration-arms`).
         whenClauses_[graph.get()] = *when;
     }
     // The declaration's parameter defaults are evaluated here, where the declaration is,
     // before any body is built: a call written above the definition fills them too, and every
-    // call shares the one value (design principles 4.4).
+    // call shares the one value (design principles 6.4).
     evaluateDefaults(gct, funcType, graph.get(), false);
     leaveScope();
 
@@ -1332,7 +1332,7 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
 /// parameter -- the refusal of a function value that came in through it -- points at the
 /// parameter itself.
 ///
-/// A declaration is two nodes before it is one graph (design principles 6.4, step 1): the node the
+/// A declaration is two nodes before it is one graph (design principles 9.4, step 1): the node the
 /// declaration is read from and the node its body is built from may be entered in either order,
 /// and the parameter list was parsed once, under the declaration they both come from. So the walk
 /// follows the derivation chain and takes the first bundle that numbers its parameters.
@@ -1406,7 +1406,7 @@ void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec) {
 }
 compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     ENTER("FUNC");
-    // The function type the position of this lambda expects (design principles 5.9). A body
+    // The function type the position of this lambda expects (design principles 7.9). A body
     // clears the expected type, so it is read before the scope that does so.
     Type *const expectedHere = expectedValueType_;
     ExpectedValueScope functionScope(expectedValueType_, nullptr);
@@ -1436,7 +1436,7 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
         LEAVE("FUNC");
         return nullptr;
     }
-    // The tags written before the declaration (design principles 6.2) are resolved here, before
+    // The tags written before the declaration (design principles 9.2) are resolved here, before
     // the generic early return: they hold for the declaration (`on func`) or for the nodes of its
     // body (`on nodes`). The body's are handed to buildFuncBody below; a tag on a lambda has no
     // declaration to belong to.
@@ -1479,7 +1479,7 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     }
     if (name.empty()) {
         // A lambda's parameters that write no type take it from the function type of the
-        // position the lambda stands in (design principles 5.9). What the position gives the
+        // position the lambda stands in (design principles 7.9). What the position gives the
         // lambda -- the completed signature, the packs its list wrote, or the parameter it does
         // not determine -- is the type-checking stage's answer, read here; this builder completes
         // nothing of its own.
@@ -1498,7 +1498,7 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
         }
         // The position may hand back nothing (`with <f: (item: int) => void>`): the value the
         // body of the function written there ends with is dropped, so its last statement is a
-        // value nothing takes (design principles 11.3). Which position that is comes from the
+        // value nothing takes (design principles 14.5). Which position that is comes from the
         // parameter's type, not from where the lambda was written; a lambda that writes its own
         // result type is judged by that instead (`: void` follows the same rule below the body).
         // The position must write that `void`: a function type whose result is still open
@@ -1516,7 +1516,7 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     rejectRedeclaredFunction(name, funcType, gct, true);
     rejectOperatorConflict(name, funcType, gct);
     compile_graph_ptr_t graph = enterScope(funcType, name, parameterPortOrigins(context_, gct));
-    // A `try` block's body is its own fault boundary (design principles 3.9): what its graph does
+    // A `try` block's body is its own fault boundary (design principles 3.6): what its graph does
     // with a fault that reaches its exit is written on the graph itself -- the faults that arise in
     // it become error values -- so a reader of the graph (a scheduler, a pass that must not weld
     // across the boundary) asks the graph and not the name of the call that made it.
@@ -1531,7 +1531,7 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     if (const auto *when = GCT::Tree::of(gct)->whenOf(gct)) {
         // The condition belongs to the function, not to its instance: it is evaluated when
         // this graph is selected by a call, where the types and the `with` arguments of the
-        // call are known (design principles 4.4).
+        // call are known (design principles 6.4).
         whenClauses_[graph.get()] = *when;
         // A condition that is malformed -- not a bool, a name the declaration does not make
         // visible, a query an open type cannot answer -- is a declaration-site error, and is
@@ -1599,7 +1599,7 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     attachRuleGraphs(graph, tags.declaration);
     // A declaration fact that has to live on the graph itself: a scheduler reads
     // `#independent` from the exit node of the function it is about to call (design 3.6), and
-    // `std::macro` reads `#macro` from the same node (design principles 8) — both are the
+    // `std::macro` reads `#macro` from the same node (design principles 9.8) — both are the
     // declaration's fact, not a flag written beside it. `#jit` is read the same way by
     // `jit::compile`, which replaces the calls of a function whose graph carries it, and
     // `#recompute` by `split`, which leaves the calls of such a function out of the residuals.
@@ -1611,7 +1611,7 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     if (name.empty()) {
         camel::core::tag::markMacro(graph->edit(), enclosingDeclaration_);
     }
-    // The declaration's facts go with the graph (design principles 6.2, 10.1): a pass reads what
+    // The declaration's facts go with the graph (design principles 9.2, 14.1): a pass reads what
     // a declaration writes through the function it was given — `#jvp(rule)` names a rule graph,
     // a numeric permission is a flag — not through the module that declares it. A declaration
     // fact is not a node attribute (`attr::fateOf` records that), so it stays cold metadata of
@@ -1726,7 +1726,7 @@ void Builder::buildFuncBody(
     const std::string &name, const TagFacts &bodyTags, const ConstasValues *bodyConstas,
     const std::vector<GenericValueParameter> *genericValueParameters) {
     // A rule's right side is expanded where the rule is applied: while the pattern is built its
-    // `static` calls stay marked calls (design principles 6.5). A lambda written in the right side
+    // `static` calls stay marked calls (design principles 9.7). A lambda written in the right side
     // is part of it; a function it calls is a body of its own and is built as one. The rule
     // declaration marked the function's syntax and the mark travelled to its construction node;
     // the graph carries it on so that the rewrite engines and rulesets read the graph, not its
@@ -1764,7 +1764,7 @@ void Builder::buildFuncBody(
         instantiationDepth_ == 0;
     // A body built on the way of an expanded `static` call (an instance the call asks for, a
     // lambda written in its body) is a body of its own: the values the marked call bound are not
-    // the values its own computations read (design principles 6.5). Entering the scope explicitly
+    // the values its own computations read (design principles 9.7). Entering the scope explicitly
     // gives this body an empty expansion context and restores the enclosing one when it ends.
     StaticExpansionScope expansionScope(*this, nullptr);
     // The function's graph has the permissions of its own body (which include those of the
@@ -1773,7 +1773,7 @@ void Builder::buildFuncBody(
     // written before the declaration (`#[contract] func f`) grant to the body too.
     // A lambda is different: its body is an expression written where the lambda is, so it also
     // inherits the permissions in force there (`#[reassociate] func f` grants to the lambda in
-    // f's body, design principles 7.5). A named function is built on demand, possibly from a
+    // f's body, design principles 8.5). A named function is built on demand, possibly from a
     // call site, so it must not take the permissions of the place that built it.
     const camel::core::sem::PermissionMask inherited =
         name.empty() ? numericPermissions_ : camel::core::sem::kNoPermissions;
@@ -1811,7 +1811,7 @@ void Builder::buildFuncBody(
     // (`on nodes`), for everything written in it.
     AttrScope attrs(currentAttrs_, camel::core::attr::unite(currentAttrs_, bodyTags.nodes));
     // The body and the place it is written in are kept for a `static` call of it: the call builds
-    // this body again in its caller's graph (design principles 6.5).
+    // this body again in its caller's graph (design principles 9.7).
     rememberStaticBody(graph, gct);
     // A function (or a lambda) written inside a `match type` arm has returns of its own.
     StaticBodyScope *outerStaticBody = std::exchange(activeStaticBody_, nullptr);
@@ -2089,7 +2089,7 @@ void Builder::buildFuncBody(
             inferredExitGraphs().insert(unitGraphKeyOf(graph)); // the body sets it from now on
         }
         // The values of the instance's `constas` parameters: the body reads them as static
-        // values, much as a `static for` reads its round's `n` (design principles 5.4). They
+        // values, much as a `static for` reads its round's `n` (design principles 7.4). They
         // are not ports, so they are not names of the graph; the scope is the body's.
         if (!constasBindings_.empty()) {
             staticValueScopes_.emplace_back();
@@ -2119,7 +2119,7 @@ void Builder::buildFuncBody(
         setBodyResult(graph, dropped ? nullptr : bodyResult, dropped ? 0 : gct->at(1)->origin());
         // The tags written before the function are the placement of its body as a whole: a
         // consumer that asks the body region (region 0) finds them without walking the nodes
-        // (docs/design/gpu/README.cn.md 2.2). Only the tags written on this declaration, not
+        // (docs/design/targets/gpu/placement.cn.md 2). Only the tags written on this declaration, not
         // those of the scope it is written in, which the nodes carry themselves.
         if (bodyTags.nodes != camel::core::attr::kNoAttrs) {
             graph->edit().setRegionAttrs(0, bodyTags.nodes);
@@ -2143,7 +2143,7 @@ void Builder::buildFuncBody(
         // A resource-generic template keeps its signature open: its resources are the variables
         // an instance fills, not this body's fixed reach. A lambda written in place is not an
         // ordinary function either: its signature is the one the position it stands in expects
-        // (design principles 5.9), so a set naming a class of the clause's no word is not written
+        // (design principles 7.9), so a set naming a class of the clause's no word is not written
         // onto it -- the position's signature stays, and the lambda's reach joins the enclosing
         // body and the argument it is handed as.
         if (graph->funcType() != nullptr &&
@@ -2152,7 +2152,7 @@ void Builder::buildFuncBody(
               // A declaration that writes the capability and nothing else (`f! spelling`) is the
               // one Generic signature that wrote a clause: it promises nothing about its resources,
               // so nothing is measured onto it, and it is not one of the bodies whose set is
-              // inferred (design principles 9.5, and `checkInferredResources` reads exactly this).
+              // inferred (design principles 10.4, and `checkInferredResources` reads exactly this).
               !graph->funcType()->resources().spelling) ||
              graph->funcType()->resources().onlySet)) {
             // Its signature carries an inferred set from here on: this is what the settled
@@ -2191,7 +2191,7 @@ void Builder::buildFuncBody(
                 // two instances that reach different classes are different values. A lambda
                 // written in place keeps the position's signature: its type is shared with the
                 // value constructed there and with any other build of the same node (design
-                // principles 5.9), so its reach joins the enclosing body and the argument it is
+                // principles 7.9), so its reach joins the enclosing body and the argument it is
                 // handed as instead.
                 camel::core::sem::ResourceSignature published =
                     runtime::bodySignature(owner, graph->view());
@@ -2281,7 +2281,7 @@ node_handle_t Builder::droppedValueAt(const GCT::node_ptr_t &last) {
 node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpected) {
     ENTER("EXEC");
     // The tags written before the block hold for the nodes written in it (`#kernel { ... }`,
-    // design principles 6.2): they join the attributes in force where the block is written.
+    // design principles 9.2): they join the attributes in force where the block is written.
     const TagFacts blockTags = tagFactsOf(gct, camel::core::tag::Nodes);
     // The permissions of this scope (they include those of the enclosing ones) are in force
     // for everything built in it, arms and lambdas included. A permission written as a tag
@@ -2338,7 +2338,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
         regionScope.transaction->edit().setInsertRegion(atomic.region);
         atomicBlocks_.push_back(std::move(atomic));
     }
-    // The `using namespace` written in this block are in force in it (design principles 10.2).
+    // The `using namespace` written in this block are in force in it (design principles 14.2).
     UsingScope usings(*this, GCT::Tree::of(gct)->usingsOf(gct));
     bool old                  = synced_;
     node_handle_t oldFuncNode = lastSyncedNode_;
@@ -2353,7 +2353,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
         lastSyncedNode_ = {};
     }
     // The block whose statements are built here: a block written inside a body is a block of its
-    // own, and a `return` in it gives its value, not the function's (design principles 7.3).
+    // own, and a `return` in it gives its value, not the function's (design principles 8.3).
     struct BlockScope {
         const GCT::Node *&slot;
         const GCT::Node *outer;
@@ -2409,7 +2409,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
     // entry the last one opened).
     std::optional<size_t> afterFailEntry;
     // Whether this block has met a `return` of its own. A `return` gives the value of the block it
-    // is written in (design principles 7.3), so a statement written after it in this block is never
+    // is written in (design principles 8.3), so a statement written after it in this block is never
     // reached, and the block has nothing left for it to give.
     bool returned = false;
     // A block that is itself a statement whose value nothing takes drops the value of its last
@@ -2455,7 +2455,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             any result;
             // The body's value, in the position of the body (see visitBodyNode): the same
             // expected-type channel every other position uses, and checkValue converts a
-            // literal or empty array there (design principles 5.1).
+            // literal or empty array there (design principles 7.1).
             // A function declaration is a statement, not a value: it leaves the block's value
             // as it was (an empty-named FUNC is a lambda written in place, and is a value).
             const bool declaration = declarationAt(i);
@@ -2465,7 +2465,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             // it -- the rule the branch below states for every statement, which the last
             // statement of a `=> void` body did not keep. Handing that position in made a
             // closure written as an argument of the initializer a body that drops its value
-            // (that is what a position taking no value means, design principles 3.9), and the
+            // (that is what a position taking no value means, design principles 3.6), and the
             // unused-pure-value rule then refused the body's own expression:
             //     func f() => void { let total = xs->fold<func (acc: int, x: int) { acc + x }, 0>
             //     }
@@ -2521,7 +2521,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             if (unused && result.has_value() && result.type() == typeid(node_handle_t)) {
                 rejectUnusedPureResult(child, any_cast<node_handle_t>(result));
             }
-            // A statement written after a `fail` in the same block (design principles 3.9):
+            // A statement written after a `fail` in the same block (design principles 3.6):
             // the `fail` never returns, so where it is executed
             // nothing written after it in the block is reached. Recorded here and reported when
             // the body is complete, because whether the `fail` runs at all is a fact about the
@@ -2618,7 +2618,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
                 node_handle_t gate = currGraph_->addGateNode(nodeTypeOf(res));
                 linkNodes(LinkType::Norm, res, gate);
                 // The chain's tail reaches the block's value by a sync edge -- the block's value
-                // node not being one this block alone owns (docs/design/effects/edges.cn.md 5.3)
+                // node not being one this block alone owns (docs/design/graph-model/model.cn.md 5.3)
                 // -- with the control edge the kind names the same pair with beside it. The tail
                 // may be the node the GATE reads, and the wait is then the only edge that reaches
                 // the GATE at all, so this pair is written as it stands rather than dropped as

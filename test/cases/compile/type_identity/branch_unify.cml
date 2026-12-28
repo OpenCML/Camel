@@ -1,5 +1,5 @@
 /**
- * The two arms of a branch have the type they have in common (design principles 5.1): arrays that
+ * The two arms of a branch have the type they have in common (design principles 7.1): arrays that
  * differ in length are an array of unknown length, and so are the same arrays inside a tuple, a
  * struct, a nullable and the result of a function.
  */

@@ -171,7 +171,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.check_bound_follows_the_permission"
-desc = "The check takes the error bound of the permission a rule needs, not one uniform bound (design principles 7.2-7.4): the same wrong equation (x*2.0 => x*2.000000001, about 5e-10 relative) is rejected under reassociate, whose proposition is real equality and whose permission covers a rounding of the result -- 5e-10 is far outside it -- and accepted under change_precision, whose bound is bf16's 2^-8 per step. A looser uniform bound would hide the first rule."
+desc = "The check takes the error bound of the permission a rule needs, not one uniform bound (design principles 8.2-8.4): the same wrong equation (x*2.0 => x*2.000000001, about 5e-10 relative) is rejected under reassociate, whose proposition is real equality and whose permission covers a rounding of the result -- 5e-10 is far outside it -- and accepted under change_precision, whose bound is bf16's 2^-8 per step. A looser uniform bound would hide the first rule."
 kind = "behavior"
 case = "../../../cases/modules/rules/check_bound.cml"
 args = ["${case}", "std::nvm"]
@@ -182,7 +182,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.a_reassociate_rule_is_compared_in_the_higher_precision"
-desc = "A rule that asks for `reassociate` or `contract` is compared where the real value is: both sides evaluated in the reference's precision, never one element-type result against another (which corrected the method the library's `array_combine_mixed` was refused by). `x*48 + x*(-47) => x*1` at the sample the check draws (`x = 1e+30`) has two element-type results 27 ulps of the result apart -- `1.0000041e+30` against `1e+30`, far outside the 11 the reassociate contract allows -- and one real value, so the rule is right and the verdict is `sampled`. The rules around it pin the half of the proposition that still refuses and the licences that narrow it, each licence one rule apart from the verdict it changes: two sides whose real values agree but whose special values differ bit for bit (a NaN against a zero at `x = 1e+30`) are `refuted`, and the NaN is written `nan`, without a sign -- the sign bit of the NaN that `inf + (-inf)` makes is whatever the hardware's default NaN carries, which x86 sets and arm64 does not, so the reading that pinned `-nan` pinned the host; a NaN's text never carries a sign (`docs/design-principles.cn.md §7.7`), and `sampleText` now formats through the same `withoutNaNSign` every other printed value already used -- and the same law with `no_infs` (`overflow_licensed`) or with `no_nans` (`nan_licensed`) is `sampled`, because each licence assumes no value is an infinity or a NaN, the two overflowing products and the NaN they make included, so the point where `x * 1e30` leaves `f32`'s range is outside the domain the law claims; two zeros of different sign are refused and the same zero law with `no_signed_zeros` is `sampled`, because that licence makes the sign of a zero unobservable -- as `zero_sign_exact` shows on a rule with no numeric grant at all, where the comparison is bit for bit and the sign of a zero is part of those bits; and `real_difference`, whose two sides are `2x` and `3x`, is `refuted` with the real values named as what differs, so a rounding the licence allows is never read as any difference being allowed."
+desc = "A rule that asks for `reassociate` or `contract` is compared where the real value is: both sides evaluated in the reference's precision, never one element-type result against another (which corrected the method the library's `array_combine_mixed` was refused by). `x*48 + x*(-47) => x*1` at the sample the check draws (`x = 1e+30`) has two element-type results 27 ulps of the result apart -- `1.0000041e+30` against `1e+30`, far outside the 11 the reassociate contract allows -- and one real value, so the rule is right and the verdict is `sampled`. The rules around it pin the half of the proposition that still refuses and the licences that narrow it, each licence one rule apart from the verdict it changes: two sides whose real values agree but whose special values differ bit for bit (a NaN against a zero at `x = 1e+30`) are `refuted`, and the NaN is written `nan`, without a sign -- the sign bit of the NaN that `inf + (-inf)` makes is whatever the hardware's default NaN carries, which x86 sets and arm64 does not, so the reading that pinned `-nan` pinned the host; a NaN's text never carries a sign (`docs/design-principles.cn.md §8.7`), and `sampleText` now formats through the same `withoutNaNSign` every other printed value already used -- and the same law with `no_infs` (`overflow_licensed`) or with `no_nans` (`nan_licensed`) is `sampled`, because each licence assumes no value is an infinity or a NaN, the two overflowing products and the NaN they make included, so the point where `x * 1e30` leaves `f32`'s range is outside the domain the law claims; two zeros of different sign are refused and the same zero law with `no_signed_zeros` is `sampled`, because that licence makes the sign of a zero unobservable -- as `zero_sign_exact` shows on a rule with no numeric grant at all, where the comparison is bit for bit and the sign of a zero is part of those bits; and `real_difference`, whose two sides are `2x` and `3x`, is `refuted` with the real values named as what differs, so a rounding the licence allows is never read as any difference being allowed."
 kind = "behavior"
 case = "../../../cases/modules/rules/check_real_equality.cml"
 args = ["${case}", "std::nvm"]
@@ -327,7 +327,7 @@ timeout_ms = 20000
 [[tests]]
 name = "rules.multiset_keeps_the_effect_a_dropped_factor_runs"
 tier = "slow"
-desc = "A rewrite keeps every effect the program runs (design principles 9.7): `x * 0 => 0` fires on `a * 0` and not on `effectful(a) * 0`, whose other factor runs a call that prints. The counts show the product that stayed, and the program prints the call."
+desc = "A rewrite keeps every effect the program runs (design principles 11.1): `x * 0 => 0` fires on `a * 0` and not on `effectful(a) * 0`, whose other factor runs a call that prints. The counts show the product that stayed, and the program prints the call."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
 args = ["${case}", "multiset_counts::report_effects", "multiset_counts::multiset", "multiset_counts::report_effects", "std::nvm"]
@@ -430,7 +430,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.requires_default_permission"
-desc = "A rule that requires `reassociate`, which design principles 7.3 allows by default, applies without any grant: both products are folded."
+desc = "A rule that requires `reassociate`, which design principles 8.3 allows by default, applies without any grant: both products are folded."
 kind = "behavior"
 case = "../../../cases/modules/rules/requires_target.cml"
 args = ["${case}", "counts::report_requires", "requires::apply_default", "counts::report_requires", "std::nvm"]
@@ -536,7 +536,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.fact_reads_a_fact_at_the_type_argument_it_is_given"
-desc = "A fact whose head declares a type parameter is one declaration and one fact per type argument (rewrite design 7.5). A rule's parameter is declared `y: T`, so the node its condition hands the query has the value type `T` and `depth(y)` is read at the type argument the declaration gives, the way any generic call infers one from its arguments (design principles 5.9); the fact body's own `x` is a case node, which states no value type, so the query there writes `depth::<T>(x)`. `drop_deep` rewrites `x + y` to `x` only where `depth(y) > 1`, so `target` (`a + (b + 1)`) loses its outer addition and `keep` (`a + b`) keeps its own: `keep`'s second operand is a parameter, which is depth 0 in the draft condition, so the rule does not drop it; `target`'s second operand is the addition `b + 1`, depth 2 there, so the rule drops the whole outer addition of `target` and leaves `a`. On the frozen graphs a parameter has the depth of its callers' actual constants (1), so `keep`'s addition is depth 2; the two reports are `target 5 keep 2` (3 + 2 additions deep, then 2) and `target 0 keep 2`, and `target(3, 4)` is 3 where it was 8."
+desc = "A fact whose head declares a type parameter is one declaration and one fact per type argument (rewrite design 7.5). A rule's parameter is declared `y: T`, so the node its condition hands the query has the value type `T` and `depth(y)` is read at the type argument the declaration gives, the way any generic call infers one from its arguments (design principles 7.9); the fact body's own `x` is a case node, which states no value type, so the query there writes `depth::<T>(x)`. `drop_deep` rewrites `x + y` to `x` only where `depth(y) > 1`, so `target` (`a + (b + 1)`) loses its outer addition and `keep` (`a + b`) keeps its own: `keep`'s second operand is a parameter, which is depth 0 in the draft condition, so the rule does not drop it; `target`'s second operand is the addition `b + 1`, depth 2 there, so the rule drops the whole outer addition of `target` and leaves `a`. On the frozen graphs a parameter has the depth of its callers' actual constants (1), so `keep`'s addition is depth 2; the two reports are `target 5 keep 2` (3 + 2 additions deep, then 2) and `target 0 keep 2`, and `target(3, 4)` is 3 where it was 8."
 kind = "behavior"
 case = "../../../cases/modules/rules/fact_at_type_argument_target.cml"
 args = ["${case}", "fact_at_type_argument::report", "fact_at_type_argument::apply", "fact_at_type_argument::report", "std::nvm"]
@@ -546,7 +546,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.a_nodes_value_type_is_a_type_a_program_writes"
-desc = "A node's value type is a type a program writes (language reference 9, design principles 5.9): `depthOfWritten(n: Node<int>)` is given a node whose value type is stated, so `depth(n)` infers the fact's type argument from it, the way any generic call infers one from its arguments; a node a pass read out of a graph states no value type, so `depthOfBare(n: Node)` writes `depth::<int>(n)`. Both read the same fact of the two additions of `target` (`a + (b + 1)`, depths 2 and 3), so the report is `written 5 bare 5` and the value is `8`."
+desc = "A node's value type is a type a program writes (docs/reference/graph.cn.md 3, design principles 7.9): `depthOfWritten(n: Node<int>)` is given a node whose value type is stated, so `depth(n)` infers the fact's type argument from it, the way any generic call infers one from its arguments; a node a pass read out of a graph states no value type, so `depthOfBare(n: Node)` writes `depth::<int>(n)`. Both read the same fact of the two additions of `target` (`a + (b + 1)`, depths 2 and 3), so the report is `written 5 bare 5` and the value is `8`."
 kind = "behavior"
 case = "../../../cases/modules/rules/fact_value_type_target.cml"
 args = ["${case}", "fact_value_type::report", "std::nvm"]
@@ -568,7 +568,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.a_query_given_a_value_names_the_node_type_it_takes"
-desc = "A fact is asked about a node, so a query handed a value is refused with the type its parameter takes and the type the argument has (language reference 9, design principles 5.9): `depth(a)` in a function whose parameter is an `int` names the query's parameter as a node of a value type -- `Node<T>` -- against the `int` value given, which is not the `NoMatchingFunction` of a call no declaration takes."
+desc = "A fact is asked about a node, so a query handed a value is refused with the type its parameter takes and the type the argument has (docs/reference/graph.cn.md 3, design principles 7.9): `depth(a)` in a function whose parameter is an `int` names the query's parameter as a node of a value type -- `Node<T>` -- against the `int` value given, which is not the `NoMatchingFunction` of a call no declaration takes."
 kind = "negative"
 case = "../../../cases/modules/rules/fact_query_value.cml"
 args = ["${case}", "std::nvm"]
@@ -589,7 +589,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.fact_refuses_a_query_that_leaves_its_type_arguments_open"
-desc = "A query of a fact whose head declares type parameters without them (`literal_of(n)` where `n` is a `Node`) fixes none of the fact's type arguments: the instance the query asked for cannot be built, and the call is reported where it is written as the same `GenericArgumentsMismatch` any generic call gives when its arguments determine no type, asking for the type arguments to be written out (`literal_of::<...>`) -- a node stands for the value it is the node of and gives no type (design principles 5.9)."
+desc = "A query of a fact whose head declares type parameters without them (`literal_of(n)` where `n` is a `Node`) fixes none of the fact's type arguments: the instance the query asked for cannot be built, and the call is reported where it is written as the same `GenericArgumentsMismatch` any generic call gives when its arguments determine no type, asking for the type arguments to be written out (`literal_of::<...>`) -- a node stands for the value it is the node of and gives no type (design principles 7.9)."
 kind = "negative"
 case = "../../../cases/modules/rules/fact_generic_no_type_arguments.cml"
 args = ["${case}", "std::nvm"]
@@ -661,7 +661,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.fact_query_that_finds_nothing_leaves_the_rule_out"
-desc = "A fact query inside a condition that finds no value whose parts it was given makes the condition false -- this rule does not apply here -- and not a failure of the pass (design principles 4.4: `when` is the rule's applicability condition, so a case it does not hold for is a case the rule is left out of). `sub(a, b)` is the fact of a subtraction, whose two operands are not interchangeable, and the condition of `drop_by_one` asks `sub(x, node_of(c))` with the parts of `kept` (`a * 2`): no subtraction of the draft has those two nodes, so the query answers false, the rule leaves the product and the value `14` alone, and the pass goes on to drop the product of `plain` with its guard on the value (`0` in the second report) -- the pass's other work, which a pass that quietly did nothing would fail to show."
+desc = "A fact query inside a condition that finds no value whose parts it was given makes the condition false -- this rule does not apply here -- and not a failure of the pass (design principles 6.4: `when` is the rule's applicability condition, so a case it does not hold for is a case the rule is left out of). `sub(a, b)` is the fact of a subtraction, whose two operands are not interchangeable, and the condition of `drop_by_one` asks `sub(x, node_of(c))` with the parts of `kept` (`a * 2`): no subtraction of the draft has those two nodes, so the query answers false, the rule leaves the product and the value `14` alone, and the pass goes on to drop the product of `plain` with its guard on the value (`0` in the second report) -- the pass's other work, which a pass that quietly did nothing would fail to show."
 kind = "behavior"
 case = "../../../cases/modules/rules/no_value.cml"
 args = ["${case}", "no_value::report", "no_value::apply", "no_value::report", "${backend}"]
@@ -673,7 +673,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.requires_nondeterministic"
-desc = "`nondeterministic` is a permission like the others (design principles 7.2): a rule may require it and a function grant it, and the rule is applied only where it is granted."
+desc = "`nondeterministic` is a permission like the others (design principles 8.2): a rule may require it and a function grant it, and the rule is applied only where it is granted."
 kind = "behavior"
 case = "../../../cases/modules/rules/requires_nd_target.cml"
 args = ["${case}", "counts::report_requires", "requires_nd::apply", "counts::report_requires", "std::nvm"]
@@ -901,7 +901,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules.strict_policy_refuses_reassociation"
-desc = "The numeric policy of the rewrite pass is its own parameter (design principles 7.4, 7.5): `rules::simplify` grants the default permissions and folds x*3 + x*5 into x*8 (0 adds, 1 product), and the exact doubling law fires under both policies."
+desc = "The numeric policy of the rewrite pass is its own parameter (design principles 8.4, 8.5): `rules::simplify` grants the default permissions and folds x*3 + x*5 into x*8 (0 adds, 1 product), and the exact doubling law fires under both policies."
 kind = "behavior"
 case = "../../../cases/modules/rules/strict_target.cml"
 args = ["${case}", "strict_target::report", "rules::simplify", "strict_target::report", "std::nvm"]
@@ -1503,7 +1503,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.accuracy_licence_gates_simplify"
-desc = "The accuracy rules are in `rules::simplify`'s set but fire only where the node grants `refine_accuracy`: `plain` keeps `log(1 + x)` and returns 0 at 1e-30, `licensed` is rewritten to `log1p(x)` and returns 1e-30, and `guarded`, which grants the permission and is `#strict`, keeps its form because no permission applies under `#strict` (rewrite 8.10; design principles 7.4)."
+desc = "The accuracy rules are in `rules::simplify`'s set but fire only where the node grants `refine_accuracy`: `plain` keeps `log(1 + x)` and returns 0 at 1e-30, `licensed` is rewritten to `log1p(x)` and returns 1e-30, and `guarded`, which grants the permission and is `#strict`, keeps its form because no permission applies under `#strict` (rewrite 8.10; design principles 8.4)."
 kind = "behavior"
 case = "../../../cases/modules/rules/accuracy_licence_target.cml"
 args = ["${case}", "accuracy_counts::report", "rules::simplify", "accuracy_counts::report", "std::nvm"]
@@ -1623,7 +1623,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "rules.check_program_parameter"
-desc = "`check`'s `over` parameter is the function the check is about, and `samples` and `seed` have defaults too, so the one-argument call the rule writes compiles as it stands there. The candidate set of a generic law is the types every operator group registered, and then the types of the values a program the call was given has, each once, in the order its graphs write them: what a group registers is the fixed signatures of the declaration modules, and The `load_npy` element-type change removed `load_npy`'s `(path: string) => Tensor` -- the last one that named a tensor whose element type is open -- so with no program no `sum_swap<Tensor>` instance is made any more (design principles 5.5). The case declares `Vec = f32[3]`, which no group registered, so `sum_swap<Vec>` is an instance only in the report of the call that gives `over: main`, and that instance prints under the array's text (`f32[3]`): the printed text of every spelling is the array's (`compile/array_alias.plan.toml`). The first and the third report are the same text: both spell the defaults (samples 100, seed 0), and with no program the candidate set is the registered types alone, which is every reading `check` had before the parameter existed."
+desc = "`check`'s `over` parameter is the function the check is about, and `samples` and `seed` have defaults too, so the one-argument call the rule writes compiles as it stands there. The candidate set of a generic law is the types every operator group registered, and then the types of the values a program the call was given has, each once, in the order its graphs write them: what a group registers is the fixed signatures of the declaration modules, and The `load_npy` element-type change removed `load_npy`'s `(path: string) => Tensor` -- the last one that named a tensor whose element type is open -- so with no program no `sum_swap<Tensor>` instance is made any more (design principles 7.5). The case declares `Vec = f32[3]`, which no group registered, so `sum_swap<Vec>` is an instance only in the report of the call that gives `over: main`, and that instance prints under the array's text (`f32[3]`): the printed text of every spelling is the array's (`compile/array_alias.plan.toml`). The first and the third report are the same text: both spell the defaults (samples 100, seed 0), and with no program the candidate set is the registered types alone, which is every reading `check` had before the parameter existed."
 kind = "behavior"
 case = "../../../cases/modules/rules/check_program_parameter.cml"
 args = ["${case}", "std::nvm"]

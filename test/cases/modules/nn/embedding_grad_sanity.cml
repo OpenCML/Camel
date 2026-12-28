@@ -15,7 +15,7 @@ func main() sync {
     let gathered_sum = sum(gathered)
     // The mask is an untyped literal array, which is f64 here, and the gradient is f32: the
     // conversion is written, since a pair of two element types matches no arm (design principles
-    // 5.1).
+    // 7.1).
     let row0 = sum(f64(grad) * reshape<[3, 2]>([1.0, 1.0, 0.0, 0.0, 0.0, 0.0]))
     let row1 = sum(f64(grad) * reshape<[3, 2]>([0.0, 0.0, 1.0, 1.0, 0.0, 0.0]))
     let row2 = sum(f64(grad) * reshape<[3, 2]>([0.0, 0.0, 0.0, 0.0, 1.0, 1.0]))

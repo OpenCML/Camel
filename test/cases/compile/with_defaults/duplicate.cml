@@ -1,6 +1,6 @@
 /**
  * A `with` parameter is given once: `rounds` here is given by position and again by name
- * (design principles 4.4).
+ * (design principles 6.4).
  */
 
 with <rounds: int = 8>

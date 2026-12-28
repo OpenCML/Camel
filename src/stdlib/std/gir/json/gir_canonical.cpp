@@ -4,7 +4,7 @@
 /*
  * The canonical JSON GIR document (version 2): the input of the equivalence checker
  * (test/tools/cml_roundtrip.py) and the ground every later step of the graph-to-source plan is
- * judged by (docs/design/graph-store/README.cn.md, canon(P) in section 2.2).
+ * judged by (docs/design/graph-model/storage.cn.md, canon(P) in section 2.2).
  *
  * What it keeps is what equivalence is defined on, and nothing else:
  *
@@ -602,8 +602,8 @@ class CanonicalDocument {
 
     // ---- types ----------------------------------------------------------------------------
 
-    /// What a declaration is, apart from the name it was written with: `docs/technical/
-    /// gir-interchange.md` keeps a declaration an atom without its name, so the name is not a key.
+    /// What a declaration is, apart from the name it was written with: 
+    /// docs/design/testing/checking.cn.md 9 keeps a declaration an atom without its name, so the name is not a key.
     /// The fields and the variants are, because they are what the declaration says.
     std::string declKeyOf(type::StructDecl *decl) const {
         std::string key = std::format("struct:{}", decl->params().size());
@@ -1270,7 +1270,7 @@ class CanonicalDocument {
         // which is the order the source captured them in: spelling. The slot the document prints is
         // the value's rank in the canonical order -- the same rank the bound graph's capture port
         // has -- so two programs that captured the same values in the other order write one
-        // document (design principles 9, "the graph interface does not see the spelling").
+        // document (design principles 10, "the graph interface does not see the spelling").
         if (isClosureFill(graph, ref)) {
             std::vector<std::pair<uint32_t, gc_node_ref_t>> slots;
             const auto withs = graph->withInputsOf(ref);
@@ -1291,10 +1291,10 @@ class CanonicalDocument {
         } else {
             add("context", graph->withInputsOf(ref));
         }
-        // The two ordering edges are not ports and have no role (edges.cn.md 1.5), so what they
+        // The two ordering edges are not ports and have no role (docs/design/graph-model/model.cn.md 5.1), so what they
         // carry is the kind and, as the slot, their place in the graph's own list. They are the
         // reduced ones: what equivalence is defined on is the order no data path or other
-        // ordering path already implies (docs/technical/gir-interchange.md).
+        // ordering path already implies (docs/design/testing/checking.cn.md 9).
         const Ordering &ordering = orderingOf(graph);
         // The writes a region's exit GATE waits for are siblings: nothing joins them (design
         // principles 3.1), so their place in the GATE's list is the order the source wrote them
@@ -1351,7 +1351,7 @@ class CanonicalDocument {
             {"kind", camel::core::loopKindName(graph->loopKindOf(ref))},
             {"collectionCount", graph->loopCollectionCountOf(ref)}};
         // Where the elements come from, when it is not an array: the interval of `for i in a..b`,
-        // which the compiler fuses (design principles 4.2, LoopIterableForm::Interval). An array
+        // which the compiler fuses (design principles 6.2, LoopIterableForm::Interval). An array
         // is what every other loop iterates, and is left out as the other defaults are.
         if (graph->loopIterableFormOf(ref) == camel::core::LoopIterableForm::Interval) {
             loop["iterable"] = "interval";

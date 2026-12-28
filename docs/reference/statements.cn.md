@@ -153,6 +153,8 @@ func kind(c: string) => string {
 
 - **被匹配的可以是任意表达式**。`case` 按书写顺序试，取第一个模式匹配且守卫为真的分支；各臂类型的统一与 `if` 相同。整个 `match` 有期望类型时，臂的值取那个类型。
 - **模式**有：字面量（整数、浮点数、字符串、`true`/`false`），通配 `_`，`enum` 变体，`null`，绑定名，`error`。一个 `case` 可以用 `|` 列出多个模式，任一匹配即进入；`|` 备选里的守卫只能用每个备选里都绑定了的名字。**模式里的字面量取被匹配值的类型**（`x: f32` 时 `case 3` 的 `3` 是 `f32`；`x: int` 时 `case 5000000000` 是 `LiteralNotRepresentable`）。
+- **字面量模式必须是被匹配的类型能接受的值**：对 `string` 写 `case 1` 是 `MatchCaseTypeMismatch`。
+- **走不到的 `case` 给警告**：写在 `case _` 之后的是 `MatchCaseAfterWildcard`；`enum` 的变体已经列全又写 `case _`，是 `MatchWildcardRedundant`。
 - **守卫 `when`**（原则 4.1）：`case p when c =>` 守卫为假就试下一个 `case`；守卫在该 `case` 的作用域里求值，可以读模式绑定的名字；守卫可能出故障时它是那条 `case` 的一部分；带守卫的 `case` 不计入穷尽性检查。`when` 写在 `=>` 之前。
 - **`match` 必须有默认分支**：没有 `case _` 是 `MatchWithoutDefault`。三种情形不必写：对 `bool` 写全了 `case true` 与 `case false`；对 `T?`、`T!` 用固定模式；对 `enum` 列全了所有变体。编译器不追加程序里没有写的分支臂，图上的臂与源码里的 `case` 一一对应。
 - **对 `T?` 与 `T!` 的固定模式**：被匹配的值是 `T?` 或 `T!` 时，两侧各恰好一条不带守卫的 `case`，带守卫的同侧 `case` 写在它前面；同侧开口之后的 `case` 永远走不到，是警告。

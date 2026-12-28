@@ -2,7 +2,7 @@ id = "linear.jit_framed"
 order = 356
 tier = "fast"
 tags = ["feat", "linear", "jit", "codegen"]
-desc = "Graphs that need the runtime, compiled by std::jit as framed code (docs/technical/07_jit_architecture.md, section 17): operators, casts, struct and tuple access, match, calls of other graphs, calls through function values and higher-order operators The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
+desc = "Graphs that need the runtime, compiled by std::jit as framed code (docs/internals/fvm-jit.cn.md): operators, casts, struct and tuple access, match, calls of other graphs, calls through function values and higher-order operators The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 
 # Framed code calls C++ helpers for operators and leaves to its driver for calls of Camel
 # functions. Every test runs the same program on the back ends and under std::cxx::inline
@@ -226,7 +226,7 @@ desc = "The same program after std::cxx::inline: every function is inlined into 
 # the output, so a needle that stopped at the last reason would match a longer line. With the
 # newline, anything after the last reason is a red: a field on the reason's own text or a further
 # reason. Every loop of this case is a `for` or a `for ... while` over a sequence, and such a loop
-# takes the next element of its sequence every round (docs/design/release/reference/repetition.cn.md,
+# takes the next element of its sequence every round (docs/reference/repetition.cn.md,
 # 2.2); that is the reason the lowerer reads first for a loop that iterates
 # (`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#loopRoundsOf`), before the state or the
 # collected values. The comma needle below names the further-reason case after the sequence count;

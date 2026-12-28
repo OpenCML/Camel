@@ -11,7 +11,7 @@
  *
  * A check inside the program cannot answer it: the versions a binary requires from
  * `libstdc++.so.6` are ELF version requirements, and the loader resolves them before `main`
- * (`docs/technical/58_install_cxx_runtime.md` has the transcript). `bin/camel` is the binary itself,
+ * (`docs/internals/host-tools.cn.md` has the transcript). `bin/camel` is the binary itself,
  * started by the kernel with no process in front of it, so a start costs what the program costs. The
  * question is asked once, when the install is written, by the loader that would start it: `ld.so
  * --list` maps exactly what an `exec` would map and names the same file, so the verdict cannot

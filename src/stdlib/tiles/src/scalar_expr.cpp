@@ -262,7 +262,7 @@ ScalarExpr ScalarExpr::apply(ScalarOp op, std::vector<ScalarExpr> inputs) {
     if (type == ScalarType::Bool)
         throw std::invalid_argument("unsupported bool scalar operation");
     // A narrow element is computed with in f32 and rounded once when it is stored (design
-    // principles 7.3). Computing inside the element type would round after every operation, which is
+    // principles 8.3). Computing inside the element type would round after every operation, which is
     // the double rounding the language does not define; a body says so with two casts instead.
     if (narrow(type))
         throw std::invalid_argument("a narrow element is computed in f32, not in its own width");

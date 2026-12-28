@@ -1,5 +1,5 @@
 /**
- * `===` is an operator a program overloads, and `!==` follows it (design principles 4.2, 4.3):
+ * `===` is an operator a program overloads, and `!==` follows it (design principles 6.2, 6.3):
  * `a !== b` is `!(a === b)` with the overload of `===`, and a scalar or an array without an
  * overload keeps the built-in comparison.
  */

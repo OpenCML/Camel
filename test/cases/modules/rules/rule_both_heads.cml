@@ -1,5 +1,5 @@
 /**
- * A rule that declares type parameters and `with` parameters together (design principles 5.5,
+ * A rule that declares type parameters and `with` parameters together (design principles 7.5,
  * rewrite design 2 (second version) 1).
  *
  * The two are one instantiation channel: the key of an instance is the pair of the type arguments

@@ -1,6 +1,6 @@
 # 时间与等待
 
-本页写时间在设计里的位置：为什么等待是时钟上的"到达"，它与流同属一组。规则的完整写法（`now`、`until`、`sleep`、`ticks`、`with_timeout`）见 [参考：取消、时钟与等待](../reference/evaluation.cn.md)；时钟作为外部资源怎样排先后见 [资源效应系统](../evaluation/resources.cn.md)。
+本页写时间在设计里的位置：为什么等待是时钟上的"到达"，它与流同属一组。规则的完整写法（`now`、`until`、`sleep`、`ticks`、`with_timeout`）见 [参考：取消、时钟与等待](../../reference/evaluation.cn.md)；时钟作为外部资源怎样排先后见 [资源效应系统](../evaluation/resources.cn.md)。
 
 ## 1. 为什么等待是到达
 

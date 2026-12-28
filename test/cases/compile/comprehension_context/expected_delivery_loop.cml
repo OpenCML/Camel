@@ -1,5 +1,5 @@
 /**
- * A `loop` takes the delivery its position asks for (design/release reference `repetition` 5):
+ * A `loop` takes the delivery its position asks for (docs/reference/repetition.cn.md 5):
  * under an `int..` position a counted `for` space -- with or without a `while` condition, over an
  * array or over a finite range -- hands its rounds out as a stream, so a round runs only when the
  * consumer asks for its position and a round's fault ends the stream at that position. A `for`

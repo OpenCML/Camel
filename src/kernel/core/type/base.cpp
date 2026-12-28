@@ -274,7 +274,7 @@ ExtentBinding bindExtents(
     }
     for (size_t i = 0; i < forms.size() && i < actualForms.size(); ++i) {
         // Only a dimension the argument fixes statically binds a name; an unknown one is
-        // checked by the conversion at the call when it runs (design principles 5.4).
+        // checked by the conversion at the call when it runs (design principles 7.4).
         if (!actualForms[i].isConstant()) {
             continue;
         }
@@ -357,13 +357,13 @@ CastSafety Type::castSafetyFrom(Type *sourceType) const {
     if (!sourceType)
         return CastSafety::Forbidden;
 
-    // Converting a value to its own type is legal and does nothing (design principles 5.1).
+    // Converting a value to its own type is legal and does nothing (design principles 7.1).
     // The composite types decide this themselves; this covers the ones that live in a slot
     // (the primitives, a text, the complex numbers) and any other type without fields.
     if (equals(sourceType))
         return CastSafety::Safe;
 
-    // A value of the bottom type `never` never exists (design principles 3.9), and it is
+    // A value of the bottom type `never` never exists (design principles 3.6), and it is
     // assignable to every type: entering a position of any type is nothing to convert, so the
     // conversion is safe wherever the value is not (there is no value to lose).
     if (sourceType->code() == TypeCode::Never) {
@@ -371,7 +371,7 @@ CastSafety Type::castSafetyFrom(Type *sourceType) const {
     }
 
     // The scalar conversions of the reviewed conversion table (`T(x)` and `x as T`, the same rule
-    // and the same check: design/release/operators/integers, section 4) are checked conversions:
+    // and the same check: docs/design/operators/integers, section 4) are checked conversions:
     // the pair converts, and whether the value fits is asked when it runs (`castSlotFrom`, whose
     // one check the conversion functions share). `conversionMayFault` is the pair's own answer
     // for the scheduler; this table says only that the pair is a conversion at all.
@@ -379,7 +379,7 @@ CastSafety Type::castSafetyFrom(Type *sourceType) const {
         return CastSafety::Unsafe;
     }
 
-    // Every other conversion between these types is refused (design principles 5.1): `as` is the
+    // Every other conversion between these types is refused (design principles 7.1): `as` is the
     // checked conversion of module types, shapes and the forms `T?` / `T!`; a number is not a
     // bool, a text is not a bool, and a complex number is not converted by `as` (`c64(x)` and the
     // explicit parts are the conversions there). A literal is not converted either: it takes the
@@ -389,7 +389,7 @@ CastSafety Type::castSafetyFrom(Type *sourceType) const {
 
 bool Type::castEntersFrom(Type *sourceType) const {
     // Entering is judged by the **structure** of the two types, not by the conversion table
-    // (design principles 5.1, "entering is not a conversion"). That table answers one question --
+    // (design principles 7.1, "entering is not a conversion"). That table answers one question --
     // may a program write this conversion, and does the value have to be checked when it runs -- and
     // it is asked where a program writes one (`x as T`, `T(x)`, `cast::<T, U>(x)`). Asking it here
     // made the two concepts one: a pair the table called `Safe` became a step the compiler inserted,
@@ -405,7 +405,7 @@ bool Type::castEntersFrom(Type *sourceType) const {
     if (equals(sourceType)) {
         return true;
     }
-    // The bottom type `never` (design principles 3.9): the expression gives the position no value,
+    // The bottom type `never` (design principles 3.6): the expression gives the position no value,
     // so putting it there converts nothing and cannot fail.
     if (sourceType->code() == TypeCode::Never) {
         return true;
@@ -424,7 +424,7 @@ slot_t Type::castSlotFrom(slot_t value, Type *sourceType, const std::source_loca
     GUARD(sourceType != nullptr, "castSlotFrom source type is null");
     if (sourceType->code() == TypeCode::Array) {
         // A value of `T[..]` read as `T` is the element it holds, because a rank-zero array *is*
-        // that element (design principles 5.4) -- and only a value with no dimension is the
+        // that element (design principles 7.4) -- and only a value with no dimension is the
         // element. The rank is the value's, not the type's, so this edge is a **check**, not an
         // entering: it is inserted as `:op/refine_extent` (`Builder::coerceTo`), which may fault,
         // and a value of the wrong rank is refused here with the array's own words instead of
@@ -490,7 +490,7 @@ bool Type::assignableFrom(Type *from) const {
     if (to->code_ == TypeCode::TypeVar || from->code_ == TypeCode::TypeVar)
         return to->equals(from);
 
-    // The bottom type `never` (design principles 3.9): the expression it is the type of gives
+    // The bottom type `never` (design principles 3.6): the expression it is the type of gives
     // the function no value, so there is nothing that could be of a type the target does not
     // take, and it is assignable to every type.
     if (from->code_ == TypeCode::Never)

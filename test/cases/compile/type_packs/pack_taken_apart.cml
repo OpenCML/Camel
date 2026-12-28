@@ -1,5 +1,5 @@
 /**
- * A type pack is taken apart by a `match type` that a program writes itself (design principles 5.6):
+ * A type pack is taken apart by a `match type` that a program writes itself (design principles 7.6):
  * the case `(W, ...Rest)` binds the member at the head of the pack and the rest of it, and the type
  * a case gives is written over those names. A type pack takes apart the way a value pack does.
  *

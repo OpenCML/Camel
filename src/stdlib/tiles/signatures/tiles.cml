@@ -18,16 +18,16 @@
  * For reference only: these declarations are not compiled. They are checked against the operators
  * the module registers, and docs/stdlib-reference.md is generated from them.
  *
- * A scalar leaf takes the element type it is written with (design principles 7.3): an f32 scalar is
+ * A scalar leaf takes the element type it is written with (design principles 8.3): an f32 scalar is
  * a four-byte value with an empty shape. Where its data block lives is a property of the value, not
- * a type in a signature (design principles 13.3).
+ * a type in a signature (design principles 13.6).
  */
 
 /// Moves f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
 /// struct, to the device and gives the same tree back: the type is unchanged, and a leaf that is
 /// already an ordinary value is passed through. A leaf of any other type is refused when the call
 /// is compiled, and without a device nothing moves. The move is pure: the value keeps its type and
-/// structure, and where a data block lives is not observable (docs/design/release/targets/gpu/values.cn.md 3).
+/// structure, and where a data block lives is not observable (docs/design/targets/gpu/values.cn.md 3).
 /// @example-fragment `host` is a host tensor the caller has: the example writes the move, and a doc example has no device to move a value to
 /// @example host->upload    // the same host array, its data block on the device
 export native func upload(value: f32[...]) => f32[...] pure from 'tiles:upload'

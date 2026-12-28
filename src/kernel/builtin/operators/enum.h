@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The lowering targets of the enum (design principles 5.3), inserted by the GIR builder and
+ * The lowering targets of the enum (design principles 7.3), inserted by the GIR builder and
  * never written by a program:
  *
  *   __enum_make__(tag: int, field0, field1, ...) => E   a value of the variant `tag`

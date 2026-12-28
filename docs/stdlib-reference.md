@@ -3925,7 +3925,7 @@ must end: a stream without end never returns.
 A fault (a division by zero, an index out of range, a recursion that is too deep, ...) ends
 the program with a located diagnostic. A `try` block isolates it at the boundary of the block:
 the block's body is a graph of its own, and a fault that reaches that graph's exit becomes the
-error value the block gives (design principles 3.9; docs/technical/33_fault_isolation.md).
+error value the block gives (design principles 3.9; docs/internals/host-tools.cn.md).
 
 #### `fail`
 
@@ -4480,7 +4480,7 @@ they write the console and give back nothing, because output is an effect and no
 The write names the resource `channel`, declared `observed`: only written, and in the semantics
 the write is nothing at all -- it enters no function's resource set, it orders nothing, and a
 differential test compares nothing of it -- while in the build it is the output the debugger
-asked for (docs/design/effects/README.cn.md, "调试观察"). The observation is passive: it runs
+asked for (docs/design/evaluation/README.cn.md, "调试观察"). The observation is passive: it runs
 only when the region it stands in already runs and its value inputs are already computed, and
 it never makes a computation run (design release principles 121; evaluation/resources 66-67).
 A pass must not delete it or merge two of them into one.
@@ -10048,7 +10048,7 @@ ungated: (n: Node) => Node uses graph
 ```
 
 The value a chain of GATEs passes on: a gate orders the value it reads after other nodes and
-changes nothing else (docs/design/effects/edges.cn.md 4.6 and 5.3), so the value behind a gate
+changes nothing else (docs/design/evaluation/evaluation.cn.md 4.6 and 5.3), so the value behind a gate
 is what the gate's first ordinary input carries. A node that is no gate is its own value. The
 walk is the runtime's own (`camel::runtime::ungated`), so a pass that compares two writings of
 an expression compares the values and not the places they were written in.
@@ -11385,7 +11385,7 @@ a value (`upload`, `download`), and look at what would run (`source`, `inspect`,
 pure value identities `upload` and `download` and the graph-reading `regions` keeps its written
 order against the others and is never folded, merged or dropped. `upload` and `download` return
 the same value, since where a data block lives is not observable
-(docs/design/release/targets/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
+(docs/design/targets/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
 other pure computation. `regions` reads the graph of the function it is given and touches no
 resource; its declaration writes no `uses` clause and needs no place in that order (it is still
 never folded). The functions to look at are the `with` argument and the data is the example
@@ -11405,7 +11405,7 @@ Moves f32, i64 or bool arrays and supported scalar values, alone or inside a tup
 struct, to the device and gives the same tree back: the type is unchanged, and a leaf that is
 already an ordinary value is passed through. A leaf of any other type is refused when the call
 is compiled, and without a device nothing moves. The move is pure: the value keeps its type and
-structure, and where a data block lives is not observable (docs/design/release/targets/gpu/values.cn.md 3).
+structure, and where a data block lives is not observable (docs/design/targets/gpu/values.cn.md 3).
 
 - Pure.
 - Example (a fragment, not compiled): `host->upload` gives `the same host array, its data block on the device`
@@ -11617,7 +11617,7 @@ operator's ordinary ones, the function value is its `with` 0, the values the cal
 callee's `with` parameters follow the function on that list (a `with` parameter is how a function
 is given its weights, so a tagged function that takes one is compiled like one that does not), and
 the node written in the call's place keeps the call's place in the ordering
-(docs/design/effects/edges.cn.md 4), so what runs
+(docs/design/evaluation/evaluation.cn.md 4), so what runs
 before and after the call still does.
 
 The surface is declared, not exported by the module's C++: the kernel, the executor and the
@@ -12986,7 +12986,7 @@ Adding a rule changes docs/stdlib-reference.md; regenerate it with
 ## `rulesets.vmap`: how a batched transform lifts a value
 
 The `vmap` ruleset: what a batched value is, and how a primitive is written when every operand
-carries a batch (`docs/design/program-transforms/README.cn.md` 4.1, 5.4).
+carries a batch (`docs/design/transforms/README.cn.md` 4.1, 5.4).
 
     let rows = lift(xs);          // the batch of rows a function of one value takes
 

@@ -19,7 +19,7 @@
  *   - an accepted mutant, formatted, is accepted again.
  *
  * (While the ANTLR parser existed this mode also compared the two parsers on every mutant; the
- * results are in docs/technical/34_handwritten_parser.md.)
+ * results are in docs/internals/frontend.cn.md 4.)
  *
  * bench. Per round: the lexer, lexer and parser, the whole front end to the AST. Minimum and
  * median over the rounds, in microseconds.

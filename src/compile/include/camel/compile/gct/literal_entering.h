@@ -49,8 +49,8 @@ bool isNumericType(camel::core::type::Type *type);
 /// Whether the array literal `data` writes the shape `type` states: a position that states a rank
 /// of its own (`f32[2, 2]`) takes one array written over that many levels, each level as long as
 /// the extent the position states (`?` leaves the length to the literal). A flat literal is not
-/// an `f32[2, 2]` -- it is an `f32[4]` -- and nothing reshapes it to fit (design principles 5.1,
-/// 5.4). A rank-1 position keeps the rule a literal's elements decide. `lengths` and `leaves` are
+/// an `f32[2, 2]` -- it is an `f32[4]` -- and nothing reshapes it to fit (design principles 7.1,
+/// 7.4). A rank-1 position keeps the rule a literal's elements decide. `lengths` and `leaves` are
 /// the walk compositeDataInType builds the value from.
 bool arrayLiteralFitsShape(
     const Tree *tree, const camel::core::type::ArrayType *type,
@@ -58,7 +58,7 @@ bool arrayLiteralFitsShape(
     std::vector<LiteralLeaf> *leaves = nullptr);
 
 /// Whether the composite literal `data` can be given `type`: the walk of compositeDataInType,
-/// unchanged, for the positions a literal may enter (design principles 5.1). The two must agree;
+/// unchanged, for the positions a literal may enter (design principles 7.1). The two must agree;
 /// a literal this accepts is converted by compositeDataInType, which reports what does not fit.
 bool compositeEntersIn(
     const camel::core::data::data_ptr_t &data, camel::core::type::Type *type,

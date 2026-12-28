@@ -384,7 +384,7 @@ RewriteStats DraftWritings::rewrite(
         // (`GraphDraft::namesNode`), not a copy of it kept here: the names a graph keeps are the
         // same ones extraction starts from, and the same ones the commit checks a region against,
         // so a second spelling is a second policy -- it was one, and it did not know a control
-        // region is entered with its ports. A statement both sides keep (an anchor, principle 9.11)
+        // region is entered with its ports. A statement both sides keep (an anchor, principle 11.2)
         // is never erased by the application that matched it; the list is the one the current
         // application is using.
         std::vector<gc_node_ref_t> anchored;
@@ -395,7 +395,7 @@ RewriteStats DraftWritings::rewrite(
         // questions -- alive, named, written in place, remaining readers and the replacement -- are
         // the draft's (`eraseUnusedInputs`); this engine adds only the rule's admission: an anchor
         // keeps its node, the selected guards decide whether a node that takes no part may go, and
-        // a statement-block rule forces the first statement it removes (principle 9.11). No keeper
+        // a statement-block rule forces the first statement it removes (principle 11.2). No keeper
         // restores a guard the caller disabled; a node that takes no part in a rewrite is asked
         // again whether it may go, so an external access or a write that outlives the call is not
         // erased on this path either. `step` records physical erasure, which is distinct from
@@ -532,7 +532,7 @@ RewriteStats DraftWritings::rewrite(
         };
         // The gate through which a pure block value reaches the block end, when the block's
         // statements are a chain: it forwards the value and waits on the chain's tail
-        // (docs/design/effects/edges.cn.md 5.3). A value with more than one such gate is not one
+        // (docs/design/graph-model/model.cn.md 5.3). A value with more than one such gate is not one
         // block's own value, and the caller treats it as having no gate.
         const auto valueGateOf = [&](gc_node_ref_t value) -> gc_node_ref_t {
             gc_node_ref_t gate = kInvalidNodeRef;
@@ -550,7 +550,7 @@ RewriteStats DraftWritings::rewrite(
         };
         // Whether a node is a statement of a block in the effect sense: an operator that is not
         // recomputable, or a call (whose effects the draft has no summary for). Pure computations
-        // are value structure, not statements (principle 9.11).
+        // are value structure, not statements (principle 11.2).
         const auto statementNode = [&](gc_node_ref_t id) {
             const DraftNodeHeader *header = draft_.header(id);
             if (header == nullptr) {
@@ -625,7 +625,7 @@ RewriteStats DraftWritings::rewrite(
         // chain and the segment is the run immediately before the value; a non-`sync` target's
         // segment is a set of statement nodes that is order-convex in the target's data, order and
         // sync relation, so no statement of the block lies between two members of the left side
-        // (principle 9.11).
+        // (principle 11.2).
         const auto matchStatementSegment = [&](const Rule &rule,
                                                gc_node_ref_t root,
                                                camel::core::sem::PermissionMask context,
@@ -645,7 +645,7 @@ RewriteStats DraftWritings::rewrite(
             // is the chain's tail. A read in a plain block also carries a sync predecessor -- the
             // write it reads -- and the plain block's value may have a GATE user (the function's
             // return), but that gate waits on the block's writes, not on the value. Neither is a
-            // link of a statement chain (docs/design/release/evaluation/evaluation.cn.md 2: the
+            // link of a statement chain (docs/design/evaluation/evaluation.cn.md 2: the
             // read's wait on the latest write is not part of the chain); taking either for one
             // would make a plain block look like a sync block and hide its statements from a
             // segment rule.
@@ -827,7 +827,7 @@ RewriteStats DraftWritings::rewrite(
             // block's chain with it (below, before the place is handed over).
             std::vector<gc_node_ref_t> matchedTerms;
             // A statement of a `sync` block is ordered by the statement written before it, and
-            // that edge is a sync edge (docs/design/effects/edges.cn.md 1.5); that is the wait
+            // that edge is a sync edge (docs/design/evaluation/evaluation.cn.md 2); that is the wait
             // such a statement carries, and each one taken from the node already sits in
             // `matchedWaits`. It is "everything the match read that ordered it" (below): a law over
             // data inputs is sound whatever the node is ordered after, and the writing that
@@ -1010,7 +1010,7 @@ RewriteStats DraftWritings::rewrite(
                 }
                 // A statement-block rule names an access at its root (its value is a read, say);
                 // such a rule is rooted at the operator that has the effect, so the node takes
-                // part in the match even though a value law's root may not (principle 9.11). A
+                // part in the match even though a value law's root may not (principle 11.2). A
                 // call root is an effect of its own (the call happens), and a rule that names it
                 // is the reason the node is visited; its values take part in the match as the
                 // call's operands.
@@ -1505,8 +1505,8 @@ RewriteStats DraftWritings::rewrite(
                             continue;
                         }
                         // A value the block made stands where the root stood, so it belongs to
-                        // the root's region (docs/technical/17_graph_rewrite_api_contracts.md
-                        // 4.1). A bound node the block returned keeps its own place.
+                        // the root's region (docs/design/graph-model/model.cn.md
+                        // 5.4). A bound node the block returned keeps its own place.
                         if (made != node && made >= nodesBefore) {
                             draft_.setNodeRegion(made, rootRegion);
                         }
@@ -1650,7 +1650,7 @@ RewriteStats DraftWritings::rewrite(
                     }
                     // A statement only the left side writes is dropped only when it is a read or
                     // a pure statement whose value nothing reads; a write is kept, and no
-                    // condition here proves the absence of another reader (principle 9.11).
+                    // condition here proves the absence of another reader (principle 11.2).
                     bool lhsOnlySafe = true;
                     for (size_t i = 0; i < lhsSide.statements.size() && lhsOnlySafe; ++i) {
                         if (lhsKept[i] != 0) {
@@ -2131,7 +2131,7 @@ RewriteStats DraftWritings::rewrite(
                     // what the term waited for is what the statements after it wait for, in both
                     // the sync and the control kind), so what the block says where the matched
                     // expression stood is the left side's own statements
-                    // (docs/design/effects/edges.cn.md 4).
+                    // (docs/design/evaluation/evaluation.cn.md 7).
                     //
                     // A term whose value something outside the left side still reads keeps its
                     // place: closing the chain over a statement another reader waits for would take
@@ -2145,7 +2145,7 @@ RewriteStats DraftWritings::rewrite(
                     // it, as it erases the root's other discarded inputs. A matched term takes part
                     // in a rule (`takesPart`; the matcher refuses one that does not), so the
                     // deletion is the plain unread-node one and no guard is asked about it: what a
-                    // rewrite erases is the pass's to decide (design principles :684).
+                    // rewrite erases is the pass's to decide (design principles 10.5).
                     {
                         const std::vector<gc_node_ref_t> &leftSide = chosenTerms;
                         const auto sitsInLeftSide = [&](gc_node_ref_t at) {
@@ -2393,7 +2393,7 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
                 std::format(
                     "Rule '{}' is a statement-block rule: a saturation rewrites values and has no "
                     "definition for adding or removing statements, so use rewrite instead "
-                    "(principle 9.11).",
+                    "(principle 11.2).",
                     rule.name));
         }
     }
@@ -2636,7 +2636,7 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
             // variable from an enclosing region, as `x + 1 => x` with `x` outside the arm of `&&`
             // -- is therefore no writing of this value, and the equivalence is not recorded. A
             // region that only annotates where a node came from (Inline, Block) is looked through,
-            // so it does not separate values (core.controlRegions, design principles 7.5). The
+            // so it does not separate values (core.controlRegions, design principles 8.5). The
             // one-way rewrite still makes the replacement: reading an enclosing value inside an
             // arm is a plain edge.
             if (made != match.root &&

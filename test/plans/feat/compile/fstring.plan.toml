@@ -2,7 +2,7 @@ id = "compile.fstring"
 order = 922
 tier = "fast"
 tags = ["feat", "compile", "fstring", "interpolation", "format"]
-desc = "A formatted string (backticks) is shorthand for '...'->format<...>: arbitrary expressions interpolate, a format specification is checked at compile time at its interpolation, and the four back ends print the same (design principles 11.5)."
+desc = "A formatted string (backticks) is shorthand for '...'->format<...>: arbitrary expressions interpolate, a format specification is checked at compile time at its interpolation, and the four back ends print the same (design principles 14.5)."
 
 [[tests]]
 name = "fstring_basic"

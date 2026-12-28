@@ -2,12 +2,12 @@ id = "tools.inspect_copies"
 order = 919
 tier = "fast"
 tags = ["feat", "tools", "inspect", "copies", "storage_reuse"]
-desc = "`camel inspect --copies` reports, for every update node, whether the update reuses the storage of the value it is given -- the reading the execution plan's reuse decision is checked with (design principles 10.5, `StorageReuse`)"
+desc = "`camel inspect --copies` reports, for every update node, whether the update reuses the storage of the value it is given -- the reading the execution plan's reuse decision is checked with (design principles 3.5, `StorageReuse`)"
 
 # The plan's storage-reuse table (camel/runtime/exec_plan.h, StorageReuse) decides, once, whether an
 # update -- `v = v->append(x)`, a path assignment, a sort rebinding -- reuses the storage of the
 # value it is given or allocates new storage. An update at the value's last use reuses it, and one
-# whose value another name still holds copies (design principles 10.5). The decision was in the
+# whose value another name still holds copies (design principles 3.5). The decision was in the
 # plan's table and nothing printed it per update, so `camel inspect --copies` is the ruler
 # (camel/runtime/storage_reuse.h), and these entries are what make it a reading instead of an
 # intention.
@@ -27,7 +27,7 @@ desc = "`camel inspect --copies` reports, for every update node, whether the upd
 #
 # `COPIES`'s "in place" is two answers, not one: `in-place` (the plan decided at compile time that
 # the storage is reused) and `by-count` (the update asks the array's own count at run time and reuses
-# the storage when it is the only holder -- design principles 10.5, and it IS in place, only decided
+# the storage when it is the only holder -- design principles 3.5, and it IS in place, only decided
 # later). The criterion is "not `copied`"; `in-place` and `by-count` both pass it. Writing the
 # criterion as "only `in-place`" would fail every site in today's tree, including the ones that
 # already work in place, and it would fail them over a wording.
@@ -160,7 +160,7 @@ verify_script = '''
   // The shape is read from its tail, because a graph name can be several words: the case study's
   // gradient is an instance of the `grad` macro, and a graph is named for its instance -- symbol and
   // type arguments, which is what tells two instantiations of one macro apart
-  // (`src/compile/gir/builder_generics.cpp`, `instanceName`; design principles 10.2). That name is
+  // (`src/compile/gir/builder_generics.cpp`, `instanceName`; design principles 14.2). That name is
   // `vjp::grad<<layer: Linear, y: f32[?, ?]> (X: f32[?, ?]) => float pure>`, words of type, spaces
   // and all, so a name read from the line's head is not one of the three shapes and the line is not
   // answered for. The printer cannot shorten it either: dropping the type arguments would print two

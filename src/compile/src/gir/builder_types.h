@@ -68,7 +68,7 @@ struct GenericTemplate;
 struct ConstasValue;
 
 /// A `constas` parameter of a generic declaration and the compile-time value a call bound to
-/// it (design principles 5.4): the value selects the instance and the body reads it as a static
+/// it (design principles 7.4): the value selects the instance and the body reads it as a static
 /// value. It is not a runtime argument, so the instance has no port for it.
 struct ConstasValue {
     Type *type      = nullptr; // the declared type of the parameter, the other extents substituted
@@ -95,7 +95,7 @@ struct GenericInstance {
 };
 
 /// The generic functions of one name declared in one block. They are told apart by their
-/// parameter types, exactly as ordinary overloads are (design principles 4.4): a call takes the
+/// parameter types, exactly as ordinary overloads are (design principles 6.4): a call takes the
 /// one whose parameters accept its arguments. One name is one template until a second generic
 /// function is declared beside it, and then one group, whose first template is the one an
 /// unqualified read of the name means.
@@ -195,7 +195,7 @@ inline GenericGroup *genericGroupOf(const generic_ref_t &ref) { return ref.group
 /// template asks `Builder::girTemplateOf`/`girTemplatesOfEntity`, which pairs each declaration
 /// template with the builder template registered for its function node.
 
-/// What a declaration's `when` condition says at one instantiation (design principles 4.4).
+/// What a declaration's `when` condition says at one instantiation (design principles 6.4).
 /// The condition is a compile-time predicate over the declaration's type parameters and `with`
 /// parameters; it is evaluated when the declaration is instantiated or selected, never when it
 /// is parsed. A condition the compiler cannot answer is never taken for `true`.

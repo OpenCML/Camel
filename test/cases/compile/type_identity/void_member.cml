@@ -1,5 +1,5 @@
 // `void` takes `void` and nothing else: a tuple member written `void` does not accept a string.
-// The result of a function is the one place that discards (design principles 5.1).
+// The result of a function is the one place that discards (design principles 7.1).
 func take(p: (void, int)) => int {
     return 0
 }

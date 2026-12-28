@@ -265,7 +265,7 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             RuntimeDiag::GradientElementTypeMismatch,
             {
                 "GradientElementTypeMismatch",
-                "The gradient of a value of type '{0}' has element type '{1}': {2}. A gradient must have the element type of the value it is the gradient of (design principles 9.9); accumulated as it is, the value would be read at the wrong width and answer with a number that is not the derivative.",
+                "The gradient of a value of type '{0}' has element type '{1}': {2}. A gradient must have the element type of the value it is the gradient of (design principles 12.1); accumulated as it is, the value would be read at the wrong width and answer with a number that is not the derivative.",
                 "A derivative rule returns a gradient of the parameter's element type. Convert the gradient in the rule instead of relying on the accumulator to reinterpret it.",
             },
         },
@@ -274,7 +274,7 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             {
                 "ValueWithNoDerivativeRule",
                 "The operator '{0}' takes a differentiable value through its with parameter {1} (counting from 1), of type '{2}', but {3}.",
-                "A value that depends on a differentiated parameter must not lose its gradient (design principles 9.9). A derivative rule for '{0}' has to accumulate the value's gradient into that with parameter; a with parameter that is configuration takes no gradient, so a value is passed there only when its gradient can be returned.",
+                "A value that depends on a differentiated parameter must not lose its gradient (design principles 12.1). A derivative rule for '{0}' has to accumulate the value's gradient into that with parameter; a with parameter that is configuration takes no gradient, so a value is passed there only when its gradient can be returned.",
             },
         },
         {
@@ -282,7 +282,7 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             {
                 "TransposeNeedsParameterShape",
                 "The transpose of '{0}' needs the shape of {1}, and the type '{2}' does not state it.",
-                "A type states the extents its declaration writes and no others: `float[2, 3]` states `[2, 3]`, `float[]` is `float[?]` -- one dimension and no length -- and `float[...]` states neither a rank nor a length, so {1} declares no extents in the type '{2}' (design principles 5.4; the same rule is what `SemanticDiag::ExtentOfNeedsStatedShape` states where a program asks a type for extents). A bare transposition requires the shape of every parameter to come from its type, and `transpose(f)` is handed the cotangent of the result and nothing else: the cotangent does not say how many positions the parameter has, and with no residual carrying the shape the declaration is the only place left. Two writings make it readable, both measured here. Write the extents the parameter's value has in its declaration -- 'func total(x: float[...])' becomes 'func total(x: float[2, 3])' -- and 'transpose(total)(1.0)' answers ([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]]) by `sum_from_type_t`, the law that reads `extent_of` off the type. Or keep the open declaration and reach the transposition through `vjp`, whose jvp rule states the shape as a residual for `sum_stated_t` to read: 'vjp(total)' over the same 'x: float[...]' answers value=21.0 dL/dx=[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]].",
+                "A type states the extents its declaration writes and no others: `float[2, 3]` states `[2, 3]`, `float[]` is `float[?]` -- one dimension and no length -- and `float[...]` states neither a rank nor a length, so {1} declares no extents in the type '{2}' (design principles 7.4; the same rule is what `SemanticDiag::ExtentOfNeedsStatedShape` states where a program asks a type for extents). A bare transposition requires the shape of every parameter to come from its type, and `transpose(f)` is handed the cotangent of the result and nothing else: the cotangent does not say how many positions the parameter has, and with no residual carrying the shape the declaration is the only place left. Two writings make it readable, both measured here. Write the extents the parameter's value has in its declaration -- 'func total(x: float[...])' becomes 'func total(x: float[2, 3])' -- and 'transpose(total)(1.0)' answers ([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]]) by `sum_from_type_t`, the law that reads `extent_of` off the type. Or keep the open declaration and reach the transposition through `vjp`, whose jvp rule states the shape as a residual for `sum_stated_t` to read: 'vjp(total)' over the same 'x: float[...]' answers value=21.0 dL/dx=[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]].",
             },
         },
         {
@@ -290,7 +290,7 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             {
                 "ConversionOutOfRange",
                 "Cannot convert {0} to {1}: {2}.",
-                "A conversion whose value does not fit the target type is a fault (design principles 5.1): a float that is NaN, infinite or beyond the integer's range, an integer beyond the range of a narrower integer type, or a text that is a number the type cannot hold (out of range, which is not the same as text that is not a number: that is InvalidNumberText). Check the value before converting it, or clamp it (min, max) to the range of the target.",
+                "A conversion whose value does not fit the target type is a fault (design principles 7.1): a float that is NaN, infinite or beyond the integer's range, an integer beyond the range of a narrower integer type, or a text that is a number the type cannot hold (out of range, which is not the same as text that is not a number: that is InvalidNumberText). Check the value before converting it, or clamp it (min, max) to the range of the target.",
             },
         },
         {
@@ -434,7 +434,7 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             {
                 "PassAtomicOutsideEachBody",
                 "'{0}' committed a graph that holds an 'Atomic' region outside the body of an each-family node: {1}",
-                "`do atomic` is written after the `do` of an `each` or `each arrived` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里).",
+                "`do atomic` is written after the `do` of an `each` or `each arrived` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (docs/design/evaluation/concurrency.cn.md 4: `Atomic` 区域只出现在 `EACH` 的体里).",
             },
         },
         {

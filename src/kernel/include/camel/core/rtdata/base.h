@@ -262,7 +262,7 @@ class Object {
     }
 
     /// One holder less. Returns true when this drop is the one that reached zero (and records it
-    /// in the header for the check mode, design section 2.5). Release code queues the value; the
+    /// in the header for the check mode, docs/internals/values-memory.cn.md 5). Release code queues the value; the
     /// collector and the check mode drop the count without releasing the value.
     bool dropCount() noexcept {
         const int32_t now = loadCount();
@@ -285,7 +285,7 @@ class Object {
     }
 
     /// One holder less. While the collector still traces values it owns their lifetime
-    /// (design section 5, V2); only `CollectorMode::Count` releases on the spot, through
+    /// (docs/internals/values-memory.cn.md 5); only `CollectorMode::Count` releases on the spot, through
     /// `release` and the worklist it starts.
     void releaseCount() noexcept {
         if (dropCount() && releaseValuesAtZero()) {
@@ -309,7 +309,7 @@ class Object {
     }
 
     /// Makes every later change atomic: the sign flip, and nothing else. Which of the values this
-    /// one holds travel with it is the kind's answer (design section 2.3, `markShared` beside the
+    /// one holds travel with it is the kind's answer (docs/internals/values-memory.cn.md 6, `markShared` beside the
     /// kind).
     void markSharedCount() noexcept {
         const int32_t now = loadCount();
@@ -392,7 +392,7 @@ class Object {
         return static_cast<T *>(obj->clone(allocator, type, deep));
     }
 
-    /// The debug build's allocation site and owning thread (design section 1.2); zero until the
+    /// The debug build's allocation site and owning thread (docs/internals/values-memory.cn.md 4); zero until the
     /// value factory sets them. The shipping build has no fields to hold them and reports zero.
     void recordAllocationSite(uint32_t site, uint32_t thread) noexcept {
 #ifndef NDEBUG
@@ -429,7 +429,7 @@ class Object {
     }
 
     enum : uint8_t {
-        /// The count reached zero (design section 2.5: the check mode reports a value the tracer
+        /// The count reached zero (docs/internals/values-memory.cn.md 5: the check mode reports a value the tracer
         /// still
         /// reached after its count had gone to zero).
         kFlagCountZero = 0x01,
@@ -452,9 +452,9 @@ class Object {
         kFlagFrameOwnsClosureCaptures = 0x80,
     };
 
-    // The object's own header (design section 1.2), after the vtable pointer: 8 bytes. `kind` is
+    // The object's own header (docs/internals/values-memory.cn.md 4), after the vtable pointer: 8 bytes. `kind` is
     // how a release, a copy and a comparison can find what the value holds without a virtual call
-    // (design section 1.5), and it is also what a size lookup goes by; `aux` is each kind's own
+    // (docs/internals/values-memory.cn.md 4), and it is also what a size lookup goes by; `aux` is each kind's own
     // small field (a rank, a tag). No size is recorded here: a release derives it from the kind.
     int32_t count_ = 1;
     uint8_t kind_  = 0;
@@ -697,7 +697,7 @@ void printValue(std::ostream &os, slot_t data, camel::core::type::Type *t);
 /// carries (`Function(graph=…, tupleSlots=…)`). This is the graph view's text -- a DOT or JSON
 /// label names the node, and which graph a constant stands for is part of naming it -- and it is
 /// not the value's text: a program cannot observe which graph a function value came from, so
-/// `printValue` writes the function's signature (design principles 5.2). Two questions, two entry
+/// `printValue` writes the function's signature (design principles 7.2). Two questions, two entry
 /// points, and neither borrows the other's text.
 void printFunctionIdentity(std::ostream &os, slot_t data, const camel::core::type::Type *t);
 
@@ -710,7 +710,7 @@ void printSlotCapped(
 
 /// The text of a value as `println`, `string(x)` and a `{}` of `format` write it. A float has one
 /// text, the shortest that reads back as the same number (camel::utils::floatText; design
-/// principles 7.7), also as an element of an array, a tuple, a struct, a map or a set; for a bf16
+/// principles 8.7), also as an element of an array, a tuple, a struct, a map or a set; for a bf16
 /// or an f16 "the same number" is an element of that type (`halfValueText`, half.h).
 inline void printSlot(std::ostream &os, const slot_t data, camel::core::type::Type *t) {
     printValue(os, data, t);

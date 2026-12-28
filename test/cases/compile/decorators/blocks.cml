@@ -1,6 +1,6 @@
 /**
  * A decorated block is the block as a function of no parameters, passed to its decorators and
- * called where it is written (language reference 7.6). It behaves as the same block without
+ * called where it is written (docs/reference/tags.cn.md 1). It behaves as the same block without
  * decorators: its scope, its `return` (the value of the block), its value; and a block's writes to
  * the world run with the region around it, `sync` or not (design principles 3.1: a write to a
  * resource outside the program is used by the region it is written in), while a `sync` block also

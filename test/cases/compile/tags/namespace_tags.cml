@@ -1,6 +1,6 @@
 /// Tags written on a namespace block hold for the functions and types written in it, and for
 /// the ones written in nested namespace blocks; a tag of a declaration wins over a tag of the
-/// block (design principles 6.2).
+/// block (design principles 9.2).
 
 tag layer(k: int) on func
 tag shape(k: int) on type

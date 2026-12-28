@@ -5,7 +5,7 @@
  * which is the one arithmetic path of the type; the cell keeps its element type, so the value the
  * next statement reads is the element that was stored and not an f32 that happens to be near it.
  *
- * The form is `a = a op b` (design principles 4.2): the builder rewrites every compound
+ * The form is `a = a op b` (design principles 6.2): the builder rewrites every compound
  * assignment into the plain operator and the assignment it would otherwise be written as
  * (`Builder::compoundAssignmentByRebinding`), so what a narrow `op=` follows is `:op/add_bf` and
  * its siblings, the rules the prelude declares. That path is the one this case pins; no

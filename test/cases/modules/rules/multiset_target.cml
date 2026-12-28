@@ -68,7 +68,7 @@ func float_right(a: float, b: float) => float {
 }
 
 /// Runs a call that prints, then multiplies it by zero: the value of the product is zero, and the
-/// call is what the value was made of, so a rewrite may not drop it (design principles 9.7).
+/// call is what the value was made of, so a rewrite may not drop it (design principles 11.1).
 func effectful(a: int) => int sync {
     println('tick')
     return a

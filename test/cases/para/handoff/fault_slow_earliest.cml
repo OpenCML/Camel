@@ -1,6 +1,6 @@
 /**
  * The earliest fault in program order is reported even when a later one finishes first
- * (design principles 3.6, 9.10).
+ * (design principles 4.2, 13.1).
  *
  * `slow`'s element 5 runs a long loop and only then reads index 105; elements 9 and 13 read their
  * out-of-range index at once. On `std::prl` those later elements therefore fault first, and a join
@@ -15,7 +15,7 @@
 // Work that takes measurable time, so element 5 faults after the elements that fault at once.
 func spin() => int {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36); this case's old claim was the other one.
+    // (`docs/reference/repetition.cn.md` 36); this case's old claim was the other one.
     // The space is `0 .. 400000` and cannot be empty, so `->last` meets no empty sequence.
     return (loop s = 0 for k in 0 .. 400000 do (s + k) % 1000)->last
 }

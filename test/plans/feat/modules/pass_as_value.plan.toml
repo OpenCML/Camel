@@ -154,7 +154,7 @@ expect_output_not_contains = ["not exported", "is declared as imported", "PassIn
 # (`tiles::compile` states `uses var driver`) is a value whose type and whose operator carry that
 # clause -- the general pass call entry takes its resources from the declaration, so the clause is
 # not a conflict with the entry but the one statement the entry and the type both read (design
-# principles 9.3: a pass is a value through the operator its module registered, and
+# principles 10.1: a pass is a value through the operator its module registered, and
 # `subject ->tiles::compile` is the composition the design page writes). The entry pins the reading
 # of that value: the node the composition places states `accesses="rmw ambient tiles:driver"`. It
 # used to be refused with the clause quoted (and, before that, to surface as an internal error

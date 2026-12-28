@@ -28,7 +28,7 @@
 
 - **给用户的梯度与参数同型**：梯度的元素类型是被求导值的元素类型；参数树里的整数计数器得到同类型的零，优化器可以原样留下它。变换内部的聚合只带真正需要梯度的成员，是实现的选择。
 - **离散与连续分开**：由参数算出的整数或布尔再转回浮点，梯度为零而不是拒绝（与 JAX 相同）；依赖参数、却没有梯度通道的连续值一律拒绝（skeleton 第 7 节）。
-- **类型都写在库里**（原则 4.4）：`Tangent<T>` 用 `match type` 按上表写成；函数类型用 `ParamsOf`、`WithOf`、`ResultOf` 拆开，用包展开拼回：
+- **类型都写在库里**（原则 7.6）：`Tangent<T>` 用 `match type` 按上表写成；函数类型用 `ParamsOf`、`WithOf`、`ResultOf` 拆开，用包展开拼回：
 
 ```camel
 type Lift<F>             = <...WithOf<F>>(...ParamsOf<F>, ...Tangent<ParamsOf<F>>) => (ResultOf<F>, Tangent<ResultOf<F>>)
@@ -45,6 +45,17 @@ type ValueAndGradient<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Tange
 ### 3.1 前向：`jvp`
 
 `jvp(f)` 就是 `reinterp<jvp_rules>(f)`，类型是 `Lift<F>`：先是 `f` 的各个参数，再是它们各自的切向，答 `(值, 切向)`。`jvp(f)(2.0, 1.0)` 是 `f(2.0)` 连同 `f` 在 2 处沿方向 1 的导数。`with` 参数原样保留，作为常量，切向为零：前向求导的方向由调用者给的切向决定，变换不替调用者挑方向。
+
+**`f` 有函数类型的参数时**，`jvp(f)` 的签名仍写 `f` 原来的函数类型，那个位置的切向是 `()`，因为函数没有切空间。调用者照常传原来的函数；`jvp(f)` 在入口把它提升一次，提升后的代码里彼此传的都是提升后的闭包，不再重复提升。
+
+<!-- camel-snippet: fragment: jvp of a function that takes a function -->
+
+```camel
+func use(g: (y: float) => float, z: float) => float { g(z) }
+func plain(y: float) => float { y * y }
+
+jvp(use)(plain, 2.0, (), 1.0)        // (4.0, 4.0)：值 2²，切向 2 · 2 · 1
+```
 
 ### 3.2 反向：`vjp`
 

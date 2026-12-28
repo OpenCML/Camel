@@ -4,7 +4,7 @@
 /*
  * "Does a value of this type have a tangent space, and is it the type itself?" -- the question a
  * transform asks about a type before it lifts anything, answered by the type and not by the writer
- * of a rule (design principles 9.9: the answer's shape comes from the node's type).
+ * of a rule (design principles 12.1: the answer's shape comes from the node's type).
  *
  * Three answers are enough for a transform to decide:
  *
@@ -63,7 +63,7 @@ TangentSpaceAnswer tangentSpaceOf(const type::Type *type);
 /// Whether `type` is a tuple or a struct with **no** tangent space as a whole -- one member has
 /// none (an integer field of a model) -- and yet a member that has one: the model whose weights a
 /// gradient is asked of. Its gradient is its own type (`Tangent<Model>` is `Model`, design
-/// principles 9.9), every member in its own place at its own tangent, an integer member's the zero
+/// principles 12.1), every member in its own place at its own tangent, an integer member's the zero
 /// of its own type, so a value of such a type carries a tangent of its own type and a rule reads
 /// the member's part of it.
 bool hasPartialTangent(const type::Type *type);

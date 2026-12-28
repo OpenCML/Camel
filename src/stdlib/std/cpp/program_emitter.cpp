@@ -566,7 +566,7 @@ ProgramEmitter::tailCallGroups(const std::vector<GCGraph *> &functions) {
 std::string ProgramEmitter::entryFunction(GCGraph *root, const Entry &entry) {
     // The parameters of `main` still open (no --arg bound them when the program was
     // translated) are the ports of the root graph: the program reads them from its command
-    // line (design principles 10.6; camel/rt/entry.h), in the order `camel` names them
+    // line (design principles 13.2; camel/rt/entry.h), in the order `camel` names them
     // (unboundEntryParameters: the `with` ones, then the others).
     const std::vector<std::string> names = camel::execute::unboundEntryParameters(root);
     const size_t withCount               = root->view().ports(PortGroup::Context).size();
@@ -746,7 +746,7 @@ std::string ProgramEmitter::entryFunction(GCGraph *root, const Entry &entry) {
     call = std::format("rt::tailRun({})", call);
 
     // The value of `main` is the value of an ordinary function, not a result of the program
-    // (design principles 9.8): the generated entry returns 0, and the exit code is only what
+    // (design principles 10.6): the generated entry returns 0, and the exit code is only what
     // `exit(n)` gives (`run()` takes that from ExitRequest). A declared `T!` that failed is an
     // error nobody handled: reported on standard error, exit code 1
     // (src/kernel/execute/entry_args.cpp, writeEntryResultTo, which is what the interpreter does
@@ -774,7 +774,7 @@ std::string ProgramEmitter::entryFunction(GCGraph *root, const Entry &entry) {
     } else {
         // Every declared type is written the same way, a number and a bool included: the value is
         // the function's value and joins the program's output as `println` writes it (design
-        // principles 9.8 -- an `int` is no exit code, and `process::exit(n)` is the only thing
+        // principles 10.6 -- an `int` is no exit code, and `process::exit(n)` is the only thing
         // that ends the program with another one). `rt::println` is the same rule table the
         // interpreter's `printSlot` reads: a number as its digits, a bool as `true`/`false`.
         body += std::format("    rt::println({});\n    return 0;\n", value);
@@ -827,7 +827,7 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
         entry = findEntry(root);
         parts_.entryMain = entry.main;
         parts_.entryCall = entry.call;
-        // Values of the top level that are computed (`let k = f()`, design principles 10.1:
+        // Values of the top level that are computed (`let k = f()`, design principles 14.1:
         // before main starts): the root graph is a function of the program that computes
         // them and calls main. A CALL keeps them in the closure it calls, which findEntry has
         // put in `entry.args`; a FUNC node lists them as its own normal inputs, after the value

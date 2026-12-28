@@ -12,7 +12,7 @@
  * written as that value instead, and `Site::filled` names it so the runtime still puts the
  * value in effect there. So a fault in the generated program reports the same text as in the
  * interpreters, source excerpt included, without the program carrying a renderer or its
- * source files (docs/design/cpp-standalone/README.cn.md, 7.1 and 7.4).
+ * source files (docs/design/targets/cpp.cn.md, 6, 5).
  */
 
 #pragma once
@@ -66,7 +66,7 @@ class SiteTable {
 
     /// The name of the Site of the fault a `fail` raises at `node`: the report of ProgramFault,
     /// named with the kind the program wrote instead of the diagnostic's own name (design
-    /// principles 3.9), and with the message the program gives as the value filled in.
+    /// principles 3.6), and with the message the program gives as the value filled in.
     std::string siteForProgramFault(
         const camel::graph::Graph *graph, camel::runtime::gc_node_ref_t node,
         const std::string &kind);

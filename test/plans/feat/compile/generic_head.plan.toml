@@ -2,7 +2,7 @@ id = "compile.generic_head"
 order = 342
 tier = "fast"
 tags = ["feat", "compile", "generics", "types"]
-desc = "A generic declaration declares its type parameters at its head (`func first::<T>(xs: T[]): T`, design principles 5.5); a plain name in a signature that no head declares is an unknown type, and the head names win over a type of the same name."
+desc = "A generic declaration declares its type parameters at its head (`func first::<T>(xs: T[]): T`, design principles 7.5); a plain name in a signature that no head declares is an unknown type, and the head names win over a type of the same name."
 
 [[tests]]
 name = "head_parameters"
@@ -28,7 +28,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "head_name_wins_over_type"
-desc = "A head name that also denotes a type is the type parameter inside its declaration: a name declared at the head wins (design principles 5.5), and a call still instantiates it."
+desc = "A head name that also denotes a type is the type parameter inside its declaration: a name declared at the head wins (design principles 7.5), and a call still instantiates it."
 kind = "behavior"
 case = "../../../cases/compile/generics/type_param_collision.cml"
 args = ["${case}", "std::fvm"]
@@ -50,7 +50,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "plain_name_is_an_unknown_type"
-desc = "A plain name in a parameter type that denotes nothing is an unknown type, not an automatically bound type variable (design principles 5.5)."
+desc = "A plain name in a parameter type that denotes nothing is an unknown type, not an automatically bound type variable (design principles 7.5)."
 kind = "negative"
 case = "../../../cases/compile/generic_head/err_unknown_type_in_signature.cml"
 args = ["${case}"]
@@ -76,7 +76,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "explicit_argument_on_non_generic"
-desc = "A declaration without a head is not generic, so an explicit type argument at a call means nothing (design principles 5.5, 5.9)."
+desc = "A declaration without a head is not generic, so an explicit type argument at a call means nothing (design principles 7.5, 7.9)."
 kind = "negative"
 case = "../../../cases/compile/generic_head/err_non_generic_explicit.cml"
 args = ["${case}"]

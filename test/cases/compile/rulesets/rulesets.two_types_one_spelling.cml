@@ -2,7 +2,7 @@
  * Two laws of one key whose parameter types are **written the same way and are not the same type**.
  *
  * The module declares `type T = float`. The first rule's head declares a type parameter `T` of its
- * own, and a name declared at the head wins inside its declaration (design principles 5.5,
+ * own, and a name declared at the head wins inside its declaration (design principles 7.5,
  * `test/cases/compile/generics/type_param_collision.cml`), so its parameters are the variable `T`
  * and `T`. The second rule declares no type parameter, so its `T` is the module's, and its
  * parameters are `float` and `float`.

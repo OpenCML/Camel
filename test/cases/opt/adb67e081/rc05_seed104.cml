@@ -5,7 +5,7 @@ type P = { x: int, y: int }
 func main() sync {
     let n31 = int((get_env('PROGEN_I0') ?? ''))
     // A loop of several states hands out the sequence of the states its rounds leave
-    // (design/release reference `repetition`, 2.1), so the arm reads the last state of that
+    // (docs/reference/repetition.cn.md 2.1), so the arm reads the last state of that
     // sequence. A loop that writes no round at all (`while false`) has no last state, and the
     // component is then the empty sequence rather than a fault.
     let n54 = if false then sync {

@@ -2,7 +2,7 @@
 the positions the slice took and leaves the rest of the array zero.
 
 `ort_core_slice_grad.cml` builds `:tangent/scatter_slice_arr`, the adjoint of the core's own
-`:op/slice_sub` (design principles 5.4), and exports the training step of a loss that slices. The
+`:op/slice_sub` (design principles 7.4), and exports the training step of a loss that slices. The
 expected gradients below are the analytic ones -- `d loss / d x = w` at the sliced positions and
 zero elsewhere, `d loss / d w = x` there -- so the comparison does not go through Camel's own
 backward pass at all.

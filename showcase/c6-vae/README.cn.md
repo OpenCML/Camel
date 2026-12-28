@@ -70,7 +70,7 @@ python showcase/c6-vae/compare.py --profile standard   # 写 RESULTS.md
 - 初始损失 1e-05 相对（只差在矩阵乘与偏置加的顺序）；
 - 每个记录步、最终损失、重建 MSE 都是 1e-02 相对。实测差都在 1e-6 以下，因为模型小、
   Adam 的偏差修正两边一致；
-- 不是逐位相等：设计原则 7 只对同一后端的同一算法承诺逐位相等。
+- 不是逐位相等：设计原则 8 只对同一后端的同一算法承诺逐位相等。
 
 `compare.py` 任一界限越界即非零退出。
 
@@ -86,7 +86,7 @@ python showcase/c6-vae/compare.py --profile standard   # 写 RESULTS.md
 
 ### 求导的写法
 
-设计原则 9.9：`with <m: Vae>` 是最终形态，
+设计原则 12.1：`with <m: Vae>` 是最终形态，
 `with_grad(loss)<m>(x, eps)` 对第一个 `with` 参数求导，返回与 `m` 同型的梯度；其余
 参数是数据。本示例把 `with_grad(loss)` 绑定在循环外。
 

@@ -87,7 +87,7 @@ class TupleType : public CompositeType {
     static size_t frameLayoutBytes(std::span<Type *const> slotTypes);
     /// The tuple type of `slotTypes` built in `memory` (frameLayoutBytes(slotTypes) bytes,
     /// aligned for TupleType): the frame layout of one graph, stored in the graph's own block
-    /// (docs/design/graph-model, 4.1: the slot type table is part of the frozen graph). It is
+    /// (docs/design/graph-model/storage.cn.md, 2.1: the slot type table is part of the frozen graph). It is
     /// not in the type table and is released with the graph, so the permanent space does not
     /// grow with every graph a rewrite changes. Only what lives no longer than the graph may
     /// refer to it: its frames.
@@ -100,8 +100,8 @@ class TupleType : public CompositeType {
     static TupleType *cell(Type *valueType);
     bool isCell() const { return cell_; }
 
-    /// The two built-in tagged forms (design principles 3.8; the layout and the reasons for
-    /// it are in docs/technical/29_nullable_and_fallible_values.md). Like a cell, each has
+    /// The two built-in tagged forms (design principles 3.7; the layout and the reasons for
+    /// it are in docs/design/evaluation/errors.cn.md 2). Like a cell, each has
     /// the layout of a tuple and is a distinct type; equal payload types yield the same
     /// object.
     ///  - `T?` (nullable): the null slot when null, otherwise a one-slot tuple `(T)`.
@@ -190,7 +190,7 @@ class TupleType : public CompositeType {
     const size_t *refsPtr() const { return refsPtr_; }
 };
 
-/// The fixed built-in error structure (design principles 3.9): `{ kind: string, message:
+/// The fixed built-in error structure (design principles 3.6): `{ kind: string, message:
 /// string, location: string }`. One object; every fallible type carries it.
 StructType *errorType();
 /// Field indices of errorType(), in its own field order.
@@ -216,7 +216,7 @@ inline TupleType *asFallible(Type *type) {
 }
 
 /// Whether a value of type `source` enters a position of type `target` by itself (design
-/// principles 3.8, 5.2): it is assignable; or `target` is `T?` / `T!` and the value enters `T`
+/// principles 3.7, 7.2): it is assignable; or `target` is `T?` / `T!` and the value enters `T`
 /// (so it is put into the form, one level at a time: an `int` enters `int?!`); or `source`
 /// is the type of `null` and `target` is a `T?`; or `source` is the type of the empty array
 /// literal `[]` and `target` is an array type; or `target` is a named struct and `source` is an
@@ -224,7 +224,7 @@ inline TupleType *asFallible(Type *type) {
 /// field). Never the other way: a `T?` is not a `T`, a named type is not an unnamed one.
 bool entersImplicitly(Type *target, Type *source);
 /// The type a position of type `target` determines for the value that stands in it, when the
-/// position is one a value enters by being put into its form (design principles 3.8, 5.2):
+/// position is one a value enters by being put into its form (design principles 3.7, 7.2):
 /// the payload of a `T?` / `T!`. Such a position takes the value itself and the payload put
 /// into the form (`entersImplicitly`), so it does not determine which of the two the value is;
 /// what it determines is the payload. A position that is not a tagged type determines itself.
@@ -242,8 +242,8 @@ Type *joinTypes(Type *a, Type *b);
 /// The type variable of the parameter `pattern` that the argument `actual` leaves without a type,
 /// or an empty string when it leaves none: an argument that states no element type (`[]`, whose
 /// type is an array of `void`) says nothing about the element type a parameter writes, so a
-/// variable that would take its type from there is not inferred from it (design principles 5.1,
-/// 5.2). The two types are walked together, so the variable named is the one at the position the
+/// variable that would take its type from there is not inferred from it (design principles 7.1,
+/// 7.2). The two types are walked together, so the variable named is the one at the position the
 /// argument's unstated type stands in; nesting is followed through arrays, streams, tuples and
 /// structs, and a variable the parameter writes on its own is described by the `void` the
 /// argument's type has where a type is stated.

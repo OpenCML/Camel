@@ -430,7 +430,7 @@ class Evaluator {
         const LoopBody &body, const std::optional<std::string> &firstCond = std::nullopt) {
         return emitLoopScanning(act, trip, init, body, {}, std::nullopt, firstCond).states;
     }
-    /// The source's LOOP node (design principles 3.10), emitted as an ONNX Loop through
+    /// The source's LOOP node (design principles 4.3), emitted as an ONNX Loop through
     /// emitLoopScanning: the state is what the Loop carries, the sequence is the trip count, and
     /// the values the rounds are collected into are its scan outputs (see evalLoopNode).
     Value evalLoopNode(Activation &act, gc_node_ref_t ref);
@@ -553,7 +553,7 @@ core::OperId operIdOf(const graph::GraphView &g, graph::NodeRef ref) {
 }
 
 /// `:struct/concat_arr`, interned once: the operator that joins two arrays end to end. This file
-/// recognises the operators that grow an array's length by id (design section 3.8, R10), so the
+/// recognises the operators that grow an array's length by id (docs/design/operators/record.cn.md 3), so the
 /// one URI that has no compile-time id is spelled in this one place, at the table that gives it
 /// its id, and nowhere else.
 camel::core::OperId concatArrOper() {
@@ -701,7 +701,7 @@ void refuseEffectsOf(
                 }
             }
             // The statement written before this one in a `sync` block orders it and carries "used"
-            // with that order (docs/design/effects/edges.cn.md 1.5), whether or not a control edge
+            // with that order (docs/design/evaluation/evaluation.cn.md 2), whether or not a control edge
             // still names the same pair: an effect no value reaches is found along it too.
             for (const gc_node_ref_t pred :
                  g->view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
@@ -998,7 +998,7 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
     case camel::graph::NodeKind::Call:
         return evalIndirectCall(act, ref);
     case camel::graph::NodeKind::Loop:
-        // The source's structured loop is an ONNX Loop (design principles 3.10): its state is
+        // The source's structured loop is an ONNX Loop (design principles 4.3): its state is
         // what the Loop carries, its sequence is the trip count (see evalLoopNode).
         return evalLoopNode(act, ref);
     case camel::graph::NodeKind::Each:
@@ -1046,8 +1046,8 @@ Value Evaluator::evalCast(Activation &act, gc_node_ref_t ref, Value src) {
                                                : fault.formatArgs().front()));
         }
     }
-    // A CAST between two struct types of one layout moves nothing (design principles 5.1 and
-    // 5.2): an anonymous struct value entering a named type whose fields are written in the
+    // A CAST between two struct types of one layout moves nothing (design principles 7.1 and
+    // 7.2): an anonymous struct value entering a named type whose fields are written in the
     // same order, or an `as` between two named types whose declarations agree. The export-time
     // aggregate already holds the fields in that order, so it becomes a value of the target
     // type and writes no ONNX node. A conversion that reorders the fields is the front end's
@@ -1381,7 +1381,7 @@ bool holdsDeferredClosure(const Value &v) {
 
 /// Whether two struct types spell the same value layout. A named type and the anonymous type of
 /// its fields, written in the declaration's order, are one representation: a value of the
-/// anonymous type enters the named one by an identity CAST (design principles 5.2), and the two
+/// anonymous type enters the named one by an identity CAST (design principles 7.2), and the two
 /// may meet where a branch's arms are typed (a returned literal next to a recursive call's
 /// result). Two named types are different types even when their fields agree.
 bool sameStructRepresentation(type::Type *a, type::Type *b) {
@@ -1655,7 +1655,7 @@ Value placeholderLike(const Value &like, std::string name) {
 }
 
 /// The values a Loop carries for one argument
-/// (docs/technical/25_tensor_stack_and_onnx_export.md 3.6): the value itself when it is a tensor
+/// (docs/internals/operators.cn.md 6): the value itself when it is a tensor
 /// or a scalar, and the leaves of a struct or tuple in the order `flattenValue`
 /// gives them. False when there is nothing to carry (no leaf, or a leaf that a Loop cannot
 /// carry: an array, a string, a function). The leaf order is the type's declaration order, so
@@ -2030,7 +2030,7 @@ Evaluator::BodyOutcome Evaluator::mergeOutcomes(
         }
         // A carried struct or tuple changes leaf by leaf: each leaf that differs is one output
         // of the If, and the aggregate is rebuilt from the leaves
-        // (docs/technical/25_tensor_stack_and_onnx_export.md 3.6; as for the result below). A leaf
+        // (docs/internals/operators.cn.md 6; as for the result below). A leaf
         // that is the same on both paths keeps its value.
         std::vector<Value> la, lb;
         flattenValue(a.next[k], la);
@@ -2467,7 +2467,7 @@ Value Evaluator::translateLoop(Activation &act, GCGraph *fn, std::vector<Value> 
                 continue;
             }
             // A struct or tuple argument is carried leaf by leaf, in the order of its fields
-            // (docs/technical/25_tensor_stack_and_onnx_export.md 3.6): the Loop state holds the
+            // (docs/internals/operators.cn.md 6): the Loop state holds the
             // leaves, and the body rebuilt from them is the struct the program wrote. Every leaf
             // is carried as a tensor, so its dtype and extent must be the ones the body gives. A
             // leaf the body grows states no extent, and a sequence, which this exporter does not
@@ -2616,7 +2616,7 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
     }
     emitter_.pushScope("loop_body");
     std::vector<ValueInfo> inputs, outputs;
-    // One Loop state input per leaf (docs/technical/25_tensor_stack_and_onnx_export.md 3.6): a
+    // One Loop state input per leaf (docs/internals/operators.cn.md 6): a
     // struct or tuple carried value is flattened in the order of its fields, and the leaves are
     // what the Loop keeps between calls.
     std::vector<std::vector<Value>> initLeaves(init.size());
@@ -2795,7 +2795,7 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
                         describe(collected)));
             }
             // The column's element type is the loop's own declaration, not whatever width the last
-            // rule happened to answer with (design principles 9.9: a gradient has the width of the
+            // rule happened to answer with (design principles 12.1: a gradient has the width of the
             // value it belongs to). `float(sum(...))` -- `std:op/ftod` -- makes the cotangent
             // float64 while the loop collects f32; the program says f32, so one round's value is
             // narrowed to the declaration here, on the way into the scan output, with the one
@@ -2880,7 +2880,7 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
 
 // ---------------------------------------------------------------- the LOOP node of the source
 //
-// A LOOP node is the source's structured loop (design principles 3.10): a state, the sequence it
+// A LOOP node is the source's structured loop (design principles 4.3): a state, the sequence it
 // iterates or the condition it stops on (or both), and two regions of the graph it is written in.
 // It is an ONNX Loop for the same reason a tail recursion is one -- the state is what the Loop
 // carries -- so it is emitted by emitLoop() above, the code the recursion path already uses. What
@@ -2907,7 +2907,7 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
 // starts as is *the same array* -- a state that starts empty and whose one use is the append is
 // not carried at all: the scan output is its final value. A declared loop state is given a
 // collection slot by `Builder::collectLoopAppends`; an outer `var` the loop grows is not part of
-// the loop's value (`docs/design/release/reference/repetition.cn.md` section 2.1), so the export
+// the loop's value (`docs/reference/repetition.cn.md` section 2.1), so the export
 // recognises that shape from the graph
 // itself (see appendedArrayState) and makes the scan slot for it. A state that is not the
 // collection is carried as usual. A loop whose rounds a condition decides (`while`, `for ...
@@ -3440,7 +3440,7 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
 
     // The condition of the first round, on the values the loop starts from: an ONNX Loop checks
     // its condition input before it runs the body, and the source checks the condition of a
-    // round before that round's body (design principles 3.10), so a loop whose condition is
+    // round before that round's body (design principles 4.3), so a loop whose condition is
     // false from the start runs no round at all.
     std::optional<std::string> firstCond;
     if (loop.condRegion() != 0) {

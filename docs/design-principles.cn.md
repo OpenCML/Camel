@@ -1,6 +1,6 @@
 # Camel 设计原则
 
-本文是 Camel 的语言规则：Camel 是什么，每个构造在图上是什么，程序怎样求值、怎样产生效应，类型与数值承诺什么，遍与库能做什么。它是规范性的：每条只写规则与一句理由；完整写法（语法、边界、诊断、例子）在 `docs/design/release/reference/`，取舍与推导在 `docs/design/release/<组>/README.cn.md` 各设计组，它们服从本文、引用本文而不重复它。实现、其他文档或测试与本文冲突时以本文为准，冲突记为欠账，不为让测试通过而改语义。
+本文是 Camel 的语言规则：Camel 是什么，每个构造在图上是什么，程序怎样求值、怎样产生效应，类型与数值承诺什么，遍与库能做什么。它是规范性的：每条只写规则与一句理由；完整写法（语法、边界、诊断、例子）在 `docs/reference/`，取舍与推导在 `docs/design/<组>/README.cn.md` 各设计组，它们服从本文、引用本文而不重复它。实现、其他文档或测试与本文冲突时以本文为准，冲突记为欠账，不为让测试通过而改语义。
 
 修改语义、遍、调度器、导出器或程序变换之前先读本文。本文没有覆盖的问题与第 16 节列出的问题，不自行选定。节号固定，代码、测试与文档按"design principles N.M"引用。标为"倾向"的不是硬性规则，不当作禁令去实现或检验。
 
@@ -36,11 +36,11 @@
 
 ## 2. 程序与图
 
-参考：`docs/design/release/reference/graph.cn.md`；设计：`docs/design/release/graph-model/README.cn.md`。
+参考：`docs/reference/graph.cn.md`；设计：`docs/design/graph-model/README.cn.md`。
 
 ### 2.1 语言元素与图的对应
 
-理由：设计与理解任何构造都从"它在图上是什么"开始。下表是摘要；逐个构造的完整对照与由此得到的行为见 `docs/design/release/graph-model/model.cn.md` 第 12 节。
+理由：设计与理解任何构造都从"它在图上是什么"开始。下表是摘要；逐个构造的完整对照与由此得到的行为见 `docs/design/graph-model/model.cn.md` 第 12 节。
 
 | 语言元素 | 图上是什么 |
 |---|---|
@@ -87,7 +87,7 @@
 
 ## 3. 求值与效应
 
-参考：`docs/design/release/reference/evaluation.cn.md`、`docs/design/release/reference/statements.cn.md`、`docs/design/release/reference/errors.cn.md`；设计：`docs/design/release/evaluation/README.cn.md`、`docs/design/release/values/README.cn.md`。
+参考：`docs/reference/evaluation.cn.md`、`docs/reference/statements.cn.md`、`docs/reference/errors.cn.md`；设计：`docs/design/evaluation/README.cn.md`、`docs/design/values/README.cn.md`。
 
 ### 3.1 按依赖求值
 
@@ -153,7 +153,7 @@
 
 ## 4. 图上的结构
 
-参考：`docs/design/release/reference/expressions.cn.md`、`docs/design/release/reference/repetition.cn.md`；设计：`docs/design/release/structures/README.cn.md`、`docs/design/release/execution/README.cn.md`。
+参考：`docs/reference/expressions.cn.md`、`docs/reference/repetition.cn.md`；设计：`docs/design/structures/README.cn.md`、`docs/design/execution/README.cn.md`。
 
 ### 4.1 分支与 `match`
 
@@ -202,7 +202,7 @@
 
 ## 5. 流
 
-参考：`docs/design/release/reference/streams.cn.md`；设计：`docs/design/release/streams/README.cn.md`。
+参考：`docs/reference/streams.cn.md`；设计：`docs/design/streams/README.cn.md`。
 
 ### 5.1 流是什么
 
@@ -228,7 +228,7 @@
 
 ## 6. 语法与函数
 
-参考：`docs/design/release/reference/lexical.cn.md`、`docs/design/release/reference/expressions.cn.md`、`docs/design/release/reference/statements.cn.md`；设计：`docs/design/release/operators/syntax.cn.md`、`docs/design/release/types/functions.cn.md`。
+参考：`docs/reference/lexical.cn.md`、`docs/reference/expressions.cn.md`、`docs/reference/statements.cn.md`；设计：`docs/design/operators/syntax.cn.md`、`docs/design/types/functions.cn.md`。
 
 ### 6.1 词法与语句
 
@@ -258,7 +258,7 @@
 
 ## 7. 类型系统
 
-参考：`docs/design/release/reference/types.cn.md`；设计：`docs/design/release/types/README.cn.md`。
+参考：`docs/reference/types.cn.md`；设计：`docs/design/types/README.cn.md`。
 
 ### 7.1 基本类型与数值类型
 
@@ -323,7 +323,7 @@
 
 ## 8. 算子与数值契约
 
-参考：`docs/design/release/reference/types.cn.md`、`docs/design/release/reference/tags.cn.md`；设计：`docs/design/release/operators/README.cn.md`。
+参考：`docs/reference/types.cn.md`、`docs/reference/tags.cn.md`；设计：`docs/design/operators/README.cn.md`。
 
 ### 8.1 规范算法
 
@@ -372,7 +372,7 @@
 
 ## 9. 标签、装饰器与分阶段
 
-参考：`docs/design/release/reference/tags.cn.md`、`docs/design/release/reference/graph.cn.md`；设计：`docs/design/release/staging/README.cn.md`。
+参考：`docs/reference/tags.cn.md`、`docs/reference/graph.cn.md`；设计：`docs/design/staging/README.cn.md`。
 
 装饰器与标签是两种底层相差很大的机制，写法明确区分。
 
@@ -424,7 +424,7 @@
 
 ## 10. 遍与流水线
 
-参考：`docs/design/release/reference/graph.cn.md`、`docs/design/release/reference/program.cn.md`；设计：`docs/design/release/passes/README.cn.md`、`docs/design/release/optimizer/README.cn.md`。
+参考：`docs/reference/graph.cn.md`、`docs/reference/program.cn.md`；设计：`docs/design/passes/README.cn.md`、`docs/design/optimizer/README.cn.md`。
 
 ### 10.1 遍与阶段
 
@@ -473,7 +473,7 @@
 
 ## 11. 图编辑
 
-参考：`docs/design/release/reference/graph.cn.md`；设计：`docs/design/release/graph-editing/README.cn.md`。
+参考：`docs/reference/graph.cn.md`；设计：`docs/design/graph-editing/README.cn.md`。
 
 ### 11.1 图重写与效应
 
@@ -506,7 +506,7 @@
 
 ## 12. 程序变换
 
-设计：`docs/design/release/transforms/README.cn.md`。
+设计：`docs/design/transforms/README.cn.md`。
 
 ### 12.1 自动微分
 
@@ -520,7 +520,7 @@
 
 ## 13. 执行与目标
 
-参考：`docs/design/release/reference/host.cn.md`；设计：`docs/design/release/execution/README.cn.md`、`docs/design/release/targets/README.cn.md`。
+参考：`docs/reference/host.cn.md`；设计：`docs/design/execution/README.cn.md`、`docs/design/targets/README.cn.md`。
 
 ### 13.1 调度器与后端
 
@@ -561,7 +561,7 @@
 
 ## 14. 模块与库
 
-参考：`docs/design/release/reference/modules.cn.md`、`docs/design/release/reference/stdlib.cn.md`；设计：`docs/design/release/modules/README.cn.md`。
+参考：`docs/reference/modules.cn.md`、`docs/reference/stdlib.cn.md`；设计：`docs/design/modules/README.cn.md`。
 
 ### 14.1 模块与图
 
@@ -598,7 +598,7 @@
 
 ## 15. 工具
 
-参考：`docs/design/release/reference/tooling.cn.md`；设计：`docs/design/release/tooling/README.cn.md`。
+参考：`docs/reference/tooling.cn.md`；设计：`docs/design/tooling/README.cn.md`。
 
 ### 15.1 调试器
 

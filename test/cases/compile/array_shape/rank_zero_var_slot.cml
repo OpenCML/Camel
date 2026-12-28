@@ -1,5 +1,5 @@
 // A `var` declared `f32[...]`: the initial value and the value written later take the same edge, so
-// both are the rank-zero array the slot holds (design principles 5.4), and both print as the
+// both are the rank-zero array the slot holds (design principles 7.4), and both print as the
 // element. The write is the same entrance a call argument is -- `=` is an operator whose argument
 // enters a parameter of `f32[...]`.
 //

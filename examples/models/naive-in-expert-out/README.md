@@ -465,7 +465,7 @@ width the model actually uses.  The parameter count is a named function over the
 (`param_count`), not an expression written inside the `println` interpolation.
 
 The labels are a one-hot product; a label is discrete, so its derivative is zero by definition
-(design principles 9.9). `one_hot` registers the empty rule and the labels need no `stop_gradient`.
+(design principles 12.1). `one_hot` registers the empty rule and the labels need no `stop_gradient`.
 
 ## The PyTorch counterparts
 
@@ -509,7 +509,7 @@ that rounds a `1` away.  `accuracy.cml` repeats the f32 measurements in Camel.
   step cannot be measured in Camel; its f32 thresholds match PyTorch's f32 thresholds exactly.
 - **The two blocks are now one `Block[]`, and the forward pass is the plain
   `loop h = x for b in m.blocks`.**  An array's tangent is the array of its elements' tangents
-  (design principles 9.9), so a `for` over an array that depends on a differentiated parameter
+  (design principles 12.1), so a `for` over an array that depends on a differentiated parameter
   differentiates: the loop's reverse pass scatters each round's gradient into the array at that
   round's index, and the optimizer and `save_params` walk the array element by element.  An array
   has no tangent only when its **element type** has none (string, a function, `Map`), and that

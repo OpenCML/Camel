@@ -1,5 +1,5 @@
 /**
- * A `fail` written on a line of its own is not an effect (design principles 3.9; the author's
+ * A `fail` written on a line of its own is not an effect (design principles 3.6; the author's
  * the rule): it raises its fault where its value is wanted, and in a function body
  * that is not `sync` nothing wants it, so it does not run and the statements written after it do
  * run -- the warning says where to put it instead. Nothing here is unreachable, so the statement

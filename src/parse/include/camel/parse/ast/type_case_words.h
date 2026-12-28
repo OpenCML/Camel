@@ -10,12 +10,12 @@
 
 namespace camel::parse::ast {
 
-/// The words a `match type` case names a shape with (design principles 5.5): one table, read by
+/// The words a `match type` case names a shape with (design principles 7.5): one table, read by
 /// the syntax tree builder (the word written -> the kind) and by the graph builder (the kind ->
 /// the word it prints). `case array` selects every array type, `case nullable` every `T?`, `case
 /// fallible` every `T!`, `case map` every map and `case set` every set. A tag is not a shape and is
 /// not on this table: it is written `#name` and selects the types whose declaration carries that
-/// tag (design principles 6.2).
+/// tag (design principles 9.2).
 struct TypeCaseWord {
     std::string_view word;
     TypeCaseKind kind;

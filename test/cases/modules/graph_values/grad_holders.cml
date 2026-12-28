@@ -1,6 +1,6 @@
 /**
  * `grad` and `with_grad` define new functions; `loss` itself, and `user`, which calls it, behave
- * and look the same afterwards (design principles 9.1). Run both with the derivative built at run
+ * and look the same afterwards (design principles 10.1). Run both with the derivative built at run
  * time and with `std::macro` expanding it ahead of time: the output is the same.
  */
 import { grad, with_grad } from autodiff

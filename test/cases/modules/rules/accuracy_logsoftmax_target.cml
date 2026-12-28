@@ -2,7 +2,7 @@
  * `log(softmax(x, 1))`, which is how the showcase's loss is written when the softmax is bound
  * first: `let p = softmax(logits); log(p)`. `rules::accuracy` replaces it with `log_softmax(x, 1)`.
  * The operand is rank 2, so axis 1 is its last axis: an axis is a position counted from 0 (design
- * principles 5.4), and no call here spells the last dimension `-1`, which the operator refuses.
+ * principles 7.4), and no call here spells the last dimension `-1`, which the operator refuses.
  * The gap `[-300, 0]` is the interesting one: the probability of the first
  * lane rounds to zero, so the naive log is -inf while the log-softmax value is -300.
  */

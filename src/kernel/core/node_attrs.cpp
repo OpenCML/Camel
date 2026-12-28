@@ -503,7 +503,7 @@ const std::vector<FateRow> &fateTable() {
             carried,
             refused,
             carried,
-            "ONNX cannot promise canonical arithmetic bit for bit (design principles 7.4); "
+            "ONNX cannot promise canonical arithmetic bit for bit (design principles 8.4); "
             "Tiles' kernels are the canonical algorithm, so the tag keeps its meaning there.");
         add("independent",
             "",
@@ -585,7 +585,7 @@ const std::vector<FateRow> &fateTable() {
             carried,
             "ONNX has no implementation to choose: the export records the choice in the model's "
             "metadata and emits MatMul, whose kernel the target picks. `reassociate` is granted "
-            "by default (design principles 7.3), which permits that; Tiles' canonical matmul is "
+            "by default (design principles 8.3), which permits that; Tiles' canonical matmul is "
             "permitted too.");
         add("tensor.kernel",
             "canonical",
@@ -719,7 +719,7 @@ const std::vector<FateRow> &fateTable() {
             notNode,
             notNode,
             "a declaration fact (how a call runs on the backward pass): no node carries it.");
-        // `#impl(kernel)` (design principles 10.4) names the body-less declaration that
+        // `#impl(kernel)` (design principles 8.8) names the body-less declaration that
         // implements a function, so the key is interned in the attribute namespace but is a
         // declaration fact: the builder resolves it while the module is declared, and no node
         // ever carries it.

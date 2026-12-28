@@ -327,7 +327,7 @@ std::optional<ParamProblem> camel::execute::detail::bindArgs(
             return problem;
         }
         // How the word is read is the declared type's business, not the text's (design
-        // principles 9.3): a string parameter takes the word as written, so `out=model.onnx` names
+        // principles 10.3): a string parameter takes the word as written, so `out=model.onnx` names
         // that file, while a bool, int, float or `int[]` parameter takes a constant of its type
         // and refuses a bare word. A value the language read as a string constant keeps that
         // reading, which is how a quoted value with a space (`out="a b.onnx"`) arrives whole, and

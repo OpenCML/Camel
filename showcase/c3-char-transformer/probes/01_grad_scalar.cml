@@ -1,6 +1,6 @@
 // WALL PROBE 01 -- the control: the library `grad` at one scalar weight, a function of one
 // `with` parameter and nothing but `*`. This is the shape the library's `grad` differentiates
-// (design principles 9.9): the first `with` parameter is the weight, and `grad(square)<3.0>()`
+// (design principles 12.1): the first `with` parameter is the weight, and `grad(square)<3.0>()`
 // is called the way `square` is, with the weight in the angle brackets.
 //
 //     with <x: float> func square() => float { return x * x }

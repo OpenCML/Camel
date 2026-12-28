@@ -103,7 +103,7 @@ ResourceSignature uniteReach(const ResourceSignature &a, const ResourceSignature
     united.anyOf.insert(united.anyOf.end(), b.anyOf.begin(), b.anyOf.end());
     united.external = united.external || b.external;
     // The capability is united the way `external` is: a reading of the body that reaches the
-    // spelling makes the whole body reach it, whichever round found it (design principles 9.5).
+    // spelling makes the whole body reach it, whichever round found it (design principles 10.4).
     united.spelling = united.spelling || b.spelling;
     std::sort(united.params.begin(), united.params.end(), [](const auto &left, const auto &right) {
         if (left.index != right.index) {
@@ -394,7 +394,7 @@ void Builder::EffectAnalysis::noteValueTouch(
 void Builder::EffectAnalysis::handleAccessKey(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
     draft_node_ref_t value, std::string_view resourceName, camel::core::sem::AccessMode mode) {
-    // A handle access names a value, not a parameter of this body (design effects plan 3.2): the
+    // A handle access names a value, not a parameter of this body (docs/design/evaluation/resources.cn.md 1): the
     // key is the container that value belongs to, read off it (handleKeyOf), and it is read before
     // any port test, because a handle this body made itself is no port of the caller and still has
     // to meet the other operations on the one box it names. A value the walk cannot pin to one
@@ -441,7 +441,7 @@ bool Builder::EffectAnalysis::placeOfHandedBack(
 bool Builder::EffectAnalysis::handleKeyOf(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
     draft_node_ref_t value, std::string &key, draft_node_ref_t *root) {
-    // The resource a handle value names (design effects plan 3.2: the key is the handle's value).
+    // The resource a handle value names (docs/design/evaluation/resources.cn.md 1: the key is the handle's value).
     // The value is followed through the nodes that only name the same handle again -- a gate, a
     // copy, and a result the operator says is the operand it was handed -- until it lands on a
     // parameter of this body, on one of its captures, or on a node that made the handle itself.
@@ -734,7 +734,7 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::node
         return std::nullopt; // see addParamUse: nothing here is measured, rather than too little
     }
     if (valueKeys != nullptr) {
-        // The resources this walk named by value (design effects plan 3.2). They are not part of
+        // The resources this walk named by value (docs/design/evaluation/resources.cn.md 1). They are not part of
         // the signature -- a signature names its resources by parameter -- and only the ordering of
         // the effects on one resource reads them.
         *valueKeys = std::move(walk.valueKeys);
@@ -1076,7 +1076,7 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
     // wrote no clause -- or only `uses only` -- carries that answer as its signature; a set that
     // names a class the clause language has no word for (`anyOf`) is written on an ordinary
     // function too, so two values whose sets differ keep distinct signatures and the instances
-    // made from them stay distinct (design principles 5.2). A resource-generic template keeps its
+    // made from them stay distinct (design principles 7.2). A resource-generic template keeps its
     // signature open: its resources are the variables an instance fills, not a fixed set of this
     // body. A body with an open callback does not publish its caller-dependent reach.
     inProgressReach().clear();
@@ -1101,14 +1101,14 @@ void Builder::EffectAnalysis::publishInferredResources(ModuleUnit &unit) {
         // The capability is not published: it is not one of the resources a caller has to be
         // told about -- a caller reads it from the measurement or from the clause the declaration
         // wrote -- and a signature that showed `spelling` for a body that wrote no clause would be
-        // a type claiming a promise its source never made (design principles 9.5). A set with a
+        // a type claiming a promise its source never made (design principles 10.4). A set with a
         // class the clause language cannot name (`anyOf`) is still written on an ordinary
         // function: two values whose undetermined classes or other resources differ are different
         // values, and an instance made from one must not be shared with the other. A
         // resource-generic template keeps its signature open instead: its resources are the
         // variables an instance fills, not a fixed set this body reaches. So does a lambda
         // written in place: its signature is the one the position it stands in expects (design
-        // principles 5.9), which the value and any other build of the same node share, so the
+        // principles 7.9), which the value and any other build of the same node share, so the
         // position's signature stays and the lambda's reach joins the enclosing body and the
         // argument it is handed as.
         camel::core::sem::ResourceSignature published =
@@ -1335,8 +1335,8 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
         return !at->site.clause->pure();
     }
     case runtime::EffectContribution::Loop: {
-        // A repetition whose value is a stream is a recipe (design/release reference
-        // `streams` 3.4): meeting it runs no round. Its space's pull and its body's writes belong
+        // A repetition whose value is a stream is a recipe (
+        // docs/reference/streams.cn.md, 8): meeting it runs no round. Its space's pull and its body's writes belong
         // to the consumer that runs it, so the recipe itself is not an effect of the region it is
         // written in.
         if (valueTypeOf(nodeTypeOf(node))->code() == TypeCode::Stream) {
@@ -1396,7 +1396,7 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
             for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
                 work.insert(work.end(), inputs.begin(), inputs.end());
             }
-            // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5).
+            // A sync edge carries "used" (docs/design/evaluation/evaluation.cn.md 2).
             work.insert(work.end(), draft.syncInputsOf(id).begin(), draft.syncInputsOf(id).end());
         }
         return false;
@@ -1412,7 +1412,7 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
 bool Builder::EffectAnalysis::writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) {
     const runtime::ResourceOwner owner = host_->resourceOwner();
     // A module's top level is refused for a **write**, not for having an effect (design principles
-    // 205 and 10.1). The two are not the same question: an operator declared not pure for the
+    // 14.1 and 10.1). The two are not the same question: an operator declared not pure for the
     // ordering it takes -- `state::get` is the one that matters -- has an effect and writes
     // nothing, and a box the module declares for its own functions is a value, not a statement to
     // move into a function. So the answer for an operator is the kernel's own "is this a write a

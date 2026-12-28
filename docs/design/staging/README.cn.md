@@ -26,4 +26,4 @@
 - [类型](../types/README.cn.md)：`match type`、`fields`、类型函数、泛型实例与实例的键；按结构展开的写法在 [types/structure.cn.md](../types/structure.cn.md)，本组写它们与 `static` 的共同含义。
 - [遍与流水线](../passes/README.cn.md)：`std::macro` 在流水线里的位置、遍读标签；[图编辑](../graph-editing/README.cn.md)：规则右边的 `static`、`#requires`。
 - [算子与数值](../operators/README.cn.md)：数值许可是标签；[目标与部署](../targets/README.cn.md)：`#on`、`#kernel` 是标准标签。
-- [参考](../reference/README.cn.md)：标签、`static`、`#macro` 的完整写法与诊断。
+- [参考](../../reference/README.cn.md)：标签、`static`、`#macro` 的完整写法与诊断。

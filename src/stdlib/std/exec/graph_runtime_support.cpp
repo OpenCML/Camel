@@ -184,19 +184,19 @@ executionPredecessorsOf(const camel::runtime::GCGraph &graph, gc_node_ref_t ref)
     };
     // The order the walk of computeExecutionOrder takes them in, which is also the order the plan
     // is laid out in: control inputs, then the data ports (normal role before context role,
-    // edges.cn.md 1.5), then the statements of a sync chain, then what only orders.
+    // docs/design/evaluation/evaluation.cn.md 2), then the statements of a sync chain, then what only orders.
     for (gc_node_ref_t input : graph.normInputsOf(ref)) {
         append(input, ExecutionPredecessor::Kind::Data);
     }
     for (gc_node_ref_t input : graph.withInputsOf(ref)) {
         append(input, ExecutionPredecessor::Kind::Data);
     }
-    // A sync edge carries "used" and an order at once (edges.cn.md 1.5): the statement written
+    // A sync edge carries "used" and an order at once (docs/design/evaluation/evaluation.cn.md 2): the statement written
     // before this one runs before it, exactly as a control input does.
     for (const gc_node_ref_t pred : graph.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
         append(pred, ExecutionPredecessor::Kind::Sync);
     }
-    // An order edge only orders: neither end is made to run by it (edges.cn.md 2).
+    // An order edge only orders: neither end is made to run by it (docs/design/evaluation/evaluation.cn.md 1).
     for (const gc_node_ref_t pred : graph.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
         append(pred, ExecutionPredecessor::Kind::Order);
     }
@@ -223,7 +223,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     const gc_node_ref_t startRef = graph->exitNodeRef() != camel::runtime::kInvalidNodeRef
                                        ? graph->exitNodeRef()
                                        : graph->returnNodeRef();
-    // Two sets, because the design keeps them apart (docs/design/effects/edges.cn.md 5.2):
+    // Two sets, because the design keeps them apart (docs/design/graph-model/model.cn.md 6):
     //
     //   * `used` -- what the exit depends on. The walk from the exit along the edges that carry
     //     "used": data ports and sync edges. This is the set the region-result check below reads.
@@ -249,7 +249,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
                 work.insert(work.end(), inputs.begin(), inputs.end());
             }
-            // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5): the statement
+            // A sync edge carries "used" (docs/design/evaluation/evaluation.cn.md 2): the statement
             // written before this one in the same block is reachable exactly as a data port is.
             for (const gc_node_ref_t pred :
                  graph->view().predecessors(n, camel::graph::EdgeKind::Sync)) {
@@ -258,8 +258,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         }
     };
     // A passive debug observation: its result may be unused, but it still runs when its inputs
-    // are already available and the region it stands in runs (design release principles 121;
-    // evaluation/resources 66-67). Its value is never the reason a computation runs.
+    // are already available and the region it stands in runs (design principles 3.1;
+    // docs/design/evaluation/resources.cn.md 3). Its value is never the reason a computation runs.
     const auto isPassiveObservation = [&](gc_node_ref_t ref) {
         if (!graph->containsNodeRef(ref)) {
             return false;
@@ -402,7 +402,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     // The members of each arm region, nested branches included: the nodes whose control region lies
     // in a region are one range of the nodes sorted by the walk position of their control region
     // (in node order within a position). The range is read from membership, not from liveness: an
-    // arm's range is the members of its region (docs/design/effects/edges.cn.md 5.2), so a member
+    // arm's range is the members of its region (docs/design/graph-model/model.cn.md 6), so a member
     // belongs to the piece its region is laid out as even when nothing reached it.
     const camel::runtime::ControlRegions regions(*graph);
     const auto isMember = [&](gc_node_ref_t n) {
@@ -491,8 +491,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     // ---- Passive observations: what the layout already holds, and what to leave out ----------
     //
     // A passive observation runs only when its value inputs are already computed and the region it
-    // stands in already runs; it never forces either (design release principles 121;
-    // evaluation/resources 66-67). `base` is the set the layout would hold without any passive
+    // stands in already runs; it never forces either (design principles 3.1;
+    // docs/design/evaluation/resources.cn.md 3). `base` is the set the layout would hold without any passive
     // observation contributing a root: what the exit, the used walk, the region results and the
     // members of regions whose owners are in the layout bring in, with the operands those nodes
     // read. A passive node enters `base` only when something already in it reads the node's value.
@@ -667,7 +667,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // to be in the plan whenever the branch is -- an arm with no member of its own has its
         // range fall back to the merge (BranchArmEntries), and a merge nothing
         // reads is in the plan because the branch it closes is. Nothing reaches the two by an edge
-        // (docs/design/effects/edges.cn.md 5.2), so the piece is laid out as a whole here: whoever
+        // (docs/design/graph-model/model.cn.md 6), so the piece is laid out as a whole here: whoever
         // asks for the PICK, for its merge or for a member of one of its arms gets all of it.
         if (const gc_node_ref_t piece = branchPieceOf(index);
             piece != camel::runtime::kInvalidNodeRef && piece != index && state[piece] == 0) {
@@ -767,7 +767,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 }
             }
             // The statement written directly before the branch is a statement of the block too, so
-            // it is laid out before the arms (docs/design/effects/edges.cn.md 5.3).
+            // it is laid out before the arms (docs/design/graph-model/model.cn.md 5.3).
             for (const gc_node_ref_t pred :
                  graph->view().predecessors(index, camel::graph::EdgeKind::Sync)) {
                 if (!regions.inBranch(pred, pick)) {
@@ -1080,7 +1080,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // liveness walk above following it -- and the order edges.
         //
         // An order edge orders two nodes that both run; it does not make either of them run
-        // (docs/design/effects/edges.cn.md 1.5 and 2; design principles 3.1: a node runs iff a node
+        // (docs/design/evaluation/evaluation.cn.md 2 and 2; design principles 3.1: a node runs iff a node
         // of its region that runs uses it). A predecessor that the layout does not hold anyway is a
         // node nothing reaches, so its order says nothing and is not visited: no other edge is
         // followed from it. Region membership decides *when* a node runs, never *whether* -- it is
@@ -1133,11 +1133,11 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             const std::vector<gc_node_ref_t> waits = waitsOf(at);
             if (!waits.empty()) {
                 // The block's own order: each statement's sync input is the statement written
-                // before it (edges.cn.md 1.5), so the chain ends at the block's first statement.
+                // before it (docs/design/evaluation/evaluation.cn.md 2), so the chain ends at the block's first statement.
                 // What the exit waits on is a statement of the block only when that statement has
                 // one written before it: a wait nothing of the block precedes is the region exit's
                 // use of the write it owes, which says the write finishes before the exit and
-                // nothing about the block's other statements (design principles 3.4, 9.7). Laid out
+                // nothing about the block's other statements (design principles 3.4, 11.1). Laid out
                 // by that wait, a block of statements that run in the order of their dependencies
                 // comes out in written order instead, and one value written beside a statement
                 // jumps ahead of the statements it is used after.
@@ -1649,7 +1649,7 @@ slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, Frame *frame) {
     // it does: a caller can only read that as 0, which no program asked for. The front end rejects
     // the body that writes such a function (`SemanticDiag::BodyGivesNoValue`, where the declared
     // type meets a body that gives nothing), and std::fvm refuses to compile the graph, so a graph
-    // here is the compiler's own defect -- not an answer of 0 (design principles 3.1, 9.8).
+    // here is the compiler's own defect -- not an answer of 0 (design principles 3.1, 10.6).
     GUARD(
         returnKind != camel::runtime::GCReturnKind::None &&
             returnNodeRef != camel::runtime::kInvalidNodeRef && returnNode != nullptr,

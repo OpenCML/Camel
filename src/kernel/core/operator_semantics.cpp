@@ -182,7 +182,7 @@ RewriteErrorBound rewriteErrorBound(PermissionMask needs, size_t steps, double d
         // A contraction removes a rounding; it never adds error beyond a step's declaration.
     }
     if ((needs & kChangePrecision) != 0) {
-        // Design principles 7.3: bf16 is the least precision the permission admits (8
+        // Design principles 8.3: bf16 is the least precision the permission admits (8
         // significand bits), and each of the rule's steps may round there. This is the
         // one-rounding relative error bound 2^-8, not the machine epsilon.
         bound.relative += std::ldexp(1.0, -8) * stepCount;
@@ -254,7 +254,7 @@ bool OperatorSemantics::external() const {
     for (const ResourceAccess &access : resources->accesses) {
         if (access.modifiers.observed) {
             // The observation's write to the debug channel is nothing at the semantic layer (design
-            // release principles 121; evaluation/resources 66-67); it does not say the program
+            // principles 3.1; docs/design/evaluation/resources.cn.md 3); it does not say the program
             // reaches outside itself.
             continue;
         }
@@ -308,8 +308,8 @@ bool OperatorSemantics::writesForTheRegion() const {
 namespace {
 
 /// Whether the semantic layer of the resource clause touches anything: an observed access is a
-/// write to the debug channel and is nothing at that layer (design release principles 121;
-/// evaluation/resources 66-67), so it is left out here. This is deliberately not
+/// write to the debug channel and is nothing at that layer (design principles 3.1;
+/// docs/design/evaluation/resources.cn.md 3), so it is left out here. This is deliberately not
 /// `ResourceSpec::none()`: the operator table reads that method to decide whether a trait word
 /// replaces an access list, and an observed access list must survive that decision.
 bool touchesSemantically(const ResourceSpec &resources) {
@@ -327,7 +327,7 @@ bool touchesSemantically(const ResourceSpec &resources) {
 
 Effect OperatorSemantics::effect() const {
     // The access list decides, where it is declared: an empty one is a pure operator, and one
-    // that reaches outside the program is effectful (docs/design/op-semantics/README.cn.md 4.2).
+    // that reaches outside the program is effectful (docs/design/operators/record.cn.md 1).
     // `Effectful` stated without an itemized access list stays effectful: the declaration says
     // the effect exists and the list is what has not been written yet. An observed access is
     // judged at the semantic layer as nothing, so it alone leaves the operator pure.

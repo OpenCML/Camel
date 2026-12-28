@@ -1,4 +1,4 @@
-/// The element type of a generic body is the one the instantiation fixes (design principles 5.5):
+/// The element type of a generic body is the one the instantiation fixes (design principles 7.5):
 /// `half` is checked for `half::<int64[4]>`, whose `0.5` the element type cannot hold,
 /// and the refusal names the instance. The parameter is the argument's own type, which is what a
 /// `T[...]` parameter means once the tensor type carries its element type (P4); until then this

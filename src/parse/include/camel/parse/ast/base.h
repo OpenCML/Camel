@@ -35,7 +35,7 @@ enum class LoadType {
     Repeated,
     Optional,
 
-    /// A tag use (`#name`, `#name(args)`, design principles 6.2), attached to the declaration or
+    /// A tag use (`#name`, `#name(args)`, design principles 9.2), attached to the declaration or
     /// block it is written on.
     TagUse,
 
@@ -123,7 +123,7 @@ class Node : public AbstractTreeNode<load_ptr_t, Node> {
 };
 
 /// The load of the root node: the module a file *is*. Nothing in the file names it — the file's
-/// own name is the module's name (design principles 10.2) — so it prints as the one word
+/// own name is the module's name (design principles 14.2) — so it prints as the one word
 /// `Module`.
 class ModuleLoad : public Load {
   public:
@@ -253,10 +253,10 @@ class NamedPairLoad : public Load {
     bool isVar() const { return isVar_; }
     /// `const x: T`, a parameter of a rule that only matches a constant.
     bool isConst() const { return isConst_; }
-    /// `..ts`, the rest parameter of a function declaration (design principles 5.5).
+    /// `..ts`, the rest parameter of a function declaration (design principles 7.5).
     bool isRest() const { return isRest_; }
     /// `constas n: T`, a compile-time value parameter of a function declaration: the value is
-    /// part of the declaration's identity, not a runtime argument (design principles 5.4).
+    /// part of the declaration's identity, not a runtime argument (design principles 7.4).
     bool isConstas() const { return isConstas_; }
     /// A lambda parameter destructured as a tuple (`((a, b)) => ...`): the names the elements
     /// are bound to, in order. The parameter itself has a name the program does not write; the

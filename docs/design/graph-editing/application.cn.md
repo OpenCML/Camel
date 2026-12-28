@@ -6,17 +6,17 @@
 
 规则集是普通的 `Rule[]`，调度是普通的函数，都是遍（原则 11.2）：
 
-`rewrite`、`saturate`、`extract`、`run`、`check`、`matches` 与策略组合子的含义见 [参考：图](../reference/graph.cn.md) 第 3.2 节（`ordered: bool = false` 参数亦见该节）。另有 `apply<r>(n)`：以写法 `n` 为根试规则 `r` 一次（第 3 节）。`rewrite`/`run`、`saturate`/`extract` 与 C++ 写的优化遍共用一个重写核心，动作规则也建在它上面；`matches` 见第 4 节，策略组合子见第 8 节。
+`rewrite`、`saturate`、`extract`、`run`、`check`、`matches` 与策略组合子的含义见 [参考：图](../../reference/graph.cn.md) 第 3.2 节（`ordered: bool = false` 参数亦见该节）。另有 `apply<r>(n)`：以写法 `n` 为根试规则 `r` 一次（第 3 节）。`rewrite`/`run`、`saturate`/`extract` 与 C++ 写的优化遍共用一个重写核心，动作规则也建在它上面；`matches` 见第 4 节，策略组合子见第 8 节。
 
 `f->rewrite<[mul_one]>` 是函数调用，写进流水线是命令行上的遍，参数写法同一套（原则 10.3）：`f->std::opt<rules: [negate]>` 与 `std::opt rules=[mylaws::negate]`。
 
 ## 2. `rewrite`
 
-一轮的含义（按规范顺序找匹配、施加前重新核对、到不动点或预算花完结束、每次施加是"被匹配的写法换成右边"、全成或全不成）见 [参考：图](../reference/graph.cn.md) 第 3.9 节。结果确定，是因为引擎按规范顺序与规则顺序进行，匹配顺序与平局都按规范编号（原则 10.4）决定。
+一轮的含义（按规范顺序找匹配、施加前重新核对、到不动点或预算花完结束、每次施加是"被匹配的写法换成右边"、全成或全不成）见 [参考：图](../../reference/graph.cn.md) 第 3.9 节。结果确定，是因为引擎按规范顺序与规则顺序进行，匹配顺序与平局都按规范编号（原则 10.4）决定。
 
 ## 3. `apply<r>(n)`：命令式挑哪里，规则管怎么改
 
-`apply<r>(n)` 的含义（试一次、交回是否施加、失败只落在这次应用上）见 [参考：图](../reference/graph.cn.md) 第 3.9 节。它让"挑哪里"由命令式的代码决定，"怎么改"仍由规则管：匹配、条件、执行账、实例化都由引擎做，施加的这一步按"规则改写"那一档提交（[edit.cn.md](edit.cn.md) 第 4 节）。
+`apply<r>(n)` 的含义（试一次、交回是否施加、失败只落在这次应用上）见 [参考：图](../../reference/graph.cn.md) 第 3.9 节。它让"挑哪里"由命令式的代码决定，"怎么改"仍由规则管：匹配、条件、执行账、实例化都由引擎做，施加的这一步按"规则改写"那一档提交（[edit.cn.md](edit.cn.md) 第 4 节）。
 
 <!-- camel-snippet: fragment: expanding only the hot call sites; hot and profile are the surrounding program's -->
 
@@ -32,7 +32,7 @@ let g = edit d from f {
 
 ## 4. `matches` 与 `at:`
 
-`matches<r>(d)`、`Match<r>` 与 `rewrite<r, at: picks>` 的含义见 [参考：图](../reference/graph.cn.md) 第 3.9 节。匹配与节点一样是图内部的身份，只活在 `edit` 块与规则里，类型检查保证它离不开作用域（原则 11.2、11.3）；匹配出不了块，所以不会把一版上取出的匹配用到另一版上，不需要记版本。
+`matches<r>(d)`、`Match<r>` 与 `rewrite<r, at: picks>` 的含义见 [参考：图](../../reference/graph.cn.md) 第 3.9 节。匹配与节点一样是图内部的身份，只活在 `edit` 块与规则里，类型检查保证它离不开作用域（原则 11.2、11.3）；匹配出不了块，所以不会把一版上取出的匹配用到另一版上，不需要记版本。
 
 **语义与实现分开。** `rewrite<r, at: ms>` 在语义上定义成按规范顺序对每个挑出的匹配的根各 `apply<r>` 一次；实现走原生的批量路径：一份草稿、一次提交、原生匹配，不经 Camel 层的循环。这样两种写法只有一套含义，而性能不取决于写法；性能热点在匹配器（按根算子建索引、只看改动过的节点），不在 `edit` 与 `rewrite` 之分。
 
@@ -48,7 +48,7 @@ let g = edit d from f {
 f->rewrite<rules, by: std::cost, score: s, charge: c, budget: b, key: k>
 ```
 
-各参数（`by`、`score`、`charge`、`key`、`budget`）的含义与一轮怎样选见 [参考：图](../reference/graph.cn.md) 第 3.9 节。`charge` 记的是改这一处花掉多少预算（像背包问题里的重量），不是程序的运行代价；"代价"只指 `extract` 与 `by:` 收的代价函数。`by:` 回答"这一处换成哪一种写法"，`charge`、`score`、`budget`、`key` 回答"改哪些地方"。挑选不影响正确性：每个候选都是一条检查过的规则的实例，排序与取舍只影响快慢。
+各参数（`by`、`score`、`charge`、`key`、`budget`）的含义与一轮怎样选见 [参考：图](../../reference/graph.cn.md) 第 3.9 节。`charge` 记的是改这一处花掉多少预算（像背包问题里的重量），不是程序的运行代价；"代价"只指 `extract` 与 `by:` 收的代价函数。`by:` 回答"这一处换成哪一种写法"，`charge`、`score`、`budget`、`key` 回答"改哪些地方"。挑选不影响正确性：每个候选都是一条检查过的规则的实例，排序与取舍只影响快慢。
 
 <!-- camel-snippet: fragment: the inlining budget and the specialization quota as the standard library writes them -->
 
@@ -93,7 +93,7 @@ func specialize_some::<F>(f: F) => F! when is_function::<F>() {
 
 ## 6. 同一处几条规则
 
-撞上的处理（按根算、三步挑法、歧义与代价）见 [参考：图](../reference/graph.cn.md) 第 3.9 节。胜出的只取决于写明的代价与结果的内容，与"是否更具体"、规则在数组里的位置无关，规则也不带优先级：这样同一组规则在任何次序下结果相同。
+撞上的处理（按根算、三步挑法、歧义与代价）见 [参考：图](../../reference/graph.cn.md) 第 3.9 节。胜出的只取决于写明的代价与结果的内容，与"是否更具体"、规则在数组里的位置无关，规则也不带优先级：这样同一组规则在任何次序下结果相同。
 
 **结果的规范形式**是新写法连同为它新建的节点按原则 10.4 走出的序列，外面已有的值按它们在当前函数规范顺序里的编号出现，与 `std::jgir canonical=true` 打印的是同一种；"靠前"是它的字典序。
 
@@ -113,7 +113,7 @@ let k = f->rewrite<[hoist]>    // 循环体里有两个不变的子式：按规�
 
 动作规则的右边是 `edit { … }`：规则找位置，块里用节点级的算子做声明式写不出的事。匹配到的值要在块里用，就在左边用 `let` 起名；块里还能用规则的形参。块的值就是匹配到的值的新写法；一次应用全成或全不成；它的地位同遍，`check` 不给"已证明"，采样检验。
 
-动作规则的应用（保存点、全成或全不成、块里的查询、只能写自己的草稿）见 [参考：图](../reference/graph.cn.md) 第 3.9 节。
+动作规则的应用（保存点、全成或全不成、块里的查询、只能写自己的草稿）见 [参考：图](../../reference/graph.cn.md) 第 3.9 节。
 
 - **三处的含义**：`rewrite` 与 `apply` 里，块在一个保存点之后跑；`saturate` 里块在临时区跑，执行到添写法、并类以外的操作这次应用作废，临时区丢掉。块里先 `equate` 再 `order`：`equate` 之后函数已带多种写法，`order` 让这次应用作废，连同 `equate` 一起撤销。
 - **块看得见自己做过的**：在临时区跑的块（饱和里、试跑时），新节点与 `equate` 记在自己的账上，查询读草稿加上这本账，块成功才登记、才并类；在保存点之后跑的块直接做，失败按保存点撤销。每次应用当场只做局部检查（匹配、条件、执行账、并类的前提），六项提交检查在最外层的块尾做一次。
@@ -151,4 +151,4 @@ func optimize::<F>(f: F) => F! when is_function::<F>() {
 }
 ```
 
-各组合子（`fixpoint`、`optional`、`first`、`within`）的含义见 [参考：标准库（二）](../reference/stdlib-system.cn.md) 第 13.3.1 节；`seq` 不是遍的组合子，它是 `rules` 里按 `Rule[][]` 阶段调度的函数。组合出来的仍是一个遍，结果确定，规则与预算的含义同前，可以写进流水线（原则 10.2）。
+各组合子（`fixpoint`、`optional`、`first`、`within`）的含义见 [参考：标准库（二）](../../reference/stdlib-system.cn.md) 第 13.3.1 节；`seq` 不是遍的组合子，它是 `rules` 里按 `Rule[][]` 阶段调度的函数。组合出来的仍是一个遍，结果确定，规则与预算的含义同前，可以写进流水线（原则 10.2）。

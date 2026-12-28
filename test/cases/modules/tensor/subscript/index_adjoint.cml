@@ -1,6 +1,6 @@
 /**
- * The adjoints of the two index forms on a dimension other than the first (design principles 5.4,
- * 9.9). A position on axis 1 gathers a column, so its adjoint is the zero array of `m` with that
+ * The adjoints of the two index forms on a dimension other than the first (design principles 7.4,
+ * 12.1). A position on axis 1 gathers a column, so its adjoint is the zero array of `m` with that
  * column's gradient added back along axis 1 (`:tangent/scatter_add_arr`, which the rule's call
  * carries the axis in); a take along axis 1 gathers the columns the indices name, so its adjoint
  * scatters each column's gradient back into the column it came from and adds them where an index

@@ -344,7 +344,7 @@ Type *aggregateCotangentTypeOf(const Type *primal);
 /// of the new graph, and asking the source graph about it reads whatever source node sits at that
 /// index, a type that has nothing to do with the cotangent being summed.
 ///
-/// **The sum of an aggregate is its members' sum** (design principles 9.9: an aggregate's tangent
+/// **The sum of an aggregate is its members' sum** (design principles 12.1: an aggregate's tangent
 /// is its members' tangents, so its addition is the members' additions, one place at a time). It is
 /// therefore derived from the type and not registered -- no tangent space has to spell an `addUri`
 /// for a tuple or a struct, and `addUriOfSpace` answering nothing for one is not "an aggregate has
@@ -415,7 +415,7 @@ aggregateOfMembers(WalkContext &ctx, Type *aggregateType, const std::vector<gc_n
 /// - `memberPlaceOf`, `memberJoinOf`: the place a member read names, and the whole aggregate
 ///   cotangent a read of one member sends back (that member's, zero elsewhere).
 /// - `joinMemberReadOf`: the adjoint of reading a value member by member -- that value's own
-///   cotangent, assembled member by member in the declaration's order (design principles 9.9), with
+///   cotangent, assembled member by member in the declaration's order (design principles 12.1), with
 ///   the zero of the member's own space where nobody read a member.
 /// - `armCotangentOf`: a branch arm's answer, which is the walk seeded once and stopped at the
 /// arm's
@@ -456,7 +456,7 @@ gc_node_ref_t ruleCotangentOf(
 
 /// The place a member read names in its aggregate: a tuple read by number is that number, a struct
 /// read by name is the field's index in the declaration -- the order an aggregate cotangent is
-/// assembled in (design principles 9.9). Refuses (and answers nothing) for a field read of a value
+/// assembled in (design principles 12.1). Refuses (and answers nothing) for a field read of a value
 /// that is not a struct or of a field the struct does not have.
 std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const MemberRead &read);
 
@@ -513,7 +513,7 @@ struct FillProjection {
 
 /// The member-wise projection of a `Fill`'s whole cotangent: the transpose of a construction is
 /// each component's cotangent, in the order and at the places the construction wrote them (design
-/// principles 9.9). This is the one implementation both walks call -- the member walk at
+/// principles 12.1). This is the one implementation both walks call -- the member walk at
 /// `NodeCase::Fill` and a seeded arm walk at its `Fill`.
 ///
 /// A tuple or struct takes its member count from `tree::arity` and a member by place (`Accs`); an

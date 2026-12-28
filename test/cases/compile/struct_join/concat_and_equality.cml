@@ -2,7 +2,7 @@
  * An unnamed struct value is held to a named struct type by the same relation everywhere: it enters
  * the named type. `concat` of an array of unnamed structs and an array of `Point` is an array of
  * `Point`, as `append` and `contains` are, and `==` between an unnamed struct and a `Point` compares
- * the fields (design principles 5.2).
+ * the fields (design principles 7.2).
  */
 
 type Point = { x: int, y: int }

@@ -4,7 +4,7 @@
  * gives is known, so the body's `10 / a` is a computation whose inputs the build knows: a
  * computation that fails is the marked step that cannot be done -- a compile-time error where
  * the marked call stands, naming the call and the reason, not a run-time fault -- and the effect
- * does not run (design principles 6.5).
+ * does not run (design principles 9.7).
  */
 
 func bad(a: int) => int {

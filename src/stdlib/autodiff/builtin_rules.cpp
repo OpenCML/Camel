@@ -182,7 +182,7 @@ template <typename F> void powVjp(VjpBuilder &b, const VjpCall &call) {
 // y = xs->append<v>: dxs is the gradient of y without its last element, and dv is its last
 // element. The appended value is the call's `with` input. The append is what grows an array
 // round by round, so this is the rule that carries a loop state array's gradient backwards
-// (design principles 9.9).
+// (design principles 12.1).
 void appendArrayVjp(VjpBuilder &b, const VjpCall &call) {
     requireInputs(call, 1);
     if (!b.gradientOf(call.output)) {
@@ -211,10 +211,10 @@ void identityVjp(VjpBuilder &b, const VjpCall &call) {
     }
 }
 
-// y = xs[i], and `m[:, 0]` (design principles 5.4): the position on the axis the call names, 0 --
+// y = xs[i], and `m[:, 0]` (design principles 7.4): the position on the axis the call names, 0 --
 // the first dimension -- when it names none. dxs = zeros_like(xs) with dy added at that position.
 // A read of one position sends its gradient back to that place in the array's gradient (design
-// principles 9.9, the reverse of a gather is a scatter-add), which is one element for a rank-1
+// principles 12.1, the reverse of a gather is a scatter-add), which is one element for a rank-1
 // array and the slab the position took -- a row of a rank-2 array -- for a deeper one. The
 // array's tangent is the array of its elements' tangents, so the zeros and the scatter are the
 // tangent-array operators. The axis travels with the rest of the call: it says which dimension
@@ -248,7 +248,7 @@ void idxArrayVjp(VjpBuilder &b, const VjpCall &call) {
 }
 
 // y = t[idx]: the positions the indices name, taken along the axis the call names, 0 -- the first
-// dimension -- when it names none (design principles 5.4). The reverse of a gather is a
+// dimension -- when it names none (design principles 7.4). The reverse of a gather is a
 // scatter-add (9.9), and the tangent of an array is the array of its elements' tangents: the
 // gradient of `t` is a zero array of `t`'s shape with the elements the indices named added back
 // where they were taken from, so a repeated index accumulates its position's gradient. The
@@ -286,11 +286,11 @@ vjp_node_t staticInt(VjpBuilder &b, int64_t value) {
 }
 
 // y = last(xs): the last element of a rank-one array -- the reader the loop builder's append is
-// read back with. Its adjoint is the reverse of a read of one position (design principles 9.9): the
+// read back with. Its adjoint is the reverse of a read of one position (design principles 12.1): the
 // zero array of `xs`'s own length with dy added at the last place. The length is read from the
 // value
 // (`:struct/len_arr`), which is where a reverse rule takes it -- the cotangent of the result is one
-// element, and no type states how many the array has (design principles 5.4). The position is the
+// element, and no type states how many the array has (design principles 7.4). The position is the
 // one the forward kernel reads, so an empty array fails in this half too instead of handing back a
 // gradient of length zero.
 void lastArrayVjp(VjpBuilder &b, const VjpCall &call) {
@@ -319,7 +319,7 @@ void lastArrayVjp(VjpBuilder &b, const VjpCall &call) {
 // y = concat(xs, ys): the gradient of y is the gradient of xs followed by the gradient of ys,
 // split at len(xs). Both halves are slices of the upstream gradient, so unlike append's
 // init_arr/last_arr halves this rule needs no operator that grows an array with a computed
-// element and composes to second order through :op/slice_sub (design principles 9.9).
+// element and composes to second order through :op/slice_sub (design principles 12.1).
 void concatArrayVjp(VjpBuilder &b, const VjpCall &call) {
     requireInputs(call, 2);
     const auto dy = b.gradientOf(call.output);
@@ -355,7 +355,7 @@ void concatArrayVjp(VjpBuilder &b, const VjpCall &call) {
 // same code as the forward, a negative step included: it walks the positions backwards and its
 // gradient is placed in that same order. A bound the forward left null is passed through as the
 // null it is. The tangent of an array is the array of its elements'
-// tangents (design principles 9.9), so the gradient of the result is already an array of that
+// tangents (design principles 12.1), so the gradient of the result is already an array of that
 // element type and its elements are placed, not converted.
 void scatterSliceArray(
     VjpBuilder &b, const VjpCall &call, vjp_node_t axis, vjp_node_t start, vjp_node_t end,
@@ -374,7 +374,7 @@ void scatterSliceArray(
 }
 
 // `xs[a:b:s]` and `slice(xs, axis, a, b, s)`: the value, the axis, the two bounds and the step, in
-// that order -- the one parameter table both spellings write (design principles 5.4: both
+// that order -- the one parameter table both spellings write (design principles 7.4: both
 // spellings are one node with one adjoint rule). The axis
 // travels with the rest, so the adjoint scatters along the axis the forward took the elements
 // from, whatever the rank.
@@ -400,7 +400,7 @@ void sliceSubArrayVjp(VjpBuilder &b, const VjpCall &call) {
 
 // ---- the rules of a gradient graph: the second derivative of an array expression ----
 //
-// The tangent of an array is the array of the tangents of its elements (design principles 9.9),
+// The tangent of an array is the array of the tangents of its elements (design principles 12.1),
 // so the first-order rules above build gradient graphs out of the `:tangent/*` operators of an
 // array. Differentiating such a graph meets those operators as ordinary forward nodes, and each
 // one that a differentiated value passes through needs a rule of its own: these are the
@@ -432,7 +432,7 @@ void addTangentArrayVjp(VjpBuilder &b, const VjpCall &call) {
 // are a gather of the gradient that reaches it, and it is the same position read, along the same
 // axis, that took `delta` in the forward. The gradient has `delta`'s own shape: an element in the
 // three-word call and the slab along the axis in the four-word one. The index is discrete, so no
-// gradient reaches it (design principles 9.9); what the accumulator materializes for it is the zero
+// gradient reaches it (design principles 12.1); what the accumulator materializes for it is the zero
 // of its own type.
 void scatterAddArrayVjp(VjpBuilder &b, const VjpCall &call) {
     if (call.inputs.size() < 3 || call.inputs.size() > 4) {
@@ -460,7 +460,7 @@ void scatterAddArrayVjp(VjpBuilder &b, const VjpCall &call) {
 // back at the positions the indices name along `axis`. The forward is a gather of the slabs along
 // that axis, so the gradient of `delta` is those same positions of the upstream gradient -- a
 // gather of it, which is the take itself, along the same axis -- and `base`, whose other positions
-// only padding came from, keeps the upstream gradient (design principles 9.9). The indices are
+// only padding came from, keeps the upstream gradient (design principles 12.1). The indices are
 // discrete.
 void scatterTakeArrayVjp(VjpBuilder &b, const VjpCall &call) {
     if (call.inputs.size() < 3 || call.inputs.size() > 4) {
@@ -489,7 +489,7 @@ void scatterTakeArrayVjp(VjpBuilder &b, const VjpCall &call) {
 // gradient of `dx` is the same range of the upstream gradient: the slice operator with the same
 // axis, bounds and step. `like` gives only the shape and the zero tangent of its elements,
 // and the axis, the bounds and the step only say where the positions are: shape and
-// position are discrete, so no gradient reaches any of them (design principles 9.9).
+// position are discrete, so no gradient reaches any of them (design principles 12.1).
 void scatterSliceArrayVjp(VjpBuilder &b, const VjpCall &call) {
     requireInputs(call, 6);
     if (auto dy = b.gradientOf(call.output)) {
@@ -639,7 +639,7 @@ void memberReadVjp(VjpBuilder &b, const VjpCall &call) {
     if (!dy) {
         // Nothing reached the read: a member with no tangent of its own (an integer field), or a
         // value no differentiated parameter flows into. A discrete member's derivative is zero by
-        // definition (design principles 9.9), so there is no gradient to carry.
+        // definition (design principles 12.1), so there is no gradient to carry.
         return;
     }
     Type *const aggregate              = b.nodeType(call.inputs[0]);
@@ -726,7 +726,7 @@ void ftodVjp(VjpBuilder &b, const VjpCall &call) { convertVjp<F32>(b, call, Doub
 // between two spellings of one tensor (`f32[2, 3]` and `f32[?, 3]`) checks the value and changes
 // nothing, which is what makes the result's gradient the input's gradient; a conversion into a
 // value that has no tangent (an integer, a name) has no gradient to give back, and the input is
-// not active, so no gradient ever reaches this rule through it (design principles 9.9).
+// not active, so no gradient ever reaches this rule through it (design principles 12.1).
 void castVjp(VjpBuilder &b, const VjpCall &call) {
     requireInputs(call, 1);
     const auto dy = b.gradientOf(call.output);

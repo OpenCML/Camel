@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The rounds of a LOOP node, once for every interpreter (docs/technical/
- * 39_loops.md): the order of a round, the layout of the ports a round binds, the state (a value,
+ * The rounds of a LOOP node, once for every interpreter (
+ * docs/internals/exec-relation.cn.md 5): the order of a round, the layout of the ports a round binds, the state (a value,
  * a k-tuple, or — when the loop collects — a tuple of the state and one array per collection
- * slot), and what ends the loop are the loop's (design principles 3.10, camel/core/loop_kind.h),
+ * slot), and what ends the loop are the loop's (design principles 4.3, camel/core/loop_kind.h),
  * not an interpreter's. NodeVM, FastVM's native loop and the macro evaluator each supply only
  * the services below, so a change of the rules (more things to iterate over than arrays, how a
  * collected value is kept) is made here.
@@ -41,7 +41,7 @@ namespace camel::execute {
 
 /// The array a `for` iterates, held to the first dimension it needs: a sequence whose declared
 /// type is an array but whose value has no dimension is refused where the loop reads it
-/// (docs/technical/39_loops.md 2a; docs/language/en/06_expressions.md, "A rank-0 array has no first
+/// (docs/internals/exec-relation.cn.md 5a; docs/reference/repetition.cn.md 2.1, "A rank-0 array has no first
 /// dimension and is not a sequence").
 ///
 /// Two values have no dimension and both arrive here. A value with no dimension is the element
@@ -155,7 +155,7 @@ inline void bindLoopRound(
  * value is at run time follows the type it is declared with, and a round's port is declared with
  * what the first dimension gives.
  *
- * `Array::firstDimensionElement` is that declaration (design principles 5.4): the element itself
+ * `Array::firstDimensionElement` is that declaration (design principles 7.4): the element itself
  * for a rank-1 array, the row one dimension fewer above it, and — a rank nobody fixed leaving one
  * dimension fewer an open rank too — the same open-rank array when the rank is open
  * (ArrayType::firstDimensionElement). The declaration cannot depend on the runtime rank, so the
@@ -259,7 +259,7 @@ inline slot_t tapeEntryOf(slot_t value, const camel::core::type::Type *valueType
 /// value in the static area always has another reader -- the program reads it again the next time
 /// it evaluates the loop's site -- so the first in-place writer over it copies it first, and after
 /// that every round asks the array itself whether it can write in place
-/// (`Array::writableInPlace`, design: docs/design/arrays-memory/README.cn.md 4.3).
+/// (`Array::writableInPlace`, design: docs/design/values/semantics.cn.md 2).
 inline slot_t sharedStateValue(slot_t value, const camel::core::type::Type *valueType) {
     if (valueType == nullptr || valueType->code() != camel::core::type::TypeCode::Array) {
         return value;

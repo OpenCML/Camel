@@ -178,7 +178,7 @@ std::string dumpJsonRuntimeGraph(
         ids[graphs[i]] = std::format("g{}", i);
     // The numbering is the graph's and the program's, not the creation order's:
     // `canonicalNodeOrder` walks the graph by its own structure and arranges what the ports leave
-    // open (camel/runtime/canonical.h, design principles 9). A tie is arranged for the smallest
+    // open (camel/runtime/canonical.h, design principles 10). A tie is arranged for the smallest
     // numbering table over the whole program -- a bound graph's ports are numbered together with
     // the binders that read them by those numbers -- so one solve numbers every graph here. A
     // node's id is its number in that order, and the document prints the nodes in it, so two
@@ -633,7 +633,7 @@ std::string dumpJsonRuntimeGraph(
                 capturedSlots);
             // An order edge and a sync edge are not ports: they live in the graph's own arrays,
             // which is what `std::gir` draws them from too, so neither has an input slot and
-            // neither is addressed by one (docs/design/effects/edges.cn.md 1.5, 5). A dump that
+            // neither is addressed by one (docs/design/evaluation/evaluation.cn.md 2, 5). A dump that
             // left them out showed a `sync` block's statements joined by nothing.
             const auto chainEdges = [&](const char *edgeKind, auto preds) {
                 std::vector<gc_node_ref_t> sources;

@@ -24,7 +24,7 @@ func main() sync {
         println(try { to_int(s) })
     }
     // A loop hands the sequence of the states after its rounds, one per round
-    // (`docs/design/release/reference/repetition.cn.md:36`), so the number of rounds this case prints
+    // (`docs/reference/repetition.cn.md:36`), so the number of rounds this case prints
     // is its last entry; `i = 0` with `while i < 4` always runs at least one round, so `->last` never
     // meets an empty sequence. The old claim was that the loop handed that state as its value.
     let rounds = loop i = 0 while i < 4 do {

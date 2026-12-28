@@ -331,7 +331,7 @@ blockStmt  : stmtBlock | funcAnno+ stmtBlock ;
 any Formatter::visitBlockStmt(cst::BlockStmt context) {
     string result;
     // The tags written before the block (`#tag { ... }`) and `@numeric(...)`: each on a line of
-    // its own, at the start of a line (design principles 4.1, 6.2).
+    // its own, at the start of a line (design principles 6.1, 9.2).
     for (const auto &tagUse : context->all<cst::TagUse>()) {
         // The comments written between the tag and the declaration it belongs to are written here,
         // where the reader put them (commentsInFrontMatter).
@@ -594,7 +594,7 @@ any Formatter::visitFuncDecl(cst::FuncDecl context) {
     const auto &stmtBlock    = context->get<cst::StmtBlock>();
     // `native` is a word rather than a reserved one, and the implementation such a declaration
     // names stands in a `from` clause after the signature and its condition (design principles
-    // 6.4). Both belong to the declaration, so the text the formatter writes carries them; a
+    // 9.4). Both belong to the declaration, so the text the formatter writes carries them; a
     // text without them reads as a declaration that names no implementation.
     const bool native =
         context->tok(TK::Identifier) && context->tok(TK::Identifier)->text() == "native";
@@ -635,7 +635,7 @@ any Formatter::visitFuncDecl(cst::FuncDecl context) {
             prefix += "native ";
         }
         // An operator overload is written `func operator +(...)`: the word, one space, the symbol
-        // and the parameters right after it (design principles 4.3; the notation is provisional).
+        // and the parameters right after it (design principles 6.3; the notation is provisional).
         if (const auto operatorName = context->get<cst::OperatorName>()) {
             prefix +=
                 "func operator " + operatorName->text().substr(std::string_view("operator").size());
@@ -649,20 +649,20 @@ any Formatter::visitFuncDecl(cst::FuncDecl context) {
         string signature = prefix + any_cast<string>(visitParentParams(parentParams));
         paramsOnePerLine = false;
         if (typeExpr) {
-            // The result type is written `=> T` (design principles 4.4): the declaration then reads
+            // The result type is written `=> T` (design principles 6.4): the declaration then reads
             // like the function type it has, `(x: f32) => f32`. `:` is the older spelling and the
             // formatter no longer writes it.
             signature += " => " + any_cast<string>(visitType(typeExpr));
         }
         std::vector<string> clauses;
         if (const auto clause = context->get<cst::ResourceClause>()) {
-            // `uses [s, fs]` / `pure` after the result type (design effects plan 3.1), treated as a
+            // `uses [s, fs]` / `pure` after the result type (docs/design/evaluation/resources.cn.md 4), treated as a
             // `when` clause is by the wrap rule.
             clauses.push_back(any_cast<string>(visitResourceClause(clause)));
         }
         if (const auto whenClause = context->get<cst::WhenClause>()) {
             // The declaration's applicability condition, after the signature and before the body
-            // (design principles 4.4): it is part of the declaration, so leaving it out changes
+            // (design principles 6.4): it is part of the declaration, so leaving it out changes
             // the AST the text parses to and, with it, the names synthesized from positions.
             clauses.push_back(any_cast<string>(visitWhenClause(whenClause)));
         }
@@ -688,7 +688,7 @@ any Formatter::visitFuncDecl(cst::FuncDecl context) {
 
     if (!stmtBlock) {
         // A body-less declaration of a C++ operator: the signature is the whole of it (design
-        // principles 6.4).
+        // principles 9.4).
         return result;
     }
     return result + " " + any_cast<string>(visitStmtBlock(stmtBlock));
@@ -698,7 +698,7 @@ any Formatter::visitFuncDecl(cst::FuncDecl context) {
 whenClause : IDENTIFIER logicalOrExpr
 */
 any Formatter::visitWhenClause(cst::WhenClause context) {
-    // The applicability condition of a declaration (design principles 4.4): `when` and the
+    // The applicability condition of a declaration (design principles 6.4): `when` and the
     // expression, as written, after the signature and before the body.
     return "when " + any_cast<string>(visitExpr(context->expr()));
 }
@@ -709,7 +709,7 @@ ruleDecl : ('with' angledParams)? EXPORT? IDENTIFIER identDef ruleContext? paren
 */
 any Formatter::visitRuleDecl(cst::RuleDecl context) {
     string result;
-    // The tags written before the rule (`#requires(...)`, design principles 6.2, 7.2): each on a
+    // The tags written before the rule (`#requires(...)`, design principles 9.2, 8.2): each on a
     // line of its own, as before a function or a type declaration.
     for (const auto &tagUse : context->all<cst::TagUse>()) {
         // The comments written between the tag and the declaration it belongs to are written here,
@@ -718,7 +718,7 @@ any Formatter::visitRuleDecl(cst::RuleDecl context) {
                   commentsInFrontMatter(tagUse->lastToken()->index());
     }
     // The `with` parameters come first, before `export`, as they do in a function declaration
-    // (design principles 4.4, 5.5): they are the rule's own context parameters.
+    // (design principles 6.4, 7.5): they are the rule's own context parameters.
     if (const auto angledParams = context->get<cst::AngledParams>()) {
         result += "with " + any_cast<string>(visitAngledParams(angledParams)) +
                   commentsInFrontMatter(angledParams->lastToken()->index());
@@ -738,7 +738,7 @@ any Formatter::visitRuleDecl(cst::RuleDecl context) {
         paramsOnePerLine = false;
         std::vector<string> clauses;
         // The rule's condition is part of its signature, so it is written between the parameters
-        // and the body, as a function writes it (design principles 4.4).
+        // and the body, as a function writes it (design principles 6.4).
         if (const auto whenClause = context->get<cst::WhenClause>()) {
             clauses.push_back(any_cast<string>(visitWhenClause(whenClause)));
         }
@@ -852,7 +852,7 @@ ruleBody : blockExpr ('=>' | '<=>') blockExpr ;
 */
 any Formatter::visitRuleBody(cst::RuleBody context) {
     // A side is a `blockExpr`: an expression, or a statement block the pattern reader takes as a
-    // segment (design principles 9.11). `exprs()` drops the block sides and leaves fewer than two
+    // segment (design principles 11.2). `exprs()` drops the block sides and leaves fewer than two
     // nodes, so the formatter reads the two child nodes and formats each as a block expression.
     const auto sides = context->nodes();
     return any_cast<string>(visitBlockExpr(sides[0])) +
@@ -945,8 +945,8 @@ any Formatter::visitResourceDecl(cst::ResourceDecl context) {
         result += " = " + any_cast<string>(visitBracketIdents(members));
     } else if (name) {
         // The modifier after the name is a contextual word kept as a token of this declaration:
-        // `unordered` (design effects plan 3.1: any order of the accesses is allowed, so the
-        // resource has no order to keep) or `readonly` (design principles 9.12: nothing writes it).
+        // `unordered` (docs/design/evaluation/resources.cn.md 4: any order of the accesses is allowed, so the
+        // resource has no order to keep) or `readonly` (design principles 11.3: nothing writes it).
         // Every token after the name is written back, so a format keeps the word the input had
         // instead of dropping one it does not know.
         const auto nameEnd = name->lastToken().index();
@@ -979,7 +979,7 @@ any Formatter::visitResourceClause(cst::ResourceClause context) {
     // turns the declaration into one that promises nothing, so the list and its selectors are
     // printed as written: a name, `*`, or `handle`, with `var` when the selector allows writes.
     //
-    // `spelling` is the clause's leading word (design principles 9.5) and stands where it was
+    // `spelling` is the clause's leading word (design principles 10.4) and stands where it was
     // written: a format that dropped it would print a body that no longer declares the capability
     // it reads, which is a different program. Only the word before `pure`/`uses` is the clause's
     // own -- a resource may be named `spelling` too (`uses spelling` names one), and that entry is
@@ -1128,7 +1128,7 @@ typeParam  : identDef | 'constas' identDef ':' typeExpr ('=' dataExpr)? ;
 */
 any Formatter::visitTypeParam(cst::TypeParam context) {
     // A parameter of a type function is a type name, or a value written `constas n: int` whose
-    // default the use may take (design principles 4.4, 5.6).
+    // default the use may take (design principles 6.4, 7.6).
     if (!context->tok(TK::KwConstas)) {
         return visitIdentDef(context->get<cst::IdentDef>());
     }
@@ -1200,7 +1200,7 @@ keyParamPair : ('var' | 'const' | 'constas')? identDef (':' typeExpr ('=' dataEx
              | '..' identDef (':' typeExpr)? ;
 */
 any Formatter::visitKeyParamPair(cst::KeyParamPair context) {
-    // A rest parameter is written `...` (design principles 5.6). The parser reads the old `..`
+    // A rest parameter is written `...` (design principles 7.6). The parser reads the old `..`
     // too, so both tokens name the same mark here and the formatter writes the spelling.
     string result        = (context->tok(TK::DotDot) || context->tok(TK::Ellipsis)) ? "..."
                            : context->tok(TK::KwConstas)                            ? "constas "
@@ -1214,7 +1214,7 @@ any Formatter::visitKeyParamPair(cst::KeyParamPair context) {
         return result + any_cast<string>(visitType(typeExpr));
     }
     result += any_cast<string>(visitIdentDef(context->get<cst::IdentDef>()));
-    // A lambda's parameter may leave its type out (design principles 5.9).
+    // A lambda's parameter may leave its type out (design principles 7.9).
     if (typeExpr) {
         result += ": " + any_cast<string>(visitType(typeExpr));
         if (dataExpr) {
@@ -1895,7 +1895,7 @@ any Formatter::visitCtrlExpr(syn::Node context) {
         break;
 
     default:
-        // `try`/`catch`/`finally` are not part of the language (design principles 3.9) and are not
+        // `try`/`catch`/`finally` are not part of the language (design principles 3.6) and are not
         // tokens, so the parser never builds a control expression for them.
         throw runtime_error("Invalid structExpr context");
     }
@@ -2020,7 +2020,7 @@ rangeExpr
     : additiveExpr (('..' | '<>') additiveExpr)*
     ;
 `..` and `<>` are binary operators and are written with the spaces every binary operator gets
-(design principles 4.1): the spacing is what tells `a .. b` from the
+(design principles 6.1): the spacing is what tells `a .. b` from the
 elements it binds, and the same rule writes `f <> g`. Only the `..` of a slice stays tight, and
 that one is not this node: it is `sliceIndices` inside `[ ]`, which writes its own separators
 (visitSliceIndices).
@@ -2444,7 +2444,7 @@ funcTypeParams
 any Formatter::visitTypeParams(cst::TypeParams context) {
     const auto names = vec(context->all<cst::IdentDef>());
     // A declaration's head writes `::` before its type parameters; the head of a generic function
-    // type is the type itself and writes only `<F>` (design principles 5.5; the parser reads it as
+    // type is the type itself and writes only `<F>` (design principles 7.5; the parser reads it as
     // `funcTypeParams`). The node's first token tells the two apart: a declaration's list begins
     // at `::`, a function type's at `<`.
     const string head = context->tokCount(TK::ColonColon) > 0 ? "::<" : "<";
@@ -2472,7 +2472,7 @@ any Formatter::visitTypeArguments(cst::TypeArguments context) {
 namedTypeArgument
     : IDENTIFIER ':' typeExpr
     ;
-The named argument writes the colon (design principles 5.9): `f::<T: int>`, as a parameter or a
+The named argument writes the colon (design principles 7.9): `f::<T: int>`, as a parameter or a
 field names its type.
 */
 any Formatter::visitNamedTypeArgument(cst::NamedTypeArgument context) {
@@ -2509,7 +2509,7 @@ any Formatter::visitFuncType(cst::FuncType context) {
     }
     if (typeParams) {
         // The type parameters a generic function type declares at its head (`<F>(f: F) => F!`,
-        // design principles 5.5). Without them the text is an ordinary function type, and the
+        // design principles 7.5). Without them the text is an ordinary function type, and the
         // names the type wrote as its type variables are declared nowhere.
         result += any_cast<string>(visitTypeParams(typeParams));
     }
@@ -2536,7 +2536,7 @@ identDef : IDENTIFIER ;
 any Formatter::visitIdentDef(cst::IdentDef context) {
     // The text of the node, not of an Identifier token: the `_` of `let _ = e` is a token of
     // its own kind. A type parameter written with `..` is a pack (`func zip::<..A>`, design
-    // principles 5.6): the mark is on the name and not a token of its own, so it is written here.
+    // principles 7.6): the mark is on the name and not a token of its own, so it is written here.
     return (context->writtenAsPack() ? "..." : "") + context.text();
 }
 
@@ -2761,7 +2761,7 @@ any Formatter::dispatch(syn::Node context) {
         return "(" + any_cast<string>(visit(context.type())) + ")";
     case NK::PackType:
         // `..E`, one type expression written once for each member of a pack (design principles
-        // 5.6).
+        // 7.6).
         return "..." + any_cast<string>(visit(context.type()));
     case NK::TypeOfExpr:
         return "typeof " + any_cast<string>(visit(context.expr()));

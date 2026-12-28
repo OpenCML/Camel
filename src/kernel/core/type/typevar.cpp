@@ -135,7 +135,7 @@ bool typeNameChar(char c) {
 // The source text of a condition with each type parameter replaced by its position (`#0`, `#1`,
 // ...) and the white space of the code removed. Two generic function types whose type parameters
 // are named differently write one condition in two spellings; this is the comparison's canonical
-// form (design principles 5.5).
+// form (design principles 7.5).
 std::string normalizedWhenText(const std::string &text, const std::vector<std::string> &params) {
     std::string out;
     out.reserve(text.size());
@@ -258,7 +258,7 @@ TypeFunctionType *TypeFunctionType::create(
     // A parameterised type declaration is one object per declaration: its name, its parameter
     // names, which of them take a value, and its body; two of them are equal when they are the
     // same object. A generic function type is structural, so its condition and its kind join the
-    // key as well, and `equals` below compares it by structure (design principles 5.5).
+    // key as well, and `equals` below compares it by structure (design principles 7.5).
     valueParams.resize(params.size(), false);
     std::vector<uintptr_t> words;
     words.reserve(5 + params.size() * 2);
@@ -358,7 +358,7 @@ Type *TypeFunctionType::apply(
     // A value parameter is what the body reads where an extent stands. A value the use resolves
     // to a number is substituted as that number; a value the use writes as the name an enclosing
     // declaration binds is renamed, so `Buf<T, const m>` inside a declaration that takes `m` is
-    // `T[m]` and the instance resolves it (`T[4]`) (design principles 5.4, 5.6). Both happen
+    // `T[m]` and the instance resolves it (`T[4]`) (design principles 7.4, 7.6). Both happen
     // before the type variables are bound, so `T` binds to `f32` and leaves `f32[4]` or `f32[m]`.
     ExtentValues constants;
     ExtentFormValues forms;
@@ -400,7 +400,7 @@ Type *TypeFunctionType::apply(const type_vec_t &arguments) const {
 
 std::string TypeFunctionType::toString() const {
     if (functionValue_) {
-        // A generic function type is written the way the design writes it (design principles 5.5):
+        // A generic function type is written the way the design writes it (design principles 7.5):
         // its type parameters, then the function type they shape, then its condition.
         std::string result = "<";
         for (size_t i = 0; i < params_.size(); ++i) {
@@ -593,7 +593,7 @@ Expansion expandPack(
 /// `bindings`. The pattern is a tuple type whose members are matched against the pack's members and
 /// whose last member, `...Rest`, stands for the ones after them -- which may be none, so
 /// `(W, ...Rest)` fits every pack with a member and no pack with nothing in it (design principles
-/// 5.6: a type pack takes apart the way a value pack does, and an empty pack has no first member).
+/// 7.6: a type pack takes apart the way a value pack does, and an empty pack has no first member).
 bool takePackApart(Type *pattern, Type *subject, type_bindings_t &bindings) {
     if (!TypeCallType::isPack(subject)) {
         return false;
@@ -651,7 +651,7 @@ bool takePackApart(Type *pattern, Type *subject, type_bindings_t &bindings) {
 /// layer can put back (`RowsOf`) and, where an extent is written, as the number of them
 /// (`int[Dims]`, the rank `ShapeOf` answers). An *anonymous* pack (`E[...]`) is the open rank
 /// itself: what the case selects is an array whose rank nobody stated, and there is nothing to
-/// bind. Design principles 5.4: `T[...]` is every rank, `T[]` is one dimension of unknown length,
+/// bind. Design principles 7.4: `T[...]` is every rank, `T[]` is one dimension of unknown length,
 /// and a dimension pack is the dimensions a type does not name.
 bool takeArrayApart(
     Type *pattern, Type *subject, type_bindings_t &bindings, ExtentValues &values,
@@ -1143,7 +1143,7 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
     }
     if (TypeCallType::isExpand(type)) {
         // `..E` where a whole type stands, and not as an element of a tuple: the one type per
-        // member that `E` makes, as the tuple they make it (design principles 5.6). A pack of one
+        // member that `E` makes, as the tuple they make it (design principles 7.6). A pack of one
         // member is a one-member tuple, and an empty pack the empty tuple. A pack nothing bound
         // yet leaves the node waiting, with its body substituted as far as `bindings` reach.
         Type *body = static_cast<TypeCallType *>(type)->paramsSpan()[0];
@@ -1287,7 +1287,7 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             // A type function applied to a pack of known members is applied to each member, and
             // the pack of the answers is its answer: `Tangent<ParamsOf<F>>` is one tangent per
             // parameter of `F`, and `...ElementOf<A>` is one element type per array (design
-            // principles 5.6). A case that writes a pack pattern takes the pack apart instead --
+            // principles 7.6). A case that writes a pack pattern takes the pack apart instead --
             // that is what `FirstOf<P>` is -- so the pack is one subject and not a list exactly
             // where a case says how to take it apart.
             bool takesPackApart = false;
@@ -1306,7 +1306,7 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
         }
         if (!containsTypeVar(subject)) {
             const uint16_t shapes = typeShapeBits(subject);
-            // A case may carry a guard (`case p when pred => ...`, design principles 5.5).
+            // A case may carry a guard (`case p when pred => ...`, design principles 7.5).
             // A case is taken when its pattern selects the subject *and* the
             // predicate holds; a predicate that does not hold sends the subject on to the case
             // written after it. A predicate nobody has answered yet is neither of those: it takes
@@ -1351,7 +1351,7 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             };
             for (size_t arm = 0; arm < match->armCount() && !undecided; ++arm) {
                 // A case that takes the pack apart selects it by the pattern it writes, and its
-                // names stand for the members the pattern reached (design principles 5.6).
+                // names stand for the members the pattern reached (design principles 7.6).
                 for (Type *pattern : match->armPackPatterns(arm)) {
                     type_bindings_t taken = bindings;
                     if (takePackApart(pattern, subject, taken) && guardHolds(arm, taken)) {
@@ -1628,7 +1628,7 @@ Type *substituteExtentValues(Type *type, const ExtentValues &values, const Exten
         // An array's own extents name values too (`f32[n]` with a `constas n: int`), and they are
         // where such a name lives now that `[]` is the core array type: replace them as the type
         // arguments of a module type are replaced, so the parameter of a call becomes the concrete
-        // one (`f32[3]`) and an argument of another extent is refused (design principles 5.4 gives
+        // one (`f32[3]`) and an argument of another extent is refused (design principles 7.4 gives
         // the shape check to the core). While the name stayed in the type, an array with a named
         // extent accepts every extent, so `total(3, ones([4]))` with `x: f32[n]` was taken as it
         // was.
@@ -1713,7 +1713,7 @@ Type *substituteExtentForms(Type *type, const ExtentFormValues &forms) {
         return type;
     }
     // An array's extents are where a shape lives, and the containers recurse so that a type
-    // written inside another one is renamed too (design principles 5.4).
+    // written inside another one is renamed too (design principles 7.4).
     switch (type->code()) {
     case TypeCode::Array: {
         auto *array = static_cast<ArrayType *>(type);
@@ -1860,14 +1860,14 @@ bool matchParameterList(
 }
 
 /// The type an open-rank pattern binds from a value that is not an array: `T[..]` includes rank 0,
-/// and a rank-zero array is that element (design principles 5.4), so the element type is what the
+/// and a rank-zero array is that element (design principles 7.4), so the element type is what the
 /// value constrains. nullptr when the pattern is not an open rank with no prefix -- `T[]` and
 /// `T[3, ..]` state dimensions a non-array value does not have, so nothing binds and the value does
 /// not enter either -- and when the actual is already an array, whose own element the array arm
 /// below pairs with.
 ///
 /// One judgement for both walkers: `bindTypeVars` and `unifyTypeVars` do not each answer "the codes
-/// differ, so nothing binds" -- exactly the answer design principles 5.4
+/// differ, so nothing binds" -- exactly the answer design principles 7.4
 /// overrules for `T[..]`. `rankZeroType()` is where the shape is decided, so the binding and
 /// `ArrayType::assignableFrom` (array.cpp, the membership check that follows) ask one place.
 Type *rankZeroBindTarget(Type *pattern, Type *actual) {
@@ -1886,7 +1886,7 @@ bool bindTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
     }
     if (const TypeVarType *var = asVar(pattern)) {
         // A handle into a program or a draft determines no type parameter: it stands for a value
-        // and is not one (design principles 5.9, `Type::determinesTypeParameters`). The variable
+        // and is not one (design principles 7.9, `Type::determinesTypeParameters`). The variable
         // stays unbound, and the call reports the type arguments it needs written out.
         if (var->binder() && actual->determinesTypeParameters() &&
             findTypeBinding(bindings, var->name()) == nullptr) {
@@ -1903,7 +1903,7 @@ bool bindTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
         return true;
     }
     if (pattern->code() != actual->code()) {
-        // `T[..]` includes rank 0, and a rank-zero array is that element (design principles 5.4),
+        // `T[..]` includes rank 0, and a rank-zero array is that element (design principles 7.4),
         // so a value of some other type at an open-rank position binds the element type there and
         // the position then holds that type at rank zero -- the same edge
         // `ArrayType::assignableFrom` answers for the argument check, which asks `rankZeroType()`
@@ -1972,7 +1972,7 @@ bool bindTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
             return true;
         }
         // A generic named type met by an unnamed value: the fields are matched by name, as
-        // they are when such a value enters the type (design principles 5.2).
+        // they are when such a value enters the type (design principles 7.2).
         for (size_t i = 0; i < want->size(); ++i) {
             const auto field = have->findField(want->fieldName(i));
             if (!field.has_value()) {
@@ -2007,7 +2007,7 @@ bool bindTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
             // wrong form either: whether it is accepted where the arguments are wanted is the
             // assignment rule's business (`Node` is a node whose value type the program did not
             // state, so it is taken where a node of a stated value type is and leaves that type
-            // open -- language reference 9.6, design principles 5.9). A parameter whose variables
+            // open -- docs/reference/graph.cn.md 3, design principles 7.9). A parameter whose variables
             // no argument fixes is then refused by name, with the type arguments to write.
             return true;
         }
@@ -2196,7 +2196,7 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
     }
     if (pattern->code() != actual->code()) {
         // The same edge `bindTypeVars` takes above: `T[..]` includes rank 0 and a rank-zero array
-        // is that element (design principles 5.4).
+        // is that element (design principles 7.4).
         if (Type *zero = rankZeroBindTarget(pattern, actual); zero != nullptr) {
             return unifyTypeVars(zero, actual, bindings);
         }

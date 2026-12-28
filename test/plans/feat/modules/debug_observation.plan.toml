@@ -2,7 +2,7 @@ id = "modules.debug_observation"
 tier = "fast"
 order = 926
 tags = ["feat", "modules", "debug", "observation"]
-desc = "`debug::print` observes a value on its way through a program: it writes the value and the place the call was written to the standard error, and gives the value back, so an observation inside a chain changes nothing of what the program computes (design principles 3.1). It is passive: it runs only when its inputs are already computed and its region already runs, and it never forces a computation (evaluation/resources 66-67)"
+desc = "`debug::print` observes a value on its way through a program: it writes the value and the place the call was written to the standard error, and gives the value back, so an observation inside a chain changes nothing of what the program computes (design principles 3.1). It is passive: it runs only when its inputs are already computed and its region already runs, and it never forces a computation (docs/design/evaluation/resources.cn.md 3)"
 
 # The observation writes the debug channel and is not a value a pass may compute: `println` gives
 # back nothing, and a program that wants to watch a value uses `debug::print`, which gives the value
@@ -57,7 +57,7 @@ timeout_ms = 20000
 # The resource `debug::channel` is declared `observed`: the semantics erase the access (an operator
 # that only observes is pure), the build writes it. A passive observation does not force its inputs
 # and does not make a region run, but when its inputs are already computed and its region runs it
-# must not be dropped, merged or recomputed (evaluation/resources 66-67). These entries read the
+# must not be dropped, merged or recomputed (docs/design/evaluation/resources.cn.md 3). These entries read the
 # same program after `std::opt` -- the pass whose DCE takes away what nothing reads -- and after
 # `std::cxx::inline`, and one of them reads a `debug::print` whose value is thrown away.
 
@@ -104,7 +104,7 @@ timeout_ms = 20000
 # taken. The place a stream observation carries is the library call's place, not the program's
 # stream call; the array of the same call still takes the value form and is written whole once.
 # The observations are passive, so the array's observation is not ordered against the stream's
-# elements (design release principles 121; evaluation/resources 66-67); the reading is a value set.
+# elements (design principles 3.1; docs/design/evaluation/resources.cn.md 3); the reading is a value set.
 
 [[tests]]
 name = "debug.stream_observes_as_consumed"
@@ -180,7 +180,7 @@ timeout_ms = 20000
 # --- a passive observation does not force a computation ------------------------------------------
 # The value an unused observation would read comes from a file that does not exist; reading it would
 # fault. The observation's result is unused, the input is not computed for anything else, so the
-# observation is inactive and the read never runs (evaluation/resources 66-67). The dead branch's
+# observation is inactive and the read never runs (docs/design/evaluation/resources.cn.md 3). The dead branch's
 # observation is not active either: a passive observation never makes a branch run. Exit 0 and the
 # program's own output are the reading; a single observation line or a fault would be the opposite.
 [[tests]]

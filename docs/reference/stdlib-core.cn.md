@@ -1,12 +1,12 @@
 # 标准库参考（一）：前奏与基础模块
 
-本篇是标准库公开接口与契约的查阅页，覆盖前奏（内建函数，无需导入）与 `str`、`bytes`、`array`、`math`、`statistics`、`random`、`types`、`tree`。每个函数给出签名、纯度或资源、失败时的行为（`T?`、`T!` 还是故障、哪一种故障）与最小例子。标准库的约定与理由在 `docs/design/release/modules/stdlib.cn.md` 与 `docs/design/release/modules/libraries.cn.md` 第 6 节；类型、错误、重复、流的语言规则在本组其余各篇；领域库（`tensor`、`nn`、`onnx`、`tiles`、`optim`、`python`、`pyplot`、`ckpt` 等）另篇。
+本篇是标准库公开接口与契约的查阅页，覆盖前奏（内建函数，无需导入）与 `str`、`bytes`、`array`、`math`、`statistics`、`random`、`types`、`tree`。每个函数给出签名、纯度或资源、失败时的行为（`T?`、`T!` 还是故障、哪一种故障）与最小例子。标准库的约定与理由在 `docs/design/modules/stdlib.cn.md` 与 `docs/design/modules/libraries.cn.md` 第 6 节；类型、错误、重复、流的语言规则在本组其余各篇；领域库（`tensor`、`nn`、`onnx`、`tiles`、`optim`、`python`、`pyplot`、`ckpt` 等）另篇。
 
 ## 1. 约定
 
 ### 1.1 调用风格
 
-被处理的值是普通参数，配置是 `with` 参数（原则 6.4、11.4）。所以一次调用写成管道，参数在尖括号里：
+被处理的值是普通参数，配置是 `with` 参数（原则 6.4、14.5）。所以一次调用写成管道，参数在尖括号里：
 
 ```camel
 let top = scores->filter<func (s: int) => bool { s >= 60 }>->sort->take<3>
@@ -17,7 +17,7 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 
 ### 1.2 返回新值
 
-标准库的运算一律返回新值，不改参数，也不另设就地的版本（`docs/design/release/modules/stdlib.cn.md` 第 3 节）。要"追加到名字上"，写 `acc = acc->append<5>`；`xs = xs->sort` 在旧值不再被用到时，实现可以就地排序（原则 3.5）。纯运算的结果没有被使用（如单独一条语句 `xs->append<5>`）是编译期错误 `UnusedPureResult`。
+标准库的运算一律返回新值，不改参数，也不另设就地的版本（`docs/design/modules/stdlib.cn.md` 第 3 节）。要"追加到名字上"，写 `acc = acc->append<5>`；`xs = xs->sort` 在旧值不再被用到时，实现可以就地排序（原则 3.5）。纯运算的结果没有被使用（如单独一条语句 `xs->append<5>`）是编译期错误 `UnusedPureResult`。
 
 ### 1.3 `T?`、`T!` 与故障
 
@@ -32,7 +32,7 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 
 ### 1.5 输出跟着输入走
 
-对序列的库函数有数组与流两个重载，数组进数组出、流进流出，定义是同一个（`docs/design/release/reference/repetition.cn.md` 第 10 节）。元素函数的参数写成 `with` 参数，`map`、`filter` 是 `each` 写的库函数，元素函数不要求纯，各轮之间先后不定；要按顺序执行效应，用 `foreach` 或推导式。
+对序列的库函数有数组与流两个重载，数组进数组出、流进流出，定义是同一个（`docs/reference/repetition.cn.md` 第 10 节）。元素函数的参数写成 `with` 参数，`map`、`filter` 是 `each` 写的库函数，元素函数不要求纯，各轮之间先后不定；要按顺序执行效应，用 `foreach` 或推导式。
 
 ### 1.6 数值契约
 
@@ -65,16 +65,27 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 | `println<fmt: string>(x: T, ...rest) => void` | `uses var console` | 同上，并写一个换行 |
 | `eprintln<fmt: string>(x: T, ...rest) => void` | `uses var console` | 写到标准错误，同一个 `console` |
 
-输出是效应，不是值：三者都交回 `void`。在管道里观察一个值用 `debug::print(x)`，它交回 `x`（`docs/design/release/reference/evaluation.cn.md` 第 10 节）。同样的值在各平台写成相同的字节，行尾只写 `\n`。
+输出是效应，不是值：三者都交回 `void`。在管道里观察一个值用 `debug::print(x)`，它交回 `x`（`docs/reference/evaluation.cn.md` 第 10 节）。同样的值在各平台写成相同的字节，行尾只写 `\n`。
 
 ```camel
 println('loss', 0.25)                 // loss 0.25
 println<'{:.2f}'>(2.5)                // 2.50
 ```
 
+**复合值的文字**，`println`、`string`、模板字符串与 `{}` 相同：
+
+| 值 | 文字 |
+|---|---|
+| 结构体，字段按声明顺序 | `{ x: 3, y: 4 }` |
+| `enum`，与源码的写法一致，泛型不写类型实参 | `Shape::Circle(1.0)`、`Shape::Rect { w: 2.0, h: 3.0 }`、`Shape::Empty`、`Option::Some(42)` |
+| 映射，按键排序 | `{alice: 28, bob: 31}` |
+| 集合，按元素排序 | `{1, 2, 3}` |
+| 空映射、空集合 | `{}` |
+| 错误值 | `error DivByZero: the divisor is zero` |
+
 ### 2.3 字符串与格式
 
-`string` 是合法的 UTF-8，长度与下标按码点计（`docs/design/release/modules/stdlib.cn.md` 第 1 节）。
+`string` 是合法的 UTF-8，长度与下标按码点计（`docs/design/modules/stdlib.cn.md` 第 1 节）。
 
 | 签名 | 效应 | 说明 |
 |---|---|---|
@@ -85,7 +96,17 @@ println<'{:.2f}'>(2.5)                // 2.50
 | `join<sep: string>(xs: string[]) => string` | 纯 | `['a', 'b']->join<', '>` 是 `'a, b'` |
 | `format<...args>(fmt: string) => string` | `panic` | 每个 `{}` 换成下一个实参，`{:.2f}`、`{:>8}` 是格式说明；格式串是字面量时，占位符与实参不符在编译期报错；格式串是运行时的值时不符是故障 `FormatFailed`：`'{} is {:.2f}'->format<'x', 2.5>` 是 `'x is 2.50'` |
 
+格式串里字面的花括号写 `{{`、`}}`：`'{{{}}}'->format<3>` 是 `'{3}'`，格式串是运行时的值时也一样。模板字符串里普通的 `{`、`}` 就是字面字符，不必写两个。
+
 数值数组上的格式说明逐元素生效，括号与分隔照数组的形式：`'{:.4f}'->format<[0.7692267, 0.780836]>` 是 `'[0.7692, 0.7808]'`。把值写进文字用模板字符串（`` `loss ${l:.4f}` ``），`format` 只在格式串本身是运行时的值时用。其余的文字函数在 `str`（第 3 节）。
+
+**复数的格式说明**：
+
+- 符号、`#`、精度与类型字母分别作用于两个部分：3+4i 按 `{:.2f}` 写成 `3.00+4.00i`。
+- 要求写出正号的 `+` 与空格只管实部，虚部前总有符号：`{:+}` 是 `+3+4i`。
+- 填充、对齐与宽度对整段文字作用一次，默认右对齐：`{:>12.2f}` 是 `  3.00+4.00i`。
+- 零填充（`{:08.2f}`）、`=` 对齐（`{:=12.2f}`）与字符串的 `{:s}` 对复数没有意义，是 `ArgumentsRejected`。
+- NaN 带格式说明时也不写负号：复数的那一部分写 `nan`，实数按 `{:+}` 写成 `+nan`。
 
 ### 2.4 范围
 
@@ -137,7 +158,7 @@ println<'{:.2f}'>(2.5)                // 2.50
 
 ### 2.6 流
 
-流的语义见 `docs/design/release/reference/streams.cn.md`。下面是前奏里只用于流的函数（`map`、`filter`、`fold`、`scan`、`find`、`any`、`all`、`first_of`、`first`、`last`、`take`、`drop`、`chunks` 对数组与流是同一份定义，见第 2.5 节）。
+流的语义见 `docs/reference/streams.cn.md`。下面是前奏里只用于流的函数（`map`、`filter`、`fold`、`scan`、`find`、`any`、`all`、`first_of`、`first`、`last`、`take`、`drop`、`chunks` 对数组与流是同一份定义，见第 2.5 节）。
 
 | 签名 | 说明 |
 |---|---|
@@ -166,6 +187,9 @@ println<'{:.2f}'>(2.5)                // 2.50
 | `union(s, other)`、`intersect(s, other)`、`difference(s, other)` | 并、交、差，交出新集合 |
 | `is_subset(s, other) => bool` | `s` 是否为 `other` 的子集 |
 | `items(s: Set<T>) => T[]` | 按顺序列出元素 |
+
+- **重复的键**：由运行期的数组造映射时，后面的一项胜出；写成两个相同的常量键是编译错误 `DuplicateCollectionKey`。
+- **值本身可空时用 `has` 分辨**：`Map<string, int?>` 上 `m['a']` 是 `null`，可能是没有这个键，也可能是值就是 `null`；`m->has<'a'>` 只说有没有键。
 
 以上都是纯的，不会故障。
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The environment table a load carries (`docs/design/module-cache/environment-table.cn.md` §3):
+ * The environment table a load carries (`docs/design/graph-model/model.cn.md` §2.2):
  * one immutable table per loaded module, holding that module's top-level functions and the
  * generic instances whose template it declares. A name's entry is read through the table of the
  * module that declares it; an import link reaches the target module's table and copies nothing.

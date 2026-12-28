@@ -1,4 +1,4 @@
-// A library module used by 12_modules.cml.
+// A library module: it has no `main`, so it cannot be run as a program.
 import { sqrt } from math
 
 export type Vec = { x: float, y: float }

@@ -1,6 +1,6 @@
 /**
  * The full-form tensor reduction accumulates in f64 and rounds into the element type once
- * (design principles 7.3: "浮点数组的归约在 f64 中累加、舍入一次，返回元素类型"). `sum(t)` and `mean(t)`
+ * (design principles 8.3: "浮点数组的归约在 f64 中累加、舍入一次，返回元素类型"). `sum(t)` and `mean(t)`
  * used to answer `float` — the f64 accumulator's own width — so an f32 tensor's sum or mean came
  * back as a float; they now answer the element type, as the by-axis forms already did, and the
  * single rounding is the only rounding.

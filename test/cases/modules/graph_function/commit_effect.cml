@@ -15,7 +15,7 @@ import { grad } from autodiff
 import { Node, NodeKind, nodes, op, op_name, kind, type_of, type_name, inline } from graph
 
 // The differentiated function: `grad` differentiates the first `with` parameter (design principles
-// 9.9), so `loss` takes the weight as one and the data as its ordinary parameter.
+// 12.1), so `loss` takes the weight as one and the data as its ordinary parameter.
 with <w: float>
 func loss(x: float) => float {
     let e = x * w - 1.0

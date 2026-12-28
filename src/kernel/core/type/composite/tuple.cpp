@@ -293,7 +293,7 @@ Type *TupleType::clone(bool deep /* = false */) const {
 bool TupleType::equals(Type *other) const { return typeEquals(this, other); }
 
 CastSafety TupleType::castSafetyFrom(Type *sourceType) const {
-    // Converting a value to its own type is legal and does nothing (design principles 5.1):
+    // Converting a value to its own type is legal and does nothing (design principles 7.1):
     // decided by structure, so `t as (int, int)` passes for `t: (int, int)`.
     if (equals(sourceType))
         return CastSafety::Safe;
@@ -344,7 +344,7 @@ bool TupleType::castEntersFrom(Type *sourceType) const {
     // The form this type states is the one a value enters by its structure -- `T` into `T?` / `T!`,
     // `null` into `T?`, a failed value into a `T!`, one box into a cell of its own content type --
     // and nothing of that is a conversion, so the conversion table is not asked here (design
-    // principles 5.1, "entering is not a conversion": that table answers the conversions a program
+    // principles 7.1, "entering is not a conversion": that table answers the conversions a program
     // writes and the values they have to check, and it is not a name this judgement mentions).
     if (sourceType == nullptr) {
         return false;
@@ -426,7 +426,7 @@ bool TupleType::assignableFrom(Type *sourceType) const {
         return false;
     }
     // A type that still holds the `Ref` placeholder is not one a value can have (design
-    // principles 5.1: every value has a determined type, and no type is undetermined after
+    // principles 7.1: every value has a determined type, and no type is undetermined after
     // compilation). `resolved()` names that state, and `resolve` is what turns it into a type
     // from the computed elements of a literal. Nothing is assignable to it and it is assignable
     // to nothing, so the answer is `false` -- not a comparison of the placeholder with a member
@@ -510,7 +510,7 @@ bool isEmptyArrayLiteralType(Type *type) { return isUntypedArrayType(type); }
 /// The walk `unstatedBindingOf` is, named apart from it: a variable a position of the parameters
 /// writes stands where a type is stated, and the argument there describes it as `void` -- the "no
 /// value" marker rather than an element type -- so it is not a type the call can be made at until
-/// something else fixes the variable (design principles 5.1, 5.2). Nesting is followed through
+/// something else fixes the variable (design principles 7.1, 7.2). Nesting is followed through
 /// arrays, streams, tuples and structs, so the variable named is the one at the position the
 /// argument's unstated type stands in.
 std::string unstatedBindingIn(Type *pattern, Type *actual) {
@@ -601,7 +601,7 @@ bool camel::core::type::entersImplicitly(Type *target, Type *source) {
         return true;
     }
     // An unnamed struct value whose fields are a named type's fields enters it, by name, even
-    // when the two write them in another order (design principles 5.2): the entrance is worth a
+    // when the two write them in another order (design principles 7.2): the entrance is worth a
     // field-by-field copy (camel/compile/gir, convertStructValue). Two named types, and two
     // unnamed types in different written orders, are different types and nothing enters.
     if (target->code() == TypeCode::Struct && source->code() == TypeCode::Struct &&
@@ -629,7 +629,7 @@ Type *camel::core::type::joinTypes(Type *a, Type *b) {
         return nullptr;
     }
     // The bottom type `never` has no value, so the other side decides what the join is
-    // (design principles 3.9): an arm that leaves the function joins with the arm that gives
+    // (design principles 3.6): an arm that leaves the function joins with the arm that gives
     // a value, and the branch is that value's type.
     if (a->code() == TypeCode::Never) {
         return b;
@@ -642,7 +642,7 @@ Type *camel::core::type::joinTypes(Type *a, Type *b) {
     }
     // A value and `null`: the value's type, nullable. (Asked first: `void` is assignable
     // from anything, which is not what joining with `null` means.)
-    // Design principles 3.7: an arm without a value (`void`: the literal `null`, a call of
+    // Design principles 4.1: an arm without a value (`void`: the literal `null`, a call of
     // a function that returns nothing, an empty block) and an arm of type `T` make the
     // branch a `T?`; the arm without a value gives `null`.
     if (a->code() == TypeCode::Void || b->code() == TypeCode::Void) {
@@ -650,7 +650,7 @@ Type *camel::core::type::joinTypes(Type *a, Type *b) {
         return asNullable(value) != nullptr ? value : TupleType::nullable(value);
     }
     // A named struct and an unnamed one with its fields: the named type, whichever arm comes
-    // first (design principles 5.2, the unnamed value enters the named type).
+    // first (design principles 7.2, the unnamed value enters the named type).
     if (a->code() == TypeCode::Struct && b->code() == TypeCode::Struct) {
         const bool aNamed = static_cast<const StructType *>(a)->named();
         const bool bNamed = static_cast<const StructType *>(b)->named();

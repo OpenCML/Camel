@@ -1,6 +1,6 @@
 /**
  * A text in a struct literal inside another struct literal is the type mismatch of the inner
- * field, reported where it is written (design principles 5.1).
+ * field, reported where it is written (design principles 7.1).
  */
 
 type Point = { x: float, y: float }

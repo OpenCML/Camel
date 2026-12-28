@@ -52,7 +52,7 @@ camel::source::SourceContext &testSources() {
 void say(std::ostream &os, std::string_view line) { os << "[ERASE_UNREAD] " << line << "\n"; }
 
 /// The readers that keep a node: a normal or a `with` port of another node. A chain, a control edge
-/// and an ordering are not readers (docs/design/effects/edges.cn.md 1.5, 5.3), which is what lets
+/// and an ordering are not readers (docs/design/evaluation/evaluation.cn.md 2), which is what lets
 /// the interface hand a removed statement's place on.
 int readersOf(auto &draft, camel::runtime::gc_node_ref_t id) {
     return static_cast<int>(draft.normUsersOf(id).size() + draft.withUsersOf(id).size());

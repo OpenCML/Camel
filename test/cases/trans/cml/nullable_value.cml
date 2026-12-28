@@ -1,4 +1,4 @@
-// `std::cml` writes a `T?` as the value it holds (design principles 3.9): the payload is what the
+// `std::cml` writes a `T?` as the value it holds (design principles 3.6): the payload is what the
 // value is, the type `T?` is a type the language writes, and the position boxes the payload again.
 // It is not a one-element tuple and not an empty one.
 //

@@ -45,7 +45,7 @@ enum class DataType {
     Slice,
     EnumPattern,
     // `..e` in an argument list: the operand is a compile-time tuple whose elements are the
-    // arguments (design principles 5.5).
+    // arguments (design principles 7.5).
     SpreadArg,
     // `edit d from s { … }` and `view d = f { … }`: the same shape, two blocks; see BlockHeadLoad.
     EditExpr,
@@ -57,9 +57,9 @@ enum class DataType {
     TryExpr
 };
 
-/// What a `match type` case selects (design principles 5.5, R3): the shape of a type
+/// What a `match type` case selects (design principles 7.5, R3): the shape of a type
 /// (a structure, an ordinary tuple, a function, an array, a `T?`, a `T!`, a map, a set, or
-/// anything), the tag its declaration carries (`case #leaf`, design principles 6.2), or its
+/// anything), the tag its declaration carries (`case #leaf`, design principles 9.2), or its
 /// identity (`case int`, `case MyStruct`, `case T`).
 enum class TypeCaseKind : uint8_t {
     Struct = 0,
@@ -188,14 +188,14 @@ class ReservedExprLoad : public DataLoad {
     const std::string geneCode() const override;
 
     /// A positional argument written after a named one (`f(a: 1, 2)`) is refused where the call
-    /// is built (design principles 4.4): its origin is kept here, beside the argument list, so
+    /// is built (design principles 6.4): its origin is kept here, beside the argument list, so
     /// the report can point at the argument that is out of place. Invalid for every other call.
     void setPositionalAfterNamed(camel::source::origin_id_t origin) {
         positionalAfterNamed_ = origin;
     }
     camel::source::origin_id_t positionalAfterNamed() const { return positionalAfterNamed_; }
 
-    /// A call written with the pipe `x -> f` (design principles 3.9): when `x` is a `T?` or a `T!`
+    /// A call written with the pipe `x -> f` (design principles 3.6): when `x` is a `T?` or a `T!`
     /// that no overload of `f` takes as it is, the call takes the value out of it.
     void setPipe(bool pipe) { pipe_ = pipe; }
     bool pipe() const { return pipe_; }
@@ -275,7 +275,7 @@ class TypeCaseLoad : public DataLoad {
 /// The guard a `match type` case writes (`case p when c`), or null when it writes none: child [1]
 /// of the case, after the body (or the type) it answers, which stays child [0]. A case is taken
 /// when its pattern matches *and* the condition holds; one whose guard does not hold sends the
-/// subject on to the case written after it (design principles 5.5).
+/// subject on to the case written after it (design principles 7.5).
 inline node_ptr_t typeCaseGuardOf(const node_ptr_t &caseNode) {
     return caseNode != nullptr && caseNode->size() > 1 ? caseNode->at(1) : nullptr;
 }
@@ -426,7 +426,7 @@ class MatchCaseLoad : public DataLoad {
 /// loop S1 = INIT1, ..., Sk = INITk (for BINDER in SEQUENCE)? (while CONDITION)? (if FILTER)? do
 /// BODY
 ///
-/// A loop is an expression with a state (design principles 3.10, the `do` form); a loop that only
+/// A loop is an expression with a state (design principles 4.3, the `do` form); a loop that only
 /// walks a sequence for its effects has no state (k = 0). The load holds the names:
 ///   state()    the names of the state, in the order written (k >= 0);
 ///   binders()  the names the element of each round is given; empty without `for`. A space that
@@ -575,13 +575,13 @@ class BlockHeadLoad : public DataLoad {
     bool referenceWrite_ = false;
 };
 
-/// `try { 语句 }` (design principles 3.9): the block's value with the faults that arise in it
+/// `try { 语句 }` (design principles 3.6): the block's value with the faults that arise in it
 /// turned into error values. The value of the expression is `T!` where the block's value is `T`,
 /// and a block whose value already is `U!` keeps `U!`: there is no `U!!`, because the error the
 /// block hands out is the error it produced, not a second failure on top of it.
 ///   [0] StmtBlock the body, one block whether the source wrote statements or one expression.
 /// The block is the boundary: at graph-building time it becomes a subgraph of its own and this
-/// expression is the one call of it (design principles 3.9, "边界是块"). The source writes no type.
+/// expression is the one call of it (design principles 3.6, "边界是块"). The source writes no type.
 class TryExprLoad : public DataLoad {
   public:
     TryExprLoad() : DataLoad(DataType::TryExpr) {}
@@ -682,7 +682,7 @@ class FuncDataLoad : public DataLoad {
     /// The declaration's applicability condition: the expression after `when`, or null. It is
     /// not one of the node's children (a body-less declaration has one child), because it is
     /// not part of the signature or the body: it is evaluated when the declaration is
-    /// instantiated (design principles 4.4).
+    /// instantiated (design principles 6.4).
     const node_ptr_t &when() const { return when_; }
     void setWhen(const node_ptr_t &when) { when_ = when; }
     const std::string &whenText() const { return whenText_; }
@@ -718,7 +718,7 @@ class RefDataLoad : public DataLoad {
 };
 
 /// `constas n`: the name of a dimension, bound by the first parameter type of a signature that
-/// writes it (design principles 5.4). Only meaningful inside a `const` type argument; the
+/// writes it (design principles 7.4). Only meaningful inside a `const` type argument; the
 /// compiler reports one anywhere else.
 class ConstAsLoad : public DataLoad {
   public:
@@ -734,7 +734,7 @@ class ConstAsLoad : public DataLoad {
 
 /// One dimension of a subscript that is a slice, `t[a..b]`, `t[..b]`, `t[a..]`, `t[range(a, b,
 /// s)]`: its start, end and step, in that order. A part that was not written is a null load in its
-/// slot, an empty part, never an omitted value (design principles 5.4).
+/// slot, an empty part, never an omitted value (design principles 7.4).
 class SliceLoad : public DataLoad {
   public:
     SliceLoad() : DataLoad(DataType::Slice) {}

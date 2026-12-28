@@ -45,7 +45,7 @@ class CkptModule final : public BuiltinModule {
         // Tensors are leaves of a checkpoint: their types must be registered.
         camel::tensor::ops::registerTensorOps();
         // No group for `save_tree` and `load_tree`: their signatures are the declarations in
-        // `stdlib/ckpt.cml` (design principles 6.4).
+        // `stdlib/ckpt.cml` (design principles 9.4).
         exportEntity(
             "tree_leaves",
             OperatorGroup::create(

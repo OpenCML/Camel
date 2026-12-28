@@ -1,6 +1,6 @@
 /**
  * `never` has no value: a value written where it is expected is the mistake the compiler says it
- * is, and the report names the type (design principles 3.9).
+ * is, and the report names the type (design principles 3.6).
  */
 
 func hold() => never {

@@ -1,7 +1,7 @@
 /// A host effect that prints a scalar the device computed formats it on the host: `format` has no
 /// device program, its result is a string and what the print reads is that string, so it stays on
 /// the host beside the effect and the scalar it formats is downloaded once at the observation
-/// point (docs/design/release/targets/gpu/placement.cn.md 4). The value formatted comes from the
+/// point (docs/design/targets/gpu/placement.cn.md 4). The value formatted comes from the
 /// device, and formatting is still host-side work: it is not held to the "reads a host-side value"
 /// condition the shape, plan and control operators are.
 ///

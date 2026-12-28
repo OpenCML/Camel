@@ -22,8 +22,8 @@
 
 namespace camel::runtime {
 
-// The kinds of node. The numeric values are part of the graph model (docs/design/graph-model,
-// section 3.5) and must not be renumbered.
+// The kinds of node. The numeric values are part of the graph model (docs/design/graph-model/model.cn.md,
+// section 4.1) and must not be renumbered.
 enum class GCNodeKind : uint8_t {
     Data = 0,
     Port = 1,
@@ -48,12 +48,12 @@ enum class GCNodeKind : uint8_t {
     Func = 10,
     Oper = 11,
     // 12 was the SYNC node, deleted: a statement's place in its `sync` block is a sync edge, and
-    // the node it would need is not part of the model (docs/design/effects/edges.cn.md 5.3).
+    // the node it would need is not part of the model (docs/design/graph-model/model.cn.md 5.3).
     Gate = 13,
     // 14 was the DREF node, the front end's placeholder for a name not settled yet. It is the
     // builder's own marker now (compile/gir/draft_graph_builder.h) and no graph or draft holds a
     // node of that kind; the number is not reused.
-    // A loop (design principles 3.10; docs/design/graph-model 3.5, the LOOP card):
+    // A loop (design principles 4.3; docs/design/graph-model/model.cn.md 4.1, the LOOP card):
     // Norm inputs the array (For, ForWhile) then the k first values of the state; With inputs
     // the results of its two regions and the round port; its order predecessors carry
     // ordering. Its condition
@@ -92,7 +92,7 @@ enum class GCNodeKind : uint8_t {
     Dead = 255,
 };
 
-/// What a region is (docs/design/graph-store 3.3). A control region is executed, or not, as a
+/// What a region is (docs/design/graph-model/model.cn.md 6). A control region is executed, or not, as a
 /// whole, with the node that owns it; an annotation region only records where nodes came from.
 /// Region 0 is the function body; the table of a graph that has no other region is empty. An Atomic
 /// region is an annotation like Block and Inline -- it changes no order and its nodes run with the

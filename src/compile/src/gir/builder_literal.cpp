@@ -84,7 +84,7 @@ node_handle_t Builder::convertStructValue(
     // A struct of `target`'s shape, its slots filled from the source's fields in the target's
     // order: the copy is what makes `{ y: 1, x: 2 }` a `Point` (fields by name, declaration
     // order) and what converts between two named types that write their fields in another
-    // order (design principles 5.2). A target field whose type leaves a resource open takes the
+    // order (design principles 7.2). A target field whose type leaves a resource open takes the
     // resource of the field value it is filled with: the value carries it from the construction,
     // and the type the literal has names it for every later read of the field.
     std::vector<Type *> fieldTypes(target->size());
@@ -139,7 +139,7 @@ node_handle_t Builder::convertStructValue(
                 targetFieldType->code() == TypeCode::Array) {
                 // The field is a position with an expected type like any other, and the empty
                 // array literal takes the element type of the type it stands in (design
-                // principles 5.1, 5.2) — the same rule, and the same call, that types `[]` when
+                // principles 7.1, 7.2) — the same rule, and the same call, that types `[]` when
                 // the whole literal is a constant (compositeDataInType). A field beside it whose
                 // value the program computes is what kept this path from being reached before.
                 node_handle_t typed = coerceTo(access, targetFieldType, origin);
@@ -148,7 +148,7 @@ node_handle_t Builder::convertStructValue(
                 }
                 field = typed;
             } else if (isRankZeroEdge(targetFieldType, sourceFieldType)) {
-                // The field's type goes from `T` to `T[..]` here (design principles 5.4): the value
+                // The field's type goes from `T` to `T[..]` here (design principles 7.4): the value
                 // is the element, and the slot holds the rank-zero array that *is* the element.
                 // Same question and same call as every other position.
                 node_handle_t wrapped = coerceTo(access, targetFieldType, origin);
@@ -585,14 +585,14 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
         // An unnamed struct value whose fields are those of a named type, in the declaration's
         // order, is a value of that type from here on: the conversion moves nothing (the
         // fields keep their slots), and the value is used as the type it enters (design
-        // principles 5.2).
+        // principles 7.2).
         if (target->code() == TypeCode::Struct && !target->equals(source) &&
             target->castSafetyFrom(source) == CastSafety::Safe) {
             return castNodeTo(node, target, origin);
         }
         // The value's type goes from `T` to `T[..]` here, and that is where the run's
         // representation is made: the slot holds the rank-zero array that *is* the element (design
-        // principles 5.4), so the program's value, its printing and its comparison do not change,
+        // principles 7.4), so the program's value, its printing and its comparison do not change,
         // while the slot has a rank to read. This is the one place the conversion is inserted --
         // every position that gives a value its type comes through here, and a call argument, which
         // does not, asks the same question before it enters (builder_operators.cpp).
@@ -601,7 +601,7 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
         }
         return node;
     }
-    // A range is a value of its own type, not an array (design principles 5.4), and the array of
+    // A range is a value of its own type, not an array (design principles 7.4), and the array of
     // its integers is what a position that expects one makes of it: `let xs: int[] = 0..n`, a
     // `return 0..n` under `int[]`, an argument written for `xs: int[]`. The conversion is the
     // library's own declaration (`to_array`), so this is the position asking for an array and the
@@ -617,14 +617,14 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
         }
     }
     // An array in a stream position is the stream it is read as there (design principles 5.4;
-    // design/release streams 3): the position is what accepts the array, and what it accepts is
+    // docs/reference/streams.cn.md 2): the position is what accepts the array, and what it accepts is
     // the array's elements in the element type the position states. The node is the one an
     // explicit `stream(xs)` builds; a stream value is read as a stream by its type, and no
     // conversion of that type turns an array into one.
     if (target->code() == TypeCode::Stream && source->code() == TypeCode::Array) {
         return streamNodeOf(node, target, origin);
     }
-    // A literal takes the type of its context (design principles 5.1): `let x: float = 1`,
+    // A literal takes the type of its context (design principles 7.1): `let x: float = 1`,
     // `f(2)` with `f(x: f32)`, `return 2` under `f32`. A value that does not fit the target
     // type is reported here — never cut to size. What already has a type is not converted:
     // `let x: float = n` with `n: int` is still an error.
@@ -632,7 +632,7 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
         value.has_value() && target->isPrimitive() && literal::kindEnters(*value, target)) {
         return literalInType(*value, target, origin, true);
     }
-    // A literal in a position of `T[..]` is the element (design principles 5.4): the value takes
+    // A literal in a position of `T[..]` is the element (design principles 7.4): the value takes
     // the element's type first, and the wrap above makes the rank-zero value the slot holds. The
     // position states the element type, not a dimension, so nothing about the literal loses.
     if (const std::optional<literal::Value> value = literalValueOfExpr(origin); value.has_value()) {
@@ -643,7 +643,7 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
         }
     }
     // An array or struct literal takes the element (field) type its position gives it (design
-    // principles 5.1): `f([1, 2])` where `f` takes a `float[]`, `return { a: 1 }` under
+    // principles 7.1): `f([1, 2])` where `f` takes a `float[]`, `return { a: 1 }` under
     // `{ a: float }`. Its elements are positions with an expected type as well, and a literal
     // element that the type cannot hold is reported here.
     if (node_handle_t typed = compositeLiteralInType(node, target, origin); typed != nullptr) {
@@ -651,7 +651,7 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
     }
     // A value that already has an unnamed struct type enters a named type whose fields are
     // its fields, by name, even when they are written in another order: the value is copied
-    // field by field (design principles 5.2). Between two named types nothing enters by
+    // field by field (design principles 7.2). Between two named types nothing enters by
     // itself: an `as` is required, and that is the explicit path (visitCastNode).
     if (target->code() == TypeCode::Struct && source->code() == TypeCode::Struct) {
         auto *targetStruct = tt::as_ptr<StructType>(target);
@@ -665,7 +665,7 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
         }
     }
     // An error value in a position of a `T!` is that type's failed form: the written failed arm
-    // (design principles 3.9). It is how `return if c then error(...) else v` is accepted
+    // (design principles 3.6). It is how `return if c then error(...) else v` is accepted
     // under a declared `T!` -- the position's type is what each arm takes, and the error arm is
     // the failing one. Without an expected type nothing joins the error value with the other
     // arm, and the branch is still refused. This is a rule of the position, like the literal
@@ -678,7 +678,7 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
     }
     if (!entersImplicitly(target, source)) {
         // The rank-zero edge, read the other way: `T[..]` holds the element when it has no
-        // dimension, and a rank-zero array *is* that element (design principles 5.4). The rank is
+        // dimension, and a rank-zero array *is* that element (design principles 7.4). The rank is
         // the value's and not the type's, so this step can fail: it is a shape check
         // (`:op/refine_extent`) and not an entering, and the check refuses a value that is not the
         // element with the array's own words. `T[]` and `T[3, ..]` are not this edge -- they state
@@ -696,7 +696,7 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
             // The cast of `null` into a `T?` moves no bits and computes nothing: what the node
             // stands for is the null constant of the type it is read as. A position that requires
             // a compile-time constant -- a parameter default is one -- reads the value here
-            // (design principles 4.4), and a `null` that is not a constant (a value the program
+            // (design principles 6.4), and a `null` that is not a constant (a value the program
             // computed as `void`) stays a value with no constant.
             if (const data_ptr_t written = constantOfNode(node);
                 written != nullptr && written->isNull()) {
@@ -721,7 +721,7 @@ Builder::checkValue(node_handle_t node, Type *expected, const GCT::node_ptr_t &o
         return node;
     }
     // A name of a generic function has no type of its own until the position says which
-    // instance is wanted (design principles 5.5); genericValueFor reports when it cannot.
+    // instance is wanted (design principles 7.5); genericValueFor reports when it cannot.
     if (genericDrefs_.contains(node)) {
         node = genericValueFor(node, expected, origin);
     }
@@ -867,7 +867,7 @@ Builder::compositeDataInType(const data_ptr_t &data, Type *type, const GCT::node
     // the `f32[]` it was written as -- which is why a rank-one `return` refused a literal that
     // fits while the rank-two spelling, whose nested literal states the shape itself, passed. The
     // walk below is the one that builds the value element by element from the values that were
-    // written (design principles 5.1), and this is the one combination it is asked for here: a
+    // written (design principles 7.1), and this is the one combination it is asked for here: a
     // stated extent against a dimension the source leaves open. Every other pair keeps the answer
     // it had, which is why `assignableFrom` itself is not touched (a source that states its
     // extent, or a target that states none, is still taken as it was).
@@ -909,11 +909,11 @@ Builder::compositeDataInType(const data_ptr_t &data, Type *type, const GCT::node
         }
         // The exact value each element was written as, when the GCT kept them (a composite
         // literal of literals): an element is then converted from the value written, not from
-        // the double it was lowered to (design principles 5.1).
+        // the double it was lowered to (design principles 7.1).
         if (array->raw().empty()) {
             // `[]`: the elements it does not have are the only thing its type leaves open, so
             // the empty array takes the element type of the position it stands in (design
-            // principles 5.1, 5.2) — `[]` where an `int[]` is expected is the empty `int[]`,
+            // principles 7.1, 7.2) — `[]` where an `int[]` is expected is the empty `int[]`,
             // whether the position is a declaration, a body's value or a loop state. A literal
             // that has elements keeps their join, so this branch only covers `[]`, and a
             // position that states a length other than zero did not take it (the check above).
@@ -922,7 +922,7 @@ Builder::compositeDataInType(const data_ptr_t &data, Type *type, const GCT::node
         if (arrayType->extents().size() >= 2) {
             // A position that states a rank of its own takes the nested literal as one array of
             // the shape the literal writes, whose elements are the elements of that shape in
-            // row-major order (design principles 5.1, 5.4) — the array is one value, not an
+            // row-major order (design principles 7.1, 7.4) — the array is one value, not an
             // array of its rows.
             ArrayDataFactory factory;
             factory.setElemType(elemType);
@@ -988,7 +988,7 @@ Builder::compositeDataInType(const data_ptr_t &data, Type *type, const GCT::node
         }
         // The literal is a value of the type the position gives it: a named struct type stays
         // named, and its fields are in the declaration's order however they were written
-        // (design principles 5.2).
+        // (design principles 7.2).
         return factory.buildAs(structType);
     }
     if (type->code() == TypeCode::Tuple && data->type()->code() == TypeCode::Tuple) {
@@ -1027,7 +1027,7 @@ data_ptr_t Builder::compositeWithHolesInType(
     const data_ptr_t &data, Type *position, const GCT::node_ptr_t &origin,
     const std::vector<std::string> &refNames, const type_vec_t &refTypes,
     const std::vector<size_t> &refHoles, std::vector<size_t> &holeSlots) {
-    // Design principles 5.1: a literal in a position takes the position's type element by
+    // Design principles 7.1: a literal in a position takes the position's type element by
     // element. A literal with a computed element is a FILL, not one constant, so
     // compositeDataInType cannot walk it — and its written elements keep the types the fields
     // declare, not their own defaults (`{ n: x, t: (1.0, 2.0), v: [1.0] }` is `(f32, f32)` and
@@ -1061,7 +1061,7 @@ data_ptr_t Builder::compositeWithHolesInType(
         return types;
     };
     // A computed element is a value of its own type: it takes no type from the position, it is
-    // checked against the type the position gives that element (design principles 5.1). Failing
+    // checked against the type the position gives that element (design principles 7.1). Failing
     // that check is reported here, at the element, and not left to the place the literal stands
     // in: the argument position, the declaration position and the receiver of `->` then report
     // the same diagnostic, pointing at the computed element, instead of the call ending in "no
@@ -1133,7 +1133,7 @@ data_ptr_t Builder::compositeWithHolesInType(
                     }
                     // The element the literal computed is not of the type this position gives
                     // that element: the element is checked, not converted, and the mismatch is
-                    // reported at it (design principles 5.1).
+                    // reported at it (design principles 7.1).
                     rejectHole("array", i, holeTypes[i], elemType);
                 }
                 factory.add(array->raw()[i]);
@@ -1166,7 +1166,7 @@ data_ptr_t Builder::compositeWithHolesInType(
             return nullptr;
         }
         // Where the computed fields sit in the position: the literal's own type and the position
-        // state the same fields, each in its own order (design principles 5.2).
+        // state the same fields, each in its own order (design principles 7.2).
         std::vector<size_t> slots;
         slots.reserve(refHoles.size());
         for (size_t index : refHoles) {
@@ -1193,7 +1193,7 @@ data_ptr_t Builder::compositeWithHolesInType(
                 }
                 if (!fieldType->assignableFrom(hole)) {
                     // A struct field is a position with an expected type like an array element or
-                    // a tuple element (design principles 5.1): the field the literal computed is
+                    // a tuple element (design principles 7.1): the field the literal computed is
                     // checked against the type the position gives that field, not converted, and
                     // the mismatch is reported at the field with the same diagnostic -- the field
                     // it is about named in the message. A literal whose fields are all computed
@@ -1219,7 +1219,7 @@ data_ptr_t Builder::compositeWithHolesInType(
             ++index;
         }
         // A value of the position itself: the literal is the named type the position names, and
-        // its fields are in that type's order (design principles 5.2).
+        // its fields are in that type's order (design principles 7.2).
         std::shared_ptr<StructData> built = factory.buildAs(structType);
         if (built == nullptr) {
             return nullptr;
@@ -1279,7 +1279,7 @@ data_ptr_t Builder::literalElementInType(
         return nullptr;
     }
     // The element in a position of `T[..]` is the rank-zero value that position promises (design
-    // principles 5.4): the same value, kept as the value with no dimension it is, so the run has an
+    // principles 7.4): the same value, kept as the value with no dimension it is, so the run has an
     // array to read and the program still sees the element. This is the constant side of the edge
     // the compiler converts at a computed value (`Builder::coerceTo`): one rule, two entrances -- a
     // value the program computes keeps its computation and is converted as it enters, a literal
@@ -1290,7 +1290,7 @@ data_ptr_t Builder::literalElementInType(
             return ArrayData::rankZero(rankZeroValueType, data);
         }
         // A number written where the position states the element type: it takes that type as it
-        // was written (design principles 5.1), exactly as a field of a named type does, and the
+        // was written (design principles 7.1), exactly as a field of a named type does, and the
         // element is then the rank-zero value. Without this a literal `{ v: 1.5 }` could not be a
         // value of `{ v: f32[..] }` while `{ v: one }` with `one: f32` could.
         const literal::Value *exact = writtenValueOf(written);
@@ -1317,7 +1317,7 @@ data_ptr_t Builder::literalElementInType(
         exact == nullptr ? exactValueOfData(data) : std::nullopt;
     const literal::Value *value = exact != nullptr ? exact : fallback ? &*fallback : nullptr;
     // The element's own position and its source text, as in a declared position (design
-    // principles 5.1); the whole literal's position only when the GCT kept no element.
+    // principles 7.1); the whole literal's position only when the GCT kept no element.
     const bool ownPosition =
         written != nullptr && written->origin != camel::source::kInvalidOriginId;
     const camel::source::origin_id_t where = ownPosition ? written->origin : origin->origin();
@@ -1325,7 +1325,7 @@ data_ptr_t Builder::literalElementInType(
         ownPosition ? written->origin : camel::source::kInvalidOriginId;
     if (data->type()->code() == TypeCode::String) {
         // A text where another type is expected is the element's own type mismatch, reported at
-        // the element (design principles 5.1). There is no text-to-number conversion.
+        // the element (design principles 7.1). There is no text-to-number conversion.
         rejectLiteralData(data, type, where, nullptr, writtenAt);
     }
     if (value == nullptr || !isNumericType(type) || !isNumericType(data->type())) {

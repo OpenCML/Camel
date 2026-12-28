@@ -9,7 +9,7 @@
  * are pure.
  */
 
-// The declarations of the operators of the C++ module `lib/sim` (design principles 6.4).
+// The declarations of the operators of the C++ module `lib/sim` (design principles 9.4).
 // This file is the one source of both fixed signatures; the C++
 // side keeps the kernels, the executor and the purity.
 //

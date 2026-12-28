@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The differential comparison of core abstractions §18: **one tool, configured with what compares to
+ * The differential comparison of docs/design/testing/checking.cn.md: **one tool, configured with what compares to
  * what**, that reads three things about a run of the same program --
  *
  *   1. **output**: exit status, signal and timeout always (every case declares `expect_exit`), and
  *      the **text** where the plan declares the text -- a block that pins its output
  *      (`expect_stdout_exact` / `expect_stdout`, or a `golden` snapshot compared as text) is compared
- *      line by line, numbers at the **declared error bound** (design principles 7.1: a transcendental
+ *      line by line, numbers at the **declared error bound** (design principles 8.1: a transcendental
  *      answer is promised in ulps of its declared value, not bit for bit) and everything else byte
  *      for byte, after the block's own `normalizers`. A block that asserts fragments, a pattern or
  *      bounds inside a `verify_script` declares a narrower promise, and its wording is reported as
@@ -562,7 +562,7 @@ function killTree(child) {
 function runOnce(command, args, { cwd, env, timeoutMs }) {
     // One line per diagnostic, the format both sides are compared in (see environmentFor): asked
     // for on the command line, because the format changes what a run prints and such a setting
-    // does not come from the environment (design principles 9.3).
+    // does not come from the environment (design principles 10.3).
     if (!args.some((word) => word === '--diag-format' || String(word).startsWith('--diag-format='))) {
         args = ['--diag-format', 'short', ...args]
     }

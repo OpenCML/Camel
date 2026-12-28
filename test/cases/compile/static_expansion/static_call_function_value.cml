@@ -5,7 +5,7 @@
  * value, `g` a literal closed over a value, `nested` a nested declaration closed over one, and
  * `outer` calls a nested function from inside a `static for` that binds the captured name
  * itself: the body reads the value the closure captured, not the caller's compile-time name
- * (design principles 6.5).
+ * (design principles 9.7).
  */
 
 func base_add(x: int) => int {

@@ -49,7 +49,7 @@
 // return '<uri>' }` — and it is gone: a `func` with a body is an ordinary function,
 // and --verify-ops refuses a signature file whose entry still has one.
 //
-// A value a module exports (`math::pi`; design principles 10.1) needs neither purity nor a URI
+// A value a module exports (`math::pi`; design principles 14.1) needs neither purity nor a URI
 // (it is not an operator). A declaration module writes it with no right side, and the C++ module
 // is the one source of the value itself:
 //
@@ -287,7 +287,7 @@ const MODULES = [
         kind: 'cpp',
         // The declarations, in stdlib/state.cml: `Ref<T>` and the four operators `ref`, `get`,
         // `set` and `update`. The module keeps the kernels and the resource contract of each
-        // operator (design principles 10.4), so nothing here is computed.
+        // operator (design principles 8.8), so nothing here is computed.
         source: 'state.cml',
         declaration: true,
     },
@@ -684,7 +684,7 @@ function braceDepth(text) {
 
 // The `pure` and `panic` words a declaration writes beside its result type, taken out of the type:
 // the type, and whether each was stated. `panic` says a call of the operator can fail (design
-// principles 3.9); `pure` says it touches no resource (design principles 3.3). Both are statements
+// principles 3.6); `pure` says it touches no resource (design principles 3.3). Both are statements
 // about the operator's faults and effects, written before the `uses` and `when` clauses
 // (`export func save_tree::<T>(tree: T) => void! pure panic uses var fs when has_ckpt_form::<T>()`),
 // and neither is part of the type. Read as part of the type, `panic` poisoned both halves of the
@@ -879,7 +879,7 @@ function readDeclarations(file, module, options = {}) {
     const entries = []
     // The private operators of the module, when the caller asks for them: a body-less `func` a
     // library module declares without exporting is the kernel an `#impl` function runs (design
-    // principles 10.4). They are not part of the reference page, so they are collected
+    // principles 8.8). They are not part of the reference page, so they are collected
     // separately instead of joining `entries`.
     const kernels = []
     entries.kernels = kernels
@@ -994,7 +994,7 @@ function readDeclarations(file, module, options = {}) {
         // builder does too (it reads the comment above the declaration's first token, and the tag
         // is that token: src/parse/src/ast/builder.cpp, docOf). A declaration names the operator a
         // C++ module implements with `from 'module:function'` after its signature (design
-        // principles 6.4, step 1). The line does not end the comment for a module written in Camel
+        // principles 9.4, step 1). The line does not end the comment for a module written in Camel
         // either: the description above the declaration stays on the page.
         if (trimmed.startsWith('#')) {
             if (/^#impl\(/.test(trimmed)) {
@@ -1039,7 +1039,7 @@ function readDeclarations(file, module, options = {}) {
             const name = rest.slice(0, rest.indexOf('(')).replace(/::<.*>$/, '')
             const args = bracketed(rest, rest.indexOf('('))
             // The clause that names the implementation: `from 'uri'` after the whole signature
-            // (design principles 6.4). It is not part of the signature, so every reading below is
+            // (design principles 9.4). It is not part of the signature, so every reading below is
             // made without it.
             const clause = /\sfrom\s+'([^']*)'\s*$/.exec(one.text.slice(head[0].length + args.end + 1))
             const after = clause
@@ -1053,7 +1053,7 @@ function readDeclarations(file, module, options = {}) {
                 withText = ''
                 continue
             }
-            // A pass declaration (design principles 9.3): a body-less function whose condition
+            // A pass declaration (design principles 10.3): a body-less function whose condition
             // is the pass applicability. A pass is a function the pipeline applies to the
             // program, not an operator the module registers; it is documented in docs/cli.md,
             // and its parameters are the declaration's `with` list. Only a compiled declaration
@@ -1069,7 +1069,7 @@ function readDeclarations(file, module, options = {}) {
             const passShaped = (() => {
                 const one = /^\s*\w+\s*:\s*(\w+)\s*$/.exec(args.inner)
                 // A pass may name the resources it uses (`uses driver`) before its condition.
-                // The result is written after `=>` and nowhere else (`docs/language`, the notation
+                // The result is written after `=>` and nowhere else (`docs/reference`, the notation
                 // the corpus adopted: `export func reinterp::<F>(f: F) => F!`). Reading `: F!` here
                 // was this reader's own drift from that notation: every pass of `transforms`,
                 // `tensor`, `tiles` and `graph` then failed the shape test and its declaration was
@@ -1086,7 +1086,7 @@ function readDeclarations(file, module, options = {}) {
                 continue
             }
             // A declaration may write the capability clauses it takes after its result type
-            // (`export func name(g: Graph) => string spelling`, design principles 9.5). The clause is
+            // (`export func name(g: Graph) => string spelling`, design principles 10.4). The clause is
             // not part of the type, so the result every comparison reads is the type alone and the
             // clause is printed back where the declaration wrote it (signatureText).
             const stated = readResultType(after, lines, one.end)
@@ -1563,7 +1563,7 @@ function typeWithoutDefault(type) {
 // The positions a declaration writes, in the order the operator registers them: the ordinary
 // parameters, then the `<>` ones (`OpDef::params`, written `withAfterNorm`; the protocol
 // `src/stdlib/transforms/jvp.cpp` states where it matches a call). One name for a reduction and its
-// axis form (design principles 7.3) is exactly this: `sum` declares one ordinary parameter and two
+// axis form (design principles 8.3) is exactly this: `sum` declares one ordinary parameter and two
 // `with` ones, `sum<axis, keepdims>(t)`, and the operator registers three ports -- so the two lists
 // are one list when the counts add up. When they do not (a declaration may write a `with` parameter
 // the operator keeps out of its ports), the ordinary parameters alone are compared and the arity
@@ -2387,7 +2387,7 @@ function topLevelIndex(text, word) {
 }
 
 // The access list a declaration writes in its `uses` clause (design principles 3.3;
-// docs/design/effects/README.cn.md 2.1, 4.3): one item per resource it touches, `uses var fs` for an
+// docs/design/evaluation/resources.cn.md): one item per resource it touches, `uses var fs` for an
 // access that writes `fs` and `uses fs` for one that only reads it. Null
 // when the declaration writes no clause at all, which states nothing about what the operator
 // touches -- an operator nobody itemized is read as writing the global resource, and a reading
@@ -2750,7 +2750,7 @@ function namesStop(signature) {
 // type is the compiler's own table (`initInnerTypes`, src/compile/src/gct/builder.cpp): `int` and
 // `i64` are Int64, `float` and `f64` are Float64, and `f32`, `i32`, `bf16`, `f16`, `c64`, `c128`,
 // `bool`, `string`, `Bytes`, `void` and `never` are their own. Two types are the same only when
-// their codes are, so `f32[...]` and `float[...]` stay two types here (design principles 5.1: no
+// their codes are, so `f32[...]` and `float[...]` stay two types here (design principles 7.1: no
 // value converts between them), while `int64[...]`, `i64[...]` and `int[...]` are one. A name this
 // table does not hold is not read at all: a type variable (`T[...]`), a module's named type
 // (`Gradient<F>`, `Device<f32>`) and an aggregate the C++ side names in prose (`Tensor`,
@@ -4399,7 +4399,7 @@ function verifyOps() {
                 const declaredPure = entry.purity === 'pure'
                 // A declaration that writes neither `pure` nor a `uses` clause states nothing about
                 // purity: an operator's purity is registered in C++ and a declaration need not
-                // repeat it (design principles 6.4, 10.4), so there is nothing to compare. A
+                // repeat it (design principles 9.4, 8.8), so there is nothing to compare. A
                 // clause that *is* written is a claim about the operator, and it has to agree
                 // with it.
                 if (entry.purity !== null && declaredPure !== (op.purity === 'pure')) {

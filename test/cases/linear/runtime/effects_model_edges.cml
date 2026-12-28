@@ -1,5 +1,5 @@
 // The frozen input of test/plans/feat/linear/effects_model_edges.plan.toml, which reads the graph
-// of this program with `std::gir` and asserts the edge model of docs/design/effects/edges.cn.md:
+// of this program with `std::gir` and asserts the edge model of docs/design/evaluation/evaluation.cn.md:
 // a `sync` block's statements are joined by sync edges, ordering that is not the sync chain is an
 // order edge, and a GATE carries no control input (5.3) -- it forwards a value and waits on the
 // chain through a sync edge.

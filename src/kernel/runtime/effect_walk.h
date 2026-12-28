@@ -7,7 +7,7 @@
  * the only file that includes this header, and what it does with them is register them as facts
  * (`core.effects`, `core.nodeEffects`, `core.regionEffects`). A reader asks the fact store
  * (core_facts.h) and never calls these, so there is no second reading of the same thing to keep in
- * step -- the property `docs/technical/40_graph_facts.md` wants and the one this header's placement
+ * step -- the property `docs/internals/facts.cn.md` wants and the one this header's placement
  * makes checkable rather than promised.
  *
  * `effectSummaryOfOperator` is not here: an operator's clause is a declaration read, which is what

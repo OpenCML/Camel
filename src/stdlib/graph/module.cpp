@@ -75,7 +75,7 @@ slot_t neKernel(ArgsView &, ArgsView &norm, Context &) {
 
 slot_t idKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle = norm.get<camel::graphmod::Handle *>(0);
-    // A node's id is its *canonical* number (design principles 9.5): the position it has in the
+    // A node's id is its *canonical* number (design principles 10.4): the position it has in the
     // order `nodes` gives, which the graph's structure decides. A node of a draft has none, and
     // `nodeCanonicalNumber` refuses the reading rather than answer the place the node holds in the
     // draft -- that place is the order the nodes were made in and the commit replaces it.
@@ -90,7 +90,7 @@ slot_t idKernel(ArgsView &, ArgsView &norm, Context &) {
 
 /// The number a handle was *created* with: the GraphId, the NodeId or the OperId. That is spelling
 /// -- it says the order the program was written in -- so the operator's spec declares `spelling`
-/// and only a body whose type writes the capability reaches it (design principles 9.5).
+/// and only a body whose type writes the capability reaches it (design principles 10.4).
 slot_t creationIdKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle = norm.get<camel::graphmod::Handle *>(0);
     return rtdata::toSlot<rtdata::Int64>(
@@ -168,7 +168,7 @@ class GraphModule final : public BuiltinModule {
         // function value take the type of an argument, so a declaration cannot express them.
         // Everything else is declared in stdlib/graph.cml, including the per-sample-type
         // `constant` and `add_constant`.
-        // `==` of the handle types is declared in stdlib/graph.cml (design principles 4.3): two
+        // `==` of the handle types is declared in stdlib/graph.cml (design principles 6.3): two
         // handles are equal when they name the same thing of the same Program, and `!=` is
         // `!(==)` on that declaration -- the graph holds the equality and the negation, as it
         // does for an array or a tuple. `operator !=` cannot be declared
@@ -279,7 +279,7 @@ class GraphModule final : public BuiltinModule {
                 {"callee_is_self", true},
                 {"add_constant", false},
             });
-        // What an edit touches (docs/design/graph-editing/README.cn.md 15.3): the draft, whose
+        // What an edit touches (docs/design/graph-editing/edit.cn.md 3): the draft, whose
         // value the node it names belongs to. The draft is not an argument of an edit -- a handle
         // read through it is enough to say which one -- so the resource is the handle each operand
         // is, and the access says the edit changes the draft that handle names. Two edits of one
@@ -331,7 +331,7 @@ class GraphModule final : public BuiltinModule {
                 .name = camel::core::sem::kGraphDraftResourceName};
             table.declareResources("graph", {{"open", opensDraft}});
             // What a query of a draft reads: the draft the handle it is handed names, when that
-            // handle names one (`docs/design/graph-editing/README.cn.md` 5: queries and edits are
+            // handle names one (`docs/design/graph-editing/edit.cn.md` 1: queries and edits are
             // ordered by the resources they read and write). The access is a `Read` of the class an
             // edit writes, so a query of the draft `d` keeps its place before the `commit` that
             // writes `d` -- the order the block's own statements were written in -- and nothing
@@ -430,7 +430,7 @@ class GraphModule final : public BuiltinModule {
                 });
         }
         // What the operators that read the *spelling* of the program say about themselves (design
-        // principles 9.5): a graph's or a function's name, a node's source position, the text it
+        // principles 10.4): a graph's or a function's name, a node's source position, the text it
         // shows, and the number it was created with. Declared here, once, the way an operator's
         // accesses are, so a body that calls one is measured as reading the spelling and a
         // declaration that does not write `spelling` is refused. `nodes`, `id`, `op_name`,

@@ -2,7 +2,7 @@
  * A `println` written in an arm of a `#on(tiles::gpu(0))` scope runs only when the program takes that arm. The
  * arm is a block of its own and the branch decides whether it runs, so a run that takes the first
  * arm of one call and the second arm of the next prints each line once
- * (docs/design/effects/edges.cn.md 2: a node is executed when the result depends on it along the
+ * (docs/design/evaluation/evaluation.cn.md 1: a node is executed when the result depends on it along the
  * data or sync edges, and a branch's edge into an arm is one of those dependencies).
  *
  * It is the reading that keeps an effect from being an observable root of the graph: an effect made

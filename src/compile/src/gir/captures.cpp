@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Capture ports and their binding (docs/design/graph-model/README.cn.md 3.7, rule C1).
+ * Capture ports and their binding (docs/design/graph-model/model.cn.md 2.3, rule C1).
  *
  * A graph that uses a value of an enclosing graph holds it in a capture port; the port is
  * bound to the node it stands for (its origin). A value of the top level of a module is a
@@ -37,7 +37,7 @@ std::string Builder::captureNameOf(node_handle_t origin, const std::string &fall
         return fallback;
     }
     // A value of the current module is shown as the module writes it; one of another module
-    // with its module's name, the way it is named from outside (design principles 10.2). This is
+    // with its module's name, the way it is named from outside (design principles 14.2). This is
     // the displayed name; a cache body writes the value's declaration identity
     // (`declarationIdentityText`) instead, which tells two modules of one name apart.
     const TopLevelValue &value = it->second;
@@ -166,7 +166,7 @@ node_handle_t Builder::captureInto(
     if (checkerOrigin != oldOrigin) {
         program_->captureCheckerOrigins_[port] = checkerOrigin;
     }
-    // A stream a closure captures is refused where the closure is built (design principles 5.4): a
+    // A stream a closure captures is refused where the closure is built (design principles 5.3): a
     // stream is an input of the region that reads it, so it travels as a parameter of the call that
     // reads it, while the body of a closure runs outside the path that made the closure. The
     // checker reports the refusal; its record lets the builder attach the location of the captured

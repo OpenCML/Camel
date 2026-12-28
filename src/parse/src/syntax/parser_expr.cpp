@@ -275,9 +275,9 @@ void ParserImpl::parseRelational() {
 /// `1..(n+1)`, and both are looser than `->`, so `x->f <> g` is `(x->f) <> g` (`x->f->g` is the
 /// composition by pipe).
 /// `..` is the interval and `<>` is the composition; each has one reading (design principles
-/// 4.2), and the AST builder tells them apart by the operator token.
+/// 6.2), and the AST builder tells them apart by the operator token.
 /// An interval's two ends are both optional: `a..`, `..b` and `..` are the same value with one
-/// end, or both, left out (design principles 4.2). The value's two ends are the `int?` fields of
+/// end, or both, left out (design principles 6.2). The value's two ends are the `int?` fields of
 /// its record, so an end that is not written is a field with no value and the forms are read here
 /// rather than refused; a reader that needs a finished end says so where it reads one. A
 /// composition has no open form: after `<>` the right operand is written, and a missing one is
@@ -432,7 +432,7 @@ void ParserImpl::parseLink() {
 /// The minus is always an operator, never part of a number, and reads the same before a
 /// literal and before a name: it binds less tightly than `->` and `^` and more tightly than every
 /// other binary operator. `-2 ^ 2` is `-(2 ^ 2)`, `-x->f` is `-(x->f)`, `-a * b` is `(-a) * b`.
-/// `!` and `~` are at the same level (design principles 4.2): `!xs->is_empty()` is
+/// `!` and `~` are at the same level (design principles 6.2): `!xs->is_empty()` is
 /// `!(xs->is_empty())`, `!a ^ b` is `!(a ^ b)`. Under a prefix operator the power is taken here;
 /// elsewhere it is powerExpr, whose right operand reaches this function too, so `2 ^ -1` has
 /// a signed exponent.
@@ -459,7 +459,7 @@ void ParserImpl::parseNeg(bool underMinus) {
 /// angle-bracket argument list and a member access touch the expression before them. For `<` the
 /// lexer has decided already (LAngle). `Shape::Rect { w: 2 }` is a struct variant construction:
 /// a struct literal follows a variant path, never a name that could be a value.
-/// The postfix `!` is the suffix `!` of `x!` (design principles 3.9): with no space before it, the
+/// The postfix `!` is the suffix `!` of `x!` (design principles 3.6): with no space before it, the
 /// `!` after a value takes that value out of a `T!`, and the failure it carries becomes a fault.
 /// `x != y` and `x!!y` are untouched: `!=`, `!!` and `!==` are tokens of their own.
 void ParserImpl::parseAnno() {
@@ -632,7 +632,7 @@ std::optional<TK> bracketCloser(TK open) {
 /// shapeComp : typeExpr '{' staticForExpr '}'
 /// The shape comprehension reads a type first, then fills it from the rounds of a `static for` in
 /// the same block spelling as the other comprehensions. The type is a whole type expression, as
-/// the rule says and as every type position reads one (design principles 5.6): a name path
+/// the rule says and as every type position reads one (design principles 7.6): a name path
 /// (`T`, `module::T`), a type call (`Tangent<(float, int)>`), a tuple or a struct type, an array
 /// of one of them, a mark over one of them, or `typeof` a name. A value followed by `{` is still
 /// not a shape.
@@ -738,7 +738,7 @@ void ParserImpl::parseShapeComp() {
 
 /// primaryData : identRef | constasData | literal | arrayData | structData | tupleData
 ///             | funcData
-/// A lambda starts with the `func` keyword (design principles 4.4), so a parenthesised list here
+/// A lambda starts with the `func` keyword (design principles 6.4), so a parenthesised list here
 /// is always a tuple or a parenthesised expression.
 void ParserImpl::parsePrimary() {
     switch (cur_) {
@@ -798,7 +798,7 @@ void ParserImpl::parsePrimary() {
 }
 
 /// constasData : 'constas' identDef
-/// A named dimension (design principles 5.4): in a parameter type, `constas n` binds `n` the
+/// A named dimension (design principles 7.4): in a parameter type, `constas n` binds `n` the
 /// first time it appears; later occurrences write `n` directly.
 void ParserImpl::parseConstasData() {
     const size_t m = mark();
@@ -822,7 +822,7 @@ void ParserImpl::parseLiteral() {
 
 /// spreadValue : '...' dataExpr
 /// `...e` stands for the elements of `e`, in the position it is written in: the arguments left
-/// over (a compile-time tuple, design principles 5.5), an item of an array literal, or the value
+/// over (a compile-time tuple, design principles 7.5), an item of an array literal, or the value
 /// a repetition's round hands on. A `..` is reported as the spelling `...` and then read as the
 /// spread it was meant to be, so one mistake is one sentence.
 void ParserImpl::parseSpreadValue() {
@@ -834,8 +834,8 @@ void ParserImpl::parseSpreadValue() {
 
 /// indexValue : '...'? dataExpr
 /// `...e` is a rest argument: the arguments left over, as a compile-time tuple (design
-/// principles 5.5). A leading `..` is not that mark: `..b` and `..` are intervals leaving an end
-/// out (design principles 4.2), so they are read as the expression they start, and only the three
+/// principles 7.5). A leading `..` is not that mark: `..b` and `..` are intervals leaving an end
+/// out (design principles 6.2), so they are read as the expression they start, and only the three
 /// dots are the rest argument.
 void ParserImpl::parseIndexValue() {
     if (cur_ == TK::Ellipsis) {
@@ -869,7 +869,7 @@ void ParserImpl::parsePairedValues(TK closer) {
 /// argumentValues : (keyValuePair | indexValue) (',' (keyValuePair | indexValue))*
 /// The named arguments of a call come first; a positional one after them is kept as its own
 /// `StrayPositional`, so that the call reports it where it is written instead of the parser
-/// failing on a name that is not there (design principles 4.4).
+/// failing on a name that is not there (design principles 6.4).
 void ParserImpl::parseArgumentValues(TK closer) {
     const size_t m = mark();
     if (pairStartsAt(0)) {
@@ -968,7 +968,7 @@ void ParserImpl::parseIndices() {
 ///
 /// One dimension of a subscript. A dimension that writes `..` is a slice: `t[a..b]`, and either
 /// end may be left out, `t[..b]` and `t[a..]`, where the omitted end is the array's bound on that
-/// side (design principles 4.2). The node keeps the `..` tokens it consumed as children, so which
+/// side (design principles 6.2). The node keeps the `..` tokens it consumed as children, so which
 /// end was written is read from the tree itself and not recovered from token positions: an
 /// expression before the first `..` is the start, one after it the end.
 ///
@@ -1048,7 +1048,7 @@ void ParserImpl::parseAngledValues() {
 
 /// typeArguments : '::' '<' (typeList | namedTypeArgument (',' namedTypeArgument)*) ','? '>'
 /// namedTypeArgument : IDENTIFIER ':' typeExpr
-/// The arguments are all positional or all named (design principles 5.9): `f::<int, string>`
+/// The arguments are all positional or all named (design principles 7.9): `f::<int, string>`
 /// or `f::<A: int, B: string>`. The colon says the argument is named, as it does in a parameter
 /// and in a field; written with `=` it is an ordinary syntax error at the `=`.
 void ParserImpl::parseTypeArguments() {
@@ -1098,8 +1098,8 @@ void ParserImpl::parseTypeArguments() {
 ///             ']'
 /// An item written `...e` stands for the elements of `e` where it is written, so a literal's items
 /// are the same list a subscript's are: the marker is read by `parseIndexValue`, wherever in the
-/// list it stands. The sentence of design principles 5.5 that refused the first item is void
-/// (docs/design-principles-log.cn.md; docs/design/release/README.cn.md 9).
+/// list it stands. The sentence of design principles 7.5 that refused the first item is void
+/// (docs/design-principles-log.cn.md; docs/design/README.cn.md 9).
 void ParserImpl::parseArrayData() {
     const size_t m = mark();
     bump();
@@ -1191,7 +1191,7 @@ void ParserImpl::parseTupleData() {
 }
 
 /// funcData : 'func' angledParams? parentParams ('=>' typeExpr)? blockExpr
-/// A lambda is a function declaration without a name (design principles 4.4): `func (x) { x * x }`,
+/// A lambda is a function declaration without a name (design principles 6.4): `func (x) { x * x }`,
 /// `func (x: int) => int { x }`. Its body is the brace block and its last statement is the value;
 /// an expression body is not a lambda's body, it is the block holding that expression.
 /// A lambda has no modifier: `sync` is written before a block (design principles 3.4), so a
@@ -1200,13 +1200,13 @@ void ParserImpl::parseFuncData() {
     const size_t m = mark();
     bump(); // `func`
     // A lambda's parameters may leave the type out: it comes from the function type of the
-    // position the lambda stands in (design principles 5.9). Its return type and the types
+    // position the lambda stands in (design principles 7.9). Its return type and the types
     // written inside its parameters are parsed with the flag off, as everywhere else.
     const bool outerLambdaParams = lambdaParams_;
     lambdaParams_                = true;
     if (cur_ == TK::Lt || cur_ == TK::LAngle) {
         // A pack among the `with` parameters is the same rule on a lambda as on a declaration
-        // (design principles 5.6): `func <...ws> (...xs) { ... }`
+        // (design principles 7.6): `func <...ws> (...xs) { ... }`
         // names the `with` list the position gives the value, so the lambda's body can forward it.
         parseAngledParams(true);
     }
@@ -1311,7 +1311,7 @@ void ParserImpl::parseMatchType() {
 
 /// typeCase : 'case' typeCasePattern ('|' typeCasePattern)* whenClause? '=>' blockExpr
 /// The optional `when` is the guard of the case, the same clause a value-level `match` case
-/// carries (design principles 5.5): the case is taken when its pattern
+/// carries (design principles 7.5): the case is taken when its pattern
 /// matches *and* the condition holds, so a type function can divide by structure and then by
 /// property.
 void ParserImpl::parseTypeCase() {
@@ -1340,7 +1340,7 @@ void ParserImpl::parseTypeCase() {
 /// The header is shared with `static loop`: the same `for ... in ...` says what is walked, and
 /// the two spell one word after it (`do`), as the ordinary loop does -- `=>` follows a type or a
 /// value that stands for another (`case`, a rule), and a loop body is neither (design principles
-/// 4.1).
+/// 6.1).
 /// `fields` 后面是类型位置：`(` 一律按类型读，`fields ()` 是空元组类型。
 void ParserImpl::parseStaticFor() {
     const size_t m = mark();
@@ -1541,10 +1541,10 @@ void ParserImpl::parseStaticLoopHeader() {
 /// typeCasePattern : ('struct' | 'tuple' | 'func' | 'array' | 'nullable' | 'fallible' | 'map'
 ///                    | 'set') | '#' identRef | '_' | typeExpr
 /// The shape words are contextual: only here do they name a shape, not a type. `#` names a tag --
-/// a fact a type's declaration carries (design principles 6.2, 6.3) -- and what follows is the
+/// a fact a type's declaration carries (design principles 9.2, 9.3) -- and what follows is the
 /// tag's name, not a shape: `case #leaf` selects the types the `tree` module marked as leaves.
 /// Anything else that starts a type is an identity pattern (`case int`, `case f32[...]`,
-/// `case T`): the same clause with a type written in it (design principles 5.5).
+/// `case T`): the same clause with a type written in it (design principles 7.5).
 void ParserImpl::parseTypeCasePattern() {
     const size_t m = mark();
     switch (cur_) {
@@ -1566,7 +1566,7 @@ void ParserImpl::parseTypeCasePattern() {
         // A tag pattern: `#` and the name of the tag (`#leaf`). The name is an ordinary name --
         // plain or qualified (`tree::leaf`) -- and is not looked up here: whether a tag of that
         // name is declared is a question for the declaration, not the syntax (design principles
-        // 6.3).
+        // 9.3).
         bump();
         parseIdentRef(NK::IdentRef);
         break;
@@ -1590,8 +1590,8 @@ void ParserImpl::parseTypeCasePattern() {
 }
 
 /// matchCase : 'case' pattern ('|' pattern)* whenClause? '=>' blockExpr
-/// The optional `when` is the guard of the case (language reference 6.8.2; design principles
-/// 4.4): the case
+/// The optional `when` is the guard of the case (docs/reference/statements.cn.md 4.2; design principles
+/// 6.4): the case
 /// is taken when its pattern matches *and* the condition holds. The condition is written in the
 /// one position a condition is written in (`when` before the body it guards, the same clause a
 /// declaration carries), so a `when` after the body is named rather than left as a token that
@@ -1633,7 +1633,7 @@ void ParserImpl::parseMatchCase() {
 /// (`case Shape::Circle(Shape::Square(x))`) is refused where it is written: what a nested pattern
 /// would bind has no meaning in the language, and the reading is not kept for a message.
 /// The only pattern of two words is `error e`, the second word of which is the name the error is
-/// bound to (design principles 3.8). `error` is a keyword at the start of a pattern, so `case
+/// bound to (design principles 3.7). `error` is a keyword at the start of a pattern, so `case
 /// error` is the case that matches the error and binds nothing, and the name it binds is written
 /// after it. `when` is not a keyword of the lexer but the guard of a `match` case (and the
 /// condition of a declaration), and it is written after the pattern: reading it as the second word
@@ -1841,7 +1841,7 @@ void ParserImpl::parseEachHeadStruct() {
 /// loopFor : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
 /// loopIf : 'if' logicalOrExpr
-/// A loop is an expression with a state (design principles 3.10): each
+/// A loop is an expression with a state (design principles 4.3): each
 /// name of the state is declared once in the head with its first value, several separated by
 /// commas; the expression after `do` is evaluated once per round and its value is the state of
 /// the next round (a tuple when the state has several names); the value of the loop is the last
@@ -1868,8 +1868,8 @@ void ParserImpl::parseEachHeadStruct() {
 /// `=` follow; otherwise it belongs to what the loop is written in (`f(loop a = 0 for ..., 5)`).
 /// What follows `do` is read as what follows `then`: `{ x: 1 }` is a struct, `{ 5 }` a block.
 /// A body written `...e` hands on the elements of `e` instead of one value: the round puts a
-/// whole segment into what the repetition hands out, where the round stands (design/release
-/// pick-join `join` 2). Only a loop whose head declares no state has that position -- a loop with
+/// whole segment into what the repetition hands out, where the round stands (
+/// docs/design/structures/join.cn.md 2). Only a loop whose head declares no state has that position -- a loop with
 /// a state hands on the next state, which is one value -- and the builder refuses the rest by name.
 void ParserImpl::parseLoop() {
     const size_t m = mark();
@@ -1981,7 +1981,7 @@ void ParserImpl::parseLoopBody() {
 /// because what the head walks is a tuple and not a variant's fields. The body after `do` is read
 /// as what follows `then` is; it may be left out when the head names one variable, and then the
 /// body is that variable (a tuple pattern names one variable per sequence, so it needs `do`).
-/// `atomic` after the `do` makes the rounds indivisible (design concurrency, layer 4), and is the
+/// `atomic` after the `do` makes the rounds indivisible (docs/design/evaluation/concurrency.cn.md 4), and is the
 /// only place the word is written; the block after it is the body.
 /// The word is a contextual keyword (scripts/context-keywords.mjs): it opens the head only when
 /// `for` follows it; `arrived` opens the arrived form only when `each` stands before it and `for`
@@ -2033,7 +2033,7 @@ void ParserImpl::parseEachExpr() {
     }
     if (cur_ == TK::KwDo && !panic_) {
         bump();
-        // `do atomic` is the one place the word is written (design concurrency, layer 4): the
+        // `do atomic` is the one place the word is written (docs/design/evaluation/concurrency.cn.md 4): the
         // round of an `each` family body is indivisible, and the block after it is that body.
         if (cur_ == TK::KwAtomic) {
             parseEachAtomicBody();
@@ -2083,7 +2083,7 @@ void ParserImpl::parseBlockHeaded(NK kind) {
 }
 
 /// tryExpr : 'try' stmtBlock
-/// A block whose value is fallible (design principles 3.9): the block's own faults become error
+/// A block whose value is fallible (design principles 3.6): the block's own faults become error
 /// values, so the value of the expression is `T!` where the block's value is `T`, and a block whose
 /// value already is `U!` keeps `U!`. The braces are the block and always a block, as they are after
 /// `then` and after `edit`'s root: `try { name: ... }` is not a struct literal. There is no `catch`

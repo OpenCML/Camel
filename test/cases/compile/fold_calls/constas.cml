@@ -1,7 +1,7 @@
 /**
  * A folded call is a value a `constas` parameter accepts: the field name `first_field` computes
  * is handed on as the `constas` value, so it selects the instance and is read by the body
- * (design principles 5.4).
+ * (design principles 7.4).
  */
 
 type Point = { x: int, y: int }

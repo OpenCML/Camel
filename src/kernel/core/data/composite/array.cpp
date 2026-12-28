@@ -26,7 +26,7 @@ ArrayDataFactory::~ArrayDataFactory() = default;
 ArrayDataFactory &ArrayDataFactory::add(const data_ptr_t &e) {
     data_ptr_t value = e;
     // The element in a position of `T[..]` is the rank-zero value that position promises (design
-    // principles 5.4), and it is written at the element type the position states: `[1.5, 2.5]` at
+    // principles 7.4), and it is written at the element type the position states: `[1.5, 2.5]` at
     // `f32[..][2]` holds two rank-zero `f32` values, not two `float`s the element type cannot take.
     // This is the same edge `convertDataTo` makes, applied to each element, because this is where
     // the elements of an array literal are collected.
@@ -58,7 +58,7 @@ ArrayDataFactory &ArrayDataFactory::add(const data_ptr_t &e) {
     } else if (!impl_->elemType->assignableFrom(value->type())) {
         // Widen to the least common element type when one exists (e.g. tensors whose static
         // shapes differ, or an unnamed struct value next to a named struct type whose fields
-        // it has: the array is of the named type, design principles 5.2); otherwise the
+        // it has: the array is of the named type, design principles 7.2); otherwise the
         // elements are incompatible.
         Type *joined = joinTypes(impl_->elemType, value->type());
         if (!joined) {
@@ -122,7 +122,7 @@ std::shared_ptr<ArrayData> ArrayDataFactory::build() {
     } else {
         // The shape the literal writes is the value's own shape, so the elements are one array
         // of that many dimensions rather than the array of the elements they were written as
-        // (design principles 5.1, 5.4: a nested literal at an `f32[2, 2]` position).
+        // (design principles 7.1, 7.4: a nested literal at an `f32[2, 2]` position).
         type = ArrayType::create(
             impl_->elemType ? impl_->elemType : Type::Void(), impl_->extents);
     }
@@ -200,7 +200,7 @@ data_ptr_t camel::core::data::convertDataTo(const data_ptr_t &value, Type *type)
         Type *element   = arrayType != nullptr ? arrayType->rankZeroType() : nullptr;
         if (element != nullptr && element->assignableFrom(value->type())) {
             // The element in a position of `T[..]` is the rank-zero value the position promises
-            // (design principles 5.4): the same value, kept as the value with no dimension it is,
+            // (design principles 7.4): the same value, kept as the value with no dimension it is,
             // so the run has an array to read and the program still sees the element.
             return ArrayData::rankZero(arrayType, value);
         }
@@ -226,7 +226,7 @@ bool ArrayData::equals(const data_ptr_t &other) const {
     // The type of an array is its element type and its shape, so the same type plus the same
     // elements in the same order is the same array value. A rank-zero value and a value with a
     // dimension are different values even where the element types agree (`T[..]` takes both), which
-    // is why the flag is compared too (`rankZero`, design principles 5.4).
+    // is why the flag is compared too (`rankZero`, design principles 7.4).
     if (!type_->equals(other->type())) {
         return false;
     }
@@ -337,12 +337,12 @@ data_ptr_t ArrayData::convertTo(Type *type) {
     if (type->code() == TypeCode::Array) {
         const auto &arrType = tt::as_ptr<ArrayType>(type);
         // Every literal element takes the array's element type (an unnamed struct literal
-        // becomes the named type it enters, design principles 5.2).
+        // becomes the named type it enters, design principles 7.2).
         ArrayDataFactory f;
         f.setElemType(arrType->elemType());
         // The shape a type states is part of the type: the elements of a literal are one array
         // of that shape, not the array of unknown shape their element type alone gives them
-        // (`let x: f32[3] = [1.0, 2.0, 3.0]` is an `f32[3]`, design principles 5.1, 5.4). A
+        // (`let x: f32[3] = [1.0, 2.0, 3.0]` is an `f32[3]`, design principles 7.1, 7.4). A
         // shape the elements do not fill is not one this value can take, and the conversion
         // has no answer: the declaration reports the literal it cannot make.
         std::vector<int64_t> extents;

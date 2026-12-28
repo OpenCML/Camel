@@ -1,5 +1,5 @@
 /**
- * The adjoint of `reshape` on a numeric array (design principles 9.9). A reshape moves no
+ * The adjoint of `reshape` on a numeric array (design principles 12.1). A reshape moves no
  * element, so the adjoint of `reshape(a, shape)` is the upstream gradient read back in the
  * element order of `a`. The tensor rule does exactly that (`shape` of the input, then `reshape`
  * of the gradient), and a numeric array is a tensor, so nothing array-specific had to be built.

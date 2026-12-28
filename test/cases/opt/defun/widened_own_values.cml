@@ -11,7 +11,7 @@
  *
  * The widened value is a named function and not a lambda written at the void position: a lambda
  * whose body's last statement is a value is `SemanticDiag::UnusedPureResult` where it is written
- * (design principles 11.3), which is `new_values.dropped_lambda_in_a_void_position`. The widening
+ * (design principles 14.5), which is `new_values.dropped_lambda_in_a_void_position`. The widening
  * itself -- a valued signature standing where a `void` one is expected -- is what this case is
  * about, and it is a property of the value's type, not of how the value was written.
  *

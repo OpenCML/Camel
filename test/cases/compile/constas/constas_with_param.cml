@@ -1,5 +1,5 @@
 /**
- * A `with` parameter may be `constas` too (design principles 4.4, 5.4): the call writes the
+ * A `with` parameter may be `constas` too (design principles 6.4, 7.4): the call writes the
  * value in its angle brackets, the body reads it as a compile-time value, and the instance
  * takes no runtime port for it. `scaled<3>` and `scaled<5>` are two instances of one
  * declaration, each with the value the call wrote.

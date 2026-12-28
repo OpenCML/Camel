@@ -3,7 +3,7 @@
 
 /*
  * The fact framework: everything derived from a graph, one store, one way to ask (core
- * abstractions section 4; docs/design/op-semantics section 10).
+ * abstractions section 4; docs/internals/facts.cn.md section 4).
  *
  * A fact is a declared function of a graph: a node's shape, a graph's effect summary, its
  * execution plan, its canonical form, an index instance, a loop's domain. The framework owns all
@@ -14,7 +14,7 @@
  *
  * The anchor is the graph, as a value. A fact is about one or more (graph, node) pairs, where the
  * graph is the graph itself -- the frozen graph a program holds, or the graph an editing session is
- * building (core abstractions sections 1 and 2) -- so a fact can be asked for while a program is
+ * building (docs/internals/facts.cn.md 2) -- so a fact can be asked for while a program is
  * being built as well as about the graph it was built into. A view is only how a graph is read: an
  * adapter is made on demand, so its address neither names a graph nor stays with one, and a fact
  * keyed on it would be lost when the same graph is read through another. A fact about a frozen
@@ -43,7 +43,7 @@
  * are declarations of the kind, and the test tool that enumerates rule and fact declarations
  * checks them.
  *
- * The store belongs to the context that makes it, one per context (core abstractions section 2: a
+ * The store belongs to the context that makes it, one per context (docs/internals/facts.cn.md 2: a
  * draft's results are dropped with the session, a frozen graph's facts last as long as the program
  * that holds it). Its key is the graph, as a value: a graph is held by the one store of the
  * context that made it, so "the graph is gone" and "the entries keyed on it are gone" are one
@@ -86,7 +86,7 @@
 #include <vector>
 
 namespace camel::graph {
-/// The read-only view of a graph (core abstractions sections 1 and 2): how a graph is read and
+/// The read-only view of a graph (docs/internals/facts.cn.md 2): how a graph is read and
 /// nothing more. It is not the graph -- an adapter is made on demand, so its address neither names
 /// a graph nor stays with one. Everything a fact reads from a graph, it reads through the view.
 class GraphView;
@@ -111,7 +111,7 @@ struct ProgramState;
 class Store;
 
 /// The number a view gives a node: stable on one version line of the graph, which is all a fact
-/// needs, since a fact is about one version (docs/design/graph-store).
+/// needs, since a fact is about one version (docs/design/graph-model/storage.cn.md).
 using NodeId = std::uint32_t;
 
 /// The number a kind is registered under, in registration order: a small integer, which is what a
@@ -231,7 +231,7 @@ struct GraphAccess {
     /// and a different one for a graph a rewrite created. A fact is keyed on it, not on the graph's
     /// address, because a fact outlives the object it was computed from: committing an edit encodes
     /// a *new* graph of the same identity, and the facts about the version before it are still
-    /// about this graph (architecture, core abstractions 1: a node's number is stable on one
+    /// about this graph (docs/internals/facts.cn.md 2: a node's number is stable on one
     /// version line). The owner states it (`GCGraph::id`, `GraphDraft::id`, through
     /// `runtime::graphIdentity`); an access that has no owner has no identity either, and a store
     /// cannot invent one -- a pointer or a counter of its own would be an identity that changes
@@ -418,7 +418,7 @@ class ReadLog {
     bool deferred_ = false;
 };
 
-/// The class of a kind of fact (core abstractions section 4; docs/design/op-semantics 10.1).
+/// The class of a kind of fact (docs/internals/facts.cn.md 4).
 enum class Class : std::uint8_t {
     /// What cannot be recovered from the graph -- the numeric permissions a program granted: the
     /// graph's content. A kind of this class reads it from the view each time; it is never
@@ -1008,7 +1008,7 @@ class Store : public std::enable_shared_from_this<Store> {
     };
     /// A fact is keyed on the graph's *identity*, not on the graph object: committing an edit ends
     /// the object and encodes another version of the same graph, and the facts about the version
-    /// before the commit are still about this graph (architecture, core abstractions 1). The
+    /// before the commit are still about this graph (docs/internals/facts.cn.md 2). The
     /// identity comes from the owner (`GraphAccess::identity`); a store that has none cannot key a
     /// fact and says so rather than inventing one.
     struct Key {
@@ -1168,7 +1168,7 @@ GraphAccess frozenGraphs(
  *
  * A store over a draft is not persistent: `Store::create(access, false)`. The answers die with the
  * draft
- * (`forgetGraph`, told from `~GraphDraft`), which is the lifetime core abstractions section 2 gives
+ * (`forgetGraph`, told from `~GraphDraft`), which is the lifetime docs/internals/facts.cn.md 2 gives
  * them -- a draft's results are dropped with the session.
  */
 GraphAccess draftGraphs();
@@ -1192,7 +1192,7 @@ void holdGraph(Store &store, const graph::Graph &graph, std::uint64_t identity);
  * For a frozen graph this is the store the context was told about (`holdGraph`). For a *draft* it
  * is the store the framework makes here, on the first ask, and keeps until the draft ends
  * (`forgetGraph`, which `~GraphDraft` calls): a graph an editing session is building has no
- * `Program` to announce it, and core abstractions section 2 gives its answers to the session, so
+ * `Program` to announce it, and docs/internals/facts.cn.md 2 gives its answers to the session, so
  * the framework holds them itself and drops them with it. That is what makes the kind askable
  * where a draft is all a caller has -- the freeze, which decides from a draft whether a node keeps
  * an order edge (`takesNoOrder`, camel/runtime/graph.cpp).

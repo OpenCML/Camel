@@ -1,5 +1,5 @@
 /**
- * The empty pack selects no case that writes its first member (design principles 5.6): a pack with
+ * The empty pack selects no case that writes its first member (design principles 7.6): a pack with
  * nothing in it has no first member to give the name the case writes, so the case does not select
  * it, and the type computed from that pack is refused where the program uses it. The refusal names
  * the pack that was empty.

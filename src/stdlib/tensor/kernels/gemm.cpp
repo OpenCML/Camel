@@ -8,12 +8,12 @@
  * portable unit, an AVX2+FMA unit, and an AVX-512F unit (x86-64 builds). The
  * widest unit the CPU and OS support is selected at first use, so default
  * builds stay portable while still using wide vectors where available. Every
- * operator uses it (matmul's canonical algorithm, design principles 7.1).
+ * operator uses it (matmul's canonical algorithm, design principles 8.1).
  * `sgemmLibrary` calls an OpenBLAS the process opened at run time
  * (openblas_library.h) when there is one; the tensor:matmul kernel takes that
  * path when the node's `tensor.kernel` attribute says "library", which
  * tensor::fuse writes for a matmul the 7.3 rule permits (the operator stays
- * `matmul`, design principles 9.6). The library path keeps the canonical kernel
+ * `matmul`, design principles 10.5). The library path keeps the canonical kernel
  * below a measured size (libraryPays), so a batched attention product does not
  * pay a per-call library overhead it cannot repay, and it is the canonical
  * kernel whenever no library was opened -- the reading says which, and why.
@@ -26,7 +26,7 @@
  * are never multiplied in any of the three, so `-t 8` puts eight threads on the
  * product, not sixty-four. Rows only, never K, in the canonical split:
  * every output element's accumulation stays inside one call. The curve that
- * decided the split (docs/technical/25_tensor_stack_and_onnx_export.md, "The
+ * decided the split (docs/internals/operators.cn.md 6, "The
  * library GEMM's thread budget") was measured against a library whose pool could
  * not be given the budget; `gemmThreadsUsed()` and `gemmLibraryThreadsUsed()` are
  * what a program can observe.
@@ -99,7 +99,7 @@ const BuiltinBackend &builtinBackend() {
 
 /// Integer matmul for int32 and int64 (and promoted bool) operands; not performance critical.
 /// The accumulator is the element type, so int32 products and sums wrap the way int32
-/// arithmetic does (design principles 5.1, 7.7).
+/// arithmetic does (design principles 7.1, 8.7).
 template <typename T>
 void integerGemm(int64_t M, int64_t N, int64_t K, const T *A, const T *B, T *C) {
     for (int64_t i = 0; i < M; ++i) {

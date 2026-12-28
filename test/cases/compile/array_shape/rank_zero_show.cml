@@ -1,4 +1,4 @@
-// `show(1.0)` with `v: f32[...]`: the slot takes the element (design principles 5.4), and the callee
+// `show(1.0)` with `v: f32[...]`: the slot takes the element (design principles 7.4), and the callee
 // reads the value the program gave it. The compiler wraps the element into the rank-zero array the
 // slot holds and prints it as the element, so the program sees one value, not an array of one.
 //

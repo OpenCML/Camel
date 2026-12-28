@@ -99,6 +99,7 @@ scale<3>(5)        // 15：with 实参写在尖括号里
 - 普通实参写在圆括号里，`with` 实参写在尖括号里；两者都必须紧贴函数名。函数没有 `with` 形参时不写尖括号。
 - **实参按位置对应形参，类型必须一致**：数值变量之间不做隐式转换；字面量取形参的类型（`f(2)` 在 `f(x: float)` 里是 `2.0`）；进入 `T?`、`T!` 形参的值自动装入。不匹配是 `NoMatchingFunction` 或 `ArgumentsMismatch`，诊断列出可用的签名。
 - **实参可以按名字给**：`f(x: 1)`。按位置的写在前面，按名字的写在后面；名字不是被调函数的形参是 `ParamArgumentUnknown`，同一个形参给两次是 `ParamArgumentDuplicate`，漏掉没有默认值的形参是 `ParamArgumentMissing`。`with` 实参同一条规则，名字写在持有它的那张表里：普通形参在圆括号，`with` 形参在尖括号（`f->simplify<rounds: 16>`）；对应的诊断是 `WithArgumentUnknown`、`WithArgumentDuplicate`、`WithArgumentMissing`。同一个名字的多条重载里，含义相同的位置用同一个名字。
+- **经函数值调用时只能按位置给**：函数值不带形参的名字，`let g = scale<3>` 之后写 `g(x: 5)` 是 `ParamArgumentCallee`；配 `with` 参数时同理，是 `WithArgumentCallee`。
 - 同一个实参表里写两个带尖括号的调用（`f<a>(x), g<b>(y)`）会被读成比较；把它们分成两条语句。
 - 括号里的 lambda 可以直接调用：`(func (x: int) => int { x + 1 })(3)`。
 
@@ -110,6 +111,7 @@ scale<3>(5)        // 15：with 实参写在尖括号里
 - `f` 必须是能由这些实参确定的一个函数；同名函数有多个时取唯一接受这些实参的，仍有多个时由所在位置的函数类型决定，都定不下来是 `PartialApplicationRefused`。
 - `var` 形参不能部分应用：把实参配给 `var` 的 `with` 参数是 `VarContextParameterCannotBeBound`。
 - 代表一组重载的名字（几个同名的函数，或有几个签名的算子）没有单一的函数值，把它当值用是 `FunctionNameAsValue`；在被调用者只有一个签名、且形参是函数类型的位置上，取签名完全相同的那一个。把调用写在 lambda 里。
+- **两种函数没有函数值，只能直接调用**：带 `constas` 形参的（`ConstasFunctionNeedsCall`），因为那个值要在写下调用的地方就知道；带剩余参数的（`RestFunctionNeedsExpansion`），因为它没有固定的元数。它们不能绑定到名字、作实参或返回值；要一个值，写一个 lambda 在里面调用。直接调用不受模块限制。
 - 图上它是一个携带了捕获值的函数值，与 lambda 同一种结构（原则 2.1）。
 
 ### 3.3 重载选择

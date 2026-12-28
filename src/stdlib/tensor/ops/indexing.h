@@ -3,7 +3,7 @@
 
 /*
  * The index semantics of the tensor operators (camel/core/index_semantics.h,
- * docs/design/op-semantics sections 5 and 7): their instantiation functions, written beside
+ * docs/design/operators/properties.cn.md sections 5 and 7): their instantiation functions, written beside
  * shape inference and against the same facts (InferContext), and their reduction laws.
  *
  * An instantiation function sees what inference sees and must work for every rank the

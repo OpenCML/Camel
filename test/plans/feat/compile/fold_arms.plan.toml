@@ -7,8 +7,8 @@ A branch whose condition the folding knows is replaced by the taken arm, and the
 held in its block's chain is handed to the last statement of that arm. The arm's code is its own
 region only as far as it is not nested: the condition and the body of a loop written in the arm,
 and the arms of a branch written in it that is still there, are regions of their own, and a node of
-one of them runs when that region runs, not whenever the arm runs (docs/technical/
-17_graph_rewrite_api_contracts.md, 4.1). Handing the place to a node of a nested region made the
+one of them runs when that region runs, not whenever the arm runs (
+docs/design/graph-model/model.cn.md, 5.4). Handing the place to a node of a nested region made the
 statements written after the branch read a value only that region computes, and the commit refused
 the graph -- after `std::cxx::inline`, whose copies gave the pruning that shape; `std::cxx::fold`
 alone and `std::cxx::inline` alone were both green. `pruneBranch` now takes the tail from the arm's

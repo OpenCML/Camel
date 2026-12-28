@@ -5,7 +5,7 @@
 
 /**
  * The two IEEE 754-2019 comparisons the language's `min` and `max` are, for every type they are
- * defined on (design principles 7.7): a NaN on either side gives the canonical quiet NaN, and -0
+ * defined on (design principles 8.7): a NaN on either side gives the canonical quiet NaN, and -0
  * is below +0 — equal operands are identical except for the sign of zero, which decides between
  * them.
  *

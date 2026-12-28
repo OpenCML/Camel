@@ -19,7 +19,7 @@ import { grad, with_grad } from vjp
 with <w: float>
 func growLiteral() => float {
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
-// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+// (`docs/reference/repetition.cn.md` 36); the old claim here was the other one.
     // The condition can stop the loop before the first round, so the empty sequence answers
     // the initial state -- the list holding 0.0.
     let initial: float[] = [0.0]

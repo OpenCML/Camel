@@ -1,5 +1,5 @@
 // The ranks a position written `f32[...]` takes: every rank, the zero rank included, because rank
-// zero is the element itself (design principles 5.4). A value of type `f32` is that element, so it
+// zero is the element itself (design principles 7.4). A value of type `f32` is that element, so it
 // enters the position as itself; a rank-1 and a rank-2 array enter as the arrays they are. The
 // same value does not enter `f32[]`, which states one dimension (`rank_one_refuses_element.cml`).
 //

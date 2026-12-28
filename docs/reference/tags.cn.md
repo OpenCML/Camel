@@ -1,6 +1,6 @@
 # 标签、装饰器与标准标签
 
-本篇规定装饰器 `@`、标签 `#` 的声明与使用、标签的读取与生命周期、标准标签与数值许可。设计见原则第 6、7 节与 `docs/design/release/staging/tags.cn.md`、`operators/permissions.cn.md`。
+本篇规定装饰器 `@`、标签 `#` 的声明与使用、标签的读取与生命周期、标准标签与数值许可。设计见原则第 8、9 节与 `docs/design/staging/tags.cn.md`、`operators/permissions.cn.md`。
 
 两种机制底层相差很大，写法明确区分：**装饰器 `@` 是变换，标签 `#` 是图上的事实。**
 
@@ -40,13 +40,13 @@ tagRef : identRef ('(' argumentList? ')')?
   #width(32)
   type Packed = { #width(8) a: int, b: int }
 
-  func step(#shard([batch]) x: Tensor, var acc: Tensor) => Tensor { … }
+  func pack(#width(8) x: int, #width(4) y: int) => Packed { … }
   ```
 
 - 写在函数参数上时，标签写在这个参数的最前面，在 `var`、`const` 等修饰词之前，可以写几个；与写在字段上是同一种写法。
 
 - **语言本身不赋予标签任何含义**：含义由声明它的库定义，由读取它的遍实现，后果由库负责；标准标签的含义写在本规范中（第 6 节）。
-- 事实有两种：**性质**（不带参数，如 `#leaf`）与**关系**（带编译期值的参数，如 `#vjp(cube_rule)`）。标签没有 `with` 参数，标签的参数就是它构造的那条事实的全部内容。参数是编译期值（原则 7.4 的封闭集合）：字面量、顶层常量、纯函数的调用、结构体或元组值；函数参数写函数名。实参写成一个声明而不是值（标签、类型、规则、无函数体的内核）是 `TagArgumentNotValue`。
+- 事实有两种：**性质**（不带参数，如 `#leaf`）与**关系**（带编译期值的参数，如 `#vjp(cube_rule)`）。标签没有 `with` 参数，标签的参数就是它构造的那条事实的全部内容。参数是编译期值（原则 7.6 的封闭集合）：字面量、顶层常量、纯函数的调用、结构体或元组值；函数参数写函数名。实参写成一个声明而不是值（标签、类型、规则、无函数体的内核）是 `TagArgumentNotValue`。
 
 ### 2.2 声明
 
@@ -165,8 +165,8 @@ func loss(x: f32[n, k], w: f32[k, m]) => f32 {
 
 ### 6.3 `#impl(内核)`
 
+```camel
 native func add_kernel(a: int, b: int) => int from 'std:op/add_l'   // 本模块的私有原生声明，内核
-func add_kernel(a: int, b: int) => int                 // 本模块的无体声明，内核
 
 #impl(add_kernel)
 export func add(a: int, b: int) => int { return a - (0 - b) }   // 语义（Camel 定义）

@@ -1,6 +1,6 @@
 /**
  * Two laws of one key whose parameter types are **written differently and are one type**: `(float)`
- * is the parenthesized type `float` (`docs/technical/34_handwritten_parser.md`), not a one-element
+ * is the parenthesized type `float` (`docs/internals/frontend.cn.md 4`), not a one-element
  * tuple.
  *
  * Compared as text -- which is what the rule index used to compare -- the two lists are

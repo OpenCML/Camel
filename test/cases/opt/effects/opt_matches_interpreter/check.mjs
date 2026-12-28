@@ -6,7 +6,7 @@
  * The optimizer prints what the interpreter prints, byte for byte.
  *
  * A pass may move code, copy it, or drop what nothing reads; it may not change what the program
- * prints. That is the part of "an effect stays where the program put it" (design principles 9.7 and
+ * prints. That is the part of "an effect stays where the program put it" (design principles 11.1 and
  * 3.1) that a reader of the output can see -- and it is the part the gate could not see before this
  * check. A program whose `:io/println` is left in no chain still exits 0 and still has the resource
  * `stdout` in its program, so every assertion about exit status and about shape stays green while

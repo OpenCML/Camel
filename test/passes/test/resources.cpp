@@ -80,7 +80,7 @@ bool exclusive(const rt::GCGraph &graph, rt::gc_node_ref_t a, rt::gc_node_ref_t 
 /// for them in the innermost control region both are judged in (`orderStandingPair`): a node inside
 /// a loop stands there as the loop node, so two loops' bodies are ordered when their loops are. A
 /// pair the graph does not order (ordered = false) is two effects on one resource the program left
-/// unordered (design principles 15, undecided: writes through references outside a sync block).
+/// unordered (design principles 16, undecided: writes through references outside a sync block).
 std::vector<PairwiseOrdering>
 pairwiseOrderings(const rt::ResourceOwner &owner, const rt::GCGraph &graph) {
     std::vector<rt::gc_node_ref_t> touching;
@@ -241,7 +241,7 @@ FunctionType *unaryInt() {
 }
 
 /// A function type that publishes `uses h` (or `pure`) while its body says nothing: the call's
-/// accesses must come from the type (design effects plan 2.3).
+/// accesses must come from the type (docs/design/evaluation/resources.cn.md 4).
 FunctionType *typedUnaryInt(bool usesParameter, bool isVar = false) {
     FunctionTypeFactory factory;
     factory.addNormArg("h", Type::Int64(), isVar);
@@ -498,7 +498,7 @@ void syntheticGraphs(std::ostream &os, const rt::Program &base) {
     }
 
     // The signature is part of the type: equal signatures intern to one object, and a Concrete
-    // signature is not the Generic type of the same parameters (design effects plan 2.2).
+    // signature is not the Generic type of the same parameters (docs/design/evaluation/resources.cn.md 4).
     {
         FunctionType *a = typedUnaryInt(true);
         FunctionType *b = typedUnaryInt(true);
@@ -633,7 +633,7 @@ const Function *ResourcesTestPass::apply(const camel::runtime::Program *program,
             .accesses      = {cellWrite},
             .functionSlots = {ResourceBinding{.kind = ResourceBinding::Kind::Norm, .index = 1}}});
     // The one thing such a spec cannot say: that the operand carrying the function is itself a
-    // resource. A function value has no identity (design principles 5.2), so there is no resource
+    // resource. A function value has no identity (design principles 7.2), so there is no resource
     // for an access to bind to there.
     attempt(
         os,

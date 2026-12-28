@@ -112,7 +112,7 @@ function installEnvironment(extra = {}) {
     // (the runner passes `--diag-format short`) keeps the message and drops the `note: raised
     // here` and the `-->` locations, which are the two things this case reads. A run this tool
     // starts itself leaves the switch off and gets `text`, which is the default; the format is not
-    // read out of the environment (design principles 9.3).
+    // read out of the environment (design principles 10.3).
     const env = { ...process.env, ...extra, CAMEL_HOME: home }
     const dirs = (process.env.CAMEL_TEST_EXTRA_LIB_DIRS || '').split(':').filter(Boolean)
     if (dirs.length > 0 && process.platform !== 'win32') {

@@ -1,7 +1,7 @@
 /**
  * A parameter a call leaves out between named ones takes the default of the declaration the call
  * means, for the two lists alike: `rounds` has a default in both declarations of `show`, and
- * `show<label: 'p'>(3)` reaches the one whose ordinary parameter takes the 3 (design principles 4.4).
+ * `show<label: 'p'>(3)` reaches the one whose ordinary parameter takes the 3 (design principles 6.4).
  */
 
 with <rounds: int = 8, label: string = 'x'>

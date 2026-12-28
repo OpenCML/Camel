@@ -1,6 +1,6 @@
 /**
  * A plain name in a parameter type that denotes nothing is an unknown type, not a type
- * variable: a type parameter must be declared at the head (design principles 5.5).
+ * variable: a type parameter must be declared at the head (design principles 7.5).
  */
 
 func identity(x: T) => T {

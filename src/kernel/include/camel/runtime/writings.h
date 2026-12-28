@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Values with several writings (docs/design/graph-store 3.1, 3.4): the equivalences asserted
+ * Values with several writings (docs/design/graph-model/storage.cn.md 5): the equivalences asserted
  * between the nodes of one graph, and the classes they make.
  *
  * A node already is a value; several writings are several nodes declared equivalent. What is
@@ -127,7 +127,7 @@ struct CostContext {
     camel::core::context::Context *context = nullptr;
 };
 
-/// What one node of a writing costs (graph store design 3.6, design principles 9.11). `nodeCost`
+/// What one node of a writing costs (graph store design 3.6, design principles 11.2). `nodeCost`
 /// is the price of that node alone, with no cost of the values it reads: a target library states
 /// what one run of an operator costs, and the engine accounts for a choice by summing the price
 /// of every selected, reachable node once. The kernel only defines this interface: the price
@@ -188,7 +188,7 @@ struct Pattern {
     std::vector<Pattern> args;
     // Compute (right side only): the constant it is, from the constants of its arguments.
     std::function<slot_t(std::span<const slot_t>)> compute;
-    // Segment (statement block, principle 9.11): `args[0]` is the block's value, `statements` the
+    // Segment (statement block, principle 11.2): `args[0]` is the block's value, `statements` the
     // statements written before it in writing order. A statement pattern carries the accesses of
     // the side's statement, and `args[0]` the accesses of the value, so a right side's new
     // statements can be ordered against the kept ones.
@@ -298,10 +298,10 @@ struct Match {
     /// What the variable `remainder.var` stands for: the chain of the terms the left side did not
     /// name, built with `remainder.oper`. Reading it in the condition or the right side is what
     /// keeps a law from dropping a term (the engine refuses a match that would drop an effect,
-    /// design principles 9.7).
+    /// design principles 11.1).
     MatchRemainder remainder;
     /// The nodes the left side's statements matched, in left-side writing order (a statement
-    /// block's segment, principle 9.11); empty for an expression rule. A right-side anchor names
+    /// block's segment, principle 11.2); empty for an expression rule. A right-side anchor names
     /// its node by its index in this list.
     std::span<const gc_node_ref_t> segment;
     /// The rule's parameter names, in the order of `vars`, when a right side is built or judged:
@@ -382,7 +382,7 @@ struct Rule {
     std::string headGroup;
     bool callRoot = false;
     /// Whether the left side is a statement block: such a rule reaches a root that does not take
-    /// part in a value law (principle 9.11). Concrete rules keep the left side's shape themselves.
+    /// part in a value law (principle 11.2). Concrete rules keep the left side's shape themselves.
     bool statementRoot = false;
 };
 
@@ -600,7 +600,7 @@ void requireSingleWriting(
 
 /// The program with one writing per value in every graph that has several, chosen by `model`
 /// (the program itself when it has none). The commit returns the program to the caller; it does
-/// not install it in the context (design principles 9.1): a pass hands it on, a function value
+/// not install it in the context (design principles 10.1): a pass hands it on, a function value
 /// holds it.
 /// `root`, when given, limits the extraction to the graphs the function runs (its run targets,
 /// `graph_walk.h#runGraphs`), and the committed program is the one of that function.
@@ -628,7 +628,7 @@ struct StaticExpansion {
 /// stays the waits of every writing of its value. Two nodes are congruent
 /// only in the same control region, the one `core.controlRegions` names (regions that only
 /// annotate where a node came from do not separate values), and with the same numeric permissions
-/// (design principles 7.5, op-semantics 6.4).
+/// (design principles 8.5, op-semantics 6.4).
 class DraftWritings : private WritingObserver {
   public:
     /// The writings of `draft`. A caller that has no transaction to offer hands the draft alone,
@@ -753,7 +753,7 @@ class DraftWritings : private WritingObserver {
     /// through graph operations, so the index is cleaned after the block returns.
     void forgetErasedRows();
 
-    /// Where one rule application started (docs/design/graph-editing/README.cn.md 16.1, 16.4).
+    /// Where one rule application started (docs/design/graph-editing/application.cn.md 7).
     ///
     /// The two halves of the state an application writes have one undo, not two: the draft's
     /// journal puts back the nodes, the bodies and the tables (`GraphDraft::Savepoint`), and the
@@ -895,9 +895,9 @@ class DraftWritings : private WritingObserver {
     /// order produced no accepted match, so a law sees its operands where it wrote them, and the
     /// replacement (which is built from the law's right side) keeps the written order when one
     /// exists. The fact is read per operator and per element type from
-    /// `sem::OperatorSemantics::binary` (docs/design/op-semantics 7.4); a term whose operator does
+    /// `sem::OperatorSemantics::binary` (docs/design/operators/properties.cn.md 3); a term whose operator does
     /// not declare it is never commuted, since a law is about values and the matcher may not
-    /// guess (design principles 9.5).
+    /// guess (design principles 10.4).
     ///
     /// `commuted` says whether that fallback may run for this rule. A `<=>` rule already states
     /// both directions, and a saturation applies its reverse as a rule of its own; the fallback is
@@ -943,7 +943,7 @@ class DraftWritings : private WritingObserver {
     camel::core::sem::PermissionMask matchPerms_ = 0;
     /// A statement-block rule names the accesses on its sides: a statement pattern is an operator
     /// that has an effect, and the value may be one too. Those nodes take part in a match for the
-    /// length of such a rule's match, and only then (design principles 9.11).
+    /// length of such a rule's match, and only then (design principles 11.2).
     bool matchEffects_ = false;
     bool greedy_ = false; // rewrite(): nodes are replaced, so nothing is looked up by key
     camel::core::sem::NumericPolicy policy_;

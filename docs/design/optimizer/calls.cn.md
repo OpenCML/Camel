@@ -78,7 +78,7 @@ export func specialize_calls::<F>(f: F) => F! when is_function::<F>() {
 }
 ```
 
-条件里的 `calls(h)`、`same_const(h, i)` 是程序级事实：被调用的处数，第 `i` 个形参在各调用处是否同一个常量（`docs/design/release/graph-editing/facts.cn.md` 第 4 节）。
+条件里的 `calls(h)`、`same_const(h, i)` 是程序级事实：被调用的处数，第 `i` 个形参在各调用处是否同一个常量（`docs/design/graph-editing/facts.cn.md` 第 4 节）。
 
 ## 4. 去虚化
 

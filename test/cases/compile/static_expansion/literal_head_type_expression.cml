@@ -1,6 +1,6 @@
 /**
  * The head of a same-shape comprehension is a type position, so a type expression may stand
- * there, not only a type name (design principles 5.6).
+ * there, not only a type name (design principles 7.6).
  *
  * `Tangent<T> { ... }` is the case that needs it: the tangent space of a value is a computed
  * type, so the zero tangent of an aggregate is built member by member from the one type it
@@ -12,7 +12,7 @@
 import { Tangent, is_same } from types
 
 /// The tangent space of one value, by its type: a float is its own tangent space, and so is a
-/// discrete value -- its gradient is the zero of its own type (design principles 9.9). A
+/// discrete value -- its gradient is the zero of its own type (design principles 12.1). A
 /// `string` or a function is the only kind that carries no data.
 func zero_of::<F>(x: F) => Tangent<F> {
     return match type F {

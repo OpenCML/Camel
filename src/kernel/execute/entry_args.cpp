@@ -219,7 +219,7 @@ Loaded loadValue(const std::string &text, Type *declared, const std::string &wha
 /// One integer parameter, read at the width it is declared with, as one whole number token of
 /// the language (parseNumberToken: decimal, `0x`, `0b` or `0o` octal; a leading zero before another digit is no
 /// token): `i32` is an int32 all the way, so a text outside that range is refused with
-/// the range of `i32` rather than read as an int64 and narrowed (design principles 5.1: a value
+/// the range of `i32` rather than read as an int64 and narrowed (design principles 7.1: a value
 /// is never cut to fit a type). `target` is the declared type's name in the message.
 template <std::signed_integral T>
 Loaded loadInteger(const std::string &text, Type *declared, const char *target) {
@@ -326,11 +326,11 @@ Loaded loadValue(const std::string &text, Type *declared, const std::string &wha
         return loadFloat<float>(text, declared, "f32");
     case TypeCode::Complex64:
     case TypeCode::Complex128: {
-        // The text of a complex number (language reference 2.5.3): a real part, the sign of the
+        // The text of a complex number (docs/reference/lexical.cn.md 6): a real part, the sign of the
         // imaginary part and the imaginary part (`1+2i`, `0.5-0.25i`), or only the imaginary
         // part with its sign (`-2i`). A text that is not written as a complex number but is a
         // number is its real part with an imaginary part of zero: a literal takes its type from
-        // context (design principles 5.1), so `1.5` is `1.5+0i`, as `let z: c128 = 1.5` takes
+        // context (design principles 7.1), so `1.5` is `1.5+0i`, as `let z: c128 = 1.5` takes
         // it. Each part is read by the language's whole-token float parser at the declared width
         // (number_text.h), the same rule a float parameter follows, so the parts of a complex
         // value and a real value are read the same way.
@@ -499,7 +499,7 @@ void registerEntryResultSaver(TypeCode code, EntryResultSaver saver) {
     registry.savers.insert_or_assign(static_cast<uint32_t>(code), std::move(saver));
 }
 
-/// An error value nobody handled reached the exit of the run (design principles 3.9): the value
+/// An error value nobody handled reached the exit of the run (design principles 3.6): the value
 /// an entry graph returned, or the value a pass ended with (9.1). It is reported on the diagnostic
 /// stream -- `diagnosticsOut` when the caller gives one, standard error otherwise -- as a
 /// diagnostic, in the format the command line chose, located where the error value says it was
@@ -591,7 +591,7 @@ int reportPassErrorValue(
     const core::context::context_ptr_t &ctx, slot_t error, bool json,
     std::shared_ptr<const core::error::Diagnostic> cause, std::ostream *diagnosticsOut) {
     // A pass that failed is an error value nobody handled arriving at the exit of the pipeline
-    // (design principles 9.1, 3.9): the same report, the same non-zero exit code -- the one a
+    // (design principles 10.1, 3.6): the same report, the same non-zero exit code -- the one a
     // failed result of `main` gets (deriveProcessExitCode).
     ctx->setProcessExitCode(1);
     reportUnhandledError(*ctx, error, json, std::move(cause), diagnosticsOut);
@@ -610,7 +610,7 @@ void writeEntryResultTo(
             std::string why;
             try {
                 // The value of `main` is the value of an ordinary function, not a result of the
-                // program (design principles 9.8): a declared return type is the declaration
+                // program (design principles 10.6): a declared return type is the declaration
                 // asking for it to be written out, and that is the output effect this handler
                 // adds after the graph. The type says nothing else -- an `int` is written as the
                 // number it is, exactly as any other value, and gives no exit code (only
@@ -620,7 +620,7 @@ void writeEntryResultTo(
                 // statement's, `println('a')` giving 'a'); it is the function's value as well and
                 // is neither printed nor written. An error value such a body ends with is not
                 // reported at run time either: nothing takes it, which the compiler warns about
-                // (UnusedFallibleValue, design principles 3.9).
+                // (UnusedFallibleValue, design principles 3.6).
                 const bool declared = ctx->entryResultDeclared();
                 Type *resultType    = const_cast<Type *>(entryResultType(*ctx, graph));
                 if (type::TupleType *fallible = type::asFallible(resultType)) {

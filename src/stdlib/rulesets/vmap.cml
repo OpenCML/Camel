@@ -3,7 +3,7 @@
 
 /**
  * The `vmap` ruleset: what a batched value is, and how a primitive is written when every operand
- * carries a batch (`docs/design/program-transforms/README.cn.md` 4.1, 5.4).
+ * carries a batch (`docs/design/transforms/skeleton.cn.md` 3).
  *
  *     let rows = lift(xs);          // the batch of rows a function of one value takes
  *
@@ -647,7 +647,7 @@ export rule vmap_rule_mean::<T>(xs: T[...]) when is_float::<T>() { mean(xs) => f
 /// `max(xs)` batched: one maximum per row. The row's axes are flattened into one (`shape(xs)[0]`
 /// is the batch extent, `-1` the rest) and the maximum is taken over that axis in one pass: IEEE
 /// 754-2019 maximum carries an element and is exactly associative and commutative (design
-/// principles 7.7), so the axes of a row may be folded away in any order -- or in one pass over
+/// principles 8.7), so the axes of a row may be folded away in any order -- or in one pass over
 /// the flattened row -- and the bits are the same: -0 below +0, a NaN anywhere beyond every
 /// number, in either shape.
 /// @example vmap_max([[1.0, 5.0, 2.0], [4.0, 0.0, 3.0]] as float[2, 3])    // [5.0, 4.0]
@@ -684,7 +684,7 @@ export rule vmap_rule_min::<T>(xs: T[...]) when is_numeric::<T>() { min(xs) => f
 //
 // The shape `reshape` takes is written in angle brackets and may hold a value (`shape(xs)[0]`), not
 // only a constant: it is checked where the shape is known, so `-1` stands for the extent the value
-// itself states (design principles 5.4).
+// itself states (design principles 7.4).
 
 /// `argmax(xs)` batched: one row-major position per row, read as a reshape of the batch to
 /// `[rows, -1]` and a reduction of its last axis -- which is one row's elements.

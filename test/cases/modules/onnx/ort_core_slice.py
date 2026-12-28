@@ -2,8 +2,8 @@
 Camel faults on must make ONNX Runtime fail instead of clamping.
 
 `ort_core_slice.cml` builds `:op/slice_sub`, the node the `[]` forms produce for any rank and any
-axis (design principles 5.4); the tensor module is not on that path. An ONNX Slice clamps a bound
-that leaves the axis, where Camel faults (design principles 3.9), so a bound the exporter cannot
+axis (design principles 7.4); the tensor module is not on that path. An ONNX Slice clamps a bound
+that leaves the axis, where Camel faults (design principles 3.6), so a bound the exporter cannot
 prove in range goes through a Gather guard. The rows below separate that guard from a clamp: they
 run each model with an axis shorter than the bound says, and one of them feeds a start the data
 makes negative, which a plain ONNX Slice would read as a position from the end of the axis.

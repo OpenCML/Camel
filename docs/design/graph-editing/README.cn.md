@@ -11,7 +11,7 @@ Camel 的程序就是图，遍是函数变换（原则 10.1）。优化、改接
 | 文档 | 内容 |
 |---|---|
 | 本页 | 为什么、三件套、各类变换由谁承担、与相邻主题的接口 |
-| [rules.cn.md](rules.cn.md) | 规则：声明、形参、左边与右边、`static`、体、与函数有关的三种匹配、算子性质与标签 |
+| [rules.cn.md](rules.cn.md) | 规则：声明、形参、左边与右边、`static`、体、与函数有关的匹配、算子性质与标签 |
 | [rule-effects.cn.md](rule-effects.cn.md) | 规则与效应：引擎守什么、规则负责什么、定义处与匹配处的检查、`check`、故障与优化 |
 | [facts.cn.md](facts.cn.md) | 事实：声明、条件里能问什么、程序级事实、检验 |
 | [application.cn.md](application.cn.md) | 规则的施加：`rewrite`、`apply`、`matches`、挑选参数、同一处撞上、动作规则、全局决策 |
@@ -67,7 +67,7 @@ Camel 的程序就是图，遍是函数变换（原则 10.1）。优化、改接
 | 交换、结合、单位元、分配 | 算子性质声明（rules 第 6 节） |
 | 其余局部化简、常量折叠 | 规则 |
 | 展开调用、按调用点特化 | 规则，落到内核的内联与特化原语；用户对自己函数的意图写 `#inline`、`#noinline` |
-| 循环与分支的重组 | 规则加体变量（`docs/design/release/optimizer/loops.cn.md`）；用户点名某个循环时写调度标签 |
+| 循环与分支的重组 | 规则加体变量（`docs/design/optimizer/loops.cn.md`）；用户点名某个循环时写调度标签 |
 | 外提、下沉、重算 | 规则 |
 | 给某个函数改签名 | 对函数值 `match`（rules 第 5 节） |
 | 列存、去函数化 | `represent`（general-operators 第 3 节） |
@@ -100,7 +100,7 @@ Camel 的程序就是图，遍是函数变换（原则 10.1）。优化、改接
 | 主题 | 本组依赖它 | 它依赖本组 |
 |---|---|---|
 | `graph-model/` | 图的节点、端口、边、区域、写法附加表；会话与提交（`storage.cn.md`）；Camel 看到的模型（`model.cn.md` 第 10 节） | 编辑算子与原语、按编辑种类分档的提交检查、规则与事实的声明 |
-| `evaluation/` | 效应、资源、足迹、"可自由安排"、故障（`effect-facts.cn.md`、`docs/design/release/evaluation/evaluation.cn.md`） | 提交检查里的"效应包含""冲突有序"，规则改写效应的条件 |
+| `evaluation/` | 效应、资源、足迹、"可自由安排"、故障（`effect-facts.cn.md`、`docs/design/evaluation/evaluation.cn.md`） | 提交检查里的"效应包含""冲突有序"，规则改写效应的条件 |
 | `optimizer/` | — | `std::opt` 的各步、去函数化、饱和与提取、循环规则，都用本组的写法写成 |
 | `transforms/` | 规则集逐原语给出规则、连同 `Lift` 的接口 | 三个通用算子的规格与"带多种写法的输入"的处理 |
 | `passes/` | 遍是函数、遍参数、提取要在流水线里写明代价 | 每个遍交出的图都过提交检查；规则作为遍参数按限定名找到规则值 |

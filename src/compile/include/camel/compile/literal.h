@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The exact value of a literal, and of what literals compute to (design principles 5.1):
+ * The exact value of a literal, and of what literals compute to (design principles 7.1):
  *
  *   A literal takes its type from its context (the expected type, the other operand of a
  *   binary operator, the default type). Until that type is known the value is kept exactly:

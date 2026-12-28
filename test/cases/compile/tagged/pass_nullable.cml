@@ -1,5 +1,5 @@
 /**
- * `->` hands on a value that is missing as well as one that failed (design principles 3.9):
+ * `->` hands on a value that is missing as well as one that failed (design principles 3.6):
  * over a `T?` the missing value is passed on unchanged, and the call happens only where there
  * is a value to call it with.
  */

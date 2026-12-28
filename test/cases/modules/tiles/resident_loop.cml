@@ -1,4 +1,4 @@
-/// The residency conclusion (docs/design/gpu/README.cn.md 3.2) on a program that calls a device
+/// The residency conclusion (docs/design/targets/gpu/values.cn.md 4) on a program that calls a device
 /// helper from a device scope and loops on the device: a value's block is decided by the node
 /// that produces it, a call's parameters follow their arguments' blocks (the same block, no
 /// copy), and a loop's state stays where it was made. `step_host` is the same program without
@@ -16,7 +16,7 @@ func twice(a: f32[2]) => f32[2] sync {
 #on(tiles::gpu(0))
 func step(x: f32[2]) => f32[2] sync {
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
-// (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.
+// (`docs/reference/repetition.cn.md` 36); the old claim here was the other one.
     // The space is `[1, 2]` and cannot be empty.
     let states = loop a = x for k in [1, 2] do a + a
     let y = states->last

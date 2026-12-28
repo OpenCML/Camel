@@ -6,7 +6,7 @@
  * is, how many hardware threads there are. The terminal is `io`'s.
  *
  * The signatures are written once, in the declaration module `stdlib/process.cml` (design
- * principles 6.4). What is left here is what only C++ knows: the
+ * principles 9.4). What is left here is what only C++ knows: the
  * kernels in operators.cpp, the executor that runs them, and the operator traits declared at
  * load -- the purity and the resources (`clock`, `env`, `process`).
  */
@@ -40,7 +40,7 @@ bool ProcessModule::load() {
             {"user_name", false},
             {"cpu_count", false},
         });
-    // What each touches (docs/design/op-semantics 8): the process and the machine. A wait is not
+    // What each touches (docs/design/operators/record.cn.md 1): the process and the machine. A wait is not
     // one of them: it is `time::sleep`, a library function over `time::until`, and the clock it
     // waits on is the one `time` writes.
     {

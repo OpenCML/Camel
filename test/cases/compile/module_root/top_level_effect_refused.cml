@@ -1,6 +1,6 @@
 /**
  * A module's top level declares values and constants; a write outside the program belongs in a
- * function or in the entry (design principles 205). This initializer prints, so the write would
+ * function or in the entry (design principles 14.1). This initializer prints, so the write would
  * happen when the module is loaded -- before `main` runs, in every program that imports it.
  */
 

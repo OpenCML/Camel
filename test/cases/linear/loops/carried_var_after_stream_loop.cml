@@ -1,4 +1,4 @@
-// A loop over an interval carries a `var` the program reads after it (design principles 3.10, 4.2).
+// A loop over an interval carries a `var` the program reads after it (design principles 4.3, 6.2).
 //
 // `range(0, 2, 1)` is a value whose `__iter__` is a stream, so this loop is the machine that polls
 // it: the stream, the flag that says the stream is over, and the states the program wrote behind

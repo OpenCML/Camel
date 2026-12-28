@@ -17,7 +17,7 @@ OptimizeRewritePass::apply(const camel::runtime::Program *program, std::ostream 
     settleStreak_ = SettleStreak{};
     // The rounds of this pass are written against a program with no call through a function value
     // and no closure left, so the lowering is this pass's first step: what a pass does is its own
-    // business (design principles 9.1), and a program that names `std::opt` gets the whole of it
+    // business (design principles 10.1), and a program that names `std::opt` gets the whole of it
     // without the driver choosing a step on its behalf (9.2). The step runs with its report off --
     // the program asked for the optimizer, not for a reading of the lowering, and a program that
     // wants that reading names `std::defunctionalize` itself.
@@ -35,7 +35,7 @@ const Function *
 OptimizeSaturatePass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // The laws live once, in stdlib/rules.cml (as they do for std::cxx::algebra): this pass is
     // `opt::saturate`, the library's saturation without its extraction, so a caller sees the state with several
-    // writings. The two parameters are the library pass's own (design principles 9.3).
+    // writings. The two parameters are the library pass's own (design principles 10.3).
     const PassRunResult result = applyRegisteredPass(
         program,
         std::format(
@@ -55,7 +55,7 @@ using camel::execute::settleRunsOf;
 /// `settle_runs` is how many settle rounds the engine may take before it reports where values
 /// still have several writings. The declaration's type is `int` and leaves 0 writable; 0 is not a
 /// number of rounds, so it is refused here, by the pass that reads it, and not by a table of pass
-/// names in the pipeline (design principles 9: a pass is a function; what its parameters mean is
+/// names in the pipeline (design principles 10: a pass is a function; what its parameters mean is
 /// its own business).
 std::optional<ParamRefusal> settleRunsRefusal(const PassArgs &args) {
     if (!args.given("settle_runs")) {

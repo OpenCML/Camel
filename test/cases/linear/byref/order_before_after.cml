@@ -1,5 +1,5 @@
 /**
- * `A(i); modify(i); B(i)` in a sync body (docs/language/04_execution_model.md 4.4): the
+ * `A(i); modify(i); B(i)` in a sync body (docs/reference/evaluation.cn.md 4): the
  * compiler orders A -> modify -> B by the writing order of the body. A observes the old value
  * of i, B the new one, and A has completed before modify starts. Expected output:
  *   A 1

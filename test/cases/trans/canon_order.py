@@ -3,7 +3,7 @@
 
 """Canonical order: the numbering is the graph's, not the spelling's.
 
-Six readings, each named after the rule it belongs to (docs/design-principles.cn.md 9, "the
+Six readings, each named after the rule it belongs to (docs/design-principles.cn.md 10, "the
 graph interface does not see the spelling"):
 
   `order`  two programs that differ only in the order two values were captured in -- which is also
@@ -143,7 +143,7 @@ func main() sync {
 # in the second program -- so the capture table's order, which is the order the source mentioned
 # them in, moves. Per graph either arrangement reaches the same table; the binder is what decides
 # which one the program takes, and it decides it the same way in both spellings (design principles
-# 9.5: the minimum is taken over the combinations across graphs, not fixed per graph).
+# 10.4: the minimum is taken over the combinations across graphs, not fixed per graph).
 PROGRAM_AB = """
 func main() sync {
     var a = 1

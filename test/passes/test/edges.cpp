@@ -111,7 +111,7 @@ const Function *EdgesOkTestPass::apply(const camel::runtime::Program *program, s
     return passResultFunction(commitEdit(context_, program, os, Edit::Ok));
 }
 
-// The order edge the design adds (docs/design/effects/edges.cn.md 1.5): it is not a port and not
+// The order edge the design adds (docs/design/evaluation/evaluation.cn.md 2): it is not a port and not
 // a control input, it survives the commit as an edge of the frozen graph, and the seal check
 // refuses one whose user is a pure node (4.6).
 const Function *EdgesOrderOkTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
@@ -170,7 +170,7 @@ const Function *EdgesOrderPureTestPass::apply(const camel::runtime::Program *pro
         return passResultFunction(program);
     }
     // A negative case must be built in the layer that owns the invariant. The seal check owns "no
-    // order edge on a pure node" (docs/design/effects/edges.cn.md 4.6) and it reads a finished
+    // order edge on a pure node" (docs/design/graph-model/model.cn.md 5.2) and it reads a finished
     // graph; the draft only writes the edges a rewrite asks for. Since the encoder drops an order
     // edge whose user takes no order (planDraftPayload), a bad graph built through a draft is never
     // written at all: the case would print "wrote=1" and then watch the commit accept a graph
@@ -314,7 +314,7 @@ namespace {
 using namespace camel::runtime;
 
 /// An anchor chain A -> B -> C of three nodes that may carry an order edge (an anchor of the tests
-/// is not a pure node, docs/design/effects/edges.cn.md 4.6), committed as part of the program.
+/// is not a pure node, docs/design/graph-model/model.cn.md 5.2), committed as part of the program.
 struct OrderChain {
     gc_node_ref_t a = kInvalidNodeRef;
     gc_node_ref_t b = kInvalidNodeRef;
@@ -341,7 +341,7 @@ gc_node_ref_t chainAnchorNode(camel::runtime::GraphTransaction &transaction) {
             continue;
         }
         // The block's last statement, not a value it computes: an order edge's two ends are
-        // effects or nodes that may fault (edges.cn.md 4.6), which is the same question the
+        // effects or nodes that may fault (docs/design/graph-model/model.cn.md 5.2), which is the same question the
         // front end's walk asks of the nodes it orders.
         if (!camel::facts::nodeIsFreelyArrangeable(draft, id)) {
             previousBlock = id;
@@ -495,7 +495,7 @@ const Function *EdgesSyncForkTestPass::apply(const camel::runtime::Program *prog
     auto &transaction = session.edit(program->root());
     auto &draft       = transaction.edit();
     // One statement two statements follow: what the splice leaves behind when it cannot move a
-    // statement to the end of the chain growing from it (docs/design/effects/edges.cn.md 5.3).
+    // statement to the end of the chain growing from it (docs/design/graph-model/model.cn.md 5.3).
     const gc_node_ref_t first         = chainAnchorNode(transaction);
     const gc_node_ref_t second        = chainAnchorNode(transaction);
     const gc_node_ref_t third         = chainAnchorNode(transaction);
@@ -618,7 +618,7 @@ const Function *EdgesSyncGateTestPass::apply(const camel::runtime::Program *prog
     const uint32_t block = draft.addRegion(GCRegionKind::Block, 0);
     draft.setNodeRegion(gate, block);
     draft.setRegionResult(block, gate);
-    // The wait is the chain's tail, written as a sync edge (docs/design/effects/edges.cn.md 5.3: a
+    // The wait is the chain's tail, written as a sync edge (docs/design/graph-model/model.cn.md 5.3: a
     // GATE has one data port and one sync predecessor, and no control input at all).
     const bool wrote = draft.setSyncPredecessor(gate, tail);
     os << "SYNCGATE wrote=" << (wrote ? 1 : 0) << "\n";
@@ -723,7 +723,7 @@ const Function *EdgesSyncGateTestPass::apply(const camel::runtime::Program *prog
 }
 
 // The shared judgement, on the side that has no back end to protect it: two statements that each
-// follow the other is a cycle on sync edges (docs/design/effects/edges.cn.md section 1), and
+// follow the other is a cycle on sync edges (docs/design/evaluation/evaluation.cn.md section 2), and
 // camel/runtime/cycle.h walks sync with the other four kinds, so both the draft's check and the
 // freeze's walk must name it. The pass prints what the draft's side reports -- found, and whether
 // the chain it returns holds both nodes -- and then what the commit does with the same graph.

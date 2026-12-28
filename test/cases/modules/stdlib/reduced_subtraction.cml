@@ -2,7 +2,7 @@
  * Scalar subtraction on the two reduced-precision float types.
  *
  * `a - b` is the one arithmetic path of the type: both operands are already elements, the
- * difference is taken in f32 and rounded once into the element type (design principles 7.3). The
+ * difference is taken in f32 and rounded once into the element type (design principles 8.3). The
  * case pins the two bytes of the stored element for eight differences per type, and the four
  * questions a subtraction can ask of a rounding:
  *

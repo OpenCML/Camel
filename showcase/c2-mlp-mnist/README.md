@@ -121,7 +121,7 @@ Both programs print the same machine-readable lines (`c2 config`, `c2 init`,
    (blank lines, full-line comments, Python docstrings and C block comments are not counted;
    a code line with a trailing comment counts once).
 
-**Why these tolerances (design principles section 7)**: bit-for-bit equality is promised only
+**Why these tolerances (design principles section 8)**: bit-for-bit equality is promised only
 for the canonical algorithm on one back end. These two programs compute the same f32
 formulas, but the matrix kernels accumulate in a different order and Adam's bias correction
 is written differently, and the difference compounds over the optimization steps, so this is
@@ -180,9 +180,8 @@ stand-in) differs at the `2.4e-4` level.
 The genuinely awkward parts of writing this example, with the question each raises in the
 "Open questions" section of `handover note ⟨9981995⟩`.
 
-1. **Subscript and slice syntax is not implemented.** Design principles 5.4 and the subscript and slice work describe
-   `t[i]`, `t[a:b]` and `t[idx]`; the language reference (`docs/language/06_expressions.md`) still says the
-   slice spelling is reserved and reports `NoMatchingFunction`. The natural showcase line
+1. **Subscript and slice syntax is not implemented.** Design principles 7.4 and the language reference (`docs/reference/expressions.cn.md`) describe
+   subscripts and slices; the implementation still reports `NoMatchingFunction`. The natural showcase line
    `train_x[order[offset : offset + batch]]` therefore has to be written as
    `take(train_x, slice(order, 0, offset, offset + batch))`. It works, but a reader has to
    decode the function-call form of an operation the design presents as indexing.
@@ -192,9 +191,7 @@ The genuinely awkward parts of writing this example, with the question each rais
    selected.** `nn.softmax_cross_entropy` is overloaded on the target's type: a floating
    tensor means one-hot rows, an integer tensor means class indices. `load_npy` returns a bare
    `Tensor`, so the integer overload is not selected and the call fails at run time with
-   "expects rank-2 target". The example writes `int(labels)` at every use. The
-   technical note (`docs/technical/43_rows_labels_and_keys.md`, section 5) records this as an
-   open question; the cast is a language-level workaround, not a property of the task.
+   "expects rank-2 target". The example writes `int(labels)` at every use. The cast is a language-level workaround, not a property of the task.
    **Question**: should `load_npy` (or a loader variant) return a tensor whose element type is
    known, or should overload resolution see the run-time dtype for this pair?
 3. **The batch order cannot be shared through keyed random.** `random::permutation(key(seed),
@@ -208,7 +205,7 @@ The genuinely awkward parts of writing this example, with the question each rais
    intended shape, or should such examples compare only aggregate metrics so each side can
    shuffle with its own generator?
 4. **Collecting a loss curve works but reads heavily.** `loop ... losses = [] as float[]` with
-   `losses->append<value>` is the decided form (design principles 3.10) and it works; printing
+   `losses->append<value>` is the decided form (design principles 4.3) and it works; printing
    the logged steps afterwards needs `range(...)->filter<...>->foreach<sync ...>`, about six
    lines and a `sync` closure for what a `for` loop with `print` does in Python. No blocking
    question; recorded because it is the kind of ceremony the showcase is meant to expose.

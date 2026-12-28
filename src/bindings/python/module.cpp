@@ -17,7 +17,7 @@
  * for a generic export -- the instance its argument types fix (design principles 13.3), built
  * from the template the first time those types are asked for and kept under the instance's
  * compile-time key, so a later call that fixes the same type arguments uses it as it is
- * (docs/design/release/modules/units.cn.md 7). `libraryFunction`, the door a pass written in
+ * (docs/design/modules/units.cn.md 7). `libraryFunction`, the door a pass written in
  * Camel is registered through, answers everything else, so this binding adds no second way to run
  * a graph. The scheduler is the node VM, the one every `camel <file> std::nvm` run uses.
  *
@@ -27,7 +27,7 @@
  * gone. A strided view (a slice with a step, a transpose, a reversed axis) has no compact runtime
  * representation and is copied once; the producer's memory is released before the call returns.
  * A returned array goes back through `core::array::toDLPack`, which retains the block and hands
- * out its address. Both directions are the contract of docs/design/arrays-memory 3.2.
+ * out its address. Both directions are the contract of docs/design/values/memory.cn.md 2.
  *
  * Faults. A module that does not compile raises a DiagnosticError carrying the first error of
  * its own diagnostics container: name, catalogue code, message, suggestion, file, line, column,

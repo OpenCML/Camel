@@ -1,6 +1,6 @@
 /**
  * A type declared with that name does not shadow a head parameter: a name declared at the
- * head wins inside its declaration (design principles 5.5), so `T` in `id` is the type
+ * head wins inside its declaration (design principles 7.5), so `T` in `id` is the type
  * parameter, and the call instantiates it with `int`.
  */
 

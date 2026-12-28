@@ -758,7 +758,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "let_appended"
-desc = "`append` written as a statement on a `let` array: it returns a new array and changes nothing (design principles 11.3), so the statement does nothing. It is a compile-time error, which says to use the result."
+desc = "`append` written as a statement on a `let` array: it returns a new array and changes nothing (design principles 14.5), so the statement does nothing. It is a compile-time error, which says to use the result."
 kind = "negative"
 case = "../../../cases/linear/byref/let_appended.cml"
 args = ["${case}"]
@@ -772,7 +772,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "param_sorted"
-desc = "`sort` written as a statement on a parameter: it returns a new array and changes nothing (design principles 11.3), so the statement does nothing. It is a compile-time error."
+desc = "`sort` written as a statement on a parameter: it returns a new array and changes nothing (design principles 14.5), so the statement does nothing. It is a compile-time error."
 kind = "negative"
 case = "../../../cases/linear/byref/param_sorted.cml"
 args = ["${case}"]
@@ -800,7 +800,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "field_assigned"
-desc = "A store into a field of a `var` struct: the whole variable is rebound to the struct with that field changed (design principles 3.5, 6.11). It used to be an error."
+desc = "A store into a field of a `var` struct: the whole variable is rebound to the struct with that field changed (design principles 3.5). It used to be an error."
 kind = "behavior"
 case = "../../../cases/linear/byref/field_assigned.cml"
 args = ["${case}"]
@@ -811,7 +811,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "element_assigned"
-desc = "A store into an element of a `var` array: the whole variable is rebound to the array with that element changed, in place when it is not shared (design principles 3.5, 6.11). It used to be an error."
+desc = "A store into an element of a `var` array: the whole variable is rebound to the array with that element changed, in place when it is not shared (design principles 3.5). It used to be an error."
 kind = "behavior"
 case = "../../../cases/linear/byref/element_assigned.cml"
 args = ["${case}"]
@@ -823,7 +823,7 @@ timeout_ms = 10000
 [[tests]]
 name = "element_assigned.in_place_form"
 build = ["release"]
-desc = "The update `arr[0] = 9` on a `var` array is the copying `:op/set_index` and the plan decides whether it reuses the array: `camel inspect --copies` names the row and its verdict. The array is `[1, 2, 3]`, a constant of the program that the name holds too, so the write copies once (the same reading the cell lowering gave the same program). Not a graph shape: there is no cell to take the array out of, and the guarantee is the plan's decision (`ExecPlan::storageReuseAt`), design principles 10.5."
+desc = "The update `arr[0] = 9` on a `var` array is the copying `:op/set_index` and the plan decides whether it reuses the array: `camel inspect --copies` names the row and its verdict. The array is `[1, 2, 3]`, a constant of the program that the name holds too, so the write copies once (the same reading the cell lowering gave the same program). Not a graph shape: there is no cell to take the array out of, and the guarantee is the plan's decision (`ExecPlan::storageReuseAt`), design principles 3.5."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/linear/byref/element_assigned.cml"
@@ -845,7 +845,7 @@ timeout_ms = 30000
 [[tests]]
 name = "element_assigned_append.in_place_form"
 build = ["release"]
-desc = "The append `v = v->append<4>` at the value's last use: `camel inspect --copies` answers `append copied` for it, and the plan's summary counts one copied update and no in-place update. The array is `[1, 2, 3]`, a static-area constant, so the plan answers Copy. Not a graph shape, because there is no cell to take the array out of: `v` is a same-region local `var`, so it is a name for the value it was given (design principles 3.5), and the decision is the plan's (`ExecPlan::storageReuseAt`, `ExecPlan::operatorUriFor`) -- design principles 10.5 that the update's form is the execution plan's reuse decision and not the front end claiming a statement by its shape."
+desc = "The append `v = v->append<4>` at the value's last use: `camel inspect --copies` answers `append copied` for it, and the plan's summary counts one copied update and no in-place update. The array is `[1, 2, 3]`, a static-area constant, so the plan answers Copy. Not a graph shape, because there is no cell to take the array out of: `v` is a same-region local `var`, so it is a name for the value it was given (design principles 3.5), and the decision is the plan's (`ExecPlan::storageReuseAt`, `ExecPlan::operatorUriFor`) -- design principles 3.5 that the update's form is the execution plan's reuse decision and not the front end claiming a statement by its shape."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/linear/byref/element_assigned_append.cml"
@@ -876,7 +876,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "element_assigned_append"
-desc = "An append on a `var` array: `v = v->append<4>` on `[1, 2, 3]` leaves `[1, 2, 3, 4]` in the variable (design principles 3.5, 10.5)."
+desc = "An append on a `var` array: `v = v->append<4>` on `[1, 2, 3]` leaves `[1, 2, 3, 4]` in the variable (design principles 3.5)."
 kind = "behavior"
 case = "../../../cases/linear/byref/element_assigned_append.cml"
 args = ["${case}"]
@@ -900,7 +900,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "path_assigned"
-desc = "A path assignment: fields and elements in any combination, and the compound forms, through nested structs and arrays (design principles 3.5, 6.11)."
+desc = "A path assignment: fields and elements in any combination, and the compound forms, through nested structs and arrays (design principles 3.5)."
 kind = "behavior"
 case = "../../../cases/linear/byref/path_assigned.cml"
 args = ["${case}"]
@@ -911,7 +911,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "element_assigned_copy"
-desc = "A path assignment into a shared value copies: after `let a = v`, writing `v[0]` leaves `a` as it was (design principles 3.5, 10.5)."
+desc = "A path assignment into a shared value copies: after `let a = v`, writing `v[0]` leaves `a` as it was (design principles 3.5)."
 kind = "behavior"
 case = "../../../cases/linear/byref/element_assigned_copy.cml"
 args = ["${case}"]
@@ -2101,7 +2101,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_array_append.macro"
-desc = "A differentiated function that grows an array variable with `acc = acc->append<v>` (the in-place `:op/assn_owned`, design principles 11.3) and reads its length (`:var/peek`): no gradient flows through the array; value and gradient are those of the plain call, under std::macro on the node VM and the bytecode VM."
+desc = "A differentiated function that grows an array variable with `acc = acc->append<v>` (the in-place `:op/assn_owned`, design principles 14.5) and reads its length (`:var/peek`): no gradient flows through the array; value and gradient are those of the plain call, under std::macro on the node VM and the bytecode VM."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_array_append.cml"
 args = ["${case}", "std::macro", "${backend}"]
@@ -2191,7 +2191,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_argument_statement_place.the_statement_is_on_the_chain"
-desc = "The graph of the same case: the effectful statement that uses the `var` parameter's new value occupies the chain place, while the value itself is an input. The statement follows the preceding statement; it does not borrow a chain place from the value (docs/design/effects/edges.cn.md 4.6, 5.6). The parameter is a value, so there is no read of a variable in the graph."
+desc = "The graph of the same case: the effectful statement that uses the `var` parameter's new value occupies the chain place, while the value itself is an input. The statement follows the preceding statement; it does not borrow a chain place from the value (docs/design/graph-model/model.cn.md 5.2). The parameter is a value, so there is no read of a variable in the graph."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_argument_statement_place.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -2264,7 +2264,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_param_slot_array"
-desc = "An array whose elements are references (`string[]`) is handed to a second name as a copy of its own, so each name holds the storage it writes and the `let` that keeps the old value keeps it (design principles 3.5, 10.5), on every back end. The second name is what keeps the write out of the first name's sight, not a rule that a slot array is always copied at the write: the `var` copy's own write is still done in place."
+desc = "An array whose elements are references (`string[]`) is handed to a second name as a copy of its own, so each name holds the storage it writes and the `let` that keeps the old value keeps it (design principles 3.5), on every back end. The second name is what keeps the write out of the first name's sight, not a rule that a slot array is always copied at the write: the `var` copy's own write is still done in place."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_slot_array.cml"
 args = ["${case}", "${backend}"]
@@ -2275,7 +2275,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "inplace_write_then_read"
-desc = "An element write on a var whose value is a program constant, and a read after it: nothing that can keep the value reads it before the write, and the graph's own edges order the read after the write, so the plan may reuse the input's storage where the value is one this graph made; here the value is a program constant, so the update copies it, and the profile report counts one copy, no reuse of the input and none left to the array's own count. A plan that handed the decision to the array's count here would lose the in-place guarantee of design principles 10.5 on every ordinary program. The output prefix is checked in every build; the counts are read in a profile build, and a release build records none, so there the entry asserts the line naming that they were not recorded."
+desc = "An element write on a var whose value is a program constant, and a read after it: nothing that can keep the value reads it before the write, and the graph's own edges order the read after the write, so the plan may reuse the input's storage where the value is one this graph made; here the value is a program constant, so the update copies it, and the profile report counts one copy, no reuse of the input and none left to the array's own count. A plan that handed the decision to the array's count here would lose the in-place guarantee of design principles 3.5 on every ordinary program. The output prefix is checked in every build; the counts are read in a profile build, and a release build records none, so there the entry asserts the line naming that they were not recorded."
 kind = "behavior"
 case = "../../../cases/linear/byref/inplace_write_then_read.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
@@ -2326,7 +2326,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_argument_declared"
-desc = "The variable declared with the parameter's own type, `f32[...]`, is the type the callee writes: the two accept each other's values and the call runs (design principles 3.5, 5.4)."
+desc = "The variable declared with the parameter's own type, `f32[...]`, is the type the callee writes: the two accept each other's values and the call runs (design principles 3.5, 7.4)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_argument_declared.cml"
 args = ["${case}"]
@@ -2337,7 +2337,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_argument_shape"
-desc = "A `var` parameter of type `f32[...]` may write an array of any shape into the caller's variable, so an `f32[]` variable is not an argument for it: the value the callee may write is one the variable cannot hold. The call is refused where the argument is written, and the repair the hint names is a variable declared with the parameter's type -- before this, the call was accepted by the type check and the shape reached the runtime graph, which reported an internal error instead (design principles 3.5, 5.1)."
+desc = "A `var` parameter of type `f32[...]` may write an array of any shape into the caller's variable, so an `f32[]` variable is not an argument for it: the value the callee may write is one the variable cannot hold. The call is refused where the argument is written, and the repair the hint names is a variable declared with the parameter's type -- before this, the call was accepted by the type check and the shape reached the runtime graph, which reported an internal error instead (design principles 3.5, 7.1)."
 kind = "negative"
 case = "../../../cases/linear/byref/var_argument_shape.cml"
 args = ["${case}"]

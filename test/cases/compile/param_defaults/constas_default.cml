@@ -1,5 +1,5 @@
 /**
- * An ordinary parameter may be `constas` and write a default (design principles 4.4, 5.4): a
+ * An ordinary parameter may be `constas` and write a default (design principles 6.4, 7.4): a
  * call that leaves it out takes the declaration's constant, and a call that writes a value at
  * its position takes that one. Both values are compile-time values of one declaration, so the
  * calls are two instances, and neither has a runtime port for the parameter.

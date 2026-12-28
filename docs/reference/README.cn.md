@@ -22,7 +22,7 @@ Camel 是图原生的通用编程语言：源码写下的就是计算图，每�
 | [errors.cn.md](errors.cn.md) | 错误与故障：`T?`、`T!`、`??`/`!!`/`->`/后缀 `!`、`fail`、`try`、`panic`、标准算子的故障种类 |
 | [tags.cn.md](tags.cn.md) | 标签与装饰器：`@`、`#`、标准标签、数值许可、`#impl`、`#on` |
 | [graph.cn.md](graph.cn.md) | 图操作：遍与流水线、`#macro`、规则（两边、体形参、函数匹配、性质与意图标签、施加）与事实、`edit`、程序变换 |
-| [program.cn.md](program.cn.md) | 程序与入口：`main`、命令行实参、退出与资源上限 |
+| [program.cn.md](program.cn.md) | 程序与入口：`main`、命令行实参、退出与资源上限、完整文法 |
 | [tooling.cn.md](tooling.cn.md) | 命令行、诊断与工具：命令的形状与子命令、进程级选项、诊断的种类与格式、多个错误的报告、调试器与语言服务器 |
 | [host.cn.md](host.cn.md) | 宿主边界、部署与导出：`std::cpp` 生成的独立程序、宿主调用与 `FaultError`、DLPack、导出遍 |
 | [stdlib.cn.md](stdlib.cn.md) | 标准库总览：分层与约定 |

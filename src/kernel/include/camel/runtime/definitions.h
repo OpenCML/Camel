@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The definition graphs of operators (docs/design/op-semantics, section 9; design principles
- * 7.1: "a definition graph is normative").
+ * The definition graphs of operators (docs/internals/operators.cn.md, section 4; design principles
+ * 8.1: "a definition graph is normative").
  *
  * An operator's module declares a definition (camel/core/operator_semantics.h, Definition;
  * OperatorTable::declareDefinition): a function written in Camel, exported by a library
@@ -111,7 +111,7 @@ class DefinitionStore {
     /// A function of a library, encoded into a program of its own (kept for as long as the
     /// context): for a native caller that runs a function written in Camel. `graph` is the root
     /// graph of that program, whose entry is the function: the module-level values of the
-    /// library are computed before the function runs (design principles 10.1). Its signature is
+    /// library are computed before the function runs (design principles 14.1). Its signature is
     /// the function's.
     struct LibraryFunction {
         // program-holder-exempt: kept-by-another-root -- the store pins it for the context's
@@ -149,7 +149,7 @@ class DefinitionStore {
     /// reason then stays in `problem`.
     /// `expected`, when given, makes the function a generic one: the program's entry is its
     /// instance that is a function of that type (a pass `(f: F) => F!` over the function `F`,
-    /// design principles 9.1); one program per type is kept.
+    /// design principles 10.1); one program per type is kept.
     /// `errorCause`, when given, receives the library's first error as a full diagnostic (the same
     /// one `errorLocation` is made from): the pass that cannot be built hands it to its caller so
     /// the report keeps the inner name and position as a cause, not only as flattened text.

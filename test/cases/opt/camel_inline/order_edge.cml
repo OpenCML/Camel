@@ -4,7 +4,7 @@
  * `line` reads `c` into `k`, calls `ign`, and uses `k` after the call; `ign` writes the same variable
  * through its `var` formal. Once the call is spliced in, the write is a node of `line`'s region and the
  * read is another, and they touch one resource: the commit check asks for a path between them
- * (design principles 4.1), so the splice has to order the read before the write it brought in.
+ * (design principles 6.1), so the splice has to order the read before the write it brought in.
  *
  * The cell lowering needed an order edge there: the read and the write touched one cell, and a splice
  * that left the edge out made `graph::commit` refuse a program every other pipeline ran. A `var` is a

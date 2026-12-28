@@ -146,7 +146,7 @@ case = "../../../cases/compile/collections/macro_constants.cml"
 args = ["--gc-stress", "alloc=1,safepoint=1", "--gc-check", "verify=both", "${case}", "std::macro", "std::gc::verify", "${run_prl}"]
 expect_stdout_contains = ["\"ok\":true", "{1: one, 2: two, 4: more} two 3", "{alpha, beta, gamma} true false", "{1: one, 2: two, 4: more, 9: nine} {1: one, 2: two, 4: more}", "{outer: {xs: [1, 2, 3]}} 3", "42 -21 21 [double, negate]"]
 
-# ---- Trees of tables (docs/technical/31_map_and_set.md, section 5.3) ----
+# ---- Trees of tables (docs/internals/values-memory.cn.md, section 4) ----
 #
 # The program above keeps its collections small enough to be single tables under the default
 # widths. Here it runs again with tiny tables (2 entries to a leaf, 4 children to a branch), so

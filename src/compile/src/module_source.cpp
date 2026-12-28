@@ -8,7 +8,7 @@
  * The kernel owns the module object (`UserDefinedModule`) and the stage machine that loads it;
  * this file owns what reading the source and compiling it means -- the parse tree, the graph
  * construction tree, the graph a program built -- and it lives here, beside the compiler, because
- * the kernel does not read source and does not compile (design principles 9: a pass sees graphs,
+ * the kernel does not read source and does not compile (design principles 10: a pass sees graphs,
  * and what it is handed is a graph).
  *
  * `SourceModuleFrontEnd` is the one object the kernel reaches through its loader slot; it is
@@ -179,7 +179,7 @@ struct OwnProgramStart {
             imported.push_back(mod);
             return true;
         };
-        // The prelude is every program's ambient layer (design principles 10.2, layer 5): a body
+        // The prelude is every program's ambient layer (design principles 14.2, layer 5): a body
         // names what the prelude declares without importing it, and the table this builder owns
         // was empty when it was made. The imports gathered below are the module's own, and the
         // prelude is nobody's import, so it is gathered first, with its own imports (the prelude
@@ -521,7 +521,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         using Access = camel::core::module::detail::EntityAccess;
         if (expected != nullptr) {
             // A pass over the function `expected` is the instance of a generic function (design
-            // principles 9.1).
+            // principles 10.1).
             if (!Access::isGenericTemplate(*entity)) {
                 problem = std::format(
                     "'{}::{}' is not a generic function", module.name(), entryFunction);

@@ -2,7 +2,7 @@ id = "modules.rules_statement_blocks"
 order = 398
 tier = "fast"
 tags = ["feat", "modules", "rules", "rewrite"]
-desc = "Statement-block rules (design principles 9.11): a rule side is a block of statements and a value, its left side matches a contiguous segment of the target's statements, statements both sides write are anchors kept as they are, only-left statements are deleted, only-right statements are new and stand in the block's order, and the definition refuses an effect outside the left side or an anchor written in another order."
+desc = "Statement-block rules (design principles 11.2): a rule side is a block of statements and a value, its left side matches a contiguous segment of the target's statements, statements both sides write are anchors kept as they are, only-left statements are deleted, only-right statements are new and stand in the block's order, and the definition refuses an effect outside the left side or an anchor written in another order."
 
 [[tests]]
 name = "rules.blocks_forward_keeps_the_statement_and_drops_the_read"

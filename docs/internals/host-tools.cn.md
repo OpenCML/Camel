@@ -4,14 +4,14 @@
 
 ## 1. 职责
 
-内核与标准核心不知道自己被谁启动。启动者是宿主：`camel`、`camel-cpp`、Python 扩展、`std::cpp` 生成的程序。宿主装好内核与 `std`、找到安装、把外部输入交给程序、把诊断写到该写的地方、给出退出码；内核里没有"谁在调我"的分支。环境只说一次运行是什么，行为来自命令行与遍的参数，改变程序含义或输出的设置不进环境变量（原则 10.3）。工具不带编译器或求值器的第二份实现（原则 12）。原生模块里，签名在 `.cml`，C++ 只提供内核、只有 C++ 知道的事实、模块自带的类型，每项信息一个来源。
+内核与标准核心不知道自己被谁启动。启动者是宿主：`camel`、`camel-cpp`、Python 扩展、`std::cpp` 生成的程序。宿主装好内核与 `std`、找到安装、把外部输入交给程序、把诊断写到该写的地方、给出退出码；内核里没有"谁在调我"的分支。环境只说一次运行是什么，行为来自命令行与遍的参数，改变程序含义或输出的设置不进环境变量（原则 10.3）。工具不带编译器或求值器的第二份实现（原则 15.1、15.2）。原生模块里，签名在 `.cml`，C++ 只提供内核、只有 C++ 知道的事实、模块自带的类型，每项信息一个来源。
 
 ## 2. 边界与接口
 
 - 命令行：`src/tools/camel-cli/main.cpp#runCommand`、`src/tools/camel-cli/config.cpp#parseArgs`、`src/tools/camel-cli/opencmlrc.cpp#resolvePassListWithRc`。
 - 内核的宿主接口：`src/stdlib/std/install.cpp`（`camel::boot`）、`src/kernel/include/camel/utils/install_layout.h`（`resolveInstallRoot`、`buildModuleSearchPaths`、`camelHomeProblem`）、`src/kernel/include/camel/execute/entry_args.h`（`bindEntryArguments`、`unboundEntryParameters`、`registerEntryArgumentLoader`、`registerEntryResultSaver`）、`src/kernel/include/camel/execute/pass/base.h`（`applyPassesDetailed`、`requireKnownPasses`）。
 - Python：`src/bindings/python/module.cpp`；嵌入解释器 `src/stdlib/python/embed.h#ensureInitialized`。
-- 工具读内核只经两份只读接口（架构第 19 节）：`src/kernel/include/camel/execute/observer.h#ExecutionObserver` 与 `src/compile/include/camel/service/semantic/model.h#SemanticModel`。
+- 工具读内核只经两份只读接口：`src/kernel/include/camel/execute/observer.h#ExecutionObserver` 与 `src/compile/include/camel/service/semantic/model.h#SemanticModel`。
 - 剖析：`src/kernel/include/camel/profile/profile.h` 等；遍 `std::profile` 在 `src/stdlib/std/profile/profile.cpp`。
 - 原生模块：`src/stdlib/<模块>/module.cpp` 与 `CAMEL_EXECUTOR_FACTORY`；通用形状见 [operators.cn.md](operators.cn.md)。
 
@@ -25,6 +25,8 @@
 
 仍读环境的只有说明运行是什么的几处：`CAMEL_HOME`（安装根）、`CAMEL_PACKAGES`（追加的模块根，排在 `-I` 之后）、`CAMEL_STD_LIB`（与 `--stdlib` 同义）、`CAMEL_TILES_NVRTC`（CUDA 工具链所在），以及平台自己的名字。模块根次序：`-I`、`CAMEL_PACKAGES`、标准库、安装下的 `stdlib`；一个模块自己的目录在这些之前。读环境有一份账：`test/tools/check-env-switches.mjs` 扫 `src` 下每处 `getenv`，账外的 `CAMEL_*` 读取算违例。`std::cpp` 生成的程序不读改变输出的环境变量。
 
+程序停下之后的收尾也在这里，次序固定（`runCommand` 里的 `ReleaseExternalResources`，不论运行是返回、出故障还是中途退出）：先核对计数并终结还活着的值，再做完已释放而未终结的生命周期，然后读外部资源的读数（`--gc-check foreign` 打印它），最后 `disposeAllForeignResources`。核对在前，因为终结一个值会改变别的值的计数；全部都在上下文与模块卸下之前，因为释放代码在模块里。这是宿主的责任，内核不替它做：嵌入接口与 `camel-db` 不会自动得到这一步。
+
 ## 4. 入口参数与程序的结果
 
 入口图 `__root__` 与 `main` 有同样的形参。谁提供值不在编译期定：入口图是程序输入的函数，各消费者自己说开放参数的意义（重写遍当未知值，转储遍画成 `PORT`，调度遍报 `EntryArgumentMissing`，`onnx::export_model` 声明成模型输入）。入口函数的来源单独登记（`DebugMap::registerEntryOrigin`），因为遍会换掉入口图。
@@ -36,6 +38,8 @@
 ## 5. Python 与嵌入的解释器
 
 绑定 `_camel` 用稳定 ABI，与命令行同级。`Session` 持有进程里唯一的 `Context`，由模块 `_camel` 持有而非 C++ 静态对象，模块释放时在解释器与运行时静态对象都还活着时放掉。`Session.call` 经 `Definitions::libraryFunction` 取非泛型 `export func` 的图，经 `std::nvm` 的 `callGraph` 执行，是运行时已有的"原生调用方运行 Camel 函数"的那扇门，不另开路。数组以 DLPack 零拷贝交换，要求连续、单通道、宿主内存。诊断与故障映射成 `CamelError`/`DiagnosticError`/`FaultError`，位置由编译器给，绑定不拼，文本一字不改。`pip install` 之后不设环境变量：包内 `_native.py` 预载 `libcamel` 并把 `CAMEL_HOME` 指到包内。
+
+**Python 回调**：把 Python callable 传给函数类型的形参，它就成为一个目标是原生入口的函数值，程序里与别的函数值没有区别。闭包里装一个外部资源，持有 callable 与形参声明的签名；值没有了，由释放回调取 GIL 放掉引用。调用点不开激活，入口把实参转成 Python 对象、把返回值转回来；处在尾位置也按普通调用走，因为没有可以替换的帧。只有 `std::nvm` 有这条路，绑定正是经它执行。两边转不过去的签名在传参处以 `ArgumentNotConvertible` 拒绝，不等到调用中途：带 `with`、`var`、rest、`constas` 形参的，泛型的，以及参数或结果类型过不了边界的。callable 抛出异常，成为调用处的运行期故障，写明 Python 的错误，异常本身不穿过 Camel。
 
 嵌入的 CPython（模块 `python`、`pyplot`）：`import` 不执行代码（原则 14.1），解释器在第一个用到它的算子里初始化。入口先看 `Py_IsInitialized()`，已初始化就什么都不做；进程级的一次由内核里的 `src/kernel/include/camel/utils/once.h#runOnce` 守（各 `.cmo` 是 `RTLD_LOCAL`，守在模块里守不住进程级），抛异常时可重试。初始化失败在首次使用处成为运行期诊断；仍在导入期的只有选择哪个二进制：缺对应的 `libpy_bridge<标签>` 时报 `ModuleNotFound`。
 
@@ -52,6 +56,10 @@
 
 安装自足：不含构建机路径（`scripts/strip_build_rpath.py --check` 失败则删掉半成品、不盖戳）；核心库、工具、`.cmo` 带 `$ORIGIN` 相对 rpath，不依赖调用方导出变量；需要时随装工具链的 `libstdc++.so.6`，"运行时太旧"只能在写安装时检查（`scripts/cxx-runtime-guard.mjs#cxxRuntimeVerdict`，由 `test/plans/repo/tools/install_runtime.plan.toml` 守）。`camel-cpp`（`src/tools/camel-cpp/main.cpp`）跑 `std::cpp` 取 C++ 再用 `$CXX` 与安装的头编译。
 
+**随装的 `libstdc++`**：`scripts/collect-out.js` 问链接时用的编译器它的 `libstdc++.so.6` 在哪，拷进 `libs/`。若那是发行版自己的系统目录（`SYSTEM_LIBRARY_DIRS`），就不拷，并在构建输出里说明：运行它的机器就是给出这个库的机器。
+
+"运行时太旧"没法由程序自己说。版本要求写在 ELF 里，加载器在 `main` 之前就查，查不过进程直接结束。所以在写安装时问一次：用二进制自己的加载器跑 `ld.so --list bin/camel`，它映射的正是启动时会映射的东西。报告里有缺失的 `GLIBCXX` 版本，就打印两句话并以非零码退出，一句说需要哪个版本、找到的库最高到哪，一句说把够新的库放到哪里。加载器的其他抱怨不归它管。`bin/camel` 前面不设启动器去查，那会让每次启动都多出几个进程。代价是：把装好的目录拷到运行时更旧的机器、或丢了 `libs/`，看到的只有加载器自己的报错。
+
 ## 7. 随发行的工具
 
 七个可执行文件：`camel`、`camel-cpp`、`camel-ls`、`camel-db`、`camel-format`、`camel-codegen`、`camel-profiler`（`src/tools/CMakeLists.txt`）。每个工具的 `main` 第一件事调 `camel::initialize()`，之前不得触及 `libcamel` 的静态初始化。
@@ -59,6 +67,14 @@
 **调试器 `camel-db`**（`src/tools/debugger/`，原则 15.1）：被调试的程序总在单独的 worker 进程里；`DebugCore`（`src/tools/debugger/src/core/debug_core.h`）是控制一个程序的唯一地方，是 worker 里调度器的 `ExecutionObserver`，不认识 HTTP 与 DAP；DAP 适配器与网关只翻译与转发，里面没有调试逻辑，核心里没有传输。要点：程序只在一个节点运行之前（或故障处）停下；行与节点是多对多，断点按节点 origin 绑定，没有节点的行标为未验证并说明原因；呈现时默认一个函数的一次激活一帧，分支的臂折进函数帧，已算出的值按激活保存。不能被观察的后端（`std::jit` 机器码没有钩子，`std::prl` 无单一当前节点）由 `src/tools/debugger/src/run.cpp#debuggablePasses` 换成 `std::fvm` 并告诉用户；`std::fvm` 的顺序是并行调度器可选的一种合法顺序。编译边界停点停在两遍之间，用发行构建也有的遍后快照钩子，历史快照不可变。
 
 **对观察者的要求**：调度器对观察者的全部要求就是 `ExecutionObserver` 的几个钩子（节点开始、结束、故障、效应），没有观察者时多一次指针读，别无代价；`std::fvm` 的指令按编译器记在 pc 上的 origin 与它写的槽位映射到节点，没有节点的指令不是停点（见 [fvm-jit.cn.md](fvm-jit.cn.md)）。观察者不重排求值顺序，不为了能停而改变程序含义。
+
+**给工具读的图 `std::jgir`**（`src/stdlib/std/gir/json/gir.cpp`）：别的程序要读图，读这份 JSON，不解析 DOT 的文字。文档的 `format` 是 `camel.gir`，`version` 是格式版本；读者遇到不认识的版本必须拒绝，不猜。
+
+- **版本 3，缺省**，给编辑器一类要展示图的工具：`root` 与 `graphs`，每张图有端口、出口、引用的图、节点、边与区域。节点带种类、显示文字、输出类型、源码位置、标签，以及它对资源的访问 `accesses`。显示文字只供人看，要知道调用指向哪张图读 `callee`，不从文字里拆。同步边与顺序边只排先后、不占输入位。`LOOP` 节点自己不写 `accesses`，循环碰了什么看它区域里的节点。
+- **版本 2，`canonical=true`**，给比较用：没有名字、源码位置与显示文字（见 [检验](../design/testing/checking.cn.md) 第 9 节）。它与版本 3 的必有字段不同，所以是另一个版本而不是一个选项。
+- `egraph=true` 写的是 `egraph-serialize` 的格式，不加自己的字段。
+
+文档里的编号只在这一份里有效，重编一次就可能变；要跨次对应，用源码位置。
 
 **语言服务器 `camel-ls`**（`src/tools/lang-server/`）：只做协议，关于程序的一切来自语义层 `analyze()` 返回的 `SemanticModel`（只含文本、范围与字符串，编译在返回时已结束；见 [frontend.cn.md](frontend.cn.md)）。编辑只把文档标为过期，模型在请求需要或空闲时整个重建；文本不能编译时声明类型取自最近一次能编译的模型。编译器没说话的地方由作用域规则回答并标为非编译器所定（`RefFacts::resolved` 为假），重命名据此拒绝，模型只会说得少、不会说错。格式化请求用 `camel-format` 的同一个格式化器。
 
@@ -84,7 +100,7 @@
 
 **`nn`**（`src/stdlib/nn/`）：优化器作用在参数树上，更新是函数式的，`OptimizerState` 是不透明值；优化器答的就是它拿到的树，内存计划据此把调用当作更新（`optimizerReusingUris`，原则 3.5）；Adam 偏置修正由 C++ 优化器与 tiles 代码生成共用同一份逐步不融合的步骤（`src/stdlib/nn/adam_correction_steps.h#CAMEL_ADAM_CORRECTION`，见 [transforms-tiles.cn.md](transforms-tiles.cn.md)），主机与设备逐位一致。
 
-**其余**：`random` 的带键随机是键的纯函数，由 Philox 同一份头文件产出，各调度器与 `std::cpp` 逐位一致；全局流是对资源 `rng` 的写，保持书写次序。`sim` 是实参的纯内核，可并发。`fs`、`io`、`process`、`env` 的算子碰外部环境资源，有效应，只有从 `sync` 可达才运行。`json`、`re`、`hash`、`str`、`math`、`bytes` 是纯内核；`json::decode` 的坏文本得到错误值而非故障（原则 11.2）。
+**其余**：`random` 的带键随机是键的纯函数，由 Philox 同一份头文件产出，各调度器与 `std::cpp` 逐位一致；全局流是对资源 `rng` 的写，保持书写次序。`sim` 是实参的纯内核，可并发。`fs`、`io`、`process`、`env` 的算子碰外部环境资源，有效应，只有从 `sync` 可达才运行。`json`、`re`、`hash`、`str`、`math`、`bytes` 是纯内核；`json::decode` 的坏文本得到错误值而非故障（原则 14.5）。
 ## 10. 不变式
 
 1. 工具没有第二份编译器或求值器；调试器与语言服务器只经 `ExecutionObserver` 与 `SemanticModel`。
@@ -103,4 +119,4 @@
 - 总览与链接：[overview.cn.md](overview.cn.md)；遍驱动与提交检查：[graph-store.cn.md](graph-store.cn.md)、[passes-rewrite.cn.md](passes-rewrite.cn.md)。
 - 算子与资源契约：[operators.cn.md](operators.cn.md)；后端钩子：[nvm.cn.md](nvm.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)、[prl.cn.md](prl.cn.md)。
 - 值与内存：[values-memory.cn.md](values-memory.cn.md)；模块缓存：[modules-units.cn.md](modules-units.cn.md)；前端与语义层：[frontend.cn.md](frontend.cn.md)；tiles 与求导：[transforms-tiles.cn.md](transforms-tiles.cn.md)。
-- 规则出处：[原则](../principles.cn.md)（9.3、9.8、10.1、12、13.5）、[架构](../../architecture/abstractions.cn.md)（第 15、19 节）。
+- 规则出处：[原则](../design-principles.cn.md)（10.3、10.6、14.1、14.6、15.1、15.2）。

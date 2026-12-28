@@ -11,8 +11,8 @@
 # in a program built for it.
 #
 # The rows are the store's answers and not a derivation of them: `core.arrangeable` is a class (ii)
-# kind of scope Node in the fact layer (`docs/design/op-semantics/README.cn.md`, 10.1: a derivable
-# answer's place is the store, under a stamp; `docs/technical/40_graph_facts.md`, 2: the kind roster).
+# kind of scope Node in the fact layer (`docs/internals/facts.cn.md`, 4: a derivable
+# answer's place is the store, under a stamp; `docs/internals/facts.cn.md`, 4: the kind roster).
 # What this file reads is therefore the answer a pass gets, cut by the family of the node that gave it.
 
 [[tests]]

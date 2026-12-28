@@ -1,6 +1,6 @@
 # 标准库参考（二）：系统、数据与图操作
 
-本篇给查标准库公开接口与契约的人：每个函数写清签名、纯度与资源、失败时的行为、一个最小例子。约定的理由见 `docs/design/release/modules/stdlib.cn.md`（字符串、`Json`、集合、调用风格、输出）、`docs/design/release/modules/libraries.cn.md`（库怎样组织）与原则 3.3、3.6、12.1、11.2、11.3、8.8、11；语言本身的规则见同目录的 `evaluation.cn.md`、`errors.cn.md`、`graph.cn.md`。本篇收：`time`、`fs`、`io`、`process`、`env`、`json`、`hash`、`re`、`state`、`debug`、`this`，以及与图操作有关的 `graph`、`rewrite`、`transforms`、`autodiff`。领域库不在本篇。
+本篇给查标准库公开接口与契约的人：每个函数写清签名、纯度与资源、失败时的行为、一个最小例子。约定的理由见 `docs/design/modules/stdlib.cn.md`（字符串、`Json`、集合、调用风格、输出）、`docs/design/modules/libraries.cn.md`（库怎样组织）与原则 3.3、3.6、12.1、11.2、11.3、8.8、14.5；语言本身的规则见同目录的 `evaluation.cn.md`、`errors.cn.md`、`graph.cn.md`。本篇收：`time`、`fs`、`io`、`process`、`env`、`json`、`hash`、`re`、`state`、`debug`、`this`，以及与图操作有关的 `graph`、`rewrite`、`transforms`、`autodiff`。领域库不在本篇。
 
 ## 0. 约定
 
@@ -8,7 +8,7 @@
 
 签名写成 `名字<with 参数>(普通参数) => 结果`，后面跟纯度或资源子句。
 
-- **被处理的值是普通参数，配置是 `with` 参数**（原则 11.4）：`path->read_text`、`text->write_text<'out.txt'>`、`'a,b'->split<','>`。两个参数地位对等时都是普通参数（`merge(m1, m2)`）。
+- **被处理的值是普通参数，配置是 `with` 参数**（原则 14.5）：`path->read_text`、`text->write_text<'out.txt'>`、`'a,b'->split<','>`。两个参数地位对等时都是普通参数（`merge(m1, m2)`）。
 - **没有函数体的声明是原子算子**，签名后写 `from 'uri'` 指出实现；其余都是用 Camel 写的库函数。参考只写接口，不区分两者。
 - **位置**：字符串的位置与长度按码点计；文件的偏移与大小按字节计，文件接口分文本（`string`，UTF-8）与二进制（`Bytes`）两套，之间只经 `bytes::encode`、`bytes::decode` 相接。
 - **时刻与时长**：时刻是 `float`，自 1970-01-01 00:00 UTC 起的秒数，带小数；时长是秒数的 `float`。
@@ -29,7 +29,7 @@
 
 ### 0.4 标准库的通用约定
 
-- **操作返回新值，不就地改**（原则 11.3）；排序只有 `sort`。
+- **操作返回新值，不就地改**（原则 14.5）；排序只有 `sort`。
 - **同样的值写成的文字在各平台上是相同的字节**：不写 `\r\n`；目录列表按名字的字节序。
 - **字符串插值用反引号**：`` `step ${i}: loss ${l:.4f}` ``。
 
@@ -574,7 +574,7 @@ check_text(r: CheckReport) => string
 
 ## 14. `transforms` 与 `autodiff`：程序变换
 
-变换是"函数到函数的函数"：接收一个函数值，交出新函数，类型随之改变；原函数不变。三个图算子 `reinterp`、`split`、`transpose` 各处理一次调用、分支、循环、闭包与效应，`grad`、`vjp`、`jvp`、`vmap` 是库里用 Camel 写的、建在它们之上的组合（原则 12.1；设计见 `docs/design/release/transforms/`）。变换标 `#macro`：参数在图上已可用时由 `std::macro` 提前做，否则在求值时做；同一个变换配同一个规则集作用在同一张图上只做一次，交出的函数只执行那张已建好的图。调用三个图算子是对只读资源 `graph` 的一次访问。
+变换是"函数到函数的函数"：接收一个函数值，交出新函数，类型随之改变；原函数不变。三个图算子 `reinterp`、`split`、`transpose` 各处理一次调用、分支、循环、闭包与效应，`grad`、`vjp`、`jvp`、`vmap` 是库里用 Camel 写的、建在它们之上的组合（原则 12.1；设计见 `docs/design/transforms/`）。变换标 `#macro`：参数在图上已可用时由 `std::macro` 提前做，否则在求值时做；同一个变换配同一个规则集作用在同一张图上只做一次，交出的函数只执行那张已建好的图。调用三个图算子是对只读资源 `graph` 的一次访问。
 
 变换与调用分两步写：`let step = with_grad(loss)`，循环里 `step<m>(x, y)`。
 

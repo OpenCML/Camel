@@ -3,7 +3,7 @@
 
 /*
  * What a tensor's static type is, now that `Tensor` is an alias of the native array type
- * (docs/design/arrays-memory/README.cn.md section 5): the predicate every entry point that takes a
+ * (docs/design/values/arrays.cn.md section 1): the predicate every entry point that takes a
  * tensor reads, and the facts an operator sees through it.
  */
 
@@ -77,7 +77,7 @@ TensorFacts tensorFactsOf(const Type *type) {
     // A numeric array (`f32[2, 3]`, the spelling the alias hands out, and any numeric array a
     // program writes): the element type is the dtype and the stated extents are the shape. An
     // extent nobody wrote is unknown, and an array whose rank is open states no shape at all.
-    // Every array a value can have states its element type (design principles 5.1), so there is
+    // Every array a value can have states its element type (design principles 7.1), so there is
     // no dtype-less array to answer for.
     if (array->elemType() != nullptr && isSupportedTensorScalar(array->elemType()->code())) {
         TensorFacts facts;

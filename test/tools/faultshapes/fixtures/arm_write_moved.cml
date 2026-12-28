@@ -8,7 +8,7 @@
  * The reading this fixture takes is what the rewrite engine does with it. `[rewrites]` prints how
  * many rewrites the rules fired (one `run` with `explain: true`, design 8.7), so a reader can tell
  * "the rule did not match" from "the rule matched and the engine kept the write". The engine keeps
- * an external access: design principles 9.7 says a graph that holds one keeps it, and that a rule
+ * an external access: design principles 11.1 says a graph that holds one keeps it, and that a rule
  * application may not drop it. So the value changes while the write stays, or neither changes --
  * either way the two sections below are what a differential run compares.
  */

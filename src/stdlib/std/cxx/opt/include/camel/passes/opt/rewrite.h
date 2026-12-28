@@ -9,7 +9,7 @@
  * The graph module's `graph.merge_attributes`, `graph.replace` and `graph.erase` kernels act on a
  * transaction a caller may fill with any rewrite it likes, so the judgement they need -- may this
  * node go, is that one downstream, and which ordering must a replacement inherit -- is the opt
- * module's, stated once there and called from here (docs/design/op-semantics 6.4).
+ * module's, stated once there and called from here (docs/design/operators/permissions.cn.md 5).
  *
  * The definitions are the module's: this header declares what another module calls, so a caller
  * states the dependency it has instead of reaching into the module's own headers.
@@ -34,9 +34,9 @@ using camel::runtime::gc_node_ref_t;
 /// The identity of an expression for the merge of two: its operator, its type, what it reads (past
 /// the gates that only forward), the region it stands in and the numeric permissions it was
 /// granted. The permissions are part of the key: two otherwise identical operations granted
-/// different permissions (design principles 7.5) may compute different bits, and merging them
+/// different permissions (design principles 8.5) may compute different bits, and merging them
 /// would give one of them permissions it was not granted, or take some away. They are not merged
-/// (docs/design/op-semantics 6.4). The node attributes are not part of the key: each attribute's
+/// (docs/design/operators/permissions.cn.md 5). The node attributes are not part of the key: each attribute's
 /// key says whether two nodes that differ in it may become one and what the one keeps
 /// (attr::merge).
 using MergeKey = std::tuple<

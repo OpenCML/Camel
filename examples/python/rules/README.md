@@ -15,7 +15,7 @@ python examples/python/rules/basket.py
 up: the wheel carries the runtime and the standard library under `camel/.cmlenv/`, and the package
 points `CAMEL_HOME` at it (`camel/_native.py`). Fields of the binding -- the array crossing, the
 exceptions, the extension module -- are documented in
-[docs/technical/57_python_bindings.md](../../../docs/technical/57_python_bindings.md).
+[docs/internals/host-tools.cn.md](../../../docs/internals/host-tools.cn.md).
 
 ## What the run prints
 

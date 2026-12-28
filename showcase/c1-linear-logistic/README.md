@@ -84,7 +84,7 @@ dominates, and there Camel is 17–21% slower.
   per-step difference of order 1e-7 into 1e-2 within tens of steps, so logged steps are bounded
   at `2e-02` relative (measured worst: 1.2e-02).
 - The final loss uses `1e-02` relative and the final metric (MAE / accuracy) `1e-02` absolute.
-- The two runs are not bit-identical, and cannot be: design principles 7 promises bit-for-bit
+- The two runs are not bit-identical, and cannot be: design principles 8 promises bit-for-bit
   equality only for the same algorithm on the same back end.
 
 `compare.py` exits non-zero when a bound is exceeded, so a failing plan entry means a real
@@ -103,7 +103,7 @@ numeric disagreement.
 
 ### Differentiation spelling
 
-Design principles 9.9: weights are `with` parameters, and
+Design principles 12.1: weights are `with` parameters, and
 `with_grad(loss)<m>(x, y)` differentiates the first `with` parameter, returning a gradient of
 the same type as `m`; the remaining `with` parameters are constants and ordinary parameters are
 data.  This example binds `with_grad(loss)` outside the loop and calls it with the weights

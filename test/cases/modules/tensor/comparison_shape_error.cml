@@ -1,6 +1,6 @@
 /**
  * `a === b` is the elementwise comparison, so its shape rule is the rule of every elementwise
- * operation (design principles 4.2): two shapes that do not broadcast are a runtime error, and
+ * operation (design principles 6.2): two shapes that do not broadcast are a runtime error, and
  * the error names the operator that could not broadcast them. `a == b` on the same two arrays
  * is `false` instead, because different shapes are simply not equal.
  */

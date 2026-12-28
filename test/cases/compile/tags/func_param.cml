@@ -1,4 +1,4 @@
-/// A parameter that carries a function (design principles 6.2): it is a type parameter the
+/// A parameter that carries a function (design principles 9.2): it is a type parameter the
 /// declaration's condition selects with `is_function::<F>()`, and the tag is written with the
 /// name of a function as its argument, on a field and on a function alike.
 

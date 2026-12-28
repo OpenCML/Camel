@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The locks of an `atomic` block (design concurrency, layer 4), taken at the block's entry and
+ * The locks of an `atomic` block (docs/design/evaluation/concurrency.cn.md 4), taken at the block's entry and
  * given back at its exit.
  *
  * A resource is locked by its identity: an ambient resource by its name, a handle by the object it

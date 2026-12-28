@@ -1,6 +1,6 @@
 /**
  * A string is always valid UTF-8, indexed and measured in code points (design principles
- * 11.1); binary data is `Bytes`.
+ * 14.5); binary data is `Bytes`.
  */
 
 import { encode, decode, from_array } from bytes

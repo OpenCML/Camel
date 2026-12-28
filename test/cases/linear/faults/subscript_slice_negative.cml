@@ -1,6 +1,6 @@
 /**
  * A negative bound of a subscript slice is a fault, not a count from the end (design principles
- * 3.9, 5.4): SliceOutOfRange at the bracket, with both bounds and the length.
+ * 3.6, 7.4): SliceOutOfRange at the bracket, with both bounds and the length.
  */
 
 func part(xs: int[], a: int, b: int) => int[] {

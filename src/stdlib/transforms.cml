@@ -6,7 +6,7 @@
  *
  * Everything it exports is an operator whose result is a new function, which a pass cannot be
  * (`src/stdlib/transforms/jvp.h`): `reinterp<H>(f)` replaces the primitives of `f` by the meaning the
- * rule set `H` gives them (`docs/design/program-transforms/README.cn.md` 4.1), and `jvp`, `vmap`,
+ * rule set `H` gives them (`docs/design/transforms/skeleton.cn.md` 3), and `jvp`, `vmap`,
  * `split`, `transpose` are the transforms written over it. The signatures are computed from the
  * argument, so they are recorded in `src/stdlib/transforms/signatures/transforms.cml`.
  */

@@ -1,4 +1,4 @@
-// `bf16` and `f16` are floating types of the language (design principles 7.3), and their tangent
+// `bf16` and `f16` are floating types of the language (design principles 8.3), and their tangent
 // space is their own type, exactly as `f32`'s is (9.9: the tangent space is settled type by type).
 // So a constant of one of them has a tangent like any other constant's -- the zero its space
 // registers -- and a rule that multiplies that tangent by a coefficient must be able to drop the

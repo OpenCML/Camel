@@ -34,7 +34,7 @@ bool planInnerLoops(
     std::string &why);
 
 // ---------------------------------------------------------------------------------------------
-// A loop's cut (design 4.2; design principles 3.10 and 9.9).
+// A loop's cut (design 4.2; design principles 4.3 and 12.1).
 //
 // The exit of a lifted loop is the LOOP node itself. A body that is not a loop answers with a tuple
 // fill holding (value, tangent); a loop cannot, because its whole value *is* the state and `jvp`

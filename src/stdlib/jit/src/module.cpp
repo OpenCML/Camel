@@ -17,7 +17,7 @@
  *
  * The operator surface is declared, not exported here: `stdlib/jit.cml` declares `jit:exec` the way
  * `stdlib/onnx.cml` declares `onnx:run` -- one signature in one place -- and this module keeps the
- * kernel, the executor and the purity (design principles 6.4).
+ * kernel, the executor and the purity (design principles 9.4).
  */
 
 #include "src/stdlib/jit/src/compile_pass.h"
@@ -60,9 +60,9 @@ class JitModule final : public BuiltinModule {
             [](const camel::core::context::context_ptr_t &context) -> std::unique_ptr<GraphIRPass> {
                 return createJitCompilePass(context);
             });
-        // `#jit` is a standard tag of the core (design principles 13.4) and this pass is its
+        // `#jit` is a standard tag of the core (design principles 13.7) and this pass is its
         // reader: registering as one is what keeps a pipeline that writes the tag and names the
-        // pass from being reported as writing a fact nobody reads (design principles 9.4).
+        // pass from being reported as writing a fact nobody reads (design principles 9.6).
     }
 
     bool load() override {

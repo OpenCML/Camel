@@ -780,7 +780,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Runs `graph` of `program` and hands back its value: the fast VM's entry for a caller that
     /// holds a graph and arguments rather than a whole program to run. The node VM's `callGraph` is
     /// the same entry on its machine, and both exist for the same caller: a program that calls a
-    /// scheduling pass (design principles 9.1), a kernel that executes the function it is given,
+    /// scheduling pass (design principles 10.1), a kernel that executes the function it is given,
     /// the bindings. The arguments fill the graph's parameters and `withArguments` its `with`
     /// ports; `closure` fills the body's captured values, which only a caller holding the function
     /// value knows -- a caller that does not leaves them as the graph has them.

@@ -117,4 +117,4 @@
 
 ## 10. 与相邻组件
 
-计划的计算在 `src/stdlib/std/exec/exec_plan.cpp`，行的唯一执行入口是 `applyRefEntriesAtPosition`；帧在 `src/kernel/include/camel/core/context/frame.h`。更新是否原地由 [`../values/semantics.cn.md`](../values/semantics.cn.md) 第 2.2 节定，本篇只规定定下之后引用怎样走。相邻：[exec-relation.cn.md](exec-relation.cn.md)、[values-memory.cn.md](values-memory.cn.md)、[prl.cn.md](prl.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)。
+计划的计算在 `src/stdlib/std/exec/exec_plan.cpp`，行的唯一执行入口是 `applyRefEntriesAtPosition`；帧在 `src/kernel/include/camel/core/context/frame.h`。更新是否原地由 [`../values/semantics.cn.md`](../design/values/semantics.cn.md) 第 2.2 节定，本篇只规定定下之后引用怎样走。相邻：[exec-relation.cn.md](exec-relation.cn.md)、[values-memory.cn.md](values-memory.cn.md)、[prl.cn.md](prl.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)。

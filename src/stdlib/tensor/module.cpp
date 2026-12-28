@@ -65,7 +65,7 @@ class TensorExecutor : public Executor {
 /// result's extents are the operand's with the `axis` removed -- or `keepdims` keeps --
 /// so they follow from a *value*, and the only type a declaration could write is `T[..]`. That
 /// type is a claim the value can contradict: the answer is the element itself when the reduction
-/// leaves rank 0 (design principles 5.4), and a cotangent typed array over a value that has no
+/// leaves rank 0 (design principles 7.4), and a cotangent typed array over a value that has no
 /// rank is read as a pointer (`modules/tensor/ops/reduction_ops.cpp#meanAxisStatedInfer`). Its
 /// signature is computed, and it is recorded in `stdlib/signatures/tensor.cml`.
 ///
@@ -156,7 +156,7 @@ TensorModule::TensorModule(context_ptr_t ctx) : BuiltinModule("tensor", ctx) {
     // be derived from the operator's name, and it is named, with this reason, in
     // `camel/core/forward.h#ruleKeyExceptions()`.
     // `Tensor` is no type name: a tensor's type is the array spelling that states its element type
-    // (`f32[..]`, `f32[2, 3]`, docs/design/arrays-memory/README.cn.md section 5.1), and a program
+    // (`f32[..]`, `f32[2, 3]`, docs/design/values/arrays.cn.md section 1), and a program
     // that writes the old name writes an unknown name. The name qualifies nothing either: the
     // constructors and loaders this module exports stand under their own names (`ones`,
     // `from_bytes`), as every module's exports do.
@@ -202,7 +202,7 @@ bool TensorModule::load() {
         return true;
     // The run's thread limit, installed once into the kernel pool before any kernel can size it:
     // `-t` sets every pool of the run, the schedulers and the modules alike, and nothing else
-    // does (design principles 9.3: a setting is not an environment variable). Without `-t` this
+    // does (design principles 10.3: a setting is not an environment variable). Without `-t` this
     // is the hardware concurrency.
     camel::tensor::kernels::setNumThreads(static_cast<int>(context_->threadLimit()));
     // The GEMM's library pool is recorded from the run's own number, never from the resolved
@@ -213,7 +213,7 @@ bool TensorModule::load() {
         context_->maxThreads() > 0 ? static_cast<int>(context_->maxThreads()) : 1);
     ::camel::registrations::tensor::installExecutorFactories(context_);
     // The results of these operators may cross the bridge into a generated program as runtime
-    // objects (docs/design/cpp-standalone/README.cn.md 9). The signature here says only what kind
+    // objects (docs/design/targets/cpp.cn.md 8). The signature here says only what kind
     // of value they return; one call's concrete type depends on the type argument and on the
     // shape it is given, and is described by the call site.
     context_->execMgr().declareBridgeSignature("tensor:ones", "T[...]");
@@ -240,7 +240,7 @@ bool TensorModule::load() {
     }();
     (void)refinerAdded;
     // A tensor is a numeric array: `==` compares two of them by shape and by element, as it does
-    // for any array (design principles 4.2), and the core reaches that comparison through the
+    // for any array (design principles 6.2), and the core reaches that comparison through the
     // array type itself -- a tensor's element type is written, so the array's own rule answers.
     // A Tensor parameter of `main` given on the command line is a .npy file (the extension
     // may be left out, as in the layout nn.save_params writes). The tensor is checked against

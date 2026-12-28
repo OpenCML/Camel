@@ -1,6 +1,6 @@
 /**
  * `m[.., idx]`: an integer array on a dimension other than the first, with a repeated index (design
- * principles 5.4). The positions the indices name are taken in the order the indices give, along
+ * principles 7.4). The positions the indices name are taken in the order the indices give, along
  * the dimension the subscript wrote them on, and every other dimension is kept whole: a repeated
  * index repeats that dimension's slab and the result states the indices' own length on that
  * dimension, `f32[2, 3]` here -- `taken` takes the result with a parameter that states exactly

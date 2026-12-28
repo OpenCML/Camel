@@ -1,5 +1,5 @@
 // `for` over a string takes its code points, each a one-character string, as `s[i]` gives
-// them (design principles 11.1): an ASCII text and a text of multi-byte characters have one
+// them (design principles 14.5): an ASCII text and a text of multi-byte characters have one
 // round per code point, the characters are the same values `s[i]` gives, an empty string has
 // no round, a loop inside the body reads the character as a string of its own, and a
 // `for ... while` stops after as many characters as its condition allows.

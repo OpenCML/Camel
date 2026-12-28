@@ -3,7 +3,7 @@
 
 /*
  * Sum types: `type Shape = enum { Circle(float), Rect { w: float, h: float }, Empty }`
- * (design principles 5.3).
+ * (design principles 7.3).
  *
  * Two objects describe an enum:
  *
@@ -84,7 +84,7 @@ class EnumDecl {
     /// that the variants (and other declarations of the module) can refer to it. `name` is
     /// the name as written with its namespace path (`Shape`, `geo::Shape`); `module` is the
     /// module that declares the type (an operator on a value of it is looked for there as well,
-    /// design principles 5.7). A module outlives every declaration it makes, so the declaration
+    /// design principles 7.7). A module outlives every declaration it makes, so the declaration
     /// keeps it without owning it.
     static EnumDecl *create(
         const std::string &name, std::vector<std::string> params, module::Module *module = nullptr);
@@ -92,7 +92,7 @@ class EnumDecl {
     const std::string &name() const { return name_; }
     /// The module that declares this type, or nullptr when the declaration was made outside a
     /// module. It is the module itself, not a name of it: a named type's identity is the
-    /// declaration (design principles 5.2), and the one thing a reader needs from it -- which
+    /// declaration (design principles 7.2), and the one thing a reader needs from it -- which
     /// module's operators a value of the type goes to (5.7) -- is answered without searching
     /// any collection for a name.
     module::Module *module() const { return module_; }

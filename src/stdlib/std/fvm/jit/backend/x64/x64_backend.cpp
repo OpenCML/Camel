@@ -245,7 +245,7 @@ constexpr uint32_t kLocalLabelPcBase = 0x7F000000u;
 // The instructions a native round runs with no runtime behind them: arithmetic, comparison, branch
 // and join. They neither allocate nor reach a safepoint; the integer divisions run natively and
 // fault through the trap check they already carry (markDivision), which is the driver's, the float
-// divisions and the comparisons have no fault path at all (design principles 7.1), and the integer
+// divisions and the comparisons have no fault path at all (design principles 8.1), and the integer
 // remainder is the one helper call allowed among them, because it stores its own result, does not
 // allocate and does not poll. What goes through the runtime is the other kind a round may hold
 // (instructionNeedsRuntime), and a round that holds one polls at its back edge.
@@ -1120,7 +1120,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     // Whether anything of this graph's bytecode other than the PICK at `pickPc` reads `slot`.
     // The fused compare-branch of LCMP_HANDLER does not write the comparison's result slot (it
     // only sets the flags the PICK branches on), so a comparison keeps that form only when the
-    // branch is its result's single reader (07_jit_architecture.md, "比较结果仅被后继 PICK
+    // branch is its result's single reader (docs/internals/fvm-jit.cn.md, "比较结果仅被后继 PICK
     // 消费时"). A slot is read as a positive operand; a non-positive operand is a static-area
     // slot or not a slot at all. The operand lists below are the ones each instruction reads
     // from the frame. An instruction whose operands this does not name answers "reads", so the
@@ -1366,7 +1366,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             x64::VRegId v0 = nextVReg++, v1 = nextVReg++, vr = nextVReg++;
             loadOperandToVReg(bc, 0, d0, staticBase, v0, build);
             loadOperandToVReg(bc, 1, d1, staticBase, v1, build);
-            // A float division by zero is the IEEE division, not a fault (design principles 7.1),
+            // A float division by zero is the IEEE division, not a fault (design principles 8.1),
             // so there is no divisor check to emit.
             build.emitVXmmDiv(vr, v0, v1);
             storeResultFromVReg(dr, vr, build);

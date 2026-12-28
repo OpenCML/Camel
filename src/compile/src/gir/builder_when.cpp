@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The applicability condition of a declaration (design principles 4.4).
+ * The applicability condition of a declaration (design principles 6.4).
  *
  * `func f(...): T when p { ... }` is selected only where `p` holds. The condition is a
  * compile-time predicate over the declaration's type parameters and its `with` parameters; it
@@ -17,7 +17,7 @@
  * this way, not answered by the compiler.
  *
  * A condition is written in a declaration, and it resolves names where that declaration is
- * written, as a call in its body would (design principles 10.2): the module's own generic
+ * written, as a call in its body would (design principles 14.2): the module's own generic
  * functions first, then the ones its imports bring by name, selectively or as a module prefix,
  * then the prelude. A predicate in another module therefore works exactly as a local one, and
  * the module a call in another module selects it from does not change what its condition means.
@@ -985,7 +985,7 @@ WhenResult Builder::whenOfPredicateCall(const WhenFrame &frame, const GCT::node_
     }
     // A predicate is a pure function of the types it is given, so its answer is remembered by that
     // pair: the guard of a `match type` case and the `when` of a declaration ask the same question
-    // about the same type, and the second one is answered from here (design principles 5.5).
+    // about the same type, and the second one is answered from here (design principles 7.5).
     // A call that passes values is not remembered -- its answer depends on them --
     // and an answer that could not be settled is not remembered either, since a later instance may
     // be the one that can settle it.
@@ -1151,7 +1151,7 @@ WhenResult Builder::whenOfOperatorCall(const WhenFrame &frame, const GCT::node_p
         }
     }
     // Any other call: a type function is an ordinary function that runs at compile time (design
-    // principles 5.5), so a condition evaluates a call the same way a folded body's own calls are
+    // principles 7.5), so a condition evaluates a call the same way a folded body's own calls are
     // evaluated -- an operator over constants, an ordinary function of this module or of one it
     // imports, or a predicate this condition reaches through one of them. The evaluator refuses
     // what is not a pure body over compile-time constants (a `sync` function, a `var`, a body
@@ -1438,7 +1438,7 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
     }
     // Only a call of a declared function is settled here. A function value, an operator of a
     // module and a name with no selected declaration keep the ordinary build, which decides them:
-    // a `static` call through a function value is a specialization (design principles 6.5), and
+    // a `static` call through a function value is a specialization (design principles 9.7), and
     // a rule right side expands its own calls where the rule is applied.
     GCT::node_ptr_t head = call->at(0);
     while (head != nullptr && head->type() == GCT::NodeKind::WITH) {
@@ -1478,7 +1478,7 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
     }
     switch (folded.refusal) {
     case FoldRefusal::HasEffects:
-        // The effects stay code; `static` does not execute accesses (design principles 6.5). The
+        // The effects stay code; `static` does not execute accesses (design principles 9.7). The
         // call is expanded at the call site, where the effects are built as the code they are.
         return nullptr;
     case FoldRefusal::NotAProgramCall:
@@ -1491,7 +1491,7 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
     case FoldRefusal::ArgumentNotConstant:
         // Every argument was known, and the body still depends on a value the build does not
         // know: the call is expanded, and what the build does not know stays code (design
-        // principles 6.5). It is not a step that cannot be done.
+        // principles 9.7). It is not a step that cannot be done.
         return nullptr;
     case FoldRefusal::ResultNotConstantKind:
     case FoldRefusal::TooDeep:
@@ -1506,7 +1506,7 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
         // Every argument was known, so the marked step is not one the build can leave for
         // later: a result kind a compile-time constant cannot hold, a computation that fails, a
         // recursion with no end, or a body the one evaluator cannot read is a compile-time error
-        // (design principles 6.5).
+        // (design principles 9.7).
         reportFoldRefusal(reported, call);
     }
     return nullptr;
@@ -1517,7 +1517,7 @@ node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &cal
     // The body of a `static` call is built where the marked call stands, so the values the call
     // bound are values the build knows inside that body. Its pure computations over them are
     // known there too and are computed while the graph is built: the known part of the expansion
-    // is what the one evaluator the build has computes (design principles 6.5).
+    // is what the one evaluator the build has computes (design principles 9.7).
     if (staticExpansionCall() == nullptr || call == nullptr ||
         call->type() != GCT::NodeKind::LINK || call->size() == 0) {
         return nullptr;
@@ -1537,7 +1537,7 @@ node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &cal
     if (folded.refusal == FoldRefusal::NotEvaluable || folded.refusal == FoldRefusal::TooDeep) {
         // A computation whose inputs the build knows and whose value the build cannot produce is
         // the marked step that cannot be done: reported where the marked call stands, with the
-        // expression and the reason (design principles 6.5). A computation inside a branch arm or
+        // expression and the reason (design principles 9.7). A computation inside a branch arm or
         // a loop body is left as code, as the one evaluator reads only the arm it takes: what the
         // build cannot tell is taken stays the run-time step it was written as.
         if (armStack_.empty()) {

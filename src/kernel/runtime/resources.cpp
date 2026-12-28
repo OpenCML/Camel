@@ -570,7 +570,7 @@ class Resolver {
     bool mayAlias(const camel::graph::Graph &graph, gc_node_ref_t a, gc_node_ref_t b) const;
 
     /// Where the graph's return value comes from, as a `ResultAlias` whose operand is a norm
-    /// port (design effects plan 3.3). Fresh when it makes a new resource, Same when it returns
+    /// port (docs/design/evaluation/resources.cn.md 6). Fresh when it makes a new resource, Same when it returns
     /// one of its norm ports. A view of a port is Same at the footprint: the whole port.
     sem::ResultAlias resultOf(const camel::graph::Graph &graph, gc_node_ref_t returnValue) const;
 
@@ -720,7 +720,7 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 });
         }
     }
-    // What the graph hands back (design effects plan 3.3). No return value, or no return:
+    // What the graph hands back (docs/design/evaluation/resources.cn.md 6). No return value, or no return:
     // nothing of the caller's escapes, which is fresh.
     const camel::graph::NodeRef returned = graph->view().returnValue();
     if (returned != camel::graph::kNoNode && graph->view().contains(returned)) {
@@ -1228,7 +1228,7 @@ NodeResources Resolver::call(const camel::graph::Graph &graph, gc_node_ref_t ref
         // `declaredClauseAt` reads the same place, through the same reading. A type that writes a
         // clause is read as written, `pure` included: `pure` is the clause that names no access and
         // no outside effect, but it does not say what the call allocates. A type that promises
-        // nothing (a `Generic` clause: no clause written, `docs/design/effects/README.cn.md` 2.2)
+        // nothing (a `Generic` clause: no clause written, `docs/design/evaluation/resources.cn.md`)
         // is not a reading at all, so the call keeps the conservative one: recording it as
         // `unknown` is the honest answer about a value whose reach the program does not state.
         // Reaching that fallback is a fact about the type, not about the call site; one type that
@@ -1277,7 +1277,7 @@ NodeResources Resolver::call(const camel::graph::Graph &graph, gc_node_ref_t ref
         return r;
     }
     // A callee whose type publishes its resources: the accesses of the call come from the type's
-    // clause (design effects plan 2.3), not from walking the body; where its result comes from and
+    // clause (docs/design/evaluation/resources.cn.md 4), not from walking the body; where its result comes from and
     // what it allocates are facts of the callee's graph, read from its footprint summary. A
     // Generic type (a Camel body, until its signature is inferred) keeps the body walk. So does a
     // signature that names a capture: it says which value the callee captured, and the walk reads
@@ -1374,13 +1374,13 @@ NodeResources Resolver::fromSignature(
         r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
     }
     // A capture is an extra argument the type names by position and nothing else
-    // (`ResourceSignature::captures` is a list of positions; design effects plan 3.4's table of the
+    // (`ResourceSignature::captures` is a list of positions; docs/design/evaluation/resources.cn.md 5's table of the
     // graph data model: after a direct call's `with` arguments, and inside the FILL that builds the
     // closure when it is a function value). Its class therefore comes from *the captured value's
     // type*, never from a guess:
     //
-    //   * a handle (`Ref<T>`, a named reference type) is one resource per value (design effects
-    //     plan 3.2), so the class is the declaration's name for it and the value says which one.
+    //   * a handle (`Ref<T>`, a named reference type) is one resource per value (
+    //     docs/design/evaluation/resources.cn.md 2), so the class is the declaration's name for it and the value says which one.
     //     When this graph hands that value over -- a direct call's `with` argument, a FILL's input
     //     for a closure built here -- the access names it; when it does not, the access is "one
     //     handle of that class", which is an unknown *of a class* and not the global unknown the
@@ -1389,7 +1389,7 @@ NodeResources Resolver::fromSignature(
     //     read: its parameters have no operand to land on here, because the call of it is inside
     //     the closure's body;
     //   * a value with no identity is no resource at all -- copying it into the closure is not an
-    //     effect a caller can observe (design principles 10.5), so it produces no access.
+    //     effect a caller can observe (design principles 3.5), so it produces no access.
     //
     // Only a capture whose value this graph neither holds nor types keeps the conservative answer,
     // and that is the opaque case: nothing says which resource it is.
@@ -2264,7 +2264,7 @@ struct BeyondCoverage {
 /// the clause's answer applied to the reading, not an unconditional one.
 ///
 /// Two readings stay counted and passed, for their own reasons: a cell of a variable (mutability
-/// is declared where the variable is, design effects plan 5.1), and a class the footprint names
+/// is declared where the variable is, docs/design/evaluation/state.cn.md 1), and a class the footprint names
 /// but a clause cannot spell (`any object`, `any handle`: the analysis knows the class, and design
 /// principles 3.3 models "may reach any one of them" deliberately -- refusing those is an item of
 /// its own).
@@ -2308,7 +2308,7 @@ BeyondCoverage beyondCoverage(
         }
     }
     for (const sem::ResourceAccess &access : footprint.accesses) {
-        // A cell of a variable is not in a `uses` clause (design effects plan 5.1: mutability is
+        // A cell of a variable is not in a `uses` clause (docs/design/evaluation/state.cn.md 1: mutability is
         // declared where the variable is), so it is counted and passed.
         if (access.resource.cls == ResourceClass::Variable) {
             if (report != nullptr) {
@@ -2914,7 +2914,7 @@ orderStandsOf(const GCGraph &graph, gc_node_ref_t ref) {
     return stands;
 }
 
-/// One half of the tier (docs/design/graph-editing/README.cn.md 8.1), read from the access table
+/// One half of the tier (docs/design/evaluation/effect-facts.cn.md 4), read from the access table
 /// the checks already build: did the draft add an access? A node the draft made that carries none
 /// (a constant, a copy of a value) adds none. The other half is `GraphDraft::lowLevelEdits`, and
 /// the table is why both are read: a commit is asked by which edit it used, and a node made with no
@@ -3857,7 +3857,7 @@ std::optional<CommitViolation> atomicPlacementViolation(const GCGraph &graph) {
         .text   = std::format(
             "graph '{}' holds an `Atomic` region (#{}) that is not in the body of an each-family "
             "node: `do atomic` is a property of the rounds of an `each` or `each arrived` body "
-            "(design concurrency, layer 4), so the locks this region names belong to those rounds, "
+            "(docs/design/evaluation/concurrency.cn.md 4), so the locks this region names belong to those rounds, "
             "and no round of this graph takes them",
             graph.name(),
             placed->region),
@@ -3934,7 +3934,7 @@ std::optional<CommitViolation> commitViolation(
     const ResourceOwner *beforeProgram, bool asksEffects, bool asksOrder, const EditNote *edits,
     size_t editCount, CommitCheckWalks *walks, const camel::core::type::FunctionType *declaration,
     bool declarationStated) {
-    // The tier first, and before any resolver runs: docs/design/graph-editing/README.cn.md 8.1's
+    // The tier first, and before any resolver runs: docs/design/evaluation/effect-facts.cn.md 4's
     // table decides which of the six checks a commit is asked, and what decides that is which edit
     // the draft used -- read off the draft's edit record (`GraphDraft::editTier`) and not derived
     // from "did it make a node". A record that names only the edits which keep both promises --
@@ -4001,7 +4001,7 @@ std::optional<CommitViolation> commitViolation(
     // A graph a commit starts from is the compiler's own product: the front end built it, or a
     // commit published it after answering for it. The front end orders every conflicting pair it
     // builds, and the edit kinds the tier leaves unasked are the ones that cannot break that order
-    // (the empty cells of docs/design/graph-editing/README.cn.md 8.1's table are theorems), so the
+    // (the empty cells of docs/design/evaluation/effect-facts.cn.md 4's table are theorems), so the
     // order question is one question for both halves of a commit: the pairs the regions it touched
     // carry are judged as they stand, and the graph it started from is not read for them.
     //

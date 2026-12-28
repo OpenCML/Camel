@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The kinds of graph fact the core computes (camel/facts/facts.h; docs/design/op-semantics,
- * sections 10 and 11.3). All are registered by the core with the owner `core`, from the kernel's
+ * The kinds of graph fact the core computes (camel/facts/facts.h; docs/internals/facts.cn.md,
+ * sections 4). All are registered by the core with the owner `core`, from the kernel's
  * analysis install entry (`camel_install_kernel_analysis()`, which walks the generated kernel
  * table), and computed on demand:
  *
@@ -106,7 +106,7 @@ struct LoopDomain {
     std::optional<gc_node_ref_t> iterable;
     /// For, ForWhile: how many elements the loop takes from that array along its first dimension
     /// when the array is a constant of the graph — `shape[0]`, the element count of a rank-1
-    /// array and the row count of a higher-rank one (design principles 5.4: the extent is
+    /// array and the row count of a higher-rank one (design principles 7.4: the extent is
     /// `shape[0]`, one fact for every reader). The
     /// iterable of a loop over an array is the array itself (the core takes an array's elements,
     /// no module's `__iter__`), so a constant array gives its own length.

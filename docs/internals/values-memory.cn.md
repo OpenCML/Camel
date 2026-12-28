@@ -13,7 +13,7 @@
 - 释放：`src/kernel/core/rtdata/release.cpp`（`release`、`ReleaseQueue`、`releaseRegionObjects`）；大小只问 `src/kernel/core/mm/value_size.cpp#sizeForFree`。
 - 区域与句柄：`src/kernel/include/camel/core/rtdata/handle.h#Region`，经 `src/kernel/builtin/include/camel/rt.h` 转发给 C++。
 - 计划一侧：`src/kernel/include/camel/runtime/exec_plan.h#isCountedType`（哪些槽是计数引用）、`src/kernel/include/camel/runtime/exec_plan.h#positionValueAt`（各后端读"一个位置的值在哪"的唯一问法）。
-- 数组与数据块的语义见 [`../values/memory.cn.md`](../values/memory.cn.md)，图与类型的存储见 [`../graph-model/storage.cn.md`](../graph-model/storage.cn.md)。
+- 数组与数据块的语义见 [`../values/memory.cn.md`](../design/values/memory.cn.md)，图与类型的存储见 [`../graph-model/storage.cn.md`](../design/graph-model/storage.cn.md)。
 
 ## 3. 不变式
 
@@ -42,8 +42,8 @@
 - 元组、结构体、`enum`：类型指针与槽，释放交还引用字段。`T?` 空槽表示空，有值是 `Tuple(1)`；`T!` 是 `Tuple(2){值, 空}` 或 `{零, 错误}`。
 - 函数值：目标（图：程序、图编号、环境表；或原生：槽接口入口与实参个数）加内联捕获，造闭包只分配一次；无捕获的函数值在图的常量池里由池持有；编译期函数值住静态存储、不计数。
 - `RefBox`：一个槽，写时先加新值再减旧值，共享时写入的值先标共享。
-- 映射、集合：持久化 B 树，更新复制一条根到叶路径，路径上计数为 1 的节点原地改。
-- 流：配方，不含任何一次消费的状态（[`../streams/streams.cn.md`](../streams/streams.cn.md)）。外部对象：描述符给出终结，Python 对象交给持有 GIL 的线程释放。模块自定义的值：模块的 `Object` 子类，释放由子类定。
+- 映射、集合：持久化 B 树，更新复制一条根到叶路径，路径上计数为 1 的节点原地改。按静态类型走常量数据的代码（图的静态区编码、复制、追踪）要把它们当成带类型的槽的容器：读经 `src/kernel/include/camel/core/rtdata/collection.h#forEachSlot`，改写经 `withSlots`；漏掉这一种，里面的引用就没人看见。改写可以搬动或复制键，不能改变键的内容，条目的次序才不变。
+- 流：配方，不含任何一次消费的状态（[`../design/streams/streams.cn.md`](../design/streams/streams.cn.md)）。外部对象：描述符给出终结，Python 对象交给持有 GIL 的线程释放。模块自定义的值：模块的 `Object` 子类，释放由子类定。
 - 帧与图不是 `Object`：帧是帧池里的普通内存，图在图空间里。
 
 **区域**：栈上 4 KiB 内联缓冲加按需增长的溢出块，不可复制不可移动，是一个分配器。`reset()` 与析构：先让所有区域对象交还各自孩子的计数与外部资源，再一并处理降到零的孩子，最后整块还内存。区域值只在复位或销毁前有效。用途：不逃出一次调用或一轮循环的临时值，生成程序里静态规划进区域的值。
@@ -52,7 +52,7 @@
 
 **造值**只有一个入口 `makeSizedAt<T>(site, size, align, init, allocator, target)`：`size` 是存储形状要的总字节（各工厂自己算）；`site` 是调用者的源码位置（调试构建登记成编号，必须来自调用者，发布构建编译掉）；`allocator` 决定来源并向下传；`init` 抛出时先把原始存储还给分配器；`target`（设备等）为空表示分配器自己的堆，没有对应入口的非空目标被拒绝。区域来源标区域并登记，计数来源标计数分配并记读数，静态来源都不做。固定形状值、内建算子与各模块造值都经此入口，`Object::clone` 同样传入分配器。以 `CAMEL_RT_ALLOCATIONS` 编译时由 `printAllocationReadings` 于退出处写读数，核对无泄漏。
 
-**释放**：减到 0 调非内联的 `release`，用显式工作表 `ReleaseQueue` 按种类交还子对象，长链不递归；每种值实现 `releaseReferences` 与 `releaseExternal`，各只做一次。外部对象释放时跑描述符的终结，带终结的对象链在一张表里，退出时做完（原则 3.6）。计数归零当场终结，时机确定且不可观察（原则 3.5）。
+**释放**：减到 0 调非内联的 `release`，用显式工作表 `ReleaseQueue` 按种类交还子对象，长链不递归；每种值实现 `releaseReferences` 与 `releaseExternal`，各只做一次。外部对象释放时跑描述符的终结，带终结的对象链在一张表里，退出时做完。计数归零当场终结，时机确定且不可观察（原则 3.5）。
 
 **分配**：按大小分级，每线程一份缓存，别的线程释放的对象经延迟队列回到所属线程；分配与释放是内核导出的非内联函数，公开头只内联计数的加减（Windows 上每个 DLL 各有自己的线程局部变量，分配器缓存若内联进模块，同一对象会在两个缓存里进出）。
 
@@ -89,4 +89,4 @@
 
 ## 11. 与相邻组件
 
-[exec-relation.cn.md](exec-relation.cn.md)、[prl.cn.md](prl.cn.md)、[nvm.cn.md](nvm.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)、[graph-store.cn.md](graph-store.cn.md)、[operators.cn.md](operators.cn.md)、[modules-units.cn.md](modules-units.cn.md)；设计出处 [`../principles.cn.md`](../principles.cn.md) 第 10.5 节、[`../values/memory.cn.md`](../values/memory.cn.md)、[`../../architecture/abstractions.cn.md`](../../architecture/abstractions.cn.md) 第 14、15、17 节。
+[exec-relation.cn.md](exec-relation.cn.md)、[prl.cn.md](prl.cn.md)、[nvm.cn.md](nvm.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)、[graph-store.cn.md](graph-store.cn.md)、[operators.cn.md](operators.cn.md)、[modules-units.cn.md](modules-units.cn.md)；设计出处 [`../design-principles.cn.md`](../design-principles.cn.md) 第 14.4 节、[`../values/memory.cn.md`](../design/values/memory.cn.md)。

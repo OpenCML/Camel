@@ -813,7 +813,7 @@ gc_node_ref_t GraphDraft::resolveForwardedValueRef(gc_node_ref_t id) const {
         if (!syncInputsOf(current).empty()) {
             // A gate with predecessors that order it is an observable completion anchor, not a
             // transparent value-only forwarding node: what it waits on is a sync edge, and that
-            // makes it an anchor (docs/design/effects/edges.cn.md 5.3).
+            // makes it an anchor (docs/design/graph-model/model.cn.md 5.3).
             return current;
         }
         const auto normInputs = normInputsOf(current);
@@ -1084,7 +1084,7 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
         }
     }
     // The sync edges are read from their own array as well; they carry "used", but they are not
-    // ports either (docs/design/effects/edges.cn.md 1.5).
+    // ports either (docs/design/evaluation/evaluation.cn.md 2).
     if (graph->hasSyncEdges()) {
         for (gc_node_ref_t edgeUser = 0; edgeUser < graph->nodeCount(); ++edgeUser) {
             for (const gc_node_ref_t edgePred : graph->syncInputsOf(edgeUser)) {
@@ -1577,7 +1577,7 @@ namespace {
 
 /// The statement `user` may follow when it is to stand after `pred`: `pred` itself, or the end of
 /// the chain it already has -- a wait a gate made on `pred` does not make the gate its successor,
-/// and a statement that follows `pred` already is not given a second one (edges.cn.md 5.3).
+/// and a statement that follows `pred` already is not given a second one (docs/design/graph-model/model.cn.md 5.3).
 gc_node_ref_t chainEndAfter(
     const GraphDraft &draft, gc_node_ref_t pred, gc_node_ref_t user, gc_node_ref_t removed) {
     for (size_t step = 0; step < 4096; ++step) {
@@ -1608,12 +1608,12 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
     // A predecessor of the node this chain closes over that belongs to another block cannot become
     // the successor's predecessor, that is not the successor itself and that is gone altogether
     // cannot either: an ordering joins two statements of one block, so the successor heads its own
-    // block's chain instead (docs/design/effects/edges.cn.md 4.6).
+    // block's chain instead (docs/design/graph-model/model.cn.md 5.2).
     //
     // "Another block" is read through `sameSyncBlock`, which is the block test the rest of this
     // file and `placeLostStatements` (src/stdlib/std/cxx/opt/generic/generic.cpp) already use, and
     // which looks through the `Inline` region a splice gives the code it moved
-    // (docs/design/effects/edges.cn.md 5.7): that code is the code of the block it was moved into,
+    // (docs/design/evaluation/evaluation.cn.md 4): that code is the code of the block it was moved into,
     // so a predecessor still carrying the annotation of the region it came from is a predecessor of
     // the same block. Comparing the raw `nodeRegion` instead refused that wait, and refuses it
     // silently -- the splice has no successor to hand a place to, so the statement the erased node
@@ -1626,7 +1626,7 @@ void GraphDraft::closeChainOver(gc_node_ref_t id) {
         }
         // A predecessor in another block cannot become this successor's predecessor. A splice
         // makes the inlined body a statement of the caller's block, so the structural statement
-        // region decides rather than the annotation on the node (edges.cn.md 4.6 and 5.7).
+        // region decides rather than the annotation on the node (docs/design/graph-model/model.cn.md 5.2).
         std::vector<gc_node_ref_t> kept;
         for (gc_node_ref_t pred : syncInputs) {
             // A wait on a node that is no statement of the chain (a constant a rewrite left a wait
@@ -1938,7 +1938,7 @@ void GraphDraft::replaceOrderEdgesAt(gc_node_ref_t oldId, gc_node_ref_t newId) {
     }
     ++mutations_;
     const uint32_t region = nodeRegion(newId);
-    // What ordered the replaced node orders its replacer (docs/design/effects/edges.cn.md 4). An
+    // What ordered the replaced node orders its replacer (docs/design/evaluation/evaluation.cn.md 7). An
     // ordering never leaves the region that holds it, so a predecessor of another region is not
     // moved; the replacer heads the ordering of its own region instead.
     const std::vector<gc_node_ref_t> preds(
@@ -1987,8 +1987,8 @@ void GraphDraft::spliceOrderEdgesOver(gc_node_ref_t id) {
     }
     ++mutations_;
     // Removing a node keeps the ordering that passed through it: a node ordered after it is
-    // ordered after what it was ordered after (A -> B -> C becomes A -> C; docs/design/effects/
-    // edges.cn.md 4). Both ends already carried an order edge, so both are nodes an order may sit
+    // ordered after what it was ordered after (A -> B -> C becomes A -> C; docs/design/evaluation/resources.cn.md
+    // docs/design/evaluation/evaluation.cn.md 7). Both ends already carried an order edge, so both are nodes an order may sit
     // on; the copy is made because appendOrderDependency rewrites the runs it reads from.
     for (gc_node_ref_t user : users) {
         if (!alive(user)) {
@@ -2085,7 +2085,7 @@ void GraphDraft::takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId) {
             !sameSyncBlock(*this, user, place.exit)) {
             continue;
         }
-        // A GATE waits on any number of nodes (docs/design/effects/edges.cn.md 5.3), so a gate
+        // A GATE waits on any number of nodes (docs/design/graph-model/model.cn.md 5.3), so a gate
         // that waited on the node whose place is taken keeps the other statements it waited for and
         // takes the place in that node's stead. Writing the place alone took every other wait with
         // it, and a statement whose only place was that wait stood on nothing: an effect written
@@ -2153,8 +2153,8 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
     // The block's chain closes over a statement the graph loses: its successors follow what it
     // followed, and the control edge naming the same pair is written beside the sync edge.
     closeChainOver(id);
-    // The orderings that passed through the node survive it the same way (docs/design/effects/
-    // edges.cn.md 4), and both splices run before the node's own runs go.
+    // The orderings that passed through the node survive it the same way (docs/design/evaluation/resources.cn.md
+    // docs/design/evaluation/evaluation.cn.md 7), and both splices run before the node's own runs go.
     spliceOrderEdgesOver(id);
 
     for (gc_node_ref_t input : normInputs) {
@@ -2230,7 +2230,7 @@ bool GraphDraft::eraseUnreadNodes(std::span<const gc_node_ref_t> nodes) {
     };
     // The permission first, and over the whole set: a refused set leaves the graph as it was found,
     // and an erasure cannot be taken back. A normal or a `with` port of a node outside the set is a
-    // reader (a chain, a control edge and an ordering are not: docs/design/effects/edges.cn.md 1.5,
+    // reader (a chain, a control edge and an ordering are not: docs/design/evaluation/evaluation.cn.md 2,
     // 5.3), and a node the graph names is not a unit's part whatever reads it (namesNode).
     for (const gc_node_ref_t id : nodes) {
         if (id == kInvalidNodeRef || header(id) == nullptr || !alive(id) || namesNode(id) ||
@@ -2512,8 +2512,8 @@ bool GraphDraft::appendWait(gc_node_ref_t user, gc_node_ref_t pred) {
         appendChainStatement(user, pred) != kInvalidNodeRef) {
         return true;
     }
-    // A statement of a chain waits for one statement of its block only (docs/design/effects/
-    // edges.cn.md 4.6), so a node that waits for another one and cannot take the place joins the
+    // A statement of a chain waits for one statement of its block only (docs/design/evaluation/resources.cn.md
+    // docs/design/graph-model/model.cn.md 5.2), so a node that waits for another one and cannot take the place joins the
     // wait through a GATE on the value it reads (5.3): the GATE reads the value as it was, waits
     // for `pred` with a sync edge, and the node reads the GATE. `pred` stays used for as long as
     // the node is, and no other reader of the value is pushed behind it.
@@ -2687,7 +2687,7 @@ void GraphDraft::replaceValueStructuralRefs(gc_node_ref_t oldId, gc_node_ref_t n
     // folding a loop body written `do if true then s else 0` to `do s` hands the body's place to
     // the state port, the LOOP still reads its body's exit, and the exit the record named was the
     // merge that went: commit refused the loop's one legitimate read as a read of a port of another
-    // region (17_graph_rewrite_api_contracts 4.1, docs/design/effects/edges.cn.md 5.7).
+    // region (17_graph_rewrite_api_contracts 4.1, docs/design/evaluation/evaluation.cn.md 4).
     for (uint32_t id = 1; id < regions_.size(); ++id) {
         replaceOne(regions_[id].result);
     }
@@ -2855,7 +2855,7 @@ size_t GraphDraft::dissolveUnorderedGates() {
                 changed = true;
                 continue;
             }
-            // A GATE waits on the sync chain's tail (docs/design/effects/edges.cn.md 5.3): its wait
+            // A GATE waits on the sync chain's tail (docs/design/graph-model/model.cn.md 5.3): its wait
             // is a **sync predecessor**, and 5.3 keeps a GATE with one -- it "may not be deleted,
             // and may not be replaced by its input, unless its sync predecessor is already gone".
             // A gate with no sync predecessor waits on nothing, and is plain forwarding.
@@ -2890,7 +2890,7 @@ size_t GraphDraft::dissolveUnorderedGates() {
             // own (src/kernel/runtime/graph.cpp, the GATE check), and keeping one to hold a place
             // would trade a dropped effect for an unbuildable graph. The successors follow the
             // effect through the control kind, which is the kind this wait is carried in while the
-            // migration runs (docs/design/effects/edges.cn.md 5.3), and the gate still goes.
+            // migration runs (docs/design/graph-model/model.cn.md 5.3), and the gate still goes.
             //
             // Which node the place goes to, and why it is the effect and not the arm's tail:
             //
@@ -2973,7 +2973,7 @@ gc_slot_idx_t GraphDraft::allocateRuntimeSlot(camel::core::type::Type *type) {
     ASSERT(
         slotIndex < static_cast<size_t>(std::numeric_limits<gc_slot_idx_t>::max()),
         "Draft runtime slot count exceeds the data-index range.");
-    // A value of `never` never exists (design principles 3.9): the expression that has this type
+    // A value of `never` never exists (design principles 3.6): the expression that has this type
     // gives no value at all, so its slot holds nothing, like the slot of a `void` value. The
     // graph keeps the name (the type of an `exit` call, the result type of a function that never
     // returns), and no runtime layout is ever made of it.

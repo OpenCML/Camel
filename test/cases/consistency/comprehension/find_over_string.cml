@@ -1,5 +1,5 @@
 /**
- * An `each` over a string walks the space `each` and `for` walk (design principles 3.10): a
+ * An `each` over a string walks the space `each` and `for` walk (design principles 4.3): a
  * string's code points, in order, one round per code point. The answer is the element of the first
  * round whose condition holds -- here the one-character string -- and null when none does. A
  * string is a counted space, so `each` computes its rounds as an array and `->first` is eager.

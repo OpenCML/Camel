@@ -3,7 +3,7 @@
 
 /*
  * A loop whose condition and body are regions of its graph, run in the frame of the graph by an
- * interpreter that walks the execution plan (ExecPlan::loops, docs/technical/39_loops.md). The
+ * interpreter that walks the execution plan (ExecPlan::loops, docs/internals/exec-relation.cn.md 5). The
  * three events of a loop are loopBegin (the loop starts: its first state), loopTest (the
  * condition, if any, has run: stop the loop or bind the ports of the body) and loopEnd (the body
  * has run: take its result as the state and go back to the start of the round, or leave), with
@@ -578,7 +578,7 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
     }
     // The element of the round: an array's element, or -- for a space that is a range -- the
     // integer its two bounds and the round's number give, with no array of the range ever built
-    // (design principles 4.2). The two forms are read here the way the round loop reads them, so a
+    // (design principles 6.2). The two forms are read here the way the round loop reads them, so a
     // condition and a body are given the same element.
     if (loop.cursorSlot != UINT32_MAX) {
         // A space that is a stream: the element of the round was pulled when the round started
@@ -1265,7 +1265,7 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
     // The number of rounds is the number of elements of the space: the array's length, or -- for a
     // range -- the difference of its two bounds, taken the way the round loop takes it, so no
-    // array of the range is ever built (design principles 4.2).
+    // array of the range is ever built (design principles 6.2).
     // `rounds` is the number the value's positions need, and only `Position` has such a number: it
     // is the count of rounds, and a round writes its result at its own position. `Keep` starts the
     // value empty and appends, so it needs no count here -- and that is exactly why a `Keep` that
@@ -1302,7 +1302,7 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
 /// orders the rounds against each other). What `Keep` and `Arrived` append is the round's *result*,
 /// not the element the round stood for: `[e for x in xs if c]` keeps `e`, and only for a `filter`
 /// (`[x for x in xs if p(x)]`) are the two the same value
-/// (docs/design/repetition/README.cn.md,
+/// (docs/design/structures/repetition.cn.md,
 /// "按位置保留：留下条件为真的那几轮的结果，保持原来的顺序，对应带 `if` 的推导式").
 inline void joinEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, int64_t round) {
@@ -1725,7 +1725,7 @@ inline bool loopTest(
         } else if (loop.intervalIterates) {
             // The sequence is the interval [from, to) and no array of it exists: the round takes
             // `from + round` while the round number is below the number of elements
-            // (`for i in a..b`: the compiler fuses the interval, design principles 4.2). The
+            // (`for i in a..b`: the compiler fuses the interval, design principles 6.2). The
             // count is the difference of two 64-bit integers taken unsigned, so an interval of
             // any two integers has a well-defined number of elements; the element itself cannot
             // overflow, because it is below `to` when the round is below that count.

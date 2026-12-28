@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The three forms of a loop (design principles 3.10; docs/design/graph-model 3.5,
+ * The three forms of a loop (design principles 4.3; docs/design/graph-model/model.cn.md 4.1,
  * the LOOP card). The front end's tree (GCT), the graph's LOOP node and the consumer API
  * (camel/runtime/loop.h, LoopView) share this enumeration; its numeric values are stored in
  * frozen graphs and must not be renumbered.
@@ -18,7 +18,7 @@
  * of the stream a round at a time, and pulling it runs the producer's body there. An array or an
  * interval is finite and read by position, so the rounds end with it; a stream need not end, and
  * its producer may fault, which is what the graph answers for a loop over one
- * (camel/facts/loop_effect.h, `loopFormEffect`; design principles 3.10).
+ * (camel/facts/loop_effect.h, `loopFormEffect`; design principles 4.3).
  */
 
 #pragma once
@@ -39,7 +39,7 @@ constexpr bool loopHasIterable(LoopKind kind) { return kind != LoopKind::While; 
 constexpr bool loopHasCondition(LoopKind kind) { return kind != LoopKind::For; }
 
 /*
- * What the elements of a loop that iterates come from (design principles 4.2: `for i in 0..n` is
+ * What the elements of a loop that iterates come from (design principles 6.2: `for i in 0..n` is
  * fused by the compiler, without materialising an array). Norm input 0 of the LOOP node is one
  * value in both forms, so the state's places do not move; only what the round takes the element
  * from does. Its numeric values are stored in frozen graphs and must not be renumbered.

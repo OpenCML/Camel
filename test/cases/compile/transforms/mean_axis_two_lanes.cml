@@ -1,7 +1,7 @@
 // `mean` at two different positive axes of one 2x3 value: axis 0 averages down the columns and axis 1
 // across the rows, so the two answers differ and each carries its own lane length (2 and 3). The pair
 // that used to compare `-1` with `1` has no second spelling to compare any more -- a negative axis is
-// refused (design principles 5.4, `err_axis_negative.cml` pins it) -- so the comparison goes the other
+// refused (design principles 7.4, `err_axis_negative.cml` pins it) -- so the comparison goes the other
 // way here: two lanes, two lengths, two answers, each asserted against its own number.
 //
 //     camel test/cases/compile/transforms/mean_axis_two_lanes.cml

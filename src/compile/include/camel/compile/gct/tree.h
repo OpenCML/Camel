@@ -82,7 +82,7 @@ struct EachPattern {
     bool keyDefined = false;
 };
 
-/// One `#` tag use (design principles 6.2) as written, before it is resolved: the name as
+/// One `#` tag use (design principles 9.2) as written, before it is resolved: the name as
 /// written (qualified by the namespaces of its module), its arguments lowered to data nodes
 /// (a tag takes compile-time values), and where it is written. A use is kept beside the node it
 /// is written on, not in the node: a Node is 32 bytes and the compiler, not the program, reads
@@ -152,7 +152,7 @@ struct DeclaredAux {
     std::vector<std::string> resourceMembers;
 };
 
-/// One entry of the list written after `atomic` (design concurrency, layer 4): a resource the
+/// One entry of the list written after `atomic` (docs/design/evaluation/concurrency.cn.md 4): a resource the
 /// block locks. A resource written by name (`atomic (conn)`, a name a `resource` declaration
 /// gives, a group expanded into its members) is `resource`, the key the effect records use; any
 /// other expression is a value (a handle, `account`), lowered to `value`. `text` is the entry as
@@ -195,7 +195,7 @@ class Tree {
     /// The entries of `block`; nullptr when it wrote no list (it locks its whole footprint).
     const std::vector<AtomicLock> *atomicLocksOf(const Node *block) const;
 
-    // ---- Tags written with `#` (design principles 6.2) --------------------------------------
+    // ---- Tags written with `#` (design principles 9.2) --------------------------------------
     /// The tag uses written before `node` (a function, a block, or a type declaration).
     void addTagUses(const Node *node, std::vector<TagUse> uses);
     /// The tag uses of `node`; nullptr when it has none.
@@ -244,14 +244,14 @@ class Tree {
     int blockKindOf(const Node *func) const;
     /// Says that `value` is the value a headed block hands out (`LINK(0)[FUNC[TYPE, EXEC]]`, or the
     /// view's call): the block is where the type the position outside gives it is declared
-    /// (`docs/design/graph-editing/README.cn.md` sections 2, 15.1), so a position that knows its
+    /// (`docs/design/graph-editing/edit.cn.md` sections 1), so a position that knows its
     /// type states it on this node instead of converting the value to it. A fact of the compiler,
     /// kept beside the node like the head module is.
     void setBlockValue(const Node *value);
     /// Whether `value` is a headed block's value (setBlockValue).
     bool isBlockValue(const Node *value) const;
     /// Says that the body of function node `func` is a `try` block's. The block is the boundary
-    /// (design principles 3.9): its graph carries the exit behaviour `FaultsBecomeErrors`, so the
+    /// (design principles 3.6): its graph carries the exit behaviour `FaultsBecomeErrors`, so the
     /// faults that arise in it become error values at its exit, and the value of the expression is
     /// `T!` where the block's value is `T` (`U!` stays `U!`).
     void setTryBlock(const Node *func);
@@ -408,7 +408,7 @@ class Tree {
     /// The tree as indented text, one node per line (`camel inspect --gct`).
     void print(std::ostream &os) const;
 
-    /// The `using namespace` in force in `node` (design principles 10.2): for the root, those
+    /// The `using namespace` in force in `node` (design principles 14.2): for the root, those
     /// of the module; for an EXEC that is a block, those written in the block; for a top-level
     /// declaration, those of the namespace blocks it is written in. What they name is found
     /// where a name is used. Null when there are none.
@@ -420,7 +420,7 @@ class Tree {
 
     /// The namespaces of the block a top-level declaration is written in, when its name does
     /// not say them: an operator overload, whose name is the operator's (design principles
-    /// 10.2). Null for any other node; the namespaces of a name are then its path.
+    /// 14.2). Null for any other node; the namespaces of a name are then its path.
     void setNamespaceOf(const Node *node, const std::vector<std::string> &path);
     const std::vector<std::string> *namespaceOf(const Node *node) const;
 
@@ -437,7 +437,7 @@ class Tree {
     void setScopeUsingsOf(const Node *node, const std::vector<Reference> &usings);
     const std::vector<Reference> *scopeUsingsOf(const Node *node) const;
 
-    /// The exact value of a numeric literal node, as written (design principles 5.1). It is
+    /// The exact value of a numeric literal node, as written (design principles 7.1). It is
     /// kept beside the node, not in it: the type and the value the literal takes are decided
     /// later, from its context, and until then `0.1` must not become the nearest double.
     void setLiteralValue(const Node *node, literal::Value value);
@@ -448,14 +448,14 @@ class Tree {
     /// holds its elements) and the position it was written at. The position is where a
     /// diagnostic about the element points and what it quotes, as it does in a declared
     /// position; the value lets the element be rounded once, from what was written, when the
-    /// type of its position is known (design principles 5.1).
+    /// type of its position is known (design principles 7.1).
     struct LiteralElement {
         std::optional<literal::Value> value;
         camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
     };
 
     /// The elements of a composite literal, one for each element in the order its data holds
-    /// them (design principles 5.1).
+    /// them (design principles 7.1).
     void setLiteralElements(const data_ptr_t &data, std::vector<LiteralElement> elements);
     const std::vector<LiteralElement> *literalElementsOf(const data_ptr_t &data) const;
 
@@ -487,7 +487,7 @@ class Tree {
     void setDeferredItems(const data_ptr_t &data, std::vector<DeferredItem> items);
     const std::vector<DeferredItem> *deferredItemsOf(const data_ptr_t &data) const;
 
-    /// A parameter of a lambda whose type is left out (design principles 5.9): its index among
+    /// A parameter of a lambda whose type is left out (design principles 7.9): its index among
     /// the parameters (`with` parameters first) and the origin of the pair, where the
     /// diagnostic goes when the expected function type does not determine it. The signature
     /// built from the lambda stands `void` in its place until GIR, the only stage that knows
@@ -523,7 +523,7 @@ class Tree {
     /// The applicability condition a declaration was written with: the expression after its
     /// `when`, and the source text as written, for the report at a call site. Null when the
     /// declaration has no condition. The condition is not a child of the FUNC: it is evaluated
-    /// when the declaration is instantiated (design principles 4.4), not when its body is
+    /// when the declaration is instantiated (design principles 6.4), not when its body is
     /// built.
     struct WhenClause {
         node_ptr_t condition = nullptr;
@@ -553,11 +553,11 @@ class Tree {
     /// The type parameters a declaration put at its head (`func f::<T, U>`), in order. They
     /// make the declaration generic even when its signature writes none of them: a predicate
     /// such as `is_plain::<T>(): bool { match type T { ... } }` is instantiated by its
-    /// explicit type arguments, and its body is where the names occur (design principles 5.5).
+    /// explicit type arguments, and its body is where the names occur (design principles 7.5).
     void setHeadTypeParams(const Node *func, std::vector<std::string> names);
     const std::vector<std::string> *headTypeParamsOf(const Node *func) const;
 
-    /// The default of a parameter (design principles 4.4), as written: the
+    /// The default of a parameter (design principles 6.4), as written: the
     /// lowered default expression and where it is written. A default is not a child of the FUNC
     /// and is not part of the function's type: it is evaluated once, where the declaration is,
     /// and the value is filled into each call that leaves the parameter out. Null `expr` stands
@@ -582,16 +582,16 @@ class Tree {
     /// The name each argument of a call was given, in the order written; an empty optional is
     /// an argument given by position. Null when every argument is positional. A name is not part
     /// of the call's node: the binding checks it against the callee when the call is resolved
-    /// (design principles 4.4). Used by `with` bindings and by ordinary calls alike.
+    /// (design principles 6.4). Used by `with` bindings and by ordinary calls alike.
     void setArgumentNames(const Node *call, std::vector<std::optional<std::string>> names);
     const std::vector<std::optional<std::string>> *argumentNamesOf(const Node *call) const;
 
-    /// A call written with the pipe `x -> f` (design principles 3.9): its receiver, when it is a
+    /// A call written with the pipe `x -> f` (design principles 3.6): its receiver, when it is a
     /// `T?` or a `T!` no overload takes as it is, is taken apart by the call.
     void markPipe(const Node *call) { pipeCalls_.insert(call); }
     /// A value declared without a right side (`export let inf: float`): the value the C++ module of
     /// the declaration registers under the name, of the type the declaration writes (design
-    /// principles 6.4). The NREF has no child; this is its type.
+    /// principles 9.4). The NREF has no child; this is its type.
     void markNativeValue(const Node *declaration, Type *type) { nativeValues_[declaration] = type; }
     Type *nativeValueTypeOf(const Node *declaration) const {
         const auto found = nativeValues_.find(declaration);
@@ -612,7 +612,7 @@ class Tree {
         return found == unpackCounts_.end() ? 0 : found->second;
     }
 
-    /// `typeof e` (design principles 5.6): what the type layer holds for it is a type variable
+    /// `typeof e` (design principles 7.6): what the type layer holds for it is a type variable
     /// named by `kTypeOfPlaceholderPrefix` and a number, and this table is what the number names.
     /// The expression is the front end's -- the type layer never sees it -- and it is not a child
     /// of anything, since a type is not a node: it is reachable from here, and the graph builder

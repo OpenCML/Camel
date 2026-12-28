@@ -2,16 +2,16 @@ id = "docs.links"
 order = 920
 tier = "slow"
 tags = ["feat", "docs"]
-desc = "The relative links of the reader-facing documents point at files and headings that exist, and the technical index lists every page under docs/technical"
+desc = "The relative links of the reader-facing documents point at files and headings that exist, and the internals index lists every page under docs/internals"
 
 # scripts/check-doc-links.mjs reads the READMEs, the roadmap, the design principles, the CLI
-# guides, the language reference, the tutorial, the technical index and the example READMEs,
+# guides, the language reference, the tutorial, the internals index and the example READMEs,
 # and checks every relative link: the file exists and, for a link with a fragment, the target
 # has a heading with that anchor. `node scripts/check-doc-links.mjs --all` checks every
-# document of the repository. Its `--technical-index` mode covers the other half the link
+# document of the repository. Its `--internals-index` mode covers the other half the link
 # check cannot see: a page that was added (or whose row was lost) is not a broken link, it is
 # a page no reader reaches. The mode derives the page list from the tree — every *.md under
-# docs/technical except the index itself, jit/ included — and fails naming each unlisted page.
+# docs/internals except the index itself — and fails naming each unlisted page.
 #
 # scripts/check-doc-snippets.mjs compiles every `cml`/`camel` fence of the reader-facing pages
 # with `camel <file> std::gir`, runs the fences that carry a command and a `text` block, and
@@ -63,15 +63,15 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
 [[tests]]
-name = "docs.links.technical_index"
+name = "docs.links.internals_index"
 tier = "slow"
-desc = "Every page under docs/technical (jit/ included, except the index itself) has a row in docs/technical/README.md; the page list is derived from the tree, so a page cannot be added, or its row lost, without the check naming it."
+desc = "Every page under docs/internals (except the index itself) has a row in docs/internals/README.cn.md; the page list is derived from the tree, so a page cannot be added, or its row lost, without the check naming it."
 kind = "behavior"
 tool = "node"
 case = "../../../scripts/check-doc-links.mjs"
-args = ["${case}", "--technical-index"]
+args = ["${case}", "--internals-index"]
 expect_exit = 0
-expect_stdout_contains = ["every page under docs/technical is listed in docs/technical/README.md"]
+expect_stdout_contains = ["every page under docs/internals is listed in docs/internals/README.cn.md"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
@@ -448,7 +448,7 @@ timeout_ms = 60000
 [[tests]]
 name = "docs.the_stated_lane_means_port_is_its_own_open_rank"
 tier = "slow"
-desc = "The ruling read on the library itself: `stdlib/rulesets/transpose.cml#mean_axis_stated_t` states its cotangent as `T[...]` -- the type its twin `sum_axis_stated_t` states, and the one the answer has whether it is a lane per number or the one number of a rank-zero answer -- and hands it to `mean_axis_cotangent(ct: T[...])`, so `--explain` reads the row as an agreement and not as a disagreement. The rank-zero answer is not this law's to state: design principles 5.4 makes it the element, and the compiler boxes a scalar entering a `T[...]` position (`camel/core/type/composite/array.h#isRankZeroEdge`, `Array::createRankZero` through `ArrayType::castSlotFrom`). The row is pinned so the day the port is narrowed again, or the body is taught to read the element, the table says so."
+desc = "The ruling read on the library itself: `stdlib/rulesets/transpose.cml#mean_axis_stated_t` states its cotangent as `T[...]` -- the type its twin `sum_axis_stated_t` states, and the one the answer has whether it is a lane per number or the one number of a rank-zero answer -- and hands it to `mean_axis_cotangent(ct: T[...])`, so `--explain` reads the row as an agreement and not as a disagreement. The rank-zero answer is not this law's to state: design principles 7.4 makes it the element, and the compiler boxes a scalar entering a `T[...]` position (`camel/core/type/composite/array.h#isRankZeroEdge`, `Array::createRankZero` through `ArrayType::castSlotFrom`). The row is pinned so the day the port is narrowed again, or the body is taught to read the element, the table says so."
 kind = "behavior"
 tool = "node"
 case = "../../../scripts/law-cotangent-ports.mjs"

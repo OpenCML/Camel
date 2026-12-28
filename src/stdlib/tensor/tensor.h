@@ -87,7 +87,7 @@ Array *viewTensor(
  * Refuses a tensor whose element type a kernel does not compute in, as
  * `RuntimeDiag::OperandTypeUnsupported`: the message names the operator, the argument's
  * element type and the set the kernel takes. A kernel that supports only some element types
- * calls this instead of converting the tensor (design principles 5.1: no implicit conversion
+ * calls this instead of converting the tensor (design principles 7.1: no implicit conversion
  * between numeric types; 13.1: a construct the implementation cannot handle is refused, never
  * silently done another way).
  */

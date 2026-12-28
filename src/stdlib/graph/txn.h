@@ -18,7 +18,7 @@ namespace camel::graphmod {
 class Handle;
 
 /// The operators of a draft: `open` one on a function, edit it, `commit` it into the changed
-/// function or `abort` it (design principles 9.1). Their kernels; every signature is declared in
+/// function or `abort` it (design principles 10.1). Their kernels; every signature is declared in
 /// stdlib/graph.cml. None but `graph_of` is pure: a draft is a state that edits change.
 const std::unordered_map<std::string, operator_t> &txnKernels();
 

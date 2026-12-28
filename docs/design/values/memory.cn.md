@@ -66,4 +66,5 @@
 ### 3.3 观察工具
 
 - `camel inspect --copies`：每个更新节点的决定与复制的原因（[semantics.cn.md](semantics.cn.md) 第 2.3 节）。
+- `camel inspect --memory`：按执行计划给出峰值时活着的字节数、各阶段的占用，以及前向为反向保存的值。决定批量与模型的规模、决定哪里贴 `#recompute` 时看它（`transforms/` skeleton 第 4 节）。
 - `std::mem::blocks()`：数据块的分配次数、释放次数、存活个数与字节数，测试里在两次操作之间读它，断言"这次更新没有分配"。

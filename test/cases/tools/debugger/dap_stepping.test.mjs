@@ -2,7 +2,7 @@
 // program to the next graph node that starts another source line (next, stepIn, stepOut) or to
 // the next node (granularity "instruction"); the line reached is the next one in execution
 // order, and a line the step went past because nothing uses its result is said in the debug
-// console (design principles 12.1). Also: recursion as a stack of frames, a tail recursion as
+// console (design principles 15.1). Also: recursion as a stack of frames, a tail recursion as
 // the one frame it is, with the arms of the branches as regions of the frame they run in (the
 // frames setting changes the presentation, it does not invent arm frames), and the arm of a
 // branch that is not taken.

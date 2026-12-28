@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Type variables and type functions (design principles 5.6).
+ * Type variables and type functions (design principles 7.6).
  *
  * Both exist only while a module is compiled; neither ever reaches a graph.
  *
@@ -53,7 +53,7 @@ class TypeVarType : public Type {
     Type *clone(bool deep = false) const override;
     /// A type variable applied to type arguments stands for a type function the surrounding
     /// declaration binds: `type Map<F, T> = F<T>` reads `F<...>` as this application, which the
-    /// substitution that binds `F` to a type function evaluates (design principles 5.6).
+    /// substitution that binds `F` to a type function evaluates (design principles 7.6).
     const Type *
     applyArguments(std::span<const TypeArgument> arguments, std::string &error) const override;
     /// Occurrences of one variable are equal whether or not they bind.
@@ -74,7 +74,7 @@ using type_bindings_t = std::vector<std::pair<std::string, Type *>>;
 Type *findTypeBinding(const type_bindings_t &bindings, const std::string &name);
 
 /**
- * What runs the guard of a `match type` case (`case p when c => ...`, design principles 5.5).
+ * What runs the guard of a `match type` case (`case p when c => ...`, design principles 7.5).
  * Selecting the case happens inside `substituteTypeVars`, which has no
  * builder, and the guard is an ordinary Camel predicate that only the compiler can run; the build
  * installs this evaluator for as long as it is compiling, exactly as `extentCallEvaluator`
@@ -96,7 +96,7 @@ using TypeCaseGuardEvaluator = std::function<std::optional<bool>(
 TypeCaseGuardEvaluator &typeCaseGuardEvaluator();
 
 /**
- * What answers a tag pattern of a `match type` case (`case #leaf => ...`, design principles 6.2).
+ * What answers a tag pattern of a `match type` case (`case #leaf => ...`, design principles 9.2).
  * Whether a type carries a tag is the declaration's fact -- the tag registry and the module that
  * declares the type -- and this layer reads neither; the build does, and installs this evaluator
  * for as long as it is compiling, exactly as it installs `typeCaseGuardEvaluator`. Keeping the
@@ -121,8 +121,8 @@ using TypeCaseTagEvaluator =
 TypeCaseTagEvaluator &typeCaseTagEvaluator();
 
 /// A parameter of a type function that takes a compile-time value rather than a type (design
-/// principles 5.4, 5.6): the name the body reads where an extent stands, the type the declaration
-/// gives it, and the value a use takes when it leaves the position out (design principles 4.4).
+/// principles 7.4, 7.6): the name the body reads where an extent stands, the type the declaration
+/// gives it, and the value a use takes when it leaves the position out (design principles 6.4).
 /// The value itself is a `TypeValue` (`typevalue.h`): a number, or a bool a `match type` case's
 /// guard reads. It is not an `ExtentForm` -- a bool is not a length.
 struct TypeValueParam {
@@ -137,7 +137,7 @@ struct TypeValueParam {
 class TypeFunctionType : public Type {
   public:
     /// `valueParams` is one flag per parameter of `params`, true where that parameter is a
-    /// compile-time value the body reads rather than a type (design principles 5.6): the
+    /// compile-time value the body reads rather than a type (design principles 7.6): the
     /// parameters of `type Buf<T, constas n: int> = T[n]` are `T` and `n`, and `n` is a value.
     /// Empty means every parameter is a type, which is what a declaration without `constas`
     /// writes. The flags are part of the intern key, so two declarations that differ only in which
@@ -145,7 +145,7 @@ class TypeFunctionType : public Type {
     /// `moduleProvided` marks a declaration without a body that a module answers (`Jvp<F, m>`):
     /// applying it calls the module's evaluators with the type and value arguments. It is part of
     /// the intern key, so a declaration with a body and a module-provided one are two objects.
-    /// `functionValue` marks a generic function type (design principles 5.5): its body is a
+    /// `functionValue` marks a generic function type (design principles 7.5): its body is a
     /// function type over its parameters, and it is the type of a value rather than a type
     /// function a type declaration writes. `whenText` is the applicability condition the type
     /// writes, as source text; the type variables are the parameters, so two conditions are
@@ -188,7 +188,7 @@ class TypeFunctionType : public Type {
     /// its type, a value parameter by the form `valueArguments` gives its name -- so
     /// `Buf<T, constas n: int> = T[n]` applied to the type `f32` and to `n = 4` is `f32[4]`, and
     /// applied to `n` being the extent a declaration around the use binds is `f32[m]`, which the
-    /// instance then resolves (design principles 5.4, 5.6). The number of type arguments must
+    /// instance then resolves (design principles 7.4, 7.6). The number of type arguments must
     /// equal `typeParamsCount()`; a value parameter the arguments do not bind stays a name in the
     /// body, so a use that leaves out a defaulted parameter is completed before it gets here.
     /// Null when a form the body would have to take cannot be written into it.
@@ -223,7 +223,7 @@ bool containsTypeVar(Type *type);
 
 /// Whether `type` holds a `Match<rules>` whose rule set is a declaration's value parameter that
 /// `bindings` leaves unbound: at this call the record has no set to be built from (design
-/// principles 5.5, the dependent types a value parameter selects). A `Match<rules>` that a call
+/// principles 7.5, the dependent types a value parameter selects). A `Match<rules>` that a call
 /// resolved through `$value:rules` is not unbound, and neither is one a declaration wrote as a
 /// literal set.
 bool containsUnboundMatch(Type *type, const type_bindings_t &bindings);
@@ -272,7 +272,7 @@ Type *substituteExtentForms(Type *type, const ExtentFormValues &forms);
  * replaced as substituteTypeVars does, and with its parameter names, `var` marks, modifiers and
  * implementation mark kept. When `extents` is given, its named extents are replaced too and the
  * `constas` parameter those values bind is left out of the result: the instance is called with
- * the runtime arguments only (design principles 5.4). Always a new object, also when nothing was
+ * the runtime arguments only (design principles 7.4). Always a new object, also when nothing was
  * replaced: it is the signature of a graph about to be built, whose result type the body may
  * still decide, so two graphs never share one.
  */
@@ -292,7 +292,7 @@ bool bindTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings);
 /**
  * Collects what `actual` says about the variables of `pattern`: a variable that is not bound
  * yet is bound from the type found at ANY of its occurrences, binding or not (design
- * principles 5.5: the constraints all arguments give are collected, then solved). `actual`
+ * principles 7.5: the constraints all arguments give are collected, then solved). `actual`
  * may itself still hold variables (the type an argument is expected to have, not yet known in
  * full); a position where it does binds nothing. A `T?` / `T!` in `pattern` met by a type
  * that is not of that form takes the type as its payload (the value enters the form).

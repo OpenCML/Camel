@@ -3,7 +3,7 @@ order = 936
 tier = "fast"
 tags = ["feat", "tools", "module-cache", "cache"]
 
-# The container a compiled unit is cached in (`docs/design/module-cache/README.cn.md`): a text header
+# The container a compiled unit is cached in (`docs/design/modules/cache.cn.md`): a text header
 # of the keys a unit is valid under, then the unit's record, then the unit's own bytes. The writer is
 # wired to the step that builds a unit: a container is written only when a read of the same build
 # would take it, and the builder computes the compiler's fingerprint, the front-end options and the

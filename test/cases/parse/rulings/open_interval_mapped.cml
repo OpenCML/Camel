@@ -1,7 +1,7 @@
 /**
  * A comprehension counts the rounds its space has, and a range written with an end left out names
  * no integers: `[x * 2 for x in 1..]` has no stop to count to, so it is refused by name where the
- * comprehension is written -- `SyntaxDiag::OpenIntervalHasNoFinishedEnd` (design principles 4.2).
+ * comprehension is written -- `SyntaxDiag::OpenIntervalHasNoFinishedEnd` (design principles 6.2).
  * The refusal is a compile-time one and not the runtime fault `RangeWithoutEnd`, because the end
  * is left out where the value is written and the compiler can see it (12-05: what the compiler
  * knows is a compile error, what only the run knows is a fault). The value `1..` itself is never

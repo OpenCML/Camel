@@ -51,14 +51,14 @@ class GraphIRPass {
         return apply(program, os);
     }
 
-    // A pass is `(f: F) => F!` (design principles 9.1): it can fail, and its failure is an error
+    // A pass is `(f: F) => F!` (design principles 10.1): it can fail, and its failure is an error
     // value, not a diagnostic. A pass that cannot produce the program calls failWithErrorValue
     // with the value camel::core::rtdata::makeError made and returns nullptr; the pipeline stops
     // at that pass, and the error is reported the way an error value nobody handled is (3.9): on
     // standard error, with a non-zero exit code. A failure that is already decided while compiling
     // is still a diagnostic (the comment a pass writes about itself): only what the pass finds out
     // when it runs belongs here.
-    /// Ends the pass with an error value instead of a program (design principles 9.1, `(f: F) =>
+    /// Ends the pass with an error value instead of a program (design principles 10.1, `(f: F) =>
     /// F!`). It cannot be `[[nodiscard]]` -- it returns nothing -- so the obligation is stated
     /// instead:
     /// **the caller must then check `hasErrorValue()` and either hand the value to the driver that
@@ -89,7 +89,7 @@ class GraphIRPass {
     // `add_constant` and the rest of stdlib/graph.cml, which is every handle a pass written in Camel
     // has on a graph. Such a pass cannot make a node that carries an access, cannot splice a body in
     // and cannot change what a node is, so for it "no access appears and no order is lost" is a
-    // theorem (docs/design/effects/analysis.cn.md 4.1: the checks are for
+    // theorem (docs/design/evaluation/effect-facts.cn.md 4: the checks are for
     // the C++ passes, whose interface is wider).
     //
     // This answers a fact about the pass, not the question of whether the two commit checks are
@@ -140,7 +140,7 @@ enum class PassApplyStatus {
     Transformed,
     Consumed,
     Failed,
-    /// A pass ended with an error value (`(f: F) => F!`, design principles 9.1). The pipeline
+    /// A pass ended with an error value (`(f: F) => F!`, design principles 10.1). The pipeline
     /// stopped at that pass; the run reports the value with `reportPassErrorValue`
     /// (camel/execute/entry_args.h), the way an error value nobody handled is reported (3.9). A
     /// driver must not report it a second time, and must not run the passes after it.
@@ -255,7 +255,7 @@ bool pipelineAsksKernelTiming(
 /// Answers, for one pipeline, whether the kernel-timing table is asked for. `passes` is the
 /// pipeline as written (each word a specification); `ctx` is the context the run compiles in. A
 /// reader reads its pass's parameters through the declaration, the way the dispatch reads them
-/// (design principles 9.3), so the answer is not a reading of the text.
+/// (design principles 10.3), so the answer is not a reading of the text.
 using KernelTimingProbe = bool (*)(
     const std::vector<std::string> &passes, const camel::core::context::context_ptr_t &ctx);
 
@@ -279,7 +279,7 @@ std::optional<camel::core::error::Diagnostic> passesNeverRunWarning(
  * Return value contract:
  * - `PassApplyStatus::Failed`: pass execution failed; caller should inspect `ctx->rtmDiags()`
  * - `PassApplyStatus::Errored`: a pass ended with an error value (`(f: F) => F!`, design
- *   principles 9.1) and the pipeline stopped there; the caller reports it with
+ *   principles 10.1) and the pipeline stopped there; the caller reports it with
  *   `reportPassErrorValue` (camel/execute/entry_args.h). `failed()` is true for this too, so a
  *   caller that only asks whether the list finished still stops.
  * - `PassApplyStatus::Consumed`: execution/scheduling finished successfully and consumed the graph
@@ -315,7 +315,7 @@ struct PassRunResult {
 /// importing the module that contributes a `<module>::<pass>` name. This is the same resolution
 /// and stage handling the pipeline uses, without the pipeline's own bookkeeping: a rewrite pass
 /// that itself names another pass uses it. Returns {nullptr, true} when the pass failed (the
-/// diagnostics say why). A pass that ends with an error value (design principles 9.1) hands it to
+/// diagnostics say why). A pass that ends with an error value (design principles 10.1) hands it to
 /// `caller`, the pass that named it, which then ends with the same value: the error is reported
 /// once, by the driver, and is not lost with the inner pass.
 PassRunResult applyRegisteredPass(
@@ -355,7 +355,7 @@ bool checkPassBoundary(
     const camel::core::context::context_ptr_t &ctx, const std::string &spec, const Function &before,
     const Function &after);
 
-/// Whether the two commit checks of the effect analysis (docs/design/effects/analysis.cn.md 4.1)
+/// Whether the two commit checks of the effect analysis (docs/design/evaluation/effect-facts.cn.md 4)
 /// are asked of a pass whose rewriting interface is the graph module alone -- the exemption of
 /// `GraphIRPass::rewritesThroughTheGraphModuleOnly`, which every pass written in Camel answers with
 /// yes (src/kernel/execute/camel_pass.cpp).

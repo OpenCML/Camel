@@ -150,7 +150,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "with_defaults.one_constant"
-desc = "The claim that the default is evaluated once is visible in the graph: two calls that leave `rounds` out make two call nodes, and both read the one constant node holding 4242 — one DATA node, two edges from it, printed by `std::gir` (design principles 4.4)."
+desc = "The claim that the default is evaluated once is visible in the graph: two calls that leave `rounds` out make two call nodes, and both read the one constant node holding 4242 — one DATA node, two edges from it, printed by `std::gir` (design principles 6.4)."
 kind = "behavior"
 case = "../../../cases/compile/with_defaults/one_constant.cml"
 args = ["${case}", "std::gir", "std::nop"]

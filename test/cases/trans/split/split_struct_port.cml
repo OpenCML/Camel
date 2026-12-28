@@ -1,6 +1,6 @@
 // A struct parameter that the body only **passes**: `g(qq: Point) = qq`. The cut takes the first
 // half of the lifted signature for values and the second half for tangents, and a struct's tangent
-// is the struct of its members' tangents (design principles 9.9), so the two halves take one `Point`
+// is the struct of its members' tangents (design principles 12.1), so the two halves take one `Point`
 // port each and the cut is the same cut a `float` parameter gets.
 //
 // This case is the other side of `split_struct_field_read`: the shapes differ in one thing only --

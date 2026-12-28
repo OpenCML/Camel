@@ -1,7 +1,7 @@
 /**
  * The product of `quant_int8.cml` written with one thing left out: `#[change_precision]`.
  *
- * The `int8` ruleset's rule asks for that permission (design principles 7.2-7.3), so on a function
+ * The `int8` ruleset's rule asks for that permission (design principles 8.2-8.3), so on a function
  * that does not carry the tag it does not fire at all: the rewrite count is zero and the two writings
  * are the same value. That is the reading this case exists for -- a rule that changes values on
  * purpose is not given to a program that did not ask for it -- and it is also why the case that does

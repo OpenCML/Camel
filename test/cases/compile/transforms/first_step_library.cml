@@ -8,7 +8,7 @@
 // `sum` over an array, `softmax<1>`, and `mean` at an axis.
 //
 // What makes the two Camel legs comparable is only the spelling of the weight, which is the whole
-// point of design principles 9.9: `vjp` transforms the *ordinary* parameters and hands a `with`
+// point of design principles 12.1: `vjp` transforms the *ordinary* parameters and hands a `with`
 // value on unchanged, so
 //
 //   * the library's leg writes the weight and the bias as ordinary parameters and asks `vjp` for

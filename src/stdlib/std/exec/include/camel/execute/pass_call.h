@@ -3,7 +3,7 @@
 
 /*
  * A pass taken as a value and called: `let p = tensor::fuse; p(subject)` (design
- * principles 9.1 -- a pass is a function transform, so it is a function value).
+ * principles 10.1 -- a pass is a function transform, so it is a function value).
  *
  * The call's operator is the pass's own URI (`tensor:fuse`), and the kernel is the one the
  * module filed for it (`registerModulePass`, kept by the executor layer). What a call needs beyond

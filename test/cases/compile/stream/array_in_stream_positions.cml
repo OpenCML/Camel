@@ -1,5 +1,5 @@
 // An array in a stream position is that array as the stream the position reads (design principles
-// 5.4; design/release streams 3): a `return` under `int..`, an arm of an `if`, a declaration's
+// 5.4; docs/reference/streams.cn.md 2): a `return` under `int..`, an arm of an `if`, a declaration's
 // annotation, an argument of a stream function and the argument of a generic stream function all
 // take an array where the position states a stream. A stream value is still read by its type; the
 // insertion is the position's, and an array overload still answers an array argument.

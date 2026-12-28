@@ -98,7 +98,7 @@ bool sameImplSignatureIgnoringResources(const FunctionType *function, const Func
 /// are compared exactly.
 ///
 /// The answer is used to refuse two generic declarations of one name that one call could enter
-/// (design principles 4.3, 5.1). Where this does not look into a type
+/// (design principles 6.3, 7.1). Where this does not look into a type
 /// (an application of a type function, for one) it says they can agree: refusing a pair that
 /// cannot overlap is a diagnostic to remove, while letting one through is a call whose meaning
 /// the declaration order decides.
@@ -277,7 +277,7 @@ bool signaturesCanAgree(FunctionType *left, FunctionType *right) {
 
 void Builder::reportImportNameConflicts() {
     // Two imports by name that bring functions of the same name and the same parameter types
-    // (design principles 10.2): the call must not silently take the function of the import
+    // (design principles 14.2): the call must not silently take the function of the import
     // written first. Functions of different parameter types form a set of overloads; whether
     // that stays is undecided.
     if (!module_) {
@@ -323,7 +323,7 @@ void Builder::reportImportNameConflicts() {
         [&](const camel::core::module::entity &first,
             const camel::core::module::entity &second) -> std::optional<std::string> {
         // A value: exported by a module written in Camel (a node of the root graph) or a
-        // constant of a C++ module (design principles 10.1).
+        // constant of a C++ module (design principles 14.1).
         const auto isValue = [](const camel::core::module::entity &e) {
             return EntityAccess::isNode(e) || e.isValue();
         };
@@ -440,7 +440,7 @@ void Builder::reportImportNameConflicts() {
 std::optional<std::string> Builder::nativeOperatorUri(const GCT::node_ptr_t &gct) {
     // `from 'module:function'` names the operator when the name of the declaration is not the
     // name of the function: an operator of another module under a name of this one, or a
-    // function whose name is not a Camel identifier (design principles 6.2, 6.4). It is one
+    // function whose name is not a Camel identifier (design principles 9.4). It is one
     // clause of the declaration, so it is read from the declaration's own tag use: the type
     // checker asks for it while it gathers candidates, before this builder has a module to
     // resolve tag names in.
@@ -475,7 +475,7 @@ std::optional<std::string> Builder::nativeOperatorUri(const GCT::node_ptr_t &gct
 
 namespace {
 /// The identity of a resource, as `module:name`: the module that declares it together with its
-/// name (design principles 10.2). A clause names a resource of its own module bare (`r`), one of
+/// name (design principles 14.2). A clause names a resource of its own module bare (`r`), one of
 /// another module through that module (`m::r`), and the C++ module declares it with the module
 /// separator written as one colon (`m:r`); the three spellings name one resource, so the identity
 /// is read from whichever of them is written, and a name that leaves the module out is taken to
@@ -536,8 +536,8 @@ describeResources(const camel::core::sem::ResourceSignature &signature, const Fu
 /// signature carries. Result origin and allocation stay with the operator's record; the signature
 /// publishes only the accesses and the capability flags. `signatureOf` is the direction a spec
 /// takes to a type; this is the one reader that has the type and needs the record -- the general
-/// pass call entry, which has no clause of its own and takes the pass's (design principles 9.1,
-/// 9.3: a pass is a value through its operator, and the declaration is what that value carries).
+/// pass call entry, which has no clause of its own and takes the pass's (design principles 10.1,
+/// 10.1: a pass is a value through its operator, and the declaration is what that value carries).
 camel::core::sem::ResourceSpec resourcesOfSignature(
     const camel::core::sem::ResourceSignature &signature, const std::string &module,
     size_t withCount) {
@@ -635,7 +635,7 @@ void Builder::checkFunctionParameterUses(const FunctionType *funcType, const GCT
 void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     const std::string name = gct->name();
     FunctionType *funcType = asFunctionType(gct->at(0)->dataType());
-    // The URI's prefix names the module the declaration stands for (design principles 10.1): the
+    // The URI's prefix names the module the declaration stands for (design principles 14.1): the
     // declaration in it is an operator of the module it is written in (rule 4), and the key it
     // is filed under is the module's identity and the name (`name_table.cpp#moduleQualifiedKey`),
     // so two modules of one name keep their own operators. A written `from` is the URI as
@@ -649,7 +649,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         diags_->of(SemanticDiag::InvalidOperatorURI).atOrigin(gct->origin()).commit(uri);
         throw BuildAbortException();
     }
-    // A declaration that writes `#macro` (design principles 8) says the operator may be evaluated
+    // A declaration that writes `#macro` (design principles 9.8) says the operator may be evaluated
     // ahead of time by `std::macro`. The table is where a reader of the operator asks that, and the
     // declaration is the one place the fact is written, so it is copied from there rather than
     // stated a second time beside the operator's implementation: the four transforms say `#macro`
@@ -668,7 +668,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     }
     // The permission tags a declaration carries are a fact of the declaration, like `#macro`: the
     // declaration is where a module says which permissions its implementation uses (design
-    // principles 10.5, contract 6: `nondeterministic` says the result may change with the
+    // principles 8.8, contract 6: `nondeterministic` says the result may change with the
     // schedule, and the definite implementation stays the spec). A declaration that has a body
     // hands them to the module where the body ends (builder.cpp, visitDeclNode); this one is
     // body-less and is built here, so without this the tags would be resolved and then dropped
@@ -747,7 +747,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
             }
         }
         // A declaration of an operator no rule of the group has yet is the rule itself: its
-        // resolver is the declaration (design principles 6.4), and it joins the built-in group at
+        // resolver is the declaration (design principles 9.4), and it joins the built-in group at
         // export. The prelude's declarations name the kernel's built-in operators, whose facts the
         // kernel's entry registers in the operator table: that table is the registration the
         // prelude is checked against. The `std` protocol's executor, which answers the same
@@ -768,7 +768,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         }
     }
     // A pass is a value through the general pass call entry, and that entry is one kernel for every
-    // pass a program can name (design principles 9.1, 9.3): it declares no resources of its own,
+    // pass a program can name (design principles 10.1): it declares no resources of its own,
     // because the clause a pass writes is a fact of the pass's declaration and not of the entry
     // that runs it. So the declaration supplies what the entry cannot, and there is nothing for the
     // two to disagree about.
@@ -851,7 +851,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         // What the pass declares it touches is what a value of it carries: the entry it answers on
         // has no clause of its own, so the declaration's is the one the operator's record states
         // and the one its type publishes (`(f: F) => F!` with `uses var driver` for
-        // `tiles::compile`). One operator, one record (design principles 9.3): the type and the
+        // `tiles::compile`). One operator, one record (design principles 8.8): the type and the
         // record are two readings of that one clause, not two statements to compare.
         //
         // The record takes its purity from the clause: a rewrite pass that writes nothing is pure,
@@ -865,7 +865,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         funcType = funcType->withResources(written);
     } else if (declaredSpec != nullptr) {
         // The operator's own resources, when it has any to state. A pure operator's record is the
-        // empty list (its effect is that list, design effects 2), which states nothing about the
+        // empty list (its effect is that list, docs/design/evaluation/resources.cn.md 2), which states nothing about the
         // type: the declaration would then publish a signature saying "pure" where it wrote no
         // clause at all, and every place that prints the type would say so. Only a spec with
         // something in it is attached.
@@ -873,7 +873,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
             camel::core::sem::signatureOf(*declaredSpec, funcType->withTypesCount()));
     }
     // A declaration may give its parameters defaults, exactly as a function with a body does
-    // (design principles 4.4): the declaration is where they are written, and the
+    // (design principles 6.4): the declaration is where they are written, and the
     // rule the call resolves to is what names them. Evaluated here, once, so that a call that
     // leaves a parameter out takes the one value. The owner is the declared signature: a call to
     // a native operator recovers it from the operator group, which is all a `from` clause leaves.
@@ -887,7 +887,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         }
     }
     auto resolver = camel::core::type::DeclaredFuncTypeResolver::create(funcType);
-    // A declaration stands for an operator of this module (design principles 10.1): the prefix
+    // A declaration stands for an operator of this module (design principles 14.1): the prefix
     // of its URI is the module's own name, or one of the protocols the module answers on (a module
     // whose operators are not named after it, like `random`, answers on `rand:`). The protocols are
     // the module's own statement, not the groups it exported: a module that declares every operator
@@ -944,14 +944,14 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     // group refuses them the same way); nor may a declaration repeat a function of the module.
     // Two *generic* declarations are checked alike, by what a call of the name could enter: a
     // call both accept would be decided by the order the declarations are written in, which no
-    // rule of the language allows (design principles 4.3, 5.1). A fixed
+    // rule of the language allows (design principles 6.3, 7.1). A fixed
     // declaration beside a generic one is no such pair: the fixed one is the more specific, and
     // a call it accepts is its own.
     //
     // Two generic declarations whose `when` conditions exclude each other are the exception
-    // (design principles 4.4): "同名声明按 `when` 互斥分臂就是重载，
+    // (design principles 6.4): "同名声明按 `when` 互斥分臂就是重载，
     // `signaturesCanAgree` 忽略 `when` 是缺陷" -- `when` is the applicability condition of an
-    // overload (design principles 4.4), so each declaration covers one family of types and the
+    // overload (design principles 6.4), so each declaration covers one family of types and the
     // two may stand side by side. The conditions are asked about the types the compiler
     // registers (`separateWhenConditions`): a type that satisfies both is reported with the two
     // declarations, and a condition the compiler cannot answer leaves the pair refused as before.
@@ -1050,7 +1050,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         }
     }
     if (const auto *when = GCT::Tree::of(gct)->whenOf(gct)) {
-        // The condition this rule was written with (design principles 4.4): `when` says where a
+        // The condition this rule was written with (design principles 6.4): `when` says where a
         // rule applies, and the `#impl` machinery reads it as the arms of a kernel -- the
         // instances of the function this rule is the executor of (declaredRuleApplies). A pass
         // declaration is not an operator and is read before this point, so it never reaches here.
@@ -1116,7 +1116,7 @@ void Builder::exportNativeOperators() {
             }
         }
         // A fixed declaration is the more specific rule: a call that both it and a generic
-        // declaration accept is its own (design principles 4.3). The
+        // declaration accept is its own (design principles 6.3). The
         // group answers in the order of its rules, so the fixed ones come first.
         std::stable_sort(group.rules.begin(), group.rules.end(), [](const auto &a, const auto &b) {
             return a.second->fixedSignature() != nullptr && b.second->fixedSignature() == nullptr;
@@ -1131,7 +1131,7 @@ void Builder::exportNativeOperators() {
         if (existing.has_value()) {
             // The C++ module exports an operator group of this name too: the declaration is the
             // module's signature for it, so it replaces the group instead of being a second
-            // entity beside it (design principles 6.4).
+            // entity beside it (design principles 9.4).
             currentUnit()->module->replaceEntity(ref, ops);
         } else {
             currentUnit()->module->exportEntity(ref, ops);
@@ -1348,7 +1348,7 @@ void Builder::adoptImplKernel(
     // executors). A rule with a fixed signature answers for the signature it names; a rule
     // declared with the function's own type parameters is asked with the instance's parameter
     // types, and its own result type is what a call of the instance gets. A rule only applies
-    // where its own condition says it does (design principles 4.4): a rule whose condition is
+    // where its own condition says it does (design principles 6.4): a rule whose condition is
     // false for these types does not apply, and the next candidate is tried -- which is what
     // makes the arms of a generic kernel sayable at all, since its single rule otherwise accepts
     // every element type the function admits.
@@ -1412,7 +1412,7 @@ void Builder::adoptImplKernel(
     adopted.uri   = uri;
     adopted.types = statedTypes;
     // The instance calls the same implementation the template's declaration describes, so it
-    // reads the answer where that declaration wrote it (design principles 10.5, contract 6).
+    // reads the answer where that declaration wrote it (design principles 8.8, contract 6).
     adopted.declaringModule  = kernel.declaringModule;
     adopted.group            = OperatorGroup::create(
         kernel.group->name(),
@@ -1436,9 +1436,9 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
         return;
     }
     // The kernel must be another implementation of the very same function (design principles
-    // 10.4): same with and normal parameters, types and `var` marks alike, and the same result
+    // 8.8): same with and normal parameters, types and `var` marks alike, and the same result
     // type. A `constas` parameter has no counterpart in a body-less declaration (design
-    // principles 5.4), so a function that takes one cannot have a kernel.
+    // principles 7.4), so a function that takes one cannot have a kernel.
     const auto sameSignature = [](FunctionType *function, FunctionType *kernel) {
         return sameImplSignature(function, kernel);
     };
@@ -1588,7 +1588,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                 adopted.group = group;
                 // What the kernel's declaration grants is asked where the declaration wrote it:
                 // every instance that adopts a rule of this kernel calls an implementation that
-                // says the same of itself (design principles 10.5, contract 6).
+                // says the same of itself (design principles 8.8, contract 6).
                 adopted.declaringModule = currentUnit()->module;
                 // The template this very declaration made: a name with several generic
                 // declarations (`abs` for the reals and for each complex width) has a group, and
@@ -1633,7 +1633,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
             }
             if (funcType->hasConstas()) {
                 // A `constas` parameter is bound at the call, and a body-less declaration
-                // cannot carry one (design principles 5.4): no kernel can implement it.
+                // cannot carry one (design principles 7.4): no kernel can implement it.
                 diags_->of(SemanticDiag::ImplSignatureMismatch)
                     .atOrigin(tag->origin)
                     .commit(
@@ -1654,7 +1654,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                 throw BuildAbortException();
             }
             // The rule the declaration names is this instance's executor only where the
-            // declaration's own condition says it is (design principles 4.4): a non-generic
+            // declaration's own condition says it is (design principles 6.4): a non-generic
             // function's types are known here, and a rule narrowed to other types leaves this
             // instance without an executor. A signature the declaration does not name at all is
             // the misuse reported above, not a narrowing.
@@ -1702,14 +1702,14 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                 group->name(),
                 std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>>{
                     {uri, executor}});
-            // What the kernel's declaration grants (design principles 10.5, contract 6): the
+            // What the kernel's declaration grants (design principles 8.8, contract 6): the
             // declaration is the one place a module says its implementation's result may change
             // with the schedule, and a call of this function is a call of that implementation. The
             // check reads the permission there, not a copy of the answer here.
             record.declaringModule = currentUnit()->module;
             // A call of the function is a call of this kernel, so a message about the call says
             // the name the function is declared under, never the kernel's own (design principles
-            // 10.4: the kernel is private to the module that writes it).
+            // 8.8: the kernel is private to the module that writes it).
             program_->implDeclaredNames_[uri]  = functionName;
             program_->implKernels_[body.get()] = std::move(record);
             // The graph stays the semantic body: expanding the function means reading this
@@ -1719,7 +1719,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                 static_cast<uint8_t>(body->view().flags() | camel::runtime::kGraphFlagImplBody));
             // The body names the kernel it implements. A direct call of the function is one OPER
             // of that kernel, so this is the only link back from such a call site to the
-            // semantics (design principles 10.4): a consumer that must see inside the function
+            // semantics (design principles 8.8): a consumer that must see inside the function
             // follows it, rather than reading the kernel's own derivative or lowering rule.
             body->edit().setImplKernelUri(std::string(uri));
         } catch (const BuildAbortException &) {
@@ -1834,7 +1834,7 @@ void Builder::exportDeclarations(bool decorated) {
                 overloads != nullptr) {
                 // The name stands for the decorated function and for the other functions of it
                 // at once -- a call chooses among them by the parameters of what the decorators
-                // returned (design principles 4.4) -- so both are exported as one entity.
+                // returned (design principles 6.4) -- so both are exported as one entity.
                 program_->exports_->exportEntity(
                     *module_,
                     ref,
@@ -1859,7 +1859,7 @@ void Builder::exportDeclarations(bool decorated) {
             continue;
         }
         if (entry.form == camel::compile::name::ExportForm::Tag) {
-            // A tag is a name the module exports like any other (design principles 6.2): a module
+            // A tag is a name the module exports like any other (design principles 9.2): a module
             // that imports it gets the tag itself, so a `#` use of it resolves there.
             if (auto declared = module_->declaredTag(name); declared.has_value()) {
                 program_->exports_->exportEntity(
@@ -1932,7 +1932,7 @@ void Builder::exportDeclarations(bool decorated) {
             // A generic function has no graph to export: the templates are exported, and there
             // is one instance per set of types in the program (instantiateGeneric). A name
             // whose generic functions are several exports them all, so a call in the importing
-            // module takes the overload its arguments fit (design principles 4.4, 5.5).
+            // module takes the overload its arguments fit (design principles 6.4, 7.5).
             std::vector<camel::compile::TemplatePtr> templates;
             if (GenericGroup *group = genericGroupOf(optTemplate.value()); group != nullptr) {
                 templates.reserve(group->size());

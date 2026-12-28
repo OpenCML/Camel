@@ -8,7 +8,7 @@
  * environment does not care which of the three a read sits in.
  *
  * A run's behaviour is decided by the program, the command line and the build options, not by
- * the environment (design principles 9.3): reading the command line and the program has to be
+ * the environment (design principles 10.3): reading the command line and the program has to be
  * enough to know what a run will do. What is left of the environment switches is a ledger, and
  * this guard keeps it from growing.
  *

@@ -12,7 +12,7 @@
  *
  * <list> is a text file with one source path per line (test/tools/parsecheck/corpus.py writes
  * one). Everything runs in-process. The tool began as the differential harness against the
- * ANTLR parser (docs/technical/34_handwritten_parser.md, section 9); what is left is what needs
+ * ANTLR parser (docs/internals/frontend.cn.md, section 4); what is left is what needs
  * no second parser.
  */
 

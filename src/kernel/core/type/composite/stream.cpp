@@ -163,7 +163,7 @@ Type *StreamType::widened() const {
 // same element type -- the array and the `Range` that may also stand there are front end insertion
 // nodes of the language's own, not conversions of this type -- so nothing here has a case for a
 // function value: `T..` is not a function, and the step function an earlier encoding had no longer
-// enters it (design/release streams 3). The resources stand in the same relation as a function
+// enters it (docs/reference/streams.cn.md 2). The resources stand in the same relation as a function
 // type's clause: an open target (`T..`) takes a stream that names resources, a `uses S` target
 // takes any stream, and a `pure` target takes one that writes nothing. Those are the rules a call
 // uses for a value whose type writes `uses S`, and a stream handed to such a position carries its
@@ -188,7 +188,7 @@ CastSafety StreamType::castSafetyFrom(Type *sourceType) const {
 }
 
 // `T..` accepts `T..` with the same element type and nothing else: there is no covariance on the
-// element. The resources follow the function type's direction (design effects plan 2.2, design
+// element. The resources follow the function type's direction (docs/design/evaluation/resources.cn.md 4, design
 // principles 3.3): an open position takes any source; a position that writes `uses S` asks for at
 // least S and takes a source that names more; a `pure` position takes only a source that writes
 // nothing. A stream is a recipe (see the class comment), so no value of another type enters a

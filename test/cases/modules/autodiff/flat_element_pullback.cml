@@ -1,5 +1,5 @@
 /**
- * A position on an open-rank value reads the element the value holds (design principles 5.4), and
+ * A position on an open-rank value reads the element the value holds (design principles 7.4), and
  * the gradient of that read goes back to the same flat element: the pullback is a zero array of the
  * value's shape with the element's gradient added at the position the read took, and its bound is
  * the element count -- not the first dimension's length. The two counts are the two

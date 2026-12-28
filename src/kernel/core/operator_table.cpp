@@ -135,7 +135,7 @@ OperatorTable::OperatorTable() {
 OperatorTraits OperatorTable::traitsOf(const sem::OperatorSemantics &facts) {
     // The one mapping from facts to trait bits. Nothing else computes a trait: purity and the
     // state-only answer are read off the access list, and "may fault" off the fault table
-    // (docs/design/op-semantics/README.cn.md 4.2).
+    // (docs/design/operators/record.cn.md 1).
     return OperatorTraits{
         .pure        = facts.effect() == sem::Effect::Pure,
         .elementwise = facts.elementwise || (facts.binary && facts.binary->elementwise),
@@ -291,7 +291,7 @@ void OperatorTable::set(std::string_view uri, OperatorTraits traits) {
     sem::OperatorSemantics facts =
         old ? *old : sem::OperatorSemantics{.key = sem::OperatorKey::of(uri)};
     // The effect the traits state, in the record's own terms
-    // (design principles 3.3; docs/design/op-semantics/README.cn.md 4.2): pure is the empty access
+    // (design principles 3.3; docs/design/operators/record.cn.md 1): pure is the empty access
     // list, so it is written as one and never as a word about the operator; state-only and
     // effectful are what a module says when it has not itemized its accesses. An access list
     // already declared is the truth about the operator and is not taken back by a later word.
@@ -1020,7 +1020,7 @@ const TypeFolder *OperatorTable::typeFolder(std::string_view uri) const {
 namespace {
 
 /// Why `record`, declared for `uri` with the declared traits `traits` (nullopt when the traits
-/// are not declared), cannot be published; empty when it can. The checks of design section 4.4
+/// are not declared), cannot be published; empty when it can. The checks of docs/design/operators/record.cn.md 2
 /// that apply to the parts declared so far (operator_table.h, declareSemantics).
 std::string checkSemantics(
     std::string_view uri, const sem::OperatorSemantics &record,

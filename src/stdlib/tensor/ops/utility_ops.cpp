@@ -57,7 +57,7 @@ slot_t idxKernel(ArgsView &, ArgsView &norm, context::Context &) {
         }
         if (index < 0 || index >= t->dim(0)) {
             // An index outside the array is one fault whatever its element type is (design
-            // principles 3.9), and this op answers for the value whose element type the type does
+            // principles 3.6), and this op answers for the value whose element type the type does
             // not fix (the core's resolver declines those, so that the element is read at the type
             // the value carries). The fault is therefore raised here with the core's own message
             // -- `Index 8 is out of range for an array of length 3.` -- rather than a message of
@@ -92,7 +92,7 @@ slot_t idx2dKernel(ArgsView &, ArgsView &norm, context::Context &) {
 
 /// `t[i]`, `t[i, j]`: a float. When the tensor's shape and an index are known at compile time,
 /// a wrong rank or an index outside the extent — below 0 or at or past it — is an error here
-/// (design principles 3.9; types 5.3; expressions 7.1); otherwise the kernel checks at run time.
+/// (design principles 3.6; types 5.3; expressions 7.1); otherwise the kernel checks at run time.
 /// The refusal is the sentence `rtdata/axis.h`'s `indexRefusal` gives, the same words the core's
 /// subscript refusal and take's constant index list use.
 std::optional<Type *> indexInfer(const InferContext &ctx) {
@@ -146,7 +146,7 @@ constexpr std::pair<TypeCode, std::string_view> kNpyElementTypes[] = {
 
 /// What a `load_npy` call of element type `dtype` gives: a numeric array of that element type with
 /// the rank left open (`f32[..]` -- the flip's terminal spelling of `f32[..]`, the same
-/// instance a bare `Tensor` parameter is instantiated to at the call, design principles 5.1/5.2).
+/// instance a bare `Tensor` parameter is instantiated to at the call, design principles 7.1/7.2).
 /// A tensor is a numeric array, so the result is the array type the element type states rather
 /// than a marker of its own; every position that takes a tensor of that element type takes it.
 ArrayType *npyTensorType(TypeCode dtype) {
@@ -172,7 +172,7 @@ ArrayType *npyTensorType(TypeCode dtype) {
  * The element type of a `load_npy` call's result: the explicit type argument the call writes
  * (`load_npy::<f32>(p)`) or the element type of the position the call stands in (`f32[3]`, `f32[..]`). The result is the concrete element type as an array (`f32[..]`), the concrete element type, so every position
  * that takes a tensor takes the load; the kernel checks the file's own element type against it
- * and a mismatch is a fault at the call (design principles 5.5). One resolver per
+ * and a mismatch is a fault at the call (design principles 7.5). One resolver per
  * element type a `.npy` file can hold, and none of them accepts a call that names no element type
  * and stands where none is expected.
  */
@@ -224,7 +224,7 @@ slot_t loadNpyKernel(ArgsView &, ArgsView &norm, context::Context &) {
 // The element type the call declares (`load_npy::<f32>(p)`, or the element type of the
         // position the call stands in): the file's dtype must be that one. The scheduler puts the
         // call's own type here, so a load inside a generic function checks the instance's type,
-        // not the declaration's `T` (design principles 5.5). The value carries the
+        // not the declaration's `T` (design principles 7.5). The value carries the
         // declared type too, which is what `wrap` puts on it (the element type follows the value).
         const TensorFacts declared = tensorFactsOf(norm.resultType());
         return wrap(
@@ -358,7 +358,7 @@ std::vector<OpDef> utilityOps() {
     // the call declares, and no parameter can mention a type variable that is the *result's*
     // element type, so the signature is computed rather than declared: the entry in
     // `stdlib/signatures/tensor.cml` is the reference, `LoadNpyResolver` is the source, and the
-    // group below is what a call resolves against (design principles 6.4).
+    // group below is what a call resolves against (design principles 9.4).
     for (const auto &[dtype, name] : kNpyElementTypes) {
         defs.push_back(
             OpDef{

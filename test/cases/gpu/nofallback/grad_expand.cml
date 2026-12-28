@@ -2,11 +2,11 @@
  * A gradient written inside a `#on(tiles::gpu(0))` scope: the derived graph has to exist while the passes run,
  * or the scope holds a macro operator no pass ever sees.
  *
- * `grad`/`with_grad` are macro operators (design principles 8): the pipeline's `std::macro`
+ * `grad`/`with_grad` are macro operators (design principles 9.8): the pipeline's `std::macro`
  * expands the call into the derived graph while the program is compiled. With `tiles::compile`
  * and no `std::macro` before it, the scope still holds `autodiff:with_grad` — the operator whose
  * job is to build a graph, in a graph that is being compiled — so the pass reports the missing
- * prerequisite and names the pass that carries it (docs/design/gpu/README.cn.md 2.6):
+ * prerequisite and names the pass that carries it (docs/design/targets/gpu/compile.cn.md 1):
  *
  *   `#on(tiles::gpu(0))` scope 'step': operator 'autodiff:with_grad' is a macro operator no pass has
  *   expanded, ...; put the pass 'std::macro' before this one.

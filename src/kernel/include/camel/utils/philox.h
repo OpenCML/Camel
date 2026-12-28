@@ -3,7 +3,7 @@
 
 /*
  * Philox4x32-10, the counter-based generator of the keyed random operators
- * (docs/design/training/README.cn.md 4.1, docs/design-principles.cn.md 13.5).
+ * (docs/design/transforms/training.cn.md 5, docs/design-principles.cn.md 14.6).
  *
  * The one implementation: the random module's kernels and the programs std::cpp writes both
  * include this header, so a key, a split and a permutation are the same bits on every scheduler,

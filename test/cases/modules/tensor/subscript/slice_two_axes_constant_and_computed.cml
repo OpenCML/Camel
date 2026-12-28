@@ -3,7 +3,7 @@
 
 /**
  * A slice on two axes with one bound the program writes and one the run reads (design principles
- * 5.4): the axis whose bounds are constants states the length they give it, the axis whose bound
+ * 7.4): the axis whose bounds are constants states the length they give it, the axis whose bound
  * is the run's states `?`, and every axis the slice does not cut keeps the length the value's type
  * states. `m` is an `f32[2, 3]`; the subscript writes the range `0:2` on the last axis and `0:k`
  * on the first, and the lowering goes from the last written dimension back, so the inner node

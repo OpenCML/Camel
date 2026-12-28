@@ -7,7 +7,7 @@
  * law names both spellings: `jvp_softmax` names the axis, and `jvp_softmax_axis_omitted`
  * (`stdlib/rulesets/jvp.cml`) is the law for the call that writes none. That law spells the default
  * as `len(shape(x)) - 1` and hands it over as a value, because an axis is a position counted from 0
- * (design principles 5.4): the axis-writing call on this `[2, 2]` operand is `softmax<1>`, and
+ * (design principles 7.4): the axis-writing call on this `[2, 2]` operand is `softmax<1>`, and
  * `softmax<-1>(x)` is a call the operator refuses rather than another way to write this one.
  *
  * Done by hand on the operand below, whose rows are uniform so each softmax is `[0.5, 0.5]`:

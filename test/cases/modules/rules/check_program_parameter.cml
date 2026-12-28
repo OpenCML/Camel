@@ -1,5 +1,5 @@
 /**
- * `check` has two forms (design principles 4.4): the rules alone, and the rules with `over`, the
+ * `check` has two forms (design principles 6.4): the rules alone, and the rules with `over`, the
  * function the check is about. `samples` and `seed` have defaults in both, so a call may leave
  * them out. `over` is an ordinary argument rather than a `with` one, so that the two declarations
  * name each `with` position the same way: `check<samples: 1000>` reaches position 0 of both, and

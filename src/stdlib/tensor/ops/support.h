@@ -91,7 +91,7 @@ std::string stringArg(ArgsView &args, size_t index);
 Shape shapeArg(ArgsView &args, size_t index);
 
 /// True when an element-type code is an integer, or states none at all (the `Tensor` spelling whose
-/// element type is not fixed yet, which design principles 5.4 reads as "whichever one it is").
+/// element type is not fixed yet, which design principles 7.4 reads as "whichever one it is").
 bool isIntegerCode(const std::optional<type::TypeCode> &code);
 
 /// True when a type is an integer, or an array of integers.
@@ -204,7 +204,7 @@ std::string formatShape(std::span<const int64_t> shape);
 type::Type *tensorOf(std::optional<type::TypeCode> dtype, std::optional<StaticShape> shape);
 
 /// The facts of a tensor state no element type. A tensor's type always states one (design
-/// principles 5.1), so facts without one are a gap in what produced them and not a value a reader
+/// principles 7.1), so facts without one are a gap in what produced them and not a value a reader
 /// may supply: `tensorOf` refuses in every build, and the reader names the operator and the node
 /// it asked for. A release build used to read the empty optional here and take whatever the stack
 /// held for the element type -- the language then reported an element type called 'unknown'.
@@ -224,7 +224,7 @@ commonElementType(std::optional<type::TypeCode> lhs, std::optional<type::TypeCod
 /// Refuses two operands that state different element types, with the reason the call gets: a
 /// tensor operator computes in one element type, and there is no implicit conversion between
 /// numeric types, so a pair that states two of them matches no arm and the program writes the
-/// conversion that says which type it computes in (design principles 5.1). The operator's own
+/// conversion that says which type it computes in (design principles 7.1). The operator's own
 /// inference and the exporter's lowering of it both call this, so the two readers of a pair
 /// cannot part ways.
 void refuseMixedElementTypes(std::optional<type::TypeCode> lhs, std::optional<type::TypeCode> rhs);

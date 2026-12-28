@@ -2,7 +2,7 @@ id = "compile.struct_join"
 order = 927
 tier = "fast"
 tags = ["feat", "compile", "structs", "types"]
-desc = "A named struct and an unnamed one with its fields join, concatenate and compare as the named type, in either order (design principles 5.2)"
+desc = "A named struct and an unnamed one with its fields join, concatenate and compare as the named type, in either order (design principles 7.2)"
 
 [[tests]]
 name = "compile.struct_join.arms"

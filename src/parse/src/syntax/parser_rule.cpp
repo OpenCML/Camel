@@ -15,7 +15,7 @@ namespace camel::parse::syntax {
 
 /// Whether the current token starts a `native` declaration: the name `native` in the modifier
 /// slot, with `func` right behind it. The word is read here and nowhere else, so a program keeps
-/// `native` for its own names (design principles 6.4).
+/// `native` for its own names (design principles 9.4).
 bool ParserImpl::atNativeDecl() const { return atWord(0, "native") && peek(1) == TK::KwFunc; }
 
 /// Whether the current token starts a rule declaration: the name `rule` followed by the name of
@@ -46,11 +46,11 @@ bool ParserImpl::atRuleDecl(uint32_t n) const {
 /// The first IDENTIFIER is the name `rule`; the condition, when there is one, is the `whenClause`
 /// between the parameters and the body. The parameters are the pattern variables; `const x: T`
 /// only matches a constant. The tags before it are the rule's requirements (`#requires(reassociate)`,
-/// design principles 7.2); the AST reads them from the tree. The `with` parameters are written
-/// where a function writes its own, before `export` (design principles 4.4, 5.5): the rule's
+/// design principles 8.2); the AST reads them from the tree. The `with` parameters are written
+/// where a function writes its own, before `export` (design principles 6.4, 7.5): the rule's
 /// context parameters, with the same defaults a function's have.
 /// The condition is part of the signature, so it is written between the parameters and the body,
-/// in the one position the parser reads it in (design principles 4.4): a `when` after
+/// in the one position the parser reads it in (design principles 6.4): a `when` after
 /// the closing brace is not kept as a second spelling of the same thing, and is reported by name
 /// (`SyntaxDiag::WhenAfterBody`) rather than as a token that did not fit.
 void ParserImpl::parseRuleDecl() {
@@ -71,7 +71,7 @@ void ParserImpl::parseRuleDeclRest(size_t m) {
     }
     parseParentParams(false, false, true);
     // The applicability condition, between the parameters and the body: it is part of the
-    // signature (design principles 4.4), written in the same position a function writes it in.
+    // signature (design principles 6.4), written in the same position a function writes it in.
     if (atWord(0, "when")) {
         parseWhenClause();
     }
@@ -95,7 +95,7 @@ void ParserImpl::parseRuleDeclRest(size_t m) {
 /// ruleBody : blockExpr ('=>' | '<=>') (blockExpr | editActionExpr)
 /// `=>` replaces the pattern by the right side; `<=>` says both sides are the same value. A side
 /// may be a statement block (`{ set(r, v); get(r) }`), which the engine matches as a segment
-/// (design principles 9.11); a block of one expression is an expression rule, as before.
+/// (design principles 11.2); a block of one expression is an expression rule, as before.
 ///
 /// The right side may be an action rule's block (`=> edit { … }`, graph-editing README 16), which
 /// is read as `editActionExpr` and nowhere else: a bare `edit { … }` is no expression a program

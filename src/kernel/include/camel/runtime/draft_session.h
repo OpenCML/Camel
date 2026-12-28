@@ -184,7 +184,7 @@ class RuntimeGraphDraftSession {
     /// A graph this transaction **made**, not one of the program's edited: the function value
     /// `outline` hands out names one, and so does anything that builds a graph in a draft instead
     /// of editing an existing one. What a commit delivers is the draft: the graphs the root
-    /// reaches *and the graphs this edit made* (docs/design/graph-editing 2.5), so a made graph is
+    /// reaches *and the graphs this edit made* (docs/design/graph-editing/edit.cn.md 4), so a made graph is
     /// delivered whether or not a draft names it yet -- while `adoptGraph` alone only makes it
     /// visible to the drafts, and a graph nothing names is in no closure and so was dropped.
     /// The graph is taken into the work table (`adoptGraph`) and encoded by the next commit as a

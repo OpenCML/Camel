@@ -53,4 +53,4 @@
 
 ## 7. 与相邻组件
 
-执行关系、重复、故障、流：[exec-relation.cn.md](exec-relation.cn.md)；字节码与机器码：[fvm-jit.cn.md](fvm-jit.cn.md)；并行：[prl.cn.md](prl.cn.md)；引用计数与帧：[values-memory.cn.md](values-memory.cn.md)；宏作为遍：[passes-rewrite.cn.md](passes-rewrite.cn.md)。设计依据：[原则](../principles.cn.md)、[`../execution/execution.cn.md`](../execution/execution.cn.md)、[架构 2.2](../../architecture/README.cn.md)、[核心抽象第 13、18 节](../../architecture/abstractions.cn.md)。
+执行关系、重复、故障、流：[exec-relation.cn.md](exec-relation.cn.md)；字节码与机器码：[fvm-jit.cn.md](fvm-jit.cn.md)；并行：[prl.cn.md](prl.cn.md)；引用计数与帧：[values-memory.cn.md](values-memory.cn.md)；宏作为遍：[passes-rewrite.cn.md](passes-rewrite.cn.md)。设计依据：[原则](../design-principles.cn.md)、[`../execution/execution.cn.md`](../design/execution/execution.cn.md)。

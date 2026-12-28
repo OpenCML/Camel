@@ -124,7 +124,7 @@ HandleType *HandleType::ofValueType(Type *valueType) {
     }
     // A node whose value type is itself a node is that node: `a: Node` says the parameter is a node
     // whose value type the declaration does not state, not that the value it stands for is a node
-    // of unspecified type (language reference 9.6). The reading is the same one a node's own type
+    // of unspecified type (docs/reference/graph.cn.md 3). The reading is the same one a node's own type
     // has everywhere else, so `Node<Node<int>>` is `Node<int>` and `Node<Node>` is `Node`.
     if (is(valueType, HandleKind::Node)) {
         return static_cast<HandleType *>(valueType);
@@ -163,7 +163,7 @@ HandleType *HandleType::ofDraft(Type *functionType) {
                 return new (mem) HandleType(graph->code(), HandleKind::Graph, nullptr, true);
             }));
     }
-    // Effect qualifiers take no part in a function type's identity (design principles 5.2):
+    // Effect qualifiers take no part in a function type's identity (design principles 7.2):
     // `(x: int) => int` and `(x: int) => int pure` are one type, so `Draft<A>` and `Draft<B>` are
     // one type too, and a draft opened on a `pure` function commits through a call that writes the
     // type without the qualifier. The key is the canonical id of the signature with its resource
@@ -238,7 +238,7 @@ Type *HandleType::unify(Type *other) const {
         // that same type (design 6; `commit`'s own "the same type as the one that was opened"): the
         // two are one type, not two the one gives way to. A draft of `(x: int) => int` is not a
         // draft of `(x: float) => float`, however far one function type can stand for the other --
-        // and a resource clause is part of that type too (design principles 5.2), so a draft of
+        // and a resource clause is part of that type too (design principles 7.2), so a draft of
         // `(x: int) => int pure` is not the draft of `(x: int) => int uses var console`.
         return mine->equals(theirs) ? const_cast<HandleType *>(this) : nullptr;
     }
@@ -260,7 +260,7 @@ bool HandleType::equals(Type *other) const {
         return mine == theirs;
     }
     // The draft states the function type it commits, and a resource clause is part of that type
-    // (design principles 5.2): `Draft<(x: int) => int>` and `Draft<(x: int) => int pure>` are two
+    // (design principles 7.2): `Draft<(x: int) => int>` and `Draft<(x: int) => int pure>` are two
     // types, so a draft of one is not the draft the other names. What still goes one way is
     // usability, which is `assignableFrom` below: a draft of a function that writes nothing is
     // taken where a draft of a function that may write is expected.
@@ -292,7 +292,7 @@ CastSafety HandleType::castSafetyFrom(Type *source) const {
         // What a cast into a draft position asks is whether the value can be used there, not
         // whether the two function types are one (the identity question is `equals` above): a
         // function that writes nothing is usable where the position allows writes, and one that
-        // writes past what the position names is not (design principles 5.2).
+        // writes past what the position names is not (design principles 7.2).
         return mine->assignableFrom(theirs) ? CastSafety::Safe : CastSafety::Forbidden;
     }
     return CastSafety::Safe;
@@ -531,7 +531,7 @@ bool Handle::equals(const rtdata::Object *other, const Type *type, bool deep) co
         return false;
     }
     const auto *that = static_cast<const Handle *>(other);
-    // A type is its structure and nothing else (design principles 5.2): two handles of the same
+    // A type is its structure and nothing else (design principles 7.2): two handles of the same
     // structure name the same type, whatever names (dimensions, parameters) they were written with.
     const bool sameType =
         typeRef_ == that->typeRef_ ||

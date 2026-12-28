@@ -2,7 +2,7 @@ id = "compile.when_arity"
 order = 943
 tier = "fast"
 tags = ["feat", "compile", "overload", "when"]
-desc = "Overloads of one name that differ in their number of arguments resolve independently: the count picks the candidates and `when` filters among them (design principles 4.4); a pass-shaped declaration (one function in, `when is_function::<F>()`) does not take the operator of its name with it"
+desc = "Overloads of one name that differ in their number of arguments resolve independently: the count picks the candidates and `when` filters among them (design principles 6.4); a pass-shaped declaration (one function in, `when is_function::<F>()`) does not take the operator of its name with it"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

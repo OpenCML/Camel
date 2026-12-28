@@ -2,7 +2,7 @@
 //
 // `pick` reads one element of its parameter, so the cotangent of that parameter is a zero array of
 // its shape with one slot filled. `transpose` answers one cotangent per parameter and passes nothing
-// else -- every parameter is a linear input (design principles 9.9) -- so the transposed function is
+// else -- every parameter is a linear input (design principles 12.1) -- so the transposed function is
 // handed the cotangent and *no* value of `x`.
 //
 // The shape that zero array needs is not a value: it is a fact `x: float[3]` states, and the walk

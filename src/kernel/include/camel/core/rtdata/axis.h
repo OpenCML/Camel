@@ -16,7 +16,7 @@ namespace camel::core::rtdata {
 
 /*
  * The one reading of an axis. An axis is a position among the dimensions of a value, counted from
- * 0 (design principles 5.4): a negative one is not a position, and a call that means the last
+ * 0 (design principles 7.4): a negative one is not a position, and a call that means the last
  * dimension writes its index. Every operator, kernel, pass and inference that reads an axis asks
  * here, so one written axis is answered the same way wherever it reaches.
  *

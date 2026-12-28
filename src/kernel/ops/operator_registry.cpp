@@ -81,7 +81,7 @@ namespace camel::ops {
 
 // ---- `Record::effect()` and `Record::external()` --------------------------------------------
 //
-// The effect is read from `uses` and from nothing else (docs/design/op-semantics 4.2). `pure` is
+// The effect is read from `uses` and from nothing else (docs/design/operators/record.cn.md 1). `pure` is
 // the empty clause and is not a second field, so there is no pair of statements here to compare:
 // the clause decides, and a record nobody stated a clause for is the conservative reading.
 

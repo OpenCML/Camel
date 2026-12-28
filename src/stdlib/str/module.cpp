@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The native half of the string library (design principles 11.1: a string is valid UTF-8, its
+ * The native half of the string library (design principles 14.5: a string is valid UTF-8, its
  * length and indices count code points; `bytes::encode`/`bytes::decode` cross to the UTF-8 bytes).
  *
  * `stdlib/str.cml` is the module: it declares every signature and writes in Camel everything a

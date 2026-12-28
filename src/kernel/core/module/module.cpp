@@ -21,7 +21,7 @@ namespace {
 /// Merge identically named entities exported by multiple modules so function
 /// and operator overloading work across module boundaries.
 ///
-/// A name is one overload set (design principles 6.4), so this gathers every form the name was
+/// A name is one overload set (design principles 9.4), so this gathers every form the name was
 /// declared in -- the functions of each graph set, the templates of each generic function, the
 /// decorated function if one of them has one, and the rules of each operator group -- and answers
 /// the one form when there is one and one entity carrying them all when there is more
@@ -297,7 +297,7 @@ Module::importedBindingsForRef(const Reference &ref, ImportLayer layer) const {
         // remote prefix, so a `using namespace m` would otherwise reach the built-in of a name
         // through layer 4 -- where the language's rule puts the prelude below every layer the
         // program wrote, and a `using namespace` brings the module's own names, not the prelude
-        // again (design principles 6.x).
+        // again (design principles 9.x).
         if (binding.mod != nullptr && binding.mod->name().empty() &&
             binding.remotePrefixParts.empty()) {
             continue;
@@ -525,7 +525,7 @@ void Module::inheritExportsFrom(const Module &other) {
     // export the same operator under a type-qualified alias too (`Tensor.shape` beside
     // `shape`), and an alias that just arrived with those exports would otherwise be the last
     // write, pointing at the C++ group the declaration replaced. Whichever of the two names is
-    // written last, the declaration is the one signature (design principles 6.4).
+    // written last, the declaration is the one signature (design principles 9.4).
     std::vector<std::string> plainGroups;
     nativeEntityNS_->forEach([&](const Reference &ref, const entity &ent) {
         if (ref.plain() && ent.isOperGroup() && ent.operGroup() != nullptr) {
@@ -755,7 +755,7 @@ ProgramExports::importedOperatorOverloads(const Module &importer, const std::str
         result.push_back({nullptr, Reference(group), std::move(*ops)});
     }
     // The overloads a module written in Camel exports (`export func operator +`): every
-    // import of the module brings them, whatever it names (design principles 10.2), so they
+    // import of the module brings them, whatever it names (design principles 14.2), so they
     // are looked up in the modules imported, not among the names imported. A generic overload
     // is exported under `group#k` (the GIR builder's exportOperatorOverloads).
     std::vector<std::shared_ptr<Module>> modules;
@@ -776,7 +776,7 @@ ProgramExports::importedOperatorOverloads(const Module &importer, const std::str
 std::vector<Module::ImportedOperatorOverloads>
 ProgramExports::exportedOperatorOverloads(Module &module, const std::string &group) {
     // The declarations of the module are complete before any function body of the program is
-    // built (design principles 10.1), so this is a no-op by the time an operator is resolved.
+    // built (design principles 14.1), so this is a no-op by the time an operator is resolved.
     module.declareEntities();
     std::vector<Module::ImportedOperatorOverloads> result;
     const auto isOverloadOf = [&](const Reference &ref) {
@@ -850,7 +850,7 @@ entity_ns_ptr_t Module::nativeEntityNS() const { return nativeEntityNS_; }
 
 entity_ns_ptr_t Module::privateEntityNS() const { return privateEntityNS_; }
 
-// ---- Resources (design effects plan 3.2) --------------------------------------------------
+// ---- Resources (docs/design/evaluation/resources.cn.md 1) --------------------------------------------------
 
 void Module::declareResource(const Reference &name, ResourceDecl decl) {
     resources_[name.toString()] = std::move(decl);
@@ -868,7 +868,7 @@ const Module::ResourceDecl *Module::resource(const Reference &name) const {
     return it == resources_.end() ? nullptr : &it->second;
 }
 
-// ---- Tags (design principles 6.2; camel/core/tags.h) -------------------------------------
+// ---- Tags (design principles 9.2; camel/core/tags.h) -------------------------------------
 
 std::optional<uint32_t> Module::declaredTag(const std::string &ident) const {
     const auto it = declaredTags_.find(ident);

@@ -51,7 +51,7 @@ using GeluGradFn = void (*)(const float *x, const float *dy, float *out, int64_t
 /// written in both units (gradient_loops.inl). The tangent inside them is `vmath::tanh`, the
 /// function the unary kernel inlines, which carries the unary units' contraction opt-in -- the
 /// project's one declared instruction-set-dependent rounding, inside that function's error bound
-/// (modules/tensor/CMakeLists.txt; design principles 7.1 on transcendentals).
+/// (modules/tensor/CMakeLists.txt; design principles 8.1 on transcendentals).
 void geluGradGeneric(const float *x, const float *dy, float *out, int64_t count);
 #if defined(CAMEL_TENSOR_HAS_AVX2_UNIT)
 void geluGradAvx2(const float *x, const float *dy, float *out, int64_t count);

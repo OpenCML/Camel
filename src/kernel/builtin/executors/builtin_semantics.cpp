@@ -4,7 +4,7 @@
 /*
  * The semantics of the built-in scalar arithmetic (`:op/` operators on i32, int, f32 and
  * float): their stable keys, numeric semantics and faults (camel/core/operator_semantics.h,
- * docs/design/op-semantics section 6.2, design principles 7.1).
+ * docs/design/operators/properties.cn.md section 2, design principles 8.1).
  *
  *   integer + - * neg, comparisons    exact (two's complement, wrapping)
  *   integer / %                       exact; a zero divisor is a fault
@@ -22,9 +22,9 @@
  * says whether a built-in operator may fault; the traits and the node-level answer
  * (`src/kernel/runtime/graph.cpp#nodeMayFault`) are both read off this table, and so is the
  * record's `panic` -- an operator declared to raise nothing states `panic = false` in the same
- * place, because the two are one item in two places (design principles 3.9).
+ * place, because the two are one item in two places (design principles 3.6).
  *
- * The built-in operators that touch resources declare them (docs/design/op-semantics 8,
+ * The built-in operators that touch resources declare them (docs/design/operators/record.cn.md 1,
  * declareBuiltinOperatorResources): the variable operators and the assignments their cell,
  * the console and the profiler their ambient state. The rest declare an empty access list, which
  * is what makes them pure (src/kernel/builtin/executors/builtin.cpp#kAccessFree). The higher-order
@@ -88,7 +88,7 @@ uint64_t bitsOf(const NumericType &t, int value) {
     return std::bit_cast<uint64_t>(static_cast<double>(value));
 }
 
-/// The laws of `+`, `-` and `*` over one numeric type (design section 7b): a sum is commutative
+/// The laws of `+`, `-` and `*` over one numeric type (docs/design/operators/properties.cn.md 3): a sum is commutative
 /// and, on wrapping integers, exactly associative; a float sum has a neutral element of -0 for
 /// the sum and +0 for the difference; the product distributes over the sum; the difference is
 /// the sum of the negation.
@@ -275,7 +275,7 @@ void declareConversionRanges() {
 }
 
 /**
- * How the higher-order operator calls its function (design principles 3.6), the one place a
+ * How the higher-order operator calls its function (design principles 4.2), the one place a
  * scheduler or a code generator learns it from. The fault boundary's marked call runs its
  * function once and keeps its faults; the library's `map`, `filter`, `fold` and `foreach` are
  * written in Camel and are not operators.
@@ -309,11 +309,11 @@ struct CppCostStatement {
 };
 
 /**
- * The fault table of the built-in operators (docs/design/op-semantics/README.cn.md 4.2): an
+ * The fault table of the built-in operators (docs/design/operators/record.cn.md 1): an
  * operator that can raise nothing declares an empty table, and that is the one place "never faults"
  * is written. declare above states the faults of the numeric operators; this states the empty table
  * of the operators that have no numeric semantics of their own, and the record's `panic` for the
- * same operators -- the one item at the two entrances design principles 3.9 gives it, written from
+ * same operators -- the one item at the two entrances design principles 3.6 gives it, written from
  * one list so that neither entrance can say one thing where the other says another.
  */
 void declareBuiltinOperatorFaults() {
@@ -424,7 +424,7 @@ void declareBuiltinOperatorFaults() {
         {"std:op/pow_bf", false},
         {"std:op/pow_f6", false},
         // Division of two floats is its IEEE quotient: a zero divisor gives an infinity or a NaN
-        // and raises nothing (design principles 7.1), so no width of it can fault. The semantic
+        // and raises nothing (design principles 8.1), so no width of it can fault. The semantic
         // declarations state the empty fault table for the scalar and the complex widths and the
         // Camel declarations of the two half widths state no `panic`; this entrance states the same
         // item, which the node reading (`runtime::nodeMayFault`, the record's `panic`) asks.
@@ -442,7 +442,7 @@ void declareBuiltinOperatorFaults() {
         {"std:op/extent_of", false},
         {"std:op/copy", false},
         // Entering has no fault path at all, and that is the design principle it exists for: a step
-        // the compiler inserts to make two types meet always succeeds (design principles 5.1). The
+        // the compiler inserts to make two types meet always succeeds (design principles 7.1). The
         // empty table says the same thing the operator's record and `Type::castEntersFrom` say.
         {"std:op/enter", false},
         // The predicates and measures over a collection walk one and build no value.
@@ -519,7 +519,7 @@ void declareBuiltinOperatorFaults() {
         {"std:op/arraytou32", false},
         {"std:op/arraytou64", false},
 
-        // Conversions whose value always fits the target type (design/release/operators/integers,
+        // Conversions whose value always fits the target type (docs/design/operators/integers,
         // section 4); the existing pairs are stated here too.
         {"std:op/itoi", false},
         {"std:op/itol", false},
@@ -639,7 +639,7 @@ void declareBuiltinOperatorFaults() {
         }
     }
     // How dear a run of the arithmetic is, relative to the cheapest run of the same machine: the
-    // property a cost function reads instead of the operator's name (design principles 9.11, "the
+    // property a cost function reads instead of the operator's name (design principles 11.2, "the
     // cost of an extraction"). A division and a remainder cost eight, a multiplication three, and
     // everything else is left silent and therefore costs one (`Record::relativeCostOf`). The
     // numbers are the ones the kernel's retired `weighted` model held, stated here -- where the
@@ -693,7 +693,7 @@ void declareBuiltinOperatorFaults() {
         {"std:tangent/scatter_slice_arr", true},
         {"std:tangent/zeros_arr", true},
         {"std:tangent/zeros_n", true},
-        // The shape check a call site makes on an extent (design principles 5.4): the value's
+        // The shape check a call site makes on an extent (design principles 7.4): the value's
         // shape against the extents the call fixed, made where the call runs. It states `panic`
         // because it exists only where the two static types do not settle the question -- there is
         // no call of it that cannot fail. Its kernel is `:op/cast`'s own
@@ -780,7 +780,7 @@ void declareBuiltinOperatorFaults() {
         {"std:op/stringtou64", true},
 
         // Conversions that can fail: narrowing or cross-sign integers, a float read as an integer,
-        // a text read as a number (design/release/operators/integers, section 4), the existing
+        // a text read as a number (docs/design/operators/integers, section 4), the existing
         // pairs included.
         {"std:op/ltoi", true},
         {"std:op/ftoi", true},
@@ -830,7 +830,7 @@ void declareBuiltinOperatorFaults() {
     // operators are registered, and the run reads it instead of the name: a failure at a position
     // the node's own signature does not read as `T!` keeps an operator from running unless its
     // operator says it was written for one (camel/execute/operator_call.h, `faultAmongInputs`;
-    // docs/design/release/internals/exec-relation.cn.md). A failure on a `T!` parameter of the
+    // docs/internals/exec-relation.cn.md). A failure on a `T!` parameter of the
     // chosen signature is the operator's own to read and needs no declaration.
     for (const std::string_view reader :
          {"std:op/tag_is_error", "std:op/tag_error_value", "std:op/tag_error_info"}) {
@@ -852,7 +852,7 @@ void declareBuiltinOperatorSemantics() {
     // `+ - *`, negation and the comparisons have no fault path: integer arithmetic wraps,
     // floating-point arithmetic rounds and a comparison only compares. An integer `div` and the
     // `%` are the two of a numeric type that fault (a zero divisor); a float `div` has no fault
-    // path either, a zero divisor being the IEEE infinity or NaN (design principles 7.1). The
+    // path either, a zero divisor being the IEEE infinity or NaN (design principles 8.1). The
     // scalar `mul` and `neg` state the empty table themselves; the never-faulting operators that
     // have no numeric semantics of their own are in the table `declareBuiltinOperatorFaults` below.
     for (const NumericType &t : kNumericTypes) {
@@ -888,7 +888,7 @@ void declareBuiltinOperatorSemantics() {
         }
     }
     // The complex numbers: `+ - * /` and negation, each part rounded once in its own type. No
-    // ordering and no `%` (cf. design principles 5.1); equality is content equality of the
+    // ordering and no `%` (cf. design principles 7.1); equality is content equality of the
     // parts and has no numeric semantics of its own.
     for (const NumericType &t : kComplexTypes) {
         const TypeCode part = t.type == TypeCode::Complex64 ? TypeCode::Float32 : TypeCode::Float64;
@@ -907,7 +907,7 @@ void declareBuiltinOperatorSemantics() {
         declare("add", t, std::move(add), none);
         declare("sub", t, std::move(sub), none);
         // Each part is rounded, never range-checked, so none of these has a fault path -- a zero
-        // divisor is the parts' IEEE division, an infinity or a NaN (design principles 7.1); the
+        // divisor is the parts' IEEE division, an infinity or a NaN (design principles 8.1); the
         // complex operators have no entry in the trait, so the list is written here.
         declare("mul", t, std::move(mul), none);
         declare("div", t, std::move(div), none);
@@ -922,7 +922,7 @@ void declareBuiltinOperatorSemantics() {
             },
             none);
     }
-    // The half widths' product (design principles 7.3: `bf16` and `f16` are floating types of the
+    // The half widths' product (design principles 8.3: `bf16` and `f16` are floating types of the
     // language, and a rule that multiplies their tangents by a coefficient is the same rule). The
     // statement is the multiplication's alone -- see `declareProductLaw` for what it is for and
     // what is deliberately left unsaid.
@@ -946,7 +946,7 @@ void declareBuiltinOperatorResources(std::span<const std::string_view> names) {
     // version's cell, and the value it wrote is its second operand, where a position that wants
     // the value takes it) -- so the result names operand 0, the cell, and never the value written
     // or an object that value holds. The cell is the resource: two writes of one variable are one
-    // resource and two variables are two (design principles 3.3 and 10.5), which is what lets a
+    // resource and two variables are two (design principles 3.3 and 3.5), which is what lets a
     // read of one variable be told from a read of another.
     const auto cellResult = [] {
         return ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0};

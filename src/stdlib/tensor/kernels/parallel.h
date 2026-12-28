@@ -24,7 +24,7 @@
  * pool this one multiplies with: it takes the run's own number (`gemm.cpp#setGemmBudget`), is
  * sized when a library product starts, and is one thread inside a batch chunk and in a run that
  * named no number. No environment variable takes part: a setting is not an environment variable
- * (design principles 9.3).
+ * (design principles 10.3).
  */
 
 #pragma once

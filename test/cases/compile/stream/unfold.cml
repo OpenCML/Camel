@@ -1,6 +1,6 @@
 /**
  * `unfold` produces a stream from a state and a step, and `for x in s` consumes it (design
- * principles 5.4: a simple generator is the library's `unfold`, and the consumer is the loop the
+ * principles 5.1: a simple generator is the library's `unfold`, and the consumer is the loop the
  * graph already has). The step answers `(element, state after it)` or `null`; the stream pulls
  * once per round, so the whole path from the standard library to the four back ends runs without
  * a `yield` anywhere in the program.
@@ -15,7 +15,7 @@ func total(s: int..) => int {
     // A `for` over a stream leaves the sequence of the states its rounds leave, so a sum of it is
     // that sequence's last entry; `unfold(0, down)` runs no round, which leaves the empty sequence,
     // and `last_or` answers it with the state the loop was written with
-    // (`docs/design/release/structures/delivery.cn.md:99`).
+    // (`docs/design/structures/delivery.cn.md:99`).
     let sums = loop acc = 0 for x in s do acc + x
     return sums->last_or<0>
 }

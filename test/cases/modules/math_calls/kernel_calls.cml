@@ -1,6 +1,6 @@
 /**
  * The functions of `math` are Camel definitions with a native kernel per hot type (`#impl`, design
- * principles 10.4): a call at `f32` or `float` is one operator of that width, and a call at
+ * principles 8.8): a call at `f32` or `float` is one operator of that width, and a call at
  * `bf16` or `f16` runs the body, which computes in f64 and rounds once. The complex `exp` and
  * `abs` have kernels of their own.
  */

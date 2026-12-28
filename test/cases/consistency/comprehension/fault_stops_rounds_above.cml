@@ -27,8 +27,8 @@ func announce(v: int, hit: int&) => int sync {
  * A round that a lower fault abandons stops at its next node. Over sixty-four rounds, round 0
  * waits until round 32 has started and then faults; round 32 is inside its call of `fib(31)`,
  * which runs to its return. The node after that call, `announce`, would record that a round above
- * the fault ran on; it must not run (`docs/design/release/principles.cn.md:176`;
- * `docs/design/release/reference/repetition.cn.md:174`). The call itself is one node and completes
+ * the fault ran on; it must not run (`docs/design-principles.cn.md:176`;
+ * `docs/reference/repetition.cn.md:175`). The call itself is one node and completes
  * -- its sink is written -- while the round's next node is where the stop is seen. `try` catches
  * the low fault, so the test reads the effects after the rounds have joined instead of racing the
  * program's exit; the signals, not a duration, order the two rounds. A wait round 32's signal has

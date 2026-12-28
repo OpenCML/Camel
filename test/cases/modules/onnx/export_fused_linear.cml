@@ -1,6 +1,6 @@
 /**
  * A fused linear layer exports as the program's operators: `relu(x @ w + b)` is MatMul, Add and
- * Relu in the ONNX graph, whether tensor::fuse ran or not (design principles 9.6). The exporter
+ * Relu in the ONNX graph, whether tensor::fuse ran or not (design principles 10.5). The exporter
  * has no fused form to translate, so the ONNX graph is the same before and after the pass.
  */
 import { get_env } from env

@@ -1,7 +1,7 @@
 /**
  * A `when` calls an ordinary function of this module with a compile-time constant: the
  * condition is evaluated where the declaration is written, so `is_positive(1)` holds and the
- * declaration applies (design principles 5.5: a type function is an ordinary function that runs
+ * declaration applies (design principles 7.5: a type function is an ordinary function that runs
  * at compile time).
  */
 

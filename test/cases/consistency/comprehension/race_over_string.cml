@@ -1,4 +1,4 @@
-// The arrived shape over a string (design principles 3.10): the rounds are the code points in order --
+// The arrived shape over a string (design principles 4.3): the rounds are the code points in order --
 // the space `for` and `each` walk -- and the condition keeps the round that hands out a value. A
 // string where exactly one round answers has one answer whatever the timing is, on every back end and
 // in every run. Which round answers when two of them do is the timing, and no entry here asks that.

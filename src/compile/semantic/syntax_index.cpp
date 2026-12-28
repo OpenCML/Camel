@@ -209,7 +209,7 @@ class Walker {
     }
 
     /// The documentation of a declaration: the `///` lines right above it (design principles
-    /// 4.1).
+    /// 6.1).
     std::string docAbove(syn::TokenRef first) const {
         return first ? buffer_.docAbove(first.index()) : std::string();
     }
@@ -414,7 +414,7 @@ class Walker {
         }
         std::vector<cst::IdentDef> names;
         if (single) {
-            // `import a from m` is `import { a } from m` (design principles 10.2).
+            // `import a from m` is `import { a } from m` (design principles 14.2).
             const auto local = single.get<cst::IdentDef>(1);
             names.push_back(local ? local : single.get<cst::IdentDef>(0));
         }
@@ -486,7 +486,7 @@ class Walker {
             if (auto modifiers = ctx.get<cst::Modifiers>()) {
                 decl.sync = modifiers.has(TK::KwSync);
             }
-            // `#macro` is a standard tag now, not a keyword modifier (design principles 8):
+            // `#macro` is a standard tag now, not a keyword modifier (design principles 9.8):
             // the uses written before the declaration are direct children of the FuncDecl.
             for (const auto use : ctx.all<cst::TagUse>()) {
                 if (flatTextOf(rangeOf(use)).find("#macro") != std::string::npos) {
@@ -517,7 +517,7 @@ class Walker {
             index_.decls[self].bodyScope = static_cast<int32_t>(scopeId);
         }
         // The type parameters declared at the head (`func first::<T>(...)`, design principles
-        // 5.5) are names of the signature and of the body, and make the declaration generic.
+        // 7.5) are names of the signature and of the body, and make the declaration generic.
         if (const auto typeParams = ctx.get<cst::TypeParams>()) {
             for (const auto ident : typeParams->all<cst::IdentDef>()) {
                 if (!nameOf(ident)) {
@@ -565,7 +565,7 @@ class Walker {
         signatureOf_ = savedSignature;
         // The body is what follows the parameters, and the `=>` before it introduces the result
         // type, not the body: `func (x) { x * x }` and `func (x: int) => int { x }` (design
-        // principles 4.4). A lambda written either way has its body indexed, so a name used
+        // principles 6.4). A lambda written either way has its body indexed, so a name used
         // inside one is a reference like any other.
         const syn::Child last = ctx.lastChild();
         if (last.isNode() && (last.node().is(NK::StmtBlock) || last.node().isExpr())) {

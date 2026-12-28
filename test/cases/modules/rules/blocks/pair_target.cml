@@ -32,7 +32,7 @@ func sync_interrupted(a: int&, b: int&) => int sync {
     return state::get(b)
 }
 
-/// The design's own counterexample (`docs/design-principles.cn.md` 9.11): `put_p(x)` and
+/// The design's own counterexample (`docs/design-principles.cn.md` 11.2): `put_p(x)` and
 /// `put_q(z)` with `put_p(2)` written between them, whose result is the argument `put_q` reads.
 /// `put_p` is the positive instance: the two accesses and the read between them are one contiguous
 /// run. `put_q` is the negative one: the middle write of 2 is a statement outside the run, so the

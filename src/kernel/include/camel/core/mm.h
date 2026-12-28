@@ -108,7 +108,7 @@ bool statsReportEnabled();
 /// `blocks-at-peak:` lines of reportBlockUsage say what was alive at the high-water mark rather
 /// than what is alive at exit (which is usually a tenth of it). Off by default, and nothing runs
 /// while it is off. It is a pass parameter and not an environment variable because what a run
-/// records is decided by the program and its command line (design principles 9.3), and because the
+/// records is decided by the program and its command line (design principles 10.3), and because the
 /// ledger of environment switches this project keeps may only shrink.
 void enableBlockTrace(bool on);
 

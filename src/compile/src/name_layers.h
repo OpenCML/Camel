@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The order in which a written name is looked for (design principles 10.2, "模块与命名空间").
+ * The order in which a written name is looked for (design principles 14.2, "模块与命名空间").
  *
  * One rule, in one list: the first row that has the name wins. A value name and a type name read
  * the same rows -- `name_resolver.cpp`'s `resolveValueName` (values, entities, generics) and
@@ -112,7 +112,7 @@ template <typename Result> struct RowAnswer {
     /// Which row answered: set by `firstRowHolding`, meaningless while `holds` is false. A caller
     /// that has to know what KIND of layer answered -- the built-in layer's name is one set made
     /// of two halves, and a name of any other layer's is that layer's alone (design principles
-    /// 10.2) -- reads it here rather than asking the rows again in its own order, which would be
+    /// 14.2) -- reads it here rather than asking the rows again in its own order, which would be
     /// the rule written twice.
     NameRow row = NameRow::Local;
     /// The candidates when this row holds the name several times and its own rule cannot tell them

@@ -3,7 +3,7 @@
 
 /*
  * The walk the batching transform's host uses (`VmapHost`, vmap.cpp) and the `WalkState` the
- * `reinterp<H>` walks share (design 4.1, `docs/design/program-transforms/README.cn.md`).
+ * `reinterp<H>` walks share (design 4.1, `docs/design/transforms/README.cn.md`).
  *
  * A reinterpretation copies a function's graph node by node and replaces what a rule set has an
  * answer for. What is the same under every rule set is written once here: the order the body is

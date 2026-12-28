@@ -1,11 +1,11 @@
 /**
  * `==` compares two arrays by content and answers one `bool`: it is the elementwise comparison
- * reduced, so its result is not an array at all (design principles 4.2). Writing an array type for
+ * reduced, so its result is not an array at all (design principles 6.2). Writing an array type for
  * it is refused, and the refusal names the type it does have.
  *
  * A program that wants a mask writes the elementwise comparison `===`, whose result is a `bool`
  * array of the same shape as its operands; that one is read as the numbers it stands for once the
- * conversion is written (design principles 5.1).
+ * conversion is written (design principles 7.1).
  */
 
 import { reshape } from tensor

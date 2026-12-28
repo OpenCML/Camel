@@ -1,6 +1,6 @@
 /**
  * A comprehension over an interval is a loop over its two bounds, not over an array of them
- * (design principles 4.2): `[e for x in a .. b]` walks the rounds the bounds name, a round's
+ * (design principles 6.2): `[e for x in a .. b]` walks the rounds the bounds name, a round's
  * element is `from + round`, and no array of the interval is built.
  *
  * The shapes below are the same shape: an ascending interval, one with a single round, two that

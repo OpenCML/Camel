@@ -26,7 +26,7 @@ func describe(f: (x: int) => int) => string spelling {
     }>->join<'\n'>
     }
 }
-// The pipeline as a function the program names (design principles 9.1, 9.3): the answer is the
+// The pipeline as a function the program names (design principles 10.1): the answer is the
 // rewritten function, so what is printed is the graph after the stages ran.
 func main() spelling sync {
     let g = opt::optimize(subject) !! subject

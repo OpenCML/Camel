@@ -115,7 +115,7 @@ MergeKey mergeKeyOf(
 /// Whether `node` is computed after `wanted`: whether what `node` reads -- its value, `with`,
 /// control and sync inputs, walked back through the nodes on the way -- reaches `wanted`. An edge
 /// that ordered `wanted` after such a node would put the graph on a cycle of inputs, which the seal
-/// check refuses (docs/design/graph-store 5.4), so a wait may only be written on a node that does
+/// check refuses (docs/design/graph-model/storage.cn.md 4), so a wait may only be written on a node that does
 /// not read what waits.
 inline bool isComputedAfter(
     const camel::runtime::GraphTransaction &transaction, gc_node_ref_t node, gc_node_ref_t wanted,
@@ -281,7 +281,7 @@ bool readsNoWrittenSlot(const camel::runtime::GraphTransaction &transaction, gc_
  * computation that may fault -- may not leave it leaning on an order edge: an order edge only
  * orders, it keeps nothing alive (3.3 as amended, 9.7). It hands that use to a `GATE` instead: one
  * data port reading the value that was there, one sync predecessor naming that node, the value
- * passed through unchanged (docs/design/effects/edges.cn.md 5.3). A sync edge carries "used", so
+ * passed through unchanged (docs/design/graph-model/model.cn.md 5.3). A sync edge carries "used", so
  * the node still runs, while the other readers of the value are neither pushed behind a chain nor
  * pulled alive by one. Written back to source, it is a `sync` block.
  *
@@ -345,7 +345,7 @@ bool removalStrandsAnObservedRun(
  * it forwarded; a `:str/format` in the middle of a chain is not a gate, so a rule that asked only
  * about gates replaced it by the constant it computed. Either way a statement stood where a value
  * then was, and the statement after it kept a control wait only -- which orders and does not run
- * (docs/design/effects/edges.cn.md 1.5, 4.6, 5.3, 5.7; design principles 3.1, 5.7).
+ * (docs/design/evaluation/evaluation.cn.md 2, 4; design principles 3.1, 7.7).
  * `test/cases/compile/surface/dropped_value_statement.cml` draws the first shape.
  */
 bool holdsChainPlace(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id);

@@ -59,7 +59,7 @@
 - `--gc-stress <alloc=...,safepoint=...>`、`--gc-check <foreign,config,mark,counts,free,verify=...>`：在压力下回收、读回收器：`alloc=N` 每 N 次分配回收一次，`safepoint=N` 每 N 个安全点回收一次；`counts` 报告还可达而计数已为零的值、以及不可达而计数仍为正的值（各带值类名，`kind=7 type=Struct`）；在计数回收器里每次回收和程序退出时都做，不平就让这趟失败，正常时打印 `[camel] GC counts checked: N object(s)`，`verify=before|after|both` 在回收前后检查不变式，`free` 在每次归还时核对分配记录与空闲链邻块、首次不符即停，`config` 启动时打印解析后的配置，`mark` 把记账清掉的标记与整个图空间比对，`foreign` 在程序停时打一行外部资源的读数：造了多少、放了多少、还剩多少、退出时放掉多少  
 - `--coll <leaf=...,fanout=...,pad=...,validate=...>`：`Map`/`Set` 树的宽度，在第一个集合建立之前读入：每个叶子的条目数（默认 64；0 表示所有集合都是一个有序数组）、每个分支的孩子数（默认 64）、`pad=off` 让根以下的表按内容分配、`validate=on` 检查每个操作返回的表  
 - `--native-stack-guard <on|off>`：嵌套调用前是否检查原生栈（默认 `on`）；`off` 只用于测量栈真正到哪里结束，不供正常使用  
-- `--devices <cpu|ordinal[,ordinal...]>`：一条流水线可以使用的设备（设计原则 13.4）：`cpu` 表示只用主机，或者按流水线可用的次序写 CUDA 序号（例如 `0`、`0,1`）。这里点名的设备必须存在：只要已加载的模块拥有设备，启动时就会在**任何图运行之前**检查一次（`--devices cpu` 永远通过；不给这个选项时，缺失只意味着程序在主机上运行）。缺失的序号是运行时诊断 `DeviceUnavailable`（`0x04000070`），报告中点出这个设备、机器上实际有多少 CUDA 设备（或为什么一台都问不到），以及其它同样缺失的序号；退出码为 1。**写的是序号，不是名字。** `--devices 0` 点的就是 0 号 CUDA 设备；`--devices cuda` 在任何东西运行之前就被拒绝，报 `'cuda' is not a device; write cpu or a CUDA device ordinal (0 to 65535)`——不是设备的名字不会被猜成一个序号。另外三种情况决定了读设备路径时看到什么：完全不写 `--devices` 时**默认首选 0 号设备**（`src/stdlib/tiles/src/capability.cpp` 的 `configuredCudaOrdinal`），所以有设备的机器不会悄悄回落主机；`--devices cpu` 是明确的主机选择；点一个本机没有的序号是**硬报错而不是回落**——只有一块卡的机器上 `--devices 1` 报 `DeviceUnavailable`，并点出这个序号和机器上有几块 CUDA 设备。机器上没有能用的设备时，由主机跑 `#on(tiles::gpu(0))` 作用域，并**在第一次落到主机时警告一次、写明原因**（没有设备，或驱动 / 运行时编译库加载失败）：没人听见的回落就是悄悄回落；`--devices cpu` 是主动选主机，不警告。程序即使一次都没有执行到设备操作，也照样报出（见 `src/stdlib/tiles/README.md` 的 "Tiles"）。今天一条流水线在第一个序号上执行，多卡执行是 G7。`--devices cpu` 下 `tiles:available()` 为假，需要设备的操作报错，而不是悄悄移到 GPU 上。
+- `--devices <cpu|ordinal[,ordinal...]>`：一条流水线可以使用的设备（设计原则 13.7）：`cpu` 表示只用主机，或者按流水线可用的次序写 CUDA 序号（例如 `0`、`0,1`）。这里点名的设备必须存在：只要已加载的模块拥有设备，启动时就会在**任何图运行之前**检查一次（`--devices cpu` 永远通过；不给这个选项时，缺失只意味着程序在主机上运行）。缺失的序号是运行时诊断 `DeviceUnavailable`（`0x04000070`），报告中点出这个设备、机器上实际有多少 CUDA 设备（或为什么一台都问不到），以及其它同样缺失的序号；退出码为 1。**写的是序号，不是名字。** `--devices 0` 点的就是 0 号 CUDA 设备；`--devices cuda` 在任何东西运行之前就被拒绝，报 `'cuda' is not a device; write cpu or a CUDA device ordinal (0 to 65535)`——不是设备的名字不会被猜成一个序号。另外三种情况决定了读设备路径时看到什么：完全不写 `--devices` 时**默认首选 0 号设备**（`src/stdlib/tiles/src/capability.cpp` 的 `configuredCudaOrdinal`），所以有设备的机器不会悄悄回落主机；`--devices cpu` 是明确的主机选择；点一个本机没有的序号是**硬报错而不是回落**——只有一块卡的机器上 `--devices 1` 报 `DeviceUnavailable`，并点出这个序号和机器上有几块 CUDA 设备。机器上没有能用的设备时，由主机跑 `#on(tiles::gpu(0))` 作用域，并**在第一次落到主机时警告一次、写明原因**（没有设备，或驱动 / 运行时编译库加载失败）：没人听见的回落就是悄悄回落；`--devices cpu` 是主动选主机，不警告。程序即使一次都没有执行到设备操作，也照样报出（见 `src/stdlib/tiles/README.md` 的 "Tiles"）。今天一条流水线在第一个序号上执行，多卡执行是 G7。`--devices cpu` 下 `tiles:available()` 为假，需要设备的操作报错，而不是悄悄移到 GPU 上。
   
   最小的设备程序是一个 `#on(tiles::gpu(0))` 函数加一个主机对照；这条命令把它跑在 0 号设备上，把 `--devices 0` 换成
   `--devices cpu` 就在主机上跑同一个程序：
@@ -79,7 +79,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 - `--profile-mode <normal|full>`：`--profile` 启动的剖析器模式；`full` 在写出报告时同时打开 Perfetto 界面（需要 `--profile`）  
 - `-n`, `--no-cache`：不使用缓存模块  
-- `-I`, `--include <dir>`：添加模块搜索根（可多次使用）。模块的 `import` 按这样的顺序查找：导入它的模块自己的目录，然后是按给出顺序排列的每个 `-I` 目录，然后是 `CAMEL_PACKAGES` 列出的目录，最后是标准库（设计原则 10.2）。入口程序与库模块同一条规则：它自己的目录就是入口文件所在目录，而这个目录不是任何别的模块的搜索根，所以一个库无论被谁导入，它的 import 都解析到同一处。`CAMEL_PACKAGES` 添加的是与 `-I` 同类的根：排在各个 `-I` 之后、标准库之前。相对路径按入口文件所在目录解析。不存在的 `-I` 根不会被静默跳过：无法解析的 import 是 `ModuleNotFound` 诊断，它按这个顺序列出试过的每个目录，并说明其中哪些不存在（缺的那个根就在其中）。只有 `.cml` 和 `.cmo` 是模块文件：程序旁边同名的 Markdown 文档、文本文件不是模块 `foo`；同一目录里名字 `xx` 指的是 `xx.cmo`，它旁边的 `xx.cml` 是它的声明模块  
+- `-I`, `--include <dir>`：添加模块搜索根（可多次使用）。模块的 `import` 按这样的顺序查找：导入它的模块自己的目录，然后是按给出顺序排列的每个 `-I` 目录，然后是 `CAMEL_PACKAGES` 列出的目录，最后是标准库（设计原则 14.2）。入口程序与库模块同一条规则：它自己的目录就是入口文件所在目录，而这个目录不是任何别的模块的搜索根，所以一个库无论被谁导入，它的 import 都解析到同一处。`CAMEL_PACKAGES` 添加的是与 `-I` 同类的根：排在各个 `-I` 之后、标准库之前。相对路径按入口文件所在目录解析。不存在的 `-I` 根不会被静默跳过：无法解析的 import 是 `ModuleNotFound` 诊断，它按这个顺序列出试过的每个目录，并说明其中哪些不存在（缺的那个根就在其中）。只有 `.cml` 和 `.cmo` 是模块文件：程序旁边同名的 Markdown 文档、文本文件不是模块 `foo`；同一目录里名字 `xx` 指的是 `xx.cmo`，它旁边的 `xx.cml` 是它的声明模块  
 - `-L`, `--stdlib <path>`：指定标准库路径，加入模块搜索路径。省略时用环境变量 `CAMEL_STD_LIB`；两者都没有时，标准库在可执行文件旁和安装根目录（`CAMEL_HOME`）下的 `stdlib` 目录里查找。`CAMEL_HOME` 会被校验而不是直接采信：它指的不是已存在的目录，或目录里没有 `bin`、`stdlib`、`libs`、`include` 中的任何一个，运行就在加载任何东西之前报错，并指出这个变量和这个路径  
 - `-E`, `--error-format`, `--output-format <text|short|json>`：诊断的格式（默认：`text`），见下文“诊断”；`--timeit` 的输出也沿用这个选项
 - `--color`、`--max-errors`、`-N`/`--max-warning`、`-W...`：见下文“诊断”
@@ -123,10 +123,10 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
   - `short`：每条诊断一行，`(module)path:line:col: [Error]: message suggestion (name=..., code=0x...)`。诊断若包裹一条内层诊断，会在其顶层行之下为原因链的每一层再打印一行缩进的 `caused by: <name>: <message> (<file>:<line>:<col>)`，缩进随深度增加。这是脚本匹配的形式，测试运行器用的就是它。
   - `json`：对象数组，含 `range`、`severity`、`code`、`message`、`cause`（内层诊断，对象形状相同，链长于一层时嵌套其中）、`relatedInformation`（次要位置：`location.path`、`location.range`、`message`）和 `data`（`stage`、`name`、`moduleName`、`modulePath`、`suggestion`、`notes`）。
-  - 格式只由这个选项决定：不给选项时是 `text`。它不从环境变量读（设计原则 9.3），所以同一条命令行在哪台机器上都得到同样的结果；三种格式都写在标准错误上，标准输出上只有程序自己写的东西。
+  - 格式只由这个选项决定：不给选项时是 `text`。它不从环境变量读（设计原则 10.3），所以同一条命令行在哪台机器上都得到同样的结果；三种格式都写在标准错误上，标准输出上只有程序自己写的东西。
   - 行号和列号在 `text` 与 `short` 中从 1 开始，在 `json` 中从 0 开始；列按字符计，不按字节计。
 - `--color <auto|always|never>`：`text` 与 `short` 中的颜色（默认 `auto`：只在输出流是终端时启用，设置了 `NO_COLOR` 时一律不启用）。
-- `--max-errors <n>`：编译器放弃之前报告的编译错误数（默认 20；0：不限）。到达上限时，`text` 格式的总数行写明这一点：`camel: 2 errors; stopped at the limit of 2 errors (--max-errors <n> raises it, 0 removes it)`。一次运行会报告它找到的每一个相互独立的错误；由已报告的错误引出的错误不再报告（见 [technical/30_diagnostics_reporting.md](technical/30_diagnostics_reporting.md)）。运行期故障总是在第一个故障处结束运行。
+- `--max-errors <n>`：编译器放弃之前报告的编译错误数（默认 20；0：不限）。到达上限时，`text` 格式的总数行写明这一点：`camel: 2 errors; stopped at the limit of 2 errors (--max-errors <n> raises it, 0 removes it)`。一次运行会报告它找到的每一个相互独立的错误；由已报告的错误引出的错误不再报告（见 [design/tooling/diagnostics.cn.md](design/tooling/diagnostics.cn.md)）。运行期故障总是在第一个故障处结束运行。
 - `-N`, `--max-warning <n>`：显示的警告数（默认 1000）；其余只计数，数目在最后打印（`camel: 1 more warning(s) not shown (--max-warning 0)`）。
 - 警告的名字与 [diagnostics.md](diagnostics.md) 中一致，但不带类型前缀；大小写、`-` 和 `_` 都不影响（`unused-assigned-value` 就是 `UnusedAssignedValue`）。不是警告的名字会被拒绝：stderr 上是 `Error: -Wno-bogus: no warning is named 'bogus'. The warnings are: ...`，后面列出全部警告名，退出码为 1，程序不编译。
   - `-Wno-<name>`：不报告警告 `<name>`。
@@ -151,14 +151,14 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 - **`--arg name=value`** 给参数 `name` 赋值；每个参数重复一次该选项。`value` 如何读取取决于参数声明的类型：
   - `int`、`i32`、`float`、`f32`、`bool`、`string`：字面量（`3`、`0.5`、`true` / `false`、任意文本），按参数声明的宽度读取。`i32` 全程是 int32，`f32` 全程是 float，声明类型装不下的值被拒绝，而不是按更宽的类型读取再收窄：`i32` 参数给 `--arg n=3000000000` 时消息说 `i32` 及其范围。数是一个完整的数字记号，由 `camel::utils::parseWholeInteger` / `parseWholeFloat` 读取：没有十六进制浮点、没有 `Infinity`、没有空白（前导 `+` 是符号，允许）。
-- `c64`、`c128`：语言里的复数文字（语言参考 2.5.3）：实部、虚部的符号与虚部，`1+2i`、`0.5-0.25i`，或只有带符号的虚部 `-2i`。每个部分按声明类型的宽度、用同一条完整数字记号规则当作浮点数读取（`c64` 的两个部分都是 float，所以超出 f32 范围的部分会指明是哪个部分与 `c64`）。实数就是实部、虚部为 0 的复数：`1.5` 读作 `1.5+0i`，与 `let z: c128 = 1.5` 相同（字面量按上下文取类型，设计原则 5.1）。
+- `c64`、`c128`：语言里的复数文字（[语言参考：词法](reference/lexical.cn.md) 第 6 节）：实部、虚部的符号与虚部，`1+2i`、`0.5-0.25i`，或只有带符号的虚部 `-2i`。每个部分按声明类型的宽度、用同一条完整数字记号规则当作浮点数读取（`c64` 的两个部分都是 float，所以超出 f32 范围的部分会指明是哪个部分与 `c64`）。实数就是实部、虚部为 0 的复数：`1.5` 读作 `1.5+0i`，与 `let z: c128 = 1.5` 相同（字面量按上下文取类型，设计原则 7.1）。
   - `f32[...]`、`int[...]` 这类多维数值数组：一个 `.npy` 文件（扩展名可以省略）。文件按 `tensor::load_npy` 的方式读入（float64 数据以 float32 存储，即该模块的浮点存储格式），然后按声明的元素类型与各维检查这个数组；不匹配（给浮点参数一个整数文件、形状不同）是错误，不做转换。
   - 结构体或元组（模型的权重）：一个目录，每个叶子一个文件，文件名是用点连接的叶子路径（`fc1.w.npy`、`0.npy`），也就是 `nn::save_params` 写出的布局。
   - `with` 参数的给法与普通参数相同。`var` 参数不能给值。
 - **绑定就是部分应用。** 得到值的参数在第一个遍运行之前成为入口图中的常量，因此各个遍把它当常量看待（据此折叠和特化）。其余参数仍是入口图的参数；`std::rgir` 把它们显示为与参数同名的 `PORT` 节点。
 - **运行需要每个参数都有值。** 调度遍（`std::nvm`、`std::fvm`、`std::jit`、`std::prl`，或默认运行）拒绝仍带参数的入口图，诊断为 `RuntimeDiag::EntryArgumentMissing`（`0x04000010`，阶段 `run`），定位在 `main` 的定义处，并列出没有值的参数。什么都不会运行；绝不假定默认值、零值或随机值。重写遍和翻译遍接受未绑定的参数。
 - **错误的实参**（名字不是参数、同一名字给了两次、文本不是该类型的字面量、文件不存在、张量形状不同、对没有参数的 `main` 使用 `--arg`）是 `RuntimeDiag::EntryArgumentInvalid`（`0x04000011`），定位在 `main`，在任何遍运行之前报告。
-- **`main` 返回的值是普通函数的值，不是程序的结果**（设计原则 9.8）：程序本身没有结果，只有效应，**退出码只由 `process::exit(code)` 给出** —— 不调用就是 `0`，只有没有被处理的错误值或故障才使运行以非零结束。**声明了返回类型，就是声明要求把这个值在程序运行之后写出来**；类型不再说明别的，也绝不是退出码。写出是驱动程序接在 `main` 后面的一次输出效应：默认写到标准输出，`-o` / `--output <file>` 改写到文件，且要有调度遍运行了程序。确切规则如下：
+- **`main` 返回的值是普通函数的值，不是程序的结果**（设计原则 10.6）：程序本身没有结果，只有效应，**退出码只由 `process::exit(code)` 给出** —— 不调用就是 `0`，只有没有被处理的错误值或故障才使运行以非零结束。**声明了返回类型，就是声明要求把这个值在程序运行之后写出来**；类型不再说明别的，也绝不是退出码。写出是驱动程序接在 `main` 后面的一次输出效应：默认写到标准输出，`-o` / `--output <file>` 改写到文件，且要有调度遍运行了程序。确切规则如下：
   - 没有写明返回类型的 `main`（`func main() sync { println('a') }`）以函数体的值结束；`println` 交回 `void`（设计原则 3.1：程序的输出是效应，不是值），所以这个 `main` 的值是 `void`，既不打印也不写出，此时使用 `-o` 是 `EntryResultNotWritten`。退出码是 0。要既打印又交回一个值，就把值写成 `return`：`func main(): string sync { println('a'); return 'a' }` —— 标准输出上是 `a`（来自 `println`），程序运行之后驱动程序再写出 `'a'` 这个值。
   - `main` 的返回类型是 `T!`：没有失败的值按它的 `T` 处理，并照下面的规则写出。返回的是**没有被处理的错误值**时，它作为诊断 `RuntimeDiag::UnhandledError`（`0x04000051`，阶段 `run`）打印到**标准错误**，退出码为 1，标准输出上只有程序自己的输出。诊断按 `--error-format` 的格式呈现（`json` 时是标准错误上的一个数组），位置是错误值里记录的产生处：`error(...)` 调用的位置，或被 `attempt` 隔离的故障的位置；由算子产生的错误（如 `parse_int`）不记录位置，这时定位在 `main`，并用一条 `note:` 指出是哪个算子。
   - `main` 不返回值（声明为 `: void`）：什么都不写。此时使用 `-o` 是 `RuntimeDiag::EntryResultNotWritten`（`0x04000012`），定位在 `main`，在程序运行之后报告，退出码为 1。
@@ -172,7 +172,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 命令行上给出的遍按书写顺序运行。每个遍或者变换图，或者执行图（调度遍），或者翻译图（翻译遍）。
 
 - **默认流水线。** 不给出任何遍时运行 `std::run`：运行这个程序的那一步，写它的时候不关心哪个后端来跑。`std::run` 是某个调度遍的别名 —— 默认是 `std::fvm`；`.opencmlrc` 的 `passes.run` 可以指定另一个调度遍（值不是调度遍时，开跑前就拒绝，诊断里点名的就是 `passes.run`）。给出的遍都没有消耗图时，在它们之后也运行这个默认遍；这一列不能改，也没有前缀、后缀或后备列表。后端保留自己的名字，哪个后端跑才是重点时就写它们（`std::jit` 是 `std::jit`，`std::nvm` 是 `std::nvm`，`std::prl` 是 `std::prl`）。
-- **`.opencmlrc`。** 项目里与流水线有关的选择只有两件，写在入口文件所在目录（或它上层）的 `.opencmlrc` 里：命令行一个遍都没写时跑什么（`passes.default`，遍的列表），`std::run` 交给谁（`passes.run`，一个遍）。文件从**入口文件所在的目录往上**找，最近的第一个就是全部，不合并；在哪个目录下敲命令不影响结果（设计原则 9.3）。没有入口文件时（程序从标准输入读），向上找的起点是当前目录。命令行写了遍，`passes.default` 就不起作用 —— 没有前缀、后缀、后备列表之分，也不与命令行拼接。写错不静默忽略、也不退回默认，而是在任何遍运行之前报错、什么都不运行：不是合法的 JSON、有不认识的键、值的类型不对，都在标准错误上给出文件、行、列与原因，退出码为 1，例如
+- **`.opencmlrc`。** 项目里与流水线有关的选择只有两件，写在入口文件所在目录（或它上层）的 `.opencmlrc` 里：命令行一个遍都没写时跑什么（`passes.default`，遍的列表），`std::run` 交给谁（`passes.run`，一个遍）。文件从**入口文件所在的目录往上**找，最近的第一个就是全部，不合并；在哪个目录下敲命令不影响结果（设计原则 10.3）。没有入口文件时（程序从标准输入读），向上找的起点是当前目录。命令行写了遍，`passes.default` 就不起作用 —— 没有前缀、后缀、后备列表之分，也不与命令行拼接。写错不静默忽略、也不退回默认，而是在任何遍运行之前报错、什么都不运行：不是合法的 JSON、有不认识的键、值的类型不对，都在标准错误上给出文件、行、列与原因，退出码为 1，例如
   `path/to/.opencmlrc:2:5: unknown key 'passes.prefix'; this file reads only 'passes.default' and 'passes.run'`。
 - **所有遍的名字都在运行之前检查。** 程序编译之后（模块贡献的遍此时才存在）、第一个遍运行之前、第一份 `--dump-after-each-pass` 快照写出之前，流水线和后备遍的所有名字都被解析（先解析别名）。第一个未知的名字报告为 `RuntimeDiag::UnrecognizedGraphPass`，阶段为 `pass:<name>`，可用的遍和别名列在 stderr 上（`Pass <std::no_such_pass> not found, available passes are:`，然后是 `Available aliases are:`），退出码为 1。此时什么都没有执行：`camel f.cml std::nvm std::no_such_pass` 不会运行程序。`module::pass` 这样的名字按它所指的模块区分：模块在、但没有这个遍，报告为 `RuntimeDiag::PassNotProvidedByModule`（模块声明了该函数却没有 `export` 时是 `RuntimeDiag::PassNotExportedByModule`），只写出模块和它确实提供的遍，不再列出全部遍；模块在、但加载或编译失败，报告为 `RuntimeDiag::InvalidPassParameter`，带上加载器或编译器的原因（编译错误还带它的文件与位置）。
 - **写在交出空图的调度遍之后的遍永远不会运行。** 调度遍（`std::nvm`、`std::fvm`、`std::jit`、`std::prl`）执行程序并回答剩余图或空图；翻译遍（`std::gir`、`std::rgir`、`std::cpp`、`onnx::export_model`、字节码和即时编译的转储）打印或导出并把图传下去，所以后面的遍仍会运行。`std::nop` 也是调度遍：它交回空图，不产生任何效果。`camel f.cml std::nvm std::cxx::inline` 在节点虚拟机上运行程序，永远不会运行 `std::cxx::inline`。这种写法被接受，但在任何东西运行之前会在 stderr 上给出警告 `RuntimeDiag::PassesNeverRun`（`0x0410000F`，阶段 `pass:<消耗图的遍>`），列出不会运行的遍（见“警告”）。
@@ -183,13 +183,13 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 ### 遍的参数
 
-遍是标准库里的函数（设计原则 9.3）：它的名字、说明和参数是模块 `.cml` 文件里的一条声明——核心的遍在 `src/stdlib/std.cml`，模块的遍在 `src/stdlib/<module>.cml`——流水线从那里读取。参数写作遍名之后的 `key=value` **词，不带括号**：`camel m.cml std::opt safe_fp=true growth_budget=8192 std::fvm`。值是一个词，按声明给这个参数的类型读（设计原则 9.3）：`bool`、`int`、`float` 参数取该类型的 Camel 常量表达式——布尔、整数、浮点字面量，以及作用在它们上的运算符（`n=2*8`、`growth_budget=2*8+1`）——值必须是一个词，带空格的表达式省掉空格写；`int[]` 参数取数组常量，元素全是整数（`axes=[0,1]`，空数组写 `[]`）；`string` 参数取那个词的原文，不需要引号（`onnx::export_model out=model.onnx` 写出的文件就叫 `model.onnx`），值里有空格时用 shell 的引号，与任何命令行工具一样；引号必须作为那个词的一部分到达命令行，所以整条遍写法要一起引起来（`'onnx::export_model out="a b.onnx"'`）；声明写成 `T?` 的参数另外接受 `null`，默认值是 `null` 时可以整个省略，省略即 `null`（不是"没有值"）。声明就是函数自己的 `with` 列表，所以遵守函数的规则（设计原则 4.4）：名字、`:`、类型（`bool`、`int`、`float`、`string`、`int[]`，以及可空的 `T?`）、默认值写 `= 值`；没有默认值的参数是必需参数，必需参数不能跟在有默认值的参数后面。**默认值是在声明处求值一次的常量表达式**，不在每次调用时重算：帮助列表显示值本身（`top: int = 24`，不是 `top=8*3`）。`when` 子句是遍的适用条件：流水线认的是 `is_function::<F>()`，别的条件会被拒绝而不是假定成立。遍只收它所作用的那个函数，一个普通形参；带同样条件、普通形参更多的无函数体声明是要一个函数的算子，不是遍。括号形式（`std::opt(safe_fp=true)`）、命令行上的冒号写法（`safe_fp: true`）和位置参数都已删除，均报告 `RuntimeDiag::InvalidPassParameter`（`0x04000060`），消息说明应该怎么写。声明在流水线解析时按模块搜索路径读取；找不到模块的 `.cml` 文件，或文件里没有声明这个遍，流水线拒绝这个遍，而不是拿声明从未给过的默认值去跑内核：消息写明模块和读到的文件（或找过的那些路径），所以缺少标准库的安装会直接说出来，而不是把遍报成不存在。
+遍是标准库里的函数（设计原则 10.3）：它的名字、说明和参数是模块 `.cml` 文件里的一条声明——核心的遍在 `src/stdlib/std.cml`，模块的遍在 `src/stdlib/<module>.cml`——流水线从那里读取。参数写作遍名之后的 `key=value` **词，不带括号**：`camel m.cml std::opt safe_fp=true growth_budget=8192 std::fvm`。值是一个词，按声明给这个参数的类型读（设计原则 10.3）：`bool`、`int`、`float` 参数取该类型的 Camel 常量表达式——布尔、整数、浮点字面量，以及作用在它们上的运算符（`n=2*8`、`growth_budget=2*8+1`）——值必须是一个词，带空格的表达式省掉空格写；`int[]` 参数取数组常量，元素全是整数（`axes=[0,1]`，空数组写 `[]`）；`string` 参数取那个词的原文，不需要引号（`onnx::export_model out=model.onnx` 写出的文件就叫 `model.onnx`），值里有空格时用 shell 的引号，与任何命令行工具一样；引号必须作为那个词的一部分到达命令行，所以整条遍写法要一起引起来（`'onnx::export_model out="a b.onnx"'`）；声明写成 `T?` 的参数另外接受 `null`，默认值是 `null` 时可以整个省略，省略即 `null`（不是"没有值"）。声明就是函数自己的 `with` 列表，所以遵守函数的规则（设计原则 6.4）：名字、`:`、类型（`bool`、`int`、`float`、`string`、`int[]`，以及可空的 `T?`）、默认值写 `= 值`；没有默认值的参数是必需参数，必需参数不能跟在有默认值的参数后面。**默认值是在声明处求值一次的常量表达式**，不在每次调用时重算：帮助列表显示值本身（`top: int = 24`，不是 `top=8*3`）。`when` 子句是遍的适用条件：流水线认的是 `is_function::<F>()`，别的条件会被拒绝而不是假定成立。遍只收它所作用的那个函数，一个普通形参；带同样条件、普通形参更多的无函数体声明是要一个函数的算子，不是遍。括号形式（`std::opt(safe_fp=true)`）、命令行上的冒号写法（`safe_fp: true`）和位置参数都已删除，均报告 `RuntimeDiag::InvalidPassParameter`（`0x04000060`），消息说明应该怎么写。声明在流水线解析时按模块搜索路径读取；找不到模块的 `.cml` 文件，或文件里没有声明这个遍，流水线拒绝这个遍，而不是拿声明从未给过的默认值去跑内核：消息写明模块和读到的文件（或找过的那些路径），所以缺少标准库的安装会直接说出来，而不是把遍报成不存在。
 
 遍的设置是参数：
 
 | 遍 | 参数（默认值） |
 | --- | --- |
-| `std::opt`、`std::cxx::algebra` | `safe_fp: bool = false`（严格等价的浮点算式；设计原则 7.4） |
+| `std::opt`、`std::cxx::algebra` | `safe_fp: bool = false`（严格等价的浮点算式；设计原则 8.4） |
 | `std::cxx::dce` | `values_only: bool = false`（只删除无人读取的常量与纯运算，不动 GATE 与 SYNC；用作同类遍（例如用 Camel 写的遍）的对照基准） |
 | `std::cxx::algebra` | 规则库的遍（`rules::simplify`，`safe_fp` 下为 `rules::simplify strict=true`）；`neutral_only: bool = false` 只做整数的单位元化简 `x + 0`、`0 + x`、`x - 0`、`x * 1`、`1 * x`，不做同类项与常数因子合并（这是没有库对应物的 C++ 对照模式，供同类遍（例如用 Camel 写的遍）对照） |
 | `std::opt`、`std::cxx::inline`（及 `::small` / `::arm` / `::hybrid`）、`std::cxx::specialize`、`std::cxx::devirtualize` | `growth_budget: int = 4096`（特化和内联可复制的节点数；用完后剩下的调用仍是调用；0 表示不再复制；`std::opt` 的所有轮次共用一个预算） |
@@ -217,9 +217,9 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 - `std::cxx::small` / `std::cxx::arm` / `std::cxx::hybrid`：显式的内联目标策略
 - `std::cxx::specialize`：运行时原生的特化遍
 - `std::opt`：集成优化总入口；循环执行去虚化、特化、内联、fold、cse、algebra 和 dce，直到稳定或达到共享的增长及轮数预算
-- `std::cxx::algebra`：就是规则库的化简遍 `rules::simplify`，定律即 `src/stdlib/rules.cml` 里的规则，一条定律只写一次；`safe_fp=true` 时运行 `rules::simplify strict=true`（设计原则 7.4：严格等价的浮点算式）。默认 `safe_fp=false`，不自动允许降精度、近似函数或任意特殊值假设。它不要求前面先有 `std::cxx::fold`；`std::opt` 会先跑 fold，以得到语料对照所用的系数形式。`neutral_only=true` 保留 C++ 对照模式（只做整数单位元）。PowerShell 中带参数的遍须加引号（这是普通的遍参数）；所有参数在运行第一个遍之前校验。
+- `std::cxx::algebra`：就是规则库的化简遍 `rules::simplify`，定律即 `src/stdlib/rules.cml` 里的规则，一条定律只写一次；`safe_fp=true` 时运行 `rules::simplify strict=true`（设计原则 8.4：严格等价的浮点算式）。默认 `safe_fp=false`，不自动允许降精度、近似函数或任意特殊值假设。它不要求前面先有 `std::cxx::fold`；`std::opt` 会先跑 fold，以得到语料对照所用的系数形式。`neutral_only=true` 保留 C++ 对照模式（只做整数单位元）。PowerShell 中带参数的遍须加引号（这是普通的遍参数）；所有参数在运行第一个遍之前校验。
 - `std::cxx::fold` / `std::cxx::cse` / `std::cxx::dce`：分别运行常量折叠、公共子表达式消除、死代码消除
-- `std::cxx::order`：顺序边的传递约简——A→B→C 已在时删去 A→C（设计稿 `docs/design/effects/edges.cn.md` 第 5 节第 4 条）；证明路径读顺序边与同一个 `sync` 块的链，同步边本身是一条链、没有冗余且带“用到”，所以从不删掉。CTRL 边还没有从图里删掉，所以在它消失之前这一遍同时继续做控制边的传递约简：删掉被数据路径、`sync` 链或另一条控制路径覆盖的 CTRL 边，保留分支及循环边界、臂锚点，不把未选中的分支当作必需依赖。`std::opt` 的其他阶段结束后默认执行一次
+- `std::cxx::order`：顺序边的传递约简——A→B→C 已在时删去 A→C（见 `docs/design/evaluation/evaluation.cn.md` 第 7 节）；证明路径读顺序边与同一个 `sync` 块的链，同步边本身是一条链、没有冗余且带“用到”，所以从不删掉。CTRL 边还没有从图里删掉，所以在它消失之前这一遍同时继续做控制边的传递约简：删掉被数据路径、`sync` 链或另一条控制路径覆盖的 CTRL 边，保留分支及循环边界、臂锚点，不把未选中的分支当作必需依赖。`std::opt` 的其他阶段结束后默认执行一次
 - 这组遍在归到 `cxx::` 之前用的名字（`std::opt::fold`、`std::opt::inline`、`std::inline` 及六个内联策略旧名）**不是别名**：写了它们报"不认识的遍"，`Pass <std::opt::fold> not found, available passes are: ...`，退出码 1。保留下来的只有 `std::opt`——默认流水线自己的名字，也就是"默认做优化"这个选择，今天指向 C++ 版
 - `std::defunctionalize`：让每个函数值都有设计稿要的形式，从而程序里不再留下闭包、也不再留下通过函数值的调用。程序赋予值的那个函数类型变成一个 `enum`：程序当成值用的每个函数是其中一个变体，该函数捕获的值就是这个变体的数据，于是标签就在值的类型里。通过值的调用变成对被指函数的直接调用，捕获值作为末尾的实参；只有在运行期才知道的标签变成对它的一个 `match`——`:enum/tag`、每个变体一条臂（从值里取出该变体的捕获值）；在构造处就知道的标签直接折掉，只有一个变体的家族也直接折掉。它不是优化遍：它改变哪些调用是直接调用，而不改变代码有多少；流水线会在 `std::opt` 之前跑它，不需要程序写出来——`camel m.cml std::opt std::fvm` 就是"想让通过函数值的调用变成直接调用"的程序的全部流水线。写出来时它只在写的位置跑，并报出它做了什么、留下了什么（`report=true`）；流水线插入的那一步什么也不写，免得报告落在程序自己的输出里。它改的是程序写出来的值：外壳自己拿着的入口函数值原样保留，所以没有哪个程序的入口点被重新编码。它看不全的家族保留原来的形式，并报出那个类型和原因（`RuntimeDiag::DefunctionalizationIncomplete`，`0x04100017`）：值被不是调用的节点读（`map` 这类高阶算子会在算子内部调用它）、函数既被直接调用又被当成值、调用的被调方还在等东西、值交给了一个声明成另一种函数类型的形参（比如 lambda 返回它写下的值，而形参说的是 `void`）、类型是入口函数的实参、或者类型里装着这一遍留下来的另一个家族。它不猜：猜一个调用到达哪个函数会改变哪些效应执行。
 - `std::fvm`：高性能字节码虚拟机调度器
@@ -229,14 +229,14 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 ### 遍的顺序：`std::macro` 在内联遍之前
 
-作用于函数的宏算子（`autodiff` 的 `grad`、`with_grad`、`vjp`）变换的是函数编译出来的图。请先运行 `std::macro`（`camel m.cml std::macro std::opt std::fvm`）：它提前展开这些算子，后面的遍再优化展开的结果。不运行 `std::macro`，或者把它放在 `std::cxx::inline` / `std::opt` 之后，算子就随程序运行；为了让这种情况仍然正确，内联遍不向未展开的宏算子将要变换的函数里内联任何东西（当算子的函数实参不是常量，例如是一个参数时，则是所有函数）。这样的流水线给出相同的结果，但这些函数没有得到优化。见 `docs/technical/26_autodiff_as_graph_rewrite.md` §2。
+作用于函数的宏算子（`autodiff` 的 `grad`、`with_grad`、`vjp`）变换的是函数编译出来的图。请先运行 `std::macro`（`camel m.cml std::macro std::opt std::fvm`）：它提前展开这些算子，后面的遍再优化展开的结果。不运行 `std::macro`，或者把它放在 `std::cxx::inline` / `std::opt` 之后，算子就随程序运行；为了让这种情况仍然正确，内联遍不向未展开的宏算子将要变换的函数里内联任何东西（当算子的函数实参不是常量，例如是一个参数时，则是所有函数）。这样的流水线给出相同的结果，但这些函数没有得到优化。见 `docs/design/transforms/skeleton.cn.md`。
 
 ### `std::macro` 报告什么
 
 当每个实参都是常量时，`std::macro` 把对 `#macro` 函数或宏算子的调用替换为它的结果。有两种情况会让调用留在程序里：
 
 - **某个实参不是常量。** 这是正常情况，不是失败；什么都不打印。带 `-v` 时 stderr 上有一行日志指出这次调用和那个实参：`[WARN] <Macro> 'count' at m.cml:11:17 stays a run-time call: argument 1 is not a constant.`
-- **求值失败**：某个算子抛出错误（除以零、`autodiff: no derivative rule for operator ...`）、有异常逃逸，或者求值所需的嵌套调用数超过求值器的上限（64，除非 `--max-macro-depth` 另有指定）。这是运行时故障，是遍运行中的故障（见设计原则 8）：`RuntimeDiag::MacroEvaluationFailed`（`0x0400000E`，阶段 `pass:std::macro`），定位在这次调用，并带有原因（`short` 格式，后面还有建议和诊断名）：`(m)m.cml:19:17: [Error]: 'boom' could not be evaluated by std::macro: DivisionByZero: Attempted division by zero. ...` 流水线在此停止，退出码为 1；后面的遍不运行，程序不执行。
+- **求值失败**：某个算子抛出错误（除以零、`autodiff: no derivative rule for operator ...`）、有异常逃逸，或者求值所需的嵌套调用数超过求值器的上限（64，除非 `--max-macro-depth` 另有指定）。这是运行时故障，是遍运行中的故障（见设计原则 9.8）：`RuntimeDiag::MacroEvaluationFailed`（`0x0400000E`，阶段 `pass:std::macro`），定位在这次调用，并带有原因（`short` 格式，后面还有建议和诊断名）：`(m)m.cml:19:17: [Error]: 'boom' could not be evaluated by std::macro: DivisionByZero: Attempted division by zero. ...` 流水线在此停止，退出码为 1；后面的遍不运行，程序不执行。
 
 这条规则的后果：
 
@@ -300,7 +300,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 ]
 ```
 
-- `range` 从 0 开始计数；`data.modulePath` 是诊断所在的文件，`data.moduleName` 是诊断为它的模块携带的名字（模块名就是文件名，语言参考 05 的 5.1；仅由位置定位的诊断是文件的词干）。没有源码位置的诊断（未知的遍名、模块不提供的遍、永远不会运行的遍）的 range 全为零，二者均为空：它说的是什么在 `data.stage`（`pass:<模块>::<遍>`）和 `message` 里。
+- `range` 从 0 开始计数；`data.modulePath` 是诊断所在的文件，`data.moduleName` 是诊断为它的模块携带的名字（模块名就是文件名，[语言参考：模块](reference/modules.cn.md) 第 1 节；仅由位置定位的诊断是文件的词干）。没有源码位置的诊断（未知的遍名、模块不提供的遍、永远不会运行的遍）的 range 全为零，二者均为空：它说的是什么在 `data.stage`（`pass:<模块>::<遍>`）和 `message` 里。
 - `data.name` 是稳定的诊断名；`code` 是它的数字形式。
 - 遍提交的每一张图（以及前端编码的每一张图）都做结构校验，release 构建中也是如此：节点、槽和边的引用在范围内，输入和输出互为镜像，`PICK` 的分支臂数目，`GATE` 有一个值输入和一个控制输入，直接调用传入的实参个数与被调用者接受的一致。违反时是 `RuntimeDiag::PassInternalError`，指出提交该图的遍，在任何东西运行之前报告。
 - 从某个遍逃逸出来而又不是诊断的异常（提交重写时的图校验、调度器构建执行顺序时遇到环）报告为 `RuntimeDiag::PassInternalError`（`0x0400000C`），阶段为 `pass:<name>`，消息里是异常的文本，没有源码位置，退出码为 1。它标志的是编译器的缺陷，不是对程序的拒绝。即使那是调度遍，阶段给出的也是遍的名字，所以它不能说明程序是否已经运行了一部分。任何遍之外的异常报告为 `InternalDiag::UnknownInternalError`，阶段为 `internal`。
@@ -357,9 +357,9 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 | 元空间（正在编译的图的常量和函数值；每个拥有它的函数、lambda 或分支臂约 1.2 KB） | 总共 256 MB，按段 | `--spaces meta_mb=<megabytes>` | `RuntimeDiag::MemoryExhausted`，阶段 `compile`，定位在正在编译的函数 |
 | 自动空间（运行期的值，受垃圾回收管理） | 宿主机的内存 | 否 | `RuntimeDiag::MemoryExhausted`（阶段 `pass:<scheduler>`），说明宿主机拒绝了这次分配 |
 
-**递归上限计的是什么** 在每个执行后端上都相同：每一次处于打开状态且不是尾调用的函数调用，不论它是写成一次调用、通过函数值进行，还是由高阶算子（`map`、`filter`、`fold`、`scan`、`pairwise_fold`、`pairwise_scan`、`foreach`）为某个元素进行。处于尾位置的调用替换它的调用者，不计数（见 `docs/technical/19_tail_call_optimization.md`），所以任意深度的尾递归在任何上限下都能运行。`if` 的分支臂是它们所在函数的尾调用。唯一不由程序自己发出的调用，即运行时对 `main` 的调用，不计数。因此上限为 L 时，对于从 `main` 调用的 `func depth(n) => int { return if n == 0 then 0 else 1 + depth(n - 1) }`，`depth(L - 1)` 是能运行的最深调用，在 `std::nvm`、`std::fvm`、`std::jit`（解释执行的和编译为原生代码的）以及 `std::prl` 上都是如此：默认值下是 `depth(999)`。改变存在哪些调用的遍（`std::cxx::inline`）也改变被计数的内容，因为它们改变了图。
+**递归上限计的是什么** 在每个执行后端上都相同：每一次处于打开状态且不是尾调用的函数调用，不论它是写成一次调用、通过函数值进行，还是由高阶算子（`map`、`filter`、`fold`、`scan`、`pairwise_fold`、`pairwise_scan`、`foreach`）为某个元素进行。处于尾位置的调用替换它的调用者，不计数（见 `docs/design/execution/execution.cn.md`），所以任意深度的尾递归在任何上限下都能运行。`if` 的分支臂是它们所在函数的尾调用。唯一不由程序自己发出的调用，即运行时对 `main` 的调用，不计数。因此上限为 L 时，对于从 `main` 调用的 `func depth(n) => int { return if n == 0 then 0 else 1 + depth(n - 1) }`，`depth(L - 1)` 是能运行的最深调用，在 `std::nvm`、`std::fvm`、`std::jit`（解释执行的和编译为原生代码的）以及 `std::prl` 上都是如此：默认值下是 `depth(999)`。改变存在哪些调用的遍（`std::cxx::inline`）也改变被计数的内容，因为它们改变了图。
 
-**设置它。** 命令行上的 `--max-recursion-depth <n>`；`n` 是 1 到 1000000 的整数。其他任何值（0、文本、更大的数）在程序编译之前就在标准错误上被拒绝（`Invalid --max-recursion-depth value: '0'. Expected an integer from 1 to 1000000.`），退出码为 1。没有对应的 `.opencmlrc` 键。没有选项时，每个调度器都在 1000 处停下，并行调度器同样计数（设计原则 3.9）。
+**设置它。** 命令行上的 `--max-recursion-depth <n>`；`n` 是 1 到 1000000 的整数。其他任何值（0、文本、更大的数）在程序编译之前就在标准错误上被拒绝（`Invalid --max-recursion-depth value: '0'. Expected an integer from 1 to 1000000.`），退出码为 1。没有对应的 `.opencmlrc` 键。没有选项时，每个调度器都在 1000 处停下，并行调度器同样计数（设计原则 3.6）。
 
 **调高上限的代价**（在 Linux x86-64、release 构建上测得，函数有三个槽）：
 

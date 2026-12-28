@@ -6,7 +6,7 @@
 //   df/da = 2a + 3b      d2f/da2  = 2      d2f/da db = 3
 //   df/db = 3a + 4b      d2f/db2  = 4      d2f/db da = 3
 //
-// `grad` differentiates the first `with` parameter (design principles 9.9), so the parameter the
+// `grad` differentiates the first `with` parameter (design principles 12.1), so the parameter the
 // second step takes must be first in the list that step reads: `quadratic` declares `<a, b>` and
 // `quadratic_ba` declares the same body as `<b, a>`. The mixed members are read by differentiating
 // a function of the other order whose body is one first derivative already computed --

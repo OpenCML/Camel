@@ -1582,8 +1582,8 @@ void GCGraphManager::noteEnvTableSet(const EnvTableSet *tables) {
 }
 
 std::vector<GCGraphManager::ExternalRoot> GCGraphManager::collectExternalValueRoots() const {
-    // The one root rule of the graph space (docs/design/release/graph-model/storage.cn.md §7;
-    // docs/design/module-cache/environment-table.cn.md, the root section): walk from every graph's
+    // The one root rule of the graph space (docs/design/graph-model/storage.cn.md §7;
+    // docs/design/graph-model/storage.cn.md 7, the root section): walk from every graph's
     // constant pool along the objects' own `updateRefs`; every edge a pool or a value the pools
     // reach makes
     // to a value is an internal reference. A value the pools reach -- or a live function value of

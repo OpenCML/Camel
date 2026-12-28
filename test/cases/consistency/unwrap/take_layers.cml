@@ -1,5 +1,5 @@
 /**
- * The take reads one layer of mark, the outer one (design principles 3.9: the marks are written
+ * The take reads one layer of mark, the outer one (design principles 3.6: the marks are written
  * from the inside, so `T?!` is a fallible nullable): `x!` on a `T?!` gives the `T?` the value
  * holds, and a `null` under it is still a `null` -- only the failure becomes a fault.
  */

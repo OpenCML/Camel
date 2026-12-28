@@ -3,7 +3,7 @@
 
 /*
  * The declared semantics of the tensor operators (camel/core/operator_semantics.h,
- * docs/design/op-semantics sections 6.2 and 12, design principles 7.1), in one table so that
+ * docs/design/operators/properties.cn.md sections 2 and 12, design principles 8.1), in one table so that
  * every declaration can be read next to the others and checked against the kernels.
  *
  * Phase 1 declares the numeric part of the operators a compiler of tensor graphs (Tiles) meets
@@ -161,7 +161,7 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
             "log",
             bounded(2.0f, {}, "ln x per element, within 2 ulp; NaN, +-inf, +-0 and x < 0 exact"));
         // The rest of the transcendentals are the C library's, declared at the library target of
-        // 4 ulp for the family (docs/design/op-semantics, the bound `math:` states for the same
+        // 4 ulp for the family (docs/design/operators/README.cn.md, the bound `math:` states for the same
         // functions), with the special values exact.
         t.emplace(
             "tanh",
@@ -256,7 +256,7 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
             kReassociate | kChangePrecision | kFiniteMath,
             "per output element: acc = +0, then acc = fma(a[i][k], b[k][j], acc) for k in "
             "ascending order, every fused multiply-add rounded once in f32 (design "
-            "principles 7.2); contract has nothing to add");
+            "principles 8.2); contract has nothing to add");
         product.faults    = std::vector<FaultSpec>{{FaultKind::ShapeMismatch, 0xFF}};
         product.key.minor = 2;
         t.emplace("matmul", std::move(product));

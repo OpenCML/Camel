@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The types a C++ module provides, by module and name (design principles 10.4).
+// The types a C++ module provides, by module and name (design principles 8.8).
 //
 // A module declares such a type in its declaration module without a right side
 // (`export type Graph`, `export type Txn<F>`): the same rule as a function without a body, which

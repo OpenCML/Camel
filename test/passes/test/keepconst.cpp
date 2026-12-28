@@ -9,8 +9,8 @@
  * count mode a value is not traced, so a pool constant naming a graph and table nothing else roots
  * is kept only while the references that hold it from outside the pools and the values they reach
  * outnumber the references those pools and values make: then the value is a root of the graph
- * space and its trace keeps the graph and table (docs/design/release/graph-model/storage.cn.md §7;
- * docs/design/module-cache/environment-table.cn.md, the root section). A frame that receives the
+ * space and its trace keeps the graph and table (docs/design/graph-model/storage.cn.md §7;
+ * docs/design/graph-model/storage.cn.md 7, the root section). A frame that receives the
  * value keeps a count of its own (the holders rise above the pool's one), which is the remainder
  * the rule reads.
  *
@@ -37,7 +37,7 @@
  * `test:keepconstcheck` reads that table after the frame count is given back too: the constant
  * carries the table of the module its graph copy belongs to, the holder program the pass hands on
  * is a root of the collection, and a graph's static function values keep the graph and table they
- * name (the D7 rule of docs/design/module-cache/environment-table.cn.md: a graph
+ * name (the D7 rule of docs/design/graph-model/model.cn.md 2.2: a graph
  * -> the function values of its constant pool -> the graph and table they hold). So the graph and
  * table are kept with the frame's count gone (`freed=0`, `table=1`, `read=1`), not only while the
  * count is there; the table edge is the one `test:keepfn` and the pool-root cases also read.

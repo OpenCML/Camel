@@ -123,7 +123,7 @@ bool castMayFault(const camel::core::type::Type *target, const camel::core::type
         return true;
     }
     // One rule for `x as T` and `T(x)`: a scalar conversion pair asks the table the conversion
-    // functions answer by (design/release/operators/integers, sections 4 and 7).
+    // functions answer by (docs/design/operators/integers, sections 4 and 7).
     if (target->isPrimitive() && source->isPrimitive() &&
         camel::core::type::isScalarConversionPair(target->code(), source->code())) {
         return camel::core::type::conversionMayFault(target->code(), source->code());
@@ -154,7 +154,7 @@ bool shapesAreFixed(const camel::core::type::Type *type) {
 bool nodeMayFault(
     GCNodeKind kind, camel::core::OperId oper, const camel::core::type::Type *castTarget,
     const camel::core::type::Type *castSource, bool fixedShapes) {
-    // Design principles 3.9 makes "may fault" one item of the operator record, stated by `panic`,
+    // Design principles 3.6 makes "may fault" one item of the operator record, stated by `panic`,
     // and the answer below is that item for every node that names an operator.
     // A conversion, an entering and a refinement are asked by their **shape**: the compiler builds
     // them as calls of `:op/cast`, `:op/enter` and `:op/refine_extent`, and the shape the record
@@ -187,7 +187,7 @@ bool nodeMayFault(
         return true;
     }
     // The operator's own answer, from its record: `panic` is the one statement of it (design
-    // principles 3.9), and a record nobody stated `panic` for answers that a call may fail.
+    // principles 3.6), and a record nobody stated `panic` for answers that a call may fail.
     // `recordOf` is the join from the node's operator id to the record.
     const camel::ops::Record *record = camel::core::OperatorTable::instance().recordOf(oper);
     if (record == nullptr) {
@@ -774,8 +774,8 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         }
     }
 
-    // What a sequence is handed on as is the repetition's own value type (design/release reference
-    // `repetition` 5, delivery 3.3): an expected stream, a stream space, a round that spreads a
+    // What a sequence is handed on as is the repetition's own value type (
+    // docs/reference/repetition.cn.md 5, delivery 3.3): an expected stream, a stream space, a round that spreads a
     // stream or the `while` form are the builder's answer, and the type the LOOP/EACH node states
     // is the one record of it. A counted space under an expected stream is a stream delivery as
     // well -- its rounds run as the consumer asks for the positions (streams 3.2) -- so the space
@@ -915,7 +915,7 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         }
         if (node->kind == GCNodeKind::Loop) {
             // A loop is its regions: the condition and the body are two control regions of this
-            // graph (design principles 3.10), so the node names no graph and there is nothing to
+            // graph (design principles 4.3), so the node names no graph and there is nothing to
             // check against the reference table -- only that its form is one the language has.
             const auto *body = graph->nodeBodyAs<GCLoopRef>(ref);
             if (static_cast<uint8_t>(body->kind) >
@@ -939,7 +939,7 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         }
         if (node->kind == GCNodeKind::Gate) {
             // A GATE is "let a value through once the sync chain has", and it waits through a
-            // **sync predecessor** (docs/design/effects/edges.cn.md 5.3 -- it is a pure
+            // **sync predecessor** (docs/design/graph-model/model.cn.md 5.3 -- it is a pure
             // value-forwarding node with one data port and one sync predecessor; control inputs no
             // longer exist). The wait a GATE carries is either a block's chain or an edge of its
             // own, and this refuses a gate with neither. It is a structural reading, and it is
@@ -1106,7 +1106,7 @@ bool takesNoOrder(const GraphDraft &draft, gc_node_ref_t id) {
 /// and the check side changes. An edge is built even when its end is neither a statement, a `GATE`
 /// nor a node in the tail's region -- leaving it out so as not to build "a wait the seal would
 /// refuse" would lose the waits
-/// whose end was a block's `Join` or `Func`: edges.cn.md 1 and 4.6 say the chain's tail reaches
+/// whose end was a block's `Join` or `Func`: docs/design/evaluation/evaluation.cn.md 2 say the chain's tail reaches
 /// the block's value, and the value may be one of those.
 ///
 /// So the wait is not dropped, and what the seal makes of it stays the seal's business: the check
@@ -1118,7 +1118,7 @@ DraftPayloadPlan planDraftPayload(
     // A caller that builds a graph from a part of the draft's nodes names them in `live`, sorted
     // (collectLiveDraftNodes). Every other node the draft still holds is not in the graph, and an
     // order edge that names one of them is dropped with it: an order edge carries no liveness of
-    // its own (docs/design/effects/edges.cn.md 1.5).
+    // its own (docs/design/evaluation/evaluation.cn.md 2).
     const bool subset = live.has_value();
     std::unordered_set<gc_node_ref_t> liveSet;
     if (subset) {
@@ -1434,7 +1434,7 @@ void emitDraftPayload(
         // inputs (graph-model R4), and a node past it is a graph the encoding cannot write. It is
         // a resource limit, reported at this node's origin as RuntimeDiag::NodeInputLimitExceeded,
         // not a runtime fault the program could catch: a try block does not turn it into an error
-        // value (docs/design/release/reference/program.cn.md 3).
+        // value (docs/reference/program.cn.md 3).
         if (CAMEL_UNLIKELY(inputCursor - record.inBegin > kMaxNodeInputs)) {
             throw NodeInputLimitExceeded(planned.ref, inputCursor - record.inBegin, origin);
         }
@@ -2215,7 +2215,7 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
             for (gc_node_ref_t input : face.withInputsOf(current)) {
                 push(input);
             }
-            // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5): the statement
+            // A sync edge carries "used" (docs/design/evaluation/evaluation.cn.md 2): the statement
             // written before this one in the same `sync` block is live exactly as a data input is.
             for (gc_node_ref_t input : face.syncInputsOf(current)) {
                 push(input);
@@ -2451,7 +2451,7 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
         return false;
     }
     // Which order a kind carries, asked once in the table and not read off the kind here. A kind
-    // that owns a region carries the order of what runs inside it (edges.cn.md 4.6); a gate carries
+    // that owns a region carries the order of what runs inside it (docs/design/graph-model/model.cn.md 5.2); a gate carries
     // the one a sync block's chain writes (5.3); the operator's answer is its record's.
     switch (kindFactsOf(header->kind).carriesOrder) {
     case CarriesOrder::Never:
@@ -2480,8 +2480,8 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
         // (`termsOfOperNode`), so a caller holding a pair asks the fact.
         const camel::core::OperId oper = draft.view().operatorOf(node);
         // A passive observation carries no order: it is not a statement of the program's chain and
-        // no pass may hand a chain place to it (design release principles 121; evaluation/resources
-        // 66-67). Its run follows from what is already computed, not from an order edge.
+        // no pass may hand a chain place to it (design principles 3.1; docs/design/evaluation/resources.cn.md
+        // 3). Its run follows from what is already computed, not from an order edge.
         if (oper != camel::core::kNoOper &&
             camel::core::OperatorTable::instance().isPassiveObservation(oper)) {
             return false;
@@ -3234,7 +3234,7 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
         const GCNode *node = *it;
         if (node && node->kind == GCNodeKind::Loop) {
-            // I13, I19 (docs/design/op-semantics 11.2): the node's inputs and the two graphs'
+            // I13, I19 (docs/design/graph-model/model.cn.md 9): the node's inputs and the two graphs'
             // ports agree; the types are checked with the graph's types (I18).
             validateRuntimeLoopInterface(program, graph, it.ref());
             continue;
@@ -3942,7 +3942,7 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     // Two passes over the input table: count, then place (a counting sort by source).
     //
     // The four groups are the norm, with, sync and order runs of each node's inputs; the sync and
-    // order runs are stored sorted by node number (docs/design/effects/edges.cn.md 1.5).
+    // order runs are stored sorted by node number (docs/design/evaluation/evaluation.cn.md 2).
     const size_t count  = graph.nodeCount();
     // A control region's result is read by its owner even when the owner has no input port for it
     // (a loop filter's test, a region JOIN's segment). That read is an ordinary use of the value,
@@ -4749,7 +4749,7 @@ gc_node_ref_t resolveRuntimeTailValueRef(const GCGraph *graph) {
         // value still stands somewhere in the graph, and this walk asks a different question -- the
         // last *statement* the graph does, seen through forwarding gates -- so a gate with no value
         // falls back to what it waits on instead of answering "no tail". The sync predecessor
-        // carries it (docs/design/effects/edges.cn.md 5.3); `forwardedInputOf` answers
+        // carries it (docs/design/graph-model/model.cn.md 5.3); `forwardedInputOf` answers
         // `kInvalidNodeRef` for this same gate, because the value it forwards and the statement it
         // waits for are two different questions.
         const auto syncInputs = graph->syncInputsOf(current);

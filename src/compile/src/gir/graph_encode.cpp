@@ -632,7 +632,7 @@ class EncodeSession {
         graph->edit().normalizeChainPlaces();
         graph->edit().dissolveUnorderedGates();
         // An order edge whose two ends are in different control regions is written on the node that
-        // owns the deeper region (docs/design/effects/edges.cn.md 4.6): the commit does it for a
+        // owns the deeper region (docs/design/graph-model/model.cn.md 5.2): the commit does it for a
         // rewrite, and this is the freeze's half, for a body whose builder did not (the module's
         // own root graph, which no  sees).
         graph->edit().rehomeOrderEdges();
@@ -1004,7 +1004,7 @@ class EncodeSession {
             auto *array     = fromSlot<::Array *>(slot);
             auto *arrayType = static_cast<ArrayType *>(type);
             // As in draft_session's cloneStaticSlot: the copy is of the whole value's shape, which
-            // is part of the value (design principles 5.4), and holds every element.
+            // is part of the value (design principles 7.4), and holds every element.
             auto *cloned = ::Array::create(programStaticValues(), arrayType, array->shapeSpan());
             objectCache.emplace(object, cloned);
             for (size_t i = 0; i < array->numel(); ++i) {

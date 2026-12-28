@@ -271,7 +271,7 @@ class CamelPassApplier final : public GraphIRPass {
                 // `Rule[]`: the rule set is a constant -- the names the declaration lists, which
                 // `[]` leaves empty -- so the pass takes the array of those rules, made of the
                 // declared element type. Nothing was called to answer it (design principles
-                // 9.11); the frame that takes the value is the tool graph's root frame, as for a
+                // 11.2); the frame that takes the value is the tool graph's root frame, as for a
                 // string.
                 const std::vector<std::string> &rules = args_.getRuleNames(param.name);
                 ASSERT(
@@ -325,7 +325,7 @@ class CamelPassApplier final : public GraphIRPass {
             std::span<const slot_t>(withArgs),
             {});
         if (camel::core::rtdata::isErrorValue(result)) {
-            // The pass is `(f: F) => F!` (design principles 9.1): it failed, and what
+            // The pass is `(f: F) => F!` (design principles 10.1): it failed, and what
             // it returned is an error value like any other. It is handed to the driver, which
             // stops the pipeline there and reports it the way an error value nobody handled is
             // (3.9) -- the same report the value an entry graph returns gets. The module and the
@@ -358,7 +358,7 @@ class CamelPassApplier final : public GraphIRPass {
     /// `replace`, `erase`, `add_constant` and the rest of stdlib/graph.cml). That API cannot make a
     /// node that carries an access, splice a body in or change what a node is, so the two commit
     /// checks of the effect analysis are theorems for it, and they
-    /// are not asked of it (docs/design/effects/analysis.cn.md 4.1).
+    /// are not asked of it (docs/design/evaluation/effect-facts.cn.md 4).
     ///
     /// This is the fact, and it holds in every build. Which builds act on it is not this answer's
     /// to give: the caller asks `camelPassCommitChecksEnabled` as well, so a shipped build reads

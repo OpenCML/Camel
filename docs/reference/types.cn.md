@@ -25,6 +25,8 @@
 | 无值 | `void` | 没有值的类型；它唯一的值打印为 `null` |
 | 底类型 | `never` | 没有值的类型：`fail('Kind', message)` 与 `exit(code)` 的类型；可以用在任何位置，没有表达式给出它的值 |
 
+`i64` 与 `int`、`f64` 与 `float` 各是同一个类型的两种拼写。诊断、图的转储与编辑器里一律显示 `int`、`float`：`first::<i64>` 的实例显示成 `first<int>`。
+
 标准库另有由模块定义的类型（如 `Json`），名字与尖括号里的实参由该类型自己解释。`T..` 的后缀从左到右读：`T?..` 是 `(T?)..`，`T..?` 是可能没有的流。
 
 类型写在 `:` 之后、`type 名字 =` 之后、`as` 之后、`::<…>` 之中，以及类型函数的尖括号里（原则 7.6）。类型只出现在类型的位置上；类型进入值的代码只有 `::<T>` 与 `typeof` 两条路。
@@ -62,6 +64,7 @@
 - NaN 的负载位与信号位不属于值；比较与测试只看是不是 NaN。`max`、`min` 采用 IEEE 754-2019 的 `maximum`、`minimum`：NaN 传播，-0 小于 +0。
 - 编译器做的改变（重排、融合、近似）归数值许可管，默认只允许 `reassociate` 与 `contract`，`#strict` 收回全部（原则 8.2 至 8.4）；用户写下的类型与转换就是要求的精度，不需要许可。
 - **复数**有 `+ - * /`、一元 `-` 与 `==`、`!=`（按两个部分比较）；没有大小比较与 `%`。`re(z)`、`im(z)` 取实部、虚部，`conj(z)` 取共轭，`abs(z)` 是模。复数的整数指数是反复平方（`z ^ 2` 与 `z * z` 逐位相同）。
+- **复数运算的精度**：`re`、`im`、`conj` 是精确的，只取一个部分或翻一个符号位。`+ - * /` 由两个部分上的 IEEE 运算按固定的顺序算出，各后端逐位相同；除以复数零同样得无穷或 NaN，不是故障。整数指数的 `^` 是这些乘法的固定序列，也逐位相同。`abs`（不经中间溢出的 `sqrt(re² + im²)`）与 `exp` 是超越函数，误差不超过 4 ulp，也不总传播 NaN：`abs` 在一个部分是无穷、另一个是 NaN 时得 `inf`，`exp` 在实部为 `-inf`、虚部为 NaN 时得 0。
 - **浮点转成文字只有一种规则**（原则 8.7）：最短、且读回来得到同一个数的文本，按值自己的类型求。整数值的浮点保留 `.0`（`2.0`）；十进制指数小于 -4 或不小于 16 时用指数写法（`1e+21`、`1e-07`）；正负零是 `0.0`、`-0.0`；无穷与 NaN 是 `inf`、`-inf`、`nan`，NaN 不带符号。`println`、`string(x)`、模板字符串与 `format` 的 `{}` 写出同一段文字。复数写作 `实部`、`+` 或 `-`、虚部的绝对值、`i`（`3+4i`、`0-2i`），整数值的部分不写 `.0`。
 
 ### 2.4 转换
@@ -80,6 +83,11 @@
 | 数到字符串 | `string(42)` 是 `'42'`；浮点按 2.3 的文字规则 |
 | `bool` 到数 | `false` 是 0，`true` 是 1 |
 
+- **数的文本有三处读法**：源码字面量、入口参数（`--arg`）、转换函数。
+  - 入口参数接受字面量的全部进制（`0x10`、`0b101`、`0o77`），与源码一样拒绝前导零（`077`）；
+  - 转换函数读的是数据，整数只认十进制，前导零照十进制读：运行期的文本 `'077'` 是 77，`'0x10'`、`'0o77'` 不是整数；
+  - 浮点的入口参数与 `float`、`parse_float` 都读 `inf`、`nan`，前面可以带符号（`-inf`、`+inf`、`+nan`）；整数不读它们；
+  - 不为零的实数文本舍入后成了零，三处都拒绝，不读成 0：字面量是 `LiteralNotRepresentable`，转换函数是故障 `ConversionOutOfRange`，入口参数在运行之前被拒绝，说明同一个原因。
 - 实参是字面量的转换在编译期检查：`int(1.0e30)`、`i32(5000000000)`、`int(1.9)`、`int('12abc')` 是 `LiteralNotRepresentable`。
 - **总是成功的转换是可自由安排的计算，不声明 `panic`；可能失败的才声明**（原则 3.4）。
 - 值进入 `T?`、`T!` 的装入不是转换，永远成功（第 6 节）。没有转成 `bool` 的转换函数：用比较（`n != 0`）得到布尔值。
@@ -144,6 +152,7 @@ let area = match s {
 
 - **声明**：`type 名字 = enum { 变体, … }`，末尾逗号可有可无；同一个 `enum` 里变体名不能重复；两个同形的 `enum` 是不同的类型。可以泛型（`Option<int>` 与 `Option<float>` 是两个类型）、可以递归。
 - **构造**：变体用 `::` 限定：`Shape::Circle(1.0)`、`Shape::Rect { w: 2.0, h: 3.0 }`、`Shape::Empty`。结构体变体写全字段，顺序不限；元组变体按位置给全；无数据的变体就是那个值本身，不写括号。变体名也可以是编译期的值：`Shape::[v](p)` 用 `v` 选变体、`p` 是整份负载（如 `Shape::[v](1.0)`；第 8.2 节）；不带数据的变体写 `Shape::[v]` 或 `Shape::[v]()`；按字段写的 `Shape::[v]{ … }` 不收。`v` 不是编译期的值时是 `EnumVariantNameNotConstant`（与 `t.[n]` 同理）；`[v]` 选的是哪个变体在建图时定下，图上不留分支。
+- **类型实参由字段推出**：`Option::Some(42)` 是 `Option<int>`；字段里推不出时取所在位置的期望类型（`let x: Option<int> = Option::None`），两处都没有是 `EnumTypeArgumentNotInferred`。字段的实参与函数的实参同一条规则：字面量取字段的类型，进入 `T?`、`T!` 字段的值自动装入。
 - **取出数据只经 `match`**，不能直接取字段（`b.w` 是 `EnumFieldAccess`）。模式写变体的限定名：元组变体给出全部位置，不要的写 `_`；结构体变体只写要绑定的字段，可以改名（`{ w: width }`）或简写（`{ w }`）；无数据的变体写限定名（`case Shape::Empty`），不带 `::` 的名字是绑定名，写 `case Empty` 是 `EnumPatternMismatch`。模式的前缀与变体名必须是匹配的类型的，否则 `EnumPatternMismatch`。变体名是编译期值的模式写 `case Shape::[v](p)`（`p` 绑定整份负载），不带数据的写 `case Shape::[v]`（或 `case Shape::[v](p)`，`p` 是空元组）；`case Shape::[v]{ … }` 不收。这样的模式照常参与穷尽检查，变体按 `[v]` 定下的那个算。
 - **模式里不嵌套模式**：字段位置只写名字或 `_`，`case Shape::Circle(0.0)` 是语法错误。
 - **穷尽**：列全所有变体就不必写 `case _`；漏了变体又没有 `case _` 是 `EnumMatchNotExhaustive`，诊断列出漏掉的变体；被前面的臂覆盖的变体再写一次给警告 `EnumVariantCaseRepeated`。
@@ -244,15 +253,18 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 - **泛型函数可以出现在任何期望一个函数的位置，也可以不实例化而作为值**（原则 7.5）：`let p: Pass = opt::inline<growth_budget: 0>`；用在实参上时按实参类型代入，`when` 在应用处检查。泛型函数类型写作 `<F>(f: F) => F! when is_function::<F>()`。值运行时才选定下标的容器里取出的泛型函数值，应用处确定不了模板，是编译期错误。
 - **递归的不动点**：沿当前调用环，同一个函数以相同的键再次被实例化，就复用环上已有的实例；新键的类型实参结构上包含环上已打开的那个（`T` → `T[]` → `T[][]`…），在第一次出现增长的调用处报专门的诊断；实例化深度上限只作兜底。
 
-适用条件 `when` 与重载选择见 [expressions.cn.md](expressions.cn.md) 第 3.6 节。
+适用条件 `when` 与重载选择见 [expressions.cn.md](expressions.cn.md) 第 3.3、3.5 节。
 
 ### 8.2 按类型的结构展开
 
 - `match type T { case 形状 => … }` 按类型的形状在实例化时选分支。形状词是 `struct`、`tuple`、`func`、`array`、`nullable`、`fallible`、`map`、`set` 八个，加通配 `_`；`case #标签` 选中贴了这个标签的类型；也可以按身份选（`case int`、`case MyStruct`）；`case E[...Dims]` 把数组拆成元素类型与维度包；`|` 连写几个模式；臂可以带守卫 `case 模式 when 谓词 =>`；守卫在实例化时求值，读得到这一实例已绑定的类型参数与 `constas` 参数（它们是实例的键，值已知）；普通参数看得见，但它的值不是编译期常量，守卫用到它是 `WhenConditionNotConstant`；守卫里看不见的名字是 `WhenUnknownName`。在类型函数的体里与在函数的体里是同一条规则。从上往下试，第一条匹配且守卫为真的臂生效；一条都不生效是实例化处的编译错误；只有被选中的臂建图、做类型检查。它不是运行时的类型判断，图上不留分支节点。
-- `static for n, F in fields T do …` 把字段表展开成逐字段的代码：`n` 是编译期常量（结构体是字段名，元组是下标），`F` 是字段类型；`static for n, F, tags in fields T` 另绑定字段上全部标签。字段按规范顺序展开，空结构体、空元组展开零次。`static loop acc = init for … do …` 是编译期展开的折叠。`in` 之后可以是任何编译期能求出的序列：常量数组、实参是常量的 `range(a, b, step)`、`indices ts`、`fields T`。
+- **按身份选臂是精确的**：`case float` 不选中 `int`；`float` 与 `f64`、`int` 与 `i64` 是同一个类型，与 `f32`、`i32` 不是。`case MyStruct` 按声明的名字比，不按形状；`case T` 先代入 `T` 的绑定再比。通配 `_` 只能放在最后。一个 `case` 里同一个类型写了两次，或前面的臂已经选走了这个类型，是 `StaticMatchPatternCannotMatch`。
+- `static for n, F in fields T do …` 把字段表展开成逐字段的代码：`n` 是编译期常量（结构体是字段名，元组是下标），`F` 是字段类型；`static for n, F, tags in fields T` 另绑定字段上全部标签。字段按规范顺序展开，空结构体、空元组展开零次。`static loop acc = init for … do …` 是在编译期展开的 `loop`，结果与 `loop` 相同：交出各轮之后的状态排成的序列，不含初值，零轮是空序列；要最终状态写 `(static loop …)->last_or<init>`，没有被取用的各轮状态不留在图上。`static` 只说什么时候算，不改变算出什么。`in` 之后可以是任何编译期能求出的序列：常量数组、实参是常量的 `range(a, b, step)`、`indices ts`、`fields T`。判据只有一条：表达式只由编译期常量经可自由安排的运算组成，就能展开，否则是 `StaticLoopSequenceNotKnown`；头上的名字多于元素的部分数是 `StaticHeadNameCount`。
 - `t.[n]` 是编译期字段访问，方括号里是编译期的值；键不是编译期常量是错误。
 - `fields T` 作用于 `enum` 时是变体表（第 4 节）：`static for v, P in fields E do …` 每轮绑定一个变体，`v` 是变体名的编译期值、`P` 是负载类型（不带数据的是空元组）；构造写 `E::[v](p)`、不带数据的写 `E::[v]`（或 `E::[v]()`），取负载写 `case E::[v](p)`（或 `case E::[v]`），`p` 是 `P` 的整份；`E::[v]{ … }` 与 `case E::[v]{ … }` 不收。变体表是类型的性质，展开发生在实例化时（`types/structure.cn.md` 2.2）。
 - **推导式造同形的值**：`{ static for n, F in fields T do [n]: e }`、`( static for n, F in fields T do e )`、`T { static for n, _ in fields T do e }`；字段的类型取每轮交出的值的类型。
+  - 写了头的形式 `T { static for … }`，头与被遍历的类型必须同形：同是结构体或同是元组，字段数与字段名一致；字段的类型可以不同。不同形是 `SameShapeComprehensionMismatch`，头是没有字段的类型（如 `int`）是 `SameShapeComprehensionNotComposite`。头也可以是算出来的类型，如 `Tangent<T> { static for n, _ in fields T do … }`。
+  - 每轮的体要交出一个值，没有值是 `StaticComprehensionVoidElement`。
 - **可变元数**：`...ts` 收下其余的实参，是元数在编译期已知的元组，可以为 0；`f(t, ...ts)` 把元组展开成实参；同一个写法用在 `with` 参数（`with <...args>`）与函数类型上（`(...A) => R`）。
 - 库可以写 `static error "…"` 报出自己的错误。展开失败的诊断带实例化链，链上的字段名连起来就是出错叶子的路径。含 `match type` 或 `static for` 的实例自动内联进调用者。
 
@@ -263,7 +275,7 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 - **`func` 与 `type` 按结果区分**：结果是类型的用 `type`、以 `F<…>` 调用，只出现在类型位置；结果是值的（包括编译期的判断 `is_numeric::<T>()`）用 `func`。
 - **原语**只用于主体语言写不出的事：`::<T>`、`constas`、`typeof e`（表达式的静态类型；没有值是 `TypeOfNotAValue`，`typeof 3` 是 `int`）、`fields T`（作用于 `enum` 时给出变体表，`static for` 按变体展开）、`ParamsOf<F>`、`WithOf<F>`、`ResultOf<F>`、`PayloadOf<T>`、`KeyOf<T>`、`ValueOf<T>`。其余写在库里，是类型函数或普通函数。
 - 函数类型的拆与拼：`ParamsOf<F>`、`WithOf<F>`、`ResultOf<F>` 拆，`(...P) => R`、`<...W>(...P) => R` 拼；类型表达式里 `...` 后面跟一个用到参数包的类型表达式，对包的每个成员各展开一次。
-- **类型装饰器是类型函数**：`@D type T = E` 即 `type T = D<T₀>`，与类型函数一样大写；带实参、装饰泛型类型与装饰 `struct`、`enum` 的写法见 `docs/design/release/reference/tags.cn.md`（原则 9.1）。
+- **类型装饰器是类型函数**：`@D type T = E` 即 `type T = D<T₀>`，与类型函数一样大写；带实参、装饰泛型类型与装饰 `struct`、`enum` 的写法见 `docs/reference/tags.cn.md`（原则 9.1）。
 - **尖括号里的值实参写 `const <表达式>`**：如 `Buf<f32, const 4>`、`Buf<T, const n>`；不带 `const` 的一律按类型读，值与类型在尖括号里一眼分开（原则 6.4、7.6）。
 - **编译期的值是一个封闭集合**：`constas` 参数的实参必须是编译期能算出、比较、存进模块缓存、在诊断里打印的值（原则 7.6）。
 
@@ -284,6 +296,9 @@ int[][]          // 数组的数组：每一行是独立的数组，可以长短
 | `EmptyArrayWithoutType` | 空数组 `[]` 所在位置没有期望类型 |
 | `ElementTypeMismatch` | 数组元素是已取好类型的值，类型与元素类型不符 |
 | `StaticMatchNotExhaustive`、`StaticMatchUnreachableCase` | `match type` 没有一条臂生效；`_` 之后还有臂 |
+| `StaticMatchPatternCannotMatch` | `match type` 的身份模式选不中任何类型：同一类型写了两次，或已被前面的臂选走 |
+| `SameShapeComprehensionMismatch`、`SameShapeComprehensionNotComposite`、`StaticComprehensionVoidElement` | 同形推导式的头与被遍历的类型不同形；头没有字段；某一轮的体没有值 |
+| `EnumTypeArgumentNotInferred` | `enum` 的类型实参从字段与期望类型都推不出 |
 | `StaticForNotComposite`、`StaticHeadNameCount` | `static for` 的 `fields T` 不是结构体或元组；头上名字个数超过序列元素的部分数 |
 | `StaticIndicesNotTuple`、`StaticTypeNotConcrete` | `indices ts` 的 `ts` 不是元组；类型还没具体化 |
 | `StaticLoopSequenceNotKnown` | `static` 展开的序列在造图时求不出 |

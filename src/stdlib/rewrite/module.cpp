@@ -162,7 +162,7 @@ const camel::runtime::Program *ownerOf(Context &ctx, const Handle *handle) {
 /// `explain` names: the rule, the type tuple it was made at, and -- for a rule that declares `with`
 /// parameters -- the values it was bound to. Both halves are the instance's key, so a reader of a
 /// report tells `add_tile<int>(tile = 3)` from `add_tile<int>(tile = 0)` by the name itself
-/// (design principles 5.4, 5.5).
+/// (design principles 7.4, 7.5).
 std::string
 instanceNameOf(const RuleObject &rule, const camel::compile::gir::GenericRuleInstance &instance) {
     if (instance.withText.empty()) {
@@ -172,7 +172,7 @@ instanceNameOf(const RuleObject &rule, const camel::compile::gir::GenericRuleIns
 }
 
 /// The value of one `with` parameter a rule value was bound to, as the compile-time datum an
-/// instance is keyed by and reads from a static slot (design principles 5.4, 5.5): the kinds a
+/// instance is keyed by and reads from a static slot (design principles 7.4, 7.5): the kinds a
 /// compile-time constant has. The argument is a value of the parameter's own type, which the call
 /// that bound it held to it, so nothing is converted here. Null is returned for a type no instance
 /// can be keyed by; the call that binds a rule's `with` parameter refuses one where it is written
@@ -795,7 +795,7 @@ std::vector<Type *> programValueTypes(const camel::runtime::Program &program) {
             // instance takes the value (`float_combine__when<var float>`
             // would pass a `var float` to `combineSameSign<float>`).
             Type *type = camel::core::type::valueTypeOf(graph->node(it.ref())->dataType());
-            // A value of `never` never exists (design principles 3.9): the node that has the type
+            // A value of `never` never exists (design principles 3.6): the node that has the type
             // ends the run, and no law is written for the value it does not give.
             if (type == nullptr || type->code() == TypeCode::Void ||
                 type->code() == TypeCode::Never) {
@@ -1352,7 +1352,7 @@ OtherType *ProofType::cloneWithParams(std::span<Type *const>) const { return get
 ///     assumptions cover rather than change what is claimed.
 ///   * `refine_accuracy` proves an error bound, not an equality (licence 2).
 ///   * `change_precision` claims the difference stays inside the error bound of the precision the
-///     rewriting moves to (design principles 7.2), which is an error bound as well.
+///     rewriting moves to (design principles 8.2), which is an error bound as well.
 ///   * everything else claims bit-for-bit equality, which is what a rule that needs no permission
 ///     is checked against (`kNoPermissions` compares slots, no tolerance).
 std::string propositionOf(camel::core::sem::PermissionMask needs) {
@@ -1391,7 +1391,7 @@ uint64_t sampleStreamOf(uint64_t seed, std::string_view identity) {
 /// collector may have moved it.
 ::Function *subjectOf(ArgsView &norm, size_t index = 0) { return norm.get<::Function *>(index); }
 
-/// The function `norm[index]` is, over the graphs of `committed` (design principles 9.1: a
+/// The function `norm[index]` is, over the graphs of `committed` (design principles 10.1: a
 /// transform gives a function of the type it was given). The closure it had is kept, so the
 /// values it captured are captured still, and the graph it names is the same graph.
 ::Function *functionOver(ArgsView &norm, size_t index, const camel::runtime::Program *committed) {
@@ -1454,7 +1454,7 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
 
 /// The function `norm[index]` is, over `committed`, with no closure: `bindCapturedValues` made the
 /// values it captured constants of `committed`, so the value has none to carry and the graph it
-/// names keeps the signature it had (design principles 9.1: a transform gives a function of the
+/// names keeps the signature it had (design principles 10.1: a transform gives a function of the
 /// type it was given).
 ::Function *functionOverBound(ArgsView &norm, size_t index, const camel::runtime::Program *committed) {
     ::Function *subject = subjectOf(norm, index);
@@ -1474,7 +1474,7 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
 /// every function constant it holds (`describe(subject)` holds `subject`), while a call is a FUNC
 /// node or a CALL whose callee value is a function of a graph. Reading that value (`describe`)
 /// reads the program's value, and a rewrite hands out a new graph, leaving the value it was
-/// (principles 9.12). A graph the root calls is a target by that call edge even when a function
+/// (principles 11.3). A graph the root calls is a target by that call edge even when a function
 /// constant also names it; the call's version is the new graph the new program carries, and the old
 /// value stays as it was.
 std::vector<camel::runtime::GCGraph *>
@@ -1681,7 +1681,7 @@ MetricMatchArg matchValueOf(
     // A match can be in a graph this edit made (`static` expansion, `outline`), and that graph is
     // not in the program the rewrite read: it is in the draft's program, which holds the published
     // graphs and what the session adopted or made (`GraphDraft::program`,
-    // docs/design/graph-editing/README.cn.md 6.5). Resolving a callee or making a Graph handle
+    // docs/design/graph-editing/edit.cn.md 1). Resolving a callee or making a Graph handle
     // against the published base would leave the handle with no published graph, and a metric
     // reading it (`size(h)`) would fault (`graph.nodes`: the graph is not in its program). The
     // draft's program is the program its graphs are read in.
@@ -2183,8 +2183,8 @@ class RewriteStaticArgs final : public ArgsView {
 /// Folds a static operator call (`op(x, y)` whose callee is matched as an operator) when all its
 /// operands are constants. The operator is the one node's record names, and its kernel is run with
 /// the operands as static slots; a step that cannot be done returns the reason, so the application
-/// that wrote the `static` call is void and `why_not` can name it (design principles 3.9, 6.5). A
-/// kernel that faults when evaluated warns once, as fold does (design principles 3.9). The result
+/// that wrote the `static` call is void and `why_not` can name it (design principles 3.6, 9.7). A
+/// kernel that faults when evaluated warns once, as fold does (design principles 3.6). The result
 /// is a constant node in the draft.
 camel::runtime::StaticExpansion foldStaticOperator(
     Context &ctx, camel::runtime::DraftWritings &writings, camel::runtime::gc_node_ref_t node) {
@@ -2532,13 +2532,13 @@ Application applyRewrite(
     // and a warning naming the rule, not an error value.
     warnActionRules(ctx, actionReports, actionRuleNames(compiled), "rewrite", false);
     // The commit returns the program the caller's function value is made over; the context's entry
-    // stays as it is (design principles 9.1).
+    // stays as it is (design principles 10.1).
     return {session.commit(), total, captured};
 }
 
 /// `rewrite(p, rules)` and `rewrite(p, rules, strict)`: the program with the rules applied one way,
 /// in place, to a fixpoint (rewrite design 3). The third parameter chooses the numeric policy of
-/// the pass itself (design principles 7.4, 7.5): `strict` grants no permission, as
+/// the pass itself (design principles 8.4, 8.5): `strict` grants no permission, as
 /// `std::opt safe_fp=true` does, so only the laws that need none fire.
 /// An error value when a rule cannot be a rule, holds both ways, or the result is not a program.
 /// Only this module's own rule errors become error values. Anything else leaves by the exception
@@ -3873,7 +3873,7 @@ double smallestSubnormalOf(TypeCode dtype) {
 //
 // A rule that asks for `refine_accuracy` is judged by the error of each side against this
 // reference, not by bits, so the reference must hold MORE precision -- and MORE range -- than the
-// element type being judged (design principles 7.1: a transcendental promises a written error
+// element type being judged (design principles 8.1: a transcendental promises a written error
 // bound in ulps, not the same bits on every device, and the special values exactly). A `long
 // double` is that only where the platform's long double is wider than double: x86-64 Linux, where
 // it is 80 bits with a 15-bit exponent. On the MSVC ABI (the Windows leg builds with clang-cl) and
@@ -4346,7 +4346,7 @@ RefValue refBinary(
 /// The axis a reduction over `rank` dimensions names, as a 0-based index: a position counted from
 /// 0, never one counted from the last. A negative axis is refused here, in the words the
 /// interpreter's kernel uses (modules/tensor/kernels/reduce.cpp, `reduceAxis`): a call that means a
-/// dimension has to say which one (design principles 5.4).
+/// dimension has to say which one (design principles 7.4).
 size_t refReductionAxis(int64_t axis, size_t rank) {
     return camel::core::rtdata::requireAxis(axis, rank, [&](const std::string &why) {
         throw std::invalid_argument(why);
@@ -4522,7 +4522,7 @@ WideReal roundToElement(const WideReal &value, TypeCode element) {
  * With an `element` it also holds the side in that element type: every step is rounded into it and
  * the special values the steps produce are recorded. That is the arithmetic the side is written in,
  * and it is what the licences `no_nans` and `no_infs` speak about (`no_infs` assumes no value is an
- * infinity, the intermediate results included, design principles 7.2).
+ * infinity, the intermediate results included, design principles 8.2).
  */
 class RefEvaluator {
   public:
@@ -5543,7 +5543,7 @@ bool zeroSignsDiffer(const Sample &a, const Sample &b) {
 
 /// Whether a licence of the rule puts this point outside the domain the rule claims. A rule that
 /// asks for `no_infs` or `no_nans` assumes that no value is an infinity or a NaN, the intermediate
-/// results of its own sides included (design principles 7.2), so a point where a step of either
+/// results of its own sides included (design principles 8.2), so a point where a step of either
 /// side produces one is not a counterexample to it: the check leaves that point out instead of
 /// refusing the rule with it. Both sides are evaluated in the element type they are written in, so
 /// a step that leaves the type's range reads as the infinity it becomes there. One side the
@@ -5666,7 +5666,7 @@ std::string sampleText(const Sample &s) {
             }
             switch (t.dtype) {
             case TypeCode::Float32:
-                // A NaN's text carries no sign (design principles 7.1, language reference 2.5.2):
+                // A NaN's text carries no sign (design principles 8.1, docs/design/operators/floating.cn.md 7):
                 // `withoutNaNSign` is what every path that formats a number through a library
                 // applies first, and this one prints a value of the language like any other.
                 text += std::format(
@@ -5681,7 +5681,7 @@ std::string sampleText(const Sample &s) {
                 break;
             case TypeCode::BFloat16:
             case TypeCode::Float16:
-                // The text of the element is the element type's own (design principles 7.7): the
+                // The text of the element is the element type's own (design principles 8.7): the
                 // shortest digits that read back as the same bf16 or f16, not the f32 text of the
                 // value it widens to.
                 text += halfTextOf(t, i);
@@ -5866,7 +5866,7 @@ uint64_t constMaskOf(const camel::runtime::RuleSource &source) {
 /// its place in the array.
 ///
 /// The rows this appends are the verdict table `check` answers
-/// (docs/design/rewrite/README.cn.md): the verdict, what it is about, and the
+/// (docs/design/testing/checking.cn.md 2): the verdict, what it is about, and the
 /// evidence or the reason it is what it is. With no solver in the build a rule
 /// whose two sides agree on every sample is `sampled`, never `proved`: the check compared samples,
 /// and `proved` is reserved for a licence's proposition being established.
@@ -5886,7 +5886,7 @@ void checkOneRule(
     const bool conditional                       = source.when != nullptr;
     const camel::core::sem::PermissionMask needs = source.needs;
     // What the translation layer made of this rule's two sides
-    // (docs/design/rewrite/README.cn.md). The sides are read once, here: the same
+    // (docs/design/testing/checking.cn.md 2). The sides are read once, here: the same
     // two sides are the rule's own graphs, whatever the instance. A rule the
     // layer cannot translate is `sampled` with the reason written in the coverage column.
     const std::string coverage = camel::verify::translate(source).column();
@@ -6429,7 +6429,7 @@ void checkGenericRule(
     }
     // A rule of no type parameters is instantiated at the empty tuple, once per value it was bound
     // to: what its instances are made at is the pair (type tuple, values), and the values are the
-    // rule value's own (design principles 5.4, 5.5).
+    // rule value's own (design principles 7.4, 7.5).
     // The types the operator groups registered, and then the types a program the call was given
     // has: a call that leaves the
     // parameter out reads its null and the candidate set is the registered types alone, which is
@@ -6636,7 +6636,7 @@ std::vector<CheckRow> rowsOfReport(const Struct *report) {
 /// A generic rule is checked once per instance its condition admits over the types the operator
 /// groups registered.
 ///
-/// It answers a `CheckReport` (docs/design/rewrite/README.cn.md): the verdict
+/// It answers a `CheckReport` (docs/design/testing/checking.cn.md 2): the verdict
 /// table, one row per rule or per instance of a generic law, each row carrying the rule, the
 /// instance, the verdict, what the verdict is about and the evidence or the reason. The verdict is
 /// published by `check` and the text output is the fixed rendering of that table, which is what a

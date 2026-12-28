@@ -1,7 +1,7 @@
 /**
  * A pipe's receiver handed to a `var` parameter: `xs[next(counter)]->bump()` writes back into the
  * element the receiver named, and its index is evaluated once, where the call is written, as for
- * an argument in the parentheses (docs/design-principles.cn.md 3.5, 198). `next` prints the index
+ * an argument in the parentheses (docs/design-principles.cn.md 3.5). `next` prints the index
  * it hands out and moves a counter, so a second evaluation would print a second line and write the
  * value back into `xs[1]`.
  */

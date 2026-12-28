@@ -567,7 +567,7 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
         const auto *declaration =
             camel::execute::detail::findPassDeclaration(module, function, ctx);
         // The name is resolved to the operator in one place: the declaration names it
-        // (`from 'module:name'`, design principles 6.2) and a declaration that writes none names
+        // (`from 'module:name'`, design principles 9.4) and a declaration that writes none names
         // its operator by its own `module:name` (`operatorUriOf`); a pass no declaration covers --
         // a test-only pass, a pass written in Camel -- names its own. The kernel is filed on that
         // operator's entry, so the table is asked by id from here on, and a program that calls the
@@ -809,7 +809,7 @@ ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
     }
     // A rule-set parameter needs no step of its own: a rule set is a constant, and `bindArgs`
     // has already bound the list the declaration wrote (`[]`, the empty set). No function is
-    // called while the pipeline is read (design principles 9.11).
+    // called while the pipeline is read (design principles 11.2).
     // A value the declaration's type accepted but the pass itself refuses: the rule is the pass's
     // (`checkParams`, beside its implementation), and the position is the pipeline's -- the word
     // that carried the value, the way a wrongly typed parameter is pointed at. Reported here, so
@@ -1447,11 +1447,11 @@ GraphOrder orderOfGraph(const GCGraph &graph) {
 /// Whether the effect `ref` stands on something in `graph` (design principles 3.1): a read of its
 /// value -- a normal or `with` input of another node, or the graph's own result, which whoever runs
 /// the graph reads -- or a place in its block's chain. The chain is carried as two edge kinds while
-/// the migration runs (docs/design/effects/edges.cn.md 5.3: the sync edge replaces the control
+/// the migration runs (docs/design/graph-model/model.cn.md 5.3: the sync edge replaces the control
 /// one), so a place in it is a sync or control edge either way, read from the edges themselves.
 ///
 /// An order edge is not one of them: it orders two nodes that both run and makes neither of them
-/// run (edges.cn.md 1.5), so an effect whose only company is an order edge stands on nothing. Read
+/// run (docs/design/evaluation/evaluation.cn.md 2), so an effect whose only company is an order edge stands on nothing. Read
 /// this way, this predicate is what refuses such a graph -- `test::order_only_effect` builds one on
 /// purpose by stripping every other edge of an effect, and the refusal names what is missing.
 ///
@@ -1989,7 +1989,7 @@ std::vector<std::string> portDeclarationViolation(const camel::runtime::Program 
 /// (`camel::runtime::deadWrite`, which is where the judgement lives so that a pass and a test can
 /// ask it on its own), and a dead write is not an effect. Without that reading, a rewrite that
 /// drops the last closure capturing a variable cannot leave that variable's last write behind
-/// (design principles 9.7). This is the line the check below draws, and it is what makes it a check
+/// (design principles 11.1). This is the line the check below draws, and it is what makes it a check
 /// about *effects* rather than about every node: without it the invariant would ask a pure
 /// operation for a credential it never needs, and the first graph a program builds would fail it.
 bool nodeRunsForItsEffect(
@@ -2311,7 +2311,7 @@ std::string introducedGraphsViolation(
 /// only when selected: by the optimizer's internal checks or graph::check_pass_boundary.
 /// A function-to-function type does not select preservation by itself.
 ///
-/// The commit checks of docs/design/effects/analysis.cn.md 4.1 are asked when `commitChecks` is
+/// The commit checks of docs/design/evaluation/effect-facts.cn.md 4 are asked when `commitChecks` is
 /// set: a pass that rewrites through the graph module alone cannot build an effectful node, so for
 /// it "no extra effect, no lost order" is a theorem(see
 /// GraphIRPass::rewritesThroughTheGraphModuleOnly). Whether that theorem is read as a theorem or
@@ -2602,7 +2602,7 @@ PassRunResult applyRegisteredPass(
         if (caller != nullptr) {
             caller->failWithErrorValue(pass->errorValue(), pass->errorCause());
         } else {
-            // A pass is `(f: F) => F!` (design principles 9.1): the value it ends with instead of a
+            // A pass is `(f: F) => F!` (design principles 10.1): the value it ends with instead of a
             // program IS its answer, and handing it to the caller is how that answer travels. With
             // no caller there is nobody to hand it to, and dropping it would let the run
             // go on as if the pass had succeeded. Nothing reaches this branch today (both call
@@ -3050,7 +3050,7 @@ PassApplyResult applyPassesDetailed(
     const camel::runtime::Program *program, const std::vector<std::string> &written,
     const context_ptr_t &ctx, std::ostream &os) {
     // What runs is what was written: a pass that needs another step runs it as part of itself
-    // (design principles 9.1, 9.2 -- the driver runs the pipeline the program wrote and does not
+    // (design principles 10.1, 10.2 -- the driver runs the pipeline the program wrote and does not
     // choose a step on the program's behalf). The log and every check below read this list, so a
     // step that runs is a step the log names.
     const std::vector<std::string> &passes = written;
@@ -3286,7 +3286,7 @@ PassApplyResult applyPassesDetailed(
                 // resource limit, not a fault of the compiled program and not a defect of the
                 // compiler: report it at the node's own source origin. It is not a RuntimeFault, so
                 // a `try` in the program would not turn it into an error value
-                // (docs/design/release/reference/program.cn.md 3).
+                // (docs/reference/program.cn.md 3).
                 setPipelineStage("pass:" + specName(p));
                 auto diag = ctx->rtmDiags()->of(RuntimeDiag::NodeInputLimitExceeded);
                 if (e.origin() != camel::source::kInvalidOriginId) {
@@ -3356,7 +3356,7 @@ PassApplyResult applyPassesDetailed(
                 CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (internal error)", p);
                 return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             }
-            // A pass is `(f: F) => F!` (design principles 9.1): a pass that cannot produce the
+            // A pass is `(f: F) => F!` (design principles 10.1): a pass that cannot produce the
             // program ends with an error value instead of a diagnostic. The pipeline stops at that
             // pass -- nothing after it runs, the fallback list included -- and the value is handed
             // to the driver that ran the list, which reports it the way an error value nobody

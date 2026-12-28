@@ -4,7 +4,7 @@
  * one is built (`:struct/copy_arr` per round). That reader's result is storage of its own, so it
  * does not hold the value it read, and the append is still the in-place form
  * (`:struct/append_arr_owned`, which asks the array at run time whether it is the only holder;
- * design principles 10.5, 11.3; docs/design/arrays-memory/README.cn.md 4.3.1, the loop's collecting
+ * design principles 3.5, 14.5; docs/design/values/semantics.cn.md 2, the loop's collecting
  * slot among the conflicts).
  *
  * The reading is the tape: one entry per round, the entry is the state as that round handed it on,

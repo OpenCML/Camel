@@ -4,7 +4,7 @@
  * The forward loop is the CC main case's: a loss summed over rounds the data and the budget decide
  * (the same six rows ask for two rounds under a budget of 0.5 and six under 100), with the loss of
  * every round collected into an array -- the residual the reverse loop reads (design principles
- * 9.9). `w` is the model's `with` parameter, so `with_grad` differentiates with respect to it.
+ * 12.1). `w` is the model's `with` parameter, so `with_grad` differentiates with respect to it.
  *
  * Every value here is f64 and the loss is a sum of squares of linear functions of `w`, exactly
  * quadratic, so a central difference with h = 1e-4 has no truncation term: what is left is
@@ -36,7 +36,7 @@ func lossAt(w: float[4], x: float[4], t: float) => float {
 
 /// The forward loop: the loss of every round collected, the total summed, the budget deciding how
 /// many rounds run. Its final state is the last state of its sequence
-/// (`docs/design/release/reference/repetition.cn.md:36`).
+/// (`docs/reference/repetition.cn.md:36`).
 func forward(w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) => (float[], int, float) {
     return (loop acc = [] as float[], j = 0 as int, total = 0.0 while j < 6 && total < budget[0] do {
         let l = lossAt(w, rowAt(xs, j), targetAt(ts, j))

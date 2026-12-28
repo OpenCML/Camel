@@ -897,7 +897,7 @@ std::string rationalText(const Rational &value, bool negativeZero) {
 
 std::string Value::toString() const {
     if (hasImaginaryPart()) {
-        // Design principles 5.1 writes a complex literal as `3+4i`: both parts, the sign of
+        // Design principles 7.1 writes a complex literal as `3+4i`: both parts, the sign of
         // the imaginary one, its magnitude, then `i`.
         const bool imaginaryNegative =
             rep_->imaginary.num.isNegative() ||
@@ -946,7 +946,7 @@ template <typename T> std::optional<T> toFloating(const Rational &value, bool ne
 }
 
 /// The bf16 or f16 nearest the written value, which is the value a literal of either type is
-/// (design principles 5.1, 7.3): one rounding of the exact rational, never two. The value is
+/// (design principles 7.1, 8.3): one rounding of the exact rational, never two. The value is
 /// brought to f32 first, which loses nothing that can change the answer: a rounding to 8
 /// significand bits (bf16) or 11 (f16) through 24 bits is the same as rounding the exact value
 /// directly. Nothing when the type has no value to give it: an f32 overflow or underflow (the
@@ -1297,7 +1297,7 @@ std::optional<Value> Value::pow(const Value &base, const Value &exponent) {
     if (base.kind_ == Kind::Integer && exponent.kind_ == Kind::Integer && e.den.isOne() &&
         e.num.isNegative()) {
         // An integer base raised to a negative integer: `b ^ -n` is the truncated quotient of
-        // 1 / (b ^ n) (design/release/operators/integers, section 2): zero when |b| > 1, ±1 when
+        // 1 / (b ^ n) (docs/design/operators/integers, section 2): zero when |b| > 1, ±1 when
         // b is ±1 (the sign of (-1)^n), and DivisionByZero when b is zero, which has no value
         // to fold and is left to run time (section 6).
         if (b.num.isZero() || !b.den.isOne()) {
@@ -1417,7 +1417,7 @@ bool kindEnters(const Value &value, camel::core::type::Type *type) {
         return true;
     // A bf16 or f16 is a floating type with a range and a precision of its own: `let x: bf16 =
     // 0.1` is legal and takes the nearest bf16, and a value the type cannot hold is refused with
-    // that type's range (design principles 5.1, 7.3).
+    // that type's range (design principles 7.1, 8.3).
     case TypeCode::BFloat16:
     case TypeCode::Float16:
         return true;

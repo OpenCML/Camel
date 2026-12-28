@@ -12,7 +12,7 @@
 // library load by a file-scope object that called the function once. Neither shape says, anywhere a
 // reader can enumerate, which kinds a unit contributes: the first is a registration that happens
 // whenever a reader happens to ask, and the second registers while the library loads, which is not
-// the load phase of a block or a module (design principles 16: registration happens while the unit
+// the load phase of a block or a module (design principles 8.8: registration happens while the unit
 // loads and is frozen after).
 //
 // `CAMEL_FACT_KIND` names the kind and the registration in one place. It defines the accessor the

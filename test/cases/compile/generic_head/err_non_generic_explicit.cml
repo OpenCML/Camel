@@ -1,6 +1,6 @@
 /**
  * A declaration without `::<...>` at its head is not generic, so an explicit type argument at
- * a call can mean nothing (design principles 5.5, 5.9).
+ * a call can mean nothing (design principles 7.5, 7.9).
  */
 
 func twice(x: int) => int {

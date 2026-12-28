@@ -2,7 +2,7 @@ id = "runtime.held_graphs"
 order = 385
 tier = "fast"
 tags = ["feat", "runtime", "graph", "commit", "witness"]
-desc = "The graphs a program holds survive a commit that retracts what nothing reads: `#impl` bodies are reached through their own holder and not from the root (design principles 10.4). `test::impl` lists what the program holds through `Program::implBodies`, so it lists the same bodies before and after the macro's commit, and the program prints the same three lines with and without the optimizer."
+desc = "The graphs a program holds survive a commit that retracts what nothing reads: `#impl` bodies are reached through their own holder and not from the root (design principles 8.8). `test::impl` lists what the program holds through `Program::implBodies`, so it lists the same bodies before and after the macro's commit, and the program prints the same three lines with and without the optimizer."
 # `test::impl` prints `IMPL bodies N` and one `IMPL graph <name> body=… nodes=… edges=…` line per graph
 # the program holds; the count covers every `#impl` body the program holds, imported modules included,
 # so the script names the bodies this case reads and reads the count against them. The listing names

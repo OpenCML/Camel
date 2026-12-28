@@ -2,7 +2,7 @@
  * `argnums` is not a parameter of `grad`.
  *
  * JAX's `grad(f, argnums=1)` chooses which positional argument is differentiated. Camel chooses
- * differently: `grad` differentiates the first `with` parameter (design principles 9.9) and every
+ * differently: `grad` differentiates the first `with` parameter (design principles 12.1) and every
  * other parameter is data, so there is no number to pass -- and the rule
  * keeps it that way (`has_aux` was added, `argnums` was not).
  *

@@ -4,7 +4,7 @@
  * without a word -- `let xs: f32[] = [f32(i) for i in 0..n]` bound an empty array, and so did the
  * same comprehension under `as` and as an element of a tuple. A comprehension is a value of its
  * own, and the declared type reaches it as it reaches the same comprehension returned from a
- * function with that declared type (design principles 4.2, 5.1).
+ * function with that declared type (design principles 6.2, 7.1).
  */
 
 func doubles(n: int) => f32[] {

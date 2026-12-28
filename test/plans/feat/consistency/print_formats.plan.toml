@@ -2,7 +2,7 @@ id = "consistency.print_formats"
 order = 366
 tier = "fast"
 tags = ["feat", "consistency", "io", "backends"]
-desc = "`print<fmt>` ends with no line end and `println<fmt>` with one, as without a format (design principles 10.6; the extra line end and the extra empty line were defects of the interpreter). The generated C++ prints the same (feat/trans/cpp.agree_with_fvm runs this program too)."
+desc = "`print<fmt>` ends with no line end and `println<fmt>` with one, as without a format (design principles 13.2; the extra line end and the extra empty line were defects of the interpreter). The generated C++ prints the same (feat/trans/cpp.agree_with_fvm runs this program too)."
 
 [defaults]
 normalizers = ["normalize_newlines"]
@@ -22,7 +22,7 @@ expect_stdout_exact = "3-4|1+2\nnext\n[5][a]\n0.50\n"
 
 [[tests]]
 name = "print_formats.function_value_signature"
-desc = "A function value prints its signature, not the graph it stands for: `println(f)` writes the type by the type's own formatter (design principles 5.2, a function value has no identity, so which graph it came from is not a printable fact)."
+desc = "A function value prints its signature, not the graph it stands for: `println(f)` writes the type by the type's own formatter (design principles 7.2, a function value has no identity, so which graph it came from is not a printable fact)."
 kind = "behavior"
 case = "../../../cases/trans/cpp/exec/function_value_text_plain.cml"
 args = ["${case}", "std::nvm"]

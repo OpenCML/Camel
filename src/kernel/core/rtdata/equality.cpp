@@ -162,7 +162,7 @@ bool comparePair(slot_t a, slot_t b, const Type *type, std::vector<EqualPair> &p
         return fromSlot<Float32>(a) == fromSlot<Float32>(b);
     case TypeCode::Float64:
         return fromSlot<Float64>(a) == fromSlot<Float64>(b);
-    // bf16 and f16 compare as the numbers they are (design principles 7.3), not as their bit
+    // bf16 and f16 compare as the numbers they are (design principles 8.3), not as their bit
     // patterns: a NaN equals nothing and the two zeros are equal, as for every float. The slot
     // holds the two-byte pattern in its low half (camel/core/rtdata/half.h).
     case TypeCode::BFloat16:

@@ -85,7 +85,7 @@ slot_t runConversion(
 }
 
 /// COPY: a value of its own from the input -- a clone when the value is traced, the value itself
-/// when it is not (values have no identity, design principles 10.5).
+/// when it is not (values have no identity, design principles 3.5).
 slot_t runClone(const GCGraph &graph, const camel::runtime::ExecNode &node, Frame &frame) {
     const auto inputs = node.normInputs();
     GUARD(!inputs.empty(), "a copy must have one ordinary input.");

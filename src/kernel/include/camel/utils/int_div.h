@@ -11,7 +11,7 @@ namespace camel::utils {
 
 /// Integer `+`, `-`, `*` and unary `-` as the language's integer arithmetic does them: wrap
 /// around in two's complement, so the result is the same whether or not the compiler was told
-/// signed overflow is undefined (design principles 5.1). The generated program and the builtin
+/// signed overflow is undefined (design principles 7.1). The generated program and the builtin
 /// operators both write their arithmetic through these four; unsigned types wrap by modulus 2^n.
 template <std::integral T> constexpr T wrapAdd(T a, T b) {
     using U = std::make_unsigned_t<T>;

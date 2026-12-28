@@ -4,7 +4,7 @@
  * Every line is the same rule from a different producer of the scalar operand: a value bound with
  * the element type the tensor has, a literal written in place, and the round of `for v in x`,
  * which is one operand of `v * w`. Beside a tensor the scalar is read in the element type and the
- * rank the operator declares (design principles 5.1): nothing here converts the tensor, widens the
+ * rank the operator declares (design principles 7.1): nothing here converts the tensor, widens the
  * scalar to f64, or hands the operator a tensor where it asked for a value.
  */
 
@@ -28,7 +28,7 @@ func main() sync {
     let x = [1.0, 2.0, 3.0, 4.0] as f32[]
     let a: f32 = 2.0
     // A loop hands the sequence of the states after its rounds
-    // (`docs/design/release/reference/repetition.cn.md:36`), so each sum printed below is its last
+    // (`docs/reference/repetition.cn.md:36`), so each sum printed below is its last
     // entry. Every loop here runs over `x`, which has four elements, or over `0 .. 3`, three rounds,
     // so `->last` never meets an empty sequence. The old claim was that the loop handed that last
     // state as its value.

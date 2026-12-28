@@ -82,7 +82,7 @@ void adaptiveUpdate(
 /**
  * The same update for a leaf whose element type is f64: `count` contiguous double elements per
  * stream, each one through `adaptiveUpdateOne` exactly as the pass above does it. Nothing is
- * narrowed on the way in or on the way out, so an f64 leaf keeps f64 (design principles 7.4: the
+ * narrowed on the way in or on the way out, so an f64 leaf keeps f64 (design principles 8.4: the
  * element type is exact; `nn`'s leaf keeps the element type its type states). The arithmetic per
  * element is the same double work the f32 pass does -- only the loads and stores are twice as
  * wide -- and the range is split by the same grain policy at the portable unit's rate, because the

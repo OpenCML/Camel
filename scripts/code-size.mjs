@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 // The size of each part of src/, in code lines (comments and blank lines counted apart), beside the
-// range a healthy implementation of that part's duties would take (docs/design/architecture,
-// "规模参照"). The ranges are a reference for slimming, not a target: a part more than 30% above
+// range a healthy implementation of that part's duties would take.
+// The ranges are a reference for slimming, not a target: a part more than 30% above
 // its upper bound is a reason to look at its abstractions, and nothing here fails a build.
 //
 //   node scripts/code-size.mjs            the table

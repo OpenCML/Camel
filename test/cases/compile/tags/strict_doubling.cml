@@ -1,5 +1,5 @@
 /**
- * The exact-doubling law `x + x => x * 2.0` (stdlib/rules.cml; design principles 7.4) is allowed
+ * The exact-doubling law `x + x => x * 2.0` (stdlib/rules.cml; design principles 8.4) is allowed
  * under `#strict` only because it changes no bit. This program checks that premise directly, with
  * no pass: each row prints `x + x` and `x * 2.0` at the canonical algorithm.
  *

@@ -2165,7 +2165,7 @@ Entry module '{0}' must define a resolvable 'main' on the module root (__root__)
 Add a top-level main function or ensure it is registered as a direct root subgraph.
 ```
 
-**Example** (`docs/tutorial/examples/shapes.cml`, run as `camel docs/tutorial/examples/shapes.cml`)
+**Example** (`test/cases/compile/entry_args/library_without_main.cml`, run as `camel test/cases/compile/entry_args/library_without_main.cml`)
 
 ```camel
 // A library module used by 12_modules.cml.

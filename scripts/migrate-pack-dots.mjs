@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //
-// One migration of the pack spelling: `..` in a pack position becomes `...` (design principles §5,
+// One migration of the pack spelling: `..` in a pack position becomes `...` (design principles §7,
 // the rule -- a pack is written `...`, and `..` keeps intervals,
 // composition and stream types). Written down as rules rather than as a one-off replacement, so that
 // this migration can be read, checked and run again.

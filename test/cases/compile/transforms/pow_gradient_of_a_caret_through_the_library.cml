@@ -28,7 +28,7 @@ import { jvp } from transforms
 import { vjp } from vjp
 
 /// The spelling the library could not differentiate: the differentiated value is an ordinary
-/// parameter (design principles 9.9), so `vjp` transforms it and the pullback answers its cotangent.
+/// parameter (design principles 12.1), so `vjp` transforms it and the pullback answers its cotangent.
 func caret(x: float) => float {
     return x ^ 2.0
 }

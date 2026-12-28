@@ -51,7 +51,7 @@ struct RegionNode {
     // The control region the node runs in (`ControlRegions::controlOf`): 0 for the body, the Arm
     // of a PICK or a part of a LOOP otherwise. A region never spans two of them, because the code
     // in an arm runs only when that arm is taken: each one is a segment of its own
-    // (docs/design/gpu/README.cn.md 2.5), and the node that owns it (PICK, its merge, LOOP) stays
+    // (docs/design/targets/gpu/compile.cn.md 2), and the node that owns it (PICK, its merge, LOOP) stays
     // on the host.
     uint32_t control = 0;
     std::optional<RegionFaultDomain> faultDomain;
@@ -153,7 +153,7 @@ void registerCensusPass();
 // scope holds that the device cannot run leaves the graphs unrewritten, and `error` receives the
 // error value that names the scope and every such operator (NullSlot when nothing was refused): a
 // scope is
-// `(f: F) => F!` (design principles 9.1), so the refusal is the pass's error value
+// `(f: F) => F!` (design principles 10.1), so the refusal is the pass's error value
 // (`GpuScopeUnsupported`), not a diagnostic. A scope holding a macro operator no pass expanded is
 // still a diagnostic (9.2: the repair is a pass), and `error` stays NullSlot for it.
 const runtime::Program *outlineRegions(

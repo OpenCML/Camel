@@ -4,10 +4,10 @@
 /*
  * Element type helpers shared by kernels, type inference, and serialization.
  *
- * There is no normalization here (design/arrays-memory plan 5.2) and no promotion between
+ * There is no normalization here (docs/design/values/arrays.cn.md 1) and no promotion between
  * element types: a tensor's element type is the one the program wrote, so `f64[..]` is f64 and
  * `i32[..]` is i32, and two operands that state different element types are written with the
- * conversion that says which one they compute in (design principles 5.1).
+ * conversion that says which one they compute in (design principles 7.1).
  */
 
 #include "dtype.h"

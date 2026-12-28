@@ -1,7 +1,7 @@
 /**
  * A generic function may take and answer a stream: `T..` is a type like any other in a signature,
  * so binding its argument substitutes the element type, and the instantiation's result type is the
- * stream of the concrete element (design principles 5.4 -- the library's `unfold` is exactly such
+ * stream of the concrete element (design principles 5.1 -- the library's `unfold` is exactly such
  * a generic function, and this pins the reading on its own).
  */
 

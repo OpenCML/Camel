@@ -18,7 +18,7 @@
  *                   within an edge-growth budget;
  *                   their ordering is transferred to their control users.
  *   std::cxx::order removes ordering edges already implied by a path of ordering edges, within a
- *                   work budget (docs/design/effects/edges.cn.md 5.4). It still removes control
+ *                   work budget (docs/design/evaluation/evaluation.cn.md 7). It still removes control
  *                   edges implied by mandatory data/control paths until the control-edge kind is
  *                   gone, without changing branch boundaries or arm anchors.
  *
@@ -87,8 +87,8 @@ class DeadCodePass : public RuntimeGraphRewritePass {
     bool valuesOnly_;
 };
 
-/// std::cxx::order: the transitive reduction over a graph's ordering edges (docs/design/effects/
-/// edges.cn.md 5.4). An order edge A -> C goes away when a path of order edges or of one `sync`
+/// std::cxx::order: the transitive reduction over a graph's ordering edges (docs/design/evaluation/resources.cn.md
+/// docs/design/evaluation/evaluation.cn.md 7). An order edge A -> C goes away when a path of order edges or of one `sync`
 /// block's chain already orders the two ends; sync edges themselves are never dropped. The
 /// control-edge kind is still in the graph, so until it is removed the pass also drops the CTRL
 /// edges a data, sync or control path already orders; the commit that removes that kind drops that

@@ -73,7 +73,7 @@ void Builder::layRegionWriteEdges() {
     //   * nothing searches for another root afterwards. The graph holds no rule about regions and
     //     writes: a GATE's inputs are read by it like any other input, so the walks that ask what
     //     runs (`computeExecutionOrder`, `liveNodesOf`, `reportDroppedEffects`) reach the writes
-    //     through ordinary edges and derive nothing (design principles 9.7).
+    //     through ordinary edges and derive nothing (design principles 11.1).
     //
     // What the GATE is *for* is the half no edge could carry: the value a region hands out is read
     // by its owner (the merge's `with` input, the LOOP's), so a write hung on that value is live
@@ -265,7 +265,7 @@ void Builder::layRegionWriteEdges() {
                 if (nodeKindOf(draft.ref(id)) == runtime::GCNodeKind::Pick) {
                     // A branch that joins no value: the merge that closes it has no value type, so
                     // the branch is a statement of the region it is written in (design principles
-                    // 3.1, 3.7). A branch whose merge joins a value nobody reads is not this shape
+                    // 3.1, 4.1). A branch whose merge joins a value nobody reads is not this shape
                     // (`region_roots.branch_value_dropped`), which is why the test is on the merge.
                     if (isVoidGraphExitType(nodeTypeOf(draft.ref(ref)))) {
                         statement = ref;
@@ -609,7 +609,7 @@ void Builder::reportResourceViolation(
 }
 
 void Builder::reportSpellingNotDeclared(const compile_graph_ptr_t &graph) {
-    // The capability half of the same promise the resource check makes (design principles 9.5).
+    // The capability half of the same promise the resource check makes (design principles 10.4).
     // Anchored at the declaration, like the resource report, and with a note at the first node
     // whose own reach reads the spelling: that is the place the writer has to look at.
     camel::source::origin_id_t firstRead = 0;
@@ -885,7 +885,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph) {
         }
         diags_->of(SemanticDiag::UnusedAssignedValue).atOrigin(origin).commit();
     }
-    // A `fail` written as a statement whose value nothing takes (design principles 3.9).
+    // A `fail` written as a statement whose value nothing takes (design principles 3.6).
     // It gives no value and is no
     // effect of its own, so where its value is not wanted nothing runs it and the fault is never
     // raised -- which is what the writer has to be told, because the program was meant to stop
@@ -912,7 +912,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph) {
             .atOrigin(origin)
             .commit("nothing needs it and it is not in a sync block");
     }
-    // The statements a `fail` of this block leaves behind (design principles 3.9):
+    // The statements a `fail` of this block leaves behind (design principles 3.6):
     // they are reached only if the `fail` is not run at all, which the walk
     // over `needed` above has just answered -- a `fail` nothing needs does not run, and then these
     // statements do run (FailNotExecuted tells the writer why). Where the `fail` is needed, it
@@ -1695,7 +1695,7 @@ camel::core::error::Diagnostics *Builder::userSink() {
 }
 
 void Builder::reportUnusedFallibleValues() {
-    // Design principles 3.9: a `T!` that is evaluated and that nothing takes is a warning,
+    // Design principles 3.6: a `T!` that is evaluated and that nothing takes is a warning,
     // because the error it may hold is lost without a trace. `evaluated` is the statement the value
     // is: in a sync block the statements run, and outside one a statement whose value nothing takes
     // does not run (design principles 3.1) -- and the error it would have given is lost either way,
@@ -1730,7 +1730,7 @@ void Builder::reportUnusedFallibleValues() {
         return asFallible(valueTypeOf(type));
     };
     // The entry function, when it declares no return type: what its body ends with is not
-    // the result of the program (design principles 9.8), so nothing takes that either.
+    // the result of the program (design principles 10.6), so nothing takes that either.
     DraftGraphBuilder *undeclaredMain = nullptr;
     if (context_ && module_ && context_->mainModule() == module_) {
         if (auto mains = graphsAt("main");
@@ -1838,7 +1838,7 @@ void Builder::reportUnusedFallibleValues() {
 
 void Builder::reportUnusedWaits() {
     // Design principles 3.3 and the timing section of the execution model
-    // (docs/language/04_execution_model.md): a wait is used by the moment it gives -- a value reads
+    // (docs/reference/evaluation.cn.md 10.2): a wait is used by the moment it gives -- a value reads
     // it -- or by standing in a `sync` block, whose statements run after it. A wait that is neither
     // is not executed, and this report is the compiler's warning about it.
     //
@@ -1850,7 +1850,7 @@ void Builder::reportUnusedWaits() {
     // operator nobody declared keeps `arrivesLater` false, the conservative reading.
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     // The entry function, when it declares no return type: what its body ends with is not the
-    // result of the program (design principles 9.8), so nothing takes that either -- the same
+    // result of the program (design principles 10.6), so nothing takes that either -- the same
     // reading reportUnusedFallibleValues makes of the same body.
     DraftGraphBuilder *undeclaredMain = nullptr;
     if (context_ && module_ && context_->mainModule() == module_) {
@@ -2029,7 +2029,7 @@ void Builder::rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t 
     }
     if (valueTypeOf(nodeTypeOf(node))->code() == TypeCode::Never) {
         // A statement of the bottom type `never` is not a value somebody forgot to bind (design
-        // principles 3.9, a `fail` written as a statement of
+        // principles 3.6, a `fail` written as a statement of
         // its own): it gives no value at all, so there is nothing to use and no "it changes
         // nothing" to say either. Whether it is executed at all is the effect rule's question,
         // and a `fail` nobody needs has a warning of its own (FailNotExecuted).
@@ -2045,8 +2045,8 @@ void Builder::rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t 
         return;
     }
     // A passive observation is a statement on purpose: its result is the observed value and the
-    // write is the debug channel, which the semantic layer reads as nothing (design release
-    // principles 121; evaluation/resources 66-67). There is no variable to bind and no computation
+    // write is the debug channel, which the semantic layer reads as nothing (design
+    // principles 3.1; docs/design/evaluation/resources.cn.md 3). There is no variable to bind and no computation
     // to use, so the unused-result advice would be wrong. The observation still runs where the
     // program stands when its inputs are already computed.
     if (camel::core::OperatorTable::instance().isPassiveObservation((*op)->uri())) {
@@ -2110,7 +2110,7 @@ void Builder::rejectAmbiguousCallAt(
     const std::string &name, const std::string &argumentTypes,
     const std::vector<std::string> &candidates, camel::source::origin_id_t origin) {
     // The one report for several candidates in the pass a call is making (design principles
-    //  5.1): an ordinary call, an operator call and a partial application used as a
+    //  7.1): an ordinary call, an operator call and a partial application used as a
     // value all come here. Listing the candidates in declaration order lets a reader see
     // both the one written here and the one that makes the choice ambiguous; the help says
     // how to choose (annotate the literal, add a cast).
@@ -2150,7 +2150,7 @@ void Builder::rejectUnappliedBinding(node_handle_t node, const GCT::node_ptr_t &
     }
     // Where the whole binding is: the `f<w>` expression (boundWithOrigin_), otherwise the position
     // the caller gives. The expression is the union of the node's own span with its operands
-    // (design principles 5.1), as for a call; the destructive pass below runs after it is made.
+    // (design principles 7.1), as for a call; the destructive pass below runs after it is made.
     const auto originIt         = boundWithOrigin_.find(node);
     const GCT::node_ptr_t where = originIt != boundWithOrigin_.end() ? originIt->second : origin;
     const auto exprSpan         = callExpressionSpan(context_, where);
@@ -2283,7 +2283,7 @@ camel::source::origin_id_t Builder::expressionPositionOf(const GCT::node_ptr_t &
         return camel::source::kInvalidOriginId;
     }
     // A folded expression's own origin covers only its last operand: the position of a value it
-    // computes to is the whole expression (design principles 5.1).
+    // computes to is the whole expression (design principles 7.1).
     const camel::source::span_id_t span = expressionSpan(context_, expr);
     if (span != camel::source::kInvalidSpanId) {
         const camel::source::origin_id_t where = deriveGirOrigin(
@@ -2309,7 +2309,7 @@ bool isIntegerType(Type *type) {
 
 /// The source text the origin covers (`1e40`), when it is short and on one line; empty
 /// otherwise. An element of a composite literal is quoted as it was written, not as the value
-/// it was lowered to (design principles 5.1).
+/// it was lowered to (design principles 7.1).
 std::string textAtOrigin(
     const camel::source::source_context_ptr_t &sourceContext, camel::source::origin_id_t origin) {
     const auto *record = sourceContext != nullptr && origin != camel::source::kInvalidOriginId
@@ -2447,7 +2447,7 @@ void Builder::rejectLiteralData(
     } else if (data->type()->code() == TypeCode::String || type->code() == TypeCode::String) {
         // A text where another type is expected, or another type where a text is expected, is
         // a type mismatch, not a text that is not a number: there is no implicit conversion
-        // between a value and a text either way (design principles 5.1), and `int(s)` /
+        // between a value and a text either way (design principles 7.1), and `int(s)` /
         // `parse_int(s)` / `string(n)` are the explicit ones. The same position reports a
         // variable of type `string` with this diagnostic.
         diags_->of(SemanticDiag::DeclaredTypeMismatch)

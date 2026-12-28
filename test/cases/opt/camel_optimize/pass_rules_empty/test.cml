@@ -1,6 +1,6 @@
 /**
  * The declaration of a pass with a `Rule[]` parameter whose default is the empty set, `[]`: the
- * default is the compile-time constant the declaration writes (design principles 9.11), so the
+ * default is the compile-time constant the declaration writes (design principles 11.2), so the
  * pipeline binds it and runs the pass without calling anything to answer it. The pass is a function
  * with a body, so this file is read as the pass's declaration (what a `.cml` beside a module
  * declares), and a default that is not a constant of the type is refused while the pipeline is

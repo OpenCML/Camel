@@ -39,7 +39,7 @@ for (const uri of notPure) {
 }
 const pure = ['str:to_upper', 'str:codepoints', 'time:strftime', 'time:strptime', 'math:sin_d', 'math:shl_l',
   're:find', 'json:encode', 'json:decode', 'this:zen', 'std:op/add_l', 'std:op/idx_str', 'std:str/format',
-  // They return a new array and leave their argument unchanged (design principles 11.3), one
+  // They return a new array and leave their argument unchanged (design principles 14.5), one
   // operator per element type: the name carries the element type it takes.
   'std:struct/append_arr', 'array:sort_i', 'array:sort_l', 'array:sort_f', 'array:sort_d',
   // The native primitives of `array`: pure too, and every one of them returns a new array.

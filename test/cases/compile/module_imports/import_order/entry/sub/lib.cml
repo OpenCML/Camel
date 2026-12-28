@@ -1,5 +1,5 @@
 /// sits beside `sub/helper.cml`, so the library's own `import lib` takes this file and not
-/// the entry directory's `lib.cml` (design principles 10.2: the module's own directory first).
+/// the entry directory's `lib.cml` (design principles 14.2: the module's own directory first).
 
 export func name() => string {
     return 'sub'

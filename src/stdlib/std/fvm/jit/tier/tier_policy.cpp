@@ -13,7 +13,7 @@ bool TierPolicy::shouldJit(uint32_t callCount, bool hasLoop) const {
     // A loop graph under the eager settings (threshold 0 or 1, the default): what makes it
     // expensive is the rounds, which a call count cannot see. A threshold above them is how a run
     // asks for cold code to stay interpreted (`hot_threshold=1000000000` is the "nothing
-    // compiled" measurement of 07_jit_architecture.md), and it keeps its meaning.
+    // compiled" measurement of docs/internals/fvm-jit.cn.md), and it keeps its meaning.
     const bool eagerLoop = hasLoop && config_.hotThreshold <= 1;
     return eagerLoop || callCount > config_.hotThreshold;
 }

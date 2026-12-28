@@ -37,7 +37,7 @@
 ///
 /// The words are split by the specification reader and each value is bound to the parameter the
 /// declaration foresees, so the answer is read the way the dispatch reads it (design principles
-/// 9.3), not as text. `camel_install_std()` hands the kernel this reader
+/// 10.3), not as text. `camel_install_std()` hands the kernel this reader
 /// (`registerKernelTimingProbe`), and the driver asks it before the first module is
 /// parsed, which is before the pass itself can be built.
 bool profileAsksKernelTiming(

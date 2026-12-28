@@ -12,9 +12,9 @@
 
 - **变换**（`src/stdlib/transforms/`，声明 `src/stdlib/transforms.cml`）：导出 `reinterp<H>`、`split`、`transpose`、`first_with_as_param`；`jvp`、`vmap` 是各一行 `reinterp<规则集>(f)` 的 Camel 定义。规则集是模块 `src/stdlib/rulesets/{jvp,transpose,vmap}.cml`，算术部分在 `src/stdlib/laws.cml`。每个算子两半：类型解析器与建图内核，结果类型由 C++ 的 `jvpSignature`、`vmapSignature`、`transposeSignature`、`splitOperatorSignature` 算（记在 `signatures/transforms.cml`），类型函数写在 `src/stdlib/types.cml`，两处用同一个函数。共用走图 `reinterp_walk.h#ReinterpWalk`，宿主登记在 `reinterp_operator.cpp`（`registerReinterpHost`）。规则索引与切空间在内核：`src/kernel/include/camel/core/rule_index.h#RuleObject`、`derivative.h`、`src/kernel/core/tangent_space.cpp`。
 - **求导库**：`src/stdlib/vjp.cml`（对用户以模块 `autodiff` 导出）、`types.cml`、`laws.cml`、`prelude.cml`（规则标签 `#jvp`、`#transpose`、`#vjp`、`#vmap`）；对照用的 C++ 引擎在 `src/stdlib/autodiff/`。
-- **tiles**（`src/stdlib/tiles/`）：遍 `tiles:compile`（`src/stdlib/tiles/src/region_pass.cpp`）、运行入口 `src/stdlib/tiles/src/module.cpp`、可执行计划 `src/stdlib/tiles/include/tiles/program.h#Program`、降低配方清单 `src/stdlib/tiles/include/tiles/internal/lowering.h`。设计见 [GPU](../targets/gpu/README.cn.md)。
+- **tiles**（`src/stdlib/tiles/`）：遍 `tiles:compile`（`src/stdlib/tiles/src/region_pass.cpp`）、运行入口 `src/stdlib/tiles/src/module.cpp`、可执行计划 `src/stdlib/tiles/include/tiles/program.h#Program`、降低配方清单 `src/stdlib/tiles/include/tiles/internal/lowering.h`。设计见 [GPU](../design/targets/gpu/README.cn.md)。
 - **ONNX**（`src/stdlib/onnx/`，签名出处 `src/stdlib/onnx.cml`，遍 `onnx/passes/export.cpp`）：`exporter.cpp`、`lowering.cpp`、`lowering_grad.cpp`、`emitter.cpp`、`capability.cpp`、`proto/`。
-- **`std::cpp`**（`src/stdlib/std/cpp/`）：`cpp_export.cpp` 登记三个遍，`program_emitter.cpp`、`function_emitter.cpp`、`cpp_types.cpp`、`operator_rules.cpp`、`fault_sites.cpp`。设计见 [C++ 目标](../targets/cpp.cn.md)。
+- **`std::cpp`**（`src/stdlib/std/cpp/`）：`cpp_export.cpp` 登记三个遍，`program_emitter.cpp`、`function_emitter.cpp`、`cpp_types.cpp`、`operator_rules.cpp`、`fault_sites.cpp`。设计见 [C++ 目标](../design/targets/cpp.cn.md)。
 
 ## 3. 不变式
 
@@ -65,7 +65,7 @@ tiles：
 - `split`：沿"值与切向"的缝切开，答 `(前向, lin)`，`lin` 是前向半建出的 `BIND`，闭包槽是这次调用的残差。残差跟着控制结构：直线代码是元组，分支每支一个 `enum`、每臂一个变体，循环是 `LOOP` 的收集输出、后一半倒着读（`split_loop_cut.cpp#readLoopCut`）。非尾递归在调用处按名拒绝。`vjp` 把拆分与转置并成一次建图（`split_transpose`）。
 - `transpose`：接结果的余切、答每个参数的余切（`transforms/transpose/`）；按节点种类各一处写一个成员的转置（`members/`），每个节点一个余切，一个值被用几次就累加几份；循环倒序，分支按前向半留下的同一个值选臂。`rules.cpp` 先于建图回答哪条规则答这一步；没有转置规则或读了非常量操作数的值的原语按名拒绝，原因进一张表（`walk.cpp#transposeRefusalWord`）。
 
-**求导库**：`vjp(f) = transpose(split(jvp(f)))`；`grad`、`with_grad` 先用 `first_with_as_param` 把第一个 `with` 参数挪成第一个普通参数，再读反向的第一个余切，种子按结果类型给（浮点标量 1，离散值零），`has_aux` 时只对第一个成员求导；无 `with` 参数、第一个 `with` 是 `var`、参数包或 `constas`、无切空间时在建图时拒绝。求导的类型是类型别名，图上不记由谁提升而来。切空间一张表、两个问题（`derivative.cpp`）：按类型码登记切向类型、相加、零，内核不认识张量与 `nn`，它们加载时登记自己的；`gradientTypeOf` 答用户，`machineryTangentTypeOf` 答变换内部。`stop_gradient` 是恒等函数，规则说切向为零（`laws/operators.cpp`）。C++ 引擎 `std::cxx::grad`、`std::cxx::with_grad`（`autodiff/pullback.cpp#buildGradientGraph`）的反向规则由算子所在模块登记进 `DerivativeRegistry`，不是规则集里的规则。
+**求导库**：`vjp(f) = transpose(split(jvp(f)))`；`grad`、`with_grad` 先用 `first_with_as_param` 把第一个 `with` 参数挪成第一个普通参数，再读反向的第一个余切，种子按结果类型给（浮点标量 1，离散值零），`has_aux` 时只对第一个成员求导；无 `with` 参数、第一个 `with` 是 `var`、参数包或 `constas`、无切空间时在建图时拒绝。求导的类型是类型别名，图上不记由谁提升而来。切空间一张表、两个问题（`derivative.cpp`）：按类型码登记切向类型、相加、零，内核不认识张量与 `nn`，它们加载时登记自己的；`gradientTypeOf` 答用户，`machineryTangentTypeOf` 答变换内部。`stop_gradient` 是恒等函数，规则说切向为零（`laws/operators.cpp`）。C++ 引擎 `std::cxx::grad`、`std::cxx::with_grad`（`autodiff/pullback.cpp#buildGradientGraph`）的反向规则由算子所在模块登记进 `DerivativeRegistry`，不是规则集里的规则。规则知道数学、却没有算子能把某个输入的梯度写出来时，调 `src/stdlib/tensor/ops/vjp.h#refuseVjp` 按名拒绝，诊断落在那个算子上；不交回零，也不跳过（原则 12.1）。
 
 **tiles**：遍依次做放置查询、分段（`regions.cpp`）、驻留结论（`residency.cpp` 等）、改写（`region_outline.cpp`：段换成类型化的调用，边界写叶子传输）、闭包目标、优化器分解（`adam_decomposition.cpp`）；两半的接口是被改写成的调用，被调者是段图，不增加节点种类。函数体自己带 `#on(tiles::gpu(0))` 是 `GpuRequired`。执行时没有卡或 `--devices cpu` 就链接到段图本身；否则 `compiler.cpp` 读段图连同词法数值许可产出 `Program`（节点表、各 `Launch`、`StoragePlan`），`schedule.cpp` 分启动组并验证拓扑、形状、依赖、启动合法性与存储不重叠，再按内核族降低到结构化内核表示。循环只降纯的、迭代域是静态数组的 `For` 递推。目标：`cuda_backend.cpp`、`cuda_submission.cpp`、`cuda_pool.cpp`、`host_jit.cpp`。缓存 `codegen_cache.cpp` 是有界 LRU。公开算子在 `module.cpp` 登记；设备与驱动是资源，除 `upload`、`download`（值上的恒等）与只读的 `regions` 外，其余算子每次调用保持写出的次序、不被折叠合并丢弃。
 
@@ -78,4 +78,4 @@ tiles：
 - 遍框架、规则引擎、去函数化、`graph` 模块、写法见 [passes-rewrite.cn.md](passes-rewrite.cn.md)；变换遇到代码未知的函数值先调去函数化，`vmap` 遇到循环先问能否改成 `EACH`。
 - 算子与下标语义、许可见 [operators.cn.md](operators.cn.md)；事实见 [facts.cn.md](facts.cn.md)；执行关系见 [exec-relation.cn.md](exec-relation.cn.md)；执行后端把段当普通调用（[nvm.cn.md](nvm.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)）。
 - 草稿与提交见 [graph-store.cn.md](graph-store.cn.md)；生成程序的运行时与原生模块见 [values-memory.cn.md](values-memory.cn.md)、[modules-units.cn.md](modules-units.cn.md)；命令行与测试工具见 [host-tools.cn.md](host-tools.cn.md)。
-- 设计出处：[原则](../principles.cn.md)（9.8、9.9、9.12）、[程序变换](../transforms/README.cn.md)（[骨架](../transforms/skeleton.cn.md)、[求导库](../transforms/library.cn.md)）、[GPU](../targets/gpu/README.cn.md)、[C++ 目标](../targets/cpp.cn.md)、[目标架构](../../architecture/README.cn.md)。
+- 设计出处：[原则](../design-principles.cn.md)（10.6、11.3、12.1）、[程序变换](../design/transforms/README.cn.md)（[骨架](../design/transforms/skeleton.cn.md)、[求导库](../design/transforms/library.cn.md)）、[GPU](../design/targets/gpu/README.cn.md)、[C++ 目标](../design/targets/cpp.cn.md)。

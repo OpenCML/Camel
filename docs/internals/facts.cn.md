@@ -4,7 +4,7 @@
 
 ## 1. 职责
 
-读者各算各的、各留各的缓存，缓存会在边角上不一致，也没人知道何时作废。所以派生数据只放事实存储一处，执行计划也是一种事实；图的版本里不写派生数据（`docs/design/architecture/abstractions.cn.md` 第 4 节）。
+读者各算各的、各留各的缓存，缓存会在边角上不一致，也没人知道何时作废。所以派生数据只放事实存储一处，执行计划也是一种事实；图的版本里不写派生数据。
 
 四类判定在事实层只得出一次，节点级与图级是同一规则在两个粒度上的结果：
 
@@ -85,4 +85,4 @@
 
 ## 8. 与相邻组件
 
-[operators.cn.md](operators.cn.md)（记录是判定的起点）、[graph-store.cn.md](graph-store.cn.md)、[exec-relation.cn.md](exec-relation.cn.md)、[passes-rewrite.cn.md](passes-rewrite.cn.md)；规则出处 [../principles.cn.md](../principles.cn.md)（2.3、6.2、7.2）、[../../architecture/README.cn.md](../../architecture/README.cn.md)（2.3）。
+[operators.cn.md](operators.cn.md)（记录是判定的起点）、[graph-store.cn.md](graph-store.cn.md)、[exec-relation.cn.md](exec-relation.cn.md)、[passes-rewrite.cn.md](passes-rewrite.cn.md)；规则出处 [../design-principles.cn.md](../design-principles.cn.md)（2.3、6.2、7.2）。

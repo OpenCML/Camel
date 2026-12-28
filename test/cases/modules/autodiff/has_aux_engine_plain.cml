@@ -10,7 +10,7 @@
  * (stdlib/vjp.cml): `vjp(f)(3.0)` is `(9.0, pullback)`, `pullback(1.0)` is `(6.0)`, and both
  * numbers are compared with the engine's, member for member, as floats and not by printing
  * them side by side for a reader to compare. The library differentiates the ordinary
- * parameters and the engine the first `with` parameter (design principles 9.9), so the same
+ * parameters and the engine the first `with` parameter (design principles 12.1), so the same
  * arithmetic is written twice: `square` binds the weight as `with` and `square_plain` takes it
  * as a parameter. That is the two legs' only difference, and it is the one the call makes.
  */

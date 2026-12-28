@@ -60,7 +60,7 @@ struct Diagnostic {
     /// Additional remarks, shown as `note:` lines after the excerpt.
     std::vector<std::string> notes;
     /// The place the error the raised fault took the place of records (`x!` on a failed value,
-    /// design principles 3.9): text the error structure holds, not a range. A boundary that boxes
+    /// design principles 3.6): text the error structure holds, not a range. A boundary that boxes
     /// the fault into an error value gives the error this location.
     std::string errorLocation;
     /// The diagnostic this one was caused by, when the report wraps another diagnostic: the library

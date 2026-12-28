@@ -464,7 +464,7 @@ bool boundLeftOut(const LowerContext &ctx, size_t index) {
 
 /**
  * `:op/slice_sub`: the core's one slice -- the node both `t[a:b:s]` and `slice(t, axis, a, b, s)`
- * build, for any rank and any axis (design principles 5.4).
+ * build, for any rank and any axis (design principles 7.4).
  * Its words are the value, the axis, the two bounds and the step. A bound the source left out is
  * null (`t[a..]` leaves the end null), and the kernel reads null as the axis' own end on that side
  * by the step's direction. This lowering reads it as the same thing and does not export the null,
@@ -472,7 +472,7 @@ bool boundLeftOut(const LowerContext &ctx, size_t index) {
  * INT64_MAX sentinel in `ends`, and for the position before the first element INT64_MIN, so a null
  * bound is exported as that sentinel -- a convention of ONNX, not a mask of the core's.
  *
- * ONNX Slice clamps a bound that leaves the axis, where Camel faults (design principles 3.9),
+ * ONNX Slice clamps a bound that leaves the axis, where Camel faults (design principles 3.6),
  * and that difference is the whole difficulty of this lowering. So a written bound that is not
  * a proved constant travels through `Add(b, Gather(zeros(extent + 1), b))`: the gathered zero
  * leaves the value alone where the bound is legal, and where it is not, the gather reads outside
@@ -552,7 +552,7 @@ Value lowerSliceSub(const LowerContext &ctx) {
     // The guard's index domain is the axis' own legal range of positions, held as zeros of that
     // length: an index inside the domain gathers a zero, an index outside it reads past the end
     // of the zeros and ONNX Runtime fails where the run faults. What the domain watches is the
-    // position the walk takes (design principles 5.4), not the bound's sign: a forward slice's
+    // position the walk takes (design principles 7.4), not the bound's sign: a forward slice's
     // bounds are positions 0..extent (the end may be one past the last position, which is the
     // axis' own extent) and a backward slice's start is a position the axis has (0..extent - 1),
     // while its end may be the position before the first. ONNX reads a *negative* index from the
@@ -638,7 +638,7 @@ std::string int64Scalar(Emitter &e, int64_t value) {
  * position the range takes there, which is the arithmetic the core's own `parentIndexOfSlice`
  * does. `Pad` can only write a contiguous range, so it writes the positions of a step of 1 and no
  * other step's; computing the positions from the start and the step is the one reading that
- * writes every step (design principles 5.4).
+ * writes every step (design principles 7.4).
  *
  * The count and every coordinate but the axis one come from `dx`'s own shape: a slice's gradient
  * is an array of the slice's shape, so its extents are the range's count and the parent's other
@@ -679,7 +679,7 @@ Value lowerScatterSliceArr(const LowerContext &ctx) {
     }
     const bool wroteStart = !boundLeftOut(ctx, 3);
     // The element type of the gradient is the element type of the value the slice came from: the
-    // tangent of an array is the array of its elements' tangents (design principles 9.9).
+    // tangent of an array is the array of its elements' tangents (design principles 12.1).
     const std::optional<TypeCode> dtype = facts.dtype ? facts.dtype : ctx.elementDtype();
 
     // The array the scatter writes into: the zeros of the value's shape, in that element type.
@@ -761,7 +761,7 @@ LowerFn reduceAxisOp(std::string opType) {
 /**
  * `argmax`: the position of the first NaN when the operand has one, else the first position of
  * the largest value by IEEE 754-2019 maximum (-0 < +0), the first such position on ties
- * (design principles 7.7). ONNX ArgMax takes the first index on ties with select_last_index=0,
+ * (design principles 8.7). ONNX ArgMax takes the first index on ties with select_last_index=0,
  * but it orders -0 and +0 the same and its NaN behavior is not specified, so the float cases
  * compose the rule:
  *
@@ -929,13 +929,13 @@ LowerFn constantOfShapeOp(std::optional<double> fill) {
 Value lowerArrayIndex(const LowerContext &ctx) {
     const Value &array = ctx.arg(0);
     // The dimension the position is on is the call's third word, and the first dimension when it
-    // writes none (design principles 5.4: `t[i]` is axis 0). A position drops that dimension, and
+    // writes none (design principles 7.4: `t[i]` is axis 0). A position drops that dimension, and
     // ONNX Gather with a scalar index drops exactly it, so the axis is the attribute of the same
     // node. The value's own element type is kept: a position on a dimension of a rank-2 array is
     // a row of it, not one number.
     const bool hasAxis = ctx.size() > 2;
     if (hasAxis) {
-        // The call's own result is the value one dimension fewer (design principles 5.4), and the
+        // The call's own result is the value one dimension fewer (design principles 7.4), and the
         // export states it the way the core's slice lowering states its slice: the element type
         // the value holds and every extent but the one the position is on. The core's index has no
         // module definition behind it, so its facts are not computed for it -- the lowering takes
@@ -1237,7 +1237,7 @@ LowerFn scalarOp(std::string opType, size_t operands) {
 }
 
 /// The element type a scalar comparison reads its two operands in. A literal has no element type
-/// of its own: it takes the one the value it is compared with states (design principles 5.1, the
+/// of its own: it takes the one the value it is compared with states (design principles 7.1, the
 /// literal rule), so `t[0] > 0.5` is a comparison in the tensor's element type. Two values that
 /// each state their own element type meet in no operator, and the export refuses that pair the
 /// way the operator's own inference does.
@@ -1520,7 +1520,7 @@ Value lowerEmbedding(const LowerContext &ctx) {
 }
 
 /// arr[idx]: the core's own take with an integer array, along the axis the call names or the
-/// first dimension when it writes none (design principles 5.4). ONNX Gather with an index tensor
+/// first dimension when it writes none (design principles 7.4). ONNX Gather with an index tensor
 /// keeps the axis at the indices' length, which is what taking with an integer array is -- the
 /// index may name one position several times -- so one node is both `t[idx]` and the same take on
 /// another dimension (`m[:, idx]`); this is the node the module's `tensor:take` is as well.
@@ -1535,7 +1535,7 @@ Value lowerArrayTake(const LowerContext &ctx) {
         indices = ctx.input(1, TypeCode::Int64);
     }
     // The result keeps the value's rank, with the dimension the take is on at the length of the
-    // indices (design principles 5.4): the same facts the core's slice lowering states for its own
+    // indices (design principles 7.4): the same facts the core's slice lowering states for its own
     // node, taken from the value read, because the core's index has no module definition whose
     // inference would compute them.
     const auto facts = ctx.facts(0);
@@ -1680,7 +1680,7 @@ LoweringRegistry::LoweringRegistry() {
     }
     add(camel::core::uri::IndexArr, lowerArrayIndex);
     // The take of an integer array, the second index form a subscript writes (design principles
-    // 5.4): `t[idx]` is the take along the first dimension, `m[:, idx]` the same take along the
+    // 7.4): `t[idx]` is the take along the first dimension, `m[:, idx]` the same take along the
     // dimension it names, both one Gather.
     add(camel::core::uri::IndexTake, lowerArrayTake);
     // The core's own slice: the node `t[a:b:s]` and `slice(t, axis, a, b, s)` both build, for

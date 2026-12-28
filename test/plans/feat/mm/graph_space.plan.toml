@@ -90,7 +90,7 @@ expect_stdout_contains = ["KEEPFN alive=1 freed=1", "table=1 read=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
-# The root rule (docs/design/release/graph-model/storage.cn.md §7; docs/design/module-cache/environment-table.cn.md,
+# The root rule (docs/design/graph-model/storage.cn.md §7; docs/design/graph-model/storage.cn.md 7,
 # the root section and D7): a function value the pools reach is a root when the references that reach
 # it from outside the pools and the values they reach outnumber the references those pools and values
 # make; and a graph's constant-pool function values keep the program, graph and table they name in

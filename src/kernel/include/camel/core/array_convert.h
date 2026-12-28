@@ -3,7 +3,7 @@
 
 /*
  * A type name applied to an array: the elementwise conversion of a numeric array to another
- * element type (`f32(xs)`, `int(xs)`, design principles 5.1). It is part of what a type name
+ * element type (`f32(xs)`, `int(xs)`, design principles 7.1). It is part of what a type name
  * means, so it lives with the core's conversions and needs no module; the `tensor` module's
  * `cast_like` converts through the same function.
  *

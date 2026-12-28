@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * TEST-ONLY: `test::test_index_eval`, the declaration evaluator of docs/design/op-semantics
- * section 12 (phase 2). It is what makes the index declarations trustworthy for a back end
+ * TEST-ONLY: `test::test_index_eval`, the declaration evaluator of docs/design/testing/checking.cn.md
+ * section 4 (phase 2). It is what makes the index declarations trustworthy for a back end
  * that generates code from them (Tiles): a declaration is code, nothing checks it when it is
- * registered (design section 16, first risk), so this pass executes every declared operator
+ * registered (docs/design/testing/checking.cn.md 4), so this pass executes every declared operator
  * from its declaration alone and compares the result with the real CPU kernel, bit for bit.
  *
  * For each operator it generates many calls (deterministic pseudo-random shapes including

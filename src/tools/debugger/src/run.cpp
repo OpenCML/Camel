@@ -114,7 +114,7 @@ using debugger::core::DebugCore;
 
 /// The pass sequence as it runs under the debugger, and what the user is told when it is not
 /// the one that was asked for (empty otherwise). Only the sequential interpreters have hooks
-/// (docs/technical/35_debugger.md, 7.2): compiled code cannot be stopped, so std::jit runs as
+/// (docs/design/tooling/debugger.cn.md, 1): compiled code cannot be stopped, so std::jit runs as
 /// the interpreter it is built on; the parallel scheduler runs several nodes at once and has no
 /// single current node, so it is replaced by std::fvm, one of the orders it may choose.
 std::vector<std::string>
@@ -283,7 +283,7 @@ RunOutcome runScriptOnce(const std::string &targetFile) {
         camel::runtime::ProgramHold loadedHold(*st.ctx, program);
         // The values given for the parameters of `main` become constants of the entry graph
         // before the first pass sees it. What `main` returns is written to standard output only
-        // when its declaration asks for it (design principles 9.8), the same rule the command
+        // when its declaration asks for it (design principles 10.6), the same rule the command
         // line follows: a `main` that declares no return type ends with its body's value and
         // nothing writes it.
         program = camel::execute::bindEntryArgumentSpecs(st.ctx, program, st.runArgs);
@@ -321,7 +321,7 @@ RunOutcome runScriptOnce(const std::string &targetFile) {
         auto result = applyPassesDetailed(program, passes, st.ctx, std::cout);
         program     = result.program;
         if (result.errored()) {
-            // A pass ended with an error value (design principles 9.1): the pipeline stopped there
+            // A pass ended with an error value (design principles 10.1): the pipeline stopped there
             // and the error is reported the way an error value nobody handled is (3.9). The
             // debugger's own diagnostics are the text ones.
             camel::execute::reportPassErrorValue(

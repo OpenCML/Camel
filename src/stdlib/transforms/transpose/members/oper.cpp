@@ -62,7 +62,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // answers a derivative the program asked for and did not get -- a device value
     // holds the same numbers as the host value it was made from, so the cotangent at
     // such a step is one that exists somewhere, and a zero is a wrong number rather
-    // than a missing one (design principles 9.9).
+    // than a missing one (design principles 12.1).
     const auto *body           = function->nodeBodyAs<camel::runtime::GCOperBody>(ref);
     const std::string_view uri = body->uri();
     // An operator that registers `noGradient`
@@ -296,7 +296,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // over: the family was asked first, so a rule this walk could use has already
         // been taken, and what is left is a value no law answers and no space can hold.
         // Answering its zero would hand the program a number where it asked for a
-        // derivative (design principles 9.9), which is the reading this site exists to
+        // derivative (design principles 12.1), which is the reading this site exists to
         // make impossible -- so the word says which of the two facts stopped it, and
         // the sentence names the operator and the place.
         const bool holdsCotangent = hasTangentSpace(ref);
@@ -305,7 +305,7 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // the fact is not the index's: the transposition of `last(xs)` is `ct` at the last position
         // of an array of zeros whose length is `len(xs)`, and that length is a value of the forward
         // side -- a transposition is handed the cotangent and no forward value (design principles
-        // 4.3), while `T[]` carries no length in its type (5.4). So no law can be written for it,
+        // 6.3), while `T[]` carries no length in its type (5.4). So no law can be written for it,
         // and `no-length-in-hand` is the word `refusal_text.cpp` says in a sentence. Every other
         // operator keeps the index's own word: `unbound` says the key had nothing, which is true of
         // this one too and is not the edit a reader makes.

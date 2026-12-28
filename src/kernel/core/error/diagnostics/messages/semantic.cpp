@@ -322,7 +322,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "GenericFunctionUnsupported",
                 "The generic function '{0}' cannot be {1}.",
-                "A decorator is applied where the declaration is: '@d func f' is 'let f = d(f0)', and d takes the function as its value (design principles 6.1). A function that declares type parameters is instantiated where a call fixes them (design principles 5.5); a decorated declaration fixes none, so the decorator has no instance to take.",
+                "A decorator is applied where the declaration is: '@d func f' is 'let f = d(f0)', and d takes the function as its value (design principles 9.1). A function that declares type parameters is instantiated where a call fixes them (design principles 7.5); a decorated declaration fixes none, so the decorator has no instance to take.",
             },
         },
         {
@@ -330,7 +330,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "PackExpansionNeedsOnePack",
                 "The expansion '{0}' must range over exactly one pack: {1}.",
-                "A type expression written with '..' stands for one type per member of a pack, and the members come from one place: the rest parameter of the declaration, written '..xs: ...A', binds the pack 'A' to the types of the arguments a call leaves over (design principles 5.6). So the body of an expansion names that one pack, and the expansion is used where a call binds it.",
+                "A type expression written with '..' stands for one type per member of a pack, and the members come from one place: the rest parameter of the declaration, written '..xs: ...A', binds the pack 'A' to the types of the arguments a call leaves over (design principles 7.6). So the body of an expansion names that one pack, and the expansion is used where a call binds it.",
             },
         },
         {
@@ -546,7 +546,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "ModuleTypeCycle",
                 "The type '{0}' is part of a cycle of types: {1}.",
-                "Each of these types needs the next one to be declared first, and the last needs the first: none of them can be. Remove one of the references that close the cycle. A type may contain itself only through an array, a map, a set or an enum (design principles 5.2).",
+                "Each of these types needs the next one to be declared first, and the last needs the first: none of them can be. Remove one of the references that close the cycle. A type may contain itself only through an array, a map, a set or an enum (design principles 7.2).",
             },
         },
         {
@@ -554,7 +554,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "InvalidAnnotation",
                 "The annotation '@{0}' is not accepted: {1}.",
-                "A line that starts with '@' decorates the function declaration or the block that follows; '@name' and '@name<args>' are transformations, each called with the function or block as a value (design principles 6.1). Before a type declaration it is a type function applied to the type the declaration defines, which is its last type argument: '@D type T = E' is 'type T = D<E>' and '@D<a> type T = E' is 'type T = D<a, E>'; a generic declaration is decorated per instance, and a struct or enum hands the decorator the named type it declares. Attributes are facts written as tags: '#name', '#name(args)' or '#[a, b(v)]' (design principles 6.2); the retired attribute '@kernel' is the tag '#kernel'. '@name(args)' is no longer accepted (numeric permissions are tags, design principles 7.2), and '@vjp'/'@jvp' are declaration tags (design principles 8).",
+                "A line that starts with '@' decorates the function declaration or the block that follows; '@name' and '@name<args>' are transformations, each called with the function or block as a value (design principles 9.1). Before a type declaration it is a type function applied to the type the declaration defines, which is its last type argument: '@D type T = E' is 'type T = D<E>' and '@D<a> type T = E' is 'type T = D<a, E>'; a generic declaration is decorated per instance, and a struct or enum hands the decorator the named type it declares. Attributes are facts written as tags: '#name', '#name(args)' or '#[a, b(v)]' (design principles 9.2); the retired attribute '@kernel' is the tag '#kernel'. '@name(args)' is no longer accepted (numeric permissions are tags, design principles 8.2), and '@vjp'/'@jvp' are declaration tags (design principles 9.8).",
             },
         },
         {
@@ -594,7 +594,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "LoopSequenceNotIterable",
                 "'for' takes the elements of an array, a string, a map, a tensor, a stream, or a value of a named type that says how to walk it; '{0}' has type '{1}'.",
-                "A loop's 'for x in xs' visits the elements of xs in order (design principles 3.10): the elements of an array; the code points of a string, each a one-character string; the (key, value) pairs of a map, in key order (11.3); the sub-tensors of a tensor along its first dimension; the elements of a stream, one pull of its step function per round (5.4); and the integers of a value whose type declares how to walk it -- a range's iterator is such a declaration (5.4, 5.7). 'a..b' is the range value of the integers from 'a' to 'b - 1', left closed and right open, and a 'for' over it counts them without building the array (4.2).",
+                "A loop's 'for x in xs' visits the elements of xs in order (design principles 4.3): the elements of an array; the code points of a string, each a one-character string; the (key, value) pairs of a map, in key order (11.3); the sub-tensors of a tensor along its first dimension; the elements of a stream, one pull of its step function per round (5.4); and the integers of a value whose type declares how to walk it -- a range's iterator is such a declaration (5.4, 5.7). 'a..b' is the range value of the integers from 'a' to 'b - 1', left closed and right open, and a 'for' over it counts them without building the array (4.2).",
             },
         },
         {
@@ -658,7 +658,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "FunctionTypeArgumentNotInferred",
                 "Cannot infer the type argument '{0}' of '{1}': the empty literal '[]' states no element type.",
-                "A variable takes its type from where it stands, and an empty literal states no element type, so the position '[]' is written in is the only thing that can fix the variable - and a generic parameter states none (design principles 5.1, 5.2). Write the type argument ('show::<f32>([])'), or give the literal a position whose type it can take ('let e: f32[] = []').",
+                "A variable takes its type from where it stands, and an empty literal states no element type, so the position '[]' is written in is the only thing that can fix the variable - and a generic parameter states none (design principles 7.1, 7.2). Write the type argument ('show::<f32>([])'), or give the literal a position whose type it can take ('let e: f32[] = []').",
             },
         },
         {
@@ -730,7 +730,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "NotDifferentiable",
                 "The function cannot be differentiated: {0}.",
-                "grad and with_grad differentiate the first `with` parameter of a function that returns a float (design principles 9.9). Weights are `with` parameters; the remaining `with` parameters are constants and the ordinary parameters are data. Give the function a `with` parameter of a differentiable type, or wrap the value to differentiate in a lambda that makes it the first `with` parameter.",
+                "grad and with_grad differentiate the first `with` parameter of a function that returns a float (design principles 12.1). Weights are `with` parameters; the remaining `with` parameters are constants and the ordinary parameters are data. Give the function a `with` parameter of a differentiable type, or wrap the value to differentiate in a lambda that makes it the first `with` parameter.",
             },
         },
         {
@@ -754,7 +754,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "TagNameAsValue",
                 "'{0}' names a tag, and a tag is not a value: write '#{0}' where the tag belongs.",
-                "A tag is a compile-time fact attached to a declaration or to the nodes of a region (design principles 6.2): it is read before the program runs, never called and never passed. A value of that name takes a declaration of its own -- a function, a constant or a variable.",
+                "A tag is a compile-time fact attached to a declaration or to the nodes of a region (design principles 9.2): it is read before the program runs, never called and never passed. A value of that name takes a declaration of its own -- a function, a constant or a variable.",
             },
         },
         {
@@ -810,7 +810,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "TagNotAPermission",
                 "The tag '{0}' grants no numeric permission.",
-                "A requirement names a permission of design principles 7.2: reassociate, contract, approx_math, change_precision, nondeterministic, finite_math, no_nans, no_infs, no_signed_zeros or flush_subnormals.",
+                "A requirement names a permission of design principles 8.2: reassociate, contract, approx_math, change_precision, nondeterministic, finite_math, no_nans, no_infs, no_signed_zeros or flush_subnormals.",
             },
         },
         {
@@ -818,7 +818,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "NondeterministicImplementationNotGranted",
                 "The call of '{0}' reaches the operator '{1}', which is declared '{2}', and this code grants no '{2}' permission: '{1}' has no definite implementation to take.",
-                "A declaration that carries '#{2}' says its implementation's result may change with the schedule (design principles 10.5, contract 6: a faster nondeterministic implementation, a GPU atomic reduction and the like), and the definite implementation of an operator stays its spec. A call of such an implementation is a use of the permission, so it may only appear in code that grants it: a permission tag marks the code it grants to (7.5), and a call site outside that code uses a permission it was not granted. Grant '#{2}' on the function or on the block that holds the call, or call an operator that has a definite implementation.",
+                "A declaration that carries '#{2}' says its implementation's result may change with the schedule (design principles 8.8, contract 6: a faster nondeterministic implementation, a GPU atomic reduction and the like), and the definite implementation of an operator stays its spec. A call of such an implementation is a use of the permission, so it may only appear in code that grants it: a permission tag marks the code it grants to (7.5), and a call site outside that code uses a permission it was not granted. Grant '#{2}' on the function or on the block that holds the call, or call an operator that has a definite implementation.",
             },
         },
         {
@@ -826,7 +826,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "RuleTagNotRequires",
                 "A rule may be preceded only by '#requires(...)', not by the tag '{0}'.",
-                "State the permissions the rule needs as tag arguments: '#requires(reassociate)' (design principles 7.2).",
+                "State the permissions the rule needs as tag arguments: '#requires(reassociate)' (design principles 8.2).",
             },
         },
         {
@@ -842,7 +842,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "TagShadowsPermission",
                 "The tag '{0}' is declared with the name of a tag of the language.",
-                "A numeric permission (design principles 7.2) and its group and `strict` (7.4) are tags of the core, and a program may not declare a tag of that name: the core's tag would still be what '#{0}' means, and the declaration would never be read. Rename the tag.",
+                "A numeric permission (design principles 8.2) and its group and `strict` (7.4) are tags of the core, and a program may not declare a tag of that name: the core's tag would still be what '#{0}' means, and the declaration would never be read. Rename the tag.",
             },
         },
         {
@@ -914,7 +914,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "StaticForNotComposite",
                 "The type '{0}' has no fields for a 'static for' to walk.",
-                "A 'static for' walks a struct or an ordinary tuple. A 'T?' or 'T!' and a mutable cell are leaves (design principles 13.5), not tuples; handle them with 'match type' first.",
+                "A 'static for' walks a struct or an ordinary tuple. A 'T?' or 'T!' and a mutable cell are leaves (design principles 14.6), not tuples; handle them with 'match type' first.",
             },
         },
         {
@@ -970,7 +970,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "StaticIndicesNotTuple",
                 "'indices' walks the positions of a tuple, but '{0}' has type '{1}'.",
-                "'indices ts' walks the positions of an ordinary tuple: it needs a value of tuple type (a tuple variable or a tuple literal). A struct has named fields; walk it with 'fields T'. A 'T?' or 'T!' and a mutable cell are leaves (design principles 13.5).",
+                "'indices ts' walks the positions of an ordinary tuple: it needs a value of tuple type (a tuple variable or a tuple literal). A struct has named fields; walk it with 'fields T'. A 'T?' or 'T!' and a mutable cell are leaves (design principles 14.6).",
             },
         },
         {
@@ -986,7 +986,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "StaticFieldNameInDimension",
                 "The name '{0}' is a field name in this 'static for', not a number: a dimension expression may write the round's number only when the walk is over a tuple or a constant sequence.",
-                "A 'static for' over a struct walks its fields and binds each round to the field's name; over an enum it binds the variant's name. Those are names, not numbers, so writing one into a type's extent is not a shape. A walk over a tuple or a constant sequence binds the round's integer position, which a dimension expression may write ('int[i]', 'int[i + 1]'); a plain 'let n = 4' is not one of these either (design principles 5.4; types.cn.md 5.2).",
+                "A 'static for' over a struct walks its fields and binds each round to the field's name; over an enum it binds the variant's name. Those are names, not numbers, so writing one into a type's extent is not a shape. A walk over a tuple or a constant sequence binds the round's integer position, which a dimension expression may write ('int[i]', 'int[i + 1]'); a plain 'let n = 4' is not one of these either (design principles 7.4; types.cn.md 5.2).",
             },
         },
         {
@@ -1146,7 +1146,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "ReadonlyResourceWritten",
                 "The resource '{0}' is declared 'readonly', but the clause '{1}' writes it.",
-                "A `readonly` resource is only ever read (design principles 9.12, 15.5): the graph a function is, and the spelling of a name, are representations nothing that runs writes, so no call can declare a write of one and two accesses to it never conflict and need no order. Drop the `var` and write the entry as a read (`uses {0}`), or drop `readonly` from `resource {0}` if the program really writes it.",
+                "A `readonly` resource is only ever read (design principles 11.3, 3.3): the graph a function is, and the spelling of a name, are representations nothing that runs writes, so no call can declare a write of one and two accesses to it never conflict and need no order. Drop the `var` and write the entry as a read (`uses {0}`), or drop `readonly` from `resource {0}` if the program really writes it.",
             },
         },
         {
@@ -1378,7 +1378,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "WhenDeclarationOverlap",
                 "Two declarations of '{0}' both apply to the type '{1}': '{2}' and '{3}'.",
-                "A 'when' condition is what makes two declarations of one signature different overloads (design principles 4.4): each must cover the types the other does not. Narrow the conditions so that no type satisfies both, or give the declarations parameter types that cannot both accept one call.",
+                "A 'when' condition is what makes two declarations of one signature different overloads (design principles 6.4): each must cover the types the other does not. Narrow the conditions so that no type satisfies both, or give the declarations parameter types that cannot both accept one call.",
             },
         },
         {
@@ -1394,7 +1394,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "LambdaParameterWithoutType",
                 "The type of the parameter '{0}' of this lambda is not written and cannot be inferred: {1}.",
-                "A lambda takes the type of a parameter it does not write from the function type of the position it stands in: an argument to a parameter of function type, the value of a declared type, or the result of a function whose result type is a function type (design principles 5.9). Write the type ('({0}: int) => ...'), or move the lambda to such a position.",
+                "A lambda takes the type of a parameter it does not write from the function type of the position it stands in: an argument to a parameter of function type, the value of a declared type, or the result of a function whose result type is a function type (design principles 7.9). Write the type ('({0}: int) => ...'), or move the lambda to such a position.",
             },
         },
         {
@@ -1578,7 +1578,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "CompOperandMismatch",
                 "'..' takes two integers and '<>' takes two functions; the left operand is '{0}' and the right one '{1}'.",
-                "`..` is the interval `a..b` (design principles 4.2): the integers from 'a' to 'b - 1' as the array 'int[]', left closed and right open, as the slice 't[a..b]' is, and its two operands must be two `int`s. `<>` is the composition `f <> g`: the lambda `func (x) {{ g(f(x)) }}`, so 'f' is unary and 'g' takes what 'f' returns, and its two operands must be functions. Nothing else is composed or bounded, so `1 <> 2` is refused where `1..2` is an interval.",
+                "`..` is the interval `a..b` (design principles 6.2): the integers from 'a' to 'b - 1' as the array 'int[]', left closed and right open, as the slice 't[a..b]' is, and its two operands must be two `int`s. `<>` is the composition `f <> g`: the lambda `func (x) {{ g(f(x)) }}`, so 'f' is unary and 'g' takes what 'f' returns, and its two operands must be functions. Nothing else is composed or bounded, so `1 <> 2` is refused where `1..2` is an interval.",
             },
         },
         {
@@ -1586,7 +1586,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "CompOperandNotUnary",
                 "'<>' composes a unary function on the left; '{0}' takes {1} parameters.",
-                "The composition `f <> g` is the lambda `func (x) {{ g(f(x)) }}` (design principles 4.2): 'f' takes the one argument the composed function takes, and 'g' takes the result of 'f'. Write the lambda with the parameters you mean.",
+                "The composition `f <> g` is the lambda `func (x) {{ g(f(x)) }}` (design principles 6.2): 'f' takes the one argument the composed function takes, and 'g' takes the result of 'f'. Write the lambda with the parameters you mean.",
             },
         },
         {
@@ -1594,7 +1594,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "CompOperandGenericWithoutType",
                 "'{0}' composes two functions, and its {1} operand, the generic function '{2}', has no instance here: write its type arguments ('{2}::<int>'), or give the whole expression an expected function type.",
-                "The name of a generic function stands for no one function until a position fixes its types (design principles 5.5). The composition `f <> g` is the lambda `func (x) {{ g(f(x)) }}` (design principles 4.2), and the type the whole expression is expected to have is what gives that lambda its parameter type and instantiates what it calls: `let h: (x: int) => int = ident <> ident` composes `ident::<int>`, as `func (x) {{ ident(ident(x)) }}` does under the same type. With no expected function type, write the instance each operand is: `ident::<int> <> ident::<int>`. Only a name that is generic is refused here; an operand of a type the construct cannot take stays CompOperandMismatch.",
+                "The name of a generic function stands for no one function until a position fixes its types (design principles 7.5). The composition `f <> g` is the lambda `func (x) {{ g(f(x)) }}` (design principles 6.2), and the type the whole expression is expected to have is what gives that lambda its parameter type and instantiates what it calls: `let h: (x: int) => int = ident <> ident` composes `ident::<int>`, as `func (x) {{ ident(ident(x)) }}` does under the same type. With no expected function type, write the instance each operand is: `ident::<int> <> ident::<int>`. Only a name that is generic is refused here; an operand of a type the construct cannot take stays CompOperandMismatch.",
             },
         },
         {
@@ -1602,7 +1602,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "RangeStepZero",
                 "The range 'range({0}, {1}, 0)' has a step of 0, so it is no sequence of integers.",
-                "The integers of `range(a, b, step)` are `a`, `a + step`, ... below `b`, so the step decides which integers the range holds: a step that does not move names no one sequence, whatever the bounds are (design principles 4.2). The step is a constant here, so the call can never be right and the refusal is at the call, where the step is written. Give a non-zero step, or write the interval `a..b` when the step is 1. A step that is not constant is a fault of the run instead (RuntimeDiag::InvalidArgument).",
+                "The integers of `range(a, b, step)` are `a`, `a + step`, ... below `b`, so the step decides which integers the range holds: a step that does not move names no one sequence, whatever the bounds are (design principles 6.2). The step is a constant here, so the call can never be right and the refusal is at the call, where the step is written. Give a non-zero step, or write the interval `a..b` when the step is 1. A step that is not constant is a fault of the run instead (RuntimeDiag::InvalidArgument).",
             },
         },
         {
@@ -1610,7 +1610,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "SliceStepZero",
                 "The slice 't[range(a, b, s)]' has a step of 0, so it takes no element at all, whatever its bounds are.",
-                "A slice takes every step-th element from its start, so the step decides which elements it has: with a positive step 'a', 'a + step', ... below 'b', and with a negative one backwards from the start. A step that does not move names no slice, so a constant step of 0 is refused where it is written (design principles 5.4). Give a non-zero step, or write 't[a..b]' when the step is 1. A step that is not constant is a fault of the run instead (RuntimeDiag::InvalidArgument).",
+                "A slice takes every step-th element from its start, so the step decides which elements it has: with a positive step 'a', 'a + step', ... below 'b', and with a negative one backwards from the start. A step that does not move names no slice, so a constant step of 0 is refused where it is written (design principles 7.4). Give a non-zero step, or write 't[a..b]' when the step is 1. A step that is not constant is a fault of the run instead (RuntimeDiag::InvalidArgument).",
             },
         },
         {
@@ -1738,7 +1738,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "SpellingNotDeclared",
                 "This body reads the spelling of the program, and its type does not declare it.",
-                "Reading the spelling is a capability a signature writes in the same clause as 'pure' and 'uses': the name of a graph or of a function, the source position of a node, its creation number and the order it was created in, and the text it shows. A body whose type does not write 'spelling' is one the compiler guarantees reads none of them, so a rule, a 'when' condition and a pass built without it cannot depend on how the program was written (design principles 9.5). Write 'spelling' in the declaration's clause to say the body may read them, or stop reading them -- to pick one of two functions, hand the function value to the transform instead of finding it by name, and to order two nodes, use the canonical order 'nodes' gives.",
+                "Reading the spelling is a capability a signature writes in the same clause as 'pure' and 'uses': the name of a graph or of a function, the source position of a node, its creation number and the order it was created in, and the text it shows. A body whose type does not write 'spelling' is one the compiler guarantees reads none of them, so a rule, a 'when' condition and a pass built without it cannot depend on how the program was written (design principles 10.4). Write 'spelling' in the declaration's clause to say the body may read them, or stop reading them -- to pick one of two functions, hand the function value to the transform instead of finding it by name, and to order two nodes, use the canonical order 'nodes' gives.",
             },
         },
         {
@@ -1746,7 +1746,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "TypeAliasRecursionUnrepresented",
                 "The type '{0}' mentions itself through a collection: recursion through an array, a map, a set or an enum is admitted by the language, and this compiler does not have that representation.",
-                "A type may reach itself indirectly, through an array, a map, a set or an enum (design principles 5.2), and the shape that needs is not built here: write the type without mentioning itself. Containing itself directly, as a struct field of its own type, is a different error: `ModuleTypeCycle`.",
+                "A type may reach itself indirectly, through an array, a map, a set or an enum (design principles 7.2), and the shape that needs is not built here: write the type without mentioning itself. Containing itself directly, as a struct field of its own type, is a different error: `ModuleTypeCycle`.",
             },
         },
         {
@@ -1754,7 +1754,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "EnumWrittenWhereATypeIsExpected",
                 "An enum is declared in a type declaration ('type Shape = enum ...') and its type is the name that declaration gives it: the variants are written there and nowhere else.",
-                "An enum is a named type (design principles 5.3): `type Shape = enum {{ Circle(float), Dot }}` declares it, and `Shape` is what is written where a value of it is expected. The variants are written in the `type` declaration and nowhere else.",
+                "An enum is a named type (design principles 7.3): `type Shape = enum {{ Circle(float), Dot }}` declares it, and `Shape` is what is written where a value of it is expected. The variants are written in the `type` declaration and nowhere else.",
             },
         },
         {
@@ -1762,7 +1762,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "StructComprehensionWithoutFields",
                 "A struct comprehension takes its field names from 'fields T', and 'indices' walks positions, which have no names: write a tuple comprehension '( static for ... in indices ... do ... )', or walk 'fields T'.",
-                "A struct value is written as one value per field name, and `indices` walks the positions of a tuple, so a struct comprehension over it would have nothing to name its fields with (design principles 5.2). A tuple comprehension has one element per position, which is what `indices` gives.",
+                "A struct value is written as one value per field name, and `indices` walks the positions of a tuple, so a struct comprehension over it would have nothing to name its fields with (design principles 7.2). A tuple comprehension has one element per position, which is what `indices` gives.",
             },
         },
         {
@@ -1770,7 +1770,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "IdentifierPatternNeedsNullableOrErrorType",
                 "The pattern '{0}' takes a value of type 'T?' or 'T!' apart, and this value has type '{1}': write '?\?' or '!!', or a 'match' pattern that is a literal or '_'.",
-                "The patterns that bind are the fixed forms of the two marks (design principles 3.8): `error e` reads the error out of a `T!`, and a plain name reads the value out of a `T?` or a `T!`. Over any other type there is no mark to take apart, so the value is read with a literal pattern or '_'.",
+                "The patterns that bind are the fixed forms of the two marks (design principles 3.7): `error e` reads the error out of a `T!`, and a plain name reads the value out of a `T?` or a `T!`. Over any other type there is no mark to take apart, so the value is read with a literal pattern or '_'.",
             },
         },
         {
@@ -1802,7 +1802,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "TypeFunctionNotApplicable",
                 "The type function '{0}' is not applicable: {1}.",
-                "A type function computes a type from types at compile time (design principles 21): `ElementOf<T>` is the element of an array or a set, `PayloadOf<T>` the `U` of `U?` or `U!`, and `KeyOf<T>` and `ValueOf<T>` the key and value types of a map, and `RowsOf<T>` the array whose first-dimension elements are `T`; a program writes its own with `type F<T> = ...`, whose body may be a `match type`. It is called with `F<...>` where a type is written, and it accepts only the types it is defined for.",
+                "A type function computes a type from types at compile time (design principles 7.6): `ElementOf<T>` is the element of an array or a set, `PayloadOf<T>` the `U` of `U?` or `U!`, and `KeyOf<T>` and `ValueOf<T>` the key and value types of a map, and `RowsOf<T>` the array whose first-dimension elements are `T`; a program writes its own with `type F<T> = ...`, whose body may be a `match type`. It is called with `F<...>` where a type is written, and it accepts only the types it is defined for.",
             },
         },
         {
@@ -1826,7 +1826,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "DuplicateRuleForOperator",
                 "The rule '{0}' and the rule '{1}' both have '{2}' with {3} operand(s) as the head of their left side and write the same parameter types, and one ruleset holds one rule per operator and parameter-type list.",
-                "A transform finds a rule for a primitive by the operator its left side is written with, the number of operands it takes, and then by the types its parameters are written with: two laws of one operator that name different parameter types are two laws -- `T[]`'s `t[0]` is the element and `T[...]`'s `t[0]` is the open-rank array (design principles 5.4) -- and the engine answers with the one the operand's own type enters. Two laws that write the same parameter types have nothing left to be told apart by: which of them applies would be decided by the order they are written in, and the program would mean different things depending on where a rule sits. Merge the two into one rule whose right side covers both cases, write one of them with a parameter type the other does not write (`T[...]` in place of `T`), or give one of them a left side with a different operator -- and remember that `-x` and `x - w` are two primitives, not one.",
+                "A transform finds a rule for a primitive by the operator its left side is written with, the number of operands it takes, and then by the types its parameters are written with: two laws of one operator that name different parameter types are two laws -- `T[]`'s `t[0]` is the element and `T[...]`'s `t[0]` is the open-rank array (design principles 7.4) -- and the engine answers with the one the operand's own type enters. Two laws that write the same parameter types have nothing left to be told apart by: which of them applies would be decided by the order they are written in, and the program would mean different things depending on where a rule sits. Merge the two into one rule whose right side covers both cases, write one of them with a parameter type the other does not write (`T[...]` in place of `T`), or give one of them a left side with a different operator -- and remember that `-x` and `x - w` are two primitives, not one.",
             },
         },
         {
@@ -1906,7 +1906,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "ConversionNeededWhereTheCompilerWouldInsertOne",
                 "This value has type '{0}', and the position it stands in has type '{1}': getting from one to the other needs a conversion that may fail, and the compiler inserts only steps that cannot.",
-                "A step the compiler inserts to make two types meet always succeeds (design principles 5.1, \"entering is not a conversion\"); a conversion that checks a value is the program's to write, and it fails when the value does not fit. Nothing is converted implicitly between numbers, and a shape the position fixes is not checked on the value's behalf. Write the conversion where the value stands ('T(x)' or 'x as T'), or give the position a type the value enters by itself.",
+                "A step the compiler inserts to make two types meet always succeeds (design principles 7.1, \"entering is not a conversion\"); a conversion that checks a value is the program's to write, and it fails when the value does not fit. Nothing is converted implicitly between numbers, and a shape the position fixes is not checked on the value's behalf. Write the conversion where the value stands ('T(x)' or 'x as T'), or give the position a type the value enters by itself.",
             },
         },
         {
@@ -1962,7 +1962,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "VarArgumentSameRoot",
                 "This call writes back into '{0}' twice.",
-                "Each 'var' argument is a write-back into the caller's name, so two arguments that name the same place are two write-backs into one target, and the callee's final value for it would be two values. Which element a subscript names is known only at run time, so the name is what is judged (design principles 3.5, 198). Hand two different names, or take the value out first and pass the result back afterwards.",
+                "Each 'var' argument is a write-back into the caller's name, so two arguments that name the same place are two write-backs into one target, and the callee's final value for it would be two values. Which element a subscript names is known only at run time, so the name is what is judged (design principles 3.5). Hand two different names, or take the value out first and pass the result back afterwards.",
             },
         },
         {
@@ -1994,7 +1994,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "TopLevelVarMutable",
                 "A `var` at the top level of a module has nothing to rebind: write `let`.",
-                "A module's top level is evaluated once, so a name written there is bound once and no later statement rebinds it: `var` says the name may be rebound, and at the top level nothing can (design principles 205). A value a module keeps across calls and its own functions change is a resource -- the module declares it and the functions name it in `uses` (3.3); a value nothing writes is a `let`. Write `let`, or declare a resource for the value that is written.",
+                "A module's top level is evaluated once, so a name written there is bound once and no later statement rebinds it: `var` says the name may be rebound, and at the top level nothing can (design principles 14.1). A value a module keeps across calls and its own functions change is a resource -- the module declares it and the functions name it in `uses` (3.3); a value nothing writes is a `let`. Write `let`, or declare a resource for the value that is written.",
             },
         },
         {
@@ -2058,7 +2058,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "TopLevelValueHasEffect",
                 "A module's top level declares values and constants; a write outside the program belongs in a function or in the entry, and computing '{0}' here reaches outside.",
-                "A module's top level is evaluated once, when the module is loaded, so printing or writing a file there would happen before `main` runs -- in every program that imports the module, whether or not it reads the value (design principles 205: a write is a root of the region it is written in, and an import runs no code). A value the top level computes from its own declarations is a constant; a call that reaches outside -- a `sync` function, or an operator that writes a resource -- belongs in a function, which `main` or a function it calls runs.",
+                "A module's top level is evaluated once, when the module is loaded, so printing or writing a file there would happen before `main` runs -- in every program that imports the module, whether or not it reads the value (design principles 14.1: a write is a root of the region it is written in, and an import runs no code). A value the top level computes from its own declarations is a constant; a call that reaches outside -- a `sync` function, or an operator that writes a resource -- belongs in a function, which `main` or a function it calls runs.",
             },
         },
         {
@@ -2066,7 +2066,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "ExportedFunctionNeedsResultType",
                 "The exported function '{0}' writes no return type.",
-                "A module that imports an exported function reads its declaration and never its body (design principles 4.4), and a function that is not generic has no head parameter the result could depend on, so what it gives is written after `=>`. A private function may leave the return type out and have it inferred from the body, and a generic one may leave it out and have it inferred for each instance. Write `=> T` after the parameter list.",
+                "A module that imports an exported function reads its declaration and never its body (design principles 6.4), and a function that is not generic has no head parameter the result could depend on, so what it gives is written after `=>`. A private function may leave the return type out and have it inferred from the body, and a generic one may leave it out and have it inferred for each instance. Write `=> T` after the parameter list.",
             },
         },
         {
@@ -2074,7 +2074,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "ValueWhereTypeRequired",
                 "The name '{0}' is a value, not a type: {1}.",
-                "A `constas` parameter is a compile-time value and a dimension name is one too, so neither is a type and neither can stand where a type is written: the right-hand side of a type declaration, or an annotation. The declaration says which parameters take a value (`type Buf<T, constas n: int> = T[n]`), and a use writes such a value as `const n` (`Buf<f32, const 4>`), which is the position that reads a value (design principles 5.4, 5.6).",
+                "A `constas` parameter is a compile-time value and a dimension name is one too, so neither is a type and neither can stand where a type is written: the right-hand side of a type declaration, or an annotation. The declaration says which parameters take a value (`type Buf<T, constas n: int> = T[n]`), and a use writes such a value as `const n` (`Buf<f32, const 4>`), which is the position that reads a value (design principles 7.4, 7.6).",
             },
         },
         {
@@ -2082,7 +2082,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "BodyGivesNoValue",
                 "The body of '{0}' gives no value, and the function declares '{1}'.",
-                "A function that declares a value hands one on: end its body with an expression of that type, or write 'return <value>'. A body whose last statement only writes -- 'println(...)', an assignment to a name outside it -- gives nothing, and so does an empty body; a function whose whole work is that declares 'void'. A 'main' is a function like any other: its value is the program's result, and a 'main' that declares 'void' gives nothing as that result (design principles 9.8).",
+                "A function that declares a value hands one on: end its body with an expression of that type, or write 'return <value>'. A body whose last statement only writes -- 'println(...)', an assignment to a name outside it -- gives nothing, and so does an empty body; a function whose whole work is that declares 'void'. A 'main' is a function like any other: its value is the program's result, and a 'main' that declares 'void' gives nothing as that result (design principles 10.6).",
             },
         },
         {
@@ -2098,7 +2098,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "EachRoundWritesOutside",
                 "This round assigns to '{1}', which is declared outside the body of the '{0}': the repetition has no state and its rounds are not ordered among themselves, so a round cannot write a value back into the name around it.",
-                "An 'each' (and an 'each arrived', which hands out the rounds' values by the order they finish) promises nothing about the order in which its rounds run (design principles 3.6), so a value one round wrote would be read by what follows the repetition whatever the other rounds did, and by a round on another thread while this one is still running. A 'loop for ... do' carries a value from one round to the next through its state, and a resource carries one across threads ('state::fetch_add', 'state::set').",
+                "An 'each' (and an 'each arrived', which hands out the rounds' values by the order they finish) promises nothing about the order in which its rounds run (design principles 4.2), so a value one round wrote would be read by what follows the repetition whatever the other rounds did, and by a round on another thread while this one is still running. A 'loop for ... do' carries a value from one round to the next through its state, and a resource carries one across threads ('state::fetch_add', 'state::set').",
             },
         },
         {
@@ -2170,7 +2170,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "DimensionNameIsVariable",
                 "The dimension name '{0}' is also the name of a runtime variable here.",
-                "A dimension name lives only in types (design principles 5.4): it cannot name a parameter or a local variable of the same function. Write another name for the extent or for the variable.",
+                "A dimension name lives only in types (design principles 7.4): it cannot name a parameter or a local variable of the same function. Write another name for the extent or for the variable.",
             },
         },
         {

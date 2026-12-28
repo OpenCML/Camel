@@ -1,6 +1,6 @@
 /**
  * A reduction over a bf16 tensor accumulates in a wider type than the element type and rounds
- * once when it stores the result (design principles 7.3; modules/tensor/kernels/reduce.cpp uses
+ * once when it stores the result (design principles 8.3; modules/tensor/kernels/reduce.cpp uses
  * a double accumulator for every floating element type). The result is a bf16[...], so it is
  * two bytes per element: the two reduced rows are four bytes.
  *

@@ -3,7 +3,7 @@
 
 // The edges of a replacement that a rewrite makes: taking a statement's place, and moving the
 // values that read it. The passes that put an operator where a call (or a region of calls) stood
-// share this file instead of each writing the rules of docs/design/effects/edges.cn.md 4 again.
+// share this file instead of each writing the rules of docs/design/evaluation/evaluation.cn.md 7 again.
 
 #include "camel/runtime/graph_edit.h"
 

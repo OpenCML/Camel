@@ -3,7 +3,7 @@
 // library owes), and instantiating it turns those into the members `F` has -- one parameter
 // named after nothing the source wrote (`<__pack_0_0: float>`). A lambda written `<w, ...rest>`
 // there takes the first `with` parameter by name and the pack takes the ones left over, exactly
-// the rule an ordinary rest parameter follows from the position (design principles 5.9).
+// the rule an ordinary rest parameter follows from the position (design principles 7.9).
 //
 //   one    `<w: float> () => float`                    the pack stands for none; `w` is the position's
 //   two    `<w: float, k: float> () => float`          `rest` stands for `k`, so the call that hands

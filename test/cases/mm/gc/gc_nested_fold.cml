@@ -7,7 +7,7 @@
  * while the arrays built in the element function are still in use.
  *
  * The seed of `shifted` is an array, because the accumulator of `fold` is one: `to_array` is the one
- * conversion from the interval `0 .. n` (a Range) to the integers it names (design principles 5.4).
+ * conversion from the interval `0 .. n` (a Range) to the integers it names (design principles 7.4).
  */
 
 func add(a: int, b: int) => int {

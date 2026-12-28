@@ -78,7 +78,7 @@ using camel::runtime::GraphId;
 
 /// A refusal, said at the node of the source graph that caused it: the construct the plumbing does
 /// not copy, and why. A build that answered with a graph anyway would be a graph that computes
-/// something else (design principles 9.9).
+/// something else (design principles 12.1).
 ///
 /// The source is read through its view: all a refusal needs of it is the node's **origin** -- where
 /// the construct was written -- and that is `originOf`, the reading the graph already stores.
@@ -1734,7 +1734,7 @@ struct Half {
             // `split(jvp((qq: Point) => qq.a * 4.0 + qq.b))(p)` when the copy drops the key).
             //
             // The name needs no place in either half's port list. A struct is a port like any other
-            // -- `Tangent<Point>` is the struct of the members' tangents (design principles 9.9),
+            // -- `Tangent<Point>` is the struct of the members' tangents (design principles 12.1),
             // so the two halves take one `Point` each and read the same member of it by the same
             // name
             // (`jvp.cpp#LiftState` projects a keyed access the same way, with
@@ -2493,7 +2493,7 @@ bool isPairMemberRead(const rt::GCGraph *function, gc_node_ref_t ref);
 
 /// What a loop's tape is made of: the element type (one tuple per round) and the array of them. A
 /// body whose tangent half reads nothing from the round still has to say how many rounds ran
-/// (design principles 9.9: 循环体回传不读残差时仍收一个 常量 1，反向循环靠它知道轮数), so the tape
+/// (design principles 12.1: 循环体回传不读残差时仍收一个 常量 1，反向循环靠它知道轮数), so the tape
 /// is then one `1` per round.
 struct LoopTape {
     Type *elementType = nullptr;

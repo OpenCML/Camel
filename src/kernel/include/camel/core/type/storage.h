@@ -12,7 +12,7 @@
  * which is what `std::profile type_stats=true` prints at exit: the permanent space is otherwise
  * a single number, and telling which kind of type a program keeps allocating (per-graph frame
  * layouts, operator signatures, function types) is what the interning work of the graph data
- * model (docs/design/graph-model, section 3.8) is measured by.
+ * model (docs/design/graph-model/model.cn.md, section 8) is measured by.
  *
  * Thread-safety: allocTypeStorage() may be called from any thread (the permanent space
  * synchronizes itself; the counters are atomic).

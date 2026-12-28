@@ -35,7 +35,7 @@ func forward(x: float[...], s: BnStats) => (float[...], BnStats) {
     let g = mean<2>(mean<2>(relu(r2.0)))
     // The running statistics come back at the element type the kernel keeps them in (f32), and so
     // does the value the batch norm answers, while this model works in f64: each is converted
-    // where it is stored or meets the model's weights (design principles 7.4: the element type is
+    // where it is stored or meets the model's weights (design principles 8.4: the element type is
     // exact, and a conversion is written).
     return (float(reshape<[dim<0>(g), -1]>(g)) @ m.fc_w + m.fc_b, {
         bn1_rm: float(r1.1),

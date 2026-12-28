@@ -4,9 +4,9 @@
 
 ## 1. 职责
 
-程序的语义只由图定义（`../principles.cn.md` 2.3）。各后端与宏求值器执行同一张图，要回答同一批问题：哪些节点被用到、执行前等谁、分支与循环的区域怎样排、哪些调用在尾位置、故障沿哪些边传。各推一遍就是对同一张图的几份解释，边角分歧往往不改数、只悄悄丢掉一段工作。
+程序的语义只由图定义（`../design-principles.cn.md` 2.3）。各后端与宏求值器执行同一张图，要回答同一批问题：哪些节点被用到、执行前等谁、分支与循环的区域怎样排、哪些调用在尾位置、故障沿哪些边传。各推一遍就是对同一张图的几份解释，边角分歧往往不改数、只悄悄丢掉一段工作。
 
-所以这批问题只算一次：**执行关系**是图上的纯函数，结果叫**执行计划**（`ExecPlan`），按程序版本缓存。计划是后端之间的代码复用，不是后端必须遵循的中间层：语义以图为准，字节码、机器码、并行调度结构是后端再降出的派生物。后端与计划不一致时，错的可能是计划，以图的语义与对 `std::nvm` 的差分测试（[架构](../../architecture/abstractions.cn.md) 第 18 节）判断。后端先满足自己的目标，只共用本来就该只有一份的东西（架构第 13 节）。
+所以这批问题只算一次：**执行关系**是图上的纯函数，结果叫**执行计划**（`ExecPlan`），按程序版本缓存。计划是后端之间的代码复用，不是后端必须遵循的中间层：语义以图为准，字节码、机器码、并行调度结构是后端再降出的派生物。后端与计划不一致时，错的可能是计划，以图的语义与对 `std::nvm` 的差分测试判断。后端先满足自己的目标，只共用本来就该只有一份的东西。
 
 ## 2. 边界与接口
 
@@ -67,6 +67,8 @@
 
 **递归上限**（`src/kernel/include/camel/execute/limits.h`）：数同时打开的、不在尾位置的调用，直接写的、经函数值的、高阶算子为元素发起的都数，尾调用与入口那一次不数。默认 1000，`--max-recursion-depth` 改；栈将满与计数到限是同一个诊断 `MaxRecursionDepthExceeded`，检查在调用之前、位置在调用处。数的是图上真的存在的调用，遍把调用内联掉同一程序就能多跑一层。
 
+解释器的帧池跟着这个上限定大小（`src/kernel/execute/limits.cpp#framePoolBytes`）：每层按 4 KiB 算，不小于默认上限对应的大小，最多 256 MiB。帧很大的函数可能在计数到限之前先用尽帧池，报的是同一个 `MaxRecursionDepthExceeded`：对写程序的人，两者都是递归太深。
+
 ## 7. 同步与故障
 
 **同步**没有运行时状态：先后是图上的同步边与顺序边，计划把它们排进执行序。`GATE` 是"值加同步前驱"的锚点，值原样放行，不能删、不能被它的输入替换。原地更新是计划的决定：把"读排在更新之前"的顺序边加在图上，读若依赖更新的结果排不到前面，这个状态保持复制。
@@ -102,7 +104,7 @@
 
 **生产者的暂停**：外层遇到出口为流的构造、`JOIN` 或函数调用时只在节点的槽里放配方，计划预先算好捕获槽位；配方持有的捕获值对原地更新是一次额外的持有，计划按"装进别的值"处理；出口为流的区域没有尾位置。各后端让活动在交出元素处停下，下一次拉取接着走。`JOIN` 的段活动在出口是一串时开子活动逐个要；**最后一段摊开时把子活动直接交给消费者**（`handover()`、`FrameActivities::replace`），所以递归生成器深度为常数。每次拉取在原生栈上嵌套一层，计入递归上限。
 
-**按需与先跑**：`std::nvm`、`std::fvm`、`std::jit` 严格按需，不预取不缓冲（原则 3.1）。`std::prl` 在同一路径上做驻留执行（[`../execution/scheduling.cn.md`](../execution/scheduling.cn.md)）：先跑是与分叉同队列的一种记号，只对可自由安排的轮次（纯、不读本程序里被写的资源、不出故障、已知终止，由内核谓词对体区域问一次，记为 `ExecLoop` 上的事实）；带效应的轮次只在被拉取时执行；元素进有界队列，提前停下的先跑结果丢弃，看不出来；纯的流被几个消费者同时打开时可共享一个活动，正确性不依赖共享。窗口 W 是实现常量，不是语义。
+**按需与先跑**：`std::nvm`、`std::fvm`、`std::jit` 严格按需，不预取不缓冲（原则 3.1）。`std::prl` 在同一路径上做驻留执行（[`../execution/scheduling.cn.md`](../design/execution/scheduling.cn.md)）：先跑是与分叉同队列的一种记号，只对可自由安排的轮次（纯、不读本程序里被写的资源、不出故障、已知终止，由内核谓词对体区域问一次，记为 `ExecLoop` 上的事实）；带效应的轮次只在被拉取时执行；元素进有界队列，提前停下的先跑结果丢弃，看不出来；纯的流被几个消费者同时打开时可共享一个活动，正确性不依赖共享。窗口 W 是实现常量，不是语义。
 
 **流的故障与 `try`**：生产者在第 k 个位置出故障，流在还没交出的第一个位置以这个故障结束，之前的元素不受影响。`try` 块的值是流时由块替消费者拉取并逐位置转换：`Try` 配方的活动把子活动答 `Fault` 的位置转成错误元素（子元素不是 `T!` 时先装成成功的一臂）后 `End`，值类型是 `T!..`；体在交出流之前就出故障则交出 `Failed`。"起源在块里"按拉取它的那次激活判定。
 
@@ -110,4 +112,4 @@
 
 - 向下：内核的图视图、事实存储、算子记录：[graph-store.cn.md](graph-store.cn.md)、[facts.cn.md](facts.cn.md)、[operators.cn.md](operators.cn.md)。
 - 向上：[nvm.cn.md](nvm.cn.md)、[fvm-jit.cn.md](fvm-jit.cn.md)、[prl.cn.md](prl.cn.md)；`std::cpp` 发射器见 [host-tools.cn.md](host-tools.cn.md)；引用计数与帧见 [values-memory.cn.md](values-memory.cn.md)。
-- 设计依据：[原则](../principles.cn.md)、[`../execution/execution.cn.md`](../execution/execution.cn.md)、[`../evaluation/errors.cn.md`](../evaluation/errors.cn.md)、[`../evaluation/concurrency.cn.md`](../evaluation/concurrency.cn.md)、[`../structures/repetition.cn.md`](../structures/repetition.cn.md)、[`../structures/join.cn.md`](../structures/join.cn.md)、[`../streams/streams.cn.md`](../streams/streams.cn.md)、[架构 2.2](../../architecture/README.cn.md)、[核心抽象第 13、16、18 节](../../architecture/abstractions.cn.md)。
+- 设计依据：[原则](../design-principles.cn.md)、[`../execution/execution.cn.md`](../design/execution/execution.cn.md)、[`../design/evaluation/errors.cn.md`](../design/evaluation/errors.cn.md)、[`../evaluation/concurrency.cn.md`](../design/evaluation/concurrency.cn.md)、[`../design/structures/repetition.cn.md`](../design/structures/repetition.cn.md)、[`../structures/join.cn.md`](../design/structures/join.cn.md)、[`../design/streams/streams.cn.md`](../design/streams/streams.cn.md)。

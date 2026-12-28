@@ -242,7 +242,7 @@ staticValueOf(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t
 /// after it would be left with a control wait only (`holdsChainPlace`, src/passes/opt/generic/
 /// rewrite.h -- the judgement the constant merge below reads as well). A returned value that waits
 /// on anything else is not folded either: it is the tail of the graph's effect order
-/// (docs/design/effects/edges.cn.md 1.5 and 5.3).
+/// (docs/design/evaluation/evaluation.cn.md 2).
 bool isSyncWaitingGate(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
     const auto *node = transaction.graph().header(id);
     return node != nullptr && node->kind == GCNodeKind::Gate && holdsChainPlace(transaction, id);
@@ -273,7 +273,7 @@ bool isFoldable(const camel::runtime::GraphTransaction &transaction, gc_node_ref
 /// nothing* when it cannot. That is how `test/cases/opt/e9/rc00_seed30.cml` lost the place of its
 /// first `:io/println` while the fold that removed the block between the two prints was considered
 /// done: the successor was left with the source-order edge alone, which carries no place
-/// (`docs/design/effects/edges.cn.md` 1.5 and 5.3), and `std::cxx::dce` then reported an effect
+/// (`docs/design/evaluation/evaluation.cn.md` 2), and `std::cxx::dce` then reported an effect
 /// node with neither a read of its value nor a place in its chain.
 ///
 /// So after a fold, a statement that had a place and lost it gets one back: the statement written
@@ -417,7 +417,7 @@ std::optional<std::vector<std::vector<gc_node_ref_t>>> branchArmNodes(
  * the merge's users read the taken arm's result, and the taken arm runs after what the PICK ran
  * after. Returns false (and changes nothing) for shapes it does not handle.
  */
-/// The statements of one block are one chain (docs/design/effects/edges.cn.md 5.3), but they do not
+/// The statements of one block are one chain (docs/design/graph-model/model.cn.md 5.3), but they do not
 /// always arrive as one: a splice lays the body it moved in inside the arm of a branch, and a prune
 /// moves that arm's code back out, so a block collects the code of several bodies with one head and
 /// one tail of its own each. The fragments are joined here in dependency order: a fragment that
@@ -623,12 +623,12 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
     // of the value the arm gives, when that value is the gate forwarding it -- or, when the block's
     // value carries no chain of its own (a void block, whose value is a constant), the last
     // statement of the arm's chain: the node of the arm that nothing of the arm follows
-    // (docs/design/effects/edges.cn.md 5.3: the chain's tail is what the block's value reads).
+    // (docs/design/graph-model/model.cn.md 5.3: the chain's tail is what the block's value reads).
     //
     // With the branch gone the taken arm's code is code of this block, so the statements written
     // after the branch wait on this node and the arm's code stands in the chain in the branch's
     // place. The chain is what says which statements are reached from the graph's result and run
-    // (docs/design/effects/edges.cn.md 2): waiting on the arm's value alone instead steps over the
+    // (docs/design/evaluation/evaluation.cn.md 1): waiting on the arm's value alone instead steps over the
     // arm's code whenever that value is not a statement of it. `opt_lambda_effect_lost` is the
     // counterexample -- a `null` arm value with a lambda call in the arm, whose effect stopped
     // running -- and it is why both ends are written and not just the one at the value.
@@ -671,7 +671,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
                controlRegionOf(draft.nodeRegion(n)) == armControl;
     };
     // The statements of the taken arm are the statements of this block once the branch is gone, and
-    // a block's statements are one chain (docs/design/effects/edges.cn.md 5.3). They do not always
+    // a block's statements are one chain (docs/design/graph-model/model.cn.md 5.3). They do not always
     // arrive as one, so the fragments the arm brings are joined before the branch's place is handed
     // over: only one of them would take the place, and the statements of the others would be
     // reached by nothing and would stop running (2).
@@ -800,7 +800,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
                 // body of a LOOP written after the branch, an arm of an inner branch -- runs on
                 // that region's own schedule, and chaining it to the arm's tail writes a sync edge
                 // between two blocks: the arm's tail runs with this block and the successor does
-                // not. The commit refuses that graph (design principles 17, 4.1: a node reads only
+                // not. The commit refuses that graph (design principles 2.2, 6.1: a node reads only
                 // nodes that run whenever it does), so the branch is left standing instead. The
                 // region to read the successor against is the one the arm's code runs with once
                 // the branch is gone: its tail still sits in the arm's own region, which the
@@ -1064,7 +1064,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
     }
     const bool resultInArm = std::ranges::find(regions[*arm], result) != regions[*arm].end();
     // The code that goes away was the last reader of an effect, or of a computation that may fault
-    // (design principles 3.3, 9.7). What takes the branch's place in the value is a `GATE` reading
+    // (design principles 3.3, 11.1). What takes the branch's place in the value is a `GATE` reading
     // `v` whose sync predecessor is that node, rather than `v` itself, so the node keeps the use
     // that says it runs; an order edge it was left with would only order, and a branch folded away
     // may leave it with none at all (3.3 as amended). The reads counted are the merge's own: an arm
@@ -1310,7 +1310,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
             draft.eraseNode(n);
         }
     }
-    // What the branch ordered is ordered by what stands in its place (`edges.cn.md` 4: an ordering
+    // What the branch ordered is ordered by what stands in its place (`docs/design/evaluation/evaluation.cn.md` 7: an ordering
     // is not lost when the node that carried it goes). The branch held one place in its block's
     // source order -- what was written before it, then the arm it took, then what was written after
     // it -- and the edge that said so is the join's ORDER edge. The arm's code can be a value
@@ -1552,7 +1552,7 @@ bool foldStaticFill(
 /// keeps the order (`closeChainOver`, src/kernel/runtime/draft.cpp) only fires when it can name a
 /// predecessor that still stands, and silently keeps nothing when it cannot. The fold then reports
 /// that it changed the graph, and the statement it took the place from is left with the
-/// source-order edge alone, which carries no place (docs/design/effects/edges.cn.md 1.5 and 5.3).
+/// source-order edge alone, which carries no place (docs/design/evaluation/evaluation.cn.md 2).
 /// That is how `test/cases/opt/e9/rc00_seed30.cml` ends with an `:io/println` that neither reads
 /// its value nor stands in a chain, which `std::cxx::dce` reports as a defect of the compiler.
 ///
@@ -1621,7 +1621,7 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
             // src/kernel/runtime/draft.cpp): an edge that crosses a block boundary is what the edge
             // invariants refuse (`sync edge
             // ... joins two blocks`), and a statement in another block takes its place in that
-            // block's chain, not here (docs/design/effects/edges.cn.md 4.6).
+            // block's chain, not here (docs/design/graph-model/model.cn.md 5.2).
             if (!camel::runtime::sameSyncBlock(view, id, next)) {
                 continue;
             }
@@ -1674,7 +1674,7 @@ bool readsWrittenOrVariable(const camel::runtime::GraphTransaction &transaction,
 /// Merges the pure expression `id` into an earlier one of the same key, or records it as a
 /// candidate for the ones after it. Two expressions whose inputs differ only in the gates they pass
 /// through compute one value: a gate forwards the value it reads and changes nothing else
-/// (camel::runtime::ungated, camel/runtime/draft.h; docs/design/effects/edges.cn.md 4.6 and 5.3).
+/// (camel::runtime::ungated, camel/runtime/draft.h; docs/design/graph-model/model.cn.md 5.2, 5.3).
 /// The gate keeps its place and its wait either way, so this merges the computation and leaves the
 /// order it carried. The users of a merged node are put on `work`, so that a node is keyed again
 /// after an operand of its became the node it now reads -- the sweep that merges a chain of
@@ -1809,7 +1809,7 @@ size_t foldDraft(
             // A pure operator that is its ordinary operand 0's value and touches no resource
             // (`OperatorTable::valueIdentity`: the public `tiles:upload` and `tiles:download`)
             // is a value identity. A constant's value lives on the host and is not moved
-            // (docs/design/release/targets/gpu/values.cn.md 4), so a call over a constant becomes that
+            // (docs/design/targets/gpu/values.cn.md 4), so a call over a constant becomes that
             // constant itself; running it would move the constant and leave the graph carrying
             // a device value as a constant. Only a constant operand is replaced: a call over a
             // changing value stays where it is, to move that value at the boundary it names.
@@ -1837,7 +1837,7 @@ size_t foldDraft(
             // (`OperatorTable::freshResult`; `:struct/copy_arr` is the private copy a loop state
             // starts from), is not evaluated: a constant in its place is one value every run of the
             // graph shares, and the in-place append that follows would carry one run's elements
-            // into the next (design principles 11.3: writing in place needs the value to be no one
+            // into the next (design principles 14.5: writing in place needs the value to be no one
             // else's). The fact is declared with the operator, and the Camel fold asks the same one
             // (`is_operation`, src/stdlib/opt.cml), so neither pass knows an operator by name.
             {
@@ -1908,7 +1908,7 @@ size_t foldDraft(
                 // A constant expression that can only fault (`1 / 0`) is not folded: it is
                 // left as written, to fault with its position if the run reaches it, so the
                 // program behaves the same with and without the pass. The user is told once,
-                // where the expression is written (design principles 3.9).
+                // where the expression is written (design principles 3.6).
                 // `fail` is the exception: it states a fault on purpose, and the warning is for
                 // the accident.
                 if (body->oper != camel::core::constructedOperators().fail) {
@@ -1932,7 +1932,7 @@ size_t foldDraft(
             }
             if (!fitsConstantBudget(result, resultType, constantBudget)) {
                 // The value is above what the pass may materialize: the computation that builds
-                // it stays in the graph (design principles 9.6). It is not truncated and not
+                // it stays in the graph (design principles 10.5). It is not truncated and not
                 // refused -- the program means the same, only less folded.
                 continue;
             }
@@ -1982,9 +1982,9 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
     auto &draft        = transaction.edit();
     const auto regions = armRegions(transaction);
     // The numeric permissions are part of the key: two otherwise identical operations granted
-    // different permissions (design principles 7.5) may compute different bits, and merging
+    // different permissions (design principles 8.5) may compute different bits, and merging
     // them would give one of them permissions it was not granted, or take some away. They are
-    // not merged (docs/design/op-semantics 6.4).
+    // not merged (docs/design/operators/permissions.cn.md 5).
     // The node attributes are not part of the key: each attribute's key says whether two
     // nodes that differ in it may become one and what the one keeps (attr::merge). The nodes
     // of one key, each a candidate a later node may be merged into.

@@ -865,7 +865,7 @@ slot_t PrlSchedPass::callGraph(
     // inside the region.
     region.enter();
     // A call that enters a graph whose exit is a fault boundary is one activation of a fault
-    // domain (design principles 3.9): the graph, not a node of the caller, says where a domain is
+    // domain (design principles 3.6): the graph, not a node of the caller, says where a domain is
     // -- a `try` block's body is such a graph, and the call of it is the ordinary call written
     // where the block stands. Everything the activation starts runs in this domain, so a fault
     // raised anywhere inside it arrives here, and this exit is where it becomes the error of the

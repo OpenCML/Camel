@@ -4,7 +4,7 @@
 /*
  * The symbol table: interned strings, referred to by a 32-bit SymId.
  *
- * Part of the graph data model (docs/design/graph-model, sections 3.2, 3.8 and 4.3). Names that
+ * Part of the graph data model (docs/design/graph-model/storage.cn.md, sections 3, 7). Names that
  * graphs carry (operator URIs, struct field names of ACCS nodes, and later port and graph
  * names) are stored once here, and graphs hold the index instead of the characters. Two
  * symbols are the same text exactly when their ids are equal.

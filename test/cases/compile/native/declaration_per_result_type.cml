@@ -1,6 +1,6 @@
 /**
  * One name has one signature in one layer, and the result type is not part of it (design
- * principles 10.2): two Camel functions of one name and one signature in the module that writes
+ * principles 14.2): two Camel functions of one name and one signature in the module that writes
  * them are a redeclaration at the second, and differing bodies do not make them two rules.
  */
 func decode(shape: int[]) => int[] {

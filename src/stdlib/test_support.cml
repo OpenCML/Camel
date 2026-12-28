@@ -320,7 +320,7 @@ export func held_graphs_add::<T>(a: T, b: T) => T {
 
 /// The overload-set fixture: one name written twice -- a `native func` declaration whose call is
 /// the C++ add, and a declaration of the same name with a Camel body on other parameter types. The
-/// two are one overload set (design principles 6.4), so what this module exports under the name is
+/// two are one overload set (design principles 9.4), so what this module exports under the name is
 /// the whole set: a call that takes either declaration resolves, and the two answers are told apart
 /// (42 from the kernel, `body text` from the body).
 /// @example overload_set(19, 23)    // 42

@@ -1,6 +1,6 @@
 /**
  * a text where an int is declared is a type mismatch, not text that is not
- * a number. There is no implicit text-to-number conversion (design principles 5.1); the message
+ * a number. There is no implicit text-to-number conversion (design principles 7.1); the message
  * says so and points at `int(s)` / `parse_int(s)`.
  */
 

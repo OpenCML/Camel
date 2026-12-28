@@ -169,7 +169,7 @@ data_ptr_t StructData::clone(bool deep) const {
         copy[key] = deep ? val->clone(true) : val;
     }
     // The clone is of the same type: the fields of a literal are the fields of its type, and
-    // a named struct type stays named (design principles 5.2).
+    // a named struct type stays named (design principles 7.2).
     return std::shared_ptr<StructData>(
         new StructData(type_, std::move(copy), std::vector<std::string>(holeFields_)));
 }
@@ -223,7 +223,7 @@ data_ptr_t StructData::convertTo(Type *type) {
         return nullptr;
     }
     // Two named struct types are different types: a value of one becomes a value of the other
-    // only through an explicit conversion (design principles 5.2), which is not a data-level
+    // only through an explicit conversion (design principles 7.2), which is not a data-level
     // retyping.
     if (source->named() && target->named()) {
         return nullptr;

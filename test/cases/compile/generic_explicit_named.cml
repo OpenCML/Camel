@@ -1,5 +1,5 @@
 // Type arguments by position (the order of first appearance in the signature) or by name,
-// not mixed (design principles 5.9).
+// not mixed (design principles 7.9).
 func pair::<B, A>(b: B, a: A) => (A, B) {
     return (a, b)
 }

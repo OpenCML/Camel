@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // The passes of the core, declared the way the language declares a function (design principles
-// 9.3). A pass is a function of a program's graph, `(f: F) => F!`; its parameters are the
+// 10.1). A pass is a function of a program's graph, `(f: F) => F!`; its parameters are the
 // `with` parameters of its declaration, and the pipeline reads them from here. There is no
 // second declaration of a pass's name, parameters or documentation in C++: the implementation of
 // each one is a kernel of the core, keyed by the module and the name below.
@@ -54,7 +54,7 @@ export native func macro::<F>(f: F) => F! uses f when is_function::<F>() from 's
 /// value the pass cannot see whole is left as it is and reported by a warning.
 ///
 /// It is a step of `std::opt`: the optimizer runs it first, as part of its own definition, so no
-/// call through a value and no closure is left when its rounds begin (design principles 9.1 -- what
+/// call through a value and no closure is left when its rounds begin (design principles 10.1 -- what
 /// a pass does is its own business -- and 9.2 -- the driver runs what the program wrote and inserts
 /// nothing). Naming it here runs it where it is written, with the report below; the run `std::opt`
 /// makes of it comes later and finds nothing left to lower.
@@ -229,7 +229,7 @@ export native func jit::<F>(f: F) => F! uses f when is_function::<F>() from 'std
 /// The intent that every call of this function is to be expanded by an inliner (`std::opt`'s
 /// inline). The language declares the tag only: no inliner in this tree reads `#inline` yet.
 /// Reading it today is a declaration read (`graph.declaration_tag_names` and `camel inspect
-/// --tags`), not a semantic one (design principles 6.2).
+/// --tags`), not a semantic one (design principles 9.2).
 export tag inline on func
 
 /// The intent that no call of this function is to be expanded by an inliner (`std::opt`'s inline).
@@ -242,19 +242,19 @@ export tag noinline on func
 /// against -- `std::defunctionalize`, run silently, so no call through a function value and no
 /// closure is left when the rounds begin -- and then repeats call rewriting, folding, cse, algebra
 /// and dce until the graph settles. The lowering is this pass's own first step, not a step the
-/// driver adds: naming `std::opt` is asking for the whole of it (design principles 9.1, 9.2).
+/// driver adds: naming `std::opt` is asking for the whole of it (design principles 10.1, 10.2).
 /// Its scope is every graph reachable from the entry, including functions passed on as values; it
 /// clones each graph it rewrites, so the old program's values keep the graphs they held.
 with <
     /// Keep the algebraic stage to strictly equivalent floating-point transformations
-    /// (design principles 7.4).
+    /// (design principles 8.4).
     safe_fp: bool = false,
     /// Nodes specialization and inlining may copy before the remaining calls are left as calls;
-    /// 0 stops them (design principles 9.6).
+    /// 0 stops them (design principles 10.5).
     growth_budget: int = 4096,
     /// Bytes of constants folding may materialize in a graph. Folding buys run time with
     /// compile-time memory, which a large value does not repay: a value above this is left as the
-    /// computation that builds it (design principles 9.6); 0 materializes none.
+    /// computation that builds it (design principles 10.5); 0 materializes none.
     constant_budget: int = 8388608,
     /// Test of the generic passes' screens: give the graphs they skip to the pass anyway and
     /// fail if it rewrites one.
@@ -329,7 +329,7 @@ with <
     /// Print, at exit, how often the run reached an execution plan: the steady path asks the store
     /// once per graph and then borrows the plan it holds, so the asks must not follow the operator
     /// calls. A run that does not ask prints nothing, and the switch is a pass parameter rather than
-    /// an environment variable (design principles 9.3).
+    /// an environment variable (design principles 10.3).
     counts: bool = false,
     /// The clock this run reads and waits on: "real" for the process's clock, "virtual" for the
     /// run's own clock, which starts at 0 and moves only to a held wait's deadline when the run
@@ -432,7 +432,7 @@ namespace cxx {
     
     /// Inlining only.
     with </// Nodes specialization and inlining may copy before the remaining calls are left as calls;
-    /// 0 stops them (design principles 9.6).
+    /// 0 stops them (design principles 10.5).
     growth_budget: int = 4096>
     export native func inline::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::inline'
     
@@ -458,7 +458,7 @@ namespace cxx {
     
     /// Constant folding.
     with </// Bytes of constants this pass may materialize in a graph; a value above it is left as the
-    /// computation that builds it (design principles 9.6); 0 materializes none.
+    /// computation that builds it (design principles 10.5); 0 materializes none.
     constant_budget: int = 8388608>
     export native func fold::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::fold'
     
@@ -466,7 +466,7 @@ namespace cxx {
     /// `safe_fp` is true).
     with <
         /// Keep the algebraic stage to strictly equivalent floating-point transformations
-        /// (design principles 7.4).
+        /// (design principles 8.4).
         safe_fp: bool = false,
         /// Apply only the integer neutral elements (x + 0, 0 + x, x - 0, x * 1, 1 * x), not the
         /// merging of like terms and constant factors (the C++ reference mode).
@@ -483,7 +483,7 @@ namespace cxx {
         /// exactly the writings it had.
         rounds: int = 6,
         /// Keep the rules to the ones that hold bit for bit, as `safe_fp=true` does for
-        /// `std::opt` (design principles 7.4).
+        /// `std::opt` (design principles 8.4).
         strict: bool = false
     >
     export native func saturate::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::saturate'
@@ -496,7 +496,7 @@ namespace cxx {
     values_only: bool = false>
     export native func dce::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::dce'
     
-    /// The transitive reduction over ordering edges (docs/design/effects/edges.cn.md 5.4): an order
+    /// The transitive reduction over ordering edges (docs/design/evaluation/evaluation.cn.md 7): an order
     /// edge A -> C goes away when a path of order edges already orders the two ends. A sync block's
     /// statements are one chain and carry no redundancy.
     export native func order::<F>(f: F) => F! pure when is_function::<F>() from 'std:cxx::order'

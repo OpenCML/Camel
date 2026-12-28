@@ -5,7 +5,7 @@
 /**
  * The `atomic` block through `std::cml`: the case is printed as source, and the body stands after the
  * `do` of the round it belongs to (`do atomic (console) {`), which is the place the source could have
- * written it and the only place the language reads the word now (design concurrency, layer 4: `Atomic`
+ * written it and the only place the language reads the word now (docs/design/evaluation/concurrency.cn.md 4: `Atomic`
  * 区域只出现在 `EACH` 的体里), so a printer that wrote it anywhere else would write source the parser
  * refuses.
  *

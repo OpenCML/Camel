@@ -1,5 +1,5 @@
 /**
- * A `with` argument of type `never` is not resolved at all (design principles 3.9; the author's
+ * A `with` argument of type `never` is not resolved at all (design principles 3.6; the author's
  * the rule on `never-argument-scope`): the call never runs, so which overload it
  * would have taken is not a question. A `never` value fits every parameter, so it must not be
  * allowed to make two overloads fit at once: the warning is the one such a call gets and no

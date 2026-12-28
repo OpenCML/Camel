@@ -1,5 +1,5 @@
 // A module the search roots do not hold: the report names the module and says where it looked, so
-// a reader can tell a missing file from a missing root (design principles 10.1).
+// a reader can tell a missing file from a missing root (design principles 14.1).
 
 import { nothing } from no_such_module
 

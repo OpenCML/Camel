@@ -3,7 +3,7 @@
 
 /*
  * Helpers for a recursive enum in the C++ a Camel program is translated into
- * (docs/design/cpp-standalone). A field whose type contains the enum itself is held through
+ * (docs/design/targets/cpp.cn.md). A field whose type contains the enum itself is held through
  * `std::shared_ptr`; three things then need an explicit stack instead of the native one:
  *
  *  - freeing: a chain of a million nodes would free its tail recursively. The generated

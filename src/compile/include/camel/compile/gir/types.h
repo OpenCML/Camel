@@ -28,7 +28,7 @@ enum class LinkType {
     /// order when both of them run, and neither end runs because of it.
     Order,
     /// The statement written directly before this one in the same `sync` block
-    /// (docs/design/effects/edges.cn.md 1.5): it orders like an order edge and it is *used* like
+    /// (docs/design/evaluation/evaluation.cn.md 2): it orders like an order edge and it is *used* like
     /// a data port, so both ends run.
     Sync,
 };

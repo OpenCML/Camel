@@ -1,6 +1,6 @@
 /**
  * A branch whose arms are a named struct and an unnamed struct with the same fields has the named
- * type, whichever arm comes first (design principles 5.2: the unnamed value enters the named type).
+ * type, whichever arm comes first (design principles 7.2: the unnamed value enters the named type).
  * The result is a `Point`, so it stands in an array of `Point` and in a call that asks for one.
  */
 
@@ -8,7 +8,7 @@ type Point = { x: int, y: int }
 
 func sum(ps: Point[]) => int {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // (`docs/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // `fold` is the shape for a final state and answers the initial one where the space is empty.
     return ps->fold<func (acc, p) { acc + p.x + p.y }, 0>
 }

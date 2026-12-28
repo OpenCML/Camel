@@ -1,6 +1,6 @@
 /**
  * What autodiff differentiates for a direct call of an `#impl` function (design principles
- * 10.4): the body is the semantics and the kernel is the execution, so the derivative is the
+ * 8.8): the body is the semantics and the kernel is the execution, so the derivative is the
  * body's, and the kernel's own registered rule does not take part.
  *
  * The function lives in `test_support`, where `t` is the body `a * b` and its kernel is the

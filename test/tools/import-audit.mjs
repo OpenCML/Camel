@@ -17,7 +17,7 @@
 //             strictness note). A module-level `let` in a Camel module is a root-graph node and
 //             is not evaluated either.
 //   class=b   import does work that must stay there until the author rules otherwise: today
-//             `python` and `pyplot` initialise CPython in `load()`, and docs/technical/50 says
+//             `python` and `pyplot` initialise CPython in `load()`, and docs/internals/host-tools.cn.md 5 says
 //             why moving it changes error codes and which module owns the interpreter's setup.
 //   class=a   import does work that is cheap to move to first use. The table is empty: the scan
 //             below refuses to keep it empty silently.
@@ -87,12 +87,12 @@ const IMPORT_TIME_WORK = {
     python: {
         class: 'b',
         reason:
-            'load() initialises CPython and checks the venv version (docs/technical/50_pyplot_cpython_init.md)',
+            'load() initialises CPython and checks the venv version (docs/internals/host-tools.cn.md 5)',
     },
     pyplot: {
         class: 'b',
         reason:
-            'load() initialises CPython and adds site-packages (docs/technical/50, another task owns the fix)',
+            'load() initialises CPython and adds site-packages (docs/internals/host-tools.cn.md 5, another task owns the fix)',
     },
 }
 
@@ -273,7 +273,7 @@ function caseDir() {
 // that no stale `.cmc`/`.cmo` of a previous run can stand in for the source.
 //
 // The entry declares no return type: a declared type is the ask to write the value (design
-// principles 9.8), and a corpus program whose subject is not its own declaration has had the
+// principles 10.6), and a corpus program whose subject is not its own declaration has had the
 // declaration taken off -- `=> int { return 0 }` would make the driver write `0` after the
 // program's own output, and every row would then be dirty for a reason that is not import-time
 // work. With no declaration the program writes nothing, which is the shape this audit is about.
@@ -538,7 +538,7 @@ function main(argv) {
             if (!declared) {
                 for (const hit of scan.hits) {
                     failures.push(
-                        `import ${module}: ${hit.shape} at ${hit.where} is import-time work and the table calls the row class=c; classify it (docs/technical/53_import_cost_audit.md) or move it to first use — ${hit.code}`,
+                        `import ${module}: ${hit.shape} at ${hit.where} is import-time work and the table calls the row class=c; classify it (docs/internals/host-tools.cn.md 8) or move it to first use — ${hit.code}`,
                     )
                 }
             }
@@ -586,7 +586,7 @@ function main(argv) {
         if (class_ === 'c') {
             for (const hit of scan.hits) {
                 failures.push(
-                    `import ${module}: ${hit.shape} at ${hit.where} is import-time work and the table calls the row class=c; classify it (docs/technical/53_import_cost_audit.md) or move it to first use — ${hit.code}`,
+                    `import ${module}: ${hit.shape} at ${hit.where} is import-time work and the table calls the row class=c; classify it (docs/internals/host-tools.cn.md 8) or move it to first use — ${hit.code}`,
                 )
             }
         }

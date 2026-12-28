@@ -145,7 +145,7 @@ bool sameTuple(const std::vector<Type *> &left, const std::vector<Type *> &right
 }
 
 /// The `with` values an instance was asked for, as the key they stand for: what makes two asks the
-/// same instance (design principles 5.4, 5.5).
+/// same instance (design principles 7.4, 7.5).
 std::string withArgumentsKey(const RuleWithArguments &with) {
     std::string key;
     for (const auto &value : with) {

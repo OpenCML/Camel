@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The resources of an operator (docs/design/op-semantics, section 8): what an operator reads
+ * The resources of an operator (docs/design/operators/record.cn.md, section 1): what an operator reads
  * and writes besides its operands' values, declared as data so that a scheduler can tell two
  * effects that touch the same thing from two that do not.
  *
- * Only some things have an identity a program can observe (design principles 10.5): a `var`
+ * Only some things have an identity a program can observe (design principles 3.3): a `var`
  * cell, an object changed in place through a `var` parameter or an in-place form, an object a
  * module wraps (Tiles' device memory, a Python object). Every other value can be copied or
  * shared at will and is not a resource. Besides those, some state is named by no value at all:
@@ -57,7 +57,7 @@ class Type;
 
 namespace camel::core::sem {
 
-/// The class of a resource (design principles 10.5, "有身份的东西要列明").
+/// The class of a resource (design principles 3.3).
 enum class ResourceClass : uint8_t {
     /// Any of the others: what an undeclared operator may touch.
     Unknown = 0,
@@ -73,7 +73,7 @@ enum class ResourceClass : uint8_t {
     Ambient,
     /// A value with identity a handle type declares (`type Stream& = ...`); the resource's
     /// name is the declaring type's qualified name, and the value node tells one handle from
-    /// another (design effects plan 3.2). Two handles of one declaration are two resources.
+    /// another (docs/design/evaluation/resources.cn.md 1). Two handles of one declaration are two resources.
     Handle,
 };
 
@@ -143,7 +143,7 @@ inline bool writes(AccessMode mode) { return mode != AccessMode::Read; }
 AccessMode uniteAccess(AccessMode left, AccessMode right);
 
 /// The modifiers a resource declaration writes (design principles 3.3, "资源修饰词说明写满足哪些
-/// 等式"; the framework is docs/design/effects/README.cn.md). They say which of the four equalities
+/// 等式"; the framework is docs/design/evaluation/resources.cn.md). They say which of the four equalities
 /// an access to the resource satisfies, so a pass can decide what it may do with the access without
 /// knowing the operator: `unordered` (a write commutes with a write), `idempotent` (the same write
 /// twice is one), `overwriting` (a later write replaces an earlier one), `readonly` (no access ever
@@ -312,7 +312,7 @@ struct ResourceSpec {
     /// process): such operators keep the order the program gives them among themselves.
     bool externalEffect = false;
     /// The operator reads the *spelling* of the program: a name, a source position, the order the
-    /// program was written in, the text a node shows (design principles 9.5). It is not a resource
+    /// program was written in, the text a node shows (design principles 10.4). It is not a resource
     /// -- nothing orders two of these and nothing outside the program is touched -- so it is a
     /// separate component of the spec rather than an access, and it is declared the same way: by
     /// the operator, once, here.
@@ -344,7 +344,7 @@ struct ResourceSpec {
 };
 
 /**
- * The resources a function type publishes (design effects plan 2.2): what a call to a function
+ * The resources a function type publishes (docs/design/evaluation/resources.cn.md 4): what a call to a function
  * of this type touches, named in the callee's parameter numbering (with parameters first, then
  * ordinary ones, as `varMarks` numbers them).
  *
@@ -411,7 +411,7 @@ struct ResourceSignature {
     /// program does not own, so a signature that names one carries this too: writing `console` in a
     /// clause promises the effect that comes with it (design principles 3.3).
     bool external = false;
-    /// The body reads the spelling of the program (design principles 9.5): a name, a source
+    /// The body reads the spelling of the program (design principles 10.4): a name, a source
     /// position, the creation order or the creation number of a node, the text a node shows. This
     /// is the capability a declaration writes with the word `spelling` in its clause, the way it
     /// writes `pure` or `uses`; a body whose signature does not carry it is proved by the compiler
@@ -460,7 +460,7 @@ inline void ambientCarriesExternal(ResourceSignature &signature) {
 /// Whether a call that touches `source` may stand where `target` is promised: one signature
 /// covers another when it allows no less, so the caller is told at least what it gets.
 ///
-/// This is the whole of the resource half of function assignability (design effects plan 2.2,
+/// This is the whole of the resource half of function assignability (docs/design/evaluation/resources.cn.md 4,
 /// design principles 3.3), and it is what "the resources the argument infers are within the
 /// resources the parameter asks for" means at a call. A `Generic` target promises nothing and
 /// covers anything; a `Generic` source cannot be proved to fit a `Concrete` target, so it does
@@ -475,7 +475,7 @@ bool onlyAllowsAccess(
     const ResourceSignature &target, bool write, ResourceClass cls, std::string_view name);
 
 /// The signature that allows both of two `Concrete` signatures: what a call carries once a position
-/// written `uses S` -- at least S (release principles 3.3) -- is handed a value whose own type
+/// written `uses S` -- at least S (principles 3.3) -- is handed a value whose own type
 /// names resources as well. The call is the position's and the value's at once, so the answer is
 /// the union of the two sets: a parameter use is united by (parameter, class, resource) with the
 /// wider access mode, ambient uses by name, captures and classes by membership. What the two
@@ -495,7 +495,7 @@ ResourceSignature both(const ResourceSignature &left, const ResourceSignature &r
 /// ambient resource names has nothing that could explain it but a write.
 bool writesSomething(const ResourceSignature &signature);
 
-/// Whether a resource of this class is state outside the program (design principles 3.3, 10.5):
+/// Whether a resource of this class is state outside the program (design principles 3.3):
 /// the console, the file system, a module's own state, a resource nobody itemized. A variable or
 /// an object is the program's own; a handle is a value the program owns -- but its reader may
 /// stand in a graph this one cannot see, which is why a *write* of one is asked separately (see
@@ -541,7 +541,7 @@ std::span<const std::string_view> standardResourceNames();
 std::string resourceDisplayName(std::string_view key);
 bool isStandardResource(std::string_view name);
 
-/// Whether values of `type` are handles (design effects plan 3.1): the type is a nominal type
+/// Whether values of `type` are handles (docs/design/evaluation/resources.cn.md 4): the type is a nominal type
 /// declaration written as a named reference type (`type Stream& = ...`). A handle is one resource
 /// per value; two values of the type are two resources.
 bool isHandleType(const type::Type *type);

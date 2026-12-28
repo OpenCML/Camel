@@ -47,7 +47,7 @@ The rules, each one enforced where it is cheap to:
   its sampled copies in the slow layer.
 - **A repo-process plan checks the repository, not the language.** The gate's own scripts and tool
   self-checks (`test/plans/repo/tools/**`), the plan-inventory walk (`repo/gate/**`) and the docs
-  walks (`repo/docs_links`, `repo/docs_headers`, `repo/docs_ai_reference`, `repo/docs/tutorial_images`)
+  walks (`repo/docs_links`, `repo/docs_headers`, `repo/docs_ai_reference`)
   live under `test/plans/repo/`, with their cases and fixtures beside them under `test/cases/repo/**`
   and `test/plans/repo/**`. They are not part of the language suite: `test/plans`, `all`, `npm run
   test` and every release gate layer leave them out, and a run reads them only when it names the
@@ -186,7 +186,7 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   220 s for about 7,300 cases, so one case over 2 s is already a percent of it.
 - **What the slow layer also holds, and why.** Beyond the cases over 2 s, it holds the work that is large
   but answers a question the developer loop does not ask each time: the corpus sweeps (one case per
-  file of `examples`, `tutorial_examples`, `exemplars`, `showcase_*`), the drivers that read the whole tree
+  file of `examples`, `exemplars`, `showcase_*`), the drivers that read the whole tree
   (`modules/stdlib_registry`), the timing readings, the entries marked `known_fail`, and the entries that
   rerun a program under `--gc-stress` or `--gc-check` -- they guard that no raw pointer is held across a
   safepoint while the collector moves objects, which only a collection-heavy run can show. A program that
@@ -1994,7 +1994,7 @@ Available helpers:
 - `fail(message?)`
 - `approx(actual, expected, tolerance?)`
 - `ulp(actual, expected, bound?, bits?)` — the assertion a transcendental result is allowed to carry.
-  Design principles 7.1 promises `exp`, `log` and the rest an error of at most a written number of
+  Design principles 8.1 promises `exp`, `log` and the rest an error of at most a written number of
   ulps, "not the same bits on every device", so a case that pins such a number bit for bit asserts
   something the language never promised, and a platform-limited `known_fail` around it hides the
   real errors that come later. `ulp` answers whether `actual` is within `bound` (default 2) units in

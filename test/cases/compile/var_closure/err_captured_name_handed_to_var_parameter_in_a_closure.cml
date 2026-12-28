@@ -1,7 +1,7 @@
 /**
  * A closure hands a name it captured to a `var` parameter: `bump` writes `x` back where the call
  * stands, and that write is a write of a name the closure holds the value of (design principles
- * 3.5, 197). The report names the closure and the three ways out, exactly as it does for the
+ * 3.5). The report names the closure and the three ways out, exactly as it does for the
  * assignment written inside the closure (`err_closure_assigns_captured.cml`).
  *
  * The call site is what makes this case worth having: the write is a callee's, so the refusal is

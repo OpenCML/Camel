@@ -2,7 +2,7 @@
 
 ort_slice_bounds.cml slices x[0 : int(sum(x))]. A bound of that slice node is a position from 0 to
 the length, so a negative one is the fault `SliceOutOfRange`, as an end past the length is (design
-principles 3.9, 5.4). Each model (the slice alone, and inside a branch on the data) is run on ONNX
+principles 3.6, 7.4). Each model (the slice alone, and inside a branch on the data) is run on ONNX
 Runtime: in-range ends give the NumPy slice, out-of-range and negative ends must make the run
 fail.
 

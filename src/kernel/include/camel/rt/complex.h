@@ -9,7 +9,7 @@
  *   - +, -, * and unary - are std::complex's, the same arithmetic the runtime's
  *     complexBinary computes in the width of the parts;
  *   - / is std::complex's division, which is the IEEE division of each part: a zero divisor gives
- *     an infinity or a NaN, not a fault (design principles 7.1).
+ *     an infinity or a NaN, not a fault (design principles 8.1).
  *   - `z ^ w` is the runtime's complexPower: a whole exponent is repeated squaring (so `z ^ 2`
  *     is exactly `z * z`, and a negative one takes the reciprocal), any other exponent is
  *     std::pow;

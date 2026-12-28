@@ -1,5 +1,5 @@
 /**
- * `xs = xs->sort` binds the variable to a new, sorted array (design principles 11.3).
+ * `xs = xs->sort` binds the variable to a new, sorted array (design principles 14.5).
  * When nothing but the variable refers to the old array it is sorted in place; when something
  * else does (here `before`, `kept`, the caller's array), that keeps its value. The forms: a
  * local variable, the call written `sort(xs)`, a `var` parameter, a name read from inside a

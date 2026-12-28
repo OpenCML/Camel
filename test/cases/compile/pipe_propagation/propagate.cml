@@ -1,6 +1,6 @@
 /**
  * `x -> f` where `x` is a `T?` or a `T!` that no overload of `f` takes as it is (design principles
- * 3.9): a null `x` gives null, a failed `x` gives its error as it is, and anything else calls `f`
+ * 3.6): a null `x` gives null, a failed `x` gives its error as it is, and anything else calls `f`
  * with the value. The result is a `U?` (`U!`), so a pipeline writes only the normal path and
  * handles the failure once at its end with `??` or `!!`.
  */

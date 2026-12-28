@@ -63,8 +63,8 @@ translation in std::cpp yet.
 ```
 
 The refusal is not about this program's shapes: a tensor graph with fully static extents is
-refused the same way, and `docs/technical/43_rows_labels_and_keys.md` records that `std::cpp`
-refuses tensors entirely, since tensors are a later phase of `design/cpp-standalone`. That phase
+refused the same way: `std::cpp`
+refuses tensors entirely, since tensors are a later phase of that back end. That phase
 is not reached yet, which is a stage of the back end and not a defect of this program.
 
 **The `cpp` column waits until the C++ back end carries tensors; this table is read as three

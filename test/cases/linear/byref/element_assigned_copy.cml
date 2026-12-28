@@ -1,7 +1,7 @@
 /**
  * A path assignment into a value that is shared copies, and what the other name holds stays as
  * it was: after `let a = v`, writing through `v` does not change `a`
- * (docs/design-principles.cn.md 3.5, 10.5).
+ * (docs/design-principles.cn.md 3.5).
  */
 
 func main() sync {

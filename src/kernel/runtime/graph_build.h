@@ -38,7 +38,7 @@ struct GCGraphDebugRecord {
     bool nameComesFromSource = true;
     // The kernel an `#impl` function's semantic body implements (GCGraph::implKernelUri), empty
     // for every other graph. A direct call of the function is one OPER of that kernel, and the
-    // link back from that OPER to this body is what design principles 10.4 needs: a consumer
+    // link back from that OPER to this body is what design principles 8.8 needs: a consumer
     // that must see inside the function (autodiff, fusion, export, a rule) reaches the body
     // through it instead of the kernel's own rule.
     std::string implKernelUri;
@@ -336,8 +336,8 @@ void collectStaticGraphRefsRecursive(
 /// and a sync predecessor, FUNC with a callee, CALL with a callee input. Throws std::runtime_error;
 /// inside a pass that becomes RuntimeDiag::PassInternalError naming the pass.
 void validateRuntimeGraphPayload(const Program &program, const GCGraph *graph);
-/// The branch-arm invariant (branch_arms.cpp; docs/technical/17_graph_rewrite_api_contracts.md,
-/// 4.1): between a PICK and its merge every executed node belongs to exactly one arm. Part of
+/// The branch-arm invariant (branch_arms.cpp; docs/design/graph-model/model.cn.md,
+/// 5.4): between a PICK and its merge every executed node belongs to exactly one arm. Part of
 /// validateRuntimeGraphPayload; throws std::runtime_error naming the graph, the node and the arms.
 void validateRuntimeBranchArms(const Program &program, const GCGraph *graph);
 /// The type invariant (graph_types.cpp): no type on the graph (function type, runtime, static

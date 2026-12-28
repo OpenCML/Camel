@@ -38,7 +38,7 @@
 import { mean, sum } from tensor
 import { vjp } from vjp
 
-/// The library's spelling: the differentiated value is an ordinary parameter (design principles 9.9).
+/// The library's spelling: the differentiated value is an ordinary parameter (design principles 12.1).
 func f(x: float[...]) => float {
     return sum(mean<1, true>(x))
 }

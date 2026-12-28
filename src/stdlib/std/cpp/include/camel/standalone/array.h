@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * `T[]` in the programs std::cpp writes (docs/design/cpp-standalone/README.cn.md, 4 and 5.2).
+ * `T[]` in the programs std::cpp writes (docs/design/targets/cpp.cn.md, 3, 4).
  *
  * An Array<T> is one pointer to a block {references, size, capacity, elements}; the empty
  * array is the null pointer. The elements are the C++ values of T, so an `int[]` is a run of
- * int64_t. An array is a value (design principles 11.3: `append` returns a new array): two
+ * int64_t. An array is a value (design principles 14.5: `append` returns a new array): two
  * holders of one block never see a change, because a block is changed only while it has one
  * holder. The operations that give a new array take their first argument by value; when the
  * generated code passes its last use (std::move) and nothing else holds the block, they change
@@ -44,12 +44,12 @@ using namespace camel::rt;
 /// The plan's answer for one update, carried into the generated code.
 ///
 /// The decision is made once, in the execution plan (`ExecPlan::storageReuseAt`, the rule of
-/// docs/design/arrays-memory/README.cn.md 4.3.1), and the program `std::cpp` writes names it
+/// docs/design/values/semantics.cn.md 2), and the program `std::cpp` writes names it
 /// here instead of deciding again: `camel inspect --copies` prints the same answers for the same
 /// node, so a reader of the generated code and a reader of the reading are reading one table.
 ///
 /// The three answers cannot differ in this target's values, and that is a property of the target
-/// rather than a gap: an `Array<T>` is a value (design principles 11.3), so an update never writes
+/// rather than a gap: an `Array<T>` is a value (design principles 14.5), so an update never writes
 /// the block another holder sees -- a shared block is copied and a block with one holder is this
 /// value's own (10.5). `ByCount` is therefore what an update here does anyway, `InPlace` says the
 /// plan proved the count will answer one, and `Copy` says the plan proved the storage must not be
@@ -108,7 +108,7 @@ template <typename T> class Array {
         return Array(items, shape);
     }
 
-    /// A value of no rank: the one element *is* the value (design principles 5.4). A position whose
+    /// A value of no rank: the one element *is* the value (design principles 7.4). A position whose
     /// type is `f32[..]` holds such a value when something is written into it, and the difference
     /// between it and an array of one element is what `println` prints (`1.5` and `[1.5]`), so it
     /// is made by its own constructor rather than by appending one element.
@@ -193,13 +193,13 @@ template <typename T> class Array {
     std::size_t size() const noexcept { return rep_ != nullptr ? rep_->size : 0; }
     bool empty() const noexcept { return size() == 0; }
     /// The dimensions of the value, and one of them. An array built by appending is one
-    /// dimensional; a literal of several dimensions states its shape (design principles 5.4: the
+    /// dimensional; a literal of several dimensions states its shape (design principles 7.4: the
     /// shape is part of the value, not of the name). `size()` is the number of elements either way,
     /// which is what the operators that run over the whole value read.
     static constexpr std::size_t kMaxRank = 8;
     std::size_t rank() const noexcept { return rep_ != nullptr ? rep_->rank : 0; }
     /// Whether the shape recorded is the one with no dimensions (`setShape` with rank 0): the value
-    /// is the element it holds (design principles 5.4), and prints as that element. A block that
+    /// is the element it holds (design principles 7.4), and prints as that element. A block that
     /// records no shape at all is a different thing -- `rank() == 0` too, because there is no rank
     /// to state -- and reads as one dimension of `size()` elements. Rank zero is a fact, not a
     /// number: the shape is there, and it is zero-dimensional.
@@ -251,7 +251,7 @@ template <typename T> class Array {
     /// Adds `item` at the end, in place when the block is this array's alone.
     ///
     /// An appended array is one dimension of what it holds, and it now says so: the rank is left at
-    /// 0 only for a value that *is* the element (design principles 5.4), and a value of one element
+    /// 0 only for a value that *is* the element (design principles 7.4), and a value of one element
     /// with no rank is indistinguishable from it -- `println` would write `2.0` where the
     /// interpreter writes
     /// `[2.0]`. A value grown past one dimension keeps the extents it was given.
@@ -276,7 +276,7 @@ template <typename T> class Array {
     }
 
     friend bool operator==(const Array &a, const Array &b) {
-        // By content, element by element (design principles 4.2); not short-cut by identity:
+        // By content, element by element (design principles 6.2); not short-cut by identity:
         // an array that holds a NaN does not equal itself.
         if (a.size() != b.size()) {
             return false;
@@ -359,7 +359,7 @@ template <typename T> class Array {
     /// with the reduced one dropped, or written as one when the caller asked to keep it. The source
     /// may hold another element type, which is why this reads its shape and not its elements: an
     /// argmax answers positions of the value it read. A value of one dimension leaves no dimension
-    /// at all -- the answer *is* the one element it reduced to (design principles 5.4) -- so rank
+    /// at all -- the answer *is* the one element it reduced to (design principles 7.4) -- so rank
     /// zero is recorded as the fact it is (`zeroDim`), and the answer prints as that element rather
     /// than as an array of one.
     template <typename U>
@@ -422,7 +422,7 @@ template <typename T> class Array {
     };
     static Rep *allocate(std::size_t capacity) {
         // Checked here rather than at the class scope: the array of a struct that holds the array
-        // (`Node { children: Node[] }`, design principles 5.2) names its element type before that
+        // (`Node { children: Node[] }`, design principles 7.2) names its element type before that
         // type is complete, and the alignment is only ever needed to allocate.
         static_assert(alignof(T) <= alignof(Rep), "elements must not need more alignment");
         auto *rep       = static_cast<Rep *>(::operator new(sizeof(Rep) + capacity * sizeof(T)));
@@ -520,7 +520,7 @@ Array<T> filledArray(const Array<int64_t> &shape, T fill, const char *op, const 
 }
 
 /// `xs[i]` on a value of several dimensions: the i-th row -- one dimension less than the value and
-/// of the row's own extent, which is the slab the interpreter hands back (design principles 5.4). A
+/// of the row's own extent, which is the slab the interpreter hands back (design principles 7.4). A
 /// position outside the first dimension is IndexOutOfRange at `site`, as it is on a value of one
 /// dimension. The elements are copied, so the row is a value of its own and a write to either is no
 /// write to the other.
@@ -541,7 +541,7 @@ template <typename T> Array<T> atRow(const Array<T> &xs, int64_t index, const Si
     return Array<T>::window(xs, static_cast<std::size_t>(index) * inner, 1, xs.rank());
 }
 
-/// `xs as f32[2, 3]` where the type states the shape (design principles 5.4: the conversion is
+/// `xs as f32[2, 3]` where the type states the shape (design principles 7.4: the conversion is
 /// where a shape is checked). The C++ value is the array either way, so the check is all there is
 /// to write: a value that does not hold the extents the type states is the fault the interpreter
 /// reports, in its own words and its own place -- `conversion to 'f32[2, 3]' failed: the array has
@@ -559,7 +559,7 @@ Array<T> asShape(
         // comprehension. The interpreter's value has a shape, so the two cannot be compared here,
         // and a program that is right must not stop because of a record that is missing: the
         // conversion answers the value. Which producers those are is the next defect of this kind
-        // (design docs/design/cpp-standalone/README.cn.md 12.2), and the check below is the one
+        // (design docs/design/targets/cpp.cn.md 11), and the check below is the one
         // that runs wherever the shape did travel with the value.
         return xs;
     }
@@ -623,7 +623,7 @@ void gatherAxisPlane(
 
 /// `xs[i, axis]` -- a position that names the dimension it drops: the value without that dimension,
 /// every other one kept whole, which is the slab the interpreter hands back (design principles
-/// 5.4). `m[1, 2]` of an `f32[2, 3]` is written as the position on axis 1 and then the position on
+/// 7.4). `m[1, 2]` of an `f32[2, 3]` is written as the position on axis 1 and then the position on
 /// axis 0, so a position on a whole dimension is what this must answer, not a prefix of the value.
 template <typename T>
 Array<T> atAxis(const Array<T> &xs, int64_t index, int64_t axis, const Site &site) {
@@ -653,7 +653,7 @@ Array<T> atAxis(const Array<T> &xs, int64_t index, int64_t axis, const Site &sit
 /// `xs[i] = value` (std:op/set_index_in_place): the array with that element changed, the index
 /// checked as a read checks it (the same fault, at the same site). The array another holder has
 /// is unchanged -- the block is copied when it is shared, so values stay values (design
-/// principles 10.5). `reuse` is the plan's answer for this very node and is the same answer
+/// principles 3.5). `reuse` is the plan's answer for this very node and is the same answer
 /// `camel inspect --copies` prints; the store cannot be told apart by it, because a shared block is
 /// copied here whatever the plan said and a block with one holder is this value's own -- so the
 /// three answers give the same values, and the word is here to be read, not to change the work.
@@ -668,7 +668,7 @@ setAt(Array<T> xs, int64_t index, std::type_identity_t<T> value, Reuse reuse, co
 
 /// `array:elements` (src/kernel/builtin/operators/array_axis.cpp): the elements in row-major order
 /// as an array of one dimension. An rt::Array keeps the shape its type stated (design
-/// principles 5.4), so a value of several dimensions has to lose it here: `len` is the length of
+/// principles 7.4), so a value of several dimensions has to lose it here: `len` is the length of
 /// the first dimension (stdlib/prelude.cml), and every operator that reads a length after
 /// `some_elements`
 /// -- `array::mean` divides by `len(es)` -- means the element count, which is the first dimension
@@ -731,7 +731,7 @@ template <typename T> Array<T> concat(Array<T> xs, const Array<T> &ys) {
 
 /// `xs->slice<start, end>` (:struct/slice_arr): a bound outside 0..len is SliceOutOfRange at
 /// `site` (values: the start, the end, "an array", the length); an end before the start gives
-/// the empty array (design principles 3.9).
+/// the empty array (design principles 3.6).
 template <typename T>
 Array<T> slice(const Array<T> &xs, int64_t start, int64_t end, const Site &site) {
     const auto n = static_cast<int64_t>(xs.size());
@@ -758,7 +758,7 @@ Array<T> slice(const Array<T> &xs, int64_t start, int64_t end, const Site &site)
 /// length).
 ///
 /// One of a value's dimensions is what is sliced, and every other dimension is kept whole
-/// (design principles 5.4): `m[0..2]` of a rank-2 value is its first two rows, `m[.., 1]` its
+/// (design principles 7.4): `m[0..2]` of a rank-2 value is its first two rows, `m[.., 1]` its
 /// second column, and the dimension sliced takes the length the bounds give it. A negative axis
 /// counts from the last dimension, which for a value of one dimension is 0 either way.
 template <typename T>
@@ -893,7 +893,7 @@ template <typename T> T last(const Array<T> &xs, const Site &site) {
     return xs[xs.size() - 1];
 }
 
-/// The order `min`, `max`, `argsort` and `sort` put two keys in (design principles 7.7): every NaN
+/// The order `min`, `max`, `argsort` and `sort` put two keys in (design principles 8.7): every NaN
 /// after every number, -0 below +0, else the usual one; a string by its bytes and false below
 /// true. It is the runtime's own `numberLess` (src/kernel/builtin/operators/array.cpp), stated here
 /// once because the four kernels that read it are also here.
@@ -913,7 +913,7 @@ template <typename T> bool numberLess(const T &a, const T &b) {
 }
 
 /// `array:sort_*` (src/kernel/builtin/operators/array.cpp): the elements in the order `min` and
-/// `max` use (design principles 7.7) -- every NaN after every number, -0 below +0, else the usual
+/// `max` use (design principles 8.7) -- every NaN after every number, -0 below +0, else the usual
 /// one -- and ties in the order they stand, so the result is the one `xs[argsort(xs)]` gives, a
 /// stable sort of the clone the returning form of the store makes. The shape travels with the
 /// elements: it is the value's own, and sorting a run does not change it. `reuse` is the plan's
@@ -1016,7 +1016,7 @@ template <HalfValue Half> Array<int64_t> halfArgsort(const Array<Half> &xs) {
 }
 
 /// `tensor:reshape` (modules/tensor/kernels/layout.cpp): the same elements in row-major order in
-/// another shape. The shape travels with the value (design principles 5.4), so the result is a
+/// another shape. The shape travels with the value (design principles 7.4), so the result is a
 /// value of that shape -- a target of several dimensions prints its rows, as the interpreter's
 /// does -- and a target that changes the element count is a fault at `site` before anything is
 /// read, with the input's own count in the message. `count` below zero asks nothing.
@@ -1103,7 +1103,7 @@ Array<T> reshapeBy(const Array<T> &xs, const Array<int64_t> &shape, const Site &
     return out;
 }
 
-/// `xs[idx]` with `idx` an array of positions (:op/idx_take, design principles 5.4): the elements
+/// `xs[idx]` with `idx` an array of positions (:op/idx_take, design principles 7.4): the elements
 /// those positions name, in that order, as a copy. A position outside the array is
 /// IndexOutOfRange at `site` with the position as written, as a plain read is; a position taken
 /// twice is taken twice. The value read is a rank-1 one, so the third word of the call -- the
@@ -1171,7 +1171,7 @@ template <typename T> int64_t numel(const Array<T> &xs) { return static_cast<int
 /// own, and nothing is transposed first -- and the answer keeps the dimensions it did not reduce,
 /// or keeps the reduced one as a one when the caller asked for that. A value of one dimension is
 /// the case where there is nothing else: its one lane is the whole value, so the answer is of no
-/// dimension and *is* the element it reduced to (design principles 5.4), which is why the walk runs
+/// dimension and *is* the element it reduced to (design principles 7.4), which is why the walk runs
 /// over the rank the value has rather than over two or more. `R` is the answer's element type,
 /// which is not always the source's: an argmax answers positions.
 ///
@@ -1263,7 +1263,7 @@ Array<T> sumAxis(
 /// `InvalidArgument` ("a reduction over no elements") at `empty`, raised before the walk reads a
 /// lane -- the interpreter's own fault, sentence and position (`tensor/kernels/reduce.cpp`,
 /// `ReduceOp::Mean` with `split.extent == 0`). One program answers one way on every back end
-/// (design principles 3.9), so a `f32[2, 0]` reduced on axis 1 is that fault and not a NaN: a
+/// (design principles 3.6), so a `f32[2, 0]` reduced on axis 1 is that fault and not a NaN: a
 /// NaN is what dividing nothing by nothing would give, and there is nothing to divide.
 template <typename T>
 Array<T> meanAxis(
@@ -1421,7 +1421,7 @@ template <bool Maximum, typename T> bool beyondExtreme(T v, T best) {
 /// of the first element of the lane that equals its maximum (minimum), or of its first NaN. The
 /// answer's element type is int64 whatever the source holds, so it is a value of positions and not
 /// of elements; a lane with no element has no position, and the interpreter refuses that. A value
-/// of one dimension answers one position, which is the answer itself (design principles 5.4).
+/// of one dimension answers one position, which is the answer itself (design principles 7.4).
 template <bool Maximum, typename T>
 Array<int64_t> argExtremeAxis(
     const Array<T> &xs, int64_t axisArg, bool keepDims, const Site &negative, const Site &invalid,
@@ -1590,7 +1590,7 @@ inline Str join(const Array<Str> &xs, const Str &separator) {
 }
 
 /// `for c in s` (:struct/iter_str): the code points of `s`, each a one-character string, in
-/// order — what `s[i]` gives for every `i` (design principles 11.1).
+/// order — what `s[i]` gives for every `i` (design principles 14.5).
 inline Array<Str> chars(const Str &s) {
     const std::string_view text = s.view();
     Array<Str> out;

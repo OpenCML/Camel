@@ -8,7 +8,7 @@
 
 其余几种计算各有原生写法：
 
-- **归约与可结合的递推**：`fold`、`pairwise_fold`、`pairwise_scan`；`reassociate` 默认允许及其含义见 [参考：重复](../reference/repetition.cn.md) 第 10.1 节。
+- **归约与可结合的递推**：`fold`、`pairwise_fold`、`pairwise_scan`；`reassociate` 默认允许及其含义见 [参考：重复](../../reference/repetition.cn.md) 第 10.1 节。
 - **不可结合的递推**：本质串行，写 `loop`。
 - **二维波前**：外层 `loop` 沿反对角线走，内层 `each`；或由库给 `wavefront`。
 
@@ -22,7 +22,7 @@
 
 下面是标准库里的循环规则（节选），都写成规则加体变量。区间两端都写时留空格（原则 6.1）。
 
-**改成无序**：各轮互不冲突、并且各轮不写或不会故障且已知终止的有序推导式改成 `each`。条件里的"不写"、"不会故障"由 `pure(e)`、`may_fault(e)` 与终止事实回答（`docs/design/release/graph-editing/facts.cn.md` 第 3 节）；下面的示意代码只写出交换这一半。
+**改成无序**：各轮互不冲突、并且各轮不写或不会故障且已知终止的有序推导式改成 `each`。条件里的"不写"、"不会故障"由 `pure(e)`、`may_fault(e)` 与终止事实回答（`docs/design/graph-editing/facts.cn.md` 第 3 节）；下面的示意代码只写出交换这一半。
 
 <!-- camel-snippet: fragment: the unorder rule; commute(e, e) asks whether two rounds of e can be exchanged -->
 
@@ -86,8 +86,8 @@ rule tile_each::<R>(n: int, body e(i: int) => R) when size > 1 {
 
 ```camel
 rule strength::<S>(a: S, n: int, const c: int, body e(s: S, i: int, m: int) => S) {
-    loop s = a for i in 0 .. n do { let m = i * c; e }
-        =>  { let (r, _) = loop s = a, m = 0 for i in 0 .. n do (e, m + c); r }
+    (loop s = a for i in 0 .. n do { let m = i * c; e })->last_or<a>
+        =>  { let (r, _) = (loop s = a, m = 0 for i in 0 .. n do (e, m + c))->last_or<(a, 0)>; r }
 }
 ```
 

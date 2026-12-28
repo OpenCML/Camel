@@ -1,4 +1,4 @@
-// Literals: every form the lexer accepts (docs/technical/34_handwritten_parser.md, the lexer).
+// Literals: every form the lexer accepts (docs/internals/frontend.cn.md 4, the lexer).
 
 // INTEGER: DEC, OCT, HEX, BIN, each with an optional exponent
 let dec = 0

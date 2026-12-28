@@ -8,7 +8,7 @@
  * To get several independent streams from one key, derive keys: `split(k)` gives two,
  * `fold_in(k, i)` gives the i-th. A key is used for one draw, or to derive other keys, not both.
  *
- * The generator is Philox4x32-10 (design principles 13.5). The integer functions are
+ * The generator is Philox4x32-10 (design principles 14.6). The integer functions are
  * identical on every device. The normal distribution uses `log`, `sqrt`, `cos` and so holds
  * to the error bound of `math`, not to the bit.
  *

@@ -217,7 +217,7 @@ Backend::Backend(MemoryPolicy policy)
     : devicePool_(api, PoolKind::Device, policy.device, this),
       hostPool_(api, PoolKind::Host, policy.host),
       scalarCacheOpen_(policy.device.maxEntries && policy.device.idleBytes) {
-    // The selection is the run's configuration (design principles 13.4): without `--devices` a
+    // The selection is the run's configuration (design principles 13.7): without `--devices` a
     // missing device is a capability miss and the host runs the program; with it every named
     // device must be there, and a missing one is a diagnostic naming it, never a fallback.
     const auto &selection        = camel::execute::selectedDevices();

@@ -9,7 +9,7 @@ func wrap(x: int) => int {
 
 func main() sync {
     // The values are reached at run time: an expression of literals only is computed exactly
-    // (design principles 5.1), so it has no room to wrap, and `max + 1` written with the
+    // (design principles 7.1), so it has no room to wrap, and `max + 1` written with the
     // literal would be an error, as it is in Go.
     let max = 9223372036854775807
     let seven = 7

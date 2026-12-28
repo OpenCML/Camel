@@ -4,7 +4,7 @@
 
 ## 1. 职责
 
-`std::fvm` 追求速度（`../../architecture/abstractions.cn.md` 第 13 节）：把执行计划降成紧凑字节码，用计算跳转的循环执行，"节点是什么、输入在哪"的问题留在编译时。`std::jit` 是同一台机器打开机器码，服务调用密集的递归与小函数。字节码与机器码都是图的派生物（原则 2.3），不承载语义：与图不一致时错的是字节码，与字节码不一致时错的是机器码。指令按计划的序排列，因此与 `std::nvm` 对无规定先后的效应给出同样先后。
+`std::fvm` 追求速度：把执行计划降成紧凑字节码，用计算跳转的循环执行，"节点是什么、输入在哪"的问题留在编译时。`std::jit` 是同一台机器打开机器码，服务调用密集的递归与小函数。字节码与机器码都是图的派生物（原则 2.3），不承载语义：与图不一致时错的是字节码，与字节码不一致时错的是机器码。指令按计划的序排列，因此与 `std::nvm` 对无规定先后的效应给出同样先后。
 
 ## 2. 边界与接口
 
@@ -33,16 +33,26 @@
 10. 机器码分两种：无帧（只含算术、比较、`PICK`/`JOIN`/`JUMP`/`RETN` 与自身的 `FUNC`/`TAIL`，自调用是原生 `call`）与有帧（其余；两条字节码之间一切都在帧里，故可在任意一条处停下再进入）。有帧代码里调用别的 Camel 函数的指令经 `ExitToDriver` 回到驱动循环 `runFramedJit`，按解释器的做法处理。
 11. 机器码与解释器行为一致：不改变故障的种类、消息与位置，不改变递归深度与回收次数；故障不用 C++ 异常，经故障桩写入 `JitContext` 后由包装器返回，边界判定仍归内核（`reportRuntimeFault`）。无帧代码期间不回收；有帧代码的安全点与解释器相同，故不需要栈映射。编码器没有溢出代码，分配不下即编译失败并给出原因，留给解释器。
 12. 编译时机（`TierPolicy::shouldJit`）：`OnDemand` 在调用计数超过 `hot_threshold` 时编译，含循环的图在阈值为 0 或 1 时首次调用即编译；热点编出的与 `#jit` 提前编出的是同一种目标事实，记在图的版本上；被 `#jit` 标签的函数不静默回退。
+13. C++ 异常不越过机器码：机器码的帧没有展开信息。有帧代码调用的辅助函数一律包在 `src/stdlib/std/fvm/jit/runtime/trampoline.cpp#runJitHelper` 里，它接住异常存进 `JitContext::pending`、把 `faultKind` 置为 `PendingException` 后正常返回；机器码在每次辅助调用之后查 `faultKind`，非零就走故障出口，由驱动循环重新抛出。新增辅助函数必须经过这层包装。
+14. 无帧代码的自调用把帧放在机器栈上，所以帧有上限（`src/stdlib/std/fvm/jit/mir/mir.h#kMaxNativeFrameBytes`，2 KB）；超过的图编成有帧代码，帧在帧池里。每次原生自调用除了减递归余量，还拿栈指针与 `JitContext::stackLimit` 比：那是当前线程的栈底加上留给诊断与展开的保留量（`nativeStackFloor`），低于它就报 `MaxRecursionDepthExceeded`。
+15. 调用 C++ 时栈按 16 字节对齐。入口包装器压栈的个数与自调用时留出的帧（16 的倍数）合起来保证这一点；改包装器保存哪些寄存器，要重新核对 SysV 与 Win64 两边的奇偶。
+16. 机器码的中间表示是一条直线，没有控制流图，所以它上面的窥孔不跨控制流传播：遇到跳转目标、跳转、调用与压弹栈就丢掉记着的写。删帧写回只看槽的活跃性，跳转处并入目标处的活跃集；能读任意槽的调用视为读了全部槽。
 
 ## 4. 退路与构建
 
 含节点 `JOIN` 的图（`joins` 非空）使入口遍把整个程序交给 `std::nvm`，`std::jit`、`std::prl` 同；字节码里的 `JOIN` 指令是分支的尾，不是该节点。只有 x86-64 构建带代码生成器（`ENABLE_FASTVM_JIT`），其余构建中 `std::jit` 照 `std::fvm` 执行并报 `JitWithoutCodeGenerator` 警告。
 
-## 5. 与相邻组件
+## 5. 看产物与覆盖面
 
-[exec-relation.cn.md](exec-relation.cn.md)、[nvm.cn.md](nvm.cn.md)、[prl.cn.md](prl.cn.md)、[values-memory.cn.md](values-memory.cn.md)；规则出处 [../principles.cn.md](../principles.cn.md) 2.3、9.10，[../../architecture/abstractions.cn.md](../../architecture/abstractions.cn.md) 第 13、14、16 节。
+怀疑机器码时先看它从哪一步开始不对：`std::fvm::bytecode` 与 `std::fvm::linked_bytecode` 打印链接前后的字节码，`std::fvm::jit_rmir`、`std::fvm::jit_mir` 打印优化前后的中间表示，`std::fvm::jit_asm`、`std::fvm::jit_bin` 打印汇编与二进制。它们打印后把程序原样交下去。
 
-## 6. 指令集边界
+想知道哪些图没编成机器码、为什么，给 `std::fvm` 或 `std::jit` 写 `stats="<文件>"`：运行结束时逐图写出字节码数、解释器执行了多少条、JIT 的结论与原因。`test/tools/jitcov/jitcov.py` 对一批程序各跑两个后端并汇总，用来看一项改动让多少字节码离开了解释器。
+
+## 6. 与相邻组件
+
+[exec-relation.cn.md](exec-relation.cn.md)、[nvm.cn.md](nvm.cn.md)、[prl.cn.md](prl.cn.md)、[values-memory.cn.md](values-memory.cn.md)；规则出处 [../design-principles.cn.md](../design-principles.cn.md) 2.3、13.1。
+
+## 7. 指令集边界
 
 - 定长：`RETN`、`CAST`、`COPY`、`ACCS`、`JUMP`。变长：`PICK`、`JOIN`、`CONSTRUCT`、`CALL`（经函数值）、`FUNC`（直接）、`TAIL`、`OPER`、`SCHD`。重复的三个事件：`LBEG`、`LTST`（停止时跳 `LEND`，`if` 过滤用带 `kLoopFilter` 的一条）、`LEND`。
 - 快捷指令：`I`/`L`/`F`/`D` 的四则与比较、`IMOD`、`LMOD`、`LEN`；两个操作数都是槽。

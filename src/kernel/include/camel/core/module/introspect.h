@@ -44,7 +44,7 @@ struct OperatorDescription {
     /// The declared semantics (owned by the operator table), nullptr when none is declared.
     const sem::OperatorSemantics *semantics = nullptr;
     /// Whether the module declares the group without exporting it: the kernel of an `#impl`
-    /// function (design principles 10.4). Its own bodies call it, an importer cannot, and the
+    /// function (design principles 8.8). Its own bodies call it, an importer cannot, and the
     /// listing says so ("private": true) instead of hiding it.
     bool isPrivate = false;
 };

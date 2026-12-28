@@ -1,7 +1,7 @@
 /**
  * A struct whose fields have concrete array types enters a parameter whose struct type writes the
  * open ones: the entry goes by field, through the one relation (`entersImplicitly`), so
- * `{ w: f32[784, 10], b: f32[10] }` is an `Mlp { w: f32[...], b: f32[...] }` (design principles 5.2).
+ * `{ w: f32[784, 10], b: f32[10] }` is an `Mlp { w: f32[...], b: f32[...] }` (design principles 7.2).
  * It does the same for a named struct and for an unnamed one, in a binding, a call and a return.
  */
 

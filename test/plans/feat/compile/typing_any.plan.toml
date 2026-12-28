@@ -87,7 +87,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.encode_function"
-desc = "json encode takes the types with a JSON form by a `when` condition instead of a parameter of type `any` (design principles 5.10); a function is refused when the call is compiled (WhenConditionUnmet, naming `has_json_form`). It used to compile and fault at run time."
+desc = "json encode takes the types with a JSON form by a `when` condition instead of a parameter of type `any` (design principles 7.10); a function is refused when the call is compiled (WhenConditionUnmet, naming `has_json_form`). It used to compile and fault at run time."
 kind = "negative"
 case = "../../../cases/compile/any_typing/encode_function.cml"
 args = ["${case}"]
@@ -133,7 +133,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.written_unknown_name"
-desc = "`any` is an ordinary unknown type name: writing it gives UnresolvedTypeReference, the same as any other name the type scope does not hold (design principles 5.10). There is no diagnostic for it (AnyNotAllowed was deleted). The name is written in a body annotation, since a name first written in a parameter type would bind a type variable (5.5)."
+desc = "`any` is an ordinary unknown type name: writing it gives UnresolvedTypeReference, the same as any other name the type scope does not hold (design principles 7.10). There is no diagnostic for it (AnyNotAllowed was deleted). The name is written in a body annotation, since a name first written in a parameter type would bind a type variable (5.5)."
 kind = "negative"
 case = "../../../cases/compile/any_typing/written_unknown_name.cml"
 args = ["${case}"]
@@ -148,7 +148,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.if_condition_string"
-desc = "The condition of an `if` is a bool (language reference 6.8.1). Found with defect D5: a string condition used to be compared bit for bit with `true`, silently."
+desc = "The condition of an `if` is a bool (docs/reference/statements.cn.md 4.1). Found with defect D5: a string condition used to be compared bit for bit with `true`, silently."
 kind = "negative"
 case = "../../../cases/compile/any_typing/if_condition_string.cml"
 args = ["${case}"]

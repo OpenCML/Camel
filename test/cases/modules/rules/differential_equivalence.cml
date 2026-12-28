@@ -11,7 +11,7 @@
  * a comparison. This case does not read the sides: it builds a program that contains the left
  * side, lets the engine perform the rewrite, and compares what the two programs compute. What it
  * compares is the text of the value, which is the shortest text that reads back as the same value
- * (design principles 7.7), so `+0.0` and `-0.0` are two different readings and every NaN is one.
+ * (design principles 8.7), so `+0.0` and `-0.0` are two different readings and every NaN is one.
  *
  * What the finite domain is: the boundaries and the special values of each type (both ends of the
  * range, the wrapping points, the subnormal end, both zeros, both infinities, NaN) plus a fixed
@@ -21,7 +21,7 @@
  * Two things a line has to show, because a line that compares nothing is not a pass: the rule must
  * have fired, and both readings must be there. A constant-guarded law uses constants its guard
  * accepts, and a licence-gated law sits on a witness marked with the licence it asks for
- * (design principles 7.5: a permission written on the code, not on the rule), so a rule whose
+ * (design principles 8.5: a permission written on the code, not on the rule), so a rule whose
  * guard or licence changed stops firing here and is reported as such.
  *
  * `test/cases/modules/rules/verify/differential_equivalence.mjs` reads this output together with
@@ -349,7 +349,7 @@ func w_int_combine_one_32(x: i32) => i32 {
 }
 
 // The float law that needs no permission, and the ones a permission allows. The tags are the
-// licence the law asks for, written on the code it applies to (design principles 7.5); a witness
+// licence the law asks for, written on the code it applies to (design principles 8.5); a witness
 // without them is a witness the engine refuses to rewrite, which is a change this case reports.
 func w_float_add_neg_zero(x: float) => float {
     return x + -0.0

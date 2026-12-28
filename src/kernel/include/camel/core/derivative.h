@@ -88,7 +88,7 @@ class VjpBuilder {
         return addOper(type, uri, normInputs);
     }
     /// Marks `members` as one fusion group named `name` under the library's attribute `key`
-    /// (design principles 9.6: the group is an attribute of the nodes, the operators stay the
+    /// (design principles 10.5: the group is an attribute of the nodes, the operators stay the
     /// program's). A rule calls it after it emitted a chain of operators that one kernel can run
     /// in a single pass, so the graph records the chain where it was built. The default does
     /// nothing: an engine without a place for groups still differentiates, and the nodes run one
@@ -251,7 +251,7 @@ struct TangentSpace {
     /// and `tensor:zeros_like`, an array of values' is the array of its elements' tangents,
     /// summed and zeroed by `:tangent/add_arr` and `:tangent/zeros_arr` -- so a module that
     /// registers for a shared code declares which of its values it owns, and the space it
-    /// displaces stays in place for the rest (design principles 9.9, `ArrayType`).
+    /// displaces stays in place for the rest (design principles 12.1, `ArrayType`).
     bool (*owns)(const type::Type *type) = nullptr;
     /// Operator adding two tangents: (a, b) => a + b.
     std::string addUri;
@@ -264,7 +264,7 @@ struct TangentSpace {
     /// reverse of taking a value apart along its outermost dimension, which is what a round of a
     /// loop over an array is, and it has to agree with the kind's own reading of that dimension:
     /// an array whose elements the core holds one slot each scatters a slot, a tensor scatters a
-    /// row of its own dtype (design principles 9.9).
+    /// row of its own dtype (design principles 12.1).
     std::string scatterUri;
 };
 
@@ -300,7 +300,7 @@ class DerivativeRegistry {
 
     /// Registers a predicate for the values of type code `code` that says they are discrete (an
     /// integer or a boolean held by a module type, such as a tensor of integers): their
-    /// derivative is zero by definition (design principles 9.9), even though they have no
+    /// derivative is zero by definition (design principles 12.1), even though they have no
     /// tangent space of their own. The builtin scalar codes are recognised without one.
     void setDiscretePredicate(type::TypeCode code, bool (*predicate)(const type::Type *));
     /// True for values whose derivative is zero by definition: integers and booleans, scalar or
@@ -322,7 +322,7 @@ class DerivativeRegistry {
 /// or nothing when the type has no space or its space states only an operator (`zerosLikeUri`).
 ///
 /// A caller asks this when it needs the zero *itself*: to write it into a graph, or to recognise a
-/// tangent as that zero. The answer is the type's -- design principles 9.9, "the tangent space is
+/// tangent as that zero. The answer is the type's -- design principles 12.1, "the tangent space is
 /// settled type by type" -- so it is not a list of the widths somebody remembered: `f64`, `f32`,
 /// `bf16` and `f16` all answer one today, and a module that registers a width tomorrow answers one
 /// without this function changing. A type whose zero is not a constant (an array, whose zero is
@@ -331,7 +331,7 @@ std::optional<slot_t> zeroTangentConstantOf(const type::Type *type);
 
 /// The zero of a **discrete scalar's** gradient, written at its own type: the `0` of an `int`, the
 /// `false` of a `bool`. A discrete value's derivative is zero by definition (design principles
-/// 9.9), and the user's gradient keeps such a member in its own place, at its own type
+/// 12.1), and the user's gradient keeps such a member in its own place, at its own type
 /// (`gradientTypeOf` answers the parameter's own type for it) -- so a reader that has to *write*
 /// that gradient needs this zero as a constant.
 ///
@@ -351,7 +351,7 @@ std::optional<slot_t> discreteZeroSlot(const type::Type *type);
 std::string discreteZeroOperatorOf(const type::Type *type);
 
 /// Whether a discrete parameter's place in an answer is a typed zero: its gradient is the zero of
-/// its own type (`Tangent<int>` is `int`, design principles 9.9), written as a constant for a
+/// its own type (`Tangent<int>` is `int`, design principles 12.1), written as a constant for a
 /// scalar and by `discreteZeroOperatorOf` from the value's shape for an array. Such a place is a
 /// member of the answer and, where the body does not read the value, not a port. This is the one
 /// question the signature of a transposition, its ports and the member it builds all ask.
@@ -391,7 +391,7 @@ std::optional<size_t> gradientElementIndex(type::Type *aggregate, size_t index);
 std::optional<size_t> machineryTangentElementIndex(type::Type *aggregate, size_t index);
 
 /// Whether a value of this type carries a gradient at all: an array's tangent is the array of its
-/// elements' tangents (design principles 9.9), so an array whose element has no tangent has none; an
+/// elements' tangents (design principles 12.1), so an array whose element has no tangent has none; an
 /// aggregate carries one when any member does; and a scalar carries one exactly when the derivative
 /// registry describes its tangent space. This is the question a loop's collection slot asks -- a
 /// value the lift gave no tangent slot at all is collected by the forward half alone -- and it is

@@ -1,6 +1,6 @@
 /**
  * A value that already has a type enters a `T?` parameter by itself, as a literal does: the
- * argument position puts `int` into `int?` (design principles 3.8).
+ * argument position puts `int` into `int?` (design principles 3.7).
  * The exact match still wins over it: `which(n)` takes `which(x: int)`.
  */
 

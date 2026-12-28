@@ -26,7 +26,7 @@ class GraphSchedulePass : public GraphIRPass {
     }
 
     /// Whether this pass executes the program. A scheduling pass usually does -- that is what its
-    /// kind means (design principles 9.1) -- and the one that does not is the pass that ends the
+    /// kind means (design principles 10.1) -- and the one that does not is the pass that ends the
     /// pipeline without a run (9.2).
     ///
     /// This is the criterion of "is this pass an entry", and it has two readers, both about the
@@ -39,7 +39,7 @@ class GraphSchedulePass : public GraphIRPass {
 };
 
 /// The scheduling pass that produces no effect: it discards the graph and executes nothing, so the
-/// pipeline ends here without a run (design principles 9: a scheduling pass answers with the
+/// pipeline ends here without a run (design principles 10: a scheduling pass answers with the
 /// residual graph or an empty one; this one answers with an empty one and does no work).
 class NopPass : public GraphSchedulePass {
   public:
@@ -65,7 +65,7 @@ class NopPass : public GraphSchedulePass {
     /// A program with values that have several writings is taken and dropped: this pass reads no
     /// part of the program, so the state never reaches anything that would have to choose one
     /// writing, and nothing has to be extracted on the way. Declaring it is what makes the recipe
-    /// design principles 9.1 gives for looking at a graph without running it legal on such a
+    /// design principles 10.1 gives for looking at a graph without running it legal on such a
     /// program -- `camel f.cml std::cxx::saturate std::gir std::nop` prints the classes and stops,
     /// where without it the pipeline would fall through to `std::run` and be refused with
     /// `PassNeedsExtraction`. Every pass that reads the program keeps answering as it did: this
