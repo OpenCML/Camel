@@ -18,16 +18,20 @@ tags = ["feat", "showcase", "s2", "vjp", "autodiff", "gradient"]
 # differentiate the first `with` parameter, so the engine's leg writes the weight first and moves the
 # bias to the front with a lambda. The PyTorch reading is the third leg, recorded beside the case.
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
 [[tests]]
 name = "first_step.scalar_library_vjp"
 desc = "The first step's gradient on a SCALAR model (one weight, one bias, `x = 1.5`, `t = 2.0`), by the library's `vjp(loss_plain)(0.5, 0.75)` -> `pullback(1.0)` against the engine's `with_grad(loss_with)<0.5, 0.75>(1.5, 2.0)` plus `grad` for the bias, and against the PyTorch reading recorded beside the case (torch 2.5.1+cu121, float64, cpu): loss 0.125, dL/dw -0.75, dL/db -0.5"
-kind = "behavior"
 case = "../../cases/compile/transforms/first_step_library.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
-backends = ["nvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = '''
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((l) => l.trim())
@@ -81,14 +85,8 @@ timeout_ms = 120000
 [[tests]]
 name = "first_step.tensor_forward_jvp"
 desc = "The first step's gradient on a TENSOR model read through the library's forward transform, four seeds, against the engine's `with_grad`: loss 10.34375 and dL/dw [[3.75, 13.5], [5.5, 19.5]], element by element, against the hand calculation and PyTorch's reading of the same literals"
-kind = "behavior"
 case = "../../cases/compile/transforms/first_step_tensor.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["first_step tensor loss=10.34375 dL/dw=[[3.75, 13.5], [5.5, 19.5]]", "first_step tensor engine loss=10.34375 dL/dw=[[3.75, 13.5], [5.5, 19.5]]", "first_step tensor max_abs_diff_library_vs_engine w=0.000000000000e+00 loss=0.000000000000e+00"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # The same step through `vjp` -- `transpose(split(jvp(f)))` -- which is the path S2's training step
 # is written on. Two walls stood in front of it, and both are down. The capture no longer stops the
@@ -118,15 +116,9 @@ timeout_ms = 60000
 [[tests]]
 name = "first_step.tensor_vjp_answers_the_step"
 desc = "The tensor step through the library's `vjp`: `x = [[1, 2], [3, 4]]`, `t = [[0, 0], [1, 1]]`, `w = [[0.5, 0.25], [0.125, 1.0]]`, `pred = x @ w`, `loss = 0.5 * sum((pred - t)^2)`. It answers `loss=10.34375` and `dL/dw=[[3.75, 13.5], [5.5, 19.5]]` -- the hand calculation and PyTorch's reading -- where it stopped at `transforms: split does not build this function` (`the port is not a parameter of the graph, so neither half takes it`) with exit 1. The entry pins the number and the shape the `format` prints (a one-tuple of cotangents), and asserts that neither refusal sentence is printed any more, so the wall cannot come back unseen."
-kind = "behavior"
 case = "../../cases/compile/transforms/first_step_tensor_vjp.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["first_step tensor vjp loss=10.34375 dL/dw=([[3.75, 13.5], [5.5, 19.5]])"]
 expect_output_not_contains = ["split does not build this function", "neither half takes it"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # The matrix product's transpose law (`stdlib/rulesets/transpose.cml#matmul_t`), read the way the step
 # reads it: `vjp`, both operands ordinary parameters, the same literals as the forward case above.
@@ -151,14 +143,8 @@ timeout_ms = 60000
 [[tests]]
 name = "matmul_t.law_read_through_vjp"
 desc = "The product's transpose law, read through `vjp`: a product under a sum and the whole step answer dL/dw [[3.75, 13.5], [5.5, 19.5]] at loss 10.34375, element by element against the hand calculation and the engine's `with_grad`, max_abs_diff 0.0. The step's values are ordinary parameters here so that the law is the only thing under measurement; the captured form is the entry above, which still stops at `split`"
-kind = "behavior"
 case = "../../cases/compile/transforms/matmul_transpose_law.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["matmul_t sum_prod value=9.75 dL/dx=[[0.75, 1.125], [0.75, 1.125]] dL/dw=[[4.0, 4.0], [6.0, 6.0]]", "matmul_t step value=10.34375 dL/dx=[[0.9375, 2.34375], [1.4375, 3.875]] dL/dt=[[-0.75, -2.25], [-1.0, -3.75]] dL/dw=[[3.75, 13.5], [5.5, 19.5]]", "matmul_t engine value=10.34375 dL/dw=[[3.75, 13.5], [5.5, 19.5]]", "matmul_t max_abs_diff_library_vs_engine w=0.000000000000e+00 value=0.000000000000e+00"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # The two shapes a vector makes with a matrix, served by the same law. `matmul` reads a rank-one operand
 # as a row or as a column and drops that axis from the answer, so the cotangent of the *other* operand is
@@ -198,26 +184,14 @@ timeout_ms = 60000
 [[tests]]
 name = "matmul_t.vector_lhs_law"
 desc = "A row times a matrix: `vjp(sum_of_product)([1, 2], w)` answers dL/dv [0.75, 1.125] and dL/dw [[1, 1], [2, 2]] at loss 3.0, and the engine's `with_grad` answers the same numbers with either operand differentiated, max_abs_diff 0.0 on all three. The vector is declared `float[]` -- rank one, no length -- so the length the law reduces to is the `shape(v)` the forward rule states in the linear call; the reverse law reads that list and the other operand, not the answered one. The entry also pins the control leg (`float[2]` declared, same numbers, max_abs_diff 0.0 against the `float[]` leg), so a law that stopped reducing would move a reading here"
-kind = "behavior"
 case = "../../cases/compile/transforms/matmul_transpose_vector_lhs.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["matmul_t vector_lhs value=3.0 dL/dv=[0.75, 1.125] dL/dw=[[1.0, 1.0], [2.0, 2.0]]", "matmul_t vector_lhs engine value=3.0 dL/dw=[[1.0, 1.0], [2.0, 2.0]] dL/dv=[0.75, 1.125]", "matmul_t vector_lhs engine_v value=3.0", "matmul_t vector_lhs max_abs_diff_library_vs_engine v=0.000000000000e+00 w=0.000000000000e+00 value=0.000000000000e+00", "matmul_t vector_lhs declared value=3.0 dL/dv=[0.75, 1.125] dL/dw=[[1.0, 1.0], [2.0, 2.0]]", "matmul_t vector_lhs max_abs_diff_declared_vs_unstated dv=0.000000000000e+00 dw=0.000000000000e+00 value=0.000000000000e+00"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "matmul_t.vector_rhs_law"
 desc = "A matrix times a column: `vjp(sum_of_product)(x, [0.5, 0.25])` answers dL/dx [[0.5, 0.25], [0.5, 0.25]] and dL/du [4, 6] at loss 3.5, matched element by element by the engine's `with_grad` with either operand differentiated, max_abs_diff 0.0 on all three. The matrix's cotangent here is the outer product `ct ⊗ u`, built in the lanes `shape(x)` states. `u` is declared `float[]` -- rank one, no length -- so the length comes from the forward rule's `shape(u)` in the linear call, and the reverse law reads that list and the other operand. The entry also pins the control leg (`float[2]` declared, same numbers, max_abs_diff 0.0 against the `float[]` leg)"
-kind = "behavior"
 case = "../../cases/compile/transforms/matmul_transpose_vector_rhs.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["matmul_t vector_rhs value=3.5 dL/dx=[[0.5, 0.25], [0.5, 0.25]] dL/du=[4.0, 6.0]", "matmul_t vector_rhs engine value=3.5 dL/dx=[[0.5, 0.25], [0.5, 0.25]] dL/du=[4.0, 6.0]", "matmul_t vector_rhs engine_u value=3.5", "matmul_t vector_rhs max_abs_diff_library_vs_engine u=0.000000000000e+00 x=0.000000000000e+00 value=0.000000000000e+00", "matmul_t vector_rhs declared value=3.5 dL/dx=[[0.5, 0.25], [0.5, 0.25]] dL/du=[4.0, 6.0]", "matmul_t vector_rhs max_abs_diff_declared_vs_unstated du=0.000000000000e+00 dx=0.000000000000e+00 value=0.000000000000e+00"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # The same two arithmetic legs with the vector's extent stated in the declaration (`float[2]`), which is
 # what the language can answer today: `sum_to`'s target is written from `extent_of::<float[2]>()`. Green,
@@ -227,26 +201,14 @@ timeout_ms = 60000
 [[tests]]
 name = "matmul_t.vector_lhs_law_stated_extent"
 desc = "The same row-times-matrix law as `matmul_t.vector_lhs_law`, with the vector declared `float[2]` instead of `float[]`: dL/dv [0.75, 1.125] and dL/dw [[1, 1], [2, 2]] at loss 3.0, every `max_abs_diff` 0.0 against the engine. It is evidence, not the fix: the shape is answered because the declaration states it, and a program that cannot state a length is served by `mul_stated`/`matmul_stated` instead "
-kind = "behavior"
 case = "../../cases/compile/transforms/matmul_transpose_vector_lhs_stated_extent.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["matmul_t vector_lhs value=3.0 dL/dv=[0.75, 1.125] dL/dw=[[1.0, 1.0], [2.0, 2.0]]", "matmul_t vector_lhs engine value=3.0 dL/dw=[[1.0, 1.0], [2.0, 2.0]] dL/dv=[0.75, 1.125]", "matmul_t vector_lhs engine_v value=3.0", "matmul_t vector_lhs max_abs_diff_library_vs_engine v=0.000000000000e+00 w=0.000000000000e+00 value=0.000000000000e+00"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "matmul_t.vector_rhs_law_stated_extent"
 desc = "The same matrix-times-column law as `matmul_t.vector_rhs_law`, with the vector declared `float[2]`: dL/dx [[0.5, 0.25], [0.5, 0.25]] and dL/du [4, 6] at loss 3.5, every `max_abs_diff` 0.0 against the engine. Evidence rather than the fix, for the reason the left-hand entry states"
-kind = "behavior"
 case = "../../cases/compile/transforms/matmul_transpose_vector_rhs_stated_extent.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["matmul_t vector_rhs value=3.5 dL/dx=[[0.5, 0.25], [0.5, 0.25]] dL/du=[4.0, 6.0]", "matmul_t vector_rhs engine value=3.5 dL/dx=[[0.5, 0.25], [0.5, 0.25]] dL/du=[4.0, 6.0]", "matmul_t vector_rhs engine_u value=3.5", "matmul_t vector_rhs max_abs_diff_library_vs_engine u=0.000000000000e+00 x=0.000000000000e+00 value=0.000000000000e+00"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # The shapes the law leaves out, pinned as a reading. Rank three and above, and the vector-vector product
 # whose answer is a number, have no cotangent overload, so the law is *chosen* and its own body has nothing
@@ -274,12 +236,9 @@ desc = "The product's linear call is `matmul_stated`, so the law that answers it
 kind = "negative"
 case = "../../cases/compile/transforms/matmul_transpose_rank_three.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
-backends = ["nvm"]
 expect_exit = 1
 expect_stderr_contains = ["skip=rule-ranks", "rule=matmul_stated_t", "ranks=(3, 2, 1, 1)"]
 # The assertions pin the observable refusal: the skip word, the law that declined, and the ranks.
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # The loop, which is the thing S2 is. Every row above is a first step, and a first step is not
 # training. "The loss went down" is what any wrong gradient satisfies -- a gradient off by a constant
@@ -298,14 +257,8 @@ timeout_ms = 60000
 [[tests]]
 name = "train.twelve_rounds_library_curve_is_the_engine_curve"
 desc = "S2 trained for twelve rounds by the library's reverse transform, `vjp` -- `transpose(split(reinterp<jvp>(f)))`, the composition `grad` is a reading of -- against the engine's `with_grad` on the same tensor model (`x @ w`, `0.5 * sum(e * e)`, `x = [[1, 2], [3, 4]]`, `t = [[0, 0], [1, 1]]`, `w0 = [[0.5, 0.25], [0.125, 1]]`) with the same update rule `w = w - 0.03125 * dw`. The step size is a power of two and every literal is exact in binary, so the two legs are compared for equality and not against a tolerance: the case prints both curves and their largest difference, and this row pins all twelve values of both. It is the row that decides whether S2 can train on the library layer at all, and the reason it cannot say `grad`: that name is declared for `(x: float) => float` and its general form (the first `with` parameter, design principles 12.1) is blocked on a lifted body calling a function value."
-kind = "behavior"
 case = "../../cases/modules/autodiff/train_curve.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "s2 curve library=[10.34375, 0.22930908203125, 0.1827995777130127, 0.18107431195676327, 0.1795608826687385, 0.1780609732736167, 0.17657359680496876, 0.17509864468616157, 0.17363601311700427, 0.17218559918157558, 0.17074730082370665, 0.16932101683972314]\ns2 curve engine=[10.34375, 0.22930908203125, 0.1827995777130127, 0.18107431195676327, 0.1795608826687385, 0.1780609732736167, 0.17657359680496876, 0.17509864468616157, 0.17363601311700427, 0.17218559918157558, 0.17074730082370665, 0.16932101683972314]\ns2 curve_max_abs_diff=0.000000000000e+00\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 verify_script = '''
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
