@@ -4,41 +4,36 @@ tier = "fast"
 tags = ["feat", "regress", "extract"]
 desc = "`rewrite::extract` on the shape `spectral_norm` is made of: on each of `cost=rules::nodes` and `cost=rules::default`, the extraction completes, the graph passes its edge invariants after every step, and the run prints the same line as the reference run without saturation."
 
+[defaults]
+kind = "differential"
+case = "../../../../cases/compile/ssa_residue/extract_cycle_wait_closure.cml"
+expect_exit = 0
+timeout_ms = 120000
+
 [[tests]]
 name = "extract.cycle_wait_closure.plain"
 desc = "The shape as written, no saturation: the reference the two extracted runs are compared with."
 kind = "behavior"
-case = "../../../../cases/compile/ssa_residue/extract_cycle_wait_closure.cml"
 args = ["${case}", "std::fvm", "--arg", "n=100"]
 
-expect_exit = 0
 expect_stdout_matches = ["^[0-9]\\.[0-9]{9}$"]
-timeout_ms = 120000
 
 [[tests]]
 name = "extract.cycle_wait_closure.nodes"
 desc = "The same shape through `saturate` + `rewrite::extract` on `cost=rules::nodes`: the extraction completes, the graph passes the edge invariants, and the run prints exactly what the reference printed."
-kind = "differential"
-case = "../../../../cases/compile/ssa_residue/extract_cycle_wait_closure.cml"
 args = ["${case}", "std::cxx::saturate", "rewrite::extract", "cost=rules::nodes", "std::fvm", "--arg", "n=100"]
 compare_to = "extract.cycle_wait_closure.plain"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
-expect_exit = 0
 expect_output_not_contains = ["PassInternalError", "breaks its edge invariants", "sync chain forks", "lies on a cycle of inputs"]
-timeout_ms = 120000
 
 [[tests]]
 name = "extract.cycle_wait_closure.default_cost"
 desc = "The same shape on `cost=rules::default`: the extraction also completes and prints the reference's line, with no error and no invariant violation."
-kind = "differential"
-case = "../../../../cases/compile/ssa_residue/extract_cycle_wait_closure.cml"
 args = ["${case}", "std::cxx::saturate", "rewrite::extract", "cost=rules::default", "std::fvm", "--arg", "n=100"]
 compare_to = "extract.cycle_wait_closure.plain"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
-expect_exit = 0
 expect_output_not_contains = ["PassInternalError", "breaks its edge invariants", "sync chain forks", "lies on a cycle of inputs"]
-timeout_ms = 120000
