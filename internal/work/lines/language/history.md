@@ -375,3 +375,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-29T05:44+08:00 D-1229-66（language）：抽查 1050 的 foldStaticLoopLastOr——只读答先由 lane-exec-unify 出；写码开卡 1120、排 1089 之后、同车道（lane-fmt）
 - 决策者抽查 1050：`builder_call.cpp` 的 `foldStaticLoopLastOr` 按写法认 `(static loop …)->last_or<init>`，先起名再取末项就认不出，是按名特例，还多带 `staticLoopLastOnly_` 状态。**先只读答**：把它整段删掉，让 `static loop` 总是给出序列、由 `last_or` 照常取末项，**哪些用例会变**？若只是图里多一个序列，就删，改由优化规则「取字面量序列的末项＝那一项」来消（对任何写法都成立；运行期 loop 已有按只用末项省序列的遍，看能否共用）；若规则右边非要静态值才行，说清是哪几条。**排在 1089 之后、同一车道。**
 - 我的处置：**只读答 → lane-exec-unify**（1050 的作者，不写树/不切枝/不提交，答哪些用例会变 + 是否有规则右边要静态值 + 可共用的运行期遍）；**写码开卡 `C-1216-1120`（language，after C-1216-1089）**，删 foldStaticLoopLastOr 与 staticLoopLastOnly_、static loop 总给序列、由优化规则消；**排 1089 之后、同车道 lane-fmt**（1089 的车道；若读答说规则右边要静态值，按决策者后续裁调整卡面）。
+
+## 2026-12-29T06:00+08:00 D-1229-67：1120 归 lane-fmt 同意
+- 决策者确认（D-1229-67）：**1120 归 lane-fmt 同意**（1050 只读答由 lane-exec-unify 出、写码排 1089 后同车道 lane-fmt）。等只读答回来再定卡面是否调整。

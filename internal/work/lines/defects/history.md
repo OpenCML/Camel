@@ -2161,3 +2161,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-29T05:34+08:00 958 枝存档后删（落后 380、无 worktree、卡 after 1029）：存 wip/958-jvp-pick-at；做时从届时尖重取 hunk
 - `lane/C-1216-958-jvp-pick-at` @ `0de32b8051`（12-28 23:28，1 笔："fix(rulesets): state the rank of the read's reshaped tangent"；4 文件 +62/−5：jvp.cml linear_read 四个数分支 `pick_at(reshape_stated(...) as T[], i, numel(xs))`、新 case `test/cases/compile/transforms/pick_at_open_rank_under_a_second_lift.cml`、transforms.plan +13、ast_hashes；**不在 integration、无 worktree、落后 380**）→ 存本地存档枝 **`wip/958-jvp-pick-at`**（同 sha）、删 lane 枝。卡 958 仍开、after 1029（现 known_fail 已是另一堵墙：call through function member of lifted answer / `skip=call-value-missing param=1 node=9`，集成 jvp.cml:1242 仍无 `as T[]`）；已告 lane-moved-witness：以后从届时尖切新枝、按 wip 只取需要的 hunk。
+
+## 2026-12-29T06:00+08:00 D-1229-67：1118 修法——图与草稿各给一个「按名引用了谁」遍历，六处改用；第一笔最小进最近批、第二笔紧接
+- 决策者：归因收到。**别在那一处再加一段「也看按名函数值」**——至少有六处各自遍历节点只认 `calleeNameOf`：`draft_session.cpp` 2018、2666、2826–2881；`env_table.cpp` 488–500；`program.h` 273、310、867；`reachable.cpp` 235、334、447；补一处还会漏下一处。**在图与草稿上各给一个遍历「这张图按名引用了谁」**，按名调用与静态区的按名函数值都从它出来，这些地方改用它；**逐处说明是否本来就只该看调用**；真漏的每处给一个能触发的小例子（不必多）。
+- **分两笔**：**第一笔最小**——补表那处（诊断确认的 commit/重建表处）改用新遍历 → 3 条转绿 → **交回进最近一批**（批 13 正等第二枝，赶得上即第二枝；交回给读数 sha/判词）；**第二笔**——其余几处改用同一遍历，**紧接着做**：第一笔交回后另起新枝 `lane/C-1216-1118-…-b`，别让第二笔把第一笔的 pin 带走。不放宽期望、不加 known_fail、修在产出处、点名 autodiff_library_reverse+envtable 两计划；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。
+- 同轮确认：1097 先、1098 后（同意）；1098 方案同意；1120 归 lane-fmt 同意（已告三车道）。
