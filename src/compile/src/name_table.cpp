@@ -314,16 +314,31 @@ const Module *NameTable::preludeOf(const Module &importer) const {
     return context ? context->preludeModule().get() : nullptr;
 }
 
+void NameTable::setMissingHook(
+    std::function<void(const camel::core::module::Module &, const std::string &)> hook) {
+    missingHook_ = std::move(hook);
+}
+
 ExportAnswer NameTable::exportAnswer(const Module &module, const std::string &name) const {
-    if (const ModuleNames *names = find(&module)) {
-        return names->exportAnswer(name);
+    const auto readOnce = [&]() -> ExportAnswer {
+        if (const ModuleNames *names = find(&module)) {
+            return names->exportAnswer(name);
+        }
+        // A module with no table is one the program did not read as Camel (the built-in module of
+        // the prelude, a C++ module): what it exports is its own entity.
+        if (const std::optional<entity> native = module.getNativeEntity(Reference(name))) {
+            return native->isTag() ? ExportAnswer::TagOnly : ExportAnswer::Entity;
+        }
+        return ExportAnswer::NotExported;
+    };
+    const ExportAnswer answer = readOnce();
+    // The name may be one the module's record left to its text: the pending read makes the
+    // declaration, and the answer is read again. No answer is taken as final before it is asked.
+    if (answer == ExportAnswer::NotExported && missingHook_) {
+        missingHook_(module, name);
+        return readOnce();
     }
-    // A module with no table is one the program did not read as Camel (the built-in module of
-    // the prelude, a C++ module): what it exports is its own entity.
-    if (const std::optional<entity> native = module.getNativeEntity(Reference(name))) {
-        return native->isTag() ? ExportAnswer::TagOnly : ExportAnswer::Entity;
-    }
-    return ExportAnswer::NotExported;
+    return answer;
 }
 
 ExportAnswer NameTable::headAnswer(const Module &head, const std::string &name) const {

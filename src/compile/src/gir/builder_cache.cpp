@@ -3733,6 +3733,14 @@ void Builder::installPendingHook() {
                 builder->ensurePending(module, name);
             }
         });
+    // The name table answers a lookup of a name an import reads: the same ask through the same
+    // one entry, so a name a record left to its text is made before the lookup is refused.
+    program_->nameTable_.setMissingHook(
+        [weak](const camel::core::module::Module &module, const std::string &name) {
+            if (const std::shared_ptr<Builder> builder = weak.lock(); builder != nullptr) {
+                builder->ensurePending(module, name);
+            }
+        });
 }
 
 void Builder::ensurePending(const camel::core::module::Module &module, const std::string &name) {
