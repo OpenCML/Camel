@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-810"
-do = "740 换底复测后：原门（帧槽类型 id 不在表；math/tensor not declared function graphs）已被 741② 关掉——math/tensor 命中，transpose/vmap 改报 refers to graph N（741③ 族）；本卡余 prelude、str（region's form port）2 单位待核。"
-done = "按名拒绝并写明、冷热同 miss（或真命中）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净、新尖 sha。"
-
-[[card]]
 id = "C-1216-883"
 do = "882 下一步（D-1227-156①）：带模板的单位（含 types）也要能从缓存读回——templates/generic 声明的记录与读回、跳过 parse/gct/declare、types 提前声明。"
 done = "带模板单位（含 types）读回与整源解析等价；-Changed -Build release NEW 0；规则 29/30；guards/AST/traces；树净；枝尖 sha。"
