@@ -775,7 +775,7 @@ d9204cb00f0ab8aa ok src/stdlib/vjp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
 9def20f7395300fb ok src/stdlib/rulesets/transpose.cml
-3ebe8f3fa1826174 ok src/stdlib/rulesets/vmap.cml
+0256f9a33b3b333f ok src/stdlib/rulesets/vmap.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 ea1151f7383fedad ok src/stdlib/tiles/signatures/tiles.cml
 ec0eba8f4a42700f no src/stdlib/transforms/signatures/transforms.cml
@@ -6281,6 +6281,7 @@ ea1cb7d988a67873 ok test/cases/trans/closures/a_batch_and_a_flat_capture.cml
 ab0c7fd8414bd322 ok test/cases/trans/closures/as_a_result_member.cml
 57431aeb8522ee7e ok test/cases/trans/closures/called_on_the_spot.cml
 7b7b3ebaa677fe35 ok test/cases/trans/closures/constant_on_the_left.cml
+299b66595bbc97f6 ok test/cases/trans/closures/deep_helper_chain.cml
 1a9ee2803f54a41d ok test/cases/trans/cml/arm_read.cml
 ed0278ca54460778 ok test/cases/trans/cml/arm_write.cml
 cd77b8b06014d728 ok test/cases/trans/cml/branch.cml
