@@ -74,3 +74,8 @@ done = "fold、map、用户高阶函数各一（捕获两量一例、lambda 套 
 id = "C-1216-1008"
 do = "jvp 对预置 map/fold 传带捕获 lambda 内部图不变量错（jvp_of_prelude::map/fold 收到提升后闭包当 with 参数、期望 (item:float)=>float）；jvp lift 把提升后闭包传给未提升的 with 端口；定位修、不按名补；读数 jvp(map_n)/jvp(fold_n) 对有限差分。"
 done = "jvp 对预置 map/fold+捕获闭包四后端与有限差分对（或点亮名拒）；用户 HOF jvp 对例进两边都跑的计划；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1009"
+do = "现尖 class1 __rule_generic=2024（a958=0、b924d=14、b924l=2024；s=0、c=1、实参 string_bool_int_int_string；集中 ruleset 编译例 agg_251/252/253/256/258/269/270/271 等）；与 933 落地后实例拷贝/rule binding 记录读取相关；定位是缺陷还是预期，修或归因。"
+done = "归因（哪笔/哪条路让 __rule_generic 回高）；若缺陷修复并读数 class1 回 ≤ 基线、相关计划四后端绿；若预期写清判据并关；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
