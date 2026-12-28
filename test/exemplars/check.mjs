@@ -48,6 +48,19 @@ const { readOnnxModel } = await import(
 )
 
 const CAMEL = path.join(REPO_ROOT, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
+// The install the runs read: the `CAMEL_HOME` the child gets, resolved to the directory it names.
+// A build kept outside the checkout is reached through the `out/latest` symlink, and the compiler
+// names the files it reads under the directory its executable resolves to. The resolved directory
+// is passed as the install root, as the plan runner does; the goldens keep the checkout's
+// `<ROOT>/out/latest/...` spelling, so `<INSTALL>` is folded back to it below.
+const INSTALL_ROOT = (() => {
+    const home = process.env.CAMEL_HOME || path.join(REPO_ROOT, 'out', 'latest')
+    try {
+        return fs.realpathSync(home)
+    } catch {
+        return home
+    }
+})()
 
 function normalize(text) {
     // The same normalizers the plan runner applies, from the one definition in test/tools, so an
@@ -62,7 +75,7 @@ function normalize(text) {
     // so `<ROOT>` went unsubstituted and the dump differed from its golden for a reason that is not
     // a defect. Undo the escape first, then fold: one `\` and one `\\` both become one `/`, which is
     // what this folding has always meant.
-    return applyNormalizers(text.replace(/\\\\/g, '\\').replace(/\\/g, '/'), [
+    const normalized = applyNormalizers(text.replace(/\\\\/g, '\\').replace(/\\/g, '/'), [
         'strip_ansi',
         'normalize_newlines',
         'trim_trailing_space',
@@ -72,7 +85,11 @@ function normalize(text) {
         // the allocator's numbering of one graph, not structure: a plan snapshot of the same dump
         // names this normalizer, so this path must not compare more than that one does.
         'normalize_node_ids',
-    ])
+    ], { installRoot: INSTALL_ROOT })
+    // The exemplar goldens name an install file the way a checkout-local build prints it,
+    // `<ROOT>/out/latest/...`: a kept install reaches the run through that symlink, so the
+    // install root's `<INSTALL>` is folded back to the checkout's spelling on both sides.
+    return normalized.replaceAll('<INSTALL>', '<ROOT>/out/latest')
 }
 
 /** The first diagnostic of a run: {name, line, column}. */
