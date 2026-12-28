@@ -17,3 +17,13 @@ done = "每步 -Changed 无新红、测试期望不改、净行数为负；规�
 id = "C-1216-1049"
 do = "1003 ① 落地后两例新红（b7f0ed7a90 起红、375 树绿、不带 cache-dir 也红）：modules.tensor binary_roundtrip（from_bytes 无 void 张量元素）、modules.tiles returned_closure_captures（NoMatchingFunction tensor:add）；在 1003 三笔归因、一处修；挡发布。"
 done = "两例转绿、对 375 表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1058"
+do = "1047 第 4 步反馈 D：显式 with 实参应用位置记录不选声明——partial_application.overload_choice:39/42/45（scale<2>、at<[7.0,8.0]>、half<3>）、values:68（scale<0.5>）resolution==nullptr，旧 builder 靠图自选；检查器在此写出已选声明与绑定或 Undecided。"
+done = "四例记录有已选声明/绑定或明确 Undecided；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1059"
+do = "1047 第 4 步反馈 E：经局部名绑定的重载名调用（decorated_overloads_export use.cml:21:14 let f = lib::bump; f(4)）检查器不选函数（候选来源不走绑定名，落 NoMatch）；旧 builder 从图 drefTarget 自选、走 callDecorated；候选来源要经绑定名收集并写入已选声明。"
+done = "该例记录已选声明、候选含绑定名所绑的函数；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"

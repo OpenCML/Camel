@@ -10,13 +10,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -26,13 +21,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -43,13 +33,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -61,13 +46,8 @@ case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -77,13 +57,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -93,13 +68,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -110,13 +80,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -128,13 +93,8 @@ case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -144,15 +104,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0] both_off=[0.0, 0.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-// 2w in each shape: [2.0, 4.0] for w = [1, 2], 4.0 for k = 2.0, [2.0, 4.0] for a = [1, 2],
-// [-2.0, 4.0] for w = [-1, 2], and no cotangent to `a` when the other arm is taken.
-assert(out.includes('branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0] both_off=[0.0, 0.0]'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -162,13 +115,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0] both_off=[0.0, 0.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0] both_off=[0.0, 0.0]'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -178,17 +126,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/top_level_uses_the_rule.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["top_level_rule top=3.0", "top_level_rule call=3.0", "top_level_rule with_grad value=4.0 grad=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-// The rule `3 * dy`, at the position with no call above it: the same 3.0 the call site answers.
-assert(out.includes('top_level_rule top=3.0'), `the top-level grad must use the rule (3.0), not the body (4.0): ${out}`)
-assert(out.includes('top_level_rule call=3.0'), `the call site must keep answering the rule (3.0): ${out}`)
-// with_grad joins the value: the body's 4.0, the rule's 3.0, in one run.
-assert(out.includes('top_level_rule with_grad value=4.0 grad=3.0'), `the top-level with_grad must answer the value (4.0) and the rule (3.0): ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -198,16 +137,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/top_level_uses_the_rule.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["top_level_rule top=3.0", "top_level_rule call=3.0", "top_level_rule with_grad value=4.0 grad=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('top_level_rule top=3.0'), `the top-level grad must use the rule (3.0), not the body (4.0): ${out}`)
-assert(out.includes('top_level_rule call=3.0'), `the call site must keep answering the rule (3.0): ${out}`)
-// with_grad joins the value: the body's 4.0, the rule's 3.0, in one run.
-assert(out.includes('top_level_rule with_grad value=4.0 grad=3.0'), `the top-level with_grad must answer the value (4.0) and the rule (3.0): ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -218,14 +149,10 @@ case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
+expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
-}
+assert((input.normalized.stdout.match(/ ok /g) || []).length === 21, `expected 21 passing checks, got ${(input.normalized.stdout.match(/ ok /g) || []).length}: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -237,14 +164,10 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
-}
+assert((input.normalized.stdout.match(/ ok /g) || []).length === 21, `expected 21 passing checks, got ${(input.normalized.stdout.match(/ ok /g) || []).length}: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -256,14 +179,10 @@ case = "../../../cases/modules/autodiff/nn_grad_check.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
+expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
-}
+assert((input.normalized.stdout.match(/ ok /g) || []).length === 6, `expected 6 passing checks, got ${(input.normalized.stdout.match(/ ok /g) || []).length}: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -275,14 +194,10 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
-}
+assert((input.normalized.stdout.match(/ ok /g) || []).length === 6, `expected 6 passing checks, got ${(input.normalized.stdout.match(/ ok /g) || []).length}: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -293,13 +208,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/custom_rule.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -309,13 +219,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/custom_rule.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -327,13 +232,8 @@ case = "../../../cases/modules/autodiff/custom_rule.cml"
 args = ["${case}", "std::macro", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_contains = ["custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -345,18 +245,10 @@ args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", 
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
 const out = input.normalized.stdout
-// The derivative of `h` is collapsed into the code that uses it, and nothing calls `grad(h)` any
-// more, so it is no graph of the program: what is read is the whole program, which holds no call,
-// closure or tuple, and no graph but the root.
-const nodes = out.split('\n').filter(l => /^ *[NO][0-9A-F]+ \[/.test(l))
-assert(nodes.length > 0, `empty program: ${out}`)
-assert(!out.includes('label="grad(h)";'), `grad(h) is still a graph of the program: ${out}`)
-for (const kind of ['CALL', 'FUNC', 'FILL', 'ACCS']) {
-  assert(!nodes.some(l => l.includes(`type="${kind}"`)), `the program still has ${kind}: ${nodes.join('\n')}`)
-}
-}
+const nodes = out.split('\n').filter((line) => /^ *[NO][0-9A-F]+ \[/.test(line))
+assert(nodes.length > 0 && !out.includes('label="grad(h)";'), `empty program or grad(h) is still a graph: ${out}`)
+for (const kind of ['CALL', 'FUNC', 'FILL', 'ACCS']) assert(!nodes.some((line) => line.includes(`type="${kind}"`)), `the program still has ${kind}: ${nodes.join('\n')}`)
 """
 timeout_ms = 10000
 
@@ -367,13 +259,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/collapse.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["collapse dh=22"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('collapse dh=22'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -384,17 +271,12 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/collapse.cml"
 args = ["${case}", "std::macro", "std::stats", "std::opt", "std::stats", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["collapse dh=22"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const stats = [...out.matchAll(/GRAPH_STATS ([{].*[}])/g)].map((m) => JSON.parse(m[1]))
-assert(stats.length === 2, `expected two GRAPH_STATS lines: ${out}`)
+const stats = [...input.normalized.stdout.matchAll(/GRAPH_STATS ([{].*[}])/g)].map((member) => JSON.parse(member[1]))
 const [before, after] = stats
-assert(before.direct_calls + before.indirect_calls > 0, `nothing to collapse: ${JSON.stringify(before)}`)
-assert(after.direct_calls === 0 && after.indirect_calls === 0, `calls left: ${JSON.stringify(after)}`)
-assert(out.includes('collapse dh=22'), `unexpected output: ${out}`)
-}
+assert(stats.length === 2 && before.direct_calls + before.indirect_calls > 0 && after.direct_calls === 0 && after.indirect_calls === 0, `expected two stats, calls before and none after: ${input.normalized.stdout}`)
 """
 timeout_ms = 10000
 
@@ -419,12 +301,8 @@ expect_exit = 0
 expect_stdout_contains = ["scalar d2=12.0", "[6.0, -12.0, 3.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const stats = [...input.normalized.stdout.matchAll(/GRAPH_STATS ([{].*[}])/g)].map((m) => JSON.parse(m[1]))
-assert(stats.length === 2, 'expected two GRAPH_STATS lines')
-assert(stats[0].direct_calls + stats[0].indirect_calls > 0, 'nothing to simplify')
-assert(stats[1].direct_calls === 0 && stats[1].indirect_calls === 0, `calls left: ${JSON.stringify(stats[1])}`)
-}
+const stats = [...input.normalized.stdout.matchAll(/GRAPH_STATS ([{].*[}])/g)].map((member) => JSON.parse(member[1]))
+assert(stats.length === 2 && stats[0].direct_calls + stats[0].indirect_calls > 0 && stats[1].direct_calls === 0 && stats[1].indirect_calls === 0, `expected two stats, calls before and none after: ${input.normalized.stdout}`)
 """
 timeout_ms = 60000
 
@@ -494,45 +372,30 @@ args = ["${case}", "tensor::fuse", "std::jgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const doc = JSON.parse(input.normalized.stdout)
-const graphs = doc.graphs
-const marksOf = (g) => g.nodes.filter((n) => n.attrs && n.attrs['tensor.fusion'])
+const graphs = JSON.parse(input.normalized.stdout).graphs
 const markOf = (n) => (n.attrs && n.attrs['tensor.fusion']) || null
-// The nodes a node's normal readers/producers, deduplicated: one reader counted once even when it
-// reads the same value in two slots.
 const readers = (g, id) => [...new Set(g.edges.filter((e) => e.source === id && e.kind === 'normal').map((e) => e.target))].map((at) => g.nodes.find((n) => n.id === at))
 const makers = (g, id) => g.edges.filter((e) => e.target === id && e.kind === 'normal').map((e) => g.nodes.find((n) => n.id === e.source))
-const relus = []
-const matmuls = []
-for (const g of graphs) for (const n of g.nodes) {
-    if (n.label === 'tensor:matmul') matmuls.push({ g, n })
-    if (n.label === 'tensor:relu') relus.push({ g, n })
-}
+const nodes = graphs.flatMap((g) => g.nodes.map((n) => ({ g, n })))
+const matmuls = nodes.filter(({ n }) => n.label === 'tensor:matmul')
+const relus = nodes.filter(({ n }) => n.label === 'tensor:relu')
 assert(matmuls.length > 0 && relus.length > 0, 'the program has no matmul or no relu to group')
-// The groups are the case's checked functions and nothing else.
-const grouped = graphs.filter((g) => marksOf(g).length > 0).map((g) => g.name).sort()
+const grouped = graphs.filter((g) => g.nodes.some((n) => markOf(n))).map((g) => g.name).sort()
 assert(JSON.stringify(grouped) === JSON.stringify(['lin_b', 'lin_w', 'lin_x', 'mlp_b', 'mlp_w', 'mlp_x']), `the marked groups are not the checked functions: ${JSON.stringify(grouped)}`)
-// Each mark is a private matmul -> add (+ relu) chain, and the name of the mark says which.
 for (const { g, n } of matmuls) {
-    const mark = markOf(n)
-    assert(mark, `a matmul outside every group: ${g.name}`)
-    const adds = readers(g, n.id)
-    assert(adds.length === 1 && adds[0].label === 'tensor:add', `the matmul is not private to its add: ${g.name} -> ${JSON.stringify(adds.map((x) => x.label))}`)
-    assert(markOf(adds[0]) === mark, `the add of the group carries another mark: ${g.name}`)
-    const after = readers(g, adds[0].id)
-    if (mark === 'linear_relu') assert(after.length === 1 && after[0].label === 'tensor:relu', `a relu group whose add is not private to the relu: ${g.name}`)
-    else assert(mark === 'linear' && !after.some((x) => x.label === 'tensor:relu'), `a matmul-plus-bias group its add extends with a relu: ${g.name} (${mark})`)
-    assert(mark === (g.name.startsWith('mlp_') ? 'linear_relu' : 'linear'), `the mark does not say which check this group is: ${g.name} (${mark})`)
+  const mark = markOf(n)
+  const adds = readers(g, n.id)
+  assert(mark && adds.length === 1 && adds[0].label === 'tensor:add' && markOf(adds[0]) === mark, `a matmul that is not private to its marked add: ${g.name} (${mark})`)
+  const after = readers(g, adds[0].id)
+  assert(mark === 'linear_relu' ? after.length === 1 && after[0].label === 'tensor:relu' : mark === 'linear' && !after.some((x) => x.label === 'tensor:relu'), `the mark does not say which check this group is: ${g.name} (${mark})`)
+  assert(mark === (g.name.startsWith('mlp_') ? 'linear_relu' : 'linear'), `the mark does not say which check this group is: ${g.name} (${mark})`)
 }
 for (const { g, n } of relus) {
-    assert(markOf(n) === 'linear_relu', `a relu outside every group: ${g.name}`)
-    const add = makers(g, n.id)
-    assert(add.length === 1 && add[0].label === 'tensor:add' && markOf(add[0]) === 'linear_relu', `the relu of a group has no marked add: ${g.name}`)
+  const add = makers(g, n.id)
+  assert(markOf(n) === 'linear_relu' && add.length === 1 && add[0].label === 'tensor:add' && markOf(add[0]) === 'linear_relu', `a relu of a group has no marked add: ${g.name}`)
 }
-const fused = graphs.flatMap((g) => g.nodes).map((n) => n.label).filter((label) => label.startsWith('matmul_'))
+const fused = nodes.map(({ n }) => n.label).filter((label) => label.startsWith('matmul_'))
 assert(fused.length === 0, `no fused operator may appear: ${JSON.stringify(fused)}`)
-}
 """
 timeout_ms = 6000
 tier = "slow"
@@ -546,13 +409,8 @@ case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -564,13 +422,8 @@ case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -582,14 +435,10 @@ case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
-}
+assert((input.normalized.stdout.match(/ ok /g) || []).length === 21, `expected 21 passing checks, got ${(input.normalized.stdout.match(/ ok /g) || []).length}: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -602,14 +451,10 @@ case = "../../../cases/modules/autodiff/nn_grad_check.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
-}
+assert((input.normalized.stdout.match(/ ok /g) || []).length === 6, `expected 6 passing checks, got ${(input.normalized.stdout.match(/ ok /g) || []).length}: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -635,13 +480,8 @@ case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -653,13 +493,8 @@ case = "../../../cases/modules/autodiff/control_flow_grad.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_contains = ["control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -671,14 +506,10 @@ case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
-}
+assert((input.normalized.stdout.match(/ ok /g) || []).length === 21, `expected 21 passing checks, got ${(input.normalized.stdout.match(/ ok /g) || []).length}: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -691,14 +522,10 @@ case = "../../../cases/modules/autodiff/nn_grad_check.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
-}
+assert((input.normalized.stdout.match(/ ok /g) || []).length === 6, `expected 6 passing checks, got ${(input.normalized.stdout.match(/ ok /g) || []).length}: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -711,13 +538,8 @@ case = "../../../cases/modules/autodiff/custom_rule.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_contains = ["custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('custom_rule value=8.0 cube=20.0 clip=4.0 mix=3.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -742,13 +564,8 @@ case = "../../../cases/modules/autodiff/collapse.cml"
 args = ["${case}", "std::macro", "std::opt", "${backend}"]
 backends = ["fvm", "jit"]
 expect_exit = 0
+expect_stdout_contains = ["collapse dh=22"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('collapse dh=22'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -759,14 +576,10 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/tensor_grad_check.cml"
 args = ["${case}", "std::macro", "${run_jit}"]
 expect_exit = 0
+expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 21, `expected 21 passing checks, got ${passed}: ${out}`)
-}
+assert((input.normalized.stdout.match(/ ok /g) || []).length === 21, `expected 21 passing checks, got ${(input.normalized.stdout.match(/ ok /g) || []).length}: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -778,14 +591,10 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/nn_grad_check.cml"
 args = ["${case}", "std::macro", "${run_jit}"]
 expect_exit = 0
+expect_stdout_not_contains = [" FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes(' FAIL '), `gradient check failed: ${out}`)
-const passed = (out.match(/ ok /g) || []).length
-assert(passed === 6, `expected 6 passing checks, got ${passed}: ${out}`)
-}
+assert((input.normalized.stdout.match(/ ok /g) || []).length === 6, `expected 6 passing checks, got ${(input.normalized.stdout.match(/ ok /g) || []).length}: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -1397,16 +1206,12 @@ args = ["${case}", "std::macro", "std::jgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
-const graphs = doc.graphs.map((g) => g.name)
-assert(graphs.some((name) => name.endsWith('.tape.reverse')), `no reverse loop to inspect: ${JSON.stringify(graphs)}`)
-const forward = doc.graphs.filter((g) => !g.name.includes('.tape.'))
-assert(forward.some((g) => g.nodes.some((n) => n.kind === 'LOOP') && g.nodes.some((n) => n.kind === 'DATA' && n.outputType === 'float[3]')), 'the loop must still iterate an array literal')
 const reverse = doc.graphs.find((g) => g.name.endsWith('.tape.reverse'))
+assert(reverse, `no reverse loop to inspect: ${JSON.stringify(doc.graphs.map((g) => g.name))}`)
+assert(doc.graphs.some((g) => !g.name.includes('.tape.') && g.nodes.some((n) => n.kind === 'LOOP') && g.nodes.some((n) => n.kind === 'DATA' && n.outputType === 'float[3]')), 'the loop must still iterate an array literal')
 const carried = reverse.nodes.filter((n) => n.kind === 'OPER' && (n.label === 'std:tangent/zeros_arr' || n.label === 'std:tangent/scatter_add_arr'))
 assert(carried.length === 0, `the literal array's gradient is carried: ${JSON.stringify(carried.map((n) => n.label))}`)
-}
 """
 timeout_ms = 8000
 
@@ -1430,11 +1235,9 @@ args = ["${case}", "std::macro", "std::jgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)
-const graphs = doc.graphs.map((g) => g.name)
-assert(graphs.some((name) => name.endsWith('.tape.reverse')), `no reverse loop to inspect: ${JSON.stringify(graphs)}`)
 const reverse = doc.graphs.find((g) => g.name.endsWith('.tape.reverse'))
+assert(reverse, `no reverse loop to inspect: ${JSON.stringify(doc.graphs.map((g) => g.name))}`)
 const nodes = new Map(reverse.nodes.map((n) => [n.id, n]))
 const inputs = (id) => reverse.edges.filter((e) => e.target === id).sort((a, b) => a.targetIndex - b.targetIndex).map((e) => nodes.get(e.source))
 const scatter = reverse.nodes.find((n) => n.kind === 'OPER' && n.label === 'std:tangent/scatter_add_arr')
@@ -1445,7 +1248,6 @@ const zeros = reverse.nodes.find((n) => n.kind === 'OPER' && n.label === 'std:ta
 assert(zeros, 'no zero array for the iterated array')
 const zeroBase = inputs(zeros.id)[0]
 assert(zeroBase && zeroBase.kind === 'PORT' && zeroBase.parameter.kind === 'capture' && zeroBase.outputType === 'float[3]', `the zero array does not read the forward array from a capture port: ${JSON.stringify(zeroBase)}`)
-}
 """
 timeout_ms = 8000
 
@@ -1844,18 +1646,11 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_branch.cml"
 args = ["${case}"]
 expect_exit = 1
+expect_output_contains = ["[the function value is chosen here at 9:13]", "which function it calls is not evident where it is called", "the function is chosen by a branch at run time"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-const errors = text.split('\n').filter((line) => line.includes('[Error]'))
-assert(errors.length === 1, 'expected one diagnostic (a run-time refusal stops the run at the first): ' + text)
-assert(errors[0].includes('grad_function_value_branch.cml:14:13'), 'the diagnostic is not located at the first call in source order (11:13): ' + text)
-assert(!/[(]at [^)]*grad_function_value_branch[.]cml:15:13[)]/.test(text), 'the position is written into the message: ' + text)
-assert(text.includes('[the function value is chosen here at 9:13]'), 'missing the related position of the branch that chooses the function: ' + text)
-assert(text.includes('which function it calls is not evident where it is called'), 'missing: which function it calls is not evident where it is called in: ' + text)
-assert(text.includes('the function is chosen by a branch at run time'), 'missing: the function is chosen by a branch at run time in: ' + text)
-}
+const { refused } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+refused(assert, input, 'grad_function_value_branch', '14:13', '15:13')
 """
 timeout_ms = 12000
 
@@ -1866,21 +1661,14 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_branch.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
+expect_output_contains = ["the function is chosen by a branch at run time", "'autodiff:grad' could not be evaluated by std::macro: RuntimeError:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-const errors = text.split('\n').filter((line) => line.includes('[Error]'))
-assert(errors.length === 1, 'expected one diagnostic: ' + text)
-assert(errors[0].includes('grad_function_value_branch.cml:14:13'), 'the diagnostic is not located at the first call in source order (11:13): ' + text)
-assert(!/[(]at [^)]*grad_function_value_branch[.]cml:15:13[)]/.test(text), 'the position is written into the message: ' + text)
+const { refused } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+const text = refused(assert, input, 'grad_function_value_branch', '14:13', '15:13')
 assert(text.split('[the function value is chosen here at 9:13]').length === 3, 'each refused call must carry the branch that chooses the function as its related position: ' + text)
 const alsoRefused = text.match(/\[[^\]]*the function is chosen by a branch[^\]]*at 15:13\]/g) || []
-assert(alsoRefused.length === 1, 'the second refused call is not named with its own position and its own reason: ' + text)
-assert(text.includes('the function is chosen by a branch at run time'), 'missing: the function is chosen by a branch at run time in: ' + text)
-assert(text.includes("'autodiff:grad' could not be evaluated by std::macro: RuntimeError:"), 'not a macro error: ' + text)
-assert(/the macro call is at [^ ]*[.]cml:20:13/.test(text), 'macro call not named: ' + text)
-}
+assert(alsoRefused.length === 1 && /the macro call is at [^ ]*[.]cml:20:13/.test(text), 'the second refused call or the macro call is not named: ' + text)
 """
 timeout_ms = 12000
 
@@ -1891,18 +1679,11 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_static_branch.cml"
 args = ["${case}"]
 expect_exit = 1
+expect_output_contains = ["[the function value is chosen here at 9:13]", "which function it calls is not evident where it is called", "the function is chosen by a branch at run time"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-const errors = text.split('\n').filter((line) => line.includes('[Error]'))
-assert(errors.length === 1, 'expected one diagnostic: ' + text)
-assert(errors[0].includes('grad_function_value_static_branch.cml:14:22'), 'the diagnostic is not located at the call (11:22): ' + text)
-assert(!/[(]at [^)]*grad_function_value_static_branch[.]cml:15:22[)]/.test(text), 'the position is written into the message: ' + text)
-assert(text.includes('[the function value is chosen here at 9:13]'), 'missing the related position of the branch that chooses the function: ' + text)
-assert(text.includes('which function it calls is not evident where it is called'), 'missing: which function it calls is not evident where it is called in: ' + text)
-assert(text.includes('the function is chosen by a branch at run time'), 'missing: the function is chosen by a branch at run time in: ' + text)
-}
+const { refused } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+refused(assert, input, 'grad_function_value_static_branch', '14:22', '15:22')
 """
 timeout_ms = 12000
 
@@ -1913,19 +1694,12 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_static_branch.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
+expect_output_contains = ["the function is chosen by a branch at run time", "'autodiff:grad' could not be evaluated by std::macro: RuntimeError:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-const errors = text.split('\n').filter((line) => line.includes('[Error]'))
-assert(errors.length === 1, 'expected one diagnostic (the program has one refused call): ' + text)
-assert(errors[0].includes('grad_function_value_static_branch.cml:14:22'), 'the diagnostic is not located at the call (11:22): ' + text)
-assert(!/[(]at [^)]*grad_function_value_static_branch[.]cml:15:22[)]/.test(text), 'the position is written into the message: ' + text)
-assert(text.includes('[the function value is chosen here at 9:13]'), 'missing the related position of the branch that chooses the function: ' + text)
-assert(text.includes('the function is chosen by a branch at run time'), 'missing: the function is chosen by a branch at run time in: ' + text)
-assert(text.includes("'autodiff:grad' could not be evaluated by std::macro: RuntimeError:"), 'not a macro error: ' + text)
-assert(/the macro call is at [^ ]*[.]cml:18:13/.test(text), 'macro call not named: ' + text)
-}
+const { refused } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+const text = refused(assert, input, 'grad_function_value_static_branch', '14:22', '15:22')
+assert(text.includes('[the function value is chosen here at 9:13]') && /the macro call is at [^ ]*[.]cml:18:13/.test(text), 'the branch or the macro call is not named: ' + text)
 """
 timeout_ms = 12000
 
@@ -1938,16 +1712,8 @@ args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-assert(!text.includes('[Error]'), 'the gradient must run, not refuse: ' + text)
-const line = text.trim()
-assert(line.startsWith('[') && line.endsWith(']'), 'no gradient array in the output: ' + text)
-const got = line.slice(1, -1).split(',').map((part) => Number(part.trim()))
-const want = [0.7517121915154015, 0.46158834723002296, -0.6020036316605653]
-assert(got.length === want.length, 'the gradient does not have three members: ' + text)
-for (let i = 0; i < want.length; i++) assert(Math.abs(got[i] - want[i]) < 1e-9, `gradient member ${i} is ${got[i]}, and the closed form is ${want[i]}: ${text}`)
-}
+const { bracketGradient } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+bracketGradient(assert, input, [0.7517121915154015, 0.46158834723002296, -0.6020036316605653])
 """
 timeout_ms = 12000
 
@@ -1960,16 +1726,8 @@ args = ["${case}", "std::macro"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-assert(!text.includes('[Error]'), 'the gradient must run, not refuse: ' + text)
-const line = text.trim()
-assert(line.startsWith('[') && line.endsWith(']'), 'no gradient array in the output: ' + text)
-const got = line.slice(1, -1).split(',').map((part) => Number(part.trim()))
-const want = [0.7517121915154015, 0.46158834723002296, -0.6020036316605653]
-assert(got.length === want.length, 'the gradient does not have three members: ' + text)
-for (let i = 0; i < want.length; i++) assert(Math.abs(got[i] - want[i]) < 1e-9, `gradient member ${i} is ${got[i]}, and the closed form is ${want[i]}: ${text}`)
-}
+const { bracketGradient } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+bracketGradient(assert, input, [0.7517121915154015, 0.46158834723002296, -0.6020036316605653])
 """
 timeout_ms = 12000
 
@@ -1980,17 +1738,11 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_container.cml"
 args = ["${case}"]
 expect_exit = 1
+expect_output_contains = ["[the function value is chosen here at 13:13]", "the function is read from a tuple, a struct or an array"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-const errors = text.split('\n').filter((line) => line.includes('[Error]'))
-assert(errors.length === 1, 'expected one diagnostic: ' + text)
-assert(errors[0].includes('grad_function_value_container.cml:14:22'), 'the diagnostic is not located at the call (11:22): ' + text)
-assert(!/[(]at [^)]*grad_function_value_container[.]cml:15:22[)]/.test(text), 'the position is written into the message: ' + text)
-assert(text.includes('[the function value is chosen here at 13:13]'), 'missing the related position of the read that selects the function: ' + text)
-assert(text.includes('the function is read from a tuple, a struct or an array'), 'missing: the function is read from a tuple, a struct or an array in: ' + text)
-}
+const { refused } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+refused(assert, input, 'grad_function_value_container', '14:22', '15:22')
 """
 timeout_ms = 12000
 
@@ -2001,19 +1753,12 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_container.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
+expect_output_contains = ["[the function value is chosen here at 13:13]", "the function is read from a tuple, a struct or an array", "'autodiff:grad' could not be evaluated by std::macro: RuntimeError:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-const errors = text.split('\n').filter((line) => line.includes('[Error]'))
-assert(errors.length === 1, 'expected one diagnostic (the program has one refused call): ' + text)
-assert(errors[0].includes('grad_function_value_container.cml:14:22'), 'the diagnostic is not located at the call (11:22): ' + text)
-assert(!/[(]at [^)]*grad_function_value_container[.]cml:15:22[)]/.test(text), 'the position is written into the message: ' + text)
-assert(text.includes('[the function value is chosen here at 13:13]'), 'missing the related position of the read that selects the function: ' + text)
-assert(text.includes('the function is read from a tuple, a struct or an array'), 'missing: the function is read from a tuple, a struct or an array in: ' + text)
-assert(text.includes("'autodiff:grad' could not be evaluated by std::macro: RuntimeError:"), 'not a macro error: ' + text)
+const { refused } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+const text = refused(assert, input, 'grad_function_value_container', '14:22', '15:22')
 assert(/the macro call is at [^ ]*[.]cml:18:13/.test(text), 'macro call not named: ' + text)
-}
 """
 timeout_ms = 12000
 
@@ -2070,19 +1815,11 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_recursion.cml"
 args = ["${case}"]
 expect_exit = 1
+expect_output_contains = ["the function is a parameter of", "iterate", "a recursive function that passes it on to itself", "[the function value is chosen here at 5:14]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-const errors = text.split('\n').filter((line) => line.includes('[Error]'))
-assert(errors.length === 1, 'expected one diagnostic: ' + text)
-assert(errors[0].includes('grad_function_value_recursion.cml:6:52'), 'the diagnostic is not located at the call (7:52): ' + text)
-assert(!/[(]at [^)]*grad_function_value_recursion[.]cml:7:52[)]/.test(text), 'the position is written into the message: ' + text)
-assert(text.includes('the function is a parameter of'), 'missing: the function is a parameter of in: ' + text)
-assert(text.includes('iterate'), 'missing: iterate in: ' + text)
-assert(text.includes('a recursive function that passes it on to itself'), 'missing: a recursive function that passes it on to itself in: ' + text)
-assert(text.includes('[the function value is chosen here at 5:14]'), 'missing the related position of the parameter the function value came in through: ' + text)
-}
+const { refused } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+refused(assert, input, 'grad_function_value_recursion', '6:52', '7:52')
 """
 timeout_ms = 12000
 
@@ -2093,21 +1830,12 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_recursion.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
+expect_output_contains = ["the function is a parameter of", "iterate", "a recursive function that passes it on to itself", "[the function value is chosen here at 5:14]", "'autodiff:grad' could not be evaluated by std::macro: RuntimeError:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-const errors = text.split('\n').filter((line) => line.includes('[Error]'))
-assert(errors.length === 1, 'expected one diagnostic (the program has one refused call): ' + text)
-assert(errors[0].includes('grad_function_value_recursion.cml:6:52'), 'the diagnostic is not located at the call (7:52): ' + text)
-assert(!/[(]at [^)]*grad_function_value_recursion[.]cml:7:52[)]/.test(text), 'the position is written into the message: ' + text)
-assert(text.includes('the function is a parameter of'), 'missing: the function is a parameter of in: ' + text)
-assert(text.includes('iterate'), 'missing: iterate in: ' + text)
-assert(text.includes('a recursive function that passes it on to itself'), 'missing: a recursive function that passes it on to itself in: ' + text)
-assert(text.includes("'autodiff:grad' could not be evaluated by std::macro: RuntimeError:"), 'not a macro error: ' + text)
+const { refused } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+const text = refused(assert, input, 'grad_function_value_recursion', '6:52', '7:52')
 assert(/the macro call is at [^ ]*[.]cml:18:13/.test(text), 'macro call not named: ' + text)
-assert(text.includes('[the function value is chosen here at 5:14]'), 'missing the related position of the parameter the function value came in through: ' + text)
-}
 """
 timeout_ms = 12000
 
@@ -2118,20 +1846,11 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_passed.cml"
 args = ["${case}"]
 expect_exit = 1
+expect_output_contains = ["[the function value is chosen here at 13:13]", "cannot differentiate through this call of", "call0", "a function value that depends on a differentiated parameter", "the function is chosen by a branch at run time"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-const errors = text.split('\n').filter((line) => line.includes('[Error]'))
-assert(errors.length === 1, 'expected one diagnostic: ' + text)
-assert(errors[0].includes('grad_function_value_passed.cml:18:12'), 'the diagnostic is not located at the call (15:12): ' + text)
-assert(!/[(]at [^)]*grad_function_value_passed[.]cml:19:12[)]/.test(text), 'the position is written into the message: ' + text)
-assert(text.includes('[the function value is chosen here at 13:13]'), 'missing the related position of the branch that chooses the function: ' + text)
-assert(text.includes('cannot differentiate through this call of'), 'missing: cannot differentiate through this call of in: ' + text)
-assert(text.includes('call0'), 'missing: call0 in: ' + text)
-assert(text.includes('a function value that depends on a differentiated parameter'), 'missing: a function value that depends on a differentiated parameter in: ' + text)
-assert(text.includes('the function is chosen by a branch at run time'), 'missing: the function is chosen by a branch at run time in: ' + text)
-}
+const { refused } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+refused(assert, input, 'grad_function_value_passed', '18:12', '19:12')
 """
 timeout_ms = 12000
 
@@ -2142,22 +1861,12 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_function_value_passed.cml"
 args = ["${case}", "std::macro"]
 expect_exit = 1
+expect_output_contains = ["[the function value is chosen here at 13:13]", "cannot differentiate through this call of", "call0", "a function value that depends on a differentiated parameter", "the function is chosen by a branch at run time", "'autodiff:grad' could not be evaluated by std::macro: RuntimeError:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-const errors = text.split('\n').filter((line) => line.includes('[Error]'))
-assert(errors.length === 1, 'expected one diagnostic (the program has one refused call): ' + text)
-assert(errors[0].includes('grad_function_value_passed.cml:18:12'), 'the diagnostic is not located at the call (15:12): ' + text)
-assert(!/[(]at [^)]*grad_function_value_passed[.]cml:19:12[)]/.test(text), 'the position is written into the message: ' + text)
-assert(text.includes('[the function value is chosen here at 13:13]'), 'missing the related position of the branch that chooses the function: ' + text)
-assert(text.includes('cannot differentiate through this call of'), 'missing: cannot differentiate through this call of in: ' + text)
-assert(text.includes('call0'), 'missing: call0 in: ' + text)
-assert(text.includes('a function value that depends on a differentiated parameter'), 'missing: a function value that depends on a differentiated parameter in: ' + text)
-assert(text.includes('the function is chosen by a branch at run time'), 'missing: the function is chosen by a branch at run time in: ' + text)
-assert(text.includes("'autodiff:grad' could not be evaluated by std::macro: RuntimeError:"), 'not a macro error: ' + text)
+const { refused } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/autodiff/verify/autodiff.mjs`).href)
+const text = refused(assert, input, 'grad_function_value_passed', '18:12', '19:12')
 assert(/the macro call is at [^ ]*[.]cml:22:13/.test(text), 'macro call not named: ' + text)
-}
 """
 timeout_ms = 12000
 
@@ -2168,14 +1877,9 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_through_as.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_not_contains = ["FAIL"]
+expect_stdout_contains = ["grad ok", "with_grad ok", "value 88.75"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes('FAIL'), `gradient check failed: ${out}`)
-assert(out.includes('grad ok') && out.includes('with_grad ok') && out.includes('value 88.75'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 20000
 
 [[tests]]
@@ -2185,14 +1889,9 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_through_as.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_not_contains = ["FAIL"]
+expect_stdout_contains = ["grad ok", "with_grad ok", "value 88.75"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes('FAIL'), `gradient check failed: ${out}`)
-assert(out.includes('grad ok') && out.includes('with_grad ok') && out.includes('value 88.75'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 20000
 
 [[tests]]
@@ -2203,14 +1902,9 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_through_as.cml"
 args = ["${case}", "std::macro", "std::opt", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_not_contains = ["FAIL"]
+expect_stdout_contains = ["grad ok", "with_grad ok", "value 88.75"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(!out.includes('FAIL'), `gradient check failed: ${out}`)
-assert(out.includes('grad ok') && out.includes('with_grad ok') && out.includes('value 88.75'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 20000
 
 [[tests]]
@@ -2539,13 +2233,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/vjp_cross_module.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["vjp_cross_module da=20.0 db=10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('vjp_cross_module da=20.0 db=10.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 8000
 
 [[tests]]
@@ -2555,13 +2244,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/vjp_cross_module.cml"
 args = ["${case}", "std::macro", "std::opt", "std::cxx::fold", "std::cxx::dce", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["vjp_cross_module da=20.0 db=10.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('vjp_cross_module da=20.0 db=10.0'), `unexpected output: ${out}`)
-}
-"""
 timeout_ms = 8000
 
 [[tests]]
@@ -2948,16 +2632,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/f64_broadcast_grad.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["f64_broadcast_grad value=22.25 a_x=0.0 a_p0=0.0 wa=0.0", "gx [[0.5, 0.25, 2.0], [0.5, 0.25, 2.0]]", "gp [5.0, 7.0, 9.0]", "wp [16777217.0, 2.0, 16777217.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.stdout
-assert(text.includes('f64_broadcast_grad value=22.25 a_x=0.0 a_p0=0.0 wa=0.0'), `unexpected distances: ${text}`)
-assert(text.includes('gx [[0.5, 0.25, 2.0], [0.5, 0.25, 2.0]]'), `the x gradient is not the row broadcast of p0: ${text}`)
-assert(text.includes('gp [5.0, 7.0, 9.0]'), `the p0 gradient is not the column sum of x: ${text}`)
-assert(text.includes('wp [16777217.0, 2.0, 16777217.0]'), `the wide sum did not accumulate in f64: ${text}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -2967,15 +2643,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/f64_matmul_grad_width.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["f64_matmul_grad_width value=21.0 a_w=0.0 a_x=0.0 wa=0.0", "gw [[5.0], [7.0], [9.0]]", "wg [[16777217.0], [1.0], [0.0]]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.stdout
-assert(text.includes('f64_matmul_grad_width value=21.0 a_w=0.0 a_x=0.0 wa=0.0'), `unexpected distances: ${text}`)
-assert(text.includes('gw [[5.0], [7.0], [9.0]]'), `the w gradient is not the column sums of x: ${text}`)
-assert(text.includes('wg [[16777217.0], [1.0], [0.0]]'), `the two rows were not added at f64's width: ${text}`)
-}
-"""
 timeout_ms = 10000
 
 [[tests]]
@@ -2997,17 +2666,8 @@ kind = "behavior"
 case = "../../../cases/modules/autodiff/transform_rules.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
+expect_stdout_contains = ["transform_rules read=true tags=3 one=true", "[jvp, transpose, vjp]", "transform_rules graph=true qualified=true", "transform_rules derivative add=true sub=true mul=true mul_w=true div=true div_w=true neg=true", "transform_rules adjoint=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-assert(out.includes('transform_rules read=true tags=3 one=true'), `the three rules were not read back: ${out}`)
-assert(out.includes('[jvp, transpose, vjp]'), `the tags are not the ones written: ${out}`)
-assert(out.includes('transform_rules graph=true qualified=true'), `a tag does not name the function written for it: ${out}`)
-assert(out.includes('transform_rules derivative add=true sub=true mul=true mul_w=true div=true div_w=true neg=true'), `a tangent is not the derivative of its primitive: ${out}`)
-assert(out.includes('transform_rules adjoint=true'), `the transpose is not the adjoint of the tangent: ${out}`)
-}
-"""
 timeout_ms = 10000
 
 # The pullback of a whole-tensor extremum: max/min broadcast the cotangent over the tensor and give
@@ -3052,13 +2712,8 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.split('\n').filter(line => line.length > 0)
-assert(lines.length === 3, `printed ${lines.length} numbers: ${JSON.stringify(lines)}`)
-for (const [index, name] of ['max', 'min', 'max_axis'].entries()) {
-    assert(Number(lines[index]) === 6.0, `${name}: the tie answered ${lines[index]}, and 6.0 (5 + 1) is both equal elements fed in full -- 5.0 is the first only, 1.0 the second only, 0.0 neither`)
-}
-}
+const lines = input.normalized.stdout.split('\n').filter((line) => line.length > 0)
+assert(lines.length === 3 && lines.every((line) => Number(line) === 6.0), `expected three lines of 6.0 (5 + 1), not 5.0, 1.0 or 0.0: ${JSON.stringify(lines)}`)
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -3243,15 +2898,9 @@ expect_exit = 0
 expect_stdout_contains = ["rounds budget=0.5 2 budget=100 6 totals 0.8125 0.953125", "residuals budget=0.5 [0.25, 0.5625] budget=100 [0.25, 0.5625, 0.015625, 0.0625, 0.0625, 0.0]", "grad [-0.125, 2.875, 6.375, 3.375]", "stepped [0.5125, -1.2875, 1.3624999999999998, -0.08750000000000002]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const match = out.match(/worst ([0-9.e+-]+)/)
-assert(match, `the program printed no worst difference: ${out}`)
-const worst = Number(match[1])
-assert(worst > 0 && worst <= 1e-9, `the gradient differs from central differences by ${worst}, which is above 1e-9 or not a difference at all`)
-const finite = out.match(/finite [^\\n]+/)
-assert(finite, `the program printed no central differences: ${out}`)
-}
+const worst = (input.normalized.stdout.match(/worst ([0-9.e+-]+)/) || [])[1]
+assert(worst && Number(worst) > 0 && Number(worst) <= 1e-9, `the gradient differs from central differences: ${input.normalized.stdout}`)
+assert(/finite [^n\\]+/.test(input.normalized.stdout), `the program printed no central differences: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -3265,13 +2914,8 @@ expect_exit = 0
 expect_stdout_contains = ["rounds budget=0.5 2 budget=100 6 totals 0.8125 0.953125", "grad [-0.125, 2.875, 6.375, 3.375]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const match = out.match(/worst ([0-9.e+-]+)/)
-assert(match, `the program printed no worst difference: ${out}`)
-const worst = Number(match[1])
-assert(worst > 0 && worst <= 1e-9, `the gradient differs from central differences by ${worst}, which is above 1e-9 or not a difference at all`)
-}
+const worst = (input.normalized.stdout.match(/worst ([0-9.e+-]+)/) || [])[1]
+assert(worst && Number(worst) > 0 && Number(worst) <= 1e-9, `the gradient differs from central differences: ${input.normalized.stdout}`)
 """
 timeout_ms = 20000
 
@@ -3313,28 +2957,11 @@ args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const expected = [
-  ['last 1', 2, 1],
-  ['last 3', 4, 1],
-  ['fold 0', 0, 0],
-  ['fold 1', 2, 1],
-  ['fold 3', 9, 3],
-  ['ending 0', 1, 1],
-  ['ending 1', 2, 1],
-  ['ending 3', 4, 1],
-]
-for (const [label, value, grad] of expected) {
-  const line = out.split('\n').find((l) => l.startsWith(label + ' value '))
-  assert(line, `no ${label} line: ${out}`)
-  const parts = line.split(' ')
-  const gotValue = Number(parts[3])
-  const gotGrad = Number(parts[5])
-  assert(Number.isFinite(gotValue) && Number.isFinite(gotGrad), `non-numeric ${label}: ${line}`)
-  assert(Math.abs(gotValue - value) <= 1e-12, `${label} value is ${gotValue}, expected ${value}`)
-  assert(Math.abs(gotGrad - grad) <= 1e-12, `${label} grad is ${gotGrad}, expected ${grad}`)
-}
+const lines = input.normalized.stdout.split('\n')
+for (const [label, value, grad] of [['last 1', 2, 1], ['last 3', 4, 1], ['fold 0', 0, 0], ['fold 1', 2, 1], ['fold 3', 9, 3], ['ending 0', 1, 1], ['ending 1', 2, 1], ['ending 3', 4, 1]]) {
+  const line = lines.find((l) => l.startsWith(label + ' value '))
+  const parts = (line || '').split(' ')
+  assert(line && Number.isFinite(Number(parts[3])) && Number.isFinite(Number(parts[5])) && Math.abs(Number(parts[3]) - value) <= 1e-12 && Math.abs(Number(parts[5]) - grad) <= 1e-12, `${label} value ${parts[3]} grad ${parts[5]} is not ${value} and ${grad}: ${line}`)
 }
 """
 timeout_ms = 20000
@@ -3348,28 +2975,11 @@ args = ["${case}", "std::macro", "${run_nvm}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const expected = [
-  ['last 1', 2, 1],
-  ['last 3', 4, 1],
-  ['fold 0', 0, 0],
-  ['fold 1', 2, 1],
-  ['fold 3', 9, 3],
-  ['ending 0', 1, 1],
-  ['ending 1', 2, 1],
-  ['ending 3', 4, 1],
-]
-for (const [label, value, grad] of expected) {
-  const line = out.split('\n').find((l) => l.startsWith(label + ' value '))
-  assert(line, `no ${label} line: ${out}`)
-  const parts = line.split(' ')
-  const gotValue = Number(parts[3])
-  const gotGrad = Number(parts[5])
-  assert(Number.isFinite(gotValue) && Number.isFinite(gotGrad), `non-numeric ${label}: ${line}`)
-  assert(Math.abs(gotValue - value) <= 1e-12, `${label} value is ${gotValue}, expected ${value}`)
-  assert(Math.abs(gotGrad - grad) <= 1e-12, `${label} grad is ${gotGrad}, expected ${grad}`)
-}
+const lines = input.normalized.stdout.split('\n')
+for (const [label, value, grad] of [['last 1', 2, 1], ['last 3', 4, 1], ['fold 0', 0, 0], ['fold 1', 2, 1], ['fold 3', 9, 3], ['ending 0', 1, 1], ['ending 1', 2, 1], ['ending 3', 4, 1]]) {
+  const line = lines.find((l) => l.startsWith(label + ' value '))
+  const parts = (line || '').split(' ')
+  assert(line && Number.isFinite(Number(parts[3])) && Number.isFinite(Number(parts[5])) && Math.abs(Number(parts[3]) - value) <= 1e-12 && Math.abs(Number(parts[5]) - grad) <= 1e-12, `${label} value ${parts[3]} grad ${parts[5]} is not ${value} and ${grad}: ${line}`)
 }
 """
 timeout_ms = 20000

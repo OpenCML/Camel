@@ -138,6 +138,14 @@
 # `concat@2` and `unsqueeze@1`. Those rows were not recording a decision about the forward half;
 # they were recording a file no line of the comparison opened.
 
+# A stream a program builds is refused by the derivative entry by name before a law is asked for
+# (`src/kernel/include/camel/runtime/stream_constructs.h#firstStreamConstruct`;
+# `test/plans/feat/modules/autodiff.plan.toml#grad_through_stream.refused_by_name`), so the
+# forward half files no `jvp_stream`. The `std:op/stream` node the pullback itself builds for a
+# loop's delivered stream run is answered by the engine's `identityVjp` alone.
+
+stream	lane-autodiff	`std:op/stream` is the engine's alone: the derivative entry refuses a stream construct by name before a law is asked for (`src/kernel/include/camel/runtime/stream_constructs.h#firstStreamConstruct`; `test/plans/feat/modules/autodiff.plan.toml#grad_through_stream.refused_by_name`), so `rulesets/jvp.cml` files no `jvp_stream`; the engine's `identityVjp` answers the `std:op/stream` nodes the pullback builds for a loop's delivered stream run (`src/stdlib/autodiff/pullback.cpp#ForwardRewrite::rewriteLoop`)
+
 
 
 # ---- 乙: a conversion to a discrete type -------------------------------------------------------
