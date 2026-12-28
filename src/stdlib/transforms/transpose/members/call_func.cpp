@@ -371,7 +371,7 @@ bool MemberWalk::nodeCallFunc(
                 const std::vector<gc_node_ref_t> bound(boundInputs.begin(), boundInputs.end());
                 const rt::GCGraph *const code = state.program != nullptr
                                                     ? state.program->calleeOf(
-                                                          state.program->tableForGraph(*function),
+                                                          state.program->enclosingTable(*function),
                                                           *function,
                                                           carrier)
                                                     : nullptr;
@@ -811,7 +811,7 @@ bool MemberWalk::nodeCallFunc(
             const std::vector<gc_node_ref_t> bound(boundInputs.begin(), boundInputs.end());
             const rt::GCGraph *const code = state.program != nullptr
                                                 ? state.program->calleeOf(
-                                                      state.program->tableForGraph(*function),
+                                                      state.program->enclosingTable(*function),
                                                       *function,
                                                       bindRef)
                                                 : nullptr;

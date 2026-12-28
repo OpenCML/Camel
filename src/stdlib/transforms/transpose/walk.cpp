@@ -1772,7 +1772,7 @@ bool buildTransposeMember(
                             const camel::runtime::GCGraph *const code =
                                 state.program != nullptr
                                     ? state.program->calleeOf(
-                                          state.program->tableForGraph(*function),
+                                          state.program->enclosingTable(*function),
                                           *function,
                                           armCarrier)
                                     : nullptr;
