@@ -16,6 +16,15 @@
  * parses for it (`text`), the namespace path it stands in (`ns`), the `using` bindings in effect
  * there (`using`), and whether a load has to parse it (`load`).
  *
+ * A native declaration's row also states the type facts the unit can state for it: the URI its
+ * `from` clause names (`uri`), the index of its signature in the unit's type table (`sig`, the same
+ * table a body's types are written in and the same stable description), and the operand counts of
+ * its call form (`arity`, `with`); a rule's row carries the condition it applies under as the
+ * text's hex (`when`) and whether that condition applies to the root function (`whenroot`). The
+ * index is 1 based, of the type table's entry; index 0 is "no type". A row whose declaration writes
+ * none of these fields carries none of them, and a declaration whose signature names a type
+ * variable or whose rule applies under a condition is stated plain and read from its source span.
+ *
  * A plain declaration's text hash is taken over its tokens in order, each followed by a newline:
  * the comments and the white space between them are no part of it (units.cn.md 4.2: positions and
  * comments are not part of the interface fingerprint). A template (a generic function) and a rule
@@ -34,8 +43,8 @@
  *
  * The row's span and its parsed text's hash are carried by the interface but are no part of the
  * fingerprint (they are grouped with the parser's other inputs, the namespace and the `using`
- * bindings). The fingerprint counts a row's `names`, `kind`, `forms`, `hash` and `load`, and every
- * inferred fact.
+ * bindings). The fingerprint counts a row's `names`, `kind`, `forms`, `hash` and `load`, the type
+ * facts its row states, and every inferred fact.
  *
  * The inferred facts (`inferred`) are what a declaration does not write and a consumer reads:
  * the result type a body inferred, the effect summary, the arrangement fact, the top-level values a
@@ -61,8 +70,11 @@ namespace camel::compile::cache {
 inline constexpr std::string_view kDeclarationsMagic = "CAMELCMD";
 
 /// The declaration facts' format version. Raised when a field changes meaning, never when one is
-/// added. Version 3 is the catalogue and the inferred facts.
-inline constexpr std::uint32_t kDeclarationsVersion = 3;
+/// added. Version 3 is the catalogue and the inferred facts, a native declaration's row naming its
+/// signature by the stable description's hex. Version 5: a row's `sig` is an index into the unit's
+/// type table, which the record carries with the rows, and the row states the URI and call form of
+/// a native declaration; a record written before it is read from the unit's source.
+inline constexpr std::uint32_t kDeclarationsVersion = 5;
 
 /// The declaration facts of one unit.
 struct UnitDeclarations {

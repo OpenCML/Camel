@@ -1733,11 +1733,12 @@ check(
 // they name, the signature with its resources and the call form -- are read back as facts:
 // nothing of them is parsed or lowered, their rules are made from the facts, and the rows the
 // interface lists are the rows the record wrote. The rows the read parses and the rows the
-// record lists are the hit row's `decls=K/M`: M the rows stating a name, F the rows stating a URI
-// and a signature, K = M - F. A row's signature is decoded the first time a rule made from it is
-// asked its signature, once per row: a program whose call asks no operator decodes none, and a
-// program whose only operator is `+` decodes that operator's rules, never the whole table. The
-// number of decodes is the report's `cache.claims.decoded` counter.
+// record lists are the hit row's `decls=K/M`: M the rows stating a name, F the single-name skip
+// operator rows that state their facts (the rows the reader takes as facts), K = M - F. A row's
+// signature is decoded the first time a rule made from it is asked its signature, once per row:
+// a program whose call asks no operator decodes none, and a program whose only operator is `+`
+// decodes that operator's rules, never the whole table. The number of decodes is the report's
+// `cache.claims.decoded` counter.
 const factDir = path.join(work, 'prelude_facts')
 const EMPTY_MAIN = `func main() sync {
 }
@@ -1773,7 +1774,19 @@ const preludeRows = (dir) => {
     const hex = recordOf(fs.readFileSync(path.join(cacheDir, file), 'latin1')).record['declared-interface-bytes']
     if (hex === undefined) return null
     const rows = Buffer.from(hex, 'hex').toString('utf8').split('decl names=').slice(1)
-    const isFact = (row) => / uri=[^ ]+ sig=[0-9a-f]+ arity=\d+ with=\d+/.test(row)
+    // A signature fact names its entry in the record's type table (a table index, not type text).
+    // The reader takes as facts the single-name skip operator rows; every other row that states
+    // facts is parsed from its source span, so only those are rows it does not parse.
+    const isFact = (row) => {
+        const head = /^([^ ]+) kind=(\S+) forms=(\S+) /.exec(row)
+        return (
+            head !== null &&
+            head[1].indexOf(',') < 0 &&
+            head[2] === 'operator' &&
+            head[3] === `${head[1]}:skip` &&
+            / uri=[^ ]+ sig=\d+ arity=\d+ with=\d+/.test(row)
+        )
+    }
     return {
         total: rows.length,
         facts: rows.filter(isFact).length,
