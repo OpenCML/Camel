@@ -818,11 +818,16 @@
 - **批 5 已点名 seat-1 起**：1068@937a82ff68 + 1083@7a4a92d511 + 1080@4b7cd41026（3 枝；起前重核 merge-tree，有冲突拿掉告我）；只编译；落点核归属。**批 6**：974/1093/1078/1091/1082·1066/1094 等读数到。**1058/1050** 与 1059 相交 → rebase 届尖重读；**1096** 从届尖切（会碰 type_checker.cpp）。1068/1083 的 ccaf 重跑停掉让名额；1078 若 6fef 读数已完成就停 ccaf 重跑；1091 无完成读数照跑。
 - 883 旧枝 @5d96e04358 判词维持（物证不合不删；新枝 883-2 在 lane-fmt 手上、1096 之后做）——面板 20.1h 提醒照旧会来。
 
-## 2026-12-29T03:24+08:00 批 5 push 被拒：撞了我的文档批（250e880031→ecc235e463）；换新尖重来
+## 2026-12-29T03:11+08:00 批 5 push 被拒：撞了我的文档批（250e880031→ecc235e463）；换新尖重来
 - 批 5（1068+1083+1080）编译完成后合并 `f1798b2958`（父 250e880031）push 被拒（non-fast-forward）：我 03:07 的 docs 批把尖推到 `ecc235e463`（只多 internal/work 记录与文档，无 src/test）。**我的错（编译批在编时推了文档批）**；已告 seat-1 按规矩对 `ecc235e463` 重核 merge-tree 并上新尖（白编账记我头上）。**以后文档推避开编译批在编时段**（本批在编期间攒着）。
 
-## 2026-12-29T03:31+08:00 批 5 落成 `5b17507d845b`（1068+1083+1080；工具自动重并到 ecc235e463 后推成）
+## 2026-12-29T03:12+08:00 批 5 落成 `5b17507d845b`（1068+1083+1080；工具自动重并到 ecc235e463 后推成）
 - seat-1：落点 **`5b17507d845b733598fe16cdf5ad1cd2b00c9cca`**，03:10:10，EXIT=0，pushed yes；父 = `ecc235e4639a` + `f1798b2958ae`；树 `2abfe72aebad`。首推被拒后工具自动：`the tip moved from 250e8800310e to ecc235e4639a, the 6 new commit(s) touch no build input` → 重并到 ecc235e463 → check-doc-links、跳过 generated-file step/plan-fields → 推成（**无需重来、未白编**；我 03:07 文档推撞的那笔被工具化解）。
 - **归属核**（lane 侧 `merge-base --is-ancestor` rc=0 且 cat-file 第二父=pin）：**1068 合并 `075d32bd0d46`（p2 `937a82ff6847`）、1083 合并 `19ca45eaf562`（p2 `7a4a92d51183`）、1080 合并 `f1798b2958ae`（p2 `4b7cd4102697`）**；`diff ecc235e4639a..落点` = 18 文件 +574/−216；对 250e880031 = 23 文件（+5 regenerate 文档）。**没有要拿掉的枝**；三枝均保留（工作树 call-record/prl-each/tangent-tuple 持有，rule 18）。
 - build：slot 0；run 20261229_030433_23512_6qko；`BUILD_EXIT=0 RUN_EXIT=0`，`BUILD_SECONDS=31.7`，`build (3 merge(s)) exit 0 in 149.8 s`，BUILD_STEPS steps=153 compile 35890ms link 6944，ccache 86/2；regenerate on host 107.4s exit 0。guards（推的树）internal 300/300、lines 83749/85000 等全过；traces 8 commit 4 read 4 merge not read 0 traces；moved-entries 8991→8991。总计 430.8 s。seat 干净在 5b17507d845b。
 - 处置：已核归属（我这边 rc=0）；通知 1068/1083/1080；**起晋级 382 钉 5b17507d845b**（seat-2）；批 6 候 974/1093/1078/1091/1082·1066/1094（等读数）。**我这边文档推避开编译批在编**（批 5 后未闻批 6 在编，故此次可推）。
+
+## 2026-12-29T03:14+08:00 晋级 382 已起（seat-2；pin 5b17507d845b，job 20261228-191315-5b17507d）
+- seat-2：`node scripts/promote.mjs start --publish --tip 5b17507d845b733598fe16cdf5ad1cd2b00c9cca`（rc=0，3s）；**pin = `5b17507d845b`**；起时尖 `ca593338d02`（我的落点记录文档批，parents 5b17507d845b + 8b4652c0dfa7；`tool diff 5b17507d845b..tip` = 0 → 从尖起不违 stale 守卫，工具自取 pin 成功）；座位树 checkout ca593338d02、净。**job `20261228-191315-5b17507d`（will publish develop）；run `20261229_031319_42012_m4kz`，build slot 0**；03:14:0x phase measure 0m47s；worker log D:\Temp\camel-gate-state\promotion\20261228-191315-5b17507d\worker.log。
+- 补报 381：job `20261228-182854-acbca088` → `verdict: no new red` 已发布（develop = acbca0880099…；done elapsed 29m37s）。
+- 389…（略）。**382 判词出来报；未发布则 publish --job。**座位树 checkout ca593338d02 时 1094 快车道正在合（test-only，动尖不影响 pin）。
