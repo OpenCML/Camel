@@ -189,7 +189,7 @@ case = "../../../cases/compile/transforms/vjp_loop_gradient.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["jit", "prl"]
 expect_exit = 0
-expect_output_contains = ["vjp_loop value=90.0", "(60.0)", "vjp_loop cotangent=60.0", "vjp_loop grad=60.0", "vjp_loop linear-in-ct=120.0"]
+expect_output_contains = ["answer=per-target", "vjp_loop value=90.0", "(60.0)", "vjp_loop cotangent=60.0", "vjp_loop grad=60.0", "vjp_loop linear-in-ct=120.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
@@ -264,7 +264,7 @@ case = "../../../cases/compile/transforms/vjp_const_function_answers_zero.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
 expect_exit = 0
-expect_output_contains = ["fixed pullback(1.0)= ([0.0, 0.0, 0.0])", "fixed pullback(2.0)= ([0.0, 0.0, 0.0])", "open pullback(1.0)= ([0.0, 0.0, 0.0])", "scalar pullback(1.0)= (0.0)"]
+expect_output_contains = ["fixed value= 1.0", "fixed pullback(1.0)= ([0.0, 0.0, 0.0])", "fixed pullback(2.0)= ([0.0, 0.0, 0.0])", "open value= 1.0", "open pullback(1.0)= ([0.0, 0.0, 0.0])", "scalar value= 1.0", "scalar pullback(1.0)= (0.0)", "scalar pullback(2.0)= (0.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 

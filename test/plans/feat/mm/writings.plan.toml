@@ -352,7 +352,7 @@ tool = "node"
 case = "../../../cases/mm/writings/draw_classes.mjs"
 args = ["${case}", "rgir"]
 expect_exit = 0
-expect_stdout_contains = ["draw classes rgir: PASS", "pair=add+mul", "marked=0", "cost=none", "dashed=1"]
+expect_stdout_contains = ["draw classes rgir: PASS", "DRAW rgir classes=", "pair=add+mul", "marked=0", "cost=none", "dashed=1"]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 60000
 
