@@ -444,3 +444,7 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 ## 2026-12-28T17:09+08:00 关卡 C-1216-1042（2a65ac861f）：the graph encode reads a call target and the EACH round lands with 1000; hessian reads green on four backends; landed 2a65ac861f5c
 
 ## 2026-12-28T17:07+08:00 关卡 C-1216-1042（2a65ac861f）：hessian 四后端 4/4 rc=0；31 计划 1378 项 14 红全在 375 表、NEW 0；只 graph_encode.cpp +26/−1；批 T 2a65ac861f5c 落。
+
+## 2026-12-28T21:45+08:00 1028 run7 的 17 NEW 根因：W3 顺序（remap 走 fresh 副本读未构造 GCGraph）；修法「一处 walk 两种内容源」，修后新 -Changed；等 1052 落点换底
+- gdb 证据：崩溃在 `remapEnvTableGraphs` 走「fresh 副本」时读未构造的 GCGraph（`allocateGraph` 只分配未 encode，内存是垃圾；base 的 order 是 encode→rebuild→bind，副本已构造）。**16 个 SIGSEGV 同一类**（refused commit 的 remap 先用掉/释放同一地址，下一 commit 的 fresh 副本落那段内存才炸）。另 2 个 `limit.moved.value.after_saturate.still_stops`（extract 没提取→several writings）疑同类：W3 `cloneStaticSlot` 用 value 自己表的模块 key 取表（原为按图 `holderTableOf`），规则库/库 pass 值可能取错表；一起查。
+- 修法（批准）：remap 的 walk 内容源加「读新内容」接口，session 用 drafts 提供新内容（老图/未改图仍读图本身），一处 walk 两种内容源，保持「表先挂、后 encode」不变；`cloneStaticSlot` 按 `holderTableOf` 核对清楚再改。修完起新 `-Changed` 再报读数；**等 1052 落点**换底一次（`rebase --onto <落点> f62b252921`）→ 新底重录 `-Changed` + b1/b2/b3 + 规则 29/30 + guards/AST/traces + merge-tree → 交回 → 下一批。16 个 SIGSEGV 是枝上的（未落）、不是基线、不开卡。树净、未追尖、未动 origin。

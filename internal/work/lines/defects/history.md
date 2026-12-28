@@ -1847,3 +1847,14 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-28T20:57+08:00 D-1228-175：deep_enum_chain 变慢（4.96 s→429.7 s，约 85×）开 defects 卡 1068，派 lane-fact-layer，先量再改
 - 决策者：922 收下、1066/1067 照开；**deep_enum_chain 不是预算问题**——`consistency/values.plan.toml` 记从前全程 **4.96 s**，现 `std::fvm` **429.7 s**（约 85×）；1M 节点像每轮走一遍整条链。**12-16 该用例从 while 取末态改成 loop 产出流再取 `->last`**，嫌疑先看这里：每轮是否把状态整份复制、逐节点增减计数、或历轮状态都留着。
 - **卡 1068（defects）**：① 同二进制构建机上量 n=1万/10万/20万/100万（线性或平方；注明本地 429.7 s 的构建类型）② 平方则 callgrind/perf 前几函数、四后端各 20 万 ③ 对照 `loop … while … else` 无流同 n 分开「流取末态慢」还是「链本身析构/计数慢」；**修在产出处**；**判据：100 万节点回到个位数秒、用例与预算都不动**；修好前 `agree_with_fvm` 照「not a program」记；查每日慢层 `value.deep_enum_chain` 最近绿/红与用时，早超时未登记则补登记。派 **lane-fact-layer**（922 落点通知来时先暂停去做 922 换底重录，完了继续 1068）。
+
+## 2026-12-28T21:40+08:00 1068 慢层登记核到：每日慢层红表已登记（12-27 daily-all L21）；两条本机线索（非读数）
+- **每日慢层已登记**：`internal/reports/2026-12-27-daily-all-8826c7d331-reds.tsv` L21 = `consistency.values  value.deep_enum_chain.fvm  timeout  expected exit 0, got timeout after 30000 ms  consistency.values  slow`；报告 tier slow、Backends fvm（12-27 13:26/14:06 两跑合并、tree 8826c7d331、host tangshan88）；计划 `[defaults] timeout_ms = 30000`；更早完整用时 C-299 release-0-3-0 history 12-21 plain Release 四后端 496–546 s（未修）——1068 即其承接卡，**不另开卡**。
+- **本机线索（旧 RelWithDebInfo promotion rev 4595c6296c，仅线索，n=300k）**：对照无流 `loop for round in 0 .. n do {…}` 0.84 s；while 流取末态（`->last`）2.38 s；链构建/计数/打印/比较不慢。只 `for` 有限范围的数组值 + 唯一读者 `->last`（最后一行式）慢：n=200k 0.8 s → 240k 3.2 s → 250k 8.3 s → 300k 46 s（GC 1→2）；profile 44.7 s 在 allocator（enum/make 22.5 s），疑 last-only 单格每轮新状态元组 alloc/free → free-list 分配慢路径（`GrowableFreeListAllocator`/`FreeListAllocator::alloc` first-fit 与段扫描）。
+- 已令：正式量照卡 1068 ①②③在构建机做（同二进制 10k/100k/200k/1M、平方则 callgrind/perf 前几函数+四后端各 20 万、对照 `loop … while … else` 无流同 n）；**修在产出处**（先 perf 函数级读数确认是 last-only 每轮 new tuple 还是分配器自身缺陷；动分配器设计/替换先报决策者）；100 万节点回个位数秒、用例与预算不动；修好前 agree 记 not a program。等 1052 落点先 922 交回再起 1068（新尖重起，旧枝保留）。
+
+## 2026-12-28T22:12+08:00 关卡 C-1216-1053（0182b71327）：0182 批合入；模块展开/空均值四后端新红按口径收口。
+
+## 2026-12-28T22:20+08:00 D-182：1017 诊断收下、两件归决策者写规格；1017 换底后入下一批；lane-prl-each 交回后接 1000
+- D-1228-182：诊断归因收下（每轮 729=3^6、六层嵌套每层最多三次缺值重来；根在「试一次缺了再重来」；终停 map 臂因臂内捕获闭包走不进去）；两件规格（需求先一遍分析建成；臂内捕获闭包按函数值转置走）由决策者写；规格出来前车道不再动；lane/C-1216-1017-ask-bfs@23557c8d2ad0 留本地给决策者对照（未推）。1017 收口那笔 94afccc3dc0（base b781，1 笔 29 文件 +1921/−409，树净；旧底 -Changed run 20261228_214401_68388_h34o：transpose_many_parameters.nvm PASS 1.61 s、NEW 0、8 红全 377 表内）等 1052 落点 rebase 一次、新底重录 + 点名绿、guards/AST/traces、merge-tree → 交回 → 入下一批；卡留开。lane-prl-each 交回后接 C-1216-1000（已读卡面与 skeleton.cn.md:120/:165；从落点尖起 lane/C-1216-1000-each-transpose，第一件普通 collect each）。
+- 新增卡 C-1216-1073/1074（defects）：379 两条新红；379 停 records 未发布；1053/1014/1038 已按 0182 关。
