@@ -417,11 +417,13 @@ struct GCFuncRef {
 static_assert(std::is_trivially_copyable_v<GCFuncRef>);
 
 /// Payload of a LOOP node in a frozen graph: its form, how many values the loop collects into
-/// arrays (its collection slots; 0 for a loop the source wrote, which has none), and where its
-/// elements come from (camel::core::LoopIterableForm: an array, or the pair of the interval's two
-/// bounds). A loop is its body *region* -- the condition and the body are two control regions of
-/// the same graph, sharing the frame of the computation around them (design principles 4.3) -- so
-/// the node names no graph at all.
+/// arrays (its collection slots; 0 for a loop that collects nothing -- one that keeps only its
+/// last state, or hands its positions out as a stream; a loop the source writes collects what it
+/// hands out each round otherwise, and a producer may give slots too), and where its elements
+/// come from (camel::core::LoopIterableForm: an array, or the pair of the interval's two bounds).
+/// A loop is its body *region* -- the condition and the body are two control regions of the same
+/// graph, sharing the frame of the computation around them (design principles 4.3) -- so the
+/// node names no graph at all.
 struct GCLoopRef {
     camel::core::LoopKind kind                 = camel::core::LoopKind::While;
     camel::core::LoopIterableForm iterableForm = camel::core::LoopIterableForm::Array;

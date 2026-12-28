@@ -1389,8 +1389,10 @@ class GraphDraft : public camel::graph::Graph {
     void markTerminalRecord(gc_node_ref_t id);
     /// Gives LOOP node `id` `count` collection slots (camel/runtime/loop.h): its body must then
     /// return the next state followed by the values to collect, and its value type must name the
-    /// state and one array per slot. A graph producer that builds such a node calls this; the
-    /// source syntax never does. Asserts that `id` is a LOOP node.
+    /// state and one array per slot. The front end calls this for a loop that collects a value
+    /// each round (a declared state, a head of no state whose body gives a value, a body ending
+    /// in a spread), and so does a graph producer that builds such a node. Asserts that `id` is a
+    /// LOOP node.
     void setLoopCollectionCount(gc_node_ref_t id, uint32_t count);
     /// Makes LOOP node `id` take its elements from the interval `(from, to)` rather than from an
     /// array (camel::core::LoopIterableForm): its first Norm input is then the pair of the two
