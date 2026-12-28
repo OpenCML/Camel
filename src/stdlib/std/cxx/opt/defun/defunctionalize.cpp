@@ -1513,6 +1513,22 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             accepted.push_back(&family);
         }
     }
+    // The program's order, not the type table's: a family stands at the lowest graph id among its
+    // variants. The families were keyed by their member type ids, which is the order the type table
+    // gave them, and that order can differ from the order the program writes its functions in.
+    const auto familyOrder = [](const Family *family) {
+        GraphId first = GraphId::Invalid;
+        for (const Variant &variant : family->variants) {
+            if (variant.graph != GraphId::Invalid &&
+                (first == GraphId::Invalid || variant.graph < first)) {
+                first = variant.graph;
+            }
+        }
+        return first;
+    };
+    std::sort(accepted.begin(), accepted.end(), [&](const Family *left, const Family *right) {
+        return familyOrder(left) < familyOrder(right);
+    });
     // A pass that silently gives up looks exactly like one that found nothing to do: every family
     // it leaves as written is named with the reason, on the report line and as a warning. The run
     // `std::opt` makes of this step says nothing: its report would be written on the program's own
@@ -1561,11 +1577,29 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             familyOfType[member->type->typeId()] = family;
         }
     }
+    // The program's order for a wrapper: the first widening edge that asks for it, read by graph
+    // id and then by the order of the graph's nodes. A wrapper's variant name, tag and graph are
+    // placed by this order, not by the type ids of the two families it joins.
+    std::map<std::pair<TypeId, TypeId>, uint64_t> wrapOrder;
+    uint64_t nextWrapOrder = 0;
+    for (const auto &[graphId, edges] : wrapEdges) {
+        (void)graphId;
+        for (const WrapEdge &edge : edges) {
+            wrapOrder.try_emplace(
+                std::pair<TypeId, TypeId>{edge.into->typeId(), edge.from->typeId()},
+                nextWrapOrder++);
+        }
+    }
     // The families a widening wraps, per parameter type: one wrapper variant per (parameter type,
     // value family) pair. Two parameters of one family may declare different effects, and a
     // wrapper's own type declares the union of the effects of the variants it can reach, so each
     // parameter type gets the wrapper that fits it.
-    std::map<const Family *, std::vector<std::pair<TypeId, const Family *>>> wraps;
+    struct WrapTarget {
+        TypeId intoId;
+        TypeId fromId;
+        const Family *from;
+    };
+    std::map<const Family *, std::vector<WrapTarget>> wraps;
     for (const auto &[intoId, fromIds] : wrapsInto) {
         const auto intoFound = familyOfType.find(intoId);
         if (intoFound == familyOfType.end()) {
@@ -1615,12 +1649,26 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             const bool known =
                 seen != wraps.end() &&
                 std::any_of(seen->second.begin(), seen->second.end(), [&](const auto &entry) {
-                    return entry.first == intoId && entry.second == from;
+                    return entry.intoId == intoId && entry.from == from;
                 });
             if (!known) {
-                wraps[into].push_back({intoId, from});
+                wraps[into].push_back(WrapTarget{intoId, fromId, from});
             }
         }
+    }
+    for (auto &[into, entries] : wraps) {
+        (void)into;
+        std::stable_sort(
+            entries.begin(),
+            entries.end(),
+            [&](const WrapTarget &left, const WrapTarget &right) {
+                const auto leftOrder  = wrapOrder.find({left.intoId, left.fromId});
+                const auto rightOrder = wrapOrder.find({right.intoId, right.fromId});
+                if (leftOrder == wrapOrder.end() || rightOrder == wrapOrder.end()) {
+                    return leftOrder != wrapOrder.end() && rightOrder == wrapOrder.end();
+                }
+                return leftOrder->second < rightOrder->second;
+            });
     }
     if (!wraps.empty()) {
         // The enums are declared depth first: a family's wrappers are declared before it.
@@ -1652,7 +1700,7 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
             const auto found = wraps.find(family);
             if (found != wraps.end()) {
                 for (const auto &entry : found->second) {
-                    self(const_cast<Family *>(entry.second), self);
+                    self(const_cast<Family *>(entry.from), self);
                 }
             }
             active.erase(family);
@@ -1702,7 +1750,9 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
     };
     std::map<const Family *, std::vector<sem::ResourceSignature>> wrapperEffects;
     for (const auto &[into, entries] : wraps) {
-        for (const auto &[intoId, from] : entries) {
+        for (const auto &entry : entries) {
+            const auto intoId       = entry.intoId;
+            const auto from         = entry.from;
             const auto writtenFound = plans.find(intoId);
             if (writtenFound == plans.end() || writtenFound->second.type == nullptr ||
                 writtenFound->second.type->code() != TypeCode::Function) {
@@ -1884,7 +1934,9 @@ DefunctionalizeRewritePass::apply(const camel::runtime::Program *program, std::o
         // and names its graph then; until it is named no call can reach it.
         const auto wrappedHere = wraps.find(family);
         if (wrappedHere != wraps.end()) {
-            for (const auto &[intoId, from] : wrappedHere->second) {
+            for (const auto &entry : wrappedHere->second) {
+                const auto intoId   = entry.intoId;
+                const auto from     = entry.from;
                 const auto fromEnum = enumOfFamily.find(from);
                 if (fromEnum == enumOfFamily.end() || family->refuse.length() != 0) {
                     continue;
