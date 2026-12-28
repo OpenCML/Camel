@@ -75,11 +75,15 @@ void putRecipeCapturesBack(
 /// on to run the rounds where it stands.
 const camel::runtime::ExecLoop *
 deliveringLoopAt(const camel::runtime::ExecPlan &plan, std::size_t at);
-/// The join whose first segment starts at the plan's position `at`, if one does. A walk that meets
-/// it writes its recipe into its slot and skips the whole join, the way it does for a delivering
-/// loop.
+/// The join a walk at the plan's position `at` hands on, if any: the outermost join whose first
+/// segment starts at `at` and whose node stands before `limit`, which is where the walk's range
+/// ends (`kNoPosition` for a walk of a whole graph or a producer's construct). A join nested in
+/// another's segment begins where that segment begins, and the join a segment walk runs has its
+/// node at or after the segment's end: the range tells the two apart, so a nested join is handed on
+/// like any other. A walk that meets it writes its recipe into its slot and skips the whole join,
+/// the way it does for a delivering loop.
 const camel::runtime::ExecJoin *
-deliveringJoinAt(const camel::runtime::ExecPlan &plan, std::size_t at);
+deliveringJoinAt(const camel::runtime::ExecPlan &plan, std::size_t at, std::size_t limit);
 
 /// Writes the recipe of a construct that delivers its product as a stream into the construct's own
 /// slot in `frame` (`streams note 2.4`): the graph, its version, the construct, and the values the

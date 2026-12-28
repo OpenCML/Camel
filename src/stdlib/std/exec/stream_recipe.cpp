@@ -224,13 +224,18 @@ deliveringLoopAt(const camel::runtime::ExecPlan &plan, std::size_t at) {
 }
 
 const camel::runtime::ExecJoin *
-deliveringJoinAt(const camel::runtime::ExecPlan &plan, std::size_t at) {
+deliveringJoinAt(const camel::runtime::ExecPlan &plan, std::size_t at, std::size_t limit) {
+    // Several joins can begin at one position: each nested join whose segment begins where its
+    // enclosing join's range begins starts there too. The one a walk hands on is the outermost
+    // whose node the walk reaches, so the one whose node comes last before `limit`.
+    const camel::runtime::ExecJoin *chosen = nullptr;
     for (const camel::runtime::ExecJoin &join : plan.joins) {
-        if (join.begin == at) {
-            return &join;
+        if (join.begin == at && join.position < limit &&
+            (chosen == nullptr || chosen->position < join.position)) {
+            chosen = &join;
         }
     }
-    return nullptr;
+    return chosen;
 }
 
 void writeRegionRecipe(
