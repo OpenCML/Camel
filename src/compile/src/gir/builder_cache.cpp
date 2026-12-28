@@ -6665,6 +6665,13 @@ void Builder::loadCachedUnitBodies(
     // A cached body's by-name function constants resolve through the manifest rows the tables
     // name; the map is read once here so a value that waits for the tables keeps no builder.
     const auto envNumbers = environmentFunctionNumbers();
+    // A key that names an instance graph of a body loaded here resolves to the number this load
+    // places that instance at. The manifest rows name only the instances the build already holds:
+    // a unit read from the cache brings its instances with its body, and the record for one is
+    // made after this map is read, so the placements are the rows those keys resolve through. The
+    // map is shared by every body of this load and outlives it in the deferred values the fill
+    // makes, the way a program of its own resolves its loaded bodies' instances.
+    auto instanceNameNumbers = std::make_shared<std::unordered_map<std::string, std::uint32_t>>();
     bool linkedAny        = false;
     try {
         for (ModuleUnit *unit : program_->unitOrder_) {
@@ -6835,6 +6842,33 @@ void Builder::loadCachedUnitBodies(
                     instancePlans.push_back(std::move(plan));
                 }
             }
+            // The body's instance keys name the graphs it placed: a by-name function constant of
+            // this or a later body of the load that carries one of those keys resolves to the
+            // number the instance is bound at, whether the link binds a new record for it or the
+            // program already holds the graph another unit built for the same key.
+            for (const camel::compile::cache::UnitBodyGraph &graph : info.body.graphs) {
+                if (graph.segment != 1) {
+                    continue;
+                }
+                InstanceKeyFields fields;
+                if (!parseInstanceKey(graph.instanceKey, fields)) {
+                    continue; // the placement above refused a key that cannot be read
+                }
+                camel::runtime::EnvEntryKey key;
+                key.module              = fields.moduleIdentity;
+                key.qualifiedName       = fields.templateQualifiedName;
+                key.signature           = fields.templateSignature;
+                key.overload            = fields.templateOverload;
+                key.typeArguments       = fields.typeArgs;
+                key.constArguments      = fields.constArgs;
+                key.expandedArguments   = fields.expandedArgs;
+                key.declarationIdentity = fields.declarationIdentity;
+                key.enclosingInstance   = fields.enclosingInstance;
+                key.kind                = camel::runtime::EnvEntryKind::Instance;
+                instanceNameNumbers->try_emplace(
+                    camel::runtime::envEntryKey(key),
+                    placements[static_cast<std::size_t>(graph.localId)].programGraphNumber);
+            }
             // A nested graph is one of the unit's own graphs that neither a declaration nor the
             // instance table places: the caller allocates its number here, past the unit's declared
             // stretch and the instance numbers, the way a trial load places it. The nested graphs
@@ -6875,8 +6909,14 @@ void Builder::loadCachedUnitBodies(
                 placements,
                 std::span<const std::uint32_t>(nestedNumbers.data(), nestedNumbers.size()),
                 nullptr,
-                [envNumbers](std::string_view key) -> std::optional<std::uint32_t> {
-                    const auto found = envNumbers->find(std::string(key));
+                [envNumbers,
+                 instanceNameNumbers](std::string_view key) -> std::optional<std::uint32_t> {
+                    const std::string text(key);
+                    if (const auto instance = instanceNameNumbers->find(text);
+                        instance != instanceNameNumbers->end()) {
+                        return instance->second;
+                    }
+                    const auto found = envNumbers->find(text);
                     if (found == envNumbers->end()) {
                         return std::nullopt;
                     }
