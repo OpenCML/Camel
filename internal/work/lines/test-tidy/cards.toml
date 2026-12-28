@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-1032"
-do = "test-tidy 漂移：① compile.transforms 的 vjp_loop_gradient、vjp_const_function_answers_zero 慢层 [jit,prl] 名单较短（对齐 nvm/fvm 或写明依据）；② compile.draw_classes.rgir 少 DRAW rgir classes=（对齐）。"
-done = "两处对齐或写明依据；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
