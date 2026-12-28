@@ -478,3 +478,21 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **宿主 10.126.62.88:22 间歇断**（19:12–19:19、19:23–19:25:43、19:28–19:29+ 三段，每段 2–7 分钟；主机 up 70 天、load 87–161；19:29:4x 我手测 rc=255）：A 批首趟 build 4 条 exit 0、641.7 s（slot tree 62/11524、build slot returned 行正常），在宿主重生成步 staging 同步超时 → merge-seat-1 exit 2（未推、atomic 未拆）；19:26 重起（batchV，cb67a71190）在起跑 staging 读超时 → exit 2（未进 build）；等恢复起第三趟（batchW），第三趟再撞即停手报决策者。1048 graph_facts（ffc912b51a）两趟被 scp/ls-remote 断；1014 探针、974/1047/1052 读数同样待恢复。我起后台探针每 15 s，恢复后各车道重发；期间 docs 推暂停，恢复前不推。
 - **1039 交回**（e555d9f7ed，仅 `scripts/vjp-parity-exemptions.tsv` +8；详见 red-tests history）→ seat-2 快车道（scripts 非 build-input）。
 - **1060 分工**：11 断链已修（docs）；缺头文件 `check-std-includes.mjs --fix` 两行 + stdlib declarations 逐条归因由 lane-p6-audit（C 批）；`test-plans.md:600` 与 snippets 等 1052 落后做/重读。
+
+## 2026-12-28T13:42+08:00 1039 落 53c08095ae0（快车道 exit 8 仅镜像未推进）；断点三测=构建机整机不可达
+- **1039 落** `53c08095ae0`（seat-2 快车道；no compile；`scripts/vjp-parity-exemptions.tsv` +8；is-ancestor `e555d9f7ed` rc=0；第二父=枝尖；`check-vjp-parity` 6/6 PASS（对照 33cd 树 exit 1/3 readings FAIL）；pushed:true）；merge-batch 退出码 8：宿主 staging 镜像未推进（ssh 19:28/19:32/19:36–19:37 连续超时）——批次已在 integration、不算失败，下次 camel-remote run 的 Sync 带前（或 seat-2 在 A 批落点后补推）。**卡关**（commit 53c08095ae0）。
+- **断点三测（D-1228-162，19:33:06 同分钟）**：网关 192.168.66.1 ping=True；**构建机 10.126.62.88 ping=False、port22=False**；github.com:22=True；ssh 88zjwei rc=255（8 s）。→ 断在构建机整机不可达（IP 层），不是工作站全局断网；只测不改网络/网关/防火墙；下次断同分钟三行报决策者。
+- **恢复后次序（D-1228-162）**：先 A 批（1010/1044/1030/1049）build，再 1052、974、1047、1014 的读数。起跑连不上整趟退出是决策者工具将改（开头等链路恢复），我不动工具。
+
+## 2026-12-28T13:47+08:00 工具改 d5b5bc9732 卡 1061；断段累计；1060 裁定；A 批三趟皆因链路未落
+- **卡 C-1216-1061**（tools）：摘 fsh-dev `d5b5bc9732`（internal/tools 4 文件：camel-remote 起跑三步读镜像/推/拷脚本连不上时不退出、等构建机恢复 ≤30 分钟再重试该步、已在宿主跑的本就续读；自测过）走快车道：枝 `lane/C-1216-1061-remote-startup-wait` 由 lane-fmt 从 `34e70b85cd` 摘、自测、不编译；seat-2 快车道合（D-163：最小运行要宿主，恢复后第一趟真运行补读数）。
+- **断段累计（D-162/164 三测）**：19:12–19:19、19:23–19:25:43、19:28–19:36:55、19:38–19:39:41、19:40:12–19:41、19:44 起仍抖（19:39:41/19:40:12/19:42:18 ssh 成功；19:42:08 三测：网关 ping 通、构建机 ping 通、port22 8 s 不通、github:22 通；19:33:06 三测：ping 不通/22 不通）。host up 70 天 8:41（未重启，19:42:18 load 28.07）。断在构建机 sshd/22 或到它那段，非工作站；只测不改网络。
+- **A 批（1010/1044/1030/1049）三趟全倒链路、无一次构建被否**：① 19:10 起（80104967a6）build 4 条 exit 0 641.7 s（slot tree 62/11524），宿主重生成步 staging 同步 ssh 超时 → exit 2；② 19:26 重起（cb67a71190）起跑读镜像 ssh 超时 → exit 2 未进 build；③ 19:37:58 起（34e70b85cd）19:39:38 进 build(4)、19:41:33 读到 origin 34e70b85cd≠staging cb67a71190、staging 同步 140 s 未完 → exit 2 未进 build、无推送、atomic 未拆。**D-165：再撞即停手、等链路连续通 ≥5 分钟再起（不在刚通那一刻起）**；seat-1 已布连续 ≥300 s 探针（20 分钟窗口、batchX）。
+- **fsh-dev 两提醒判定（D-163/164）**：1052 落后由决策者先把 integration 合进 fsh-dev（冲突取尖）推好，再告合并位合一次（树与尖同、不白编）；此前不合不动；工具改 d5b5bc9732 不等它。**883 merge-stalled 判**：卡 after=970、探针 `5d96e04358`、落后 110——等 970、非停摆，不合不删。
+- **1060 两条裁定（D-165，都在 1060 做完不留红；等 1052 落后换底再交、compile 批）**：甲 tensor 按定义表给名字导出——检查器认不全：`scripts/stdlib-declarations.mjs` 认出 `X->name` 取名记 loopVariable，同核「外面先问 `isDeclaredOperator(同一名字)`」与「名字都在 tensor 计算签名记录里」两件，缺一仍报错；加两条自测（有跳过判断通过、无则报错）；不改 tensor 源码、不抄字面量。乙 para 空模块——整删模块不给空模块开关：src/stdlib/para.cml、src/stdlib/para/、cmake/layout-blocks.cmake 行、scripts/stdlib-reference.mjs para 行并重生成 docs/stdlib-reference.md、src/stdlib/tiles/README.md 提及、test/plan-selection.json 与 selection/coverage-table.json 行、resources/names.cml、interface_rows_all.cml、registry_all.cml import 与期望、module_cache_interface_rows 计划与 module-cache-graph-compare 自测名单、ast_hashes 行；`test/plans/feat/para` 不动。
+- **1060 漏迁四处**（lane-p6-audit 已交 6df8f448b2 + 5ef6b06a0e，本批只记）：nn 循环优化器组字面名、tensor `fuse` 补进 kDeclaredOperators、transforms 删导出循环+工厂、jit 去 passes_only；local checks 6→2；gate 读数在跑。
+
+## 2026-12-28T19:56+08:00 1061 快车道在跑；check-tail「基红」更正为跑法差异
+- **1061**：seat-2 19:52 起快车道合并（`lane/C-1216-1061-remote-startup-wait@944bffdafc`），等落点；落点后补「合后第一趟真运行」最小运行读数。
+- **1048 落点** `90441281a9`（seat-2 快车道 exit 0，staging 镜像随之到 90441281a9；1039 exit 8 镜像债清）。
+- **check-tail「基上 67/1 红」更正**：是跑法差异不是基红——`pwsh -NoProfile -File` 下 PS7 `ConvertFrom-Json` 把整数读回成 Int64、`-is [int]` 不成立（67/1）；**Windows PowerShell 5.1**（`powershell -NoProfile -ExecutionPolicy Bypass -File`，即 `scripts/lib/self-tests.mjs` 在 win32 走的一支）exit 0、67/0。`merge-batch` 自测门走后者、绿；不拦、不改测试。两处复现记录 `D:\Temp\merge-seat-2\checktail-base*.log`。

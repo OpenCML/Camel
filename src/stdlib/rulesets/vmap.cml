@@ -149,11 +149,22 @@ func pad_batch_rank::<T>(a: T[...], rank: int) => T[...] {
     return reshape<target>(a)
 }
 
+/// One cell of the element-wise sum: the two elements at `i`.
+func vmap_add_cell::<T>(a: T[], b: T[], i: int) => T when is_numeric::<T>() {
+    let left: T = at(a, i)
+    return left + at(b, i)
+}
+
+/// One row of the element-wise sum: its cell helper reads the row's elements.
+func vmap_add_row::<T>(a: T[], b: T[], i: int) => T when is_numeric::<T>() {
+    return vmap_add_cell::<T>(a, b, i)
+}
+
 /// `x + w` of one row, batched: the same addition, element by element.
 /// @example vmap_add([1.0, 2.0], [3.0, 4.0])    // [4.0, 6.0]
 func vmap_add::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
     return range(0, batch_length(a, b), 1)->map<func (i: int) => T {
-        at(a, i) + at(b, i)
+        vmap_add_row::<T>(a, b, i)
     }>
 }
 

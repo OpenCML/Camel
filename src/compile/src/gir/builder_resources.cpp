@@ -550,13 +550,6 @@ std::vector<camel::source::origin_id_t> Builder::unpromisedEffectOrigins(
     return origins;
 }
 
-camel::source::origin_id_t Builder::firstUnpromisedEffectOrigin(
-    const compile_graph_ptr_t &graph, const camel::core::sem::ResourceSignature &promised) const {
-    const std::vector<camel::source::origin_id_t> origins =
-        unpromisedEffectOrigins(graph, promised);
-    return origins.empty() ? 0 : origins.front();
-}
-
 void Builder::checkPendingAnnotationResources() {
     for (const PendingAnnotationResource &pending : pendingAnnotationResources_) {
         if (pending.value == nullptr || pending.declared == nullptr ||

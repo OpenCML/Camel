@@ -34,7 +34,6 @@
 #include "const_eval_sequence.h"
 #include "gct/const_value.h"
 #include "typecheck/generics.h"
-#include "typecheck/instance_probe.h"
 
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/composite.h"
@@ -1446,25 +1445,8 @@ class ConstantEvaluator {
                     const auto *record =
                         camel::compile::typecheck::instanceTyped(*instance, tree, id, round());
                     written = record != nullptr ? record->type : nullptr;
-                    camel::utils::phase::count(
-                        written != nullptr
-                            ? "typecheck.instance.read.repetition"
-                            : (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
-                                   ? "typecheck.instance.read.repetition_missing_overlay"
-                                   : "typecheck.instance.read.repetition_missing"),
-                        1);
                 } else {
                     written = tree->typed().typeOf(id);
-                    // Step-0 probe: how many repetition type reads stand inside an instance copy.
-                    if (camel::compile::typecheck::insideInstanceCopy(tree, id)) {
-                        camel::utils::phase::count(
-                            written != nullptr
-                                ? "typecheck.instance.read.repetition"
-                                : (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
-                                       ? "typecheck.instance.read.repetition_missing_overlay"
-                                       : "typecheck.instance.read.repetition_missing"),
-                            1);
-                    }
                 }
             }
         }

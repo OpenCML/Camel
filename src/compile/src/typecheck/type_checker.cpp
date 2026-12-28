@@ -86,7 +86,6 @@
 #include "field_tags.h"
 #include "generic_function_value.h"
 #include "generics.h"
-#include "instance_probe.h"
 #include "instantiation.h"
 #include "loop_types.h"
 #include "name_layers.h"
@@ -502,42 +501,7 @@ struct TypeChecker::Impl {
     const camel::core::module::Module &module;
     const camel::compile::name::NameTable &names;
     gct::TypedTree *typed = nullptr;
-    size_t visited        = 0;
-    size_t typedCount     = 0;
-    size_t expectedCount  = 0;
-    size_t loopRecords_                    = 0;
-    size_t loopStates_                     = 0;
-    size_t loopElements_                   = 0;
-    size_t loopCarried_                    = 0;
-    size_t staticLoopRounds_               = 0;
-    size_t staticLoopRoundsInt_            = 0;
-    size_t staticLoopRoundsNonInt_         = 0;
-    size_t staticLoopRoundsRange_          = 0;
-    size_t eachRecords_                    = 0;
-    size_t unpackRecords_                  = 0;
-    size_t unpackReports_                  = 0;
-    size_t narrowingRecords_               = 0;
-    size_t narrowingReopen_                = 0;
-    size_t resolverSites_      = 0;
     size_t resolverCandidates_ = 0;
-    size_t resolverSelected_   = 0;
-    size_t resolverStage1Selected_         = 0;
-    size_t resolverStage2Selected_         = 0;
-    size_t resolverInitialAdaptedSelected_ = 0;
-    size_t resolverPending_    = 0;
-    size_t resolverUndecided_  = 0;
-    size_t resolverNoMatch_    = 0;
-    size_t resolverAmbiguous_  = 0;
-    size_t resolverUnmet_      = 0;
-    size_t resolverCalls_      = 0;
-    size_t resolverValues_     = 0;
-    size_t resolverPredicates_ = 0;
-    size_t resolverTapps_      = 0;
-    size_t resolverOperators_  = 0;
-    size_t resolverLocalRow_   = 0;
-    size_t resolverModuleRow_  = 0;
-    size_t resolverImportRow_  = 0;
-    size_t resolverPreludeRow_ = 0;
     // The value types of the graph builder's temporary element names (`0`, `1`, ...): a computed
     // composite literal names its computed slots by those names, and its element types are read
     // from here when the literal is typed.
@@ -629,14 +593,6 @@ struct TypeChecker::Impl {
     OverlayMap overlay_;
     std::unordered_map<const name::Declaration *, const gct::Node *> bodyOfDecl_;
     size_t overlayDepth_       = 0;
-    size_t overlayWalks_       = 0;
-    size_t recursionHits_      = 0;
-    size_t inconclusive_       = 0;
-    size_t factsCount_         = 0;
-    size_t inferredCount_      = 0;
-    size_t typeofResolved_     = 0;
-    size_t typeofUnknown_      = 0;
-    size_t typeofOverlayWalks_ = 0;
     /// The `(node, placeholder)` pairs `TypeOfNotAValue` has reported for: one report per
     /// written `typeof`, however often its type is asked for.
     std::unordered_map<const gct::Node *, std::unordered_set<std::string>> typeofReported_;
@@ -1096,14 +1052,9 @@ struct TypeChecker::Impl {
                 // Only a node of the unit the record is for is kept in its table: a body read on
                 // demand walks nodes of another tree, whose node ids are that tree's own, and
                 // those stay in the overlay below rather than collide with the unit's node id.
-                const bool freshTable = record->records.empty();
-                auto &byPath          = record->records[typeOfRounds_];
-                if (freshTable) {
-                    camel::utils::phase::count("typecheck.records.live", 1);
-                }
-                auto slot = byPath.find(id);
+                auto &byPath = record->records[typeOfRounds_];
+                auto slot    = byPath.find(id);
                 if (slot == byPath.end()) {
-                    camel::utils::phase::count("typecheck.records.written", 1);
                     slot = byPath.emplace(id, gct::TypedTree::TypedNode{}).first;
                 }
                 // A capture-only walk looks at a body for its captures: where the same key
@@ -1171,9 +1122,6 @@ struct TypeChecker::Impl {
         gct::TypedTree::TypedNode *record = writableRecord(node);
         if (record == nullptr) {
             return;
-        }
-        if (overlayDepth_ == 0 && record->type == nullptr) {
-            ++typedCount;
         }
         record->type = type;
     }
@@ -1269,9 +1217,6 @@ struct TypeChecker::Impl {
         if (record == nullptr) {
             return;
         }
-        if (overlayDepth_ == 0 && record->expected == nullptr) {
-            ++expectedCount;
-        }
         record->expected = expected;
     }
 
@@ -1362,12 +1307,6 @@ struct TypeChecker::Impl {
         }
     }
 
-    void recordNoMatching(const gct::node_ptr_t &node, bool noMatching) {
-        if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
-            record->noMatching = noMatching;
-        }
-    }
-
     /// Whether a use's local binding waits on a generic call whose result is not settled yet.
     bool bindingWaitsOnResult(const Binding &binding) const {
         if (binding.record.kind != BindingRef::Kind::Local &&
@@ -1383,37 +1322,10 @@ struct TypeChecker::Impl {
         return record != nullptr && record->pending;
     }
 
-    /// Records a loop's or a static loop's facts once. The counters are events of a record, not of
-    /// a walk: a second walk of the same loop does not count it again.
-    void recordLoopFacts(
-        const gct::node_ptr_t &node, gct::TypedTree::LoopFacts facts, bool staticLoop,
-        bool rangeRounds) {
+    void recordLoopFacts(const gct::node_ptr_t &node, gct::TypedTree::LoopFacts facts) {
         gct::TypedTree::TypedNode *record = writableRecord(node);
         if (record == nullptr) {
             return;
-        }
-        if (!record->loop.has_value()) {
-            ++loopRecords_;
-            loopStates_ += facts.states.size();
-            loopElements_ += facts.elements.size();
-            for (const gct::TypedTree::LoopStateFact &state : facts.states) {
-                if (state.carried) {
-                    ++loopCarried_;
-                }
-            }
-            if (staticLoop) {
-                for (Type *round : facts.elements) {
-                    ++staticLoopRounds_;
-                    if (round != nullptr && round->code() == TypeCode::Int64) {
-                        ++staticLoopRoundsInt_;
-                    } else if (round != nullptr) {
-                        ++staticLoopRoundsNonInt_;
-                    }
-                }
-                if (rangeRounds) {
-                    ++staticLoopRoundsRange_;
-                }
-            }
         }
         record->loop = std::move(facts);
     }
@@ -1423,43 +1335,27 @@ struct TypeChecker::Impl {
         if (record == nullptr) {
             return;
         }
-        if (!record->each.has_value()) {
-            ++eachRecords_;
-        }
         record->each = std::move(facts);
     }
 
-    /// Records a destructuring's slots and, where the type checker has walked the point the old
-    /// GIR reports at, reports the count mismatch there. The old GIR keeps its report until S4;
-    /// a checker error prevents GIR construction, so the two never report the same run.
-    void
-    recordUnpackFacts(const gct::node_ptr_t &node, gct::TypedTree::UnpackFacts facts, bool report) {
-        gct::TypedTree::TypedNode *record = writableRecord(node);
-        if (record == nullptr) {
+    /// Where the type checker has walked the point the old GIR reports at, reports a
+    /// destructuring's count mismatch there. The old GIR keeps its report until S4; a checker
+    /// error prevents GIR construction, so the two never report the same run.
+    void recordUnpackFacts(const gct::node_ptr_t &node, bool report) {
+        if (writableRecord(node) == nullptr) {
             return;
         }
         if (report && overlayDepth_ == 0) {
-            ++unpackReports_;
             diagnostics->of(SemanticDiag::TupleUnpackingCountMismatch)
                 .atOrigin(node->origin())
                 .commit();
         }
-        if (!record->unpack.has_value()) {
-            ++unpackRecords_;
-        }
-        record->unpack = std::move(facts);
     }
 
     void recordNarrowingFacts(const gct::node_ptr_t &node, gct::TypedTree::NarrowingFacts facts) {
         gct::TypedTree::TypedNode *record = writableRecord(node);
         if (record == nullptr) {
             return;
-        }
-        if (!record->narrowing.has_value()) {
-            ++narrowingRecords_;
-            if (facts.reopened != nullptr) {
-                ++narrowingReopen_;
-            }
         }
         record->narrowing = std::move(facts);
     }
@@ -2203,15 +2099,6 @@ struct TypeChecker::Impl {
         env.templateContext = this;
         env.declaringModules = instanceDepth_ > 0;
         env.operatorSets     = &operatorCandidateSets_;
-        if (!site.localCandidates.empty()) {
-            ++resolverLocalRow_;
-        } else if (site.row.own) {
-            ++resolverModuleRow_;
-        } else if (site.row.imported) {
-            ++resolverImportRow_;
-        } else if (site.row.builtin) {
-            ++resolverPreludeRow_;
-        }
         Resolution resolution = resolveOverload(site, env);
         if (conditionOracle.operatorSite &&
             (resolution.status == Resolution::Status::Ambiguous ||
@@ -2280,53 +2167,7 @@ struct TypeChecker::Impl {
     void recordResolution(
         const gct::node_ptr_t &node, const UseSite &site, const Resolution &resolution) {
         const UseSiteKind kind = site.kind;
-        ++resolverSites_;
         resolverCandidates_ += resolution.candidates.size();
-        switch (kind) {
-        case UseSiteKind::Call:
-            ++resolverCalls_;
-            break;
-        case UseSiteKind::Value:
-            ++resolverValues_;
-            break;
-        case UseSiteKind::Predicate:
-            ++resolverPredicates_;
-            break;
-        case UseSiteKind::ExplicitTypeApplication:
-            ++resolverTapps_;
-            break;
-        case UseSiteKind::Operator:
-            ++resolverOperators_;
-            break;
-        }
-        switch (resolution.status) {
-        case Resolution::Status::Selected:
-            ++resolverSelected_;
-            if (resolution.stage == 1) {
-                ++resolverStage1Selected_;
-            } else if (resolution.stage == 2) {
-                ++resolverStage2Selected_;
-            }
-            if (resolution.initialAdapted) {
-                ++resolverInitialAdaptedSelected_;
-            }
-            break;
-        case Resolution::Status::Undecided:
-            ++resolverUndecided_;
-            break;
-        case Resolution::Status::NoMatch:
-            ++resolverNoMatch_;
-            break;
-        case Resolution::Status::Ambiguous:
-            ++resolverAmbiguous_;
-            break;
-        case Resolution::Status::UnmetCondition:
-            ++resolverUnmet_;
-            break;
-        }
-        if (resolution.pending) {
-            ++resolverPending_;
-        }
         if (const Candidate *candidate = resolution.selectedCandidate(); candidate != nullptr) {
             gct::TypedTree::SelectedDecl selected;
             const auto identity = [&]() -> const void * {
@@ -2374,7 +2215,6 @@ struct TypeChecker::Impl {
         if (resolution.status == Resolution::Status::NoMatch &&
             (kind == UseSiteKind::Call || kind == UseSiteKind::Operator ||
              kind == UseSiteKind::Predicate || kind == UseSiteKind::ExplicitTypeApplication)) {
-            recordNoMatching(node, true);
             rememberNoMatching(node, site, resolution);
         }
         // A selected call records the result type this stage can state; a condition's predicate
@@ -2414,7 +2254,6 @@ struct TypeChecker::Impl {
                 break;
             }
             facts->candidateCount = static_cast<std::uint32_t>(resolution.candidates.size());
-            facts->stage               = resolution.stage;
             facts->initialAdapted      = resolution.initialAdapted;
             facts->literalRetryAdapted = resolution.literalRetryAdapted;
             facts->operatorProgram     = resolution.operatorProgram;
@@ -2567,30 +2406,22 @@ struct TypeChecker::Impl {
         const camel::compile::Template *tmpl,
         const camel::core::type::type_bindings_t &resolvedBindings,
         const std::vector<std::pair<std::string, camel::core::type::Type *>> &genericOverrides) {
-        const auto skip = [&](const char *reason) {
-            camel::utils::phase::count(std::string("typecheck.rest.skip.") + reason, 1);
-        };
         if ((candidate.form != Candidate::Form::CamelGeneric &&
              candidate.form != Candidate::Form::CamelFunction) ||
             candidate.native || candidate.decorated) {
-            skip("shape");
             return;
         }
         if (site.node == nullptr || tree.isPipe(site.node) || site.whenOwner != nullptr) {
-            skip("callform");
             return;
         }
         if (resolution.stage != 0 || resolution.initialAdapted) {
-            skip("stage");
             return;
         }
         if (!tmpl->outerBindings.empty()) {
-            skip("nested");
             return;
         }
         if (tmpl->func == nullptr || tmpl->funcType == nullptr || tmpl->module == nullptr ||
             candidate.signature == nullptr) {
-            skip("signature");
             return;
         }
         const camel::core::type::FunctionType *signature    = tmpl->funcType;
@@ -2598,24 +2429,20 @@ struct TypeChecker::Impl {
         const bool signatureRest = signature->hasRest() || signature->hasWithRest();
         const bool fitRest       = fitSignature->hasRest() || fitSignature->hasWithRest();
         if (!signatureRest || !fitRest || (signature->hasRest() && signature->hasWithRest())) {
-            skip("shape");
             return;
         }
         if (signature->withConstasCount() != 0 || fitSignature->withConstasCount() != 0) {
-            skip("constas");
             return;
         }
         for (const auto &[name, bound] : resolution.instanceBindings) {
             (void)bound;
             if (name.starts_with("$resources:")) {
-                skip("resource");
                 return;
             }
         }
         const BindingPlan plan = planBinding(site, resolution.candidates);
         BoundArguments bound;
         if (!completeForCandidate(plan, site, candidate, bound, false)) {
-            skip("complete");
             return;
         }
         const size_t withCount = signature->withTypesCount();
@@ -2626,7 +2453,6 @@ struct TypeChecker::Impl {
         const size_t fixedOrdinary =
             withPack ? normCount : (hasRest && normCount > 0 ? normCount - 1 : normCount);
         if (bound.withArgs.size() < fixedWith || bound.normArgs.size() < fixedOrdinary) {
-            skip("complete");
             return;
         }
         std::map<std::string, camel::core::data::data_ptr_t> constas;
@@ -2634,19 +2460,16 @@ struct TypeChecker::Impl {
         for (const uint16_t index : signature->constasIndices()) {
             const std::string name(signature->argNameAt(index));
             if (index < withCount) {
-                skip("constas");
                 return;
             }
             const size_t position = index - withCount;
             if (name.empty() || position >= bound.normArgs.size()) {
-                skip("constas");
                 return;
             }
             const ArgView &argument = bound.normArgs[position];
             // A `constas` argument is a literal the call wrote or a value the walk holds for a
             // `constas` parameter the body passes on by name.
             if (!argument.value.known || argument.value.value == nullptr) {
-                skip("constas");
                 return;
             }
             camel::core::data::data_ptr_t data = argument.value.value;
@@ -2664,7 +2487,6 @@ struct TypeChecker::Impl {
         camel::core::type::FunctionType *instanceType =
             camel::core::type::instantiateFunctionType(tmpl->funcType, fullBindings, &extents);
         if (instanceType == nullptr) {
-            skip("type");
             return;
         }
         instanceType   = withConcreteGenericValueParameters(instanceType, genericOverrides);
@@ -2680,7 +2502,6 @@ struct TypeChecker::Impl {
         // does write but the instance still leaves open is not guessed here.
         const bool exitFromBody = exitType == nullptr && !signature->hasExitType();
         if (exitType == nullptr && !exitFromBody) {
-            skip("type");
             return;
         }
         // The arguments the pack takes, in argument order: the expanded argument type table of
@@ -2707,7 +2528,6 @@ struct TypeChecker::Impl {
             constas,
             exitType);
         if (synthetic == nullptr) {
-            skip("type");
             return;
         }
         std::vector<std::string> expandedArgs;
@@ -2717,7 +2537,6 @@ struct TypeChecker::Impl {
         gct::Tree *owner             = gct::Tree::of(tmpl->func);
         gct::TypedBodySource *source = owner != nullptr ? owner->typedBodySource() : nullptr;
         if (source == nullptr) {
-            skip("source");
             return;
         }
         const std::string declaringModule =
@@ -2747,7 +2566,7 @@ struct TypeChecker::Impl {
                                      tmpl->overload + ":" +
                                      camel::core::type::typeIdentityText(signature);
         if (!canWalkInstance(guardKey, tmpl)) {
-            camel::utils::phase::count("typecheck.rest.guard.deferred", 1);
+
             return;
         }
         try {
@@ -2762,11 +2581,11 @@ struct TypeChecker::Impl {
                     instanceKey.text,
                     &constas,
                     site.node) == nullptr) {
-                camel::utils::phase::count("typecheck.rest.trigger.failed", 1);
+
                 return;
             }
         } catch (...) {
-            camel::utils::phase::count("typecheck.rest.trigger.failed", 1);
+
             return;
         }
         // A declaration that writes no result type states it by its body: the record the
@@ -3068,16 +2887,11 @@ struct TypeChecker::Impl {
             site.kind != UseSiteKind::Operator && site.kind != UseSiteKind::Predicate) {
             return;
         }
-        const auto skip = [&](const char *reason) {
-            camel::utils::phase::count(std::string("typecheck.instance.skip.") + reason, 1);
-        };
         const Candidate *candidate = resolution.selectedCandidate();
         if (candidate == nullptr) {
-            skip("no_candidate");
             return;
         }
         if (candidate->templateDecl == nullptr) {
-            skip("no_template");
             return;
         }
         const camel::compile::Template *tmpl = candidate->templateDecl;
@@ -3085,7 +2899,6 @@ struct TypeChecker::Impl {
             // The checker checks the declaration's body once; the graph builder builds the
             // per-resource instances, and the concrete callback's resources are not part of the
             // type-checked instance.
-            skip("resource");
             return;
         }
         const bool restCall = candidate->restParams || candidate->withRest ||
@@ -3173,16 +2986,8 @@ struct TypeChecker::Impl {
                     }
                 }
                 if (!allBound) {
-                    if (restCall) {
-                        camel::utils::phase::count("typecheck.rest.skip.pending", 1);
-                    } else {
-                        skip("pending");
-                    }
                     return;
                 }
-                camel::utils::phase::count("typecheck.instance.pending_result", 1);
-            } else {
-                camel::utils::phase::count("typecheck.instance.expected_result", 1);
             }
         }
         // A template declared inside an instance carries the bindings in force where it was
@@ -3264,13 +3069,11 @@ struct TypeChecker::Impl {
                         : nullptr;
                 if (passedTemplate == nullptr || passedTemplate->funcType == nullptr ||
                     passedTemplate->funcType->hasWithRest()) {
-                    skip("generic_value");
                     return;
                 }
                 const camel::core::type::FunctionType *passedSignature = passedTemplate->funcType;
                 const size_t passedWith = passedSignature->withTypesCount();
                 if (bound.size() > passedWith) {
-                    skip("generic_value");
                     return;
                 }
                 // Which `with` parameters of the passed template its value binds, in declaration
@@ -3295,7 +3098,6 @@ struct TypeChecker::Impl {
                         }
                     }
                     if (at == passedWith || filled[at]) {
-                        skip("generic_value");
                         return;
                     }
                     filled[at]  = true;
@@ -3308,7 +3110,6 @@ struct TypeChecker::Impl {
                         continue;
                     }
                     if (passedSignature->withIsConstasAt(j)) {
-                        skip("generic_value");
                         return;
                     }
                     size_t which = 0;
@@ -3321,7 +3122,6 @@ struct TypeChecker::Impl {
                         passedSignature->withTypeAt(j),
                         passedTemplate->outerBindings);
                     if (boundType == nullptr || !isConcrete(boundType)) {
-                        skip("generic_value");
                         return;
                     }
                     boundNames.emplace_back(passedSignature->argNameAt(j));
@@ -3382,7 +3182,6 @@ struct TypeChecker::Impl {
             }
         }
         if (resolution.status != Resolution::Status::Selected) {
-            skip("not_selected");
             return;
         }
         // A rest/with-rest call is expanded by the builder from the declaration's own body, with
@@ -3399,41 +3198,29 @@ struct TypeChecker::Impl {
             return;
         }
         if (!resolution.instanceGeneric) {
-            skip("shape");
             return;
         }
         if (site.node == nullptr) {
-            skip("callform");
             return;
-        }
-        if (resolution.stage == 2) {
-            camel::utils::phase::count("typecheck.instance.stage2", 1);
-        }
-        if (resolution.initialAdapted) {
-            camel::utils::phase::count("typecheck.instance.initial_adapted", 1);
         }
         if ((candidate->form != Candidate::Form::CamelGeneric &&
              candidate->form != Candidate::Form::CamelFunction) ||
             candidate->native || candidate->decorated) {
-            skip("shape");
             return;
         }
         if (tmpl->func == nullptr || tmpl->funcType == nullptr || tmpl->module == nullptr ||
             candidate->signature == nullptr) {
-            skip("signature");
             return;
         }
         const camel::core::type::FunctionType *signature    = tmpl->funcType;
         const camel::core::type::FunctionType *fitSignature = candidate->signature;
         if (signature->hasWithRest() || signature->hasRest() || fitSignature->hasWithRest() ||
             fitSignature->hasRest()) {
-            skip("signature");
             return;
         }
         for (const auto &[name, bound] : resolution.instanceBindings) {
             (void)bound;
             if (name.starts_with("$resources:")) {
-                skip("resource");
                 return;
             }
         }
@@ -3444,7 +3231,6 @@ struct TypeChecker::Impl {
             const auto found = resolution.instanceConstas.find(name);
             if (name.empty() || found == resolution.instanceConstas.end() || !found->second.known ||
                 found->second.value == nullptr) {
-                skip("constas");
                 return;
             }
             camel::core::data::data_ptr_t data = found->second.value;
@@ -3485,11 +3271,9 @@ struct TypeChecker::Impl {
             return true;
         };
         if (!parametersConcrete(instanceType)) {
-            skip("type");
             return;
         }
         if (generics == nullptr) {
-            skip("table");
             return;
         }
         const camel::core::module::Module *declaring = tmpl->module;
@@ -3513,30 +3297,26 @@ struct TypeChecker::Impl {
             declarationIdentity,
             enclosingInstance);
         if (key.text.empty()) {
-            skip("key");
             return;
         }
         gct::Tree *owner             = gct::Tree::of(tmpl->func);
         gct::TypedBodySource *source = owner != nullptr ? owner->typedBodySource() : nullptr;
         if (source == nullptr) {
-            skip("source");
             return;
         }
         if (!canWalkInstance(key.text, tmpl)) {
-            camel::utils::phase::count("typecheck.instance.guard.deferred", 1);
+
             return;
         }
         InstanceTable &table           = generics->table;
         const InstanceRecord &existing = table.request(key, tmpl);
         if (existing.key.text != key.text || existing.key.typeArgs != key.typeArgs ||
             existing.key.constArgs != key.constArgs) {
-            skip("gir_first");
             return;
         }
         if (existing.state == InstanceRecord::State::Failed ||
             existing.state == InstanceRecord::State::Checking ||
             (existing.state == InstanceRecord::State::Checked && existing.body == nullptr)) {
-            skip("retry");
             return;
         }
         gct::node_ptr_t checked;
@@ -3548,11 +3328,7 @@ struct TypeChecker::Impl {
             checked =
                 source
                     ->instanceFunction(tmpl->func, instanceType, fullBindings, key.text, &constas);
-            if (checked == nullptr) {
-                camel::utils::phase::count("typecheck.instance.trigger.failed", 1);
-            }
         } catch (...) {
-            camel::utils::phase::count("typecheck.instance.trigger.failed", 1);
         }
         if (site.node != nullptr && captureSink().count() > captureBefore) {
             const std::string label = instanceDiagnosticLabel(tmpl, key, fullBindings, constas);
@@ -3666,16 +3442,6 @@ struct TypeChecker::Impl {
                     }
                 }
             }
-        }
-        if (func == nullptr) {
-            camel::utils::phase::count("typecheck.function.body_pair_miss", 1);
-            std::string detail = "typecheck.function.body_pair_miss.";
-            detail += decl.module != nullptr ? decl.module->name() : std::string();
-            detail += "::";
-            detail += decl.name;
-            camel::utils::phase::count(detail, 1);
-        } else {
-            camel::utils::phase::count("typecheck.function.body_pair_ok", 1);
         }
         bodyOfDecl_[&decl] = func;
         return func;
@@ -3809,12 +3575,6 @@ struct TypeChecker::Impl {
         facts.sawRecursion = sawRecursion;
         facts.inconclusive = exitType == nullptr || inconclusive;
         facts.failed       = exitType == nullptr;
-        ++factsCount_;
-        if (exitType != nullptr) {
-            ++inferredCount_;
-        } else {
-            ++inconclusive_;
-        }
     }
 
     /// A function body as the normal walk checks it (a scope of its own, its parameters bound,
@@ -3962,12 +3722,8 @@ struct TypeChecker::Impl {
             return nullptr;
         }
         const InstanceRequestOrigin origin = currentInstanceRequestOrigin();
-        const char *const side = origin == InstanceRequestOrigin::Checker ? "checker" : "gir";
         const bool restBody                = roundCall != nullptr;
         const camel::compile::Template *tmpl = templateOfFunction(func);
-        if (tmpl == nullptr) {
-            camel::utils::phase::count("typecheck.instance.untemplated", 1);
-        }
         InstanceTable *table = generics != nullptr ? &generics->table : nullptr;
         InstanceRecord scratch;
         InstanceRecord *record = &scratch;
@@ -3975,11 +3731,11 @@ struct TypeChecker::Impl {
             record = &table->request(InstanceKey{key, {}, {}}, tmpl);
             if (record->state == InstanceRecord::State::Checked && record->body != nullptr) {
                 table->noteCacheHit();
-                camel::utils::phase::count(std::string("typecheck.instance.cache_hit.") + side, 1);
+
                 return record->body;
             }
         } else {
-            camel::utils::phase::count("typecheck.instance.request", 1);
+
             scratch.key.text = key;
             scratch.tmpl     = tmpl;
         }
@@ -3993,14 +3749,11 @@ struct TypeChecker::Impl {
         }
         if (table != nullptr) {
             table->noteClone();
-        } else {
-            camel::utils::phase::count("typecheck.instance.clone", 1);
         }
         // The copy is made from its root down, so its nodes take the node ids the tree had free
         // when the clone started, in one range.
         const gct::Tree::NodeId copyBegin = tree.idOf(copy);
         const gct::Tree::NodeId copyEnd   = static_cast<gct::Tree::NodeId>(tree.nodeCount());
-        noteInstanceCopyRange(&tree, copyBegin, copyEnd);
         // The copy's range is the record's place in its tree: stated before the walk, so a record
         // the walk keeps private is kept for a node of this copy, and a body the walk reads on
         // demand in another tree cannot land in this table under an id the copy also has.
@@ -4013,18 +3766,7 @@ struct TypeChecker::Impl {
         record->state        = InstanceRecord::State::Checking;
         record->resultType   = nullptr;
         record->failure.clear();
-        camel::utils::phase::count(std::string("typecheck.instance.started.") + side, 1);
-        if (restBody) {
-            camel::utils::phase::count(std::string("typecheck.rest.started.") + side, 1);
-        }
-        const auto recordCounts = [&]() {
-            const auto found = overlay_.find(&tree);
-            return std::pair<size_t, size_t>{
-                typed->size(),
-                found == overlay_.end() ? size_t{0} : found->second.size()};
-        };
-        const auto [typedBefore, overlayBefore] = recordCounts();
-        const bool checkerTriggered             = origin == InstanceRequestOrigin::Checker;
+        const bool checkerTriggered = origin == InstanceRequestOrigin::Checker;
         InstanceGuard guard(*this, checkerTriggered);
         // The body of an instance carries the rounds inside it, not the round of the request that
         // asked for it: its private records are read the same way when the builder builds it.
@@ -4162,46 +3904,13 @@ struct TypeChecker::Impl {
             record->state = InstanceRecord::State::Failed;
             if (table != nullptr) {
                 table->noteFailed();
-            } else {
-                camel::utils::phase::count("typecheck.instance.failed", 1);
             }
             throw;
         }
         typeBindings_ = outerBindings;
-        const auto [typedAfter, overlayAfter] = recordCounts();
         if (table != nullptr) {
             table->noteChecked();
-        } else {
-            camel::utils::phase::count("typecheck.instance.checked", 1);
         }
-        if (restBody) {
-            camel::utils::phase::count("typecheck.rest.checked", 1);
-        }
-        camel::utils::phase::count("typecheck.instance.records.tree", typedAfter - typedBefore);
-        camel::utils::phase::count(
-            "typecheck.instance.records.overlay",
-            overlayAfter - overlayBefore);
-        // Step-0 probe: where the copy's records landed, the tree or the private overlay. The
-        // clone's nodes take one contiguous id range, so every id of the copy is looked at.
-        static const std::unordered_map<gct::Tree::NodeId, gct::TypedTree::TypedNode> emptyRecords;
-        const auto overlayFound = overlay_.find(&tree);
-        const auto &overlayRecords =
-            overlayFound == overlay_.end() ? emptyRecords : overlayFound->second;
-        size_t copyInTree    = 0;
-        size_t copyInOverlay = 0;
-        size_t copyWithout   = 0;
-        for (gct::Tree::NodeId id = copyBegin; id < copyEnd; ++id) {
-            const bool inTree    = typed->find(id) != nullptr;
-            const bool inOverlay = overlayRecords.contains(id);
-            copyInTree += inTree ? 1 : 0;
-            copyInOverlay += inOverlay ? 1 : 0;
-            copyWithout += (!inTree && !inOverlay) ? 1 : 0;
-            noteInstanceRecordPlace(&tree, id, inTree, inOverlay);
-        }
-        camel::utils::phase::count("typecheck.instance.copy_nodes", copyEnd - copyBegin);
-        camel::utils::phase::count("typecheck.instance.copy_records.tree", copyInTree);
-        camel::utils::phase::count("typecheck.instance.copy_records.overlay", copyInOverlay);
-        camel::utils::phase::count("typecheck.instance.copy_records.none", copyWithout);
         record->body   = copy;
         record->bodyId = copyBegin;
         record->state  = InstanceRecord::State::Checked;
@@ -4237,7 +3946,6 @@ struct TypeChecker::Impl {
         }
         if (const auto found = functionFacts_.find(func); found != functionFacts_.end()) {
             if (found->second.state == FunctionFacts::State::Checking) {
-                ++recursionHits_;
                 // The unwritten exit of every body on the stack is part of this cycle: none of
                 // them may cache a type read before the cycle closed.
                 for (auto &entry : functionFacts_) {
@@ -4278,7 +3986,6 @@ struct TypeChecker::Impl {
         started.state        = FunctionFacts::State::Checking;
         started.sawRecursion = false;
         if (!walkedBodies_.contains(func)) {
-            ++overlayWalks_;
             ++overlayDepth_;
             checkFunctionBody(func);
             --overlayDepth_;
@@ -4305,25 +4012,20 @@ struct TypeChecker::Impl {
     /// the overlay. An operand of another tree is never walked here.
     Type *typeOfExpression(const gct::node_ptr_t &expression, bool refresh = false) {
         if (expression == nullptr) {
-            ++typeofUnknown_;
             return nullptr;
         }
         const gct::Tree *owner = gct::Tree::of(expression);
         if (owner == nullptr) {
-            ++typeofUnknown_;
             return nullptr;
         }
         if (!refresh || staticTypeWalk_ == 0) {
             if (Type *known = recordedTypeOf(expression); isConcrete(known)) {
-                ++typeofResolved_;
                 return known;
             }
         }
         if (owner != &tree || owner->idOf(expression) == gct::Tree::kInvalidNodeId) {
-            ++typeofUnknown_;
             return nullptr;
         }
-        ++typeofOverlayWalks_;
         ++overlayDepth_;
         if (refresh) {
             ++forceOverlayWrites_;
@@ -4344,10 +4046,8 @@ struct TypeChecker::Impl {
         --overlayDepth_;
         Type *type = recordedTypeOf(expression);
         if (isConcrete(type)) {
-            ++typeofResolved_;
             return type;
         }
-        ++typeofUnknown_;
         return nullptr;
     }
 
@@ -4816,9 +4516,6 @@ struct TypeChecker::Impl {
                     return param.index == tupleParam.index;
                 });
             if (deferredLambda) {
-                gct::TypedTree::UnpackFacts unpack;
-                unpack.count = tupleParam.names.size();
-                recordUnpackFacts(func, std::move(unpack), false);
                 for (const std::string &name : tupleParam.names) {
                     if (name.empty() || name == gct::kDiscardName) {
                         continue;
@@ -4837,17 +4534,7 @@ struct TypeChecker::Impl {
                 }
                 continue;
             }
-            gct::TypedTree::UnpackFacts unpack;
-            unpack.count      = tupleParam.names.size();
-            unpack.targetType = paramType;
-            if (isTuple) {
-                const auto *tuple = tt::as_ptr<TupleType>(paramType);
-                unpack.componentTypes.reserve(tuple->size());
-                for (size_t i = 0; i < tuple->size(); ++i) {
-                    unpack.componentTypes.push_back(tuple->typeAt(i));
-                }
-            }
-            recordUnpackFacts(func, std::move(unpack), mismatch);
+            recordUnpackFacts(func, mismatch);
             for (size_t i = 0; i < tupleParam.names.size(); ++i) {
                 const std::string &name = tupleParam.names[i];
                 if (name.empty() || name == gct::kDiscardName) {
@@ -6069,9 +5756,6 @@ struct TypeChecker::Impl {
         const gct::Tree *accsTree = gct::Tree::of(node);
         const size_t unpackNames  = accsTree != nullptr ? accsTree->unpackCount(node) : 0;
         if (unpackNames != 0 && node->accessIndex() == 0) {
-            gct::TypedTree::UnpackFacts facts;
-            facts.count        = unpackNames;
-            facts.targetType   = targetType;
             bool targetIsTuple = targetType != nullptr && isConcrete(targetType) &&
                                  targetType->code() == TypeCode::Tuple &&
                                  camel::core::type::asTagged(targetType) == nullptr;
@@ -6079,12 +5763,8 @@ struct TypeChecker::Impl {
             if (targetIsTuple) {
                 const auto *tupleType = tt::as_ptr<camel::core::type::TupleType>(targetType);
                 tupleSize             = tupleType->size();
-                facts.componentTypes.reserve(tupleSize);
-                for (size_t i = 0; i < tupleSize; ++i) {
-                    facts.componentTypes.push_back(tupleType->typeAt(i));
-                }
             }
-            recordUnpackFacts(node, std::move(facts), targetIsTuple && unpackNames != tupleSize);
+            recordUnpackFacts(node, targetIsTuple && unpackNames != tupleSize);
         }
         if (targetType == nullptr || !isConcrete(targetType) || !targetType->isComposite() ||
             camel::core::type::asTagged(targetType) != nullptr) {
@@ -9282,8 +8962,6 @@ struct TypeChecker::Impl {
                                           std::to_string(where.start.character + 1);
                             }
                         }
-                        camel::utils::phase::count("typecheck.capture.rest_records", 1);
-                        camel::utils::phase::count("typecheck.capture.rest_records." + detail, 1);
                     }
                 }
             }
@@ -9420,14 +9098,7 @@ struct TypeChecker::Impl {
             // (`builder_control.cpp#Builder::visitLoopNode`). One name over the space takes the
             // whole tuple and is not an unpack.
             if (elementCount > 1) {
-                gct::TypedTree::UnpackFacts unpack;
-                unpack.count      = elementCount;
-                unpack.targetType = spaceTupleType;
-                unpack.componentTypes.reserve(spaceTuple->size());
-                for (size_t i = 0; i < spaceTuple->size(); ++i) {
-                    unpack.componentTypes.push_back(spaceTuple->typeAt(i));
-                }
-                recordUnpackFacts(node, std::move(unpack), elementCount != spaceTuple->size());
+                recordUnpackFacts(node, elementCount != spaceTuple->size());
             }
         } else if (iterable && sequenceType != nullptr && isConcrete(sequenceType)) {
             std::optional<Type *> element = loops::sequenceElement(sequenceType);
@@ -9747,14 +9418,13 @@ struct TypeChecker::Impl {
         facts.elements = elements;
         facts.states.reserve(stateCount + carried.size());
         for (size_t j = 0; j < stateCount; ++j) {
-            facts.states.push_back(
-                gct::TypedTree::LoopStateFact{node, stateTypes[j], written[j] != nullptr, false});
+            facts.states.push_back(gct::TypedTree::LoopStateFact{node, stateTypes[j], false});
         }
         for (const Carried &write : carried) {
             facts.states.push_back(
-                gct::TypedTree::LoopStateFact{write.declaration, write.type, false, true});
+                gct::TypedTree::LoopStateFact{write.declaration, write.type, true});
         }
-        recordLoopFacts(node, std::move(facts), false, false);
+        recordLoopFacts(node, std::move(facts));
     }
 
     /// A repetition (`EACH` / `COMPREHENSION`, `Builder::visitEachNode` / `visitComprehension`):
@@ -10185,7 +9855,6 @@ struct TypeChecker::Impl {
         }
         facts.stream   = resultType != nullptr && resultType->code() == TypeCode::Stream;
         facts.keyType  = keyType;
-        facts.bodyType = bodyType;
         facts.leaves   = std::move(leaves);
         recordEachFacts(node, std::move(facts));
     }
@@ -10225,14 +9894,7 @@ struct TypeChecker::Impl {
             // (`builder_control.cpp#Builder::visitEachNode`). One
             // name over the space takes the whole tuple and is not an unpack.
             if (nameCount > 1) {
-                gct::TypedTree::UnpackFacts unpack;
-                unpack.count      = nameCount;
-                unpack.targetType = spaceType;
-                unpack.componentTypes.reserve(spaceTuple->size());
-                for (size_t i = 0; i < spaceTuple->size(); ++i) {
-                    unpack.componentTypes.push_back(spaceTuple->typeAt(i));
-                }
-                recordUnpackFacts(node, std::move(unpack), nameCount != spaceTuple->size());
+                recordUnpackFacts(node, nameCount != spaceTuple->size());
             }
         } else if (spaceType != nullptr && isConcrete(spaceType)) {
             std::optional<Type *> element = loops::sequenceElement(spaceType);
@@ -10265,17 +9927,7 @@ struct TypeChecker::Impl {
                             }
                         }
                     }
-                    gct::TypedTree::UnpackFacts unpack;
-                    unpack.count      = nameCount;
-                    unpack.targetType = *element;
-                    if (*element != nullptr && (*element)->code() == TypeCode::Tuple) {
-                        const auto *roundTuple = tt::as_ptr<TupleType>(*element);
-                        unpack.componentTypes.reserve(roundTuple->size());
-                        for (size_t i = 0; i < roundTuple->size(); ++i) {
-                            unpack.componentTypes.push_back(roundTuple->typeAt(i));
-                        }
-                    }
-                    recordUnpackFacts(node, std::move(unpack), !countMatches);
+                    recordUnpackFacts(node, !countMatches);
                 }
             }
         }
@@ -10739,7 +10391,6 @@ struct TypeChecker::Impl {
             return;
         }
         if (exec->type() == gct::NodeKind::EXEC) {
-            ++visited;
             walkExec(exec, Place{position, false, nullptr, false}, position);
         } else {
             walk(exec, Place{position, false, nullptr, false});
@@ -11857,19 +11508,14 @@ struct TypeChecker::Impl {
         recordJoinType(node, place);
     }
 
-    /// The id of the tag `written` names, read in `from`'s tags: a local declaration, a
-    /// qualified name through the module registry, or a core tag.
+    /// The id of the tag `written` names, read in `from`'s tags: a local declaration, a core tag
+    /// of an unqualified name, or the tag an import brings. This is the one resolution the graph
+    /// builder also reads (`resolveTagUse`): a qualified tag is found through the import that
+    /// names its module, so two modules of one name each answer with their own tag, and the
+    /// display-name registry is not asked for a program tag.
     std::optional<camel::core::tag::TagId>
     writtenTagId(const camel::core::module::Module &from, const std::string &written) const {
-        if (const auto local = from.declaredTag(written); local.has_value()) {
-            return *local;
-        }
-        if (const size_t sep = written.rfind("::"); sep != std::string::npos) {
-            return camel::core::tag::find(
-                std::string_view(written).substr(0, sep),
-                std::string_view(written).substr(sep + 2));
-        }
-        return camel::core::tag::find(written);
+        return camel::compile::gir::resolveTagUse(from, from.context()->programExports(), written);
     }
 
     /// Whether a type's declaration carries the tag `written` names as this module writes it. A
@@ -12054,7 +11700,6 @@ struct TypeChecker::Impl {
                 // the arm the match's position as its tail): an expression body takes that
                 // expectation through walk, a block's tail statement through walkExec.
                 if (caseNode->at(0) != nullptr && caseNode->at(0)->type() == gct::NodeKind::EXEC) {
-                    ++visited;
                     walkExec(caseNode->at(0), place, place.expected);
                 } else {
                     walk(caseNode->at(0), place);
@@ -12405,7 +12050,6 @@ struct TypeChecker::Impl {
         bool fieldRoundsKnown    = false;
         bool sequenceRoundsKnown = false;
         bool indexRoundsKnown    = false;
-        bool rangeRounds         = false;
         Type *fieldSubject       = nullptr;
         std::vector<camel::core::data::data_ptr_t> sequenceValues;
         if (byFields) {
@@ -12474,7 +12118,6 @@ struct TypeChecker::Impl {
                     // a function called `range` or an interval is not decided by how it is written.
                     if (operandType != nullptr && loops::isRangeType(operandType)) {
                         roundTypes.push_back(Type::Int64());
-                        rangeRounds = true;
                     } else if (operandType != nullptr && operandType->code() == TypeCode::Array) {
                         roundTypes.push_back(
                             static_cast<camel::core::type::ArrayType *>(operandType)->elemType());
@@ -12595,10 +12238,9 @@ struct TypeChecker::Impl {
         facts.elements = std::move(elements);
         facts.states.reserve(stateCount);
         for (size_t j = 0; j < stateCount; ++j) {
-            facts.states.push_back(
-                gct::TypedTree::LoopStateFact{node, stateTypes[j], stated[j], false});
+            facts.states.push_back(gct::TypedTree::LoopStateFact{node, stateTypes[j], false});
         }
-        recordLoopFacts(node, std::move(facts), true, rangeRounds);
+        recordLoopFacts(node, std::move(facts));
         // A fold's value is its last state, or the states as a tuple when there are several. The
         // body stays private, but the value's type is what an enclosing expression reads as an
         // operand, so it is published where the builder looks -- as the sequence type is above.
@@ -12833,7 +12475,6 @@ struct TypeChecker::Impl {
         if (node == nullptr) {
             return;
         }
-        ++visited;
         switch (node->type()) {
         case gct::NodeKind::DATA:
             walkData(node, place.expected);
@@ -12971,7 +12612,6 @@ struct TypeChecker::Impl {
         if (const auto *usings = tree.usingsOf(root); usings != nullptr && !usings->empty()) {
             usingDepth_ = 1;
         }
-        ++visited;
         size_t stopAt = root->size();
         for (size_t i = 0; i < root->size(); ++i) {
             const gct::node_ptr_t &child = root->at(i);
@@ -13018,72 +12658,9 @@ struct TypeChecker::Impl {
         if (blockType != nullptr) {
             recordType(root, blockType);
         }
-        camel::utils::phase::count("typecheck.nodes", visited);
-        camel::utils::phase::count("typecheck.typed", typedCount);
-        camel::utils::phase::count("typecheck.expected", expectedCount);
-        camel::utils::phase::count("typecheck.function.overlay_walks", overlayWalks_);
-        camel::utils::phase::count("typecheck.function.recursions", recursionHits_);
-        camel::utils::phase::count("typecheck.function.inconclusive", inconclusive_);
-        camel::utils::phase::count("typecheck.function.facts", factsCount_);
-        camel::utils::phase::count("typecheck.function.inferred", inferredCount_);
-        camel::utils::phase::count("typecheck.capture.functions", capture_.functions());
-        camel::utils::phase::count("typecheck.capture.uses", capture_.uses());
-        camel::utils::phase::count("typecheck.capture.bindings", capture_.bindings());
-        camel::utils::phase::count(
-            "typecheck.capture.stream_candidates",
-            capture_.streamCandidates());
-        camel::utils::phase::count("typecheck.capture.stream_reports", capture_.streamReports());
-        camel::utils::phase::count(
-            "typecheck.capture.write_direct_candidates",
-            capture_.directCandidates());
-        camel::utils::phase::count(
-            "typecheck.capture.write_compound_candidates",
-            capture_.compoundCandidates());
-        camel::utils::phase::count(
-            "typecheck.capture.write_path_candidates",
-            capture_.pathCandidates());
-        camel::utils::phase::count(
-            "typecheck.capture.write_vararg_candidates",
-            capture_.varArgCandidates());
-        camel::utils::phase::count("typecheck.capture.write_reports", capture_.writeReports());
-        camel::utils::phase::count("typecheck.typeof.resolved", typeofResolved_);
-        camel::utils::phase::count("typecheck.typeof.unknown", typeofUnknown_);
-        camel::utils::phase::count("typecheck.typeof.overlay_walks", typeofOverlayWalks_);
-        camel::utils::phase::count("typecheck.overload.sites", resolverSites_);
+
         camel::utils::phase::count("typecheck.overload.candidates", resolverCandidates_);
-        camel::utils::phase::count("typecheck.overload.selected", resolverSelected_);
-        camel::utils::phase::count("typecheck.overload.stage1_selected", resolverStage1Selected_);
-        camel::utils::phase::count("typecheck.overload.stage2_selected", resolverStage2Selected_);
-        camel::utils::phase::count(
-            "typecheck.overload.initial_adapted_selected",
-            resolverInitialAdaptedSelected_);
-        camel::utils::phase::count("typecheck.overload.pending", resolverPending_);
-        camel::utils::phase::count("typecheck.overload.undecided", resolverUndecided_);
-        camel::utils::phase::count("typecheck.overload.no_match", resolverNoMatch_);
-        camel::utils::phase::count("typecheck.overload.ambiguous", resolverAmbiguous_);
-        camel::utils::phase::count("typecheck.overload.unmet_condition", resolverUnmet_);
-        camel::utils::phase::count("typecheck.overload.call", resolverCalls_);
-        camel::utils::phase::count("typecheck.overload.value", resolverValues_);
-        camel::utils::phase::count("typecheck.overload.predicate", resolverPredicates_);
-        camel::utils::phase::count("typecheck.overload.type_application", resolverTapps_);
-        camel::utils::phase::count("typecheck.overload.operator", resolverOperators_);
-        camel::utils::phase::count("typecheck.overload.local_row", resolverLocalRow_);
-        camel::utils::phase::count("typecheck.overload.module_row", resolverModuleRow_);
-        camel::utils::phase::count("typecheck.overload.import_row", resolverImportRow_);
-        camel::utils::phase::count("typecheck.overload.prelude_row", resolverPreludeRow_);
-        camel::utils::phase::count("typecheck.loop.records", loopRecords_);
-        camel::utils::phase::count("typecheck.loop.states", loopStates_);
-        camel::utils::phase::count("typecheck.loop.elements", loopElements_);
-        camel::utils::phase::count("typecheck.loop.carried", loopCarried_);
-        camel::utils::phase::count("typecheck.loop.static_rounds", staticLoopRounds_);
-        camel::utils::phase::count("typecheck.loop.static_rounds_int", staticLoopRoundsInt_);
-        camel::utils::phase::count("typecheck.loop.static_rounds_nonint", staticLoopRoundsNonInt_);
-        camel::utils::phase::count("typecheck.loop.static_rounds_range", staticLoopRoundsRange_);
-        camel::utils::phase::count("typecheck.each.records", eachRecords_);
-        camel::utils::phase::count("typecheck.unpack.records", unpackRecords_);
-        camel::utils::phase::count("typecheck.unpack.reports", unpackReports_);
-        camel::utils::phase::count("typecheck.narrowing.records", narrowingRecords_);
-        camel::utils::phase::count("typecheck.narrowing.reopen", narrowingReopen_);
+
         operatorCandidateSets_.sets.clear();
     }
 };

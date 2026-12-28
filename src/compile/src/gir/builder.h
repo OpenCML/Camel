@@ -117,11 +117,6 @@ class Builder {
     /// The builder of the program compiled on `context`, created on first use.
     static Builder &of(const camel::core::context::context_ptr_t &context);
 
-    /// The value-name resolutions this builder recorded, one per value occurrence it looked up.
-    const std::vector<camel::compile::ResolvedName> &nameResolutions() const {
-        return nameResolver_.records();
-    }
-
     /// The entities the modules of this program export. One table per program: declaring a
     /// module again for another program (a pass compiled as a program of its own) writes that
     /// program's table, not this one (task).
@@ -525,9 +520,6 @@ class Builder {
         const std::function<void(Builder &)> &body);
 
   private:
-    // The resolutions recorded for the later steps (`name_resolver.h`); an observation of the
-    // lookups the builder already makes, never a second place a name is decided.
-    NameResolver nameResolver_;
     struct ModuleUnit;
 
   public:
@@ -644,7 +636,6 @@ class Builder {
     // top level (the names it declares; its functions are graphs whose scopes are entered
     // from these). A function body of the module is built with these in force, whichever
     // module asks for it.
-    struct PendingIgnoredWrite;
     class SpeculativeInstantiation;
 
     /// The unit's interface and graph shape, once its body has been built (or, for a hit, once the
@@ -652,9 +643,9 @@ class Builder {
     /// unit's graphs are exactly its declared function graphs, which is what a body can carry.
     void finishUnitCache(ModuleUnit &unit);
     /// A unit's write-side refusals that are known before the entry program's encode gives its
-    /// graphs their body shape: the record's declaration kinds (`kRecordCarries`), a rule the
-    /// body makes but the module does not declare (`ruleCacheReason`), declared function graphs
-    /// only partly built, and a tag declaration the record cannot carry. Returns the refusal
+    /// graphs their body shape: a rule the body makes but the module does not declare
+    /// (`ruleCacheReason`), declared function graphs only partly built, and a tag declaration the
+    /// record cannot carry. Returns the refusal
     /// text (after "Module '<name>' is not cached: "), empty when those pass. `tagRows` and
     /// `ruleRows`, when not null, receive the rows a written record carries, and
     /// `declarationOnly` says the record has no body. `writeUnitsToCache` and
@@ -1406,8 +1397,6 @@ class Builder {
     // the build made -- so the load fills the unit again only for an instance it had not built.
     void fillUnitManifest(ModuleUnit &unit);
     void fillUnitManifests(const std::vector<ModuleUnit *> &order);
-    // The per-unit top-segment reading: `top nodes N copied M; root nodes R`.
-    void reportUnitRoots() const;
     // The program-wide manifest reading at the manifest log level: each module table and the
     // merged instance table. Reads the same in-memory rows `programManifest()` returns.
     void reportProgramManifest();
@@ -1867,15 +1856,6 @@ class Builder {
     /// node of a region. A round built twice (`buildCollectedLoop`) keeps these standing: the graph
     /// holds them outside the round, and the cache hands the same port to both builds.
     bool isCapturePortOf(DraftGraphBuilder *graph, draft_node_ref_t id) const;
-    /// Whether the graph being built is `origin`'s own graph or one of its inner graphs, so that
-    /// a capture of `origin` here is a capture this graph can make.
-    ///
-    /// The question is a condition on the *caller*, not on `captureInto`: a capture is named by
-    /// the graph that makes it, so the places that hand a callee's captured variables to a call
-    /// ask it first. A function value made in another function carries its captures inside it --
-    /// what is handed over is the value, not the cells -- and the cells cannot be named here
-    /// (`addArgumentCaptures` asks the same question for a function-typed argument).
-    bool enclosesOrigin(node_handle_t origin) const;
     /// The name a capture of `origin` is shown with: the qualified name of a top-level value
     /// (with its module when it is not the current module's), `fallback` otherwise. A cache body
     /// writes the value's declaration identity (`declarationIdentityText`) instead of this shown
@@ -3377,9 +3357,6 @@ class Builder {
     /// The explicit type arguments of `target`, **taken**: the record is emptied
     /// (`takeCallResolutionInputs`).
     camel::core::type::type_vec_t takeExplicitTypesOf(node_handle_t target);
-    /// The explicit type arguments of `target`, **read**: the record is left for the call's own
-    /// resolution, which is where they are consumed.
-    camel::core::type::type_vec_t explicitTypesOf(node_handle_t target) const;
 
     /// The call of the one rule the resolver selected: its URI and the group's rule are taken from
     /// the typed record (`resolution->selected.resolvedOperator`), and this only resolves that
@@ -3580,20 +3557,6 @@ class Builder {
       private:
         camel::core::type::TypeCaseGuardEvaluator previous_;
     };
-    /// How many Camel predicates this build ran, how many of those came from the cache, and how
-    /// many distinct (function, type arguments) pairs were asked. Cached by that pair, because a
-    /// predicate is a pure function of the types it is given: `ShapeOf<string>` asks
-    /// `is_numeric::<string>` once, however many cases and however many types reach that question.
-    size_t predicateRuns() const { return predicateRuns_; }
-    size_t predicateCacheHits() const { return predicateCacheHits_; }
-    size_t predicatePairs() const { return predicateCache_.size(); }
-    /// The same three, for the questions a `match type` case guard asked: the case whose pattern
-    /// selected a subject and whose predicate had to be read. A guard's question is the one a
-    /// reading of this step is about, and it is answered once per (function, type arguments) pair.
-    size_t guardQuestions() const { return guardAsks_; }
-    size_t guardRuns() const { return guardRuns_; }
-    size_t guardCacheHits() const { return guardHits_; }
-    size_t guardPairs() const { return guardPairs_.size(); }
     /// The one line a reading of the counts reads: how many predicates ran for a guard, how many
     /// guard questions were answered from the cache, and how many distinct (function, type
     /// arguments) pairs those questions were about.
@@ -3753,10 +3716,6 @@ class Builder {
         Key,
     };
     class EvalView;
-    /// How many nested calls a build-time evaluation follows before it says the call is not a
-    /// constant here (`FoldCallTooDeep`). A recursion that reaches its base case in fewer steps
-    /// folds; one that does not is reported where a constant is required.
-    static constexpr size_t kMaxFoldedCallDepth = 64;
     /// Evaluates `call` as a constant when it is a call of a pure function whose arguments are
     /// constants. A composite result (a tuple or struct of constants) is read when
     /// `allowComposite` says the position takes one. `dataNames` answers the names the body
@@ -4368,11 +4327,6 @@ class Builder {
     // does not open it as content.
     std::optional<std::string> refInsideACapturedValue(
         node_handle_t call, camel::core::type::Type *content, node_handle_t handle = nullptr) const;
-    // The first node of `graph` whose own reach the clause does not cover: the use where the body
-    // stopped matching it, which is what the report points at. 0 when no such node is found.
-    camel::source::origin_id_t firstUnpromisedEffectOrigin(
-        const compile_graph_ptr_t &graph,
-        const camel::core::sem::ResourceSignature &promised) const;
     // Every node of `graph` whose own reach the clause does not cover, in graph order.
     std::vector<camel::source::origin_id_t> unpromisedEffectOrigins(
         const compile_graph_ptr_t &graph,
@@ -5287,23 +5241,11 @@ class Builder {
         /// row that answered is the built-in layer.
         bool importedName = false;
         bool builtinLayer = false;
-        /// The observation recorded for this lookup, for the later steps.
-        NameResolution resolution;
     };
     /// The rows of `name_layers.h` in `name_resolver.cpp`: the scopes' own names, then the rows
     /// the table lists, answered in its order from this module's imports and `using` frames.
     ValueLookup resolveValueName(
         const std::string &written, const std::string &preludeName, const GCT::node_ptr_t &at);
-    /// Fills a candidate's signature, defaults and `when` from the declaration it names.
-    void annotateBinding(NameBinding &binding) const;
-    /// Records the operator candidates visible at `at`, gathered from every row an operator
-    /// reads, keyed by the DREF `dref` that holds them.
-    void recordOperatorResolution(
-        const std::string &written, const GCT::node_ptr_t &at, node_handle_t dref);
-    /// Records an overload set assembled after its row answered (`builtinLayerNamed`), replacing
-    /// the row's preliminary candidates so the use point has the set actually offered.
-    void recordOverloadSet(
-        const GCT::node_ptr_t &at, const OperatorOverloads &set, NameRow layer, bool replace);
     /// The type an imported name stands for. A type declaration is the module's own and the
     /// same in every program, so this does not consult the program's table.
     std::optional<Type *> importedType(
@@ -5922,16 +5864,6 @@ class Builder {
         std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
         std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
         bool measuredThroughOpenCallee_ = false;
-        // A footprint the runtime walk read, kept by the graph's identity and the revision of the
-        // whole closure it read: the owner's cache (runtime/resources.h). `settling_` says the
-        // inferred signatures are being published, so no cached reading is taken or kept then.
-        struct CachedResourceFootprint {
-            std::uint64_t closure = 0;
-            runtime::GraphFootprint footprint;
-        };
-        std::unordered_map<std::uint32_t, CachedResourceFootprint> resourceFootprints_;
-        std::uint64_t resourceGeneration_ = 0;
-        bool settling_                    = false;
         std::vector<ResourceConflict> resourceConflicts_;
         std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
         // The bodies the effect settle asks and the nodes each graph's exit depends on.

@@ -12,7 +12,6 @@
 #include "camel/core/operator_names.h"
 #include "camel/utils/phase_timer.h"
 #include "typecheck/generics.h"
-#include "typecheck/instance_probe.h"
 
 #include <unordered_set>
 
@@ -50,31 +49,11 @@ operatorRecordOf(const GCT::node_ptr_t &node, const GCT::TypedTree::TypeOfRoundP
     // accessor (the current instance entry names the copy); a read outside every instance entry
     // keeps reading the declaration tree.
     const GCT::TypedTree::TypedNode *record = nullptr;
-    const bool inInstanceCopy = camel::compile::typecheck::insideInstanceCopy(tree, id);
     if (const auto *instance = camel::compile::typecheck::currentInstanceRecordOf(tree, id);
         instance != nullptr) {
         record = camel::compile::typecheck::instanceTyped(*instance, tree, id, round);
-        camel::utils::phase::count(
-            record != nullptr ? "typecheck.instance.read.operator"
-                              : (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
-                                     ? "typecheck.instance.read.operator_missing_overlay"
-                                     : "typecheck.instance.read.operator_missing"),
-            1);
     } else {
         record = tree->typed().find(id);
-        if (record == nullptr) {
-            if (inInstanceCopy) {
-                camel::utils::phase::count(
-                    camel::compile::typecheck::instanceRecordInOverlay(tree, id)
-                        ? "typecheck.instance.read.operator_missing_overlay"
-                        : "typecheck.instance.read.operator_missing",
-                    1);
-            }
-            return nullptr;
-        }
-        if (inInstanceCopy) {
-            camel::utils::phase::count("typecheck.instance.read.operator", 1);
-        }
     }
     if (record == nullptr) {
         return nullptr;

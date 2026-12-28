@@ -1,0 +1,10 @@
+/**
+ * A module named `lib` in directory `b`: it declares the tag `t` with two parameters, allowed on a
+ * function declaration, and the function `mark`. The `lib` of directory `a` declares a tag of the
+ * same name with one parameter; each `one` unit writes the tag of the `lib` beside it.
+ */
+export tag t(x: int, y: int) on func
+
+export func mark() => int {
+    return 200
+}

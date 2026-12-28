@@ -4,7 +4,9 @@
 /*
  * The tag registry and the storage of declaration tags (camel/core/tags.h).
  *
- * The registry interns one Decl per qualified name. Everything the compiler needs about a
+ * The registry interns one Decl per machine key: the declaring module's identity and the name
+ * alone, so two modules of one name each have their own tag; a core or C++ tag, which has no
+ * machine key, keeps its display name as the key. Everything the compiler needs about a
  * tag is there before a `#` use is resolved: where it may be written, its parameters, whether
  * it is an alias group, which passes read it, and for `on nodes` the attribute key (and, for
  * a C++ module, the value builder of the decorator form).
@@ -19,6 +21,7 @@
 
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/primary.h"
+#include "camel/core/type/text.h"
 
 #include <algorithm>
 #include <deque>
@@ -44,7 +47,14 @@ struct Registry {
     // A deque: a Decl keeps its address when more are added, so get() may hand it out while
     // another thread declares.
     std::deque<Decl> decls{Decl{}};
+    // The filing keys: a tag of a module under its machine key, a core or C++ tag under its
+    // display name.
     std::unordered_map<std::string, TagId> ids;
+    // The display names (`module::ident`), each to the first declaration that took it: the
+    // lookup a reader by written name makes (the core's tags, a standard tag named by its
+    // module, facts read back by their attribute key's name). Two same-named modules' tags
+    // share one display name and are told apart by their ids elsewhere, never by this map.
+    std::unordered_map<std::string, TagId> byName;
 };
 
 Registry &registry() {
@@ -262,15 +272,31 @@ TagId declare(Decl decl) {
     }
     Registry &r = registry();
     std::unique_lock lock(r.mutex);
-    if (auto it = r.ids.find(decl.name); it != r.ids.end()) {
+    // A tag of a module is filed under its machine key, so two modules of one name each keep
+    // their own declaration; a core or C++ tag keeps its display name as the key.
+    const std::string key     = decl.machineKey.empty() ? decl.name : decl.machineKey;
+    const std::string display = decl.name;
+    if (auto it = r.ids.find(key); it != r.ids.end()) {
         r.decls[it->second] = std::move(decl);
+        r.byName.emplace(display, it->second);
         return it->second;
     }
-    const auto id          = static_cast<TagId>(r.decls.size());
-    const std::string name = decl.name;
+    const auto id = static_cast<TagId>(r.decls.size());
     r.decls.push_back(std::move(decl));
-    r.ids.emplace(name, id);
+    r.ids.emplace(key, id);
+    r.byName.emplace(display, id);
     return id;
+}
+
+std::string machineKey(const module::Module &module, const std::string &ident) {
+    if (ident.empty()) {
+        return {};
+    }
+    const std::string identity = camel::core::type::moduleIdentityText(&module);
+    if (identity.empty()) {
+        return {};
+    }
+    return identity + ":" + ident;
 }
 
 const Decl *get(TagId id) {
@@ -286,8 +312,8 @@ std::optional<TagId> find(std::string_view name) {
     declareStandardTags();
     Registry &r = registry();
     std::shared_lock lock(r.mutex);
-    auto it = r.ids.find(std::string(name));
-    if (it == r.ids.end()) {
+    auto it = r.byName.find(std::string(name));
+    if (it == r.byName.end()) {
         return std::nullopt;
     }
     return it->second;

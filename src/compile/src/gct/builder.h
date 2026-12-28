@@ -74,11 +74,6 @@ class Builder {
     std::unique_ptr<Tree> buildSlices(
         const std::vector<AST::node_ptr_t> &slices, const std::vector<std::string> &exports,
         camel::core::error::diagnostics_ptr_t diags);
-    /// The type-name resolutions this builder recorded, one per type occurrence it looked up.
-    const std::vector<camel::compile::ResolvedName> &nameResolutions() const {
-        return nameResolver_.records();
-    }
-
     /// The names the module exports, when the AST being built is the declaration a cache read
     /// rebuilt from the declaration rows: the export list is a statement of the source text, which
     /// such a build does not parse, and the rows name what the module exports. `visitModule` reads
@@ -86,9 +81,6 @@ class Builder {
     void presetExports(std::vector<std::string> names) { presetExports_ = std::move(names); }
 
   private:
-    // The resolutions recorded for the later steps (`name_resolver.h`); an observation of the
-    // lookups the builder already makes, never a second place a name is decided.
-    NameResolver nameResolver_;
     // The tree being built: every node of the module is made by it.
     std::unique_ptr<Tree> tree_;
     size_t idIndex_ = 0;

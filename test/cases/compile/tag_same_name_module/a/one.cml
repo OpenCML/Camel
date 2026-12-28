@@ -1,0 +1,15 @@
+/**
+ * Writes the tag `t` of the `lib` beside it on `marked`, with the one argument that tag declares,
+ * and answers with the function `mark` of that same module. The other directory's `lib` declares
+ * its `t` with two parameters.
+ */
+import lib
+
+#lib::t(1)
+func marked() => int {
+    return lib::mark()
+}
+
+export func go() => int sync {
+    return marked()
+}

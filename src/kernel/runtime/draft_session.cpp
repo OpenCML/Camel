@@ -1581,25 +1581,29 @@ void RuntimeGraphDraftSession::adoptProgram(GCGraph *graph, const EnvTable *tabl
         }
         const bool taking = work_->graph(reached->id()) == nullptr;
         work_->bindTakenIfMissing(reached);
-        if (taking && home != nullptr) {
+        if (taking) {
             // The graph keeps the table its creator recorded in the program it comes from; the
-            // adoption only moves that record into the work program. The walk still supplies the
-            // table here, so a disagreement between the walk and that record is reported.
-            if (const EnvTable *recorded = program->recordedTable(reached);
-                recorded != nullptr && recorded->moduleKey() != home->moduleKey()) {
+            // adoption only moves that record into the work program. The walk's table is the
+            // answer only for a graph the source program has no record for. A recorded module the
+            // work program's tables do not hold is an internal error, not a second table choice.
+            const EnvTable *table = home;
+            if (const EnvTable *recorded = program->recordedTable(reached)) {
+                const EnvTable *mapped = work_->envTables() != nullptr
+                                             ? work_->envTables()->table(recorded->moduleKey())
+                                             : nullptr;
                 GUARD(
-                    false,
+                    mapped != nullptr,
                     std::format(
-                        "Internal error: graph '{}' (#{}) has two tables in program '{}' at "
-                        "adoptProgram: recorded '{}', walk reached '{}'.",
+                        "Internal error: graph '{}' (#{}) records module '{}', which the work "
+                        "program's tables do not hold at adoptProgram.",
                         reached->name(),
                         toValue(reached->id()),
-                        program->root() != nullptr ? program->root()->name()
-                                                   : std::string("<none>"),
-                        recorded->moduleKey(),
-                        home->moduleKey()));
+                        recorded->moduleKey()));
+                table = mapped;
             }
-            work_->recordGraphTable(reached, home);
+            if (table != nullptr) {
+                work_->recordGraphTable(reached, table);
+            }
         }
     }
 }
@@ -3611,7 +3615,24 @@ void GraphDraftGroup::adopt(const Program &program) {
             const bool taking = program_->graph(graph->id()) == nullptr;
             program_->bindTakenIfMissing(graph, true);
             if (taking) {
-                if (const EnvTable *table = program_->rootTable(); table != nullptr) {
+                const EnvTable *table = program_->rootTable();
+                // A graph the adopted program records keeps the table its creator gave it: taking
+                // the graph in does not choose the module its names read in. The group's root
+                // table answers only when the source program has no record, or when the group's
+                // tables do not hold the recorded module: a group may adopt a graph from another
+                // program whose module tables are not part of the group (a library rule's group
+                // takes the entry module's graph), and the root table is that graph's table in the
+                // group, as it always was.
+                if (const EnvTable *source = program.recordedTable(graph)) {
+                    if (const EnvTable *mapped =
+                            program_->envTables() != nullptr
+                                ? program_->envTables()->table(source->moduleKey())
+                                : nullptr;
+                        mapped != nullptr) {
+                        table = mapped;
+                    }
+                }
+                if (table != nullptr) {
                     if (program_->recordedTable(graph) != nullptr) {
                         program_->assertGraphTable(graph, table, "GraphDraftGroup::adopt");
                     } else {

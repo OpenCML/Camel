@@ -47,28 +47,6 @@ std::string Builder::captureNameOf(node_handle_t origin, const std::string &fall
     return std::format("{}::{}", value.module->name(), value.name);
 }
 
-bool Builder::enclosesOrigin(node_handle_t origin) const {
-    if (origin == nullptr || currGraph_ == nullptr) {
-        return false;
-    }
-    for (compile_graph_ptr_t outer = currGraph_; outer != nullptr; outer = outer->outerGraph()) {
-        if (nodeGraphOf(origin) == outer.get()) {
-            return true;
-        }
-    }
-    // A unit's top graph is a compile-time container under the root: its nodes are program-level
-    // values like the root's, and a graph anywhere under the root may reach them.
-    if (isTopLevelGraph(nodeGraphOf(origin))) {
-        for (compile_graph_ptr_t outer = currGraph_; outer != nullptr;
-             outer                     = outer->outerGraph()) {
-            if (outer == program_->rootGraph_) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 node_handle_t Builder::captureInto(
     const compile_graph_ptr_t &graph,
     node_handle_t origin,

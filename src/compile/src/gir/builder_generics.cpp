@@ -5052,6 +5052,14 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                                                                   instancePortOrigins);
         if (!checkOnly) {
             noteGraphCreator(graph.get());
+            // The body of the instance is the template's: the names it reads resolve in the
+            // module that declares the template, whichever unit asked for the instance. The unit
+            // that owns the graph for the build output is not the module its table belongs to.
+            if (tmpl->module != nullptr) {
+                graph->setTableModule(
+                    context_ != nullptr ? context_->moduleIdentity(*tmpl->module)
+                                        : tmpl->module->name());
+            }
         }
         if (checkOnly) {
             // A check graph is detached from the program: no subgraph link, no owner and no

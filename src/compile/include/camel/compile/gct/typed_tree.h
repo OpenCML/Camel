@@ -133,9 +133,6 @@ class TypedTree {
         /// builder answers exactly that row from its gathered group set; a NoMatch with
         /// candidates is the checker's refusal and is not re-answered.
         std::uint32_t candidateCount = 0;
-        /// The entering stage that produced the resolution: 0 for the written types, 1 for
-        /// arguments entering their parameter form, 2 for the stream entrance.
-        uint8_t stage = 0;
         /// The operator's initial literal adaptation changed the operand types this resolution was
         /// made with.
         bool initialAdapted = false;
@@ -205,13 +202,11 @@ class TypedTree {
     };
 
     /// One state of a loop: the declaration the state name is bound to, the type the state
-    /// stands for, whether the head stated it, and whether it is a `var` the body writes (a
-    /// carried state). For a declared state `declaration` is the loop node; for a carried
-    /// `var` it is the `var`'s declaration.
+    /// stands for, and whether it is a `var` the body writes (a carried state). For a declared
+    /// state `declaration` is the loop node; for a carried `var` it is the `var`'s declaration.
     struct LoopStateFact {
         const void *declaration = nullptr;
         Type *type              = nullptr;
-        bool stated             = false;
         bool carried            = false;
     };
 
@@ -269,20 +264,11 @@ class TypedTree {
         bool pairSpace = false;
         std::string keyName;
         Type *keyType         = nullptr;
-        Type *bodyType        = nullptr;
         KeyProblem keyProblem = KeyProblem::None;
         std::string keyProblemName;
         std::vector<EachSourceFact> sources;
         std::vector<EachLeafFact> leaves;
         std::vector<EachLeafFact> projections;
-    };
-
-    /// A destructuring: the written slot count (`unpackCount`), the target type and the type each
-    /// slot reads, in slot order. A slot the stage cannot type stays null rather than a guess.
-    struct UnpackFacts {
-        size_t count     = 0;
-        Type *targetType = nullptr;
-        std::vector<Type *> componentTypes;
     };
 
     /// A null test's narrowing: for each arm the names that stand for their payload there, the
@@ -344,16 +330,11 @@ class TypedTree {
         /// Only a generic candidate's record may wait on an instance; an ordinary expression
         /// is complete or it has no record.
         bool pending = false;
-        /// The checker found no overload for this call or operator. In an ordinary walk the graph
-        /// builder reports the refusal; in a `typeof` operand the checker reports it and records
-        /// the refusal, so the builder only aborts the build.
-        bool noMatching = false;
         /// What the resolver decided at a use site; null where no use site was resolved there.
         std::shared_ptr<ResolutionRecord> resolution;
-        /// Repetition, unpacking and narrowing facts; empty where the node has none of that kind.
+        /// Repetition and narrowing facts; empty where the node has none of that kind.
         std::optional<LoopFacts> loop;
         std::optional<EachFacts> each;
-        std::optional<UnpackFacts> unpack;
         std::optional<NarrowingFacts> narrowing;
         /// The type each `typeof` placeholder written on this node stands for, by the
         /// placeholder's name (`typeof#<n>`): the type checker's answer for its operand.

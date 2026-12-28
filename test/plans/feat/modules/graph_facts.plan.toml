@@ -2,7 +2,7 @@ id = "modules.graph_facts"
 order = 372
 tier = "fast"
 tags = ["feat", "modules", "facts", "semantics"]
-desc = "Graph facts (camel/facts/facts.h, docs/internals/facts.cn.md section 4, docs/internals/facts.cn.md): the one store, its registry of kinds and stamps checked on every read, the core's kinds as `camel inspect --facts` prints them, how rewrites make facts stale and nothing stale is reused, and the closure that carries a callee's change to its caller's facts."
+desc = "Graph facts (camel/facts/facts.h, docs/design/op-semantics section 10, docs/technical/40_graph_facts.md): the one store, its registry of kinds and stamps checked on every read, the core's kinds as `camel inspect --facts` prints them, how rewrites make facts stale and nothing stale is reused, and the closure that carries a callee's change to its caller's facts."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -16,35 +16,7 @@ case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::facts"]
 
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
-for (const check of [
-  'get_as_another_type', 'node_fact_on_a_graph', 'node_out_of_range',
-  'store_graph_content', 'target_without_hash',
-]) {
-  assert(out.includes(`FACTS ${check} rejected: `), `${check} was not refused`)
-}
-for (const l of [
-  'FACTS get 11', "FACTS content is the graph's",
-  'FACTS target_same valid', 'FACTS target_other stale',
-  'FACTS cross_graph valid', 'FACTS cross_graph_other_anchors absent',
-  'FACTS verify_wrong differs', 'FACTS verify_right equal',
-  'FACTS unchanged_revision_main kept', 'FACTS unchanged_main valid',
-  'FACTS id_main kept', 'FACTS id_f kept', 'FACTS id_root kept',
-  'FACTS revision_main new', 'FACTS revision_f kept', 'FACTS revision_root kept',
-  'FACTS after_commit_main absent', 'FACTS after_commit_root absent', 'FACTS after_commit_f valid',
-  'FACTS after_commit_cross_graph absent',
-  'FACTS after_declaration_reads_declarations stale', 'FACTS after_declaration_reads_none valid',
-  'FACTS invalidated absent', 'FACTS invalidated_graph absent',
-  'FACTS two_commits_f_id kept', 'FACTS two_commits_f_revision kept',
-  'FACTS two_commits_main_revision new', 'FACTS two_commits_f valid',
-  'FACTS two_commits_same_program_f valid',
-  'FACTS null_binding effects present', 'FACTS null_binding compute_all 2',
-]) line(l)
-}
-"""
+expect_stdout_contains = ["FACTS get_as_another_type rejected: ","FACTS node_fact_on_a_graph rejected: ","FACTS node_out_of_range rejected: ","FACTS store_graph_content rejected: ","FACTS target_without_hash rejected: ","FACTS get 11","FACTS content is the graph's","FACTS target_same valid","FACTS target_other stale","FACTS cross_graph valid","FACTS cross_graph_other_anchors absent","FACTS verify_wrong differs","FACTS verify_right equal","FACTS unchanged_revision_main kept","FACTS unchanged_main valid","FACTS id_main kept","FACTS id_f kept","FACTS id_root kept","FACTS revision_main new","FACTS revision_f kept","FACTS revision_root kept","FACTS after_commit_main absent","FACTS after_commit_root absent","FACTS after_commit_f valid","FACTS after_commit_cross_graph absent","FACTS after_declaration_reads_declarations stale","FACTS after_declaration_reads_none valid","FACTS invalidated absent","FACTS invalidated_graph absent","FACTS two_commits_f_id kept","FACTS two_commits_f_revision kept","FACTS two_commits_main_revision new","FACTS two_commits_f valid","FACTS two_commits_same_program_f valid","FACTS null_binding effects present","FACTS null_binding compute_all 2"]
 
 [[tests]]
 name = "test_pass_is_not_in_a_pipeline"
@@ -97,144 +69,10 @@ case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::cxx::inline", "test::facts_check"]
 
 expect_exit = 0
+expect_stdout_contains = ["FACTS seeded core.range 55","FACTS seeded core.shape 22","FACTS seeded core.instance 5","FACTS seeded core.reorder 2","FACTS seeded core.effects 9","FACTS seeded core.loopDomain 3","FACTS seeded core.resources 8","FACTS seeded core.nodeEffects 78","FACTS seeded graph __root__ 12","FACTS seeded graph count 44","FACTS seeded graph countdown 42","FACTS seeded graph layer 21","FACTS seeded graph main 98","FACTS seeded graph prelude::collect<int, pure> 49","FACTS seeded graph prelude::last<int, pure> 16","FACTS seeded graph total 19","FACTS seeded graph twice 54","FACTS graph countdown valid=42 revalidated=0 stale=0 gone=0","FACTS graph layer valid=21 revalidated=0 stale=0 gone=0","FACTS graph total valid=19 revalidated=0 stale=0 gone=0","FACTS graph twice valid=54 revalidated=0 stale=0 gone=0","FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11","FACTS graph count valid=3 revalidated=0 stale=0 gone=41","FACTS graph main valid=14 revalidated=0 stale=0 gone=84","FACTS gone 219","60.0","FACTS after recompute valid=230 stale=0 gone=143","FACTS verify equal=222 differ=0"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
-const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`); return Number(m[1]) }
-const revision = (prefix, graph) => num(new RegExp(`FACTS ${prefix} revision ${graph} (\\d+)`), `${prefix} revision of ${graph}`)
-// Kinds whose computation reads operator declarations: the read puts the declaration epoch into
-// the fact's stamp (facts.cpp#find), so a new declaration invalidates the fact.
-const readsDeclarations = new Set([
-  'core.instance', 'core.reorder', 'core.effects', 'core.nodeEffects', 'core.regionEffects',
-  'core.operatorEffects', 'core.resources', 'core.portNeedsWholeSequence'])
-for (const l of [
-  // The seed leaves 355 facts on 9 graphs: the 11 kinds it names (facts.cpp#seededKinds) and the
-  // six kinds computing them keeps (core.arrangeable, core.calls, core.constant,
-  // core.controlRegions, core.sequenceUse, core.targets). The stream `last` reaches the collecting
-  // LOOP through `collect`, so the seed now reaches `prelude::collect<int, pure>` as well as
-  // `prelude::last<int, pure>`. `countdown` is recursive and prints, so inlining leaves it a graph of
-  // the program; layer, total and twice keep their revisions and every seeded fact; count keeps a
-  // graph, rewritten.
-  'FACTS seeded core.range 55', 'FACTS seeded core.shape 22', 'FACTS seeded core.instance 5',
-  'FACTS seeded core.reorder 2', 'FACTS seeded core.effects 9', 'FACTS seeded core.loopDomain 3',
-  'FACTS seeded core.resources 8', 'FACTS seeded core.nodeEffects 78',
-  'FACTS seeded graph __root__ 12', 'FACTS seeded graph count 44',
-  'FACTS seeded graph countdown 42', 'FACTS seeded graph layer 21',
-  'FACTS seeded graph main 98', 'FACTS seeded graph prelude::collect<int, pure> 49',
-  'FACTS seeded graph prelude::last<int, pure> 16',
-  'FACTS seeded graph total 19', 'FACTS seeded graph twice 54',
-  // The graphs the inliner leaves -- countdown, layer, total and twice -- keep their revisions and
-  // every seeded fact, of every kind: valid, none stale, none gone.
-  'FACTS graph countdown valid=42 revalidated=0 stale=0 gone=0',
-  'FACTS graph layer valid=21 revalidated=0 stale=0 gone=0',
-  'FACTS graph total valid=19 revalidated=0 stale=0 gone=0',
-  'FACTS graph twice valid=54 revalidated=0 stale=0 gone=0',
-  // The inliner rewrites main (revision 9 -> 21), count (5 -> 20) and the root graph (a new object
-  // whose revision reads 1 again, as the seed's did), and drops prelude::last<int, pure> and
-  // prelude::collect<int, pure>. A rewritten graph is a new object: a seeded fact of its reads valid only
-  // where the inliner stored the same fact on the new object again (3 on count, 14 on main, 1 on
-  // the root: core.controlRegions and core.nodeEffects on count, core.arrangeable,
-  // core.controlRegions and core.nodeEffects on main, core.controlRegions on the root), stale
-  // where the store carried it to the new object with a moved stamp (none), and
-  // gone where the store holds no fact for the anchor the program has.
-  'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11',
-  'FACTS graph count valid=3 revalidated=0 stale=0 gone=41',
-  'FACTS graph main valid=14 revalidated=0 stale=0 gone=84',
-  // 219 gone: the 136 seeded facts of the three rewritten graphs (11 + 41 + 84), the 65 facts of
-  // the dropped prelude::last<int, pure> and prelude::collect<int, pure>, and the 18 whose anchor is a graph
-  // the walk from the root does not reach.
-  'FACTS gone 219', '60.0',
-  // The steady state after the recompute: every seeded fact the program can still answer is valid,
-  // no readable fact is stale, and 143 are gone -- 65 of the dropped graphs, 18 whose anchor is a
-  // graph the walk from the root does not reach, 17 whose anchor node the rewritten graphs do not
-  // have at its index, and 43 whose anchor node is there but the kind holds no fact for it after
-  // the inlining (the FACTS after gone lines name them).
-  'FACTS after recompute valid=230 stale=0 gone=143', 'FACTS verify equal=222 differ=0',
-]) line(l)
-
-// Why: std::cxx::inline adds no operator declaration. The epoch is part of a fact's stamp
-// (docs/internals/facts.cn.md 3), so the graphs the pass did not change can keep every fact.
-const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
-const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
-assert(seedEpoch === checkEpoch, `std::cxx::inline added a declaration (epoch ${seedEpoch} -> ${checkEpoch}); this case asserts that it does not`)
-
-// The seed's per-graph lines and the check's tallies name the same facts, graph by graph.
-const seededGraph = {}, tallyGraph = {}
-for (const l of out.split('\n')) {
-  let m = l.match(/^FACTS seeded graph (.+?) (\d+)$/)
-  if (m) seededGraph[m[1]] = Number(m[2])
-  m = l.match(/^FACTS graph (.+?) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
-  if (m) tallyGraph[m[1]] = [Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])]
-}
-let seeded = 0, goneOnGraphs = 0
-for (const g of ['__root__', 'count', 'countdown', 'layer', 'main', 'total', 'twice']) {
-  assert(tallyGraph[g], `${g} has no per-graph tally`)
-  const [v, r, s, go] = tallyGraph[g]
-  assert(v + r + s + go === seededGraph[g], `${g}: the tally (valid=${v} revalidated=${r} stale=${s} gone=${go}) does not add up to the ${seededGraph[g]} seeded facts`)
-  seeded += seededGraph[g]
-  goneOnGraphs += go
-}
-assert(seeded + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>'] === 355, `the seed left ${seeded + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>']} facts, not 355`)
-assert(!tallyGraph['prelude::last<int, pure>'] && !tallyGraph['prelude::collect<int, pure>'], 'prelude::last<int, pure> or prelude::collect<int, pure> has a tally although std::cxx::inline dropped it')
-assert(goneOnGraphs + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>'] === 201, `the per-graph tallies count ${goneOnGraphs + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>']} gone, not 201`)
-// The 18 seeded facts anchored on a graph the walk from the root does not reach have no per-graph
-// tally, so the total is 201 + 18.
-const goneTotal = out.match(/^FACTS gone (\d+)$/m)
-assert(goneTotal && Number(goneTotal[1]) === 201 + 18, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 219`)
-
-// The graphs the pass did not change: every seeded fact is valid, none stale, none gone, and the
-// revision held.
-for (const g of ['countdown', 'layer', 'total', 'twice']) {
-  assert(revision('seed', g) === revision('check', g), `std::cxx::inline changed ${g}`)
-  const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
-  assert(kinds.length > 0, `${g} has no per-kind line`)
-  for (const k of kinds) {
-    const m = k.match(/^FACTS graph kind (\S+) (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
-    assert(m, `unreadable per-kind line: ${k}`)
-    const kind = m[2], valid = Number(m[3]), stale = Number(m[5]), gone = Number(m[6])
-    assert(valid > 0 && stale === 0 && gone === 0, `${g} ${kind}: a fact of a graph the pass did not change is not valid (valid=${valid} stale=${stale} gone=${gone})`)
-  }
-}
-
-// The graphs the inliner rewrote: main and count moved their revisions; the root graph is a new
-// object whose revision reads the same 1 as the seed's, so the count of its gone facts, not the
-// revision, is what says it was replaced. Every seeded declaration-reading fact on a rewritten
-// graph reads stale or gone unless the inliner stored the same fact on the new object again, and
-// each graph's per-kind lines add up to its tally.
-for (const g of ['count', 'main']) {
-  assert(revision('seed', g) !== revision('check', g), `std::cxx::inline did not change ${g}`)
-}
-assert(revision('seed', '__root__') === revision('check', '__root__'), 'the root graph revision moved; the note on the root graph is stale')
-assert(tallyGraph['__root__'][3] > 0, 'no seeded fact of the root graph is gone although the inliner replaced it')
-for (const g of ['__root__', 'count', 'main']) {
-  const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
-  assert(kinds.length > 0, `${g} has no per-kind line`)
-  let sum = [0, 0, 0, 0]
-  for (const k of kinds) {
-    const m = k.match(/^FACTS graph kind (\S+) (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
-    assert(m, `unreadable per-kind line: ${k}`)
-    const kind = m[2], v = Number(m[3]), r = Number(m[4]), s = Number(m[5]), go = Number(m[6])
-    sum = [sum[0] + v, sum[1] + r, sum[2] + s, sum[3] + go]
-    if (readsDeclarations.has(kind)) {
-      assert(v < v + r + s + go, `${g} ${kind}: every seeded fact that reads declarations read valid on a graph std::cxx::inline rewrote`)
-    }
-  }
-  assert(sum.join() === tallyGraph[g].join(), `${g}: the per-kind lines do not add up to the per-graph tally`)
-}
-
-// No silent staleness, and the program still answers what it answered: every seeded fact that is
-// still there is computed again, no fact a consumer can read is stale afterwards (the
-// after-recompute tally counts the seeded facts: valid, stale, and gone for those the program
-// cannot answer), and every fact that verifies equals a fresh computation.
-assert(/FACTS recomputed [1-9]\d*/.test(out), 'nothing was recomputed')
-const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d+)$/m)
-assert(after, 'missing the after-recompute line')
-assert(after[2] === '0', `${after[2]} readable facts stayed stale after the recompute`)
-assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 373, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 373 the seed left`)
-assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies equals a fresh computation')
-assert(!out.includes('shared id'), 'one graph per GraphId')
-}
+const { rewriteInline } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
+rewriteInline(assert, input)
 """
 
 [[tests]]
@@ -246,138 +84,10 @@ case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::opt", "test::facts_check"]
 
 expect_exit = 0
+expect_stdout_contains = ["FACTS seeded graph countdown 42","FACTS seeded graph main 98","FACTS seeded graph prelude::collect<int, pure> 49","FACTS seeded graph prelude::last<int, pure> 16","FACTS seeded core.range 55","FACTS graph layer valid=12 revalidated=0 stale=9 gone=0","FACTS graph total valid=10 revalidated=0 stale=9 gone=0","FACTS graph twice valid=30 revalidated=0 stale=24 gone=0","FACTS graph count valid=3 revalidated=0 stale=0 gone=41","FACTS graph countdown valid=4 revalidated=0 stale=0 gone=38","FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11","FACTS gone 271","60.0","FACTS verify equal=145 differ=0","FACTS after recompute valid=153 stale=0 gone=220"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
-const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`); return Number(m[1]) }
-const revision = (prefix, graph) => num(new RegExp(`FACTS ${prefix} revision ${graph} (\\d+)`), `${prefix} revision of ${graph}`)
-// Kinds whose computation reads operator declarations: the read puts the declaration epoch into
-// the fact's stamp (facts.cpp#find), so a new declaration invalidates the fact.
-const readsDeclarations = new Set([
-  'core.instance', 'core.reorder', 'core.effects', 'core.nodeEffects', 'core.regionEffects',
-  'core.operatorEffects', 'core.resources', 'core.portNeedsWholeSequence'])
-for (const l of [
-  // The seed leaves 355 facts on 9 graphs: the 11 kinds it names (facts.cpp#seededKinds) and the
-  // six kinds computing them keeps (core.arrangeable, core.calls, core.constant,
-  // core.controlRegions, core.sequenceUse, core.targets). The stream `last` reaches the collecting
-  // LOOP through `collect`, so the seed reaches `prelude::collect<int, pure>` as well as
-  // `prelude::last<int, pure>`. `countdown` is recursive and prints, so no pass folds it away; std::opt
-  // unrolls into it (its revision moves) and inlines everything else into the root. layer, total
-  // and twice keep their revisions.
-  'FACTS seeded graph countdown 42', 'FACTS seeded graph main 98',
-  'FACTS seeded graph prelude::collect<int, pure> 49', 'FACTS seeded graph prelude::last<int, pure> 16',
-  'FACTS seeded core.range 55',
-  // On the graphs std::opt did not change the kinds that read declarations go stale (the epoch
-  // moved, the graphs did not) and the facts that read none stay valid; the loop below reads
-  // every kind of these three graphs.
-  'FACTS graph layer valid=12 revalidated=0 stale=9 gone=0',
-  'FACTS graph total valid=10 revalidated=0 stale=9 gone=0',
-  'FACTS graph twice valid=30 revalidated=0 stale=24 gone=0',
-  // A rewritten graph is a new object, and the store carries a seeded fact to the new object only
-  // along the graph's version line and only while the anchor node still exists: 4 seeded facts of
-  // countdown, 3 of count and 1 of the root read valid (std::opt computed those facts on the new
-  // object again), and none read stale; the rest are gone rather than stale. The main graph is
-  // dropped by std::opt, so it has no tally.
-  'FACTS graph count valid=3 revalidated=0 stale=0 gone=41',
-  'FACTS graph countdown valid=4 revalidated=0 stale=0 gone=38',
-  'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11',
-  // 271 gone: the 90 seeded facts on the three rewritten graphs, the 163 facts of main and of
-  // prelude::last<int, pure> and prelude::collect<int, pure>, which std::opt drops, and the 18 whose anchor is a
-  // graph the walk from the root does not reach.
-  'FACTS gone 271', '60.0', 'FACTS verify equal=145 differ=0',
-  'FACTS after recompute valid=153 stale=0 gone=220',
-]) line(l)
-
-// Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
-// rules library, whose import declares its operators. The epoch is part of a fact's stamp
-// (docs/internals/facts.cn.md 3), so a declaration change invalidates it even when the graph
-// it is about did not change.
-const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
-const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
-assert(checkEpoch > seedEpoch, `std::opt added no declaration (epoch ${seedEpoch} -> ${checkEpoch}); this case explains the stale facts by a declaration-epoch change`)
-
-// The seed's per-graph lines and the check's tallies name the same facts, graph by graph.
-const seededGraph = {}, tallyGraph = {}
-for (const l of out.split('\n')) {
-  let m = l.match(/^FACTS seeded graph (.+?) (\d+)$/)
-  if (m) seededGraph[m[1]] = Number(m[2])
-  m = l.match(/^FACTS graph (.+?) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
-  if (m) tallyGraph[m[1]] = [Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])]
-}
-let seeded = 0, goneOnGraphs = 0
-for (const g of ['__root__', 'count', 'countdown', 'layer', 'total', 'twice']) {
-  assert(tallyGraph[g], `${g} has no per-graph tally`)
-  const [v, r, s, go] = tallyGraph[g]
-  assert(v + r + s + go === seededGraph[g], `${g}: the tally (valid=${v} revalidated=${r} stale=${s} gone=${go}) does not add up to the ${seededGraph[g]} seeded facts`)
-  seeded += seededGraph[g]
-  goneOnGraphs += go
-}
-assert(!tallyGraph['main'], 'main has a tally although std::opt dropped it')
-assert(seeded + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>'] === 355, `the seed left ${seeded + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>']} facts, not 355`)
-assert(!tallyGraph['prelude::last<int, pure>'] && !tallyGraph['prelude::collect<int, pure>'], 'prelude::last<int, pure> or prelude::collect<int, pure> has a tally although std::opt dropped it')
-assert(goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>'] === 253, `the per-graph tallies count ${goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>']} gone, not 253`)
-// The 18 seeded facts anchored on a graph the walk from the root does not reach have no per-graph
-// tally, so the total is 253 + 18.
-const goneTotal = out.match(/^FACTS gone (\d+)$/m)
-assert(goneTotal && Number(goneTotal[1]) === 253 + 18, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 271`)
-
-// The graphs std::opt did not change: a fact that reads declarations or operator records is
-// stale (a pass that reads the same node again after the epoch moved can store it again, as
-// layer's core.nodeEffects does for one node, so only stale > 0 is asserted while the tallies
-// above pin the rest), and a fact that reads none is valid; no fact of theirs is gone.
-const readsNone = new Set(['core.shape', 'core.range', 'core.calls', 'core.controlRegions',
-  'core.sequenceUse', 'core.loopDomain', 'core.constant'])
-for (const g of ['layer', 'total', 'twice']) {
-  assert(revision('seed', g) === revision('check', g), `std::opt changed ${g}`)
-  const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
-  assert(kinds.length > 0, `${g} has no per-kind line`)
-  for (const k of kinds) {
-    const m = k.match(/^FACTS graph kind (\S+) (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
-    assert(m, `unreadable per-kind line: ${k}`)
-    const kind = m[2], valid = Number(m[3]), stale = Number(m[5]), gone = Number(m[6])
-    assert(gone === 0, `${g} ${kind}: a fact is gone although the pass changed neither its graph nor a declaration`)
-    if (readsDeclarations.has(kind)) {
-      assert(stale > 0, `${g} ${kind}: a fact that reads declarations did not go stale after the declaration-epoch change`)
-    }
-    if (readsNone.has(kind)) {
-      assert(valid > 0 && stale === 0, `${g} ${kind}: a fact that reads no declaration is not valid (valid=${valid} stale=${stale})`)
-    }
-  }
-}
-
-// The graphs std::opt rewrote: each graph's per-kind lines add up to its tally, and no
-// declaration-reading kind reads all valid (a new graph object carries no fact from the old
-// epoch: what reads valid was computed again on it).
-for (const g of ['count', 'countdown', '__root__']) {
-  assert(revision('seed', g) !== revision('check', g), `std::opt did not change ${g}`)
-  const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
-  assert(kinds.length > 0, `${g} has no per-kind line`)
-  let sum = [0, 0, 0, 0]
-  for (const k of kinds) {
-    const m = k.match(/^FACTS graph kind (\S+) (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
-    assert(m, `unreadable per-kind line: ${k}`)
-    const kind = m[2], v = Number(m[3]), r = Number(m[4]), s = Number(m[5]), go = Number(m[6])
-    sum = [sum[0] + v, sum[1] + r, sum[2] + s, sum[3] + go]
-    if (readsDeclarations.has(kind)) {
-      assert(v < v + r + s + go, `${g} ${kind}: every seeded fact that reads declarations read valid on a graph std::opt rewrote`)
-    }
-  }
-  assert(sum.join() === tallyGraph[g].join(), `${g}: the per-kind lines do not add up to the per-graph tally`)
-}
-
-// No silent staleness: every seeded fact that is still there is computed again, no fact a
-// consumer can read is stale afterwards (the after-recompute tally counts the seeded facts:
-// valid, stale, and gone for those the program cannot answer), and every fact that verifies
-// equals a fresh computation.
-assert(/FACTS recomputed [1-9]\d*/.test(out), 'nothing was recomputed')
-const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d+)$/m)
-assert(after, 'missing the after-recompute line')
-assert(after[2] === '0', `${after[2]} readable facts stayed stale after the recompute`)
-assert(Number(after[1]) > 0, 'no fact was readable after the recompute')
-assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 373, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 373 the seed left`)
-assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies equals a fresh computation')
-}
+const { rewriteOpt } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
+rewriteOpt(assert, input, 'std::opt', true)
 """
 
 [[tests]]
@@ -389,138 +99,10 @@ case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::macro", "std::opt", "test::facts_check"]
 
 expect_exit = 0
+expect_stdout_contains = ["FACTS seeded graph countdown 42","FACTS seeded graph main 98","FACTS seeded graph prelude::collect<int, pure> 49","FACTS seeded graph prelude::last<int, pure> 16","FACTS seeded core.range 55","FACTS graph layer valid=12 revalidated=0 stale=9 gone=0","FACTS graph total valid=10 revalidated=0 stale=9 gone=0","FACTS graph twice valid=30 revalidated=0 stale=24 gone=0","FACTS graph count valid=3 revalidated=0 stale=0 gone=41","FACTS graph countdown valid=4 revalidated=0 stale=0 gone=38","FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11","FACTS gone 271","60.0","FACTS verify equal=145 differ=0","FACTS after recompute valid=153 stale=0 gone=220"]
 verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
-const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`); return Number(m[1]) }
-const revision = (prefix, graph) => num(new RegExp(`FACTS ${prefix} revision ${graph} (\\d+)`), `${prefix} revision of ${graph}`)
-// Kinds whose computation reads operator declarations: the read puts the declaration epoch into
-// the fact's stamp (facts.cpp#find), so a new declaration invalidates the fact.
-const readsDeclarations = new Set([
-  'core.instance', 'core.reorder', 'core.effects', 'core.nodeEffects', 'core.regionEffects',
-  'core.operatorEffects', 'core.resources', 'core.portNeedsWholeSequence'])
-for (const l of [
-  // The seed leaves 355 facts on 9 graphs: the 11 kinds it names (facts.cpp#seededKinds) and the
-  // six kinds computing them keeps (core.arrangeable, core.calls, core.constant,
-  // core.controlRegions, core.sequenceUse, core.targets). The stream `last` reaches the collecting
-  // LOOP through `collect`, so the seed reaches `prelude::collect<int, pure>` as well as
-  // `prelude::last<int, pure>`. `countdown` is recursive and prints, so no pass folds it away; std::opt
-  // unrolls into it (its revision moves) and inlines everything else into the root. layer, total
-  // and twice keep their revisions.
-  'FACTS seeded graph countdown 42', 'FACTS seeded graph main 98',
-  'FACTS seeded graph prelude::collect<int, pure> 49', 'FACTS seeded graph prelude::last<int, pure> 16',
-  'FACTS seeded core.range 55',
-  // On the graphs std::opt did not change the kinds that read declarations go stale (the epoch
-  // moved, the graphs did not) and the facts that read none stay valid; the loop below reads
-  // every kind of these three graphs.
-  'FACTS graph layer valid=12 revalidated=0 stale=9 gone=0',
-  'FACTS graph total valid=10 revalidated=0 stale=9 gone=0',
-  'FACTS graph twice valid=30 revalidated=0 stale=24 gone=0',
-  // A rewritten graph is a new object, and the store carries a seeded fact to the new object only
-  // along the graph's version line and only while the anchor node still exists: 4 seeded facts of
-  // countdown, 3 of count and 1 of the root read valid (std::opt computed those facts on the new
-  // object again), and none read stale; the rest are gone rather than stale. The main graph is
-  // dropped by std::opt, so it has no tally.
-  'FACTS graph count valid=3 revalidated=0 stale=0 gone=41',
-  'FACTS graph countdown valid=4 revalidated=0 stale=0 gone=38',
-  'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11',
-  // 271 gone: the 90 seeded facts on the three rewritten graphs, the 163 facts of main and of
-  // prelude::last<int, pure> and prelude::collect<int, pure>, which std::opt drops, and the 18 whose anchor is a
-  // graph the walk from the root does not reach.
-  'FACTS gone 271', '60.0', 'FACTS verify equal=145 differ=0',
-  'FACTS after recompute valid=153 stale=0 gone=220',
-]) line(l)
-
-// Why: the graphs the case asserts about did not change, but std::opt's algebra phase loads the
-// rules library, whose import declares its operators. The epoch is part of a fact's stamp
-// (docs/internals/facts.cn.md 3), so a declaration change invalidates it even when the graph
-// it is about did not change.
-const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
-const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
-assert(checkEpoch > seedEpoch, `std::macro and std::opt added no declaration (epoch ${seedEpoch} -> ${checkEpoch})`)
-
-// The seed's per-graph lines and the check's tallies name the same facts, graph by graph.
-const seededGraph = {}, tallyGraph = {}
-for (const l of out.split('\n')) {
-  let m = l.match(/^FACTS seeded graph (.+?) (\d+)$/)
-  if (m) seededGraph[m[1]] = Number(m[2])
-  m = l.match(/^FACTS graph (.+?) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
-  if (m) tallyGraph[m[1]] = [Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])]
-}
-let seeded = 0, goneOnGraphs = 0
-for (const g of ['__root__', 'count', 'countdown', 'layer', 'total', 'twice']) {
-  assert(tallyGraph[g], `${g} has no per-graph tally`)
-  const [v, r, s, go] = tallyGraph[g]
-  assert(v + r + s + go === seededGraph[g], `${g}: the tally (valid=${v} revalidated=${r} stale=${s} gone=${go}) does not add up to the ${seededGraph[g]} seeded facts`)
-  seeded += seededGraph[g]
-  goneOnGraphs += go
-}
-assert(!tallyGraph['main'], 'main has a tally although std::opt dropped it')
-assert(seeded + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>'] === 355, `the seed left ${seeded + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>']} facts, not 355`)
-assert(!tallyGraph['prelude::last<int, pure>'] && !tallyGraph['prelude::collect<int, pure>'], 'prelude::last<int, pure> or prelude::collect<int, pure> has a tally although std::opt dropped it')
-assert(goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>'] === 253, `the per-graph tallies count ${goneOnGraphs + seededGraph['main'] + seededGraph['prelude::last<int, pure>'] + seededGraph['prelude::collect<int, pure>']} gone, not 253`)
-// The 18 seeded facts anchored on a graph the walk from the root does not reach have no per-graph
-// tally, so the total is 253 + 18.
-const goneTotal = out.match(/^FACTS gone (\d+)$/m)
-assert(goneTotal && Number(goneTotal[1]) === 253 + 18, `FACTS gone reads ${goneTotal && goneTotal[1]}, not 271`)
-
-// The graphs std::opt did not change: a fact that reads declarations or operator records is
-// stale (a pass that reads the same node again after the epoch moved can store it again, as
-// layer's core.nodeEffects does for one node, so only stale > 0 is asserted while the tallies
-// above pin the rest), and a fact that reads none is valid; no fact of theirs is gone.
-const readsNone = new Set(['core.shape', 'core.range', 'core.calls', 'core.controlRegions',
-  'core.sequenceUse', 'core.loopDomain', 'core.constant'])
-for (const g of ['layer', 'total', 'twice']) {
-  assert(revision('seed', g) === revision('check', g), `std::opt changed ${g}`)
-  const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
-  assert(kinds.length > 0, `${g} has no per-kind line`)
-  for (const k of kinds) {
-    const m = k.match(/^FACTS graph kind (\S+) (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
-    assert(m, `unreadable per-kind line: ${k}`)
-    const kind = m[2], valid = Number(m[3]), stale = Number(m[5]), gone = Number(m[6])
-    assert(gone === 0, `${g} ${kind}: a fact is gone although the pass changed neither its graph nor a declaration`)
-    if (readsDeclarations.has(kind)) {
-      assert(stale > 0, `${g} ${kind}: a fact that reads declarations did not go stale after the declaration-epoch change`)
-    }
-    if (readsNone.has(kind)) {
-      assert(valid > 0 && stale === 0, `${g} ${kind}: a fact that reads no declaration is not valid (valid=${valid} stale=${stale})`)
-    }
-  }
-}
-
-// The graphs std::opt rewrote: each graph's per-kind lines add up to its tally, and no
-// declaration-reading kind reads all valid (a new graph object carries no fact from the old
-// epoch: what reads valid was computed again on it).
-for (const g of ['count', 'countdown', '__root__']) {
-  assert(revision('seed', g) !== revision('check', g), `std::opt did not change ${g}`)
-  const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
-  assert(kinds.length > 0, `${g} has no per-kind line`)
-  let sum = [0, 0, 0, 0]
-  for (const k of kinds) {
-    const m = k.match(/^FACTS graph kind (\S+) (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
-    assert(m, `unreadable per-kind line: ${k}`)
-    const kind = m[2], v = Number(m[3]), r = Number(m[4]), s = Number(m[5]), go = Number(m[6])
-    sum = [sum[0] + v, sum[1] + r, sum[2] + s, sum[3] + go]
-    if (readsDeclarations.has(kind)) {
-      assert(v < v + r + s + go, `${g} ${kind}: every seeded fact that reads declarations read valid on a graph std::opt rewrote`)
-    }
-  }
-  assert(sum.join() === tallyGraph[g].join(), `${g}: the per-kind lines do not add up to the per-graph tally`)
-}
-
-// No silent staleness: every seeded fact that is still there is computed again, no fact a
-// consumer can read is stale afterwards (the after-recompute tally counts the seeded facts:
-// valid, stale, and gone for those the program cannot answer), and every fact that verifies
-// equals a fresh computation.
-assert(/FACTS recomputed [1-9]\d*/.test(out), 'nothing was recomputed')
-const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d+)$/m)
-assert(after, 'missing the after-recompute line')
-assert(after[2] === '0', `${after[2]} readable facts stayed stale after the recompute`)
-assert(Number(after[1]) > 0, 'no fact was readable after the recompute')
-assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 373, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 373 the seed left`)
-assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies equals a fresh computation')
-}
+const { rewriteOpt } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
+rewriteOpt(assert, input, 'std::macro and std::opt', false)
 """
 
 [[tests]]
@@ -532,20 +114,7 @@ case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::facts_closure"]
 
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
-for (const l of [
-  'FACTS closure_before_main valid',
-  'FACTS closure_reads_f yes',
-  'FACTS closure_main_revision kept',
-  'FACTS closure_f_revision new',
-  'FACTS closure_main stale',
-  'FACTS closure_f absent',
-]) line(l)
-}
-"""
+expect_stdout_contains = ["FACTS closure_before_main valid","FACTS closure_reads_f yes","FACTS closure_main_revision kept","FACTS closure_f_revision new","FACTS closure_main stale","FACTS closure_f absent"]
 
 [[tests]]
 name = "slots"
@@ -556,37 +125,13 @@ case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::fact_slots"]
 
 expect_exit = 0
+expect_stdout_contains = ["FACTS_SLOT graph_kind_registered ok","FACTS_SLOT node_kind_registered ok","FACTS_SLOT table_smaller_than_the_fixed_thirty_two ok","FACTS_SLOT graph_slot_published ok","FACTS_SLOT graph_slot_cleared_on_invalidate ok","FACTS_SLOT graph_fact_absent_after_invalidate ok","FACTS_SLOT graph_slot_republished ok","FACTS_SLOT node_slot_published ok","FACTS_SLOT node_slot_cleared_on_invalidate ok","FACTS_SLOT node_fact_absent_after_invalidate ok","FACTS_SLOT node_slot_republished ok","FACTS_SLOT graph_slot_cleared_on_invalidateGraph ok","FACTS_SLOT graph_fact_absent_after_invalidateGraph ok","FACTS_SLOT node_slot_cleared_on_invalidateGraph ok","FACTS_SLOT node_fact_absent_after_invalidateGraph ok","FACTS_SLOT graph_slot_republished_after_invalidateGraph ok","FACTS_SLOT node_slot_republished_after_invalidateGraph ok","FACTS_SLOT graphs_read ok","FACTS_SLOT kind_registered_past_thirty_two ok","FACTS_SLOT table_not_grown_by_registration ok","FACTS_SLOT kind_without_a_fact_has_no_slot ok","FACTS_SLOT slot_past_thirty_two ok","FACTS_SLOT table_covers_registered_kinds ok","FACTS_SLOT table_grown_for_later_kind ok","FACTS_SLOT old_table_read_after_growth ok"]
 verify_script = """
-({ input, assert }) => {
 const out = input.normalized.stdout
-const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
-for (const l of [
-  'FACTS_SLOT graph_kind_registered ok', 'FACTS_SLOT node_kind_registered ok',
-  'FACTS_SLOT table_smaller_than_the_fixed_thirty_two ok',
-  'FACTS_SLOT graph_slot_published ok', 'FACTS_SLOT graph_slot_cleared_on_invalidate ok',
-  'FACTS_SLOT graph_fact_absent_after_invalidate ok', 'FACTS_SLOT graph_slot_republished ok',
-  'FACTS_SLOT node_slot_published ok', 'FACTS_SLOT node_slot_cleared_on_invalidate ok',
-  'FACTS_SLOT node_fact_absent_after_invalidate ok', 'FACTS_SLOT node_slot_republished ok',
-  'FACTS_SLOT graph_slot_cleared_on_invalidateGraph ok',
-  'FACTS_SLOT graph_fact_absent_after_invalidateGraph ok',
-  'FACTS_SLOT node_slot_cleared_on_invalidateGraph ok',
-  'FACTS_SLOT node_fact_absent_after_invalidateGraph ok',
-  'FACTS_SLOT graph_slot_republished_after_invalidateGraph ok',
-  'FACTS_SLOT node_slot_republished_after_invalidateGraph ok',
-  'FACTS_SLOT graphs_read ok',
-  'FACTS_SLOT kind_registered_past_thirty_two ok',
-  'FACTS_SLOT table_not_grown_by_registration ok',
-  'FACTS_SLOT kind_without_a_fact_has_no_slot ok',
-  'FACTS_SLOT slot_past_thirty_two ok', 'FACTS_SLOT table_covers_registered_kinds ok',
-  'FACTS_SLOT table_grown_for_later_kind ok', 'FACTS_SLOT old_table_read_after_growth ok',
-]) line(l)
-// A run that read no graph, or one slot that still named a released value, is the red this
-// check exists for: the summary is asserted, not just the per-check lines.
-const summary = out.split('\n').find(l => l.startsWith('FACTS_SLOT summary '))
+const summary = out.split('\n').find((l) => l.startsWith('FACTS_SLOT summary '))
 assert(summary, 'no summary')
 assert(/ wrong=0$/.test(summary), summary)
 assert(!/ (wrong)$/m.test(out), 'a check was wrong')
-}
 """
 
 [[tests]]
@@ -597,60 +142,37 @@ case = "../../../cases/modules/graph_facts/draft_facts.cml"
 args = ["${case}"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-  const lines = input.normalized.stdout.split('\n')
-  const after = (label) => {
-    const i = lines.indexOf(label)
-    assert(i >= 0, `missing: ${label}`)
-    assert(i + 1 < lines.length, `nothing after: ${label}`)
-    return lines[i + 1]
-  }
-  const publishedNodes = after('published nodes')
-  const draftNodes = after('draft nodes')
-  assert(publishedNodes === draftNodes, `nodes differ: ${publishedNodes} vs ${draftNodes}`)
-  assert(publishedNodes !== '[]', 'the subject has no nodes')
-  for (const query of ['permissions', 'tags', 'region']) {
-    const published = after(`published ${query}`)
-    const draft = after(`draft ${query}`)
-    assert(published === draft, `${query}: published ${published} vs draft ${draft}`)
-  }
-  // A shape fact is joined across calls on the published graph: a parameter whose callers are not
-  // visible is at the top, which has no dtype to print and reads `-`. The draft has no call sites
-  // to read, so it still prints the local type its node copied. Every other node reads the same.
-  const shapeList = (label) => {
-    const text = after(label).replace(/^\[|\]$/g, '')
-    const items = []
-    let depth = 0
-    let start = 0
-    for (let i = 0; i < text.length; i++) {
-      if (text[i] === '[') depth += 1
-      else if (text[i] === ']') depth -= 1
-      else if (text[i] === ',' && depth === 0) {
-        items.push(text.slice(start, i).trim())
-        start = i + 1
-      }
-    }
-    items.push(text.slice(start).trim())
-    return items
-  }
-  const publishedShapes = shapeList('published shape')
-  const draftShapes = shapeList('draft shape')
-  assert(publishedShapes.length === draftShapes.length,
-    `shape count: published ${publishedShapes.length} vs draft ${draftShapes.length}`)
-  let equal = 0
-  let topOnly = 0
-  for (let i = 0; i < publishedShapes.length; i++) {
-    if (publishedShapes[i] === draftShapes[i]) {
-      equal += 1
-      continue
-    }
-    assert(publishedShapes[i] === '-' && draftShapes[i] !== '-',
-      `shape ${i}: published ${publishedShapes[i]} vs draft ${draftShapes[i]}`)
-    topOnly += 1
-  }
-  assert(topOnly === 1, `expected one parameter at the top shape, got ${topOnly}`)
-  assert(equal === 4, `expected four equal shapes, got ${equal}`)
+const { after, splitList } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
+const lines = input.normalized.stdout.split('\n')
+const publishedNodes = after(assert, lines, 'published nodes')
+const draftNodes = after(assert, lines, 'draft nodes')
+assert(publishedNodes === draftNodes, `nodes differ: ${publishedNodes} vs ${draftNodes}`)
+assert(publishedNodes !== '[]', 'the subject has no nodes')
+for (const query of ['permissions', 'tags', 'region']) {
+  const published = after(assert, lines, `published ${query}`)
+  const draft = after(assert, lines, `draft ${query}`)
+  assert(published === draft, `${query}: published ${published} vs draft ${draft}`)
 }
+// A shape fact is joined across calls on the published graph: a parameter whose callers are not
+// visible is at the top, which has no dtype to print and reads `-`. The draft has no call sites
+// to read, so it still prints the local type its node copied. Every other node reads the same.
+const publishedShapes = splitList(assert, after(assert, lines, 'published shape'))
+const draftShapes = splitList(assert, after(assert, lines, 'draft shape'))
+assert(publishedShapes.length === draftShapes.length,
+  `shape count: published ${publishedShapes.length} vs draft ${draftShapes.length}`)
+let equal = 0
+let topOnly = 0
+for (let i = 0; i < publishedShapes.length; i++) {
+  if (publishedShapes[i] === draftShapes[i]) {
+    equal += 1
+    continue
+  }
+  assert(publishedShapes[i] === '-' && draftShapes[i] !== '-',
+    `shape ${i}: published ${publishedShapes[i]} vs draft ${draftShapes[i]}`)
+  topOnly += 1
+}
+assert(topOnly === 1, `expected one parameter at the top shape, got ${topOnly}`)
+assert(equal === 4, `expected four equal shapes, got ${equal}`)
 """
 
 [[tests]]
@@ -661,66 +183,40 @@ case = "../../../cases/modules/graph_facts/draft_facts.cml"
 args = ["${case}"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-  const lines = input.normalized.stdout.split('\n').map((line) => line.trim())
-  const after = (label) => {
-    const i = lines.indexOf(label)
-    assert(i >= 0, `missing: ${label}`)
-    assert(i + 1 < lines.length, `nothing after: ${label}`)
-    return lines[i + 1]
+const { after, splitList } = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/tools/facts/verify/facts.mjs`).href)
+const lines = input.normalized.stdout.split('\n').map((line) => line.trim())
+const dimsOfShape = (shape) => {
+  if (shape === '-') return null
+  const m = /^[A-Za-z0-9_]+ \[(.*)\]$/.exec(shape)
+  assert(m, `unreadable shape text: ${shape}`)
+  const inner = m[1].trim()
+  if (inner === '...') return null
+  if (inner === '') return []
+  return inner.split(',').map((part) => part.trim()).map((part) => (part === '?' ? null : Number(part)))
+}
+const dimsOfText = (text) => {
+  if (text === 'null') return null
+  return splitList(assert, text).map((part) => (part === 'null' ? null : Number(part)))
+}
+const check = (label) => {
+  const shapes = splitList(assert, after(assert, lines, `${label} shape`))
+  const dims = splitList(assert, after(assert, lines, `${label} dims`)).map(dimsOfText)
+  assert(shapes.length === dims.length, `${label}: ${shapes.length} shape(s) but ${dims.length} dim(s)`)
+  for (let i = 0; i < shapes.length; i++) {
+    const expected = dimsOfShape(shapes[i])
+    const same = expected === null
+      ? dims[i] === null
+      : Array.isArray(dims[i]) && dims[i].length === expected.length && expected.every((value, j) => dims[i][j] === value)
+    assert(same, `${label} node ${i}: shape ${shapes[i]} vs dims ${JSON.stringify(dims[i])}`)
   }
-  const splitList = (text) => {
-    assert(text.startsWith('[') && text.endsWith(']'), `not a list: ${text}`)
-    const inner = text.slice(1, -1)
-    if (inner.trim() === '') return []
-    const items = []
-    let depth = 0
-    let start = 0
-    for (let i = 0; i < inner.length; i++) {
-      const ch = inner[i]
-      if (ch === '[') depth += 1
-      else if (ch === ']') depth -= 1
-      else if (ch === ',' && depth === 0) {
-        items.push(inner.slice(start, i).trim())
-        start = i + 1
-      }
-    }
-    items.push(inner.slice(start).trim())
-    return items
-  }
-  const dimsOfShape = (shape) => {
-    if (shape === '-') return null
-    const m = /^[A-Za-z0-9_]+ \[(.*)\]$/.exec(shape)
-    assert(m, `unreadable shape text: ${shape}`)
-    const inner = m[1].trim()
-    if (inner === '...') return null
-    if (inner === '') return []
-    return inner.split(',').map((part) => part.trim()).map((part) => (part === '?' ? null : Number(part)))
-  }
-  const dimsOfText = (text) => {
-    if (text === 'null') return null
-    return splitList(text).map((part) => (part === 'null' ? null : Number(part)))
-  }
-  const check = (label) => {
-    const shapes = splitList(after(`${label} shape`))
-    const dims = splitList(after(`${label} dims`)).map(dimsOfText)
-    assert(shapes.length === dims.length, `${label}: ${shapes.length} shape(s) but ${dims.length} dim(s)`)
-    for (let i = 0; i < shapes.length; i++) {
-      const expected = dimsOfShape(shapes[i])
-      const same = expected === null
-        ? dims[i] === null
-        : Array.isArray(dims[i]) && dims[i].length === expected.length && expected.every((value, j) => dims[i][j] === value)
-      assert(same, `${label} node ${i}: shape ${shapes[i]} vs dims ${JSON.stringify(dims[i])}`)
-    }
-    return dims
-  }
-  const published = check('published')
-  const draft = check('draft')
-  for (const [label, dims] of [['published', published], ['draft', draft]]) {
-    assert(dims.some((one) => one === null), `${label}: no node reads null for a top shape or a non-tensor`)
-    assert(dims.some((one) => Array.isArray(one) && one.includes(null)), `${label}: no unknown extent reads null`)
-    assert(dims.some((one) => Array.isArray(one) && one.includes(2) && one.includes(3)), `${label}: no known shape reads [2, 3]`)
-  }
+  return dims
+}
+const published = check('published')
+const draft = check('draft')
+for (const [label, dims] of [['published', published], ['draft', draft]]) {
+  assert(dims.some((one) => one === null), `${label}: no node reads null for a top shape or a non-tensor`)
+  assert(dims.some((one) => Array.isArray(one) && one.includes(null)), `${label}: no unknown extent reads null`)
+  assert(dims.some((one) => Array.isArray(one) && one.includes(2) && one.includes(3)), `${label}: no known shape reads [2, 3]`)
 }
 """
 
