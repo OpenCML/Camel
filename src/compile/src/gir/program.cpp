@@ -756,6 +756,9 @@ void Builder::reportProgramReferences() const {
 
 void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnostics_ptr_t diags) {
     ensureRootGraph();
+    // The tags and resources a record states outside the declaration catalogue are declared
+    // before the module's names are read: a declaration row of the module may name one of them.
+    declareCatalogueAuxRows(module);
     if (program_->nameTable_.find(module.get()) == nullptr) {
         // A module declared without its name phase (a unit restored from the cache): read its
         // names from the tree now. The table is the one the name phase builds, so the export set
@@ -2779,6 +2782,15 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     // hit does not open the per-unit `gir` row: no function body of the unit is built.
     if (readUnitFromTheCache(unit)) {
         return true;
+    }
+    if (program_ != nullptr && unit.module != nullptr &&
+        program_->catalogueFactModules_.contains(unit.module.get())) {
+        // The unit's declarations were read from the facts in its record: its tree carries no
+        // declaration text a body could be built from, so a build without the cached body has
+        // nothing to build the unit from.
+        unit.diags->of(SemanticDiag::ModuleCacheBodyMissing).commit(unit.module->name());
+        unit.failed = true;
+        return false;
     }
     // The time report names each unit's build and keeps the outer `gir` line as the program's
     // total, so the per-unit lines are wanted only where a report is asked for; `std::profile`

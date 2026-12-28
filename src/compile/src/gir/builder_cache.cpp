@@ -36,6 +36,7 @@
 #include "camel/compile/cache/unit_origins.h"
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gir/static_function.h"
+#include "camel/core/data/primary.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"
@@ -51,6 +52,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
+#include "camel/core/type/native.h"
 #include "camel/core/type/stable.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/typevar.h"
@@ -80,6 +82,7 @@ Reference defaultImportNamespace(const std::string &path);
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -537,7 +540,7 @@ bool Builder::cacheAppliesToThisBuilder() const {
 bool Builder::trialLoadCachedBody(
     const camel::compile::cache::UnitBody &body, camel::runtime::GraphId firstGraphId,
     camel::runtime::GraphId unitRoot, std::vector<std::vector<std::string>> &captures,
-    std::string &why) {
+    std::string &why, const camel::core::type::StableTypeContext *types) {
     captures.clear();
     camel::runtime::Program *trial = trialProgram_;
     if (trial == nullptr) {
@@ -550,7 +553,8 @@ bool Builder::trialLoadCachedBody(
     // a table entry, and the real ids are materialized after the hit is accepted.
     std::vector<std::uint32_t> originIds(body.origins.size() + 1, 1);
     originIds[0]                                           = 0;
-    const camel::core::type::StableTypeContext typeContext = stableTypeContext();
+    const camel::core::type::StableTypeContext ownTypes     = stableTypeContext();
+    const camel::core::type::StableTypeContext &typeContext = types != nullptr ? *types : ownTypes;
     // The trial is the reserved program on its own: no other unit's instance is in it to hold, so
     // each instance graph of the body is tried at a slot of its own past the unit's declared
     // stretch. The load proper takes the numbers the instance table gives each instance.
@@ -1297,7 +1301,9 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
                                              : storedFacts->second.size();
             info.declarationsTotal     = declaredIface.declarations.rows.size();
             info.declarationsParsed =
-                info.declaredFromCatalogue ? (info.declarationsTotal - factRows) : 0;
+                program_->catalogueFactModules_.contains(unit.module.get())
+                    ? 0
+                    : (info.declaredFromCatalogue ? (info.declarationsTotal - factRows) : 0);
         } else {
             declaredDetail = "the declaration interface cannot be encoded: " + encoded.detail;
         }
@@ -1606,6 +1612,28 @@ struct CatalogueRow {
     std::uint8_t mods = 0; ///< bits in the resource modifier word order
     bool hasMembers   = false;
     std::vector<std::string> members;
+    // The facts of an ordinary declaration's row (the writer in builder_declaration_facts.cpp): a
+    // non-generic function's signature entry is the `sig` above; a type row states its structure
+    // (`struct` with `fields`, `enum` with `variants`), its native identity (`native`), or an alias
+    // type entry (`alias` with `type`); a value row states its type entry (`value` with `type`)
+    // and either `init=none` or its scalar constant `data`. `declared` says the declaration wrote
+    // the type. A row states at most one shape, and a shape is kept only when it is complete.
+    bool hasStruct        = false;
+    bool hasEnum          = false;
+    bool hasNative        = false;
+    bool hasAlias         = false;
+    bool hasValue         = false;
+    bool hasType          = false;
+    std::size_t typeIndex = 0;
+    bool hasFields        = false;
+    std::vector<std::pair<std::string, std::size_t>> structFields;
+    bool hasVariants = false;
+    std::string variantsText;
+    bool hasInit  = false;
+    bool initNone = false;
+    bool hasData  = false;
+    std::string dataFact;
+    bool declaredType = false;
 
     /// The export form the row states for `name`, or "none" when it states none.
     std::string formOf(const std::string &name) const {
@@ -1910,6 +1938,109 @@ bool parseCatalogueRow(const std::string &line, CatalogueRow &row) {
         row.hasMods = true;
     }
     row.hasFacts = row.hasUri && row.hasSig && row.hasArity && row.hasWith;
+    // The ordinary declaration facts: each is optional, and a shape the row states must be
+    // complete and well formed, or the row is not one this format writes.
+    const auto presentFlag = [&](const char *key, bool &seen) -> bool {
+        const auto at = fields.find(key);
+        if (at == fields.end()) {
+            return true;
+        }
+        if (at->second != "1") {
+            return false;
+        }
+        seen = true;
+        return true;
+    };
+    if (!presentFlag("struct", row.hasStruct) || !presentFlag("enum", row.hasEnum) ||
+        !presentFlag("native", row.hasNative) || !presentFlag("alias", row.hasAlias) ||
+        !presentFlag("value", row.hasValue) || !presentFlag("declared", row.declaredType)) {
+        return false;
+    }
+    const auto allDigits = [](const std::string &text) {
+        return !text.empty() &&
+               std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
+    };
+    if (const auto at = fields.find("type"); at != fields.end()) {
+        if (!allDigits(at->second)) {
+            return false;
+        }
+        try {
+            row.typeIndex = std::stoull(at->second);
+        } catch (const std::exception &) {
+            return false;
+        }
+        if (row.typeIndex == 0) {
+            return false;
+        }
+        row.hasType = true;
+    }
+    if (row.hasStruct) {
+        const auto at = fields.find("fields");
+        if (at == fields.end()) {
+            return false;
+        }
+        row.hasFields = true;
+        if (at->second != "-") {
+            for (const std::string &item : splitCatalogueField(at->second, ',')) {
+                const std::size_t colon = item.find(':');
+                if (colon == std::string::npos || colon == 0 || colon + 1 >= item.size() ||
+                    !allDigits(item.substr(colon + 1))) {
+                    return false;
+                }
+                try {
+                    row.structFields.emplace_back(
+                        item.substr(0, colon),
+                        std::stoull(item.substr(colon + 1)));
+                } catch (const std::exception &) {
+                    return false;
+                }
+            }
+        }
+    }
+    if (row.hasEnum) {
+        const auto at = fields.find("variants");
+        if (at == fields.end() || at->second.empty()) {
+            return false;
+        }
+        const std::string &text = at->second;
+        if (text != "-" && !std::all_of(text.begin(), text.end(), [](char c) {
+                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                       c == '_' || c == ':' || c == ',' || c == ';' || c == '=';
+            })) {
+            return false;
+        }
+        row.hasVariants  = true;
+        row.variantsText = text;
+    }
+    if (const auto at = fields.find("init"); at != fields.end()) {
+        if (at->second != "none") {
+            return false;
+        }
+        row.hasInit  = true;
+        row.initNone = true;
+    }
+    if (const auto at = fields.find("data"); at != fields.end()) {
+        if (at->second.empty()) {
+            return false;
+        }
+        row.hasData  = true;
+        row.dataFact = at->second;
+    }
+    const int shapes = (row.hasStruct ? 1 : 0) + (row.hasEnum ? 1 : 0) + (row.hasNative ? 1 : 0) +
+                       (row.hasAlias ? 1 : 0) + (row.hasValue ? 1 : 0);
+    if (shapes > 1) {
+        return false;
+    }
+    if ((row.hasAlias || row.hasValue) && !row.hasType) {
+        return false;
+    }
+    if (row.hasValue && row.hasInit == row.hasData) {
+        return false;
+    }
+    if ((row.hasStruct || row.hasEnum || row.hasNative || row.hasAlias) &&
+        (row.hasInit || row.hasData)) {
+        return false;
+    }
     return true;
 }
 
@@ -2096,6 +2227,41 @@ bool Builder::readCatalogueDeclarations(
                 if (row.formOf(name) == "generic") {
                     return false;
                 }
+            }
+        }
+    }
+    // The table the record's rows name their types in: a row states its facts by an entry's
+    // index, and an entry that does not read as a stable type description leaves the facts
+    // unread -- the record is not one this build wrote and the unit is compiled from its
+    // source. An entry naming a type this read cannot resolve yet (one of the unit's own
+    // declarations, made from these rows, or of a unit not declared yet) is read when that type
+    // is, and is not refused here.
+    {
+        camel::core::type::StableTypeContext original = stableTypeContext();
+        bool unresolved                               = false;
+        camel::core::type::StableTypeContext types;
+        types.named = [&](bool isEnum,
+                          std::string_view identity,
+                          std::string_view name,
+                          std::span<camel::core::type::Type *const>
+                              args,
+                          std::string &detail) -> camel::core::type::Type * {
+            camel::core::type::Type *answer = original.named(isEnum, identity, name, args, detail);
+            if (answer == nullptr) {
+                unresolved = true;
+            }
+            return answer;
+        };
+        for (const std::string &entry : reading.body.typeTable) {
+            unresolved                       = false;
+            camel::core::type::Type *decoded = nullptr;
+            std::string detail;
+            if (camel::core::type::decodeStableType(entry, decoded, detail, &types) &&
+                decoded != nullptr) {
+                continue;
+            }
+            if (!unresolved) {
+                return false;
             }
         }
     }
@@ -2427,164 +2593,10 @@ bool Builder::readCatalogueDeclarations(
     std::unique_ptr<camel::compile::gct::Tree> built;
     {
         camel::utils::phase::Scope gctScope("gct", module->name());
-        std::vector<CatalogueImport> imports;
-        std::vector<camel::core::module::module_ptr_t> importedModules;
-        for (const std::string &line : record.imports) {
-            CatalogueImport import;
-            if (!parseCatalogueImport(line, import)) {
-                return false;
-            }
-            const std::size_t nsAt = import.fullPath.find("::");
-            const std::string importPath =
-                nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
-            camel::core::module::module_ptr_t imported;
-            try {
-                imported = context_->importModule(importPath, module.get());
-            } catch (...) {
-                return false;
-            }
-            if (imported == nullptr) {
-                return false;
-            }
-            if (auto target =
-                    std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(imported);
-                target != nullptr && !target->compiling()) {
-                bool declaredBefore = false;
-                try {
-                    declaredBefore = target->compile(camel::core::module::CompileStage::Declared);
-                } catch (...) {
-                    return false;
-                }
-                if (!declaredBefore) {
-                    return false;
-                }
-            }
-            imports.push_back(std::move(import));
-            importedModules.push_back(std::move(imported));
-        }
-        // The closure the record was written under, read from the records of the units it names:
-        // every unit reached through the imports has a record whose keys (but the imports one)
-        // agree, and the interface and arrangement fingerprints keyed on are that record's.
-        std::vector<ImportClosureRow> current;
-        {
-            std::vector<const camel::core::module::Module *> pending;
-            std::unordered_set<const camel::core::module::Module *> visited;
-            const auto enqueue = [&](const camel::core::module::Module *member) {
-                if (member != nullptr && member != module.get() && visited.insert(member).second) {
-                    pending.push_back(member);
-                }
-            };
-            for (const auto &imported : importedModules) {
-                enqueue(imported.get());
-            }
-            while (!pending.empty()) {
-                const camel::core::module::Module *member = pending.back();
-                pending.pop_back();
-                if (program_->units_.find(member) != program_->units_.end()) {
-                    camel::compile::cache::UnitCacheKeys memberKeys =
-                        camel::compile::cache::keysForUnit(member->path());
-                    memberKeys.importsFingerprint.clear();
-                    const camel::compile::cache::UnitCacheReading memberReading =
-                        camel::compile::cache::readUnitCacheBeforeImports(memberKeys);
-                    if (memberReading.outcome != camel::compile::cache::UnitCacheOutcome::Hit) {
-                        return false;
-                    }
-                    current.push_back(
-                        {member->name(),
-                         member->path(),
-                         memberReading.record.interfaceFingerprint,
-                         arrangementFingerprintOf(memberReading.record.effects)});
-                    for (const auto &site : member->importSites()) {
-                        enqueue(site.mod.get());
-                    }
-                } else {
-                    current.push_back(
-                        {member->name(),
-                         member->path(),
-                         "module:" + member->name() + ":" + member->path(),
-                         {}});
-                }
-            }
-            const auto before = [](const ImportClosureRow &left, const ImportClosureRow &right) {
-                if (left.name != right.name) {
-                    return left.name < right.name;
-                }
-                if (left.interfaceKey != right.interfaceKey) {
-                    return left.interfaceKey < right.interfaceKey;
-                }
-                return left.arrangementKey < right.arrangementKey;
-            };
-            std::sort(current.begin(), current.end(), before);
-            std::vector<ImportClosureRow> stored;
-            for (const std::string &line : record.importUnits) {
-                std::string name;
-                std::string path;
-                std::string interfaceKey;
-                std::string arrangementKey;
-                if (!parseCatalogueClosureRow(line, name, path, interfaceKey, arrangementKey)) {
-                    return false;
-                }
-                stored.push_back({name, path, interfaceKey, arrangementKey});
-            }
-            std::sort(stored.begin(), stored.end(), before);
-            bool same = current.size() == stored.size();
-            for (std::size_t i = 0; same && i < current.size(); ++i) {
-                same = current[i].name == stored[i].name && current[i].path == stored[i].path &&
-                       current[i].interfaceKey == stored[i].interfaceKey &&
-                       current[i].arrangementKey == stored[i].arrangementKey;
-            }
-            if (!same) {
-                return false;
-            }
-        }
-        // The import statements, replayed in the order they were written: the bindings the
-        // construction tree would have noted, and the facts the module's own record is written
-        // from.
-        for (std::size_t i = 0; i < imports.size(); ++i) {
-            const CatalogueImport &import                     = imports[i];
-            const camel::core::module::module_ptr_t &imported = importedModules[i];
-            if (imported == nullptr || imported.get() == module.get()) {
-                continue;
-            }
-            const std::size_t nsAt = import.fullPath.find("::");
-            const std::string importPath =
-                nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
-            std::vector<std::string> nsPath;
-            if (nsAt != std::string::npos) {
-                const Reference ns(import.fullPath.substr(nsAt + 2));
-                nsPath = ns.paths();
-                nsPath.push_back(ns.ident());
-            }
-            module->noteImport(imported, origin, 0, 0);
-            module->noteImportFact(import.fullPath, import.asName, import.refs);
-            module->importDefaultRefsFromMod(imported);
-            if (import.refs.empty()) {
-                if (nsPath.empty()) {
-                    const Reference localNamespace =
-                        import.asName.empty()
-                            ? camel::compile::gct::defaultImportNamespace(importPath)
-                            : Reference(import.asName);
-                    module->markImportedNamespaceFromMod(localNamespace, imported, origin, 0, 0);
-                } else {
-                    const Reference localNamespace =
-                        import.asName.empty() ? Reference(nsPath.back()) : Reference(import.asName);
-                    module->markImportedNamespaceFromMod(
-                        localNamespace,
-                        Reference(nsPath),
-                        imported,
-                        origin,
-                        0,
-                        0);
-                }
-            } else {
-                for (const auto &[localName, remoteName] : import.refs) {
-                    const Reference local(localName);
-                    const Reference remote(remoteName);
-                    module->markImportedRefFromMod(local, remote, imported);
-                    module->noteNamedImport(local, remote, imported, origin, 0, 0);
-                    module->markImportedNamespaceFromMod(local, remote, imported);
-                }
-            }
+        // The imports the record names: compiled to their declarations and checked against the
+        // closure the record states, their bindings noted on the module as the source would.
+        if (!adoptCatalogueImports(module, record)) {
+            return false;
         }
         // The export list the root carries: the names the rows export, in source order, as the
         // source's own export list has them.
@@ -2752,6 +2764,8 @@ void Builder::checkInterfaceRowFacts(const ModuleUnit &unit) {
             expected.gap = "its signature carries a type variable";
         } else if (unit.tree->whenOf(node) != nullptr) {
             expected.gap = "it applies under a condition, which a reader cannot apply yet";
+        } else if (writesParameterDefault(unit.tree->parameterDefaultsOf(node))) {
+            expected.gap = "it writes a default on one of its parameters, which a row cannot state";
         } else {
             expected.usable  = true;
             const auto named = nativeOperatorUri(node);
@@ -3428,14 +3442,16 @@ bool Builder::declareUnitBeforeParse(
     // A module whose declarations are no more than its tags (or nothing at all): a record whose
     // catalogue is empty, whose imports reach no unit, and whose body holds no graph. Its
     // declaration is the empty one plus the tags the record's rows declare, and no source is
-    // read for it. A record whose catalogue is not empty is answered after its source is read
-    // for its declarations.
-    if (!record.imports.empty() || !record.importUnits.empty() ||
-        !record.genericInstances.empty() || !record.effects.empty() ||
-        record.topLevelSegments != 0 || record.functionGraphs != 0 ||
-        !reading.body.graphs.empty() || record.declaredInterface.empty() ||
-        record.declaredInterfaceFingerprint.empty()) {
-        return false;
+    // read for it. A record whose catalogue is not empty is declared from the facts its rows
+    // state, and a record whose rows do not state them is answered after its source is read for
+    // its declarations.
+    const bool tagsOnly = record.imports.empty() && record.importUnits.empty() &&
+                          record.genericInstances.empty() && record.effects.empty() &&
+                          record.topLevelSegments == 0 && record.functionGraphs == 0 &&
+                          reading.body.graphs.empty() && !record.declaredInterface.empty() &&
+                          !record.declaredInterfaceFingerprint.empty();
+    if (!tagsOnly) {
+        return declareUnitFromCatalogueFacts(module, reading, tree);
     }
     camel::compile::cache::UnitInterface declared;
     std::string why;
@@ -3483,6 +3499,1003 @@ bool Builder::declareUnitBeforeParse(
     }
     tree = std::move(built);
     return true;
+}
+
+namespace {
+
+/// The scalar constant a row's `data` fact states: the inverse of the writer in
+/// builder_declaration_facts.cpp. Null when the fact names no scalar this reader makes.
+camel::core::data::data_ptr_t scalarDataOfFact(const std::string &fact) {
+    using camel::core::data::BoolData;
+    using camel::core::data::DoubleData;
+    using camel::core::data::FloatData;
+    using camel::core::data::IntData;
+    using camel::core::data::LongData;
+    using camel::core::data::StringData;
+    const std::size_t colon = fact.find(':');
+    if (colon == std::string::npos) {
+        return nullptr;
+    }
+    const std::string kind = fact.substr(0, colon);
+    const std::string body = fact.substr(colon + 1);
+    const auto readInteger = [&body](long long &out) {
+        if (body.empty() || body.size() > 24) {
+            return false;
+        }
+        std::size_t at = body[0] == '-' ? 1 : 0;
+        if (at == body.size()) {
+            return false;
+        }
+        for (std::size_t i = at; i < body.size(); ++i) {
+            if (body[i] < '0' || body[i] > '9') {
+                return false;
+            }
+        }
+        try {
+            out = std::stoll(body);
+        } catch (const std::exception &) {
+            return false;
+        }
+        return true;
+    };
+    if (kind == "b") {
+        if (body == "0") {
+            return std::make_shared<BoolData>(false);
+        }
+        if (body == "1") {
+            return std::make_shared<BoolData>(true);
+        }
+        return nullptr;
+    }
+    if (kind == "i32" || kind == "i64") {
+        long long value = 0;
+        if (!readInteger(value)) {
+            return nullptr;
+        }
+        if (kind == "i32") {
+            if (value < std::numeric_limits<std::int32_t>::min() ||
+                value > std::numeric_limits<std::int32_t>::max()) {
+                return nullptr;
+            }
+            return std::make_shared<IntData>(static_cast<std::int32_t>(value));
+        }
+        return std::make_shared<LongData>(static_cast<std::int64_t>(value));
+    }
+    if (kind == "f32" || kind == "f64") {
+        const std::size_t bytesWanted = kind == "f32" ? 4 : 8;
+        if (body.size() != bytesWanted * 2) {
+            return nullptr;
+        }
+        const std::string bytes = bytesOfHexText(body);
+        if (bytes.size() != bytesWanted) {
+            return nullptr;
+        }
+        if (bytesWanted == 4) {
+            std::uint32_t bits = 0;
+            std::memcpy(&bits, bytes.data(), sizeof(bits));
+            float value = 0;
+            std::memcpy(&value, &bits, sizeof(value));
+            return std::make_shared<FloatData>(value);
+        }
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, bytes.data(), sizeof(bits));
+        double value = 0;
+        std::memcpy(&value, &bits, sizeof(value));
+        return std::make_shared<DoubleData>(value);
+    }
+    if (kind == "s") {
+        if (body.size() % 2 != 0) {
+            return nullptr;
+        }
+        const std::string bytes = bytesOfHexText(body);
+        if (bytes.size() * 2 != body.size()) {
+            return nullptr;
+        }
+        return std::make_shared<StringData>(bytes);
+    }
+    return nullptr;
+}
+
+/// The shape word of a `variants=` fact: the inverse of enumVariantShapeWord in
+/// builder_declaration_facts.cpp.
+bool enumShapeOfFactWord(char word, camel::core::type::VariantShape &shape) {
+    switch (word) {
+    case 'u':
+        shape = camel::core::type::VariantShape::Unit;
+        return true;
+    case 't':
+        shape = camel::core::type::VariantShape::Tuple;
+        return true;
+    case 's':
+        shape = camel::core::type::VariantShape::Struct;
+        return true;
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
+bool Builder::declareUnitFromCatalogueFacts(
+    const camel::core::module::module_ptr_t &module,
+    const camel::compile::cache::UnitCacheReading &reading,
+    std::unique_ptr<camel::compile::gct::Tree> &tree) {
+    using namespace camel::compile::cache;
+    if (module == nullptr || program_ == nullptr || context_ == nullptr || !cacheEntryCompiling_ ||
+        !camel::compile::cache::enabled() || !cacheAppliesToThisBuilder()) {
+        return false;
+    }
+    if (context_->mainModule() == module || module->path().empty()) {
+        return false;
+    }
+    if (context_->preludeModule() != nullptr && context_->preludeModule().get() == module.get()) {
+        return false;
+    }
+    if (program_->units_.find(module.get()) != program_->units_.end() ||
+        program_->nameTable_.find(module.get()) != nullptr) {
+        return false;
+    }
+    auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
+    if (user == nullptr || user->diagnostics() == nullptr) {
+        return false;
+    }
+    // A record this read leaves to another path states why in the log, so a row that loses its
+    // facts is not taken for a unit the cache does not answer.
+    const auto decline = [&](const std::string &reason) {
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' is not declared from the facts in its record: {}.",
+            module->name(),
+            reason);
+        return false;
+    };
+    const UnitRecord &record = reading.record;
+    if (record.declaredInterface.empty() || record.declaredInterfaceFingerprint.empty() ||
+        record.interfaceFingerprint.empty()) {
+        return decline("the record carries no declaration facts");
+    }
+    if (!record.hasBody) {
+        return decline("the record states its declarations and carries no body");
+    }
+    if (!record.tags.empty()) {
+        return decline("the record restores its tag declarations from its own table");
+    }
+    if (!record.genericInstances.empty() || !record.warnings.empty() ||
+        record.topLevelSegments != 0) {
+        return decline("the record carries generic instances, warnings or top-level segments");
+    }
+    UnitInterface declared;
+    std::string why;
+    if (!decodeUnitInterface(record.declaredInterface, declared, why) ||
+        interfaceFingerprintOf(declared) != record.declaredInterfaceFingerprint) {
+        return decline("the record's declared interface does not read back: " + why);
+    }
+    if (declared.declarations.rows.empty()) {
+        return decline("the record's catalogue states no declaration row");
+    }
+    if (!declared.declarations.inferred.empty()) {
+        return decline("the record carries inferred facts");
+    }
+    if (!declared.templates.empty()) {
+        return decline("the unit declares generic templates");
+    }
+    // Every row states its declaration as facts: a function's closed signature, a type's
+    // structure or native identity or alias, a value's type and constant, an operator's rule.
+    // A row that does not is a declaration the record leaves to its text, and the unit is
+    // declared from its source as before.
+    const std::vector<std::string> &typeTable = reading.body.typeTable;
+    std::vector<CatalogueRow> rows;
+    rows.reserve(declared.declarations.rows.size());
+    const auto plainFacts = [](const CatalogueRow &row) {
+        return !row.hasStruct && !row.hasEnum && !row.hasNative && !row.hasAlias && !row.hasValue &&
+               !row.hasType && !row.hasFields && !row.hasVariants && !row.hasInit && !row.hasData &&
+               !row.declaredType;
+    };
+    std::size_t functionRows = 0;
+    for (std::size_t rowIndex = 0; rowIndex < declared.declarations.rows.size(); ++rowIndex) {
+        const std::string &line = declared.declarations.rows[rowIndex];
+        CatalogueRow row;
+        if (!parseCatalogueRow(line, row)) {
+            return decline("row " + std::to_string(rowIndex + 1) + " does not read back");
+        }
+        const std::string where =
+            "row " + std::to_string(rowIndex + 1) + " '" +
+            (row.namesList.empty() ? std::string("?") : row.namesList.front()) + "' kind " +
+            row.kind;
+        if (row.load) {
+            return decline(where + " is read from its text");
+        }
+        if (row.namesList.size() != 1) {
+            return decline(where + " binds more than one name");
+        }
+        if (row.hasWhen || row.hasWhenRoot) {
+            return decline(where + " states a condition");
+        }
+        if (row.hasOn || row.hasParams || row.hasTypeParams || row.hasFparams || row.hasAliases ||
+            row.hasMods || row.hasMembers) {
+            return decline(where + " states tag or resource facts");
+        }
+        const std::string form = row.formOf(row.namesList.front());
+        if (row.kind == "function") {
+            if (!row.hasSig || row.sigIndex == 0 || row.sigIndex > typeTable.size() || row.hasUri ||
+                row.hasArity || row.hasWith || !plainFacts(row)) {
+                return decline(where + " states no complete signature fact");
+            }
+            if (form != "functions" && form != "none") {
+                return decline(where + " has export form '" + form + "'");
+            }
+            ++functionRows;
+        } else if (row.kind == "type") {
+            const int shapes = (row.hasStruct ? 1 : 0) + (row.hasEnum ? 1 : 0) +
+                               (row.hasNative ? 1 : 0) + (row.hasAlias ? 1 : 0);
+            if (row.hasSig || row.hasUri || row.hasArity || row.hasWith || row.hasValue ||
+                row.hasInit || row.hasData || row.declaredType || shapes != 1 ||
+                (row.hasAlias && !row.hasType) ||
+                ((row.hasStruct || row.hasEnum || row.hasNative) && row.hasType)) {
+                return decline(where + " states no complete type fact");
+            }
+            if (form != "type" && form != "none") {
+                return decline(where + " has export form '" + form + "'");
+            }
+        } else if (row.kind == "value") {
+            if (!row.hasValue || !row.hasType || row.hasSig || row.hasUri || row.hasArity ||
+                row.hasWith || row.hasStruct || row.hasEnum || row.hasNative || row.hasAlias ||
+                row.hasFields || row.hasVariants || row.hasInit == row.hasData) {
+                return decline(where + " states no complete value fact");
+            }
+            if (form != "value" && form != "none") {
+                return decline(where + " has export form '" + form + "'");
+            }
+        } else if (row.kind == "operator" || row.kind == "pass") {
+            if (!row.hasFacts || form != "none" || row.uri.empty() ||
+                row.uri.find('*') != std::string::npos || row.uri.find(' ') != std::string::npos ||
+                row.sigIndex == 0 || row.sigIndex > typeTable.size() || !plainFacts(row)) {
+                return decline(where + " states no complete rule fact");
+            }
+            // A rule is asked its signature with no declaration table to resolve a named type
+            // in, so the entry must read back as a signature that way.
+            camel::core::type::Type *signature = nullptr;
+            std::string detail;
+            if (!camel::core::type::decodeStableType(
+                    typeTable[row.sigIndex - 1],
+                    signature,
+                    detail,
+                    nullptr) ||
+                camel::core::type::asFunctionType(signature) == nullptr) {
+                return decline(where + " names a signature the rule cannot be given");
+            }
+        } else {
+            return decline(where + " states its declaration in text");
+        }
+        rows.push_back(std::move(row));
+    }
+    if (functionRows == 0) {
+        return decline("the unit declares no function");
+    }
+    if (record.functionGraphs != functionRows) {
+        return decline(
+            "the record states " + std::to_string(record.functionGraphs) +
+            " function graph(s) for " + std::to_string(functionRows) + " function row(s)");
+    }
+    if (record.effects.size() != functionRows) {
+        return decline(
+            "the record states " + std::to_string(record.effects.size()) +
+            " effect summary(ies) for " + std::to_string(functionRows) + " function row(s)");
+    }
+    if (reading.body.graphs.size() != functionRows) {
+        return decline(
+            "the record's body carries " + std::to_string(reading.body.graphs.size()) +
+            " graph(s) for " + std::to_string(functionRows) + " function row(s)");
+    }
+    if (!prepareCatalogueImports(module, record)) {
+        return decline("the record's imports are not the closure the program holds");
+    }
+    // The imports key the header states is the one the record's closure rows give: a container
+    // whose header names another imports key is not a record whose declarations a build may take
+    // before its imports are known, and its unit is declared from its source.
+    {
+        std::vector<ImportClosureRow> stored;
+        for (const std::string &line : record.importUnits) {
+            ImportClosureRow row;
+            if (!parseCatalogueClosureRow(
+                    line,
+                    row.name,
+                    row.path,
+                    row.interfaceKey,
+                    row.arrangementKey)) {
+                return decline("the record's imports closure does not read back");
+            }
+            stored.push_back(std::move(row));
+        }
+        std::sort(
+            stored.begin(),
+            stored.end(),
+            [](const ImportClosureRow &left, const ImportClosureRow &right) {
+                if (left.name != right.name) {
+                    return left.name < right.name;
+                }
+                if (left.interfaceKey != right.interfaceKey) {
+                    return left.interfaceKey < right.interfaceKey;
+                }
+                return left.arrangementKey < right.arrangementKey;
+            });
+        std::string text;
+        for (const ImportClosureRow &row : stored) {
+            text += std::to_string(row.name.size());
+            text += ':';
+            text += row.name;
+            text += std::to_string(row.interfaceKey.size());
+            text += ':';
+            text += row.interfaceKey;
+            text += std::to_string(row.arrangementKey.size());
+            text += ':';
+            text += row.arrangementKey;
+            text += ';';
+        }
+        if (reading.importsKey != "imports:sha256:" + camel::utils::sha256Hex(text)) {
+            return decline("the record's imports key is not the one its imports closure rows give");
+        }
+    }
+    // No `gct` row is opened: the tree is assembled from the record's facts, so nothing of the
+    // unit is parsed from its source or built from a parse tree.
+    auto built = std::make_unique<camel::compile::gct::Tree>();
+    // The types a row states name their field types by entries of the table the record carried.
+    // An entry naming a type of this unit resolves to the declaration this read makes, not to
+    // one of a unit the program already holds: the unit is declared before it is one of them.
+    camel::core::type::StableTypeContext base = stableTypeContext();
+    std::unordered_map<std::string, camel::core::type::Type *> localTypes;
+    const std::string localIdentity = camel::core::type::moduleIdentityText(module.get());
+    camel::core::type::StableTypeContext types;
+    types.named = [&](bool isEnum,
+                      std::string_view identity,
+                      std::string_view name,
+                      std::span<camel::core::type::Type *const>
+                          args,
+                      std::string &detail) -> camel::core::type::Type * {
+        if (identity == localIdentity) {
+            const auto found = localTypes.find(std::string(name));
+            if (found != localTypes.end()) {
+                camel::core::type::Type *declaredType = found->second;
+                if (isEnum) {
+                    auto *declaredEnum = camel::core::type::asEnumType(declaredType);
+                    if (declaredEnum == nullptr || declaredEnum->decl() == nullptr) {
+                        detail = std::format(
+                            "module '{}' names '{}' as an enum and declares another kind of type",
+                            identity,
+                            name);
+                        return nullptr;
+                    }
+                    if (args.empty() && !declaredEnum->decl()->generic()) {
+                        return declaredEnum;
+                    }
+                    return camel::core::type::EnumType::get(declaredEnum->decl(), args);
+                }
+                if (declaredType->code() != camel::core::type::TypeCode::Struct) {
+                    detail = std::format(
+                        "module '{}' names '{}' as a struct and declares another kind of type",
+                        identity,
+                        name);
+                    return nullptr;
+                }
+                auto *declaredStruct = static_cast<camel::core::type::StructType *>(declaredType);
+                if (declaredStruct->decl() == nullptr) {
+                    detail = std::format(
+                        "struct '{}::{}' has no declaration to instantiate",
+                        identity,
+                        name);
+                    return nullptr;
+                }
+                if (args.empty() && !declaredStruct->decl()->generic()) {
+                    return declaredStruct;
+                }
+                return camel::core::type::StructType::get(declaredStruct->decl(), args);
+            }
+        }
+        return base.named(isEnum, identity, name, args, detail);
+    };
+    const auto typeOfEntry = [&](std::size_t index, camel::core::type::Type *&out) -> bool {
+        if (index == 0 || index > typeTable.size()) {
+            return false;
+        }
+        std::string detail;
+        camel::core::type::Type *decoded = nullptr;
+        if (!camel::core::type::decodeStableType(typeTable[index - 1], decoded, detail, &types) ||
+            decoded == nullptr) {
+            return false;
+        }
+        out = decoded;
+        return true;
+    };
+    // The type rows first: a struct or enum is declared before the fields, signatures and
+    // constants that name it are read, so a field may name the type it is part of.
+    std::vector<camel::core::type::Type *> rowType(rows.size(), nullptr);
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const CatalogueRow &row = rows[i];
+        if (row.kind != "type") {
+            continue;
+        }
+        const std::string &name = row.namesList.front();
+        if (row.hasStruct) {
+            std::vector<std::string> fieldNames;
+            fieldNames.reserve(row.structFields.size());
+            for (const auto &[fieldName, fieldIndex] : row.structFields) {
+                fieldNames.push_back(fieldName);
+            }
+            auto *declaration = camel::core::type::StructDecl::create(name, {}, module.get());
+            auto *instance    = camel::core::type::StructType::declare(declaration, {}, fieldNames);
+            if (declaration == nullptr || instance == nullptr) {
+                return false;
+            }
+            localTypes[name] = instance;
+            rowType[i]       = instance;
+        } else if (row.hasEnum) {
+            auto *declaration = camel::core::type::EnumDecl::create(name, {}, module.get());
+            if (declaration == nullptr) {
+                return false;
+            }
+            camel::core::type::EnumType *instance = declaration->prototype();
+            if (instance == nullptr) {
+                return false;
+            }
+            localTypes[name] = instance;
+            rowType[i]       = instance;
+        }
+    }
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const CatalogueRow &row = rows[i];
+        if (row.kind != "type") {
+            continue;
+        }
+        if (row.hasStruct) {
+            auto *instance = static_cast<camel::core::type::StructType *>(rowType[i]);
+            std::vector<std::pair<std::string, camel::core::type::Type *>> fields;
+            fields.reserve(row.structFields.size());
+            for (const auto &[fieldName, fieldIndex] : row.structFields) {
+                camel::core::type::Type *fieldType = nullptr;
+                if (!typeOfEntry(fieldIndex, fieldType)) {
+                    return false;
+                }
+                fields.emplace_back(fieldName, fieldType);
+            }
+            instance->decl()->define(std::move(fields));
+            instance->completeFields(instance->decl()->fields());
+        } else if (row.hasEnum) {
+            auto *instance = camel::core::type::asEnumType(rowType[i]);
+            std::vector<camel::core::type::EnumVariant> variants;
+            for (const std::string &item : splitCatalogueField(row.variantsText, ';')) {
+                camel::core::type::EnumVariant variant;
+                const std::size_t nameAt = item.find(':');
+                if (nameAt == std::string::npos || nameAt == 0 || nameAt + 1 >= item.size()) {
+                    return false;
+                }
+                variant.name           = item.substr(0, nameAt);
+                const std::string rest = item.substr(nameAt + 1);
+                if (!enumShapeOfFactWord(rest[0], variant.shape)) {
+                    return false;
+                }
+                if (rest.size() == 1) {
+                    if (variant.shape != camel::core::type::VariantShape::Unit) {
+                        return false;
+                    }
+                } else {
+                    if (rest[1] != ':' || rest.size() == 2) {
+                        return false;
+                    }
+                    for (const std::string &field : splitCatalogueField(rest.substr(2), ',')) {
+                        std::string fieldName;
+                        std::string indexText = field;
+                        if (variant.shape == camel::core::type::VariantShape::Struct) {
+                            const std::size_t equal = field.find('=');
+                            if (equal == std::string::npos || equal == 0 ||
+                                equal + 1 >= field.size()) {
+                                return false;
+                            }
+                            fieldName = field.substr(0, equal);
+                            indexText = field.substr(equal + 1);
+                        } else if (field.find('=') != std::string::npos) {
+                            return false;
+                        }
+                        for (const char digit : indexText) {
+                            if (digit < '0' || digit > '9') {
+                                return false;
+                            }
+                        }
+                        std::size_t fieldIndex = 0;
+                        try {
+                            fieldIndex = std::stoull(indexText);
+                        } catch (const std::exception &) {
+                            return false;
+                        }
+                        camel::core::type::Type *fieldType = nullptr;
+                        if (!typeOfEntry(fieldIndex, fieldType)) {
+                            return false;
+                        }
+                        if (variant.shape == camel::core::type::VariantShape::Struct) {
+                            variant.fieldNames.push_back(fieldName);
+                        }
+                        variant.fieldTypes.push_back(fieldType);
+                        variant.fieldOrigins.push_back(camel::source::kInvalidOriginId);
+                    }
+                    if (variant.shape != camel::core::type::VariantShape::Unit &&
+                        variant.fieldTypes.empty()) {
+                        return false;
+                    }
+                }
+                variants.push_back(std::move(variant));
+            }
+            if (variants.empty()) {
+                return false;
+            }
+            instance->decl()->define(std::move(variants));
+        } else if (row.hasAlias) {
+            camel::core::type::Type *aliasType = nullptr;
+            if (!typeOfEntry(row.typeIndex, aliasType)) {
+                return false;
+            }
+            rowType[i] = aliasType;
+        } else if (row.hasNative) {
+            camel::core::type::Type *nativeType =
+                camel::core::type::findNativeType(module->name(), row.namesList.front());
+            if (nativeType == nullptr) {
+                return false;
+            }
+            rowType[i] = nativeType;
+        }
+    }
+    // The construction tree: the declarations first, in the order the source writes them (the
+    // rows stand in the name table's order, so each row's span puts it back where the source
+    // had it, the order the declared graphs are numbered in), then the bodies' function nodes
+    // and the value statements in the same order, with the export list last.
+    std::vector<std::size_t> sourceOrder(rows.size());
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        sourceOrder[i] = i;
+    }
+    std::sort(
+        sourceOrder.begin(),
+        sourceOrder.end(),
+        [&](const std::size_t left, const std::size_t right) {
+            if (rows[left].start != rows[right].start) {
+                return rows[left].start < rows[right].start;
+            }
+            if (rows[left].end != rows[right].end) {
+                return rows[left].end < rows[right].end;
+            }
+            return left < right;
+        });
+    std::vector<camel::compile::gct::node_ptr_t> declNodes;
+    std::vector<camel::compile::gct::node_ptr_t> stmtNodes;
+    std::vector<std::string> exports;
+    std::unordered_set<std::string> exportAdded;
+    struct FunctionRow {
+        std::string name;
+        std::string signature;
+    };
+    std::vector<FunctionRow> functionList;
+    std::unordered_set<std::string> exportedNames;
+    for (const CatalogueRow &row : rows) {
+        const std::string &name = row.namesList.front();
+        if (row.exported(name)) {
+            exportedNames.insert(name);
+        }
+    }
+    for (const std::size_t i : sourceOrder) {
+        const CatalogueRow &row = rows[i];
+        const std::string &name = row.namesList.front();
+        const auto addExport    = [&](const std::string &exportName) {
+            if (exportAdded.insert(exportName).second) {
+                exports.push_back(exportName);
+            }
+        };
+        if (row.kind == "function") {
+            camel::core::type::Type *closedType = nullptr;
+            if (!typeOfEntry(row.sigIndex, closedType)) {
+                return false;
+            }
+            auto *closed = camel::core::type::asFunctionType(closedType);
+            if (closed == nullptr || !closed->hasExitType() ||
+                camel::core::type::containsTypeVar(closed)) {
+                return false;
+            }
+            auto *open = camel::core::type::OpenFunctionType::copyOf(closed);
+            if (open == nullptr) {
+                return false;
+            }
+            camel::compile::gct::node_ptr_t declNode = built->makeDecl(name, true);
+            *declNode << built->makeType(open);
+            declNodes.push_back(declNode);
+            camel::compile::gct::node_ptr_t funcNode = built->makeFunc(name);
+            *funcNode << built->makeType(open);
+            stmtNodes.push_back(funcNode);
+            functionList.push_back({name, open->toString()});
+            if (row.exported(name)) {
+                addExport(name);
+            }
+        } else if (row.kind == "type") {
+            camel::compile::gct::node_ptr_t declNode = built->makeDecl(name, false);
+            *declNode << built->makeType(rowType[i]);
+            declNodes.push_back(declNode);
+            if (row.exported(name)) {
+                addExport(name);
+                module->exportType(Reference(name), rowType[i]);
+            }
+        } else if (row.kind == "value") {
+            camel::core::type::Type *valueType = nullptr;
+            if (!typeOfEntry(row.typeIndex, valueType)) {
+                return false;
+            }
+            camel::compile::gct::node_ptr_t node = built->makeNRef(name);
+            if (row.hasInit && row.initNone) {
+                built->markNativeValue(node, valueType);
+            } else {
+                camel::core::data::data_ptr_t data = scalarDataOfFact(row.dataFact);
+                if (data == nullptr || data->type() == nullptr ||
+                    data->type()->toString() != valueType->toString()) {
+                    return false;
+                }
+                *node << built->makeData(data);
+            }
+            if (row.declaredType) {
+                node->setDeclaresType();
+            }
+            stmtNodes.push_back(node);
+            if (row.exported(name)) {
+                addExport(name);
+            }
+        }
+    }
+    // The entries the record states are the exports of the functions that are exported, on the
+    // numbers the declarations give their graphs: a record whose entries are not these is one
+    // this read cannot reproduce, and the unit is declared from its source.
+    {
+        struct ExpectedEntry {
+            std::string name;
+            std::string signature;
+            std::uint32_t localId;
+        };
+        std::vector<ExpectedEntry> expected;
+        for (std::size_t i = 0; i < functionList.size(); ++i) {
+            if (exportedNames.contains(functionList[i].name)) {
+                expected.push_back(
+                    {functionList[i].name,
+                     functionList[i].signature,
+                     static_cast<std::uint32_t>(i)});
+            }
+        }
+        const std::string moduleKey = context_->moduleIdentity(*module);
+        std::sort(
+            expected.begin(),
+            expected.end(),
+            [](const ExpectedEntry &a, const ExpectedEntry &b) {
+                if (a.name != b.name) {
+                    return a.name < b.name;
+                }
+                return a.signature < b.signature;
+            });
+        std::vector<UnitInterfaceEntry> have = declared.entries;
+        std::sort(
+            have.begin(),
+            have.end(),
+            [](const UnitInterfaceEntry &a, const UnitInterfaceEntry &b) {
+                if (a.module != b.module) {
+                    return a.module < b.module;
+                }
+                if (a.name != b.name) {
+                    return a.name < b.name;
+                }
+                return a.signature < b.signature;
+            });
+        if (have.size() != expected.size()) {
+            return decline(
+                "the record states " + std::to_string(have.size()) +
+                " interface entr(ies) and the exported function rows give " +
+                std::to_string(expected.size()));
+        }
+        for (std::size_t i = 0; i < have.size(); ++i) {
+            const UnitInterfaceEntry &one = have[i];
+            if (one.module != moduleKey || one.name != expected[i].name ||
+                one.signature != expected[i].signature || one.localId != expected[i].localId) {
+                return decline(
+                    "the record's interface entry '" + one.name +
+                    "' is not the one the rows state");
+            }
+        }
+    }
+    auto root = built->makeVari();
+    for (const auto &node : declNodes) {
+        *root << node;
+    }
+    for (const auto &node : stmtNodes) {
+        *root << node;
+    }
+    if (!exports.empty()) {
+        std::vector<Reference> refs;
+        refs.reserve(exports.size());
+        for (const std::string &name : exports) {
+            refs.emplace_back(name);
+        }
+        *root << built->makeExpt(refs);
+    }
+    built->setRoot(root);
+    // The rule of an operator declaration the record states: the declaration is no node of the
+    // tree, so its rule is given the URI, the signature and the call form the row states, the
+    // same way the record's operator rows of the prelude are.
+    std::vector<ProgramState::CatalogueOperatorFact> operatorFacts;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const CatalogueRow &row = rows[i];
+        if (row.kind != "operator") {
+            continue;
+        }
+        operatorFacts.push_back(
+            {row.namesList.front(),
+             row.uri,
+             hexOfBytes(typeTable[row.sigIndex - 1]),
+             row.arity,
+             row.with,
+             declared.declarations.rows[i],
+             0,
+             row.start});
+    }
+    // The record's body is tried before the unit is declared: the facts of a record are taken
+    // only for a body this build loads, the trial the body read at the unit's build runs. A body
+    // the trial refuses is a record the source answers, and nothing of the unit is declared from
+    // facts a build cannot take. The trial resolves the body's named types against the rows this
+    // read declared and the units the program holds, the context the rows were decoded in.
+    if (!reading.body.graphs.empty()) {
+        if (reading.body.unit != context_->moduleIdentity(*module)) {
+            return decline("the record's body names another unit");
+        }
+        bool shape = reading.body.segmentCount == 1;
+        for (std::size_t i = 0; shape && i < reading.body.graphs.size(); ++i) {
+            shape = reading.body.graphs[i].segment == 0 && reading.body.graphs[i].localId == i;
+        }
+        if (!shape) {
+            return decline("the record's body is not its function graphs in one segment");
+        }
+        ensureRootGraph();
+        const camel::runtime::GraphId unitRoot = program_->rootGraph_ != nullptr
+                                                     ? program_->rootGraph_->graphId()
+                                                     : camel::runtime::kInvalidGraphId;
+        std::vector<std::vector<std::string>> captures;
+        std::string bodyWhy;
+        const bool tried =
+            camel::runtime::isValid(unitRoot) &&
+            trialLoadCachedBody(
+                reading.body,
+                static_cast<camel::runtime::GraphId>(camel::runtime::toValue(unitRoot) + 1),
+                unitRoot,
+                captures,
+                bodyWhy,
+                &types);
+        if (!tried) {
+            return decline(
+                "the record's body cannot be loaded: " +
+                (bodyWhy.empty() ? std::string("the program has no root graph for it") : bodyWhy));
+        }
+    }
+    // The record is taken: its import statements are the module's, noted in the order they were
+    // written, the same bindings its source would note.
+    if (!noteCatalogueImports(module, record)) {
+        return decline("the record's import statements do not read back");
+    }
+    program_->catalogueFactModules_.insert(module.get());
+    program_->catalogueFactRows_[module.get()]   = declared.declarations.rows;
+    program_->catalogueTypeTables_[module.get()] = typeTable;
+    if (!operatorFacts.empty()) {
+        program_->catalogueNativeOperators_[module.get()] = std::move(operatorFacts);
+    }
+    program_->catalogueDeclaredModules_.insert(module.get());
+    declareModule(module, *built, user->diagnostics());
+    tree = std::move(built);
+    CAMEL_LOG_INFO_S(
+        "Module",
+        "Module '{}' is declared from the {} fact row(s) of its record.",
+        module->name(),
+        rows.size());
+    return true;
+}
+
+void Builder::declareCatalogueAuxRows(const camel::core::module::module_ptr_t &module) {
+    (void)module;
+}
+
+bool Builder::prepareCatalogueImports(
+    const camel::core::module::module_ptr_t &module,
+    const camel::compile::cache::UnitRecord &record) {
+    const auto origin = camel::source::kInvalidOriginId;
+    std::vector<CatalogueImport> imports;
+    std::vector<camel::core::module::module_ptr_t> importedModules;
+    for (const std::string &line : record.imports) {
+        CatalogueImport import;
+        if (!parseCatalogueImport(line, import)) {
+            return false;
+        }
+        const std::size_t nsAt = import.fullPath.find("::");
+        const std::string importPath =
+            nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
+        camel::core::module::module_ptr_t imported;
+        try {
+            imported = context_->importModule(importPath, module.get());
+        } catch (...) {
+            return false;
+        }
+        if (imported == nullptr) {
+            return false;
+        }
+        if (auto target =
+                std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(imported);
+            target != nullptr && !target->compiling()) {
+            bool declaredBefore = false;
+            try {
+                declaredBefore = target->compile(camel::core::module::CompileStage::Declared);
+            } catch (...) {
+                return false;
+            }
+            if (!declaredBefore) {
+                return false;
+            }
+        }
+        imports.push_back(std::move(import));
+        importedModules.push_back(std::move(imported));
+    }
+    // The closure the record was written under, read from the records of the units it names:
+    // every unit reached through the imports has a record whose keys (but the imports one)
+    // agree, and the interface and arrangement fingerprints keyed on are that record's.
+    std::vector<ImportClosureRow> current;
+    {
+        std::vector<const camel::core::module::Module *> pending;
+        std::unordered_set<const camel::core::module::Module *> visited;
+        const auto enqueue = [&](const camel::core::module::Module *member) {
+            if (member != nullptr && member != module.get() && visited.insert(member).second) {
+                pending.push_back(member);
+            }
+        };
+        for (const auto &imported : importedModules) {
+            enqueue(imported.get());
+        }
+        while (!pending.empty()) {
+            const camel::core::module::Module *member = pending.back();
+            pending.pop_back();
+            if (program_->units_.find(member) != program_->units_.end()) {
+                camel::compile::cache::UnitCacheKeys memberKeys =
+                    camel::compile::cache::keysForUnit(member->path());
+                memberKeys.importsFingerprint.clear();
+                const camel::compile::cache::UnitCacheReading memberReading =
+                    camel::compile::cache::readUnitCacheBeforeImports(memberKeys);
+                if (memberReading.outcome != camel::compile::cache::UnitCacheOutcome::Hit) {
+                    return false;
+                }
+                current.push_back(
+                    {member->name(),
+                     member->path(),
+                     memberReading.record.interfaceFingerprint,
+                     arrangementFingerprintOf(memberReading.record.effects)});
+                for (const auto &site : member->importSites()) {
+                    enqueue(site.mod.get());
+                }
+            } else {
+                current.push_back(
+                    {member->name(),
+                     member->path(),
+                     "module:" + member->name() + ":" + member->path(),
+                     {}});
+            }
+        }
+        const auto before = [](const ImportClosureRow &left, const ImportClosureRow &right) {
+            if (left.name != right.name) {
+                return left.name < right.name;
+            }
+            if (left.interfaceKey != right.interfaceKey) {
+                return left.interfaceKey < right.interfaceKey;
+            }
+            return left.arrangementKey < right.arrangementKey;
+        };
+        std::sort(current.begin(), current.end(), before);
+        std::vector<ImportClosureRow> stored;
+        for (const std::string &line : record.importUnits) {
+            std::string name;
+            std::string path;
+            std::string interfaceKey;
+            std::string arrangementKey;
+            if (!parseCatalogueClosureRow(line, name, path, interfaceKey, arrangementKey)) {
+                return false;
+            }
+            stored.push_back({name, path, interfaceKey, arrangementKey});
+        }
+        std::sort(stored.begin(), stored.end(), before);
+        bool same = current.size() == stored.size();
+        for (std::size_t i = 0; same && i < current.size(); ++i) {
+            same = current[i].name == stored[i].name && current[i].path == stored[i].path &&
+                   current[i].interfaceKey == stored[i].interfaceKey &&
+                   current[i].arrangementKey == stored[i].arrangementKey;
+        }
+        if (!same) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool Builder::noteCatalogueImports(
+    const camel::core::module::module_ptr_t &module,
+    const camel::compile::cache::UnitRecord &record) {
+    const auto origin = camel::source::kInvalidOriginId;
+    std::vector<CatalogueImport> imports;
+    std::vector<camel::core::module::module_ptr_t> importedModules;
+    for (const std::string &line : record.imports) {
+        CatalogueImport import;
+        if (!parseCatalogueImport(line, import)) {
+            return false;
+        }
+        const std::size_t nsAt = import.fullPath.find("::");
+        const std::string importPath =
+            nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
+        camel::core::module::module_ptr_t imported;
+        try {
+            imported = context_->importModule(importPath, module.get());
+        } catch (...) {
+            return false;
+        }
+        if (imported == nullptr) {
+            return false;
+        }
+        imports.push_back(std::move(import));
+        importedModules.push_back(std::move(imported));
+    }
+    // The import statements, replayed in the order they were written: the bindings the
+    // construction tree would have noted, and the facts the module's own record is written
+    // from.
+    for (std::size_t i = 0; i < imports.size(); ++i) {
+        const CatalogueImport &import                     = imports[i];
+        const camel::core::module::module_ptr_t &imported = importedModules[i];
+        if (imported == nullptr || imported.get() == module.get()) {
+            continue;
+        }
+        const std::size_t nsAt = import.fullPath.find("::");
+        const std::string importPath =
+            nsAt == std::string::npos ? import.fullPath : import.fullPath.substr(0, nsAt);
+        std::vector<std::string> nsPath;
+        if (nsAt != std::string::npos) {
+            const Reference ns(import.fullPath.substr(nsAt + 2));
+            nsPath = ns.paths();
+            nsPath.push_back(ns.ident());
+        }
+        module->noteImport(imported, origin, 0, 0);
+        module->noteImportFact(import.fullPath, import.asName, import.refs);
+        module->importDefaultRefsFromMod(imported);
+        if (import.refs.empty()) {
+            if (nsPath.empty()) {
+                const Reference localNamespace =
+                    import.asName.empty() ? camel::compile::gct::defaultImportNamespace(importPath)
+                                          : Reference(import.asName);
+                module->markImportedNamespaceFromMod(localNamespace, imported, origin, 0, 0);
+            } else {
+                const Reference localNamespace =
+                    import.asName.empty() ? Reference(nsPath.back()) : Reference(import.asName);
+                module->markImportedNamespaceFromMod(
+                    localNamespace,
+                    Reference(nsPath),
+                    imported,
+                    origin,
+                    0,
+                    0);
+            }
+        } else {
+            for (const auto &[localName, remoteName] : import.refs) {
+                const Reference local(localName);
+                const Reference remote(remoteName);
+                module->markImportedRefFromMod(local, remote, imported);
+                module->noteNamedImport(local, remote, imported, origin, 0, 0);
+                module->markImportedNamespaceFromMod(local, remote, imported);
+            }
+        }
+    }
+    return true;
+}
+
+bool Builder::adoptCatalogueImports(
+    const camel::core::module::module_ptr_t &module,
+    const camel::compile::cache::UnitRecord &record) {
+    return prepareCatalogueImports(module, record) && noteCatalogueImports(module, record);
 }
 
 bool Builder::readDeclarationRecord(ModuleUnit &unit) {
