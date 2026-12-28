@@ -25,13 +25,14 @@
  * carries that instance graph and the instances the instance calls; a program that imports only
  * the second unit loads its body from the same cache root and hits.
  *
- * The standard-library units that write lambdas differ now: `optim`, `re` and `statistics` are
- * written and hit with their nested graphs; `analysis`, `fs`, `perf`, `rulesets.transpose` and
+ * The standard-library units that write lambdas differ now: `optim`, `re`, `statistics` and `fs`
+ * are written and hit with their nested graphs; `analysis`, `perf`, `rulesets.transpose` and
  * `rulesets.vmap` still miss for reasons that are not the nested graph (a constant of a type the
- * block does not carry, a region's form port, a function value that names an external graph), and
- * the rows name those reasons, never a nested graph. Every unit prints the same bytes in the cold,
- * warm and `--no-cache` runs; a unit whose miss is not about its nested graph writes no container
- * and does not build its nested graph on the warm run either.
+ * block does not carry, a function value that names an external graph), and the rows name those
+ * reasons, never a nested graph. A retired region publishes no form port, so the region port that
+ * kept `fs::read_lines` out is no longer named and its body is written. Every unit prints the same
+ * bytes in the cold, warm and `--no-cache` runs; a unit whose miss is not about its nested graph
+ * writes no container and does not build its nested graph on the warm run either.
  *
  * Run with `node test/tools/module-cache-nested-graphs.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -277,12 +278,13 @@ func main() sync {
 
 // The declared function graph each unit's miss names, where one does: the misses that remain are
 // not about the nested graph, and each row says what the body cannot carry -- a function value
-// that names an external graph for perf, rulesets.transpose and rulesets.vmap, a region's form
-// port for fs, a constant of a type the block does not carry for analysis. The nested graph itself
-// is named by none of them. `optim`, `re` and `statistics` are written and hit.
+// that names an external graph for perf, rulesets.transpose and rulesets.vmap, a constant of a
+// type the block does not carry for analysis. The nested graph itself is named by none of them.
+// `optim`, `re`, `statistics` and `fs` are written and hit: a retired region publishes no form
+// port, so the port that kept `fs` out is gone.
 const STDLIB_UNITS = [
     ['analysis', 'analysis::ports_of', 'miss'],
-    ['fs', 'fs::read_lines', 'miss'],
+    ['fs', 'fs::read_lines', 'hit'],
     ['optim', 'optim::constant', 'hit'],
     ['perf', 'perf::timeit', 'miss'],
     ['re', 're::replace', 'hit'],
