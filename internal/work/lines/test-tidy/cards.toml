@@ -1,9 +1,14 @@
 [[card]]
-id = "C-1216-1064"
-do = "test-tidy 下一步盘点（只读）：按线四条 done 扫 test/plans 与用例，列余下整理债——重复用例、无断言、known_fail 无卡或期限、目录与计划不对应、字段不一致；给排序与首批 2–3 张卡建议。"
-done = "交回清单（文件:条目、依据哪条 done、建议动作）与首批卡建议；只读不改树；涉及期望改动的照规则 29 单列。"
-
-[[card]]
 id = "C-1216-1072"
 do = "测试条目照抄的固定字段提到 [defaults]（脚本 D:\\Temp；每计划每字段取最常见值、仅当每条都写才提、并入已有 defaults；tier 不提）；loadPlanTests 两树 9039 条深比较全同 + check-plan-fields/normalizers/doc-links；按目录分笔快车道；先 feat/trans 样张 20 行给决策者看。"
 done = "9039 条 loadPlanTests 深比较全同；check-plan-fields/normalizers/doc-links 过；净减行数（约 2.3 万）报数；未动计划与原因；脚本路径；快车道落点/树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1094"
+do = "1064 卡1：删 7 条同命令同断言副本（4 族约 −140 行，明细见 test-tidy/history）：numeric_permissions 两条 .eight_threads、perf/modules/autodiff 三条、splice_place opt_twice、stress gc.runtime_graph_constants；不删 selfchecks 那对。"
+done = "7 条删净；留条断言/超时不低于原；test/selection/moved-entries.json 加 7 行 removed/why；plan-fields/normalizers/plan-inventory 过；-Changed NEW 0；规则 29（无期望改动，单列）/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1095"
+do = "1064 卡2：①nested.confusion ends_when 改 prints 1.0 + 开/挂活卡并在 reds-cards.tsv 记行；②2 条 expect_stdout 旧名改 expect_stdout_exact；③feat/opt/screens.plan.toml 头加注 exit 0 即 check_screens 断言。"
+done = "nested.confusion 有活卡+ends_when 改可读期望行；2 条旧名改净；screens 头说明落；除 ends_when 判定行外期望不改（规则 29 单列）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
