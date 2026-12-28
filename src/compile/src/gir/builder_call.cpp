@@ -1204,7 +1204,17 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             node_handle_t location                 = currGraph_->addStaticDataNode(
                 tt::as_shared<Data>(std::make_shared<StringData>(sourceLocationOf(where))));
             registerNodeOrigin(context_, location, gct, "gir.data");
-            normInputs.push_back({location, gct, std::nullopt});
+            // A declaration states the position as a parameter default (`place: string = ''`,
+            // `message: string = ''`), so the binding above may already have put the
+            // declaration's default where the call wrote no argument. The position the call
+            // records is that slot's value when the call wrote less than the declaration takes:
+            // it replaces the default, and is one more argument only when no default filled it.
+            const size_t written = gct->size() - 1;
+            if (normInputs.size() > written) {
+                normInputs[written] = {location, gct, std::nullopt};
+            } else {
+                normInputs.push_back({location, gct, std::nullopt});
+            }
         }
     }
     // The with-form of a slice operator (design principles 7.4): `xs->slice<axis, start, end>` and
@@ -2522,7 +2532,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
              }))) {
             completeWithFor(
                 chosenTemplate.get(),
-                "",
                 chosenTemplate->funcType,
                 withInputs,
                 withInputTypes);
@@ -2883,7 +2892,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         if (leavesOut(chosenType)) {
                             completeWithFor(
                                 chosen.get(),
-                                "",
                                 chosenType,
                                 withInputs,
                                 withInputTypes);
@@ -2944,7 +2952,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         withInputs             = writtenWith;
                         withInputTypes         = writtenWithTypes;
                         if (leavesOut(funcType) &&
-                            !completeWithFor(g.get(), "", funcType, withInputs, withInputTypes)) {
+                            !completeWithFor(g.get(), funcType, withInputs, withInputTypes)) {
                             continue;
                         }
                         if (!accepts(funcType, entering, streamsEnter)) {
@@ -3508,31 +3516,64 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             if (res.has_value()) {
                 // The chosen rule may name ordinary parameters the call left to a default
                 // (`slice`'s `step`, `debug::print`'s `place`, `error`'s `message`). The
-                // resolution above appended their types and static slots for the chosen URI;
-                // the call now gets the declaration's static node for each, at the parameter
-                // position the default fills. A heterogeneous group has no single declaration
-                // for `defaultsOfCallee`, so this is where its short call becomes complete.
+                // resolution above appended their types and static slots for the chosen
+                // declaration; the call now gets the declaration's static node for each, at the
+                // parameter position the default fills. A heterogeneous group has no single
+                // declaration for `defaultsOfCallee`, so the rule's declaration signature is
+                // read here: its defaults are the one statement of what the call may omit.
                 if (FunctionType *chosenSignature = (*res)->funcType();
                     chosenSignature != nullptr) {
                     const size_t count = chosenSignature->normTypesCount();
                     const size_t fixed =
                         chosenSignature->hasRest() && count > 0 ? count - 1 : count;
                     if (normInputTypes.size() < fixed) {
-                        const auto native = nativeDefaults_.find((*res)->uri());
-                        bool complete     = native != nativeDefaults_.end();
-                        if (complete) {
-                            for (size_t i = normInputTypes.size(); i < fixed; ++i) {
-                                if (i >= native->second.norm.size() ||
-                                    !native->second.norm[i].has_value() ||
-                                    native->second.norm[i]->data == nullptr) {
-                                    complete = false;
-                                    break;
+                        const std::vector<std::optional<ParameterDefaultValue>> *defaults = nullptr;
+                        const auto covers =
+                            [&](const std::vector<std::optional<ParameterDefaultValue>> &values) {
+                                if (values.size() < fixed) {
+                                    return false;
                                 }
+                                for (size_t i = normInputTypes.size(); i < fixed; ++i) {
+                                    if (!values[i].has_value() || values[i]->data == nullptr) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            };
+                        // The record's selected declaration first, when it names one: the
+                        // selection is the one choice, and its declaration's own defaults are the
+                        // values the call left out.
+                        if (groupResolution != nullptr &&
+                            groupResolution->status ==
+                                GCT::TypedTree::ResolutionRecord::Status::Selected &&
+                            groupResolution->selectedSourceSignature != nullptr) {
+                            if (const auto found =
+                                    defaults_.find(groupResolution->selectedSourceSignature);
+                                found != defaults_.end() && covers(found->second.norm)) {
+                                defaults = &found->second.norm;
                             }
                         }
-                        if (complete) {
+                        for (const auto &[ruleUri, rule] : ops->resolvers()) {
+                            if (defaults != nullptr || ruleUri != (*res)->uri() ||
+                                rule == nullptr) {
+                                continue;
+                            }
+                            FunctionType *declared = rule->fixedSignature() != nullptr
+                                                         ? rule->fixedSignature()
+                                                         : rule->declaredSignature();
+                            if (declared == nullptr) {
+                                continue;
+                            }
+                            const auto found = defaults_.find(declared);
+                            if (found == defaults_.end() || !covers(found->second.norm)) {
+                                continue;
+                            }
+                            defaults = &found->second.norm;
+                            break;
+                        }
+                        if (defaults != nullptr) {
                             for (size_t i = normInputTypes.size(); i < fixed; ++i) {
-                                const auto &value  = *native->second.norm[i];
+                                const auto &value  = *(*defaults)[i];
                                 node_handle_t node = defaultArgumentNode(value);
                                 normInputs.push_back(Argument{node, value.expr, std::nullopt});
                                 normInputTypes.push_back(value.data->type());
@@ -3561,7 +3602,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                          std::any_of(withInputs.begin(), withInputs.end(), [](const Argument &a) {
                              return a.left;
                          }))) {
-                        completeWithFor(nullptr, ruleUri, declared, withInputs, withInputTypes);
+                        completeWithFor(declared, declared, withInputs, withInputTypes);
                     }
                     if (ruleUri != (*res)->uri() || declared == nullptr) {
                         continue;

@@ -276,6 +276,11 @@ struct Resolution {
     /// variables already bound. The graph builder reads a call's `with` parameter types from it;
     /// null when nothing is selected.
     const camel::core::type::FunctionType *selectedSignature = nullptr;
+    /// The parameter slots the selected declaration's written defaults filled for a call that
+    /// left them out (the `with` list, else the ordinary one; the position and the default's
+    /// expression). The record writes them beside the selected declaration; the graph builder
+    /// completes the call from these slots.
+    std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> filledDefaults;
 
     const Candidate *selectedCandidate() const {
         return selected >= 0 && static_cast<std::size_t>(selected) < candidates.size()

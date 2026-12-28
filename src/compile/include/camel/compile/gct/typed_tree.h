@@ -150,6 +150,16 @@ class TypedTree {
         /// The selected generic's type variables, by name, and the ordered list of its bindings.
         camel::core::type::type_bindings_t bindings;
         std::vector<Type *> typeBindings;
+        /// A parameter the call left out and the selected declaration's own written default filled:
+        /// which list (`with`, else ordinary), the parameter's position, and the default's
+        /// expression -- its value, with its source: the declaration's written default. The graph
+        /// builder completes the call from these slots and never looks a default up by name or URI.
+        struct FilledDefault {
+            bool isWith         = false;
+            std::uint32_t index = 0;
+            const Node *value   = nullptr;
+        };
+        std::vector<FilledDefault> filledDefaults;
         /// The selected answer for each round of a static expansion, by the round path the
         /// checker walked: the type bindings the round checked with and the checked copy the
         /// round selected. A body is walked once per round on the same node, so `bindings` and
