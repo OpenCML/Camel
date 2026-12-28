@@ -1,4 +1,4 @@
-# 41 failed in this layer; 4 taken in as known; 38 left in this table, 1 not read here and carried from the baseline
+# 51 failed in this layer; 4 taken in as known; 48 left in this table, 1 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
@@ -13,6 +13,14 @@ loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exi
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
+modules.definitions	kernels_expanded.fvm	exit	expected exit 0, got exit 1
+modules.definitions	kernels_expanded.jit	exit	expected exit 0, got exit 1
+modules.definitions	kernels_expanded.nvm	exit	expected exit 0, got exit 1
+modules.definitions	kernels_expanded.prl	exit	expected exit 0, got exit 1
+modules.definitions	mean_empty_expanded.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 4 chars, got 0 chars): expected "0.0\\n", got ""
+modules.definitions	mean_empty_expanded.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 4 chars, got 0 chars): expected "0.0\\n", got ""
+modules.definitions	mean_empty_expanded.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 4 chars, got 0 chars): expected "0.0\\n", got ""
+modules.definitions	mean_empty_expanded.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 4 chars, got 0 chars): expected "0.0\\n", got ""
 modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_names	assertion	stdout does not contain '[commit] refused:'
 modules.graph_read_facts	graph_read_facts.pure_function_reads_graph	assertion	verification exited 1
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
@@ -24,7 +32,9 @@ modules.onnx_loop_collect	loop_collect_for_scan_output_shape	exit	expected exit 
 modules.onnx_loop_collect	loop_collect_for_while_stops_early	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
+modules.tensor	binary_roundtrip	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'
+modules.tiles	returned_closure_captures	exit	expected exit 0, got exit 1
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'

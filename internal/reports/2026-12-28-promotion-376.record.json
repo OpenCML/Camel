@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 374,
-  "tip": "67e88fc557528b48a0bd95473a69cb7a6cad8778",
+  "promotion": 376,
+  "tip": "759f34b44e3caf390406ff3460a06150f1db4a12",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/include/camel/compile/cache/unit_declarations.h (shared), src/compile/include/camel/compile/gct/tree.h (shared), src/compile/src/cache/unit_interface.cpp (shared), src/compile/src/gct/builder.cpp (shared), src/compile/src/gct/tree.cpp (shared), src/compile/src/gir/builder.h (shared) and 5 more changed)",
-    "note": "1534 entries of the fast layer declare more than one back end (5148 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1534,
-    "copies": 5148,
+    "why": "all (because src/kernel/execute/camel_pass_applier.cpp (exec), src/compile/include/camel/compile/cache/unit_body.h (shared), src/compile/include/camel/compile/cache/unit_cache.h (shared), src/compile/include/camel/compile/cache/unit_declarations.h (shared), src/compile/include/camel/compile/gct/typed_tree.h (shared), src/compile/include/camel/compile/gir/encode.h (shared) and 28 more changed)",
+    "note": "1549 entries of the fast layer declare more than one back end (5196 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1549,
+    "copies": 5196,
     "names": [
       "fvm",
       "inline_fvm",
@@ -110,6 +110,7 @@
       "test/plans/feat/compile/match_guard.plan.toml",
       "test/plans/feat/compile/match_type_array.plan.toml",
       "test/plans/feat/compile/match_type_guard.plan.toml",
+      "test/plans/feat/compile/module_cache_capture_names.plan.toml",
       "test/plans/feat/compile/module_cache_capture_shape.plan.toml",
       "test/plans/feat/compile/module_cache_constants.plan.toml",
       "test/plans/feat/compile/module_cache_definition_expansion.plan.toml",
@@ -119,9 +120,11 @@
       "test/plans/feat/compile/module_cache_readback.plan.toml",
       "test/plans/feat/compile/module_cache_region_ports.plan.toml",
       "test/plans/feat/compile/module_cache_rule_declarations.plan.toml",
+      "test/plans/feat/compile/module_cache_rule_heads.plan.toml",
       "test/plans/feat/compile/module_cache_rule_identifiers.plan.toml",
       "test/plans/feat/compile/module_cache_rule_instances.plan.toml",
       "test/plans/feat/compile/module_cache_same_name.plan.toml",
+      "test/plans/feat/compile/module_cache_same_name_rules.plan.toml",
       "test/plans/feat/compile/module_imports.plan.toml",
       "test/plans/feat/compile/module_key_same_name.plan.toml",
       "test/plans/feat/compile/module_load.plan.toml",
@@ -547,6 +550,7 @@
       "test/plans/feat/transforms/refusal_names.plan.toml",
       "test/plans/feat/transforms/split.plan.toml",
       "test/plans/feat/transforms/stream_entry.plan.toml",
+      "test/plans/feat/transforms/vmap_closures.plan.toml",
       "test/plans/feat/transforms/vmap_rows.plan.toml",
       "test/plans/gpu/block_residency.plan.toml",
       "test/plans/gpu/hotspot.plan.toml",
@@ -556,16 +560,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 527,
-    "hash": "8e94f10fcfdb0c13e285614ea4da65b14df55eab8cbcfd5fc2b810f7c8b01ee9"
+    "count": 531,
+    "hash": "6f4080c21c1a1e0b48a1d7ad7e61ca343724e33716f926388a2c8e049d7c585f"
   },
   "jobs": 16,
-  "measured_at": "2026-12-28T04:14:25.820Z",
+  "measured_at": "2026-12-28T08:25:18.178Z",
   "readings": {
-    "total": 10265,
-    "pass": 10168,
-    "fail": 37,
-    "red": 37,
+    "total": 10304,
+    "pass": 10197,
+    "fail": 47,
+    "red": 47,
     "not_run": 0,
     "skip": 56,
     "known": 4,
@@ -578,15 +582,26 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-28-promotion-372-reds.tsv",
-    "baseline_note": "baseline is promotion 372: promotion 373 read fvm, which does not cover this reading's back ends (all)",
-    "new_reds": 0,
+    "against": "2026-12-28-promotion-375-reds.tsv",
+    "baseline_note": null,
+    "new_reds": 10,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 1,
+    "unattributed_reds": [
+      "modules.definitions kernels_expanded.fvm",
+      "modules.definitions kernels_expanded.jit",
+      "modules.definitions kernels_expanded.nvm",
+      "modules.definitions kernels_expanded.prl",
+      "modules.definitions mean_empty_expanded.fvm",
+      "modules.definitions mean_empty_expanded.jit",
+      "modules.definitions mean_empty_expanded.nvm",
+      "modules.definitions mean_empty_expanded.prl",
+      "modules.tensor binary_roundtrip",
+      "modules.tiles returned_closure_captures"
+    ],
+    "vanished_reds": 0,
     "unread_reds": 1,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case"
@@ -596,83 +611,202 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-28-promotion-374-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-28-promotion-376-reds.tsv"
   },
   "gpu": {
-    "read": false,
-    "why": "not run (state=absent)",
-    "last_read": {
-      "promotion": 362,
-      "reds": [
-        "softmax_operators"
-      ],
+    "read": true,
+    "reds": [
+      "[TREE]",
+      "reshape_shape_metadata",
+      "returned_closure_captures",
+      "returned_loss_pullback"
+    ],
+    "not_run": [],
+    "total": 211,
+    "skipped": 57,
+    "unread": [
+      "softmax_operators"
+    ],
+    "ran_like": {
       "total": 205,
       "skipped": 51
-    }
+    },
+    "against": 362,
+    "new_reds": [
+      "[TREE]",
+      "reshape_shape_metadata",
+      "returned_closure_captures",
+      "returned_loss_pullback"
+    ],
+    "no_longer_red": []
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 3,
+    "count": 12,
     "run_alone": true,
     "limit_factor": 2,
     "green": [
+      "opt.budget_bound/budget_bound.1024",
       "opt.budget_bound/budget_bound.2048",
-      "modules.autodiff/grad_function_value_parameter.macro",
-      "modules.onnx/export_train_step_frozen"
+      "modules.autodiff_library_forward/autodiff.capture_in_a_higher_order_call.nvm",
+      "modules.autodiff_library_forward/autodiff.capture_in_a_higher_order_call.fvm",
+      "modules.autodiff_library_forward/autodiff.capture_in_a_higher_order_call.jit",
+      "modules.autodiff_library_forward/autodiff.capture_in_a_higher_order_call.prl",
+      "opt.stream_fuse/stream_diff.consumed_twice.opt",
+      "compile.integer_widths/integers.constant_pow_zero_negative.nvm",
+      "compile.integer_widths/integers.constant_pow_zero_negative.fvm",
+      "compile.integer_widths/integers.constant_pow_zero_negative.jit",
+      "compile.integer_widths/integers.constant_pow_zero_negative.prl",
+      "transforms/transforms.split_of_a_call_through_a_value"
     ],
     "still_red_not_timeout": []
   },
-  "missing_cases": [
-    "compile.stream/stream.arms_consume_once",
-    "compile.stream/stream.chunks_shapes",
-    "compile.stream/stream.composition",
-    "compile.stream/stream.composition_uses",
-    "compile.stream/stream.consumed_in_loop",
-    "compile.stream/stream.consumed_twice",
-    "compile.stream/stream.delivering_loop_not_run",
-    "compile.stream/stream.delivering_loop_positions",
-    "compile.stream/stream.each_filter_keeps_nothing",
-    "compile.stream/stream.fanout_effects",
-    "compile.stream/stream.for_consumes",
-    "compile.stream/stream.for_loop",
-    "compile.stream/stream.generic_stream",
-    "compile.stream/stream.interval_loop",
-    "compile.stream/stream.interval_own_range",
-    "compile.stream/stream.prelude_in_module",
-    "compile.stream/stream.pull_order",
-    "compile.stream/stream.range_count_find",
-    "compile.stream/stream.range_value",
-    "compile.stream/stream.range_value_map",
-    "compile.stream/stream.resource_join_arms_result",
-    "compile.stream/stream.stream_of_sequence",
-    "compile.stream/stream.tuple_stream",
-    "compile.stream/stream.two_loops_consume",
-    "compile.stream/stream.unfold",
-    "compile.stream/stream.while_effects",
-    "opt.stream_fuse/stream_diff.unfold_sequence.base"
-  ],
   "renamed_cases": [
-    "compile.stream/stream.each_filter_over_a_stream -> compile.stream/stream.each_filter_over_a_stream.jit, compile.stream/stream.each_filter_over_a_stream.nvm, compile.stream/stream.each_filter_over_a_stream.prl"
+    "compile.loop_filter/loop_filter.fvm.fvm -> compile.loop_filter/loop_filter.fvm",
+    "compile.loop_filter/loop_filter.jit.jit -> compile.loop_filter/loop_filter.jit",
+    "compile.loop_filter/loop_filter.nvm.nvm -> compile.loop_filter/loop_filter.nvm",
+    "compile.loop_filter/loop_filter.prl.prl -> compile.loop_filter/loop_filter.prl",
+    "compile.loop_value_stateless/loop_value_stateless.fvm.fvm -> compile.loop_value_stateless/loop_value_stateless.fvm",
+    "compile.loop_value_stateless/loop_value_stateless.jit.jit -> compile.loop_value_stateless/loop_value_stateless.jit",
+    "compile.loop_value_stateless/loop_value_stateless.nvm.nvm -> compile.loop_value_stateless/loop_value_stateless.nvm",
+    "compile.loop_value_stateless/loop_value_stateless.prl.prl -> compile.loop_value_stateless/loop_value_stateless.prl",
+    "compile.loop_value_states/loop_value_states.fvm.fvm -> compile.loop_value_states/loop_value_states.fvm",
+    "compile.loop_value_states/loop_value_states.jit.jit -> compile.loop_value_states/loop_value_states.jit",
+    "compile.loop_value_states/loop_value_states.nvm.nvm -> compile.loop_value_states/loop_value_states.nvm"
   ],
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 577
+    "seconds": 2007
   },
-  "red_table": "internal/reports/2026-12-28-promotion-374-reds.tsv",
-  "red_table_rows": 37,
-  "durations_file": "internal/reports/2026-12-28-promotion-374-durations.tsv",
-  "durations_on": "record/promotion-374-67e88fc55752",
-  "next_promotion_compares_against": "internal/reports/2026-12-28-promotion-374-reds.tsv",
-  "cards_read_at": "67e88fc557528b48a0bd95473a69cb7a6cad8778",
+  "red_table": "internal/reports/2026-12-28-promotion-376-reds.tsv",
+  "red_table_rows": 47,
+  "durations_file": "internal/reports/2026-12-28-promotion-376-durations.tsv",
+  "durations_on": "record/promotion-376-759f34b44e3c",
+  "next_promotion_compares_against": "internal/reports/2026-12-28-promotion-376-reds.tsv",
+  "new_red_names": [
+    "modules.definitions kernels_expanded.fvm",
+    "modules.definitions kernels_expanded.jit",
+    "modules.definitions kernels_expanded.nvm",
+    "modules.definitions kernels_expanded.prl",
+    "modules.definitions mean_empty_expanded.fvm",
+    "modules.definitions mean_empty_expanded.jit",
+    "modules.definitions mean_empty_expanded.nvm",
+    "modules.definitions mean_empty_expanded.prl",
+    "modules.tensor binary_roundtrip",
+    "modules.tiles returned_closure_captures"
+  ],
+  "merges_in_range": [
+    "759f34b44e release: the next promotion is dispatched at the current tip with the two new reds already claimed",
+    "3347984464 Merge fsh-dev into integration",
+    "a22a315af7 defects, refcount-default, frontend-dedup: the stopped batch took no build slot, the next batch runs, and two branches need a rebase",
+    "40067fec86 module-cache, frontend-dedup, defects: the batch lands, three cards close, and the next batch is stopped for missing its fix",
+    "205923a5c2 language: the static loop card opens for the same-sequence semantics and waits for a free lane",
+    "20bf13eb0c Merge the batch built at d3967454d05c: lane/C-1216-1025-fnvalue-s5-continue, lane/C-1216-1013-interface-rows",
+    "a42a6a6525 frontend-dedup, function-value: the next free lane takes the two new reds first, the seven-step card stays on one lane, and the big changed run is not repeated",
+    "27110e3ade frontend-dedup, red-tests, function-value, test-tidy: the seven-step card jumps the new-card queue, handbacks name their compile line delta, and three halves are recorded",
+    "19dde8b761 test-tidy: the tidy line gets an idle waiting lane for the onnx scripts so the gate opens",
+    "4c076d2e0b frontend-dedup: the two new reds from the 1003 landing are claimed in the promotion card table",
+    "dbb1c3b47d Merge the batch built at b6c222a45574: fsh-dev",
+    "540e14f3f2 module-cache, frontend-dedup: the interface rows hand back, and the two new reds from the 1003 landing get their own card",
+    "57ad93a6c4 frontend-dedup, defects: the null comparison record hands back, the seven-step deletion takes the freed lane, and the live bindings are corrected",
+    "a6c0f8597b test-tidy, red-tests: the verifier cleanup card opens with onnx first, and the residual reading hands back",
+    "a097017168 frontend-dedup, defects, release: the second deletion gets seven steps, the cache digest and 1000 handback are set, and the 0.3.0 docs switch is relayed",
+    "e3c6f49a4e defects: the source digest card gets its short text",
+    "e0239768fd defects: the source digest card opens and waits for a free lane",
+    "237027251c module-cache, defects, test-tidy: the rule head pool follow-up gets its own card, the projection fix hands back, and the tidy seat waits for a next card",
+    "0a2a5be629 frontend-dedup: the first deletion card opens and waits for a free lane",
+    "a1c6a27182 module-cache: the interface row card gets its short text",
+    "207f65f5c0 module-cache, function-value: the three follow-up cards go in and the tag identity scope is set",
+    "1af3630be2 module-cache, function-value: the 1003 default-write gap gets a card, and the deferred function value callee crash goes to its owner",
+    "06a40b5aad defects: the ruleset comment lands and the 1005 lane turns out to be waiting for a build slot",
+    "9df6d700ce Merge the batch built at 7bf94956dbf8: lane/C-1216-1035-ruleset-index-comment",
+    "42db09ae21 defects: the ruleset card was already on this line, and the rule instance adopt re-records the table",
+    "a14cecaef3 test-tidy: the ruleset comment handback, and the card it was missing",
+    "7e24debd47 module-cache: the closed-output work gets its card and waits for a free lane",
+    "0c40048a64 Merge fsh-dev into integration",
+    "fa20040bb9 frontend-dedup: the fallback entry branch lands as batch P and the next candidates are prechecked",
+    "b3fce52ab7 Merge the batch built at b7f0ed7a906d: lane/C-1216-1003-fallback-entries",
+    "347201befe release: the drift plans land in the fast lane and fsh-dev lands twice with the same tree",
+    "17bbe0fa3f Merge the batch built at b45220486782: lane/C-1216-1032-test-tidy-drift",
+    "f5eb5f9a14 red-tests, function-value, release: the gpu tree write is a cuBLAS log, the O batch fails on a field renamed to a method, and the fast lane takes the bracketed red fix",
+    "a591056cee Merge the batch built at f482b3a0c9c1: fsh-dev",
+    "a0f8f06c9e Merge the batch built at a1e75d3889f3: fsh-dev",
+    "8198bc998e test-tidy: the drift plan additions hand back and the slow parity red gets a card",
+    "978a9d7bd8 red-tests: the gpu tree write gets a card and the bracketed red name is read whole",
+    "e79ff0ab2b frontend-dedup: the fallback entry branch hands back and the null comparison record starts",
+    "7765d20033 red-tests: two gpu reds get cards and the explicit collect must finish before it returns",
+    "03899f6514 defects: the gpu observation row is absent while the gpu plans ran, and the collect request skips the pacing",
+    "cbcafb376d defects: the promotion publishes with no new red and the batch rank fix reaches develop",
+    "9155453d06 defects: the test tidy and rule entry branches land and their cards close",
+    "e964f9219e Merge record/promotion-375-fed8f273d52f into integration",
+    "00b188af7e defects: the deep helper closure replay may still carry the old table record",
+    "f8796854eb Merge the batch built at 466d5918d401: lane/C-1216-1027-inconsistent-fields, lane/C-1216-1004-rule-entry-per-program-table",
+    "4d1acd680e defects: the projection loses its function value to a pointer comparison",
+    "05b9f7c69d function-value: the function value tables move off the program and the next segment starts",
+    "23e61c277c defects: the instruction position rows are released with their code image",
+    "5f0043e2f7 defects: the nest lambda closure lands and the next batch takes the test tidy and rule entry branches",
+    "580cf871ff defects: the closure capture transpose works on the current tip and drops the refusal when the each branch lands",
+    "82882d4960 test-tidy: the inconsistent fields branch completes its handback on the new base",
+    "c16b5ea1e6 Merge the batch built at f13fbff89994: lane/C-1216-1016-rule-head-pool-module, lane/C-1216-946-nest-lambda-closure",
+    "23b393b5d5 module-cache: the unit cache answers the three questions and needs no wait on the interface rows",
+    "4d95d14cde defects: the each branch found its own walk registering capture parameters",
+    "a2ed920fdf defects: the next batch takes three branches and the unit cache reports three answers",
+    "32c1f3ca31 red-tests: the zero leaf state change lands on the fast lane and its card closes",
+    "5db5b98b87 Merge the batch built at b608e06b6439: lane/C-1216-906-zero-leaf-state",
+    "7799efe1ed defects: the batch rank rules land and the next promotion starts",
+    "b6511ae300 red-tests: the zero leaf state expectation is approved and the residual reading is next"
+  ],
+  "cards_read_at": "1b3333df4c8ea7ec49899f64dfd4f85ccf353c4c",
   "cards_at_publish": {
-    "read_at": "67e88fc557528b48a0bd95473a69cb7a6cad8778",
-    "known_by_card": [],
+    "read_at": "1b3333df4c8ea7ec49899f64dfd4f85ccf353c4c",
+    "known_by_card": [
+      {
+        "case": "modules.definitions kernels_expanded.fvm",
+        "card": "C-1216-1053"
+      },
+      {
+        "case": "modules.definitions kernels_expanded.jit",
+        "card": "C-1216-1053"
+      },
+      {
+        "case": "modules.definitions kernels_expanded.nvm",
+        "card": "C-1216-1053"
+      },
+      {
+        "case": "modules.definitions kernels_expanded.prl",
+        "card": "C-1216-1053"
+      },
+      {
+        "case": "modules.definitions mean_empty_expanded.fvm",
+        "card": "C-1216-1053"
+      },
+      {
+        "case": "modules.definitions mean_empty_expanded.jit",
+        "card": "C-1216-1053"
+      },
+      {
+        "case": "modules.definitions mean_empty_expanded.nvm",
+        "card": "C-1216-1053"
+      },
+      {
+        "case": "modules.definitions mean_empty_expanded.prl",
+        "card": "C-1216-1053"
+      },
+      {
+        "case": "modules.tensor binary_roundtrip",
+        "card": "C-1216-1049"
+      },
+      {
+        "case": "modules.tiles returned_closure_captures",
+        "card": "C-1216-1049"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "f97f33e2bcb35097acc5485e3301172f0de3471d",
-  "pushed_develop_sha": "67e88fc557528b48a0bd95473a69cb7a6cad8778",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "fed8f273d52f706c3668eee45bb955171487bdac",
+  "pushed_develop_sha": "759f34b44e3caf390406ff3460a06150f1db4a12",
+  "published_by": "promote.mjs publish, after the measurement"
 }

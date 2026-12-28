@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-1052"
+do = "重录 ast_hashes（约 1440 .cml 仅注释）、重生成 diagnostics/stdlib-reference/camel-for-ai/coverage-table、clang-format 超宽注释、check-doc-snippets（编不过入 PENDING+抬 PENDING_MAX；文档写错单列）；只跑诊断/docs/parse/repo 计划+smoke。"
+done = "生成物与 ast_hashes 与尖一致、只读检查绿、四处计划+smoke 过；PENDING 增量与 PENDING_MAX、文档写错清单已报；规则 29/30、guards/AST/traces、树净/枝尖/底/笔数/merge-tree、src/compile 净增减一行；单独成批合（在编批之后）。"
