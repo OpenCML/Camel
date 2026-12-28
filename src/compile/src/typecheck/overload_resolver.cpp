@@ -645,6 +645,9 @@ struct Fit {
     bool generic          = false;
     bool conditionFailed  = false;
     bool conditionUnknown = false;
+    /// The candidate takes the arguments only after they enter its parameters (the written
+    /// pass's retry): the written pass counts it only when no candidate takes them as written.
+    bool enteredOnly = false;
     std::string conditionText;
     /// A native operator rule whose result the rule computed from the argument types (no fixed
     /// signature): the resolved signature and its exit type, when the rule stated them.
@@ -1089,7 +1092,7 @@ Type *argumentMatchType(const ArgView &arg, Type *parameter, const ResolveEnv &e
 
 Fit fitCall(
     const UseSite &inputSite, const Candidate &candidate, const ResolveEnv &env,
-    bool rangesEnter = true) {
+    bool rangesEnter = true, bool positionsArguments = false) {
     Fit fit;
     fit.generic = candidate.isGeneric();
     // The three fitting rules besides plain type compatibility, stated here once by rule and
@@ -1108,6 +1111,22 @@ Fit fitCall(
     // out is completed here by the default its declaration writes (rule ②), and the binding, the
     // fit and the condition all read the one completed list.
     UseSite site = inputSite;
+    // A composite literal written at a position the call states is typed by that position
+    // (design principles 5.1): the elements it wrote take the position's element type and the
+    // element it computes is checked against that type. The graph builder builds the literal at
+    // the parameter's type when the call names one declaration, and the literal has no type of
+    // its own before that (a constant one is of its written elements' type, a computed one of
+    // none), so the position is the type this fit reads it with.
+    const auto writtenCompositeLiteral = [](const ArgView &arg) {
+        if (arg.fromDefault || arg.node == nullptr) {
+            return false;
+        }
+        if (arg.node->type() == gct::NodeKind::DATA) {
+            return arg.node->data() != nullptr && arg.node->data()->type() != nullptr &&
+                   camel::core::type::isComposite(arg.node->data()->type()->code());
+        }
+        return gct::computedCompositeLiteral(arg.node);
+    };
     // An operator's written arguments can be untyped while the checker walks a generic or
     // lambda body: a receiver parameter (`y + 1`, `v * 2`) has no type until the call supplies
     // it, and the graph builder reads the call with the concrete types. A `void` operand is not
@@ -1493,6 +1512,14 @@ Fit fitCall(
     }
     for (size_t i = 0; i < fixedNorm; ++i) {
         const ArgView &arg = site.normArgs[i];
+        if (positionsArguments && writtenCompositeLiteral(arg)) {
+            // The call's one declaration gives the literal its type: the position is the type it
+            // is written for, so it is not left open for the builder to type.
+            Type *written = signature->normTypeAt(i);
+            if (written != nullptr && camel::core::type::isComposite(written->code())) {
+                continue;
+            }
+        }
         if (!arg.fromDefault && !isConcrete(arg.type) && !deferredLambdaArgument(arg, env) &&
             !openTypeArgument(arg) && !fitsArg(signature->normTypeAt(i), arg)) {
             fit.state = Fit::State::Undecided;
@@ -1686,20 +1713,36 @@ Fit fitCall(
         // comparing it as the parameter's type made a fixed-arity candidate applicable and let
         // it win over the generic one the builder can still resolve from its own argument
         // types. The record stays undecided and the builder's own reading answers the call.
+        // A composite literal at a position the call's one declaration states takes the
+        // parameter's type (design principles 5.1); the graph builder builds the argument so.
+        const auto atPosition = [&](size_t i) {
+            Type *parameter = resolved->normTypeAt(i);
+            return positionsArguments && writtenCompositeLiteral(site.normArgs[i]) &&
+                   parameter != nullptr && camel::core::type::isComposite(parameter->code());
+        };
         for (size_t i = 0; i < normCount; ++i) {
             const ArgView &arg = site.normArgs[i];
-            if (!arg.fromDefault && arg.type == nullptr && !deferredLambdaArgument(arg, env)) {
+            if (!arg.fromDefault && arg.type == nullptr && !deferredLambdaArgument(arg, env) &&
+                !atPosition(i)) {
                 fit.bindings.clear();
                 fit.state = Fit::State::Undecided;
                 return fit;
             }
         }
+        // An untyped lambda argument has no written type: the position's function type fills its
+        // parameter types (design principles 5.9), so a candidate whose fit needs that fill is a
+        // fit by entering, not a written one -- two overloads take such a call as ambiguous and
+        // the lambda's parameter is reported.
+        bool deferredLambda = false;
         type_vec_t withActual;
         withActual.reserve(withCount);
         for (const ArgView *arg : orderedWith) {
             const size_t index = withActual.size();
             Type *parameter    = resolved->withTypeAt(index);
             Type *given        = argumentMatchType(*arg, parameter, env);
+            if (deferredLambdaArgument(*arg, env)) {
+                deferredLambda = true;
+            }
             if (arg->fromDefault && given != nullptr) {
                 // A completed default was created with the declaration's parameter type, the
                 // template's variables unbound: the position's type is what the call bound them to.
@@ -1716,11 +1759,15 @@ Fit fitCall(
         actual.reserve(normCount);
         for (size_t i = 0; i < normCount; ++i) {
             Type *parameter = resolved->normTypeAt(i);
+            if (deferredLambdaArgument(site.normArgs[i], env)) {
+                deferredLambda = true;
+            }
             actual.push_back(argumentForCheck(
                 parameter,
                 rangeActual(
                     signature->normTypeAt(i),
-                    argumentMatchType(site.normArgs[i], parameter, env))));
+                    atPosition(i) ? parameter
+                                  : argumentMatchType(site.normArgs[i], parameter, env))));
         }
         if (!StaticFuncTypeResolver(resolved).resolve(withActual, actual).has_value()) {
             // The builder tries the call a second time with the arguments that enter their
@@ -1794,6 +1841,10 @@ Fit fitCall(
             if (!entered) {
                 return fit;
             }
+            fit.enteredOnly = true;
+        }
+        if (deferredLambda) {
+            fit.enteredOnly = true;
         }
     }
     const ConditionAnswer answer =
@@ -2973,6 +3024,13 @@ Resolution resolveStage(
     std::vector<Fit> fits;
     fits.reserve(resolution.candidates.size());
     bool unmetProgram = false;
+    // A call of a name that carries one declaration gives its arguments that declaration's
+    // parameter positions (the graph builder's `signatureForArgumentContext`): a written
+    // composite literal is built at the parameter's type. A name with several declarations says
+    // nothing about which position the call means, and the literal keeps its written type.
+    const bool positionsArguments = effectiveSite.kind == UseSiteKind::Call &&
+                                    !effectiveSite.operatorSite &&
+                                    resolution.candidates.size() == 1;
     for (const Candidate &candidate : resolution.candidates) {
         UseSite candidateSite = effectiveSite;
         if (plan != nullptr && plan->applies && !plan->unresolved) {
@@ -3023,7 +3081,13 @@ Resolution resolveStage(
             // the rule's own resolver answers it, as the builder's group path always did.
             fit = fitOperator(candidateSite, candidate, env);
         } else {
-            fit = fitCall(candidateSite, candidate, env, rangesEnter);
+            fit = fitCall(
+                candidateSite,
+                candidate,
+                env,
+                rangesEnter,
+                positionsArguments && candidate.form == Candidate::Form::CamelFunction &&
+                    !candidate.isGeneric() && !candidate.decorated);
         }
         if (fit.conditionFailed) {
             const std::string text = fit.conditionText.empty() && candidate.when != nullptr
@@ -3082,6 +3146,23 @@ Resolution resolveStage(
             resolution.undecidedSignatures.push_back(declared);
         }
         fits.push_back(std::move(fit));
+    }
+
+    if (stage == 0 && effectiveSite.kind == UseSiteKind::Call && !effectiveSite.operatorSite) {
+        // The written pass admits the arguments' own types; a candidate that takes them only
+        // after they enter its parameters (the retry in the fit) belongs to the entering pass
+        // when some candidate takes them as written. The builder's written pass reads them so:
+        // the written match wins over one that would only hold after entering.
+        const bool writtenTakes = std::ranges::any_of(fits, [](const Fit &fit) {
+            return fit.state == Fit::State::Yes && !fit.enteredOnly;
+        });
+        if (writtenTakes) {
+            for (Fit &fit : fits) {
+                if (fit.state == Fit::State::Yes && fit.enteredOnly) {
+                    fit.state = Fit::State::No;
+                }
+            }
+        }
     }
 
     std::vector<size_t> applicable;
