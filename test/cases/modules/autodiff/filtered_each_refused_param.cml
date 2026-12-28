@@ -1,0 +1,23 @@
+/**
+ * A filtered `each` whose body hands the element itself back, over an array parameter that
+ * carries a gradient, is refused by name at the EACH inside the callee: the caller builds the
+ * array from the differentiated `w`, so the callee's iterated array is active and the filter
+ * leaves the element cotangent without a position to return to. The refusal names the filter
+ * and the iterated array's gradient, and no value is printed.
+ */
+import { with_grad } from autodiff
+
+func keptSum(s: float[]) => float {
+    return (each for x in s if x > 6.0 do x)->last
+}
+
+with <w: float>
+func loss() => float {
+    let s = [w, w * 2.0, w * 4.0]
+    return keptSum(s)
+}
+
+func main() sync {
+    let (v, g) = with_grad(loss)<2.0>()
+    println('loss {} grad {}'->format<v, g>)
+}

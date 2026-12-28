@@ -3494,3 +3494,67 @@ expect_exit = 0
 expect_stdout_exact = "fold plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nstream_fold plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nwhile plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\neach plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nmap plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\nhof plain  15.0  grad  15.0  fd  15.000000000000568  ok  true\ntwo plain  45.0  grad  45.0  fd  45.00000000007276  ok  true\nnested plain  30.0  grad  30.0  fd  30.000000000001137  ok  true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "filtered_each_refused.array"
+desc = "A filtered `each` whose body hands the element itself back, over an array that carries a gradient built in the differentiated function: the EACH's tape records only the kept rounds and no round position, so the element cotangent has no place to return to; refused by name at the EACH, in the words the computing-body rule uses for the same shape, and no value is printed."
+kind = "negative"
+case = "../../../cases/modules/autodiff/filtered_each_refused_array.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_line = 14
+expect_diagnostic_column = 13
+expect_stderr_contains = ["autodiff: an 'each' that filters or collects its rounds in arrival order and whose iterated array or stream carries a gradient has no rule for that gradient yet"]
+expect_stdout_not_contains = ["loss "]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "filtered_each_refused.param"
+desc = "A filtered `each` whose body hands the element itself back, over an array parameter the caller fills from a differentiated value: refused by name at the EACH inside the callee, at the EACH's own place in the source, and no value is printed."
+kind = "negative"
+case = "../../../cases/modules/autodiff/filtered_each_refused_param.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_line = 11
+expect_diagnostic_column = 13
+expect_stderr_contains = ["autodiff: an 'each' that filters or collects its rounds in arrival order and whose iterated array or stream carries a gradient has no rule for that gradient yet"]
+expect_stdout_not_contains = ["loss "]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "filtered_each_refused.stream"
+desc = "A filtered `each` whose body hands the element itself back, over a stream parameter the caller's loop builds from a differentiated value: refused by name at the EACH inside the callee, since a dropped round's cotangent has no position among the stream's positions to return to, and no value is printed."
+kind = "negative"
+case = "../../../cases/modules/autodiff/filtered_each_refused_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_line = 11
+expect_diagnostic_column = 13
+expect_stderr_contains = ["autodiff: an 'each' that filters or collects its rounds in arrival order and whose iterated array or stream carries a gradient has no rule for that gradient yet"]
+expect_stdout_not_contains = ["loss "]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "filtered_each_refused.arrived"
+desc = "An arrived `each` whose body hands the element itself back, over an array that carries a gradient: arrival order does not follow the space's positions, so the EACH is refused by name at its own place with the same sentence as a filter over a gradient-carrying space, and no value is printed."
+kind = "negative"
+case = "../../../cases/modules/autodiff/filtered_each_refused_arrived.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_line = 13
+expect_diagnostic_column = 13
+expect_stderr_contains = ["autodiff: an 'each' that filters or collects its rounds in arrival order and whose iterated array or stream carries a gradient has no rule for that gradient yet"]
+expect_stdout_not_contains = ["loss "]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

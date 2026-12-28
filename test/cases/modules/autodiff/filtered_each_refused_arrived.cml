@@ -1,0 +1,19 @@
+/**
+ * An arrived `each` — the join numbered by the order the rounds finish — whose body hands the
+ * element itself back, over an array that carries a gradient, is refused by name at the EACH:
+ * arrival order does not follow the space's positions, and the element cotangent has no place
+ * to return to. The array is built from the differentiated `w`, so it carries a gradient; the
+ * refusal is the same sentence a filtered or arrived computing body over such a space gets.
+ */
+import { with_grad } from autodiff
+
+with <w: float>
+func loss() => float {
+    let s = [w, w * 2.0, w * 4.0]
+    return (each arrived for x in s if x > 6.0 do x)->last
+}
+
+func main() sync {
+    let (v, g) = with_grad(loss)<2.0>()
+    println('loss {} grad {}'->format<v, g>)
+}

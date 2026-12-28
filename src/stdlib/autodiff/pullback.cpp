@@ -1374,6 +1374,14 @@ class ForwardRewrite {
     /// Gives an EACH whose body computes a tape and records the projection of its value as a
     /// call site whose pullback is the synthesized reverse EACH.
     void rewriteEach(gc_node_ref_t each);
+    /// Whether a Keep- or Arrived-joined EACH iterates one array or stream that carries a gradient
+    /// and reads a differentiated value: no positional gradient rule covers such a space.
+    bool filteredOrArrivedOverGradientSpace(gc_node_ref_t each);
+    /// Refuses such an EACH by name. `rewriteEach` asks it of a computing body, and `run` asks it
+    /// at the identity classification of a body that hands out the element itself: the identity
+    /// transpose moves an array's cotangent to the space's own, which a space whose rounds a
+    /// filter drops or arrival order renumbers does not keep.
+    void refuseFilteredOrArrivedEach(gc_node_ref_t each);
     /// Whether a value depends, through the graph's data and control edges, on a port that
     /// carries a tangent. A loop over an array that does not can never need the array's
     /// gradient: nothing differentiated flows into it, so its reverse pass does not carry one
@@ -2316,6 +2324,15 @@ void ForwardRewrite::run() {
     }
     for (gc_node_ref_t each : eaches) {
         if (eachIsTheElement(draft().view(), each)) {
+            // A Keep- or Arrived-joined EACH whose body hands out the element is not the identity
+            // whenever its iterated space is one active array or stream: a dropped round leaves no
+            // position in the result for the space's element, and arrival order numbers a position
+            // by completion rather than by the element's place. `rewriteEach` refuses a computing
+            // body over that space by name; the identity path is not where `rewriteEach` runs, so
+            // the same refusal is made here and the EACH is not entered as an identity.
+            if (filteredOrArrivedOverGradientSpace(each)) {
+                refuseFilteredOrArrivedEach(each);
+            }
             identityEaches_.insert(each);
         }
     }
@@ -3394,6 +3411,29 @@ void buildEachReverseClosure(
     setResult(transaction, addAggregate(transaction, siteTangents, results));
 }
 
+bool ForwardRewrite::filteredOrArrivedOverGradientSpace(gc_node_ref_t each) {
+    const auto payload = draft().eachBodyOf(each);
+    if (payload.join == rt::EachJoin::Collect || payload.spaceForm != 0) {
+        return false;
+    }
+    const std::vector<gc_node_ref_t> normInputs = copyOf(draft().normInputsOf(each));
+    if (normInputs.size() != 1) {
+        return false;
+    }
+    const gc_node_ref_t space = normInputs.front();
+    Type *const spaceType     = typeOf(transaction_, space);
+    return spaceType != nullptr &&
+           (spaceType->code() == TypeCode::Array || spaceType->code() == TypeCode::Stream) &&
+           carriesGradient(spaceType) && dependsOnTangentPort(space);
+}
+
+void ForwardRewrite::refuseFilteredOrArrivedEach(gc_node_ref_t each) {
+    failAt(
+        draft().nodeOrigin(each),
+        "an 'each' that filters or collects its rounds in arrival order and whose iterated "
+        "array or stream carries a gradient has no rule for that gradient yet");
+}
+
 void ForwardRewrite::rewriteEach(gc_node_ref_t each) {
     EachBodyPlan &plan = engine_.eachBodyPlanFor(transaction_, each);
     if (plan.dyType == nullptr || plan.tapeElementType == nullptr) {
@@ -3455,11 +3495,8 @@ void ForwardRewrite::rewriteEach(gc_node_ref_t each) {
             "an 'each' whose iterated space is not one array or stream and whose elements can "
             "carry a gradient has no derivative rule");
     }
-    if (carryArray && payload.join != rt::EachJoin::Collect) {
-        failAt(
-            draft.nodeOrigin(each),
-            "an 'each' that filters or collects its rounds in arrival order and whose iterated "
-            "array or stream carries a gradient has no rule for that gradient yet");
+    if (filteredOrArrivedOverGradientSpace(each)) {
+        refuseFilteredOrArrivedEach(each);
     }
     std::vector<Type *> tapeTypes{plan.valueType};
     tapeTypes.insert(tapeTypes.end(), plan.residualTypes.begin(), plan.residualTypes.end());
