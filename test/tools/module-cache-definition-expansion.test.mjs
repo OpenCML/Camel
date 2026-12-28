@@ -82,9 +82,21 @@ function phaseRows(stderr) {
     return rows
 }
 
+// The case says the operator's own derivative rule and the gradient through its definition are
+// different algorithms that agree within a tolerance, not bit for bit: a line reads
+// `<name> ok <relative difference>` while the difference is below 1e-5. The reading here is that
+// every gradient is printed ok; the three runs are then held to the same bytes.
+const GRADIENT_TOLERANCE = 1e-5
 const GRADIENT_NAMES = ['softmax', 'softmax 0', 'log_softmax', 'mean', 'relu', 'sigmoid']
 function gradientsPrinted(stdout) {
-    return GRADIENT_NAMES.every((name) => stdout.includes(`${name} ok 0.0\n`))
+    return GRADIENT_NAMES.every((name) => {
+        const line = stdout.split('\n').find((row) => row.startsWith(`${name} ok `))
+        if (line === undefined) {
+            return false
+        }
+        const relative = Number(line.slice(`${name} ok `.length))
+        return Number.isFinite(relative) && relative >= 0 && relative < GRADIENT_TOLERANCE
+    })
 }
 
 const off = run(['--no-cache'])
