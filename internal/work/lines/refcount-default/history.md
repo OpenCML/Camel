@@ -885,3 +885,10 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **改动面（准后）**：(1) 建 Function 值处（`staticFunctionValue`、`bindFunctionValue`、`linkCaptureSites` 及调用点）把两件事分开成形，去掉「值使用点把目标图参数化/改形」；(2) 删 `valueHoldsClosureShape` 及 `unitIsCacheWritable`、`canonicalizeCacheableGraphs` 的对应分支；(3) 写端函数常量恒空封闭；(4) 装载端 `unit_body_load` 按目标图自己的捕获端口核 BIND 交来的值；(5) `docs/internals/modules-units.cn.md` 对应段。
 - **判据**：同一导入模块、同一主程序里一处把它函数当值用、一处不用：冷写出的 UnitBody 逐字相同；两处热读都命中、输出与冷同（也与缓存关同）；`valueHoldsClosureShape` 删净；`-Changed` 对届时表 NEW=0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。**动前只读核一处**：图的捕获端口今天建图时定形还是值使用后才定形（`linkCaptureSites` 的捕获节点谁写、`parameterizeCallee` 的 With 参数化何时发生）；若由值使用定形，先并到建图时（声明+函数体）。
 - 已转决策者裁；先让车道做那处只读核（只读、不动代码）。
+
+## 2026-12-29T08:24+08:00 D-1229-92：1106 第 5 笔撤掉、不靠多采样；改钉"次数"（空闲块/位图字/页），两条计时用例撤出快层
+- 决策者：**判断噪声同意，处置改**——构建机不做性能测试；墙钟比值放快层迟早还会红，多采几次只是红得少些、还多花时间。**第 5 笔 `b4fa6585f1` 撤掉**（revert/本地 reset 回第 4 笔）。
+- **改钉次数**："每次分配的代价不随活值个数增长"→ **分配一次走过多少个空闲块、位图字或页；100k 与 1M 活值时这个数不变**；与负载无关、一趟就够。**调试构建里已有的计数能用就用**；没有就在**测试侧经现成的统计接口读**；**不给发布版的分配快路径加计数**。
+- **两条计时用例从快层撤出**，留作**手动跑的基准，只打印不判红绿**；改动按规则 29 单列。
+- **交回仍要那组真实纳秒数**：写明当时负载、各档轮流跑（100k/200k/400k/1M）。
+- 已转 lane-fact-layer 照此改：新"次数"钉例（100k 与 1M 计数相等）、plan 条目/过滤变化、probe 一行、规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree、换底到现尖 `570ebd5b14` 重跑 `-Changed -Tier fast` 对 389 表 NEW 0。
