@@ -154,12 +154,18 @@ bool Builder::enumVariantOfName(
 
 node_handle_t Builder::applyInternalOperator(
     const char *op, Type *typeArgument, const std::vector<GCT::node_ptr_t> &operands,
-    const GCT::node_ptr_t &origin) {
+    const GCT::node_ptr_t &origin, const type_vec_t *operandTypes) {
     oper_group_ptr_t group = builtinOperatorGroupNamed(op);
     if (group == nullptr) {
         group = importedOperatorGroupNamed(op);
     }
-    return applyInternalOperatorCall(tree_->makeDRef(op), group, typeArgument, operands, origin);
+    return applyInternalOperatorCall(
+        tree_->makeDRef(op),
+        group,
+        typeArgument,
+        operands,
+        origin,
+        operandTypes);
 }
 
 node_handle_t Builder::applyInternalOperator(
@@ -175,7 +181,8 @@ node_handle_t Builder::applyInternalOperator(
 
 node_handle_t Builder::applyInternalOperatorCall(
     const GCT::node_ptr_t &calleeNode, const oper_group_ptr_t &group, Type *typeArgument,
-    const std::vector<GCT::node_ptr_t> &operands, const GCT::node_ptr_t &origin) {
+    const std::vector<GCT::node_ptr_t> &operands, const GCT::node_ptr_t &origin,
+    const type_vec_t *operandTypes) {
     GCT::node_ptr_t callee = calleeNode;
     if (typeArgument != nullptr) {
         // The instance the call makes, as `f::<T>` gives one: the operator's result type is
@@ -191,6 +198,88 @@ node_handle_t Builder::applyInternalOperatorCall(
     }
     call->setOrigin(origin->origin());
     recordMadeCallOperator(call, group);
+    const oper_group_ptr_t equality = [&]() -> oper_group_ptr_t {
+        if (const char *name = camel::core::equalityOperatorGroup(); name != nullptr) {
+            if (oper_group_ptr_t known = builtinOperatorGroupNamed(name); known != nullptr) {
+                return known;
+            }
+            return importedOperatorGroupNamed(name);
+        }
+        return nullptr;
+    }();
+    if (group != nullptr && equality != nullptr && group == equality &&
+        group->resolvers().size() > 1 && typeArgument == nullptr) {
+        // A comparison the compiler makes of two written values (`case 3` against the subject of
+        // a guarded match, the tag of an enum case against its index) names `==`, a group of many
+        // rules (one kernel per type): the rule it uses is the one the operands' types select.
+        // Ask the group the way a call without a record is asked (the caller's reading of the
+        // operand types, or the types the checker recorded for the operands) and write that rule
+        // into the call, so the call carries the rule it uses instead of naming the group a
+        // second time when it is built. A group that states no single rule here keeps the call it
+        // was: the call's build asks the group then.
+        type_vec_t arguments;
+        if (operandTypes != nullptr && operandTypes->size() == operands.size()) {
+            arguments = *operandTypes;
+        } else {
+            arguments.reserve(operands.size());
+            for (const auto &operand : operands) {
+                arguments.push_back(typedTypeOf(operand));
+            }
+        }
+        for (Type *&type : arguments) {
+            type = valueTypeOf(type);
+        }
+        if (std::all_of(arguments.begin(), arguments.end(), [](Type *type) {
+                return type != nullptr;
+            })) {
+            std::vector<camel::core::type::StaticArg> operandStatics(operands.size());
+            std::vector<std::pair<std::string, std::string>> unmet;
+            std::vector<std::string> ambiguous;
+            const std::optional<oper_idx_ptr_t> chosen = resolveUnrecordedGroupedCall(
+                group,
+                {},
+                nullptr,
+                {},
+                arguments,
+                operandStatics,
+                unmet,
+                &ambiguous,
+                nullptr,
+                origin);
+            if (chosen.has_value() && ambiguous.empty()) {
+                std::optional<size_t> ruleIndex;
+                const auto &rules = group->resolvers();
+                for (size_t i = 0; i < rules.size(); ++i) {
+                    if (rules[i].first == (*chosen)->uri() &&
+                        group->operAt(i) == (*chosen)->oper()) {
+                        ruleIndex = i;
+                        break;
+                    }
+                }
+                const GCT::Tree::NodeId id = tree_->idOf(call);
+                if (ruleIndex.has_value() && id != GCT::Tree::kInvalidNodeId) {
+                    GCT::TypedTree::TypedNode &record = tree_->typed().entry(id);
+                    if (record.resolution == nullptr) {
+                        auto resolution    = std::make_shared<GCT::TypedTree::ResolutionRecord>();
+                        resolution->status = GCT::TypedTree::ResolutionRecord::Status::Selected;
+                        resolution->candidateCount = static_cast<std::uint32_t>(rules.size());
+                        record.resolution          = std::move(resolution);
+                        record.selected.kind       = GCT::TypedTree::SelectedDecl::Kind::Rule;
+                        GCT::TypedTree::ResolvedOperator &selected =
+                            record.selected.resolvedOperator;
+                        selected.group     = group.get();
+                        selected.ruleIndex = *ruleIndex;
+                        selected.uri       = (*chosen)->uri();
+                        selected.oper      = (*chosen)->oper();
+                    }
+                    // The call states its selection now: it is no longer a compiler-made call
+                    // without a record (`recordMadeCallOperator` noted it as one before the
+                    // operand types were known).
+                    madeCallsWithoutRecord_.erase(call);
+                }
+            }
+        }
+    }
     return visitLinkNode(call);
 }
 
@@ -590,6 +679,11 @@ Builder::visitEnumMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, Enu
     const std::string name      = bindTemporary(scrutinee);
     const node_handle_t tagNode = applyTagOperator(camel::core::oper::EnumTag, name, gct);
     const std::string tagName   = bindTemporary(tagNode);
+    // The tag and the index of a case are both `int` (the operator's result type and the data
+    // the case's index is): the `==` that tests them is the `int` kernel, given here so the
+    // comparison the compiler makes carries the rule it uses.
+    Type *tagType = valueTypeOf(nodeTypeOf(tagNode));
+    const type_vec_t tagCompareTypes{tagType, tagType};
 
     std::vector<Arm> arms;
     const GCT::node_ptr_t wildcard = [&] {
@@ -982,7 +1076,11 @@ Builder::visitEnumMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, Enu
         for (const Arm &arm : arms) {
             CaseStep caseStep;
             caseStep.condition = applyInternalOperator(
-                "__eq__", nullptr, {tree_->makeDRef(tagName), indexData(arm.tag)}, arm.caseNode);
+                "__eq__",
+                nullptr,
+                {tree_->makeDRef(tagName), indexData(arm.tag)},
+                arm.caseNode,
+                &tagCompareTypes);
             caseStep.exec  = bodyOf(arm.caseNode);
             caseStep.guard = tree_->caseGuardOf(arm.caseNode);
             caseStep.bind  = [&bindFields, arm] { bindFields(arm); };
@@ -1011,7 +1109,8 @@ Builder::visitEnumMatch(const GCT::node_ptr_t &gct, node_handle_t scrutinee, Enu
             "__eq__",
             nullptr,
             {tree_->makeDRef(tagName), indexData(arm.tag)},
-            arm.caseNode);
+            arm.caseNode,
+            &tagCompareTypes);
         std::vector<arm_ptr_t> two(2);
         two[0] = buildArm(arm.caseNode, [&] {
             bindFields(arm);
