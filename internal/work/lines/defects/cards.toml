@@ -21,11 +21,6 @@ do = "974 同类隐患：src/stdlib/tiles/src/shape_metadata.cpp:34 everyDirectC
 done = "tiles everyDirectCall 对 by-name 静态引用不漏判（program-aware 静态视图或复用 reachable）；一例钉住；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1107"
-do = "1091 交回披露（D-1229-37）：defun 输出图的 enum/wrapper 命名与顺序仍随 TypeId 序（FnValue_<variant>_<index> 的 index、wraps 向量与 wrap$<tag> 标签、accepted 的 TypeId 遍历）；报告文本已与 TypeId 无关。先只读列牵连容器，改成程序序（GraphId）并钉一例。"
-done = "enum/wrapper 的命名与顺序不再随 TypeId 序（按程序序/GraphId）；一例钉住；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1110"
 do = "nested.confusion.nvm/.fvm 仍 XFAIL：jvp 拒体内造的函数值调用（jvp.cpp:4925–4941 JvpLift::liftCall；blame 39643240c5 卡 668）；known_fail_ends_when 已改 {prints…}、owner lane-defects。修到过或按名拒并摘 known_fail。"
 done = "nested.confusion nvm/fvm 通过或按名拒并记行；摘 known_fail 后 -Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
@@ -34,11 +29,6 @@ done = "nested.confusion nvm/fvm 通过或按名拒并记行；摘 known_fail �
 id = "C-1216-1103"
 do = "D-1229-47 步 2：先答清 skip=call-value-missing param=1 node=9 arg=7 的节点/形参/前向值来自哪个节点/丢在签名还是调用处（补 1083 需求表，不在调用处补）；再交两边差异清单；臂内各支改调 members/ 顶层同一份，区域只给种子与停点，删 runSeeded 自写各支；1031 的 9 条慢红并入。"
 done = "runSeeded 自写各支删净、改调顶层同一份；差异清单已交；grad_vmap_f 与 compositions.hessian 四后端转绿、摘 known_fail；transpose 目录净行数为负；转置期望不变；1031 9 条慢红转绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
-id = "C-1216-1113"
-do = "D-1229-54 裁：删 EachKeyed 死拒例（cause、句子、each.cpp:307、walk.cpp:141 两处代码、计划头行）；skeleton 第 5、7 节同一笔改成「带键的 each 结果是映射，映射没有切空间，按类型拒绝」；确认那句报错点得出是哪个值、什么类型；先只读列牵连。"
-done = "死拒例与 skeleton §5/§7 对齐（按裁删拒例/字段/句/头行，或文档改实情）；牵连列清；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
 id = "C-1216-1118"
