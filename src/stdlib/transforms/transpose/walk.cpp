@@ -1007,47 +1007,97 @@ bool buildTransposeMember(
         // a region, a loop or a branch. That is the whole difference between the two shapes a call
         // site can fail on, so it is recorded where the walk stops rather than guessed at the call.
         bool stoppedAtARegion = false;
-        std::function<gc_node_ref_t(gc_node_ref_t)> forward;
-        std::function<gc_node_ref_t(gc_node_ref_t)> forwardCore;
-        // A value of the source is copied into the region of the new graph that stands for the
-        // region it was computed in: a branch's arm that reads a value of its round must not be the
-        // place the value is written, because the other arm reads it too. The map is filled while a
-        // branch is reversed (source region -> new region).
-        std::unordered_map<uint32_t, uint32_t> forwardRegionOf;
+        // The forward copy of a source value, asked with the region the walk is reading it in: a
+        // value computed in that region is copied into the region of the new graph that stands for
+        // it, once per region, while a value computed outside it is the outer region's copy and is
+        // not written again inside. The table below is keyed by value and region for that reason;
+        // `forwardOf` keeps the copy for the value's own region, which is the one the shape
+        // witnesses and the zero builders read.
+        std::function<gc_node_ref_t(gc_node_ref_t, uint32_t)> forward;
+        std::function<gc_node_ref_t(gc_node_ref_t, uint32_t)> forwardCore;
+        // The region of the new graph that stands for a region of the source: seeded with the root,
+        // filled while a branch is reversed (its join writes into the region the branch stands in)
+        // and while a region's own walk runs (the copy being written there). A branch's arm that
+        // reads a value of its round must not be the place the value is written, because the other
+        // arm reads it too.
+        std::unordered_map<uint32_t, uint32_t> newRegionOf;
+        newRegionOf.emplace(0, draft.insertRegion());
+        // One entry per (value, region): the copy the walk made for that region still. A region
+        // left behind by a walk keeps its entries -- its values stand in the region around the
+        // walk's own, which every later read can reach.
+        std::unordered_map<std::uint64_t, gc_node_ref_t> forwardedIn;
+        const auto forwardKey = [](gc_node_ref_t ref, uint32_t region) -> std::uint64_t {
+            return (static_cast<std::uint64_t>(ref) << 32) | static_cast<std::uint64_t>(region);
+        };
+        // Puts a region's mapping back when the walk that set it returns.
+        struct RestoreRegion {
+            std::unordered_map<uint32_t, uint32_t> &map;
+            uint32_t key;
+            bool had;
+            uint32_t previous;
+            ~RestoreRegion() {
+                if (had) {
+                    map[key] = previous;
+                } else {
+                    map.erase(key);
+                }
+            }
+        };
         // What the arms of a reversed branch landed on a value that stands in the region the branch
         // stands in (or outside it) and that is no stop: the branch answers it beside the stops'
         // cotangents, and its caller -- the walk of that region -- takes it as a cotangent of the
         // value, right after the call. (value, cotangent), in the order the branch answered them.
         std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> pendingHome;
-        forward = [&](gc_node_ref_t ref) -> gc_node_ref_t {
+        forward = [&](gc_node_ref_t ref, uint32_t region) -> gc_node_ref_t {
             if (ref >= nodeCount) {
                 return rt::kInvalidNodeRef;
             }
+            // A value computed outside the region being read is the outer region's copy; only a
+            // value of the region itself is written there.
+            const uint32_t home = executingRegionOf(*function, ref);
+            if (home != region) {
+                return forward(ref, home);
+            }
+            const std::uint64_t key = forwardKey(ref, region);
+            if (const auto known = forwardedIn.find(key); known != forwardedIn.end()) {
+                return known->second;
+            }
             if (forwardOf[ref] != rt::kInvalidNodeRef) {
+                forwardedIn.emplace(key, forwardOf[ref]);
                 return forwardOf[ref];
+            }
+            // A value of the region is written where the new graph stands that region: into the
+            // region being written where the walk has not yet said where the region goes.
+            const auto standing  = newRegionOf.find(region);
+            const uint32_t saved = draft.insertRegion();
+            const uint32_t place = standing != newRegionOf.end() ? standing->second : saved;
+            if (place != saved) {
+                draft.setInsertRegion(place);
             }
             // What a round was handed is a function of the round's number: the member reversing the
             // region writes that function (`roundValue`) and this is where the value of a round's
             // port is asked for. The answer is cached like any other forwarded value.
+            gc_node_ref_t made = rt::kInvalidNodeRef;
             if (walkCtx.roundValue) {
-                const gc_node_ref_t made = walkCtx.roundValue(ref);
-                if (made != rt::kInvalidNodeRef) {
-                    forwardOf[ref] = made;
-                    return made;
-                }
+                made = walkCtx.roundValue(ref);
             }
-            const auto where = forwardRegionOf.find(executingRegionOf(*function, ref));
-            if (where == forwardRegionOf.end()) {
-                return forwardCore(ref);
+            if (made == rt::kInvalidNodeRef) {
+                made = forwardCore(ref, region);
             }
-            const uint32_t saved = draft.insertRegion();
-            draft.setInsertRegion(where->second);
-            const gc_node_ref_t made = forwardCore(ref);
             draft.setInsertRegion(saved);
+            if (made != rt::kInvalidNodeRef) {
+                forwardedIn.emplace(key, made);
+                forwardOf[ref] = made;
+            }
             return made;
         };
-        walkCtx.forwardValue = forward;
-        forwardCore = [&](gc_node_ref_t ref) -> gc_node_ref_t {
+        // The same forward, asked with the region the walk is reading in: what a member or a shape
+        // builder is handed, since a value it asks for is a value of the region it is reversing.
+        std::function<gc_node_ref_t(gc_node_ref_t)> forwardAt = [&](gc_node_ref_t ref) {
+            return forward(ref, walkCtx.region);
+        };
+        walkCtx.forwardValue = forwardAt;
+        forwardCore          = [&](gc_node_ref_t ref, uint32_t region) -> gc_node_ref_t {
             if (ref >= nodeCount) {
                 return rt::kInvalidNodeRef;
             }
@@ -1211,7 +1261,7 @@ bool buildTransposeMember(
                     complete = false;
                     return rt::kInvalidNodeRef;
                 }
-                const gc_node_ref_t tuple = forward(read->value);
+                const gc_node_ref_t tuple = forward(read->value, region);
                 if (tuple == rt::kInvalidNodeRef) {
                     return rt::kInvalidNodeRef;
                 }
@@ -1232,13 +1282,13 @@ bool buildTransposeMember(
                 // The copy states the construction again: the template, the copied values
                 // and the slot each fills. A construction is a value, so it takes a slot of
                 // its own.
-                const gc_node_ref_t copiedTemplate = forward(fill->tmpl);
+                const gc_node_ref_t copiedTemplate = forward(fill->tmpl, region);
                 if (copiedTemplate == rt::kInvalidNodeRef) {
                     return rt::kInvalidNodeRef;
                 }
                 std::vector<gc_node_ref_t> copiedValues;
                 for (gc_node_ref_t input : fill->values) {
-                    const gc_node_ref_t copied = forward(input);
+                    const gc_node_ref_t copied = forward(input, region);
                     if (copied == rt::kInvalidNodeRef) {
                         return rt::kInvalidNodeRef;
                     }
@@ -1267,7 +1317,7 @@ bool buildTransposeMember(
                 }
                 std::vector<gc_node_ref_t> captures;
                 for (gc_node_ref_t input : function->withInputsOf(ref)) {
-                    const gc_node_ref_t copied = forward(input);
+                    const gc_node_ref_t copied = forward(input, region);
                     if (copied == rt::kInvalidNodeRef) {
                         return rt::kInvalidNodeRef;
                     }
@@ -1291,7 +1341,7 @@ bool buildTransposeMember(
                 // forward copy is the same step the FUNC branch below takes for a call by name.
                 std::vector<gc_node_ref_t> with;
                 for (gc_node_ref_t input : function->withInputsOf(ref)) {
-                    const gc_node_ref_t copied = forward(input);
+                    const gc_node_ref_t copied = forward(input, region);
                     if (copied == rt::kInvalidNodeRef) {
                         return rt::kInvalidNodeRef;
                     }
@@ -1303,7 +1353,7 @@ bool buildTransposeMember(
                 }
                 std::vector<gc_node_ref_t> arguments;
                 for (gc_node_ref_t input : function->normInputsOf(ref)) {
-                    const gc_node_ref_t copied = forward(input);
+                    const gc_node_ref_t copied = forward(input, region);
                     if (copied == rt::kInvalidNodeRef) {
                         return rt::kInvalidNodeRef;
                     }
@@ -1335,7 +1385,7 @@ bool buildTransposeMember(
                 }
                 std::vector<gc_node_ref_t> copied;
                 for (gc_node_ref_t input : function->normInputsOf(ref)) {
-                    const gc_node_ref_t argument = forward(input);
+                    const gc_node_ref_t argument = forward(input, region);
                     if (argument == rt::kInvalidNodeRef) {
                         return rt::kInvalidNodeRef;
                     }
@@ -1360,7 +1410,7 @@ bool buildTransposeMember(
                     complete         = false;
                     return rt::kInvalidNodeRef;
                 }
-                const gc_node_ref_t carried = forward(behind);
+                const gc_node_ref_t carried = forward(behind, region);
                 if (carried != rt::kInvalidNodeRef) {
                     forwardOf[ref] = carried;
                 }
@@ -1379,7 +1429,7 @@ bool buildTransposeMember(
             const auto *body = function->nodeBodyAs<camel::runtime::GCOperBody>(ref);
             std::vector<gc_node_ref_t> inputs;
             for (gc_node_ref_t input : function->normInputsOf(ref)) {
-                const gc_node_ref_t copied = forward(input);
+                const gc_node_ref_t copied = forward(input, region);
                 if (copied == rt::kInvalidNodeRef) {
                     return rt::kInvalidNodeRef;
                 }
@@ -1396,7 +1446,7 @@ bool buildTransposeMember(
             // value the pullback reads must carry what the forward call carried.
             std::vector<gc_node_ref_t> with;
             for (gc_node_ref_t input : function->withInputsOf(ref)) {
-                const gc_node_ref_t copied = forward(input);
+                const gc_node_ref_t copied = forward(input, region);
                 if (copied == rt::kInvalidNodeRef) {
                     return rt::kInvalidNodeRef;
                 }
@@ -1418,7 +1468,7 @@ bool buildTransposeMember(
             if (isConstant(ref)) {
                 return constantValue(ref);
             }
-            return forward(ref);
+            return forwardAt(ref);
         };
         // The exit's cotangent is the caller's: `transpose(f)(x, 1.0)` asks what `1.0` pulls back
         // to. It is seeded before the walk, because the walk starts there and goes backwards.
@@ -1449,120 +1499,6 @@ bool buildTransposeMember(
         // The order both sweeps below walk the graph in -- the graph's, not the ids'
         // (`cotangentWalkOrder`) -- computed once for this member and shared with every arm.
         const std::vector<gc_node_ref_t> walkOrder = cotangentWalkOrder(function);
-        // The values an arm takes: a parameter (a stop), a residual projection, a constant, or a
-        // value the arm computes from those -- the shapes a cut half's arm has. A call's arguments
-        // ask this forward, and so does the oper branch's read of one element
-        // (`transposeLengthlessElementRead`); a shape none of them covers still stops the arm
-        // by name. `std::function` rather than `auto`: a value the arm computes is forwarded by
-        // rebuilding the operation from what its own inputs forward to, so the lambda answers
-        // itself -- the same shape `forward` has, and for the same reason. It is assigned before
-        // the arm walk runs, so a read that comes before any call reads it as well.
-        std::function<gc_node_ref_t(gc_node_ref_t)> forwardInArm;
-        forwardInArm = [&](gc_node_ref_t value) -> gc_node_ref_t {
-            const camel::runtime::GCNode *sourced = function->node(value);
-            if (sourced == nullptr) {
-                return rt::kInvalidNodeRef;
-            }
-            if (sourced->kind == rt::GCNodeKind::Port) {
-                // A capture the linear half declared is a port as well, and the graph
-                // being built already stands a port where it stands: `closurePortOf`,
-                // read first here for the same reason `forward()` reads it first. An
-                // arm of a cut half reads the values the cut carried -- `(x) => x*x`'s
-                // `x` is a residual, not a parameter -- so without this entry the arm's
-                // walk stops on the first parameter a callee's rule needs a value for:
-                // `arm-call region=1 callee=autodiff::mul_tangent<float>`, then
-                // `arm-stop ... arg=0`, then `skip=arm arm=0`.
-                if (const auto capture = closurePortOf.find(value);
-                    capture != closurePortOf.end()) {
-                    return capture->second;
-                }
-                // The port at position `i` of the original graph **is** parameter `i`,
-                // the same rule `forward()` reads: a graph has one port per parameter,
-                // in the order the parameters stand. The list to read it through is
-                // `portOfParam`, indexed by parameter; `paramPorts` holds one entry per
-                // *value* parameter only, so position `i` in it named the wrong
-                // parameter as soon as a value parameter stood before an answered one.
-                const auto ports = function->normPorts();
-                for (size_t i = 0; i < ports.size(); ++i) {
-                    if (ports[i] != value) {
-                        continue;
-                    }
-                    if (const gc_node_ref_t port =
-                            i < portOfParam.size() ? portOfParam[i] : rt::kInvalidNodeRef;
-                        port != rt::kInvalidNodeRef) {
-                        return port;
-                    }
-                    break;
-                }
-                // Not a parameter: a closure port of the half (a value the cut carried,
-                // the primal a rule reads) is a capture port of this member, and
-                // `forward` is the one entry that knows it.
-                return forward(value);
-            }
-            if (sourced->kind == rt::GCNodeKind::Data) {
-                return constantValue(value);
-            }
-            if (nodeOperatorOf(*function, value) == NodeOperator::Access) {
-                // A residual read: the forward copy answers it -- a member of the tape
-                // element, or of the tuple a parameter carries -- which is where a
-                // `split` half's per-round values are read from. Nothing else is read
-                // here: an `Accs` the forward walk cannot copy is a value this member
-                // has no other way to reach, and the arm stops by name (answering it
-                // from `paramPorts` would name a parameter as the holder of a value
-                // nobody had established it held).
-                return forward(value);
-            }
-            if (sourced->kind == rt::GCNodeKind::Oper) {
-                // A value the arm *computes* and hands to a call: `merged(x) = 2x + 5x`
-                // lifts to a sum whose rule binds the two summands, so the arm's
-                // `add_tangent(2x, 5x, dx, dc)` is passed two numbers that are not
-                // parameters -- and `add_tangent`'s transposed half still takes them as
-                // ports, because they are parameters it answers nothing for. The same
-                // move `forward()` makes for an operator answers it: the operation is
-                // rebuilt in the graph being built from the values its own inputs
-                // forward to, recursively, and nothing is invented -- an input the arm
-                // cannot forward stops the rebuild where it stops.
-                const auto *oper = function->nodeBodyAs<rt::GCOperBody>(value);
-                if (oper != nullptr) {
-                    std::vector<gc_node_ref_t> operands;
-                    bool allForwarded = true;
-                    for (gc_node_ref_t input : function->normInputsOf(value)) {
-                        const gc_node_ref_t copied = forwardInArm(input);
-                        if (copied == rt::kInvalidNodeRef) {
-                            allForwarded = false;
-                            break;
-                        }
-                        operands.push_back(copied);
-                    }
-                    // The operator's `<>` arguments are ports of the same node, after
-                    // the ordinary ones, and a rebuild that dropped them would build a
-                    // *different* operator: `softmax(x)` for `softmax<1>(x)`, a member
-                    // read with no member. The forward walk copies them for exactly
-                    // this reason, and an arm reads the same operators.
-                    std::vector<gc_node_ref_t> context;
-                    for (gc_node_ref_t input : function->withInputsOf(value)) {
-                        const gc_node_ref_t copied = forwardInArm(input);
-                        if (copied == rt::kInvalidNodeRef) {
-                            allForwarded = false;
-                            break;
-                        }
-                        context.push_back(copied);
-                    }
-                    if (allForwarded) {
-                        const gc_node_ref_t rebuilt =
-                            draft.addOperNode(sourced->dataType(), nullptr, oper->uri());
-                        if (!operands.empty()) {
-                            draft.setNormInputs(rebuilt, std::span<const gc_node_ref_t>(operands));
-                        }
-                        if (!context.empty()) {
-                            draft.setWithInputs(rebuilt, context);
-                        }
-                        return rebuilt;
-                    }
-                }
-            }
-            return rt::kInvalidNodeRef;
-        };
         // A branch is transposed the same way in a region as at the top of the graph, so the arm
         // that meets one calls the one place that reverses it. `std::function` and not `auto`
         // because the writer of that place is defined after this arm.
@@ -1574,6 +1510,20 @@ bool buildTransposeMember(
                             const std::vector<ArmSeed> &seeds,
                             const ArmLevel &level) -> std::vector<gc_node_ref_t> {
             const std::vector<gc_node_ref_t> &stops = level.stops;
+            // The region is walked inside the region of the new graph that stands for it: a value
+            // of the region is copied there, and a value outside it is that outer region's copy.
+            // The walk reads its values with the region it is reading in (`forward`'s own region).
+            const auto savedRegion   = newRegionOf.find(oldRegion);
+            const bool hadRegion     = savedRegion != newRegionOf.end();
+            const uint32_t wasRegion = hadRegion ? savedRegion->second : 0;
+            newRegionOf[oldRegion]   = draft.insertRegion();
+            RestoreRegion restoreRegion{newRegionOf, oldRegion, hadRegion, wasRegion};
+            struct RestoreAsk {
+                uint32_t &ask;
+                uint32_t previous;
+                ~RestoreAsk() { ask = previous; }
+            } restoreAsk{walkCtx.region, walkCtx.region};
+            walkCtx.region = oldRegion;
             std::vector<gc_node_ref_t> local(nodeCount, rt::kInvalidNodeRef);
             std::vector<bool> hasLocal(nodeCount, false);
             std::vector<gc_node_ref_t> portCotangents(stops.size(), rt::kInvalidNodeRef);
@@ -1920,7 +1870,7 @@ bool buildTransposeMember(
                                 if (answered(i)) {
                                     continue;
                                 }
-                                const gc_node_ref_t forwarded = forwardInArm(closureArgs[i]);
+                                const gc_node_ref_t forwarded = forward(closureArgs[i], oldRegion);
                                 if (forwarded == rt::kInvalidNodeRef) {
                                     if (askForParameterValue(closureArgs[i])) {
                                         return stopArmClosure("asked");
@@ -1937,7 +1887,8 @@ bool buildTransposeMember(
                                 if (idx >= codeParams) {
                                     return stopArmClosure("need");
                                 }
-                                const gc_node_ref_t forwarded = forwardInArm(closureArgs[idx]);
+                                const gc_node_ref_t forwarded =
+                                    forward(closureArgs[idx], oldRegion);
                                 if (forwarded == rt::kInvalidNodeRef) {
                                     if (askForParameterValue(closureArgs[idx])) {
                                         return stopArmClosure("asked");
@@ -1965,7 +1916,7 @@ bool buildTransposeMember(
                             std::vector<gc_node_ref_t> callWiths;
                             callWiths.push_back(calleeValue);
                             for (size_t i = 1; i < armCallWiths.size(); ++i) {
-                                const gc_node_ref_t forwarded = forwardInArm(armCallWiths[i]);
+                                const gc_node_ref_t forwarded = forward(armCallWiths[i], oldRegion);
                                 if (forwarded == rt::kInvalidNodeRef) {
                                     if (askForParameterValue(armCallWiths[i])) {
                                         return stopArmClosure("asked");
@@ -2011,7 +1962,7 @@ bool buildTransposeMember(
                         // `transpose(v)` on the cotangent, and what it answers goes to the
                         // arguments.
                         const gc_node_ref_t carrier   = function->withInputsOf(ref).front();
-                        const gc_node_ref_t forwarded = forwardInArm(carrier);
+                        const gc_node_ref_t forwarded = forward(carrier, oldRegion);
                         const auto *carrierNode       = function->node(carrier);
                         const auto *linearType = carrierNode != nullptr
                                                      ? tt::as_ptr<FunctionType>(const_cast<Type *>(
@@ -2143,7 +2094,7 @@ bool buildTransposeMember(
                                 state,
                                 draft,
                                 pairCall,
-                                forwardInArm,
+                                forwardAt,
                                 handOver,
                                 os,
                                 whyPair)) {
@@ -2191,7 +2142,7 @@ bool buildTransposeMember(
                             armsOk = false;
                             return {};
                         }
-                        const gc_node_ref_t argument = forwardInArm(callInputs[at]);
+                        const gc_node_ref_t argument = forward(callInputs[at], oldRegion);
                         if (argument == rt::kInvalidNodeRef) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
@@ -2250,7 +2201,7 @@ bool buildTransposeMember(
                             armsOk = false;
                             return {};
                         }
-                        const gc_node_ref_t captured = forwardInArm(callInputs[idx]);
+                        const gc_node_ref_t captured = forward(callInputs[idx], oldRegion);
                         if (captured == rt::kInvalidNodeRef) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
@@ -2327,11 +2278,11 @@ bool buildTransposeMember(
                     // `with` parameters (`transposeSignature`), so a call inside an arm that
                     // dropped them would hand the member a shorter list than its signature states
                     // (`each for x in xs do mulk<3.0>(x)`). Their values are the forward values the
-                    // arm reads, through the same `forwardInArm` every other value of the arm goes
+                    // arm reads, through the same `forward` every other value of the arm goes
                     // through; one that cannot be forwarded stops the arm by name.
                     std::vector<gc_node_ref_t> armWiths;
                     for (const gc_node_ref_t with : function->withInputsOf(ref)) {
-                        const gc_node_ref_t copied = forwardInArm(with);
+                        const gc_node_ref_t copied = forward(with, oldRegion);
                         if (copied == rt::kInvalidNodeRef) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
@@ -2664,7 +2615,7 @@ bool buildTransposeMember(
                         .armsOk                  = armsOk,
                         .stoppedAtARegion        = stoppedAtARegion,
                         .lastValueCall           = lastValueCall,
-                        .forward                 = forward,
+                        .forward                 = forwardAt,
                         .runSeeded               = runSeeded,
                         .parameterOwnValue       = parameterOwnValue,
                         .askForParameterValue    = askForParameterValue,
@@ -2731,7 +2682,7 @@ bool buildTransposeMember(
                         .armsOk                  = armsOk,
                         .stoppedAtARegion        = stoppedAtARegion,
                         .lastValueCall           = lastValueCall,
-                        .forward                 = forward,
+                        .forward                 = forwardAt,
                         .runSeeded               = runSeeded,
                         .parameterOwnValue       = parameterOwnValue,
                         .askForParameterValue    = askForParameterValue,
@@ -2840,7 +2791,7 @@ bool buildTransposeMember(
                         walkCtx,
                         ref,
                         local[ref],
-                        forwardInArm,
+                        forwardAt,
                         [&](gc_node_ref_t target, gc_node_ref_t node) {
                             deliver(target, node, ref);
                         },
@@ -3041,23 +2992,11 @@ bool buildTransposeMember(
             // loop.
             const uint32_t home         = draft.insertRegion();
             const uint32_t joinRegion   = executingRegionOf(*function, joinRef);
-            const auto savedHome        = forwardRegionOf.find(joinRegion);
-            const bool hadHome          = savedHome != forwardRegionOf.end();
+            const auto savedHome        = newRegionOf.find(joinRegion);
+            const bool hadHome          = savedHome != newRegionOf.end();
             const uint32_t previousHome = hadHome ? savedHome->second : 0;
-            forwardRegionOf[joinRegion] = home;
-            struct RestoreHome {
-                std::unordered_map<uint32_t, uint32_t> &map;
-                uint32_t key;
-                bool had;
-                uint32_t previous;
-                ~RestoreHome() {
-                    if (had) {
-                        map[key] = previous;
-                    } else {
-                        map.erase(key);
-                    }
-                }
-            } restoreHome{forwardRegionOf, joinRegion, hadHome, previousHome};
+            newRegionOf[joinRegion]     = home;
+            RestoreRegion restoreHome{newRegionOf, joinRegion, hadHome, previousHome};
             rt::BranchScope<decltype(draft)> branch(draft);
             // The selector is the branch's first normal input; the others are the arms' values.
             const auto conditionInputs = normBranch;
@@ -3067,7 +3006,7 @@ bool buildTransposeMember(
                 branch.discard();
                 return rt::kInvalidNodeRef;
             }
-            const gc_node_ref_t condition = forward(conditionInputs.front());
+            const gc_node_ref_t condition = forward(conditionInputs.front(), joinRegion);
             if (condition == rt::kInvalidNodeRef) {
                 // A condition the walk cannot forward is a value the member reads. A parameter
                 // behind it takes a port (`askForParametersBehind`) and the probe asks for it;
@@ -3108,6 +3047,13 @@ bool buildTransposeMember(
                 const uint32_t oldRegion = executingRegionOf(*function, arms[k]);
                 const uint32_t newRegion = branch.addArm(home);
                 draft.setInsertRegion(newRegion);
+                // The arm's own values are copied into the arm's own region of the new graph; the
+                // mapping is the same one its own walk sets, so the two reads of one region agree.
+                const auto savedArm    = newRegionOf.find(oldRegion);
+                const bool hadArm      = savedArm != newRegionOf.end();
+                const uint32_t wasArm  = hadArm ? savedArm->second : 0;
+                newRegionOf[oldRegion] = newRegion;
+                RestoreRegion restoreArmRegion{newRegionOf, oldRegion, hadArm, wasArm};
                 std::unordered_map<gc_node_ref_t, Escape> outerEscapes;
                 if (carryEscapes) {
                     outerEscapes = std::move(escapes);
@@ -3124,7 +3070,7 @@ bool buildTransposeMember(
                     // the one the forward run chose by, and when it chose this arm the reverse
                     // run faults too rather than answering a zero the forward run never gave.
                     faultArms[k] = true;
-                    armCotangent = forward(arms[k]);
+                    armCotangent = forward(arms[k], oldRegion);
                 } else if (level.answered.empty()) {
                     armCotangent = runArm(oldRegion, arms[k], ctIn, level);
                 } else {
@@ -3294,7 +3240,7 @@ bool buildTransposeMember(
             .armsOk                  = armsOk,
             .stoppedAtARegion        = stoppedAtARegion,
             .lastValueCall           = lastValueCall,
-            .forward                 = forward,
+            .forward                 = forwardAt,
             .runSeeded               = runSeeded,
             .parameterOwnValue       = parameterOwnValue,
             .askForParameterValue    = askForParameterValue,

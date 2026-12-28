@@ -5,9 +5,9 @@
 # transposed round by round, each round's cotangent goes back to the element at the round's
 # position, and a value the rounds read from outside accumulates its cotangent by a merge tree over
 # the rounds. The values are small integers or exact halves, so every expected number is exact.
-# The shapes without a transpose -- keyed, filtered, `each arrived`, a non-array space, a value that
-# is not one round result per element -- refuse by name at the comprehension with a cause reading
-# word (`each-keyed`, `each-filtered`, `each-arrived`, `each-space`, `each-results`).
+# The shapes without a transpose -- filtered, `each arrived`, a non-array space, a value that is not
+# one round result per element -- refuse by name at the comprehension with a cause reading word
+# (`each-filtered`, `each-arrived`, `each-space`, `each-results`).
 
 [defaults]
 kind = "behavior"
