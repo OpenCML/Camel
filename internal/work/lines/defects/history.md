@@ -2010,3 +2010,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T03:30+08:00 1000 复核结论（只读，尖 67864c06f76；6fef 读数 43852）：each 行全绿，关 1000；each-keyed 钉例在 1102 枝补一笔
 - lane-prl-each：each 行 11 条用例全在且全绿（each.array_and_counted / nested / capture_and_empty / by_name_with / inner_product / graph_stays_each + filtered/arrived/space/results/shape 五个按名拒，cause 与句子齐）；转置后仍 each 图读数有例；带捕获闭包的按名拒已随 1017 撤掉（枚举无 each-closure，用例与计划无残留）；vmap_grad_f 的 known_fail 已摘（998/1011）；**grad_vmap_f 在 67864c0 仍是四后端 known_fail（1102/1103 的判据，不阻 1000）**。**唯一缺口**：each-keyed 只有 cause/句子/语法（EachBy）、无钉例（计划头注释提到但无用例）。
 - 处置：**关 1000**（按现状；11 条绿 + 按名拒机制在）；**each-keyed 钉例作为 1102 枝上一笔小提交补**（新 case + 计划条 + AST 重录 + 读数；不挡 1102 判据、交回单列）——已告 lane-prl-each；1102 已开始（枝从 origin/integration 67864c06f76 起、绑卡换 1102）。
+
+## 2026-12-29T03:36+08:00 批 6 落 2c364a21a0（1093+1078）；关 1093、1078
+- 批 6：base 67864c06f76f716ccc217da645a5ad75dceb9379 → tip **2c364a21a0330c82b42c6a6fc503a1da721427e1**（父 c9c1180ee4 + 5c1d68b78e1a）；merged 2：**1093@aa540948fc（合入 81826d2bc8fc）**、**1078@8aa818df92（合入 5c1d68b78e1a）**；skipped 0；builds 1，580.5 s；total 860.3 s；**BUILD_EXIT=0、RUN_EXIT=0**；pushed yes；Moved-entries 8984→8985（1 added: impl_body_effect.impl_kernel_read_back）；guards of pushed tree 全 0；traces 5 commits 2 read 3 merge not read 0 traces；EXIT=0 end 03:36:10。
+- 核：两 pin 均为 2c364a21a0 祖先 rc=0（aa540948fc→81826d2bc8 的 p2；5c1d68b78e1a 的 p2 = 8aa818df92）。**关 1093（function-value）、1078（defects）**。

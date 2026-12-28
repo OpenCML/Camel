@@ -7,8 +7,3 @@ done = "入口 encode by-value 指向 placeholder 条数=0（编码器自检留�
 id = "C-1216-1087"
 do = "规则标签引用按名：kGraphRefRule 按值→按名（Program 侧按名解析规则、草稿存规则名、role 区分）；跨 autodiff/transforms/exec 约 20 处；守卫对「跨单位规则标签+缓存命中」显式报错；今天无跨单位规则实参用例、读数测不到；1084 之后起。"
 done = "跨单位规则标签冷/热命中都解析到正确规则图、不靠 rebind；自检 by-value→占位=0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
-id = "C-1216-1093"
-do = "D-1229-36：Program::enclosingTable 每次线性扫全部模块表条目（80–90 处调用、多在逐节点循环）。改：表集自带「图→所属表」索引，建表集时一次建、随表集失效、由条目推出、只在表集一处（不放回 Program）；循环内同图重复问提外。先量：p_opt/p_empty/math 各一，1028 前后两构建 --time-phases 各 5 次中位报 ms；改后再量。"
-done = "enclosingTable 及同类每次查按索引 O(1)；表集外无第二份；循环内同图问提外；前后两构建 3 程序×5 中位毫秒原文与改后读数；module-cache 时间拆分在其后量；规则 29/30；guards/AST/traces；-Changed NEW 0；树净/枝尖/底/merge-tree。"

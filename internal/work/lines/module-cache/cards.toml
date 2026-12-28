@@ -57,11 +57,6 @@ do = "函数值记录里跨单位图按名记/取：perf、rulesets.transpose、
 done = "三单位命中；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1078"
-do = "缓存命中后不还原 #impl 内核名单、直呼落体：非泛型函数 #impl（URI、签名、声明模块）写进记录、读回登记（与泛型同一处）；选中 executor 写进记录读回不重判；builder.h 里 program_ 下声明时登记/调用时读的表逐个核对补齐；冷热图逐项相同用例；test_module_not_installed.mjs 补自己 cache-dir。"
-done = "热跑调 math 的图是 OPER 内核还是 CALL 体（冷热各一行）；读回缺的表一次补齐并列表；冷热图逐项相同；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1088"
 do = "产出封闭（二）：①带捕获函数常量（拒绝删、捕获值须表内常量）；③C++ 函数值写 URI/签名/语义键；④图捕获只看自身声明与函数体、valueHoldsClosureShape 删；⑤函数体里规则=函数引用+序号、装载换编号（ruleCacheReason/ruleNumberInBody 删）；⑥宏函数体带标记照写照读；②（974）、#impl（1078）不重做；落后起。"
 done = "每类一例放在同一用例（被导入的用户模块）、冷写热读命中输出相同；cacheRecordRefusal 只剩有错误的单位、其余拒绝分支删净；净行数减少；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
