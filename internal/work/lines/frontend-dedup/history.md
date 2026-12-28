@@ -645,3 +645,7 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 ## 2026-12-28T13:35+08:00 1014 归因；1047 收窄/B/A 形
 - **1014 归因**（lane-loop-delivery）：红是自己的（换新底 d3ee 仍同红：`prelude.cml:1958:48 No matching function found for argument types: <> (int[?, ?], int, int?, int?, int)`，in instance `operator []<int>`）——不是 1005/旧底；不修判据、不开红卡。机制（探针）：`slice` 站点 generic 走查=NoMatch（候选只有 slice_sub 声明+slice_str/slice_bytes 规则；**slice_sub 内核 5 参规则 K1 与声明规则 P1 不在候选**），实例走查=Selected(D1)；构建器 3 次 slice 调用里 1 次拿 NoMatch 记录当终答（2 参实例用 Selected）；推断刀3「签名同形」门把 K1 对 D1 的合并/替换挡掉（5 参 `(t: T[], axis...)` vs with 形 `<axis...> (x: T[]) => T[] pure` 判不同形）→ 底上 Undecided/Selected 变 NoMatch。**修法**：收窄门（`with/norm` 参数个数相同 且 `!typeEqualsIgnoringResources` 才跳；计数不同走合并路径；保 module/moduleName 归属；include text.h）或门回退；不改判据/期望；本地已落收窄门（未提交、待实测；宿主 ssh 断）。
 - **1047**（lane-frontend-typing）：a0a091d908 -Changed 已过构建等 test slot（~6min）；B=`3525b71ed0`（overload_resolver.cpp +71/−4；`Fit::enteredOnly`：stage 0 只写定类型、写定有命中时 entering-only 去掉、写定不中保留旧重试给 rest 且记录 stage 0=第 1 阶段语义、holes 单候选按形参位置定型）已换底 47fd；A 已写好未提交（`D:\Temp\C-1047-prep-a.diff`：检查器无 generic 且 applicable 全非泛型带签名时写旧打印格式标签，建图器有记录照印、无则旧样；**要求尽量写全、交回点名剩余旧标签路、第 4 步连同删**）；C/D/E 旧路。
+
+## 2026-12-28T13:47+08:00 1047-① 收下入 B；1014 收窄门按 D-164 改一般规则
+- **1047-① 收下**（`a0a091d908`；读数与判见 module-cache history 13:47 条）→ **B 批**；B 枝 `3525b71ed0` -Changed 在写/跑；A 待提交；1049（A 批）落点后看 resolver 叠区。
+- **1014**（lane-loop-delivery）：D-164 要求收窄条件写成**一般规则**（按写出的类型比、比不上就不挡；不按内核名或 `with`/`norm`/参数计数放行）；交回贴那几行代码。host 抖动倒掉 build8 前的探针 run；本地改好等 host 连续通再实测。
