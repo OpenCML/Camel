@@ -99,6 +99,7 @@ std::size_t installAll() {
     camelRegisterPass_graphReleaseKernel();
     camelRegisterPass_implBodyKernel();
     camelRegisterPass_indexSemanticsKernel();
+    camelRegisterPass_indirectEntryKernel();
     camelRegisterPass_inlineUseDropKernel();
     camelRegisterPass_inlineUseKernel();
     camelRegisterPass_interleaveLoopRangeKernel();
