@@ -26,12 +26,6 @@ done = "opt 与 rulesets.probe_missing 命中、p_opt/p_rules 编译 CPU 读数�
 after = ["C-1216-959"]
 
 [[card]]
-id = "C-1216-991"
-do = "标签与资源行（tag/resource）行内事实：标签目标/参数类型表索引/别名/类型参数/when、资源修饰/成员/导出/命名空间；读侧按事实登记模块 tag/resource 不解析；双向逐项比对检查，命中单位 tag/resource 不走 source/gct。"
-done = "37 单位冷建全部 tag/resource 行比对过（compared+unstated=行数，缺口有清单）；prelude/random 记 unstated；五程序热/关毫秒；guards/AST/traces；树净/枝尖/merge-tree；版本抬一。"
-after = ["C-1216-970"]
-
-[[card]]
 id = "C-1216-1010"
 do = "同名模块各声明同名 tag 撞同一 TagId：visitTagDecl 令 tag.module=module name、tag.name=module name::ident，tags.cpp#declare 以 decl.name 为键；resource 走模块内 map 不撞；按 1007 同口径把 tag 注册键改机器身份、显示名仍人看名；两同名模块各声明同名 tag 的用例。"
 done = "两同名模块同名 tag 各得不同 TagId、用户可见名不变；同名模块计划不退；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"

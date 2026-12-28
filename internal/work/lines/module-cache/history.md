@@ -278,3 +278,8 @@
 ## 2026-12-28T11:44+08:00 关卡 C-1216-1022（67e88fc557）：fast lane 落 67e88fc557（p1 5918c0a1f4 + p2 f1a3038781；只改 module_cache_interface_rows.plan.toml +11/−30；all_stdlib.rows 转绿、NEW 0 对 373）
 ## 2026-12-28T23:40+08:00 D-1228-94：P64 卡面原文并入 1016（loadHitUnitBodiesForProgram 名字表/ markCachedPlaceholder 短名→模块身份；找不到归属报原因、按未命中处理；判据=两同短名模块各带一条泛型规则、开关缓存输出相同）
 - **D-1228-94（已 ack taken）**：P64 原文——`loadHitUnitBodiesForProgram` 用一张名字表找单位，**短名与模块身份混放、先到先得**；`markCachedPlaceholder` 记的也是短名。改：**占位图记模块身份、名字表只收身份**；**按名调用找不到归属时报出原因、单位按未命中处理**，不再直接跳过。判据：**两个同短名模块各带一条泛型规则，开关缓存输出相同**。已转 fact-layer 并入 1016（卡面 ③ P64 占位图按模块身份找单位）。
+
+## 2026-12-28T12:03+08:00 关卡 C-1216-991（c035f53d64）：阶段一落批 G c035f53d6491（merge f1e23ec50f）；读侧（笔二）由 1013 笔一/笔二承接、余步 1023；991 关
+## 2026-12-28T23:55+08:00 998、991 关（合过待关清）：998 vmap_grad_f 随 1011 摘墙、grad_vmap_f 归 1017；991 阶段一落批 G、读侧由 1013/1023 承接
+- **998 关**：`compositions.vmap_grad_f` 的 known_fail 由 1011（39a2dcc61ed8）在 `compositions.plan.toml` 删（−5 行），随批 J `1f7ef421c4a2` 落（对 1f7ef421c4a2 的 compositions plan 实核：vmap_grad_f 已是 behavior 四后端无 known_fail）；grad_vmap_f 的墙归 C-1216-1017（1000 的 known_fail_owner 写 `lane-defects`）。**998 关**。
+- **991 关**：阶段一（tag/resource 行事实）落批 G `c035f53d6491`（merge f1e23ec50f）；读侧（笔二）由 C-1216-1013 笔一/笔二承接、余步（prelude 切并删 buildSlices/presetExports、规则单位）由 C-1216-1023 承接。**991 关**（合过待关两张清）。
