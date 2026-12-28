@@ -3,56 +3,48 @@ order = 392
 tier = "fast"
 tags = ["feat", "runtime", "graph", "commit", "function"]
 desc = "A committed function value keeps its graph's program: the session and draft are gone before the call, and a collection forced in between does not take it away. Under `--gc kind=count` the frame's reference makes the value a graph-space root whose Program trace keeps the program; under mark-sweep the trace reaches it; a graph's pool function values keep the graph and table they name in both modes."
+
+[defaults]
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 # The case is `compile.edit_view.body_last_expression_42.cml` with two additions between the commit and
 # the call: `std::mem::collect()` and a printed line whose safepoint runs the collection, so the next
 # call is made with the collection already over. The count-mode entry is the one the root rule is for.
 [[tests]]
 name = "runtime.held_function_values.count_mode"
 desc = "The edited function a commit answers is called after the session is gone and a collection has run in between, under `--gc kind=count`: the frame's reference makes the live function value a graph-space root (its holders exceed the references the pools and their values make), whose Program trace keeps the program; the call answers 6 and the tail's line says 42."
-kind = "behavior"
 case = "../../../cases/runtime/held_function_values/committed_function_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["body last expression= 42", "collected", "answer= 6"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "runtime.held_function_values.mark_sweep"
 desc = "The same committed function value called after the session is gone and a collection has run in between, under mark-sweep, where the trace reaches the program through the value: the call answers 6 and the tail's line says 42."
-kind = "behavior"
 case = "../../../cases/runtime/held_function_values/committed_function_holds_its_graph.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["body last expression= 42", "collected", "answer= 6"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "runtime.held_function_values.tail_call_capture.count_mode"
 desc = "A tail call into a view body reads a closure capture of the target function after the source frame has released the function value: under `--gc kind=count` the target frame's reference makes the function value and its captures roots (no pool or reached value holds them), and the body still counts the one addition of the graph."
-kind = "behavior"
 case = "../../../cases/runtime/held_function_values/tail_call_capture.cml"
 args = ["--gc", "kind=count", "${case}", "${backend}"]
 backends = ["fvm", "nvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["r 1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "runtime.held_function_values.tail_call_capture.mark_sweep"
 desc = "The same tail call under mark-sweep, where the target frame is traced while it runs and the released function value's captures stay reachable: the body counts the same one addition."
-kind = "behavior"
 case = "../../../cases/runtime/held_function_values/tail_call_capture.cml"
 args = ["${case}", "${backend}"]
 backends = ["fvm", "nvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["r 1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 # The escaped constant: a function value a graph's static area holds is a pool constant and carries the
 # graph and table it names. `test::keepconst` builds a program `middle` with a copy of `add`, a program
@@ -62,26 +54,16 @@ timeout_ms = 20000
 [[tests]]
 name = "runtime.held_function_values.escaped_constant_count_mode"
 desc = "A constant function value a static area holds, escaped into a frame, is called after the program its graph is in has been replaced and a collection ran, under `--gc kind=count`: the frame's reference makes the escaped constant a graph-space root and its Program trace keeps the program, so the call answers 6 and the constant's graph is the one the pass made."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::keepconst", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["KEEPCONST graph=test$keepconst$add", "collected", "answer= 6"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "runtime.held_function_values.escaped_constant_mark_sweep"
 desc = "The same escaped constant called after the program its graph is in has been replaced and a collection has run in between, under mark-sweep, where the trace reaches the program through the value: the call answers 6 and the escaped constant's graph is the one the pass made."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["${case}", "test::keepconst", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["KEEPCONST graph=test$keepconst$add", "collected", "answer= 6"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 # The same scenario read between passes: `test::keepconstcheck` takes a count on the constant, collects,
 # and reads whether the graph the constant names and the table it carries are still allocated; then
@@ -92,24 +74,14 @@ timeout_ms = 20000
 [[tests]]
 name = "runtime.held_function_values.escaped_constant_keeps_program_count_mode"
 desc = "An escaped constant function value a static area holds keeps the graph and table it carries through a collection while the frame holds it and after the count is given back, under `--gc kind=count`: the holder program is a root, the graph's pool constant is on its walk, and the constant's graph and table stay, so the graph and the table are not freed and the table reads an entry."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::keepconstcheck", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add", "table=1 read=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "runtime.held_function_values.escaped_constant_keeps_program"
 desc = "The same check under mark-sweep: the trace keeps the graph and table through the static value with the escaped count gone, so they are not freed when the value is let go and the table reads an entry."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["${case}", "test::keepconstcheck", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add", "table=1 read=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 # The case asks for: a constant pool holds a function value of another program; the commit adopts the
 # value's graph and table closure, the pool's other holders are released, a collection runs with the
@@ -118,26 +90,16 @@ timeout_ms = 20000
 [[tests]]
 name = "runtime.held_function_values.pool_constant_keeps_foreign_program_count_mode"
 desc = "A constant function value a static area holds names another program's graph; the program's other holders are released, a collection runs with the pool the constant's only holder, and the case then calls through it, under `--gc kind=count`: the pool value keeps the graph and table alive, so the check reads alive=1 freed=0 table=1 read=1 and the call answers 6."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["--gc", "kind=count", "${case}", "test::keepconstcheck", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add", "table=1 read=1", "collected", "answer= 6"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "runtime.held_function_values.pool_constant_keeps_foreign_program_mark_sweep"
 desc = "The same pool constant of another program's function value called after the collection, under mark-sweep, where the trace reaches the graph and table through the static value: the graph and its table stay and the call answers 6."
-kind = "behavior"
-case = "../../../cases/runtime/held_function_values/escaped_constant_holds_its_graph.cml"
 args = ["${case}", "test::keepconstcheck", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add", "table=1 read=1", "collected", "answer= 6"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 # Two programs hold one graph, each under its own table set (another module, another table object
 # for the same graph); each program derives the table of the graph from its own set and names it
@@ -148,14 +110,10 @@ timeout_ms = 20000
 [[tests]]
 name = "runtime.held_function_values.shared_table_two_programs"
 desc = "Two programs hold one graph under separate table sets, each deriving its own table for it: a function value made in each program over that pair carries its own program's table, is called by the case on each back end, and each call answers with its own argument's result (first= 2, second= 11)."
-kind = "behavior"
 case = "../../../cases/runtime/held_function_values/shared_table_two_programs.cml"
 args = ["${case}", "test::sharedtable", "${backend}"]
 backends = ["fvm", "nvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["SHARED programs=2 same-graph=1 own-table=1 tables-differ=1 graph=inc", "first= 2", "second= 11"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 # A rule module compiled as two programs of one context. The first program and its table are
 # released after its rule instance was made; the second program's instance uses a table of its
@@ -164,11 +122,7 @@ timeout_ms = 20000
 [[tests]]
 name = "runtime.held_function_values.rule_tables_two_programs"
 desc = "A rule module's two programs in one context: the first program and its table are released after its rule instance is made, the second program's rule instance uses the second program's own table, and applying the rule in the second program answers with the second program's helper (first-alive=0, first-table-alive=0, second-own=1, first-used=0, answer= 9; the unrewritten target would answer 8)."
-kind = "behavior"
 case = "../../../cases/runtime/held_function_values/rule_tables_two_programs.cml"
 args = ["${case}", "test::ruletwoprograms", "${backend}"]
 backends = ["fvm", "nvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["RULEPROGRAMS programs=2 first-alive=0 first-table-alive=0 second-own=1 first-used=0", "answer= 9"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

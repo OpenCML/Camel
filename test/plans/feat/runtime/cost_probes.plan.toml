@@ -12,6 +12,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 # A graph whose body writes under a type that declares nothing is left in a program no commit judged. By
 # default only the graph that commit re-encoded is asked; with the option on, the graph the commit did
 # not touch is asked too.
+case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 [[tests]]
 name = "cost_probes.commit_check_tiered"
 desc = "Default: the commit that edits one graph does not ask the unedited graph that writes under a type declaring nothing, and publishes."
@@ -43,7 +44,6 @@ expect_output_contains = ["--commit-check sometimes is not a reading; give tiere
 [[tests]]
 name = "cost_probes.commit_check_all_accepts_a_sound_program"
 desc = "--commit-check all changes nothing for a program every graph of which is sound: a legal splice commits and the program runs."
-case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["--commit-check", "all", "-o", "${test_tmp}/entry.txt", "${case}", "test::commit_legal_splice", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["commit_legal_splice: the commit published it, and nothing was refused"]
@@ -52,7 +52,6 @@ expect_stdout_contains = ["commit_legal_splice: the commit published it, and not
 [[tests]]
 name = "cost_probes.timer_rows_fvm"
 desc = "Under std::fvm the report has a phases line for the plans computed and one for the graph versions compiled to bytecode, each with at least one span and a time. The report is the profile build's; a release build records none, so there the entry asserts the refusal line instead."
-case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["${case}", "std::profile top=0 hints=false", "std::fvm"]
 expect_exit = "script"
 verify_script = """
@@ -78,7 +77,6 @@ for (const name of ['exec:plan', 'fvm:bytecode']) {
 [[tests]]
 name = "cost_probes.timer_rows_nvm"
 desc = "Under std::nvm the plan phase is there and the bytecode phase is not: the node interpreter compiles nothing. The report is the profile build's; a release build records none, so there the entry asserts the refusal line instead."
-case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["${case}", "std::profile top=0 hints=false", "std::nvm"]
 expect_exit = "script"
 verify_script = """
@@ -103,7 +101,6 @@ assert(!out.includes('fvm:bytecode'), 'a bytecode phase under std::nvm')
 [[tests]]
 name = "cost_probes.commit_counts_quiet"
 desc = "No commit_check_counts: the commit prints no [commit-check-count] line, in a profile build too."
-case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["${case}", "std::profile top=0 hints=false", "test::commit_legal_splice", "std::nvm"]
 expect_exit = "script"
 expect_stdout_contains = ["commit_legal_splice: the commit published it, and nothing was refused"]
@@ -124,7 +121,6 @@ assert(
 [[tests]]
 name = "cost_probes.commit_counts_when_asked"
 desc = "commit_check_counts=true: the commit prints the line with the counts it names; a build whose counters are compiled out prints none."
-case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["${case}", "std::profile top=0 hints=false commit_check_counts=true", "test::commit_legal_splice", "std::nvm"]
 expect_exit = "script"
 expect_stdout_contains = ["commit_legal_splice: the commit published it, and nothing was refused"]

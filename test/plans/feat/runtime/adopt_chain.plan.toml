@@ -4,6 +4,14 @@ tier = "fast"
 tags = ["feat", "runtime", "graph", "adopt", "witness"]
 desc = "A program's graph table carries the programs it stood on, not only the graphs it added: a chain of three calls, cut three times, resolves at run time."
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
 # A program's graph table carries the programs it stood on, not only the graphs it adds: a graph a
 # program adopted, or a session encoded for it, is owned like one it adds (`Program::bindTaken`), so
 # a chain of cuts resolves at run time. The chain is f=2x, g=2x^2, g2=2x^3, g3=2x^4; the value half
@@ -11,35 +19,17 @@ desc = "A program's graph table carries the programs it stood on, not only the g
 [[tests]]
 name = "split_three_calls_chain_resolves"
 desc = "Three cuts nested, `split(jvp(g3))` for g3 = 2x^4: the value half answers 32.0 at x = 2 and 162.0 at x = 3, which it can only do by entering the forward half of the cut below through the program's table. A table missing the grandchild's cut has no value to answer with."
-kind = "behavior"
 case = "../../../cases/runtime/adopt_chain/split_three_calls.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["y2=32.0", "y3=162.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "jvp_three_calls_no_program_crossed"
 desc = "The control: the same three calls through `jvp` alone, one graph in one program, adopts nothing and answers value = 32.0 and tangent = 64.0 at x = 2 (2x^4 and 8x^3). Nothing crossed a program, so nothing could be lost."
-kind = "behavior"
 case = "../../../cases/runtime/adopt_chain/jvp_three_calls.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["value=32.0", "tangent=64.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "grad_three_calls_no_program_crossed"
 desc = "The other control, on the pullback side: `grad(g3)` across the same three calls answers value 32.0 and gradient 64.0 at a = 2, inlining its callees into one graph of one program; nothing was adopted across programs."
-kind = "behavior"
 case = "../../../cases/runtime/adopt_chain/grad_three_calls.cml"
-args = ["${case}", "std::nvm"]
-backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["value=32.0", "dgdx=64.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
