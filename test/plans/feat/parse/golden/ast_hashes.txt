@@ -4054,6 +4054,7 @@ a4ba968dac7dd3ff ok test/cases/linear/loops/state_sequence_struct.cml
 2dae1d8d59e8082d ok test/cases/linear/loops/terminal_record_eaches.cml
 c110baef6f712fe9 ok test/cases/linear/loops/terminal_record_loops.cml
 c8b9f08950b36fec ok test/cases/linear/loops/tuple_destructure.cml
+a8419bfbc6c622fc ok test/cases/linear/loops/unchanged_state_array.cml
 1266adcf0f5a2873 ok test/cases/linear/loops/while_var_round_value.cml
 3cafbb66991034e2 ok test/cases/linear/loops/without_state.cml
 3a8bb97b8108ad91 ok test/cases/linear/loops/zero_leaf_state.cml

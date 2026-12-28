@@ -13,11 +13,13 @@ desc = "`camel inspect --loop-state` answers, for every value of a loop's state,
 # somewhere, and the case this plan reads is expected to agree in every state it can compare -- that
 # expectation is what makes a disagreement a failure here.
 #
-# Each answer is one of two words and both words are answers. "Not in place" is not a refusal to
-# answer: a state whose value is not an array, whose round hands it back unchanged, or whose chain
-# has an update with no in-place form is one the rule answers `copying` for, and that is an
-# agreement. So the reading has a denominator for the whole state family, not only for the values
-# that happen to be written in place.
+# Each answer is one of four words and every word is an answer. "Not in place" is not a refusal to
+# answer: a state whose chain has an update with no in-place form is one the rule answers `copying`
+# for, and that is an agreement; a state whose value is not an array prints `no-array`, and one
+# whose round hands it back unchanged prints `unchanged` (both are the reading's words for a state
+# the rule decides nothing about: nothing is copied, `--copies` has no row for the unchanged one,
+# and the rule's answer and the decision stay "not in place"). So the reading has a denominator for
+# the whole state family, not only for the values that happen to be written in place.
 #
 # The observed line is the account of the reading: `states` is every state value it enumerated, and
 # `agree + disagree + not-compared == states`. `not-compared` is reserved for a value the reading
@@ -224,5 +226,64 @@ verify_script = '''
   const rows = out.filter(l => l.startsWith('LOOPSTATE ') && l !== observed)
   assert(rows.length === plans, 'the rows are the state values, one per loop: ' + observed)
   assert(rows.every(l => l.endsWith('agree=yes')), 'every state row agrees: ' + rows.join(' | '))
+}
+'''
+# The words for the two states the rule decides nothing about. `unchanged` is the array state a
+# round hands back as its own value: the chain has no update, the round keeps the state's own
+# reference, and `--copies` has no row for it (`copied` stays 0 for the whole program). `no-array`
+# is a state whose value is not an array: the state is rebuilt each round and the array it holds is
+# handed along, not copied. Neither word is a decision the rule gives -- the plan writes nothing
+# for the chain and the state's answer stays "not in place" -- they are the reading's names for
+# what `copying` would have said while nothing was copied. The case is
+# `linear/loops/unchanged_state_array.cml`: a struct state rebuilt each round (`rebuild`), an array
+# state beside a counter (`kept`), and a delivering loop whose stream elements carry the array
+# (`delivered`); the array is written nowhere.
+[[tests]]
+name = "inspect.loop_state.unchanged_and_no_array"
+build = ["release"]
+desc = "`--loop-state` names an array state the round hands back unchanged `unchanged` and a state whose value is not an array `no-array`; the same run's `--copies` prints no row for the unchanged state and no copied update anywhere, and every state row agrees: the two words are the reading's, the plan writes nothing for that chain."
+case = "../../../cases/linear/loops/unchanged_state_array.cml"
+args = ["inspect", "--loop-state", "--copies", "${case}"]
+expect_exit = "script"
+verify_script = '''
+({ input, assert }) => {
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  assert(input.exit_code === 0, 'inspect --loop-state --copies exited 0: ' + input.exit_code + ' ' + said)
+  const out = input.normalized.stdout.split('\n')
+  const observed = out.find(l => l.startsWith('LOOPSTATE observed '))
+  assert(observed !== undefined, 'the reading ends with its observed line: ' + said)
+  const fields = observed.split(' ')
+  const at = name => Number(fields[fields.indexOf(name) + 1])
+  assert(at('states') === 8 && at('agree') === 8 && at('disagree') === 0 && at('not-compared') === 0,
+    'the case has five state values of its own and three collecting states of the prelude, all agreeing: ' + observed)
+  const rows = out.filter(l => l.startsWith('LOOPSTATE ') && l !== observed)
+  assert(rows.length === 8, 'every state value is one row: ' + said)
+  assert(rows.every(l => l.endsWith('agree=yes')), 'every row agrees: ' + rows.join(' | '))
+  const word = (l, name) => {
+    const m = l.match(new RegExp(name + '=([a-z-]+)'))
+    return m === null ? null : m[1]
+  }
+  const unchanged = rows.filter(l => word(l, 'plan') === 'unchanged')
+  assert(unchanged.length === 1, 'one state is handed back unchanged: ' + rows.join(' | '))
+  assert(unchanged[0].startsWith('LOOPSTATE unchanged_state_array.cml:20:14 state 1 '),
+    'the unchanged state is the array beside the counter: ' + unchanged[0])
+  assert(word(unchanged[0], 'form') === 'unchanged' && word(unchanged[0], 'initial') === 'reused',
+    'the unchanged state has no update on its chain and hands its first value over: ' + unchanged[0])
+  const noArray = rows.filter(l => word(l, 'plan') === 'no-array')
+  assert(noArray.length === 3, 'three states are not arrays: ' + rows.join(' | '))
+  assert(noArray.every(l => word(l, 'form') === 'no-array'),
+    'a state that is not an array has no form the run calls: ' + noArray.join(' | '))
+  assert(rows.every(l => word(l, 'plan') !== 'copying'),
+    'nothing in this case is a round whose value is not the array it was handed: ' + rows.join(' | '))
+  const copies = out.filter(l => l.startsWith('COPIES '))
+  assert(copies.length > 0, 'the same run prints the copies reading: ' + said)
+  const summary = /^COPIES (.+) updates (\d+) in-place (\d+) by-count (\d+) declared (\d+) copied (\d+) undecided (\d+)$/
+  const summaries = copies.filter(l => summary.test(l))
+  assert(summaries.length > 0, 'the copies reading has graph summaries: ' + said)
+  const copied = summaries.map(l => Number(l.match(summary)[5]))
+  assert(copied.every(n => n === 0), 'no update copies: ' + summaries.join(' | '))
+  const updates = copies.filter(l => /^COPIES .+ (by-count|in-place|declared|copied|undecided)$/.test(l))
+  assert(updates.length > 0 && updates.every(l => l.endsWith(' in-place')),
+    'the only updates are the two appends that build their own arrays: ' + updates.join(' | '))
 }
 '''
