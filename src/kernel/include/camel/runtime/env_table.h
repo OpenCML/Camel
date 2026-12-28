@@ -79,6 +79,9 @@ struct EnvEntryKey {
 /// compiler's stable identities for those arguments, in declaration order, and this function does
 /// not re-encode a type.
 std::string envEntryKey(const EnvEntryKey &key);
+/// The module a by-name reference's encoded key declares its entry in: the first field of the key
+/// (`envEntryKey`). Empty when the key carries no module field.
+std::string_view envEntryKeyModule(std::string_view encodedKey);
 
 /// One entry: its key and the graph it names. The graph is not owned by the table; a program
 /// that holds the table roots every entry graph (a declaration is kept whether or not a call
@@ -130,9 +133,14 @@ class EnvTable final : public camel::core::rtdata::Object {
     const EnvEntry *findOwn(std::string_view encodedKey) const;
 
     /// Own entry, or the target table's own entry through an import link. Target tables are the
-    /// modules this table was linked to; looking up a name does not copy it into this table.
-    const EnvEntry *lookup(std::string_view encodedKey) const;
-    const EnvEntry *lookup(const EnvEntryKey &key) const { return lookup(envEntryKey(key)); }
+    /// modules this table was linked to; looking up a name does not copy it into this table. When
+    /// `owner` is given, it receives the table that holds the entry found: this table for an own
+    /// entry, the imported table for one found through a link, nullptr when there is none. That
+    /// table is the table the name's graph reads its names in.
+    const EnvEntry *lookup(std::string_view encodedKey, const EnvTable **owner = nullptr) const;
+    const EnvEntry *lookup(const EnvEntryKey &key, const EnvTable **owner = nullptr) const {
+        return lookup(envEntryKey(key), owner);
+    }
 
     /// The import links, sorted by target module key. Each target is another table in the same set.
     std::span<const std::pair<std::string, const EnvTable *>> imports() const { return imports_; }
@@ -156,11 +164,10 @@ class EnvTable final : public camel::core::rtdata::Object {
 /// including a module with no functions or instances (an empty table is still a table); the tables
 /// are shared within the load and imports point into the same set.
 ///
-/// The set is an object of the graph space like its tables: a Program keeps it in its transitional
-/// table index (`Program::envTables_`) and marks it through `updateRefs`; the set marks its tables.
-/// The set names no program: the graph manager records the program that attached it
-/// (`GCGraphManager::programOfEnvTable`), and a set is attached to one program only
-/// (`Program::setEnvTables`).
+/// The set is an object of the graph space like its tables: a Program's table set is the set its
+/// load attached (`Program::setEnvTables`); the manager records which program attached it
+/// (`GCGraphManager::envTableSetOwner`, `programOfEnvTable`) and marks the set while that program
+/// is rooted, and the set marks its tables. A set is attached to one program only.
 class EnvTableSet final : public camel::core::rtdata::Object {
   public:
     EnvTableSet(const EnvTableSet &)            = delete;
@@ -184,12 +191,6 @@ class EnvTableSet final : public camel::core::rtdata::Object {
     bool contains(std::string_view moduleKey) const { return table(moduleKey) != nullptr; }
     std::span<const EnvTable *const> all() const { return tables_; }
     std::size_t size() const { return tables_.size(); }
-    /// The entry some module table owns for the encoded key `encodedKey`, or nullptr. The key
-    /// already carries its module, so the set finds the declaring table without a module argument.
-    const EnvEntry *findEntry(std::string_view encodedKey) const;
-    /// The table that owns the entry for `encodedKey`, or nullptr. The set only names the table;
-    /// the caller resolves the key through that table.
-    const EnvTable *tableForEntry(std::string_view encodedKey) const;
 
   private:
     friend class EnvTableSetBuilder;

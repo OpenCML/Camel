@@ -41,6 +41,20 @@ const char *kindName(EnvEntryKind kind) {
 
 } // namespace
 
+std::string_view envEntryKeyModule(std::string_view encodedKey) {
+    std::size_t at     = 0;
+    std::size_t length = 0;
+    while (at < encodedKey.size() && encodedKey[at] >= '0' && encodedKey[at] <= '9') {
+        length = length * 10 + static_cast<std::size_t>(encodedKey[at] - '0');
+        ++at;
+    }
+    if (at == 0 || at >= encodedKey.size() || encodedKey[at] != ':' ||
+        length > encodedKey.size() - at - 1) {
+        return {};
+    }
+    return encodedKey.substr(at + 1, length);
+}
+
 std::string envEntryKey(const EnvEntryKey &key) {
     std::string out;
     appendField(out, key.module);
@@ -141,8 +155,14 @@ const EnvEntry *EnvTable::findOwn(std::string_view encodedKey) const {
     return &entries_[static_cast<std::size_t>(found - encodedKeys_.begin())];
 }
 
-const EnvEntry *EnvTable::lookup(std::string_view encodedKey) const {
+const EnvEntry *EnvTable::lookup(std::string_view encodedKey, const EnvTable **owner) const {
+    if (owner != nullptr) {
+        *owner = nullptr;
+    }
     if (const EnvEntry *own = findOwn(encodedKey)) {
+        if (owner != nullptr) {
+            *owner = this;
+        }
         return own;
     }
     for (const auto &[targetModule, table] : imports_) {
@@ -151,6 +171,9 @@ const EnvEntry *EnvTable::lookup(std::string_view encodedKey) const {
             continue;
         }
         if (const EnvEntry *target = table->findOwn(encodedKey)) {
+            if (owner != nullptr) {
+                *owner = table;
+            }
             return target;
         }
     }
@@ -206,24 +229,6 @@ void EnvTableSet::updateRefs(
                 .slotIndex = i,
             }));
     }
-}
-
-const EnvEntry *EnvTableSet::findEntry(std::string_view encodedKey) const {
-    for (const EnvTable *table : tables_) {
-        if (const EnvEntry *entry = table->findOwn(encodedKey)) {
-            return entry;
-        }
-    }
-    return nullptr;
-}
-
-const EnvTable *EnvTableSet::tableForEntry(std::string_view encodedKey) const {
-    for (const EnvTable *table : tables_) {
-        if (table->findOwn(encodedKey) != nullptr) {
-            return table;
-        }
-    }
-    return nullptr;
 }
 
 const EnvTable *EnvTableSet::table(std::string_view moduleKey) const {
@@ -466,11 +471,13 @@ EnvTableSet *remapEnvTableGraphs(
                 if (name == camel::core::kEmptySym) {
                     continue;
                 }
-                const EnvTable *target = tables.tableForEntry(camel::core::symbolText(name));
-                if (target == nullptr || target == table) {
+                const std::string_view targetModule =
+                    envEntryKeyModule(camel::core::symbolText(name));
+                if (targetModule.empty() || targetModule == table->moduleKey() ||
+                    tables.table(targetModule) == nullptr) {
                     continue;
                 }
-                builder.addImport(table->moduleKey(), target->moduleKey());
+                builder.addImport(table->moduleKey(), std::string(targetModule));
             }
         }
         for (const auto &[target, targetTable] : table->imports()) {
@@ -521,9 +528,11 @@ EnvTableSet *remapEnvTableGraphs(
             const gc_node_ref_t ref = it.ref();
             if (const camel::core::SymId name = graph->calleeNameOf(ref);
                 name != camel::core::kEmptySym) {
-                const EnvTable *target = tables.tableForEntry(camel::core::symbolText(name));
-                if (target != nullptr && target->moduleKey() != home->moduleKey()) {
-                    builder.addImport(home->moduleKey(), target->moduleKey());
+                const std::string_view targetModule =
+                    envEntryKeyModule(camel::core::symbolText(name));
+                if (!targetModule.empty() && targetModule != home->moduleKey() &&
+                    tables.table(targetModule) != nullptr) {
+                    builder.addImport(home->moduleKey(), std::string(targetModule));
                 }
             } else {
                 push(graph->calleeGraphOf(ref));

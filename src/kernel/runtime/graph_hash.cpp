@@ -91,8 +91,8 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
             }
             case camel::graph::NodeKind::Func:
                 h.str(
-                    program.calleeOf(program.tableForGraph(graph), graph, ref)
-                        ? program.calleeOf(program.tableForGraph(graph), graph, ref)->name()
+                    program.calleeOf(program.enclosingTable(graph), graph, ref)
+                        ? program.calleeOf(program.enclosingTable(graph), graph, ref)->name()
                         : "");
                 break;
             case camel::graph::NodeKind::Loop: {

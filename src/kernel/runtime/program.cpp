@@ -84,6 +84,53 @@ void Program::print(std::ostream &os, const camel::core::type::Type *type) const
     os << "Program(graphs=" << count_ << ")";
 }
 
+const EnvTable *Program::enclosingTable(const GCGraph *graph) const {
+    // A graph's table is the table that owns it as an entry, else the table of the graph that
+    // holds it through its outer chain, and the program's root table answers for the root and for
+    // every graph the tables do not name (a graph a transform or the compile side made to read
+    // names where its caller reads them). No graph-to-table index is kept: the entries of the
+    // tables and the root table recorded with the set are the whole record.
+    const EnvTableSet *tables = envTables();
+    if (tables == nullptr) {
+        return nullptr;
+    }
+    const auto ownerOfEntry = [tables](const GCGraph *candidate) -> const EnvTable * {
+        if (candidate == nullptr || !candidate->hasNodePayload()) {
+            return nullptr;
+        }
+        for (const EnvTable *table : tables->all()) {
+            if (table == nullptr) {
+                continue;
+            }
+            for (const EnvEntry &entry : table->entries()) {
+                if (entry.graph == candidate) {
+                    return table;
+                }
+            }
+        }
+        return nullptr;
+    };
+    const GCGraph *current = graph;
+    for (size_t depth = 0; current != nullptr && depth < 1024; ++depth) {
+        if (const EnvTable *table = ownerOfEntry(current)) {
+            return table;
+        }
+        if (current == root_) {
+            return rootTable();
+        }
+        const GraphId outer = current->outerGraphId();
+        if (!isValid(outer) || outer == current->id()) {
+            break;
+        }
+        const GCGraph *parent = this->graph(outer);
+        if (parent == nullptr || parent == current) {
+            break;
+        }
+        current = parent;
+    }
+    return rootTable();
+}
+
 void Program::updateRefs(
     const camel::core::rtdata::Object::RefRelocator &relocate,
     const camel::core::type::Type *type) {
@@ -101,39 +148,14 @@ void Program::updateRefs(
                 });
         }
     }
-    // The two transitional table indices: the table set the load attached and the
-    // graph-to-table index. Both are graph-space objects; a Program a root reaches keeps them, and
-    // the tables mark the graphs their entries and imports name. The two indices are transitional:
-    // they go with the Program once function values carry the table.
-    if (envTables_ != nullptr &&
-        mm::graphSpace().isAllocated(const_cast<EnvTableSet *>(envTables_))) {
-        envTables_ = static_cast<const EnvTableSet *>(relocate(
-            const_cast<EnvTableSet *>(envTables_),
-            nullptr,
-            RefTraceInfo{
-                .owner     = this,
-                .ownerType = type,
-                .slotType  = nullptr,
-                .ownerKind = "Program",
-                .slotName  = "envTables",
-            }));
-    }
-    for (auto &entry : graphTables_) {
-        const EnvTable *table = entry.second;
-        if (table == nullptr || !mm::graphSpace().isAllocated(const_cast<EnvTable *>(table))) {
-            continue;
-        }
-        entry.second = static_cast<const EnvTable *>(relocate(
-            const_cast<EnvTable *>(table),
-            nullptr,
-            RefTraceInfo{
-                .owner     = this,
-                .ownerType = type,
-                .slotType  = nullptr,
-                .ownerKind = "Program",
-                .slotName  = "graphTable",
-                .slotIndex = toValue(entry.first),
-            }));
+    // The table set and the root table this program attached are graph-space objects, recorded
+    // with the manager rather than held by the program; they live while the program is traced.
+    // This is the trace a closure program has: a graph version traces its closure programs
+    // (`GCGraph::updateRefs`), and no explicit root names the closure program, so its set is
+    // reached from the program itself -- otherwise the sweep would free the tables the closure
+    // reads its names in while the closure program is still alive.
+    if (manager_ != nullptr) {
+        manager_->traceAttachedTables(this, relocate);
     }
 }
 
@@ -242,113 +264,69 @@ void Program::holdClosureOf(const Function &function) {
             toValue(root->id())));
     makeSatellite();
     // The closure is determined by the pair (graph version, table): the table the value carries
-    // and the tables it imports decide every name it resolves and every graph it reaches. The
-    // program that holds the graph is asked for the record its creator wrote; every graph but
-    // the root takes its table from that record, the root from the value it was built over.
+    // and the tables it imports decide every name it resolves and every graph it reaches. Every
+    // graph's table is derived from the tables themselves (`enclosingTable`), the root from the
+    // value it was built over.
     const std::vector<std::pair<GCGraph *, const EnvTable *>> reachable =
         reachableGraphTables(function, nullptr);
-    const Program *owner = context() != nullptr
-                               ? context()->programOfRuntimeGraphForFacts(*root, rootTable, false)
-                               : nullptr;
     mm::NoCollectionScope noCollection;
     EnvTableSet *tables = copyEnvTableClosure(rootTable);
     if (tables == nullptr) {
         throw std::runtime_error("the closure program's environment tables could not be rebuilt");
     }
-    setEnvTables(tables);
-    const auto bindVersion = [&](GCGraph *version, const EnvTable *home) {
+    const EnvTable *mappedRoot = tables->table(rootTable->moduleKey());
+    GUARD(
+        mappedRoot != nullptr,
+        std::format(
+            "Internal error: the closure program '{}' does not hold the table '{}' its root value "
+            "carries.",
+            root->name(),
+            rootTable->moduleKey()));
+    setEnvTables(tables, mappedRoot);
+    for (const auto &[version, home] : reachable) {
+        (void)home;
+        if (version == nullptr) {
+            continue;
+        }
         // A closure holds the versions its walk actually reached: a call's reference names the
         // version it runs, and Program::calleeOf answers only for the graph the closure holds
         // under that id. An older version a whole-table entry mentions under the same id must not
         // replace the first one the walk reached from the function value.
         if (version != root && graph(version->id()) != nullptr) {
-            return;
+            continue;
         }
         bind(version->id(), version);
-        // The root's own table is the table the value carries: the value's calls resolve in it,
-        // even when the graph it was built on was mapped to another module's table. Every other
-        // graph's table is the one its creator recorded in the program that holds it; a missing
-        // record, or a record naming a module the closure's tables do not hold, is an error.
-        const EnvTable *table = home;
-        if (version != root && owner != nullptr) {
-            const EnvTable *recorded = owner->recordedTable(version);
-            if (recorded != nullptr) {
-                table = recorded;
-                GUARD(
-                    tables->table(table->moduleKey()) != nullptr,
-                    std::format(
-                        "Internal error: graph '{}' (#{}) was recorded in module '{}', which the "
-                        "closure program '{}' does not hold; the closure cannot name the table its "
-                        "creator recorded.",
-                        version->name(),
-                        toValue(version->id()),
-                        table->moduleKey(),
-                        root_ != nullptr ? root_->name() : std::string("<none>")));
-            } else if (owner->graph(version->id()) != nullptr) {
-                GUARD(
-                    false,
-                    std::format(
-                        "Internal error: graph '{}' (#{}) has no table recorded in program '{}' at "
-                        "holdClosureOf; the creator records it when the graph is made.",
-                        version->name(),
-                        toValue(version->id()),
-                        owner->root() != nullptr ? owner->root()->name() : std::string("<none>")));
-            }
-            // A graph the owner does not hold was reached through a table entry of another
-            // program; its table is the one the closure walk reached it in.
-        }
-        if (const EnvTable *mapped =
-                table != nullptr ? tables->table(table->moduleKey()) : nullptr) {
-            graphTables_[version->id()] = mapped;
-        }
-    };
-    const EnvTable *rootHome = nullptr;
-    for (const auto &[graph, home] : reachable) {
-        if (graph == nullptr) {
-            continue;
-        }
-        if (graph == root) {
-            rootHome = home;
-            continue;
-        }
-        bindVersion(graph, home);
     }
     // The root's version wins under its own id: a whole-table closure can reach an older version
     // of the root's graph through a table entry (a function a commit made keeps the id of the
     // function it was opened on), and a reader of this closure must see the value's own graph.
-    bindVersion(root, rootHome);
+    bind(root->id(), root);
     setRoot(root);
 }
 
 void Program::adoptEnvironmentTables(const Program &other) {
     GUARD(!queryable_, "A published program is read-only; its tables cannot be adopted.");
-    if (other.envTables_ == nullptr) {
-        envTables_   = nullptr;
-        graphTables_ = other.graphTables_;
+    const EnvTableSet *otherTables = other.envTables();
+    if (otherTables == nullptr) {
+        if (manager_ != nullptr) {
+            manager_->forgetEnvTableAttachment(this);
+        }
         return;
     }
     // A table set belongs to one program, so the adopting program takes a set of its own: the
-    // same modules, entries and import links, and the graph index naming the tables of that set.
+    // same modules, entries and import links. Its root table is the adopting program's root
+    // graph's table: the table of the other program's root table, mapped into the new set.
     // No collection may run between the rebuild and the attach, or the fresh set would be swept
     // before anything holds it.
     mm::NoCollectionScope noCollection;
-    EnvTableSet *own = copyEnvTableSet(*other.envTables_);
+    EnvTableSet *own = copyEnvTableSet(*otherTables);
     if (own == nullptr) {
         throw std::runtime_error(
             "the adopted environment tables could not be rebuilt for the adopting program");
     }
-    std::unordered_map<GraphId, const EnvTable *> graphTables;
-    graphTables.reserve(other.graphTables_.size());
-    for (const auto &[id, table] : other.graphTables_) {
-        if (table == nullptr) {
-            continue;
-        }
-        if (const EnvTable *mapped = own->table(table->moduleKey())) {
-            graphTables.emplace(id, mapped);
-        }
-    }
-    setEnvTables(own);
-    setGraphEnvTables(std::move(graphTables));
+    const EnvTable *otherRoot = other.rootTable();
+    const EnvTable *ownRoot   = otherRoot != nullptr ? own->table(otherRoot->moduleKey()) : nullptr;
+    setEnvTables(own, ownRoot);
 }
 
 Program *ClosurePrograms::find(const EnvTable *table) const {
@@ -511,46 +489,14 @@ const Program *makeProgram(
     if (!graphs.empty()) {
         program->setRoot(graphs.front());
     }
-    // A graph this satellite is made over that the base program did not hold is taken in here:
-    // it keeps the table its creator recorded in the base program, remapped into this program's
-    // tables. The satellite does not choose a table for it; a missing record is reported.
-    for (auto *graph : graphs) {
-        if (graph == nullptr || program->recordedTable(graph) != nullptr) {
-            continue;
-        }
-        const EnvTable *table = nullptr;
-        if (base != nullptr) {
-            if (GCGraph *baseVersion = base->graph(graph->id())) {
-                // A graph the base already holds keeps the record its creator wrote there.
-                table = base->recordedTable(baseVersion);
-            } else {
-                // A graph made after the base program was taken in follows the runtime root:
-                // it is a new entry of that program, and its names read in the table the root
-                // was built over.
-                table = base->rootTable();
-            }
-        }
-        if (table != nullptr && program->envTables() != nullptr) {
-            table = program->envTables()->table(table->moduleKey());
-        }
-        if (base == nullptr) {
-            // Without a base program there is no table set to name the graph in yet; the caller
-            // that builds one records the graph's table when it takes the program in.
-            continue;
-        }
-        GUARD(
-            table != nullptr,
-            std::format(
-                "Internal error: graph '{}' (#{}) has no table recorded in base program '{}' when "
-                "making a satellite program; the creator records it when the graph is made.",
-                graph->name(),
-                toValue(graph->id()),
-                base != nullptr && base->root() != nullptr ? base->root()->name()
-                                                           : std::string("<none>")));
-        program->recordGraphTable(graph, table);
-    }
-    // Its graph table, root and (copied) environment tables are complete: from here a reader that
-    // has only a graph as a value finds this program. Nothing writes it after this point.
+    // A graph this satellite is made over that the base program did not hold reads its names in
+    // the base program's root table: it is a new entry of that program, and the root is what holds
+    // it. A graph the base already holds is an entry of one of that program's tables, and
+    // `enclosingTable` derives its table from those tables; a graph no table reaches (the root,
+    // or one made in the root table) reads in the root table. The satellite keeps no table
+    // record of its own.
+    // Its root and (copied) environment tables are complete: from here a reader that has only a
+    // graph as a value finds this program. Nothing writes it after this point.
     context.publishRuntimeProgram(program);
     return program;
 }
@@ -698,7 +644,7 @@ void rebindFunctionValuesInSlot(
                 // is not a module graph (a graph the value brought with it) has no indexed
                 // table, so the value keeps the table of the module it was already bound to;
                 // that table is this program's remapped table for the same module.
-                const EnvTable *table = program.tableForGraph(version);
+                const EnvTable *table = program.enclosingTable(version);
                 if (table == nullptr && function->envTable() != nullptr &&
                     program.envTables() != nullptr) {
                     table = program.envTables()->table(function->envTable()->moduleKey());
@@ -936,11 +882,8 @@ void rebindProgramFunctionValues(
             processed.contains(graph)) {
             return;
         }
-        // The table of a graph is the one its creator recorded when the graph was made; a later
-        // walk only confirms it, it does not choose or replace it.
-        if (program.envTables() != nullptr) {
-            program.assertGraphTable(graph, table, "rebindProgramFunctionValues");
-        }
+        // The table of a graph is derived from the program's tables (`enclosingTable`); the walk
+        // only confirms it, it does not choose or replace it.
         auto [it, inserted] = graphTables.emplace(graph, table);
         if (!inserted) {
             if (it->second != table) {
@@ -963,10 +906,7 @@ void rebindProgramFunctionValues(
             if (next == nullptr || !allowed.contains(next) || processed.contains(next)) {
                 return;
             }
-            const EnvTable *table = program.tableForGraph(next);
-            if (table == nullptr && program.envTables() != nullptr) {
-                program.assertGraphTable(next, nullptr, "rebindProgramFunctionValues propagate");
-            }
+            const EnvTable *table = program.enclosingTable(next);
             offer(next, table, graph);
         };
         for (GCGraph *next : graph->refs()) {
@@ -1025,21 +965,13 @@ void rebindProgramFunctionValues(
             processGraph(graph);
         }
     };
-    // A graph that owns a module table starts the walk; a graph the program names no table for
-    // has none until a holder reaches it, and none is assumed in its place. Once the program has
-    // its tables, every graph of it must already carry the table its creator recorded.
-    if (program.envTables() != nullptr) {
-        for (GCGraph *graph : graphs) {
-            if (graph != nullptr) {
-                program.assertGraphTable(graph, nullptr, "rebindProgramFunctionValues graphs");
-            }
-        }
-    }
+    // A graph that owns a module table starts the walk; every graph of the program takes the
+    // table `enclosingTable` derives for it.
     for (GCGraph *graph : graphs) {
         if (graph == nullptr) {
             continue;
         }
-        offer(graph, program.tableForGraph(graph), graph);
+        offer(graph, program.enclosingTable(graph), graph);
     }
     // The root graph is no module-table entry: its names resolve in the program's root table,
     // and a value the root holds over a graph no module table names (the entry function value
@@ -1570,18 +1502,95 @@ bool isValueObject(const Object *object) {
 
 } // namespace
 
-void GCGraphManager::noteEnvTableSet(const EnvTableSet *tables, const Program *program) {
+void GCGraphManager::noteEnvTableSet(
+    const EnvTableSet *tables, const EnvTable *rootTable, const Program *program) {
     if (tables == nullptr) {
         return;
     }
     std::lock_guard lock(mutex_);
     envTableSets_.insert(tables);
     envTableSetOwners_[tables] = program;
+    envTableSetOfProgram_[program] = tables;
+    if (rootTable != nullptr) {
+        envTableRootOfProgram_[program] = rootTable;
+    } else {
+        envTableRootOfProgram_.erase(program);
+    }
     for (const EnvTable *table : tables->all()) {
         if (table != nullptr) {
             envTables_.insert(table);
             envTableOwners_[table] = program;
         }
+    }
+}
+
+const EnvTableSet *GCGraphManager::envTableSetOf(const Program *program) const {
+    if (program == nullptr) {
+        return nullptr;
+    }
+    std::lock_guard lock(mutex_);
+    const auto found = envTableSetOfProgram_.find(program);
+    return found != envTableSetOfProgram_.end() ? found->second : nullptr;
+}
+
+const EnvTable *GCGraphManager::envTableRootOf(const Program *program) const {
+    if (program == nullptr) {
+        return nullptr;
+    }
+    std::lock_guard lock(mutex_);
+    const auto found = envTableRootOfProgram_.find(program);
+    return found != envTableRootOfProgram_.end() ? found->second : nullptr;
+}
+
+void GCGraphManager::forgetEnvTableAttachment(const Program *program) {
+    if (program == nullptr) {
+        return;
+    }
+    std::lock_guard lock(mutex_);
+    envTableSetOfProgram_.erase(program);
+    envTableRootOfProgram_.erase(program);
+}
+
+void GCGraphManager::traceAttachedTables(
+    const Program *program, const camel::core::rtdata::Object::RefRelocator &relocate) {
+    if (program == nullptr) {
+        return;
+    }
+    std::lock_guard lock(mutex_);
+    const auto attached = envTableSetOfProgram_.find(program);
+    if (attached == envTableSetOfProgram_.end() || attached->second == nullptr) {
+        return;
+    }
+    if (!mm::graphSpace().isAllocated(const_cast<EnvTableSet *>(attached->second))) {
+        return;
+    }
+    // The set is marked with the program, and the program root table with it: a function value
+    // keeps the table it carries through its own trace, and the set a program attached is kept
+    // by the program's trace (this call is that one, for a program no explicit root names too).
+    const EnvTableSet *moved       = static_cast<const EnvTableSet *>(relocate(
+        const_cast<EnvTableSet *>(attached->second),
+        nullptr,
+        camel::core::rtdata::RefTraceInfo{
+            .owner     = nullptr,
+            .ownerType = nullptr,
+            .slotType  = nullptr,
+            .ownerKind = "EnvTableRoot",
+            .slotName  = "tables",
+        }));
+    envTableSetOfProgram_[program] = moved;
+    if (const auto root = envTableRootOfProgram_.find(program);
+        root != envTableRootOfProgram_.end() && root->second != nullptr &&
+        mm::graphSpace().isAllocated(const_cast<EnvTable *>(root->second))) {
+        root->second = static_cast<const EnvTable *>(relocate(
+            const_cast<EnvTable *>(root->second),
+            nullptr,
+            camel::core::rtdata::RefTraceInfo{
+                .owner     = nullptr,
+                .ownerType = nullptr,
+                .slotType  = nullptr,
+                .ownerKind = "EnvTableRoot",
+                .slotName  = "rootTable",
+            }));
     }
 }
 
@@ -1712,18 +1721,23 @@ void GCGraphManager::markRootPrograms(
     const camel::core::rtdata::Object::RefRelocator &relocate) const {
     std::lock_guard lock(mutex_);
     for (const Program *program : programs_) {
-        if (isRootedLocked(program)) {
-            relocate(
-                const_cast<Program *>(program),
-                nullptr,
-                camel::core::rtdata::RefTraceInfo{
-                    .owner     = nullptr,
-                    .ownerType = nullptr,
-                    .slotType  = nullptr,
-                    .ownerKind = "ProgramRoot",
-                    .slotName  = "program",
-                });
+        if (!isRootedLocked(program)) {
+            continue;
         }
+        relocate(
+            const_cast<Program *>(program),
+            nullptr,
+            camel::core::rtdata::RefTraceInfo{
+                .owner     = nullptr,
+                .ownerType = nullptr,
+                .slotType  = nullptr,
+                .ownerKind = "ProgramRoot",
+                .slotName  = "program",
+            });
+        // The table set and the root table the program attached are traced by the Program's own
+        // trace (`Program::updateRefs` -> `traceAttachedTables`), as its graphs are: the
+        // attachment record reaches a program the manager roots, and a program only a graph
+        // version traces (a closure program) keeps its tables the same way.
     }
     // The function values held outside the graph constant pools are a root only in count mode: a
     // value is not traced there, so the counts are what tells a holder outside the pools from a
@@ -1732,9 +1746,10 @@ void GCGraphManager::markRootPrograms(
     // heap container (a closure tuple, an array, a memo) from a root: enumerating the candidates
     // there roots every live function value some heap object holds, including ones only a dead
     // container reaches, and keeps each one's Program and graphs alive. The closure of a count-mode
-    // root includes values, and the Program trace keeps the Program, its graphs and its two table
-    // indices. The ordinary explicit roots above stay on their own path: in count mode an explicit
-    // Program root still does not trace the static function values its graphs hold.
+    // root includes values, and the Program trace keeps the Program, its graphs and the table set
+    // the program attached. The ordinary explicit roots above stay on their own
+    // path: in count mode an explicit Program root still does not trace the static function values
+    // its graphs hold.
     if (camel::core::mm::collectorMode() == camel::core::mm::CollectorMode::Count) {
         for (const ExternalRoot &root : collectExternalValueRoots()) {
             mm::autoSpace().markValueClosure(const_cast<Object *>(root.object), root.type);
@@ -1901,11 +1916,19 @@ void GCGraphManager::sweepMarked() {
                 deadGraphs.push_back(graph);
             }
         }
-        // The environment tables and table sets a Program attached: a table is kept by a Program's
-        // transitional index or by a function value that carries it (through the table's entry
-        // graphs and imports), and a set is kept by a Program. What nothing marked is freed.
+        // The environment tables and table sets a Program attached: a table is kept by a function
+        // value that carries it (through the table's entry graphs and imports), and a set is kept
+        // by the program that attached it. The manager marks a program's set while the program is
+        // in its lists; a set whose program is being freed in this sweep is freed with it, even
+        // though the mark reached the set. What nothing marked is freed.
+        const std::unordered_set<Program *> deadProgramSet(
+            deadPrograms.begin(),
+            deadPrograms.end());
         for (const EnvTableSet *tables : envTableSets_) {
-            if (!marked(tables)) {
+            const auto owner      = envTableSetOwners_.find(tables);
+            const bool ownerDying = owner != envTableSetOwners_.end() &&
+                                    deadProgramSet.contains(const_cast<Program *>(owner->second));
+            if (!marked(tables) || ownerDying) {
                 deadTableSets.push_back(tables);
             }
         }
@@ -1938,6 +1961,10 @@ void GCGraphManager::sweepMarked() {
                 }
             }
             std::erase_if(programs_, [&](Program *program) { return dead.contains(program); });
+            for (Program *program : deadPrograms) {
+                envTableSetOfProgram_.erase(program);
+                envTableRootOfProgram_.erase(program);
+            }
             // A freed program is no longer an answer to `programOf` or `forEachProgram`.
             std::erase_if(queryable_, [&](const Program *program) {
                 return dead.contains(const_cast<Program *>(program));
@@ -2041,6 +2068,8 @@ GCGraphManager::~GCGraphManager() {
         envTables_.clear();
         envTableSetOwners_.clear();
         envTableOwners_.clear();
+        envTableSetOfProgram_.clear();
+        envTableRootOfProgram_.clear();
     }
     for (const DetachedGraph &graph : detached) {
         freeDetachedGraph(graph);

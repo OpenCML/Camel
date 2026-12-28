@@ -182,15 +182,15 @@ void attachModuleTable(
         return;
     }
     Program &target = *const_cast<Program *>(program);
-    // A program encoded from a module already carries its table and graph index; only one without
-    // them takes the table that names this module. A program of its own whose module the entry
-    // program does not name (a definition library loaded while a pass runs) has no table to take
-    // and is still finished: its graphs are read by id, and by names in the program that inlines
-    // them.
-    if (table != nullptr && target.envTables() == nullptr && target.graphEnvTables().empty()) {
+    // A program encoded from a module already carries its table; only one without it takes the
+    // table that names this module. A program of its own whose module the entry program does not
+    // name (a definition library loaded while a pass runs) has no table to take and is still
+    // finished: its graphs are read by id, and by names in the program that inlines them.
+    if (table != nullptr && target.envTables() == nullptr) {
         // A table set belongs to one program: the target takes a set of its own with the same
         // modules, entries and import links, and its graphs resolve in this module's table of
-        // that set. No collection may run between the rebuild and the attach. The table names no
+        // that set (the program's root table: its root and the graphs it made read this module's
+        // names). No collection may run between the rebuild and the attach. The table names no
         // program of its own; the program that attached its set is the source of the copy.
         const Program *source = context.programOfEnvTable(table);
         if (source == nullptr || source->envTables() == nullptr) {
@@ -204,23 +204,12 @@ void attachModuleTable(
                 "the definition program's environment tables could not be rebuilt");
         }
         const camel::runtime::EnvTable *ownTable = own->table(moduleKey);
-        std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *> graphTables;
-        for (camel::runtime::GCGraph *graph : target.graphs()) {
-            if (graph != nullptr && ownTable != nullptr) {
-                graphTables.emplace(graph->id(), ownTable);
-            }
-        }
-        if (target.root() != nullptr && ownTable != nullptr) {
-            graphTables.emplace(target.root()->id(), ownTable);
-        }
-        target.setEnvTables(own);
-        target.setGraphEnvTables(std::move(graphTables));
+        target.setEnvTables(own, ownTable);
         rebindProgramFunctionValues(target);
     }
-    // The graph index, the table (when its module has one) and the root are all in place: the
-    // program is finished and becomes an answer to `programOf`, once. A program whose root is
-    // still missing is refused by its caller; it is not published and cannot be read as a finished
-    // program.
+    // The table (when its module has one) and the root are all in place: the program is finished
+    // and becomes an answer to `programOf`, once. A program whose root is still missing is refused
+    // by its caller; it is not published and cannot be read as a finished program.
     if (target.root() != nullptr) {
         context.publishRuntimeProgram(&target);
     }
@@ -902,7 +891,7 @@ ExpandResult expandDefinition(
         camel::core::mm::NoCollectionScope noCollection;
         session.adoptProgram(
             definition->graph,
-            definition->program->tableForGraph(definition->graph));
+            definition->program->enclosingTable(definition->graph));
     }
     const gc_node_ref_t call = draft.addFuncNode(definition->graph->id(), resultType);
     draft.setNormInputs(call, arguments);

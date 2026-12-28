@@ -31,7 +31,7 @@ ResourceOwner makeFrozenResourceOwner(const Program &program) {
         if (frozen == nullptr) {
             return nullptr;
         }
-        return program.calleeOf(program.tableForGraph(frozen), *frozen, node);
+        return program.calleeOf(program.enclosingTable(frozen), *frozen, node);
     };
     owner.functionTarget = [&program](
                                const camel::graph::Graph &graph,
@@ -49,7 +49,7 @@ ResourceOwner makeFrozenResourceOwner(const Program &program) {
             if (frozen == nullptr) {
                 return nullptr;
             }
-            return program.calleeOf(program.tableForGraph(frozen), *frozen, value);
+            return program.calleeOf(program.enclosingTable(frozen), *frozen, value);
         }
         if (const ::Function *fn = resource_detail::staticFunctionOf(graph, value)) {
             return fn->graph();
