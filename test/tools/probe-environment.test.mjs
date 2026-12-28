@@ -36,6 +36,10 @@ const plainEntry = { test: {}, dependencies: [] }
 const waiting = { test: {}, dependencies: ['reference'] }
 check('a case with a probe takes the front of the queue', slotPriority(probed) === true)
 check('a case that waits for another does too', slotPriority(waiting) === true)
+check(
+    'a case that holds the GPU case lock does not wait behind the run',
+    slotPriority({ test: { cuda_free_device: true }, dependencies: [] }) === true
+)
 check('a case with neither queues in order', slotPriority(plainEntry) === false)
 check('an empty probe list is no probe', slotPriority({ test: { skip_unless: [] }, dependencies: [] }) === false)
 
