@@ -15,7 +15,7 @@ done = "该例记录已选声明、候选含绑定名所绑的函数；-Changed 
 
 [[card]]
 id = "C-1216-1062"
-do = "1014 刀4–刀5（D-1228-189）：native 缺参取声明默认、无默认候选→NoMatch；place 编译器填＝声明写默认；builder 仍补 place；删 overload_resolver 两处 native 缺参 Undecided；nativeDefaults_ 按声明；删 builder_calls 签名不同放弃段；CallSpec 不动；debug::print 族归本卡。"
+do = "1014 刀4–刀5：native 缺参取声明默认、无默认候选→NoMatch；place 编译器填＝声明写默认；builder 仍补 place；删 overload_resolver 两处 native 缺参 Undecided；nativeDefaults_ 按声明；删 builder_calls 签名不同放弃段；CallSpec 不动；debug::print 族归本卡。"
 done = "两处 native 缺参 Undecided 与按 URI 默认猜测删净；debug::print 各形：缺参取声明默认、无默认候选 NoMatch、Selected 路 builder 仍补 place；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
