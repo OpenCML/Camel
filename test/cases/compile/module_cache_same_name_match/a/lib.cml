@@ -1,0 +1,18 @@
+/**
+ * A module named `lib` declares a rule named `add_zero` whose constant parameter is `step`: the
+ * `Match<add_zero>` record of this module carries the fields `x` and `step`, and its metric reads
+ * `step`. The other module named `lib` is `b/lib.cml`: same module name, same rule name, another
+ * field (`by`) and another constant.
+ */
+
+import { Graph, Node } from graph
+
+export rule add_zero(x: int, const step: int) { x + step => x + 100 }
+
+export func redex_add(x: int) => int {
+    return x + 10
+}
+
+export func metric_add_zero(m: Match<add_zero>) => int {
+    return m.step
+}

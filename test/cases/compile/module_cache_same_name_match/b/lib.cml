@@ -1,0 +1,17 @@
+/**
+ * The other module named `lib`. Its rule is named `add_zero` too, and its constant parameter is
+ * `by`: the `Match<add_zero>` record of this module carries the fields `x` and `by`, and its
+ * metric reads `by`. The rule replaces the sum with a different constant than `a/lib.cml`'s.
+ */
+
+import { Graph, Node } from graph
+
+export rule add_zero(x: int, const by: int) { x + by => x + 200 }
+
+export func redex_add(x: int) => int {
+    return x + 25
+}
+
+export func metric_add_zero(m: Match<add_zero>) => int {
+    return m.by
+}
