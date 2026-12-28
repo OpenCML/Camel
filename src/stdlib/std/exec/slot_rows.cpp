@@ -292,6 +292,8 @@ const char *loopCollectRefusal(const GCGraph &graph, const ExecPlan &plan, const
 /// spread, and the value is counted (a walk whose body gives nothing fills nothing). A round that
 /// keeps its result when the condition holds (`keep`) is written too: the condition's rows stand
 /// before the test that pulls the element, and the rounds that fail the condition install nothing.
+/// The arrived each writes the same rows: only the numbering of the kept results differs, and its
+/// condition filters the rounds the same way.
 /// Anything else is refused by name, so the reading says which shape the graphs wait for.
 const char *
 eachPositionRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &loop, bool keep) {
@@ -456,8 +458,15 @@ const char *slotRowsRefusalOf(
                     }
                     continue;
                 }
-                case ExecLoop::Join::Arrived:
-                    return "each-arrived";
+                case ExecLoop::Join::Arrived: {
+                    // An `each arrived` numbers the kept results by the order the rounds finish
+                    // instead of their place in the space: the shape and the rows are those of a
+                    // kept each, an `if` filtering the rounds the same way.
+                    if (const char *why = eachPositionRefusal(graph, plan, loop, true)) {
+                        return why;
+                    }
+                    continue;
+                }
                 default:
                     break;
                 }
