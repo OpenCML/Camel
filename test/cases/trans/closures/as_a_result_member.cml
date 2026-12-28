@@ -1,0 +1,25 @@
+/**
+ * A closure the batched body makes and hands back as a member of its answer: `scaled` returns the
+ * pair `(x * 2.0, func (y) { x * y })`, and the batched body answers the pair of the batched
+ * doubled values and the lifted closure.
+ *
+ * The closure's place in the lifted answer is its lifted self -- a function on rows, not a row of
+ * functions (a `RowsOf` of the source function type) -- so the second member is called with a
+ * batch and answers the row-wise products: x = [1, 2, 3] times y = [2, 3, 4] is [2, 6, 12].
+ */
+
+import rulesets.vmap
+import { vmap } from transforms
+
+func scaled_and_linear(x: f32) => (f32, (y: f32) => f32) {
+    return (x * 2.0, func (y: f32) { x * y })
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, 2.0, 3.0]
+    let (values, scale) = vmap(scaled_and_linear)(xs)
+    let ys: f32[] = [2.0, 3.0, 4.0]
+    let products = scale(ys)
+    println(`as_a_result_member values ${values[0]} ${values[1]} ${values[2]}`)
+    println(`as_a_result_member products ${products[0]} ${products[1]} ${products[2]}`)
+}

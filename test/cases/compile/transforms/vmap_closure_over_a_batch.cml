@@ -1,7 +1,7 @@
-// A closure made in the body captures `x`, which is a batch here, so the batched function would take
-// the capture as a port of its own and be built over the batch: the construction is refused where it
-// is written, by name, and never batched with `x` read as a constant (which answers `x` as if it
-// were one row for every row).
+// A closure made in the body captures `x`, which is a batch here: the closure lifts by the closure
+// rule (skeleton 6.1) -- its code graph is batched as `reinterp<vmap>` of that graph and its
+// captures are lifted like tuple members -- so `y * x + k` at y = 2.0, k = 3.0 and x = [1, 2, 3]
+// answers [5, 7, 9] instead of reading `x` as one row for every row.
 import { vmap } from transforms
 
 func scaled_by_itself(x: f32) => f32 {
@@ -12,5 +12,5 @@ func scaled_by_itself(x: f32) => f32 {
 
 func main() sync {
     let xs: f32[] = [1.0, 2.0, 3.0]
-    println(vmap(scaled_by_itself)(xs)[0])
+    println(vmap(scaled_by_itself)(xs))
 }

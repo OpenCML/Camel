@@ -1,0 +1,27 @@
+// A constant of the batched body lifts to a batch of one row and broadcasts over the batch it
+// meets, whichever operand position it is written on: the rule set's answer has one row per row of
+// the batch the operands meet in (`batch_length`; one row meets any length) and the one-row side is
+// read as its only row (`at`). Sub and div are written in both orders because they do not commute:
+// `c - x` is c minus each row while `x - c` is each row minus c, and likewise for `/`.
+import { vmap } from transforms
+
+func add_l(x: f32) => f32 { return 10.0 + x }
+func add_r(x: f32) => f32 { return x + 10.0 }
+func sub_l(x: f32) => f32 { return 10.0 - x }
+func sub_r(x: f32) => f32 { return x - 10.0 }
+func mul_l(x: f32) => f32 { return 10.0 * x }
+func mul_r(x: f32) => f32 { return x * 10.0 }
+func div_l(x: f32) => f32 { return 10.0 / x }
+func div_r(x: f32) => f32 { return x / 10.0 }
+
+func main() sync {
+    let xs: f32[] = [2.0, 4.0, 5.0]
+    println(`add_left ${vmap(add_l)(xs)}`)
+    println(`add_right ${vmap(add_r)(xs)}`)
+    println(`sub_left ${vmap(sub_l)(xs)}`)
+    println(`sub_right ${vmap(sub_r)(xs)}`)
+    println(`mul_left ${vmap(mul_l)(xs)}`)
+    println(`mul_right ${vmap(mul_r)(xs)}`)
+    println(`div_left ${vmap(div_l)(xs)}`)
+    println(`div_right ${vmap(div_r)(xs)}`)
+}

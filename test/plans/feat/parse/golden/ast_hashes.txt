@@ -765,7 +765,7 @@ c1633a670b7ccd4b ok src/stdlib/tiles.cml
 78edc942a435b01a ok src/stdlib/time.cml
 153083a889fb31ee ok src/stdlib/transforms.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
-fe024716c7c8454c ok src/stdlib/types.cml
+0c3b44e8a52c56e4 ok src/stdlib/types.cml
 d9204cb00f0ab8aa ok src/stdlib/vjp.cml
 3d7fc84abb0bcce9 ok src/stdlib/autodiff/signatures/autodiff.cml
 0565f1c1fde67d1a ok src/stdlib/ckpt/signatures/ckpt.cml
@@ -775,7 +775,7 @@ d9204cb00f0ab8aa ok src/stdlib/vjp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
 9def20f7395300fb ok src/stdlib/rulesets/transpose.cml
-77945a0800941304 ok src/stdlib/rulesets/vmap.cml
+a366538a56e13744 ok src/stdlib/rulesets/vmap.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 ea1151f7383fedad ok src/stdlib/tiles/signatures/tiles.cml
 ec0eba8f4a42700f no src/stdlib/transforms/signatures/transforms.cml
@@ -3057,7 +3057,7 @@ ba0eb1c10767a34e ok test/cases/compile/transforms/vmap_argmax.cml
 fb0cd04ffa9ec2f0 ok test/cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml
 b6fd69c6abe5c988 ok test/cases/compile/transforms/vmap_calls_a_function.cml
 8c7b54314a75c8eb ok test/cases/compile/transforms/vmap_capture_is_a_constant.cml
-f410cb0316cc62ec ok test/cases/compile/transforms/vmap_closure_over_a_batch.cml
+6cee560b6806703c ok test/cases/compile/transforms/vmap_closure_over_a_batch.cml
 68d9037d7ca38277 ok test/cases/compile/transforms/vmap_conversion_is_an_element.cml
 34826848f5bcec70 ok test/cases/compile/transforms/vmap_elementwise.cml
 30aaaa5c18ff28e5 ok test/cases/compile/transforms/vmap_function_value.cml
@@ -6249,6 +6249,10 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 44e3d9afed4bf101 ok test/cases/trans/port_fill_metadata.cml
 4dd6241854486d03 ok test/cases/trans/annotated/boundaries.cml
 b4a1ba609bcf348d ok test/cases/trans/annotated/effect_union.cml
+ea1cb7d988a67873 ok test/cases/trans/closures/a_batch_and_a_flat_capture.cml
+ab0c7fd8414bd322 ok test/cases/trans/closures/as_a_result_member.cml
+57431aeb8522ee7e ok test/cases/trans/closures/called_on_the_spot.cml
+7b7b3ebaa677fe35 ok test/cases/trans/closures/constant_on_the_left.cml
 1a9ee2803f54a41d ok test/cases/trans/cml/arm_read.cml
 ed0278ca54460778 ok test/cases/trans/cml/arm_write.cml
 cd77b8b06014d728 ok test/cases/trans/cml/branch.cml
@@ -6464,6 +6468,7 @@ c1195c1b181d6243 ok test/cases/trans/split/split_two_nested_cuts.cml
 d52200219ae40408 ok test/cases/trans/transpose/floatgate_f32_pick_array.cml
 228a3023117175f6 ok test/cases/trans/transpose/floatgate_f32_scalar.cml
 cb7b7bddb4705a52 ok test/cases/trans/transpose/residuals_in_the_closure.cml
+4a77af61263f88b3 ok test/cases/trans/vmap_broadcast/constant_on_either_side.cml
 4832ca7876862b7f ok test/conformance/cases/unused_effect_not_executed.cml
 70b21eafea47985d ok test/exemplars/01_scalar_boundary/program.cml
 2f13e925308e50c6 ok test/exemplars/02_branch_shape_contract/program.cml

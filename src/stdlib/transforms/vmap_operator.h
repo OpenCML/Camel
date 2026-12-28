@@ -6,9 +6,12 @@
  * module.
  *
  * Same split as `jvp`'s (jvp_operator.h): a resolver for the type of `vmap(f)` and a kernel that
- * builds the batched graph when the call runs. The lifted type is `Vmap<F>` = the argument's
- * function type with one dimension of unknown length in front of every parameter and of the result
- * (`Lift<T> = RowsOf<T>`), which is what `vmapSignature` (vmap.h) computes.
+ * builds the batched graph when the call runs. The lifted type is `Vmap<F>`: every ordinary
+ * parameter and the result take one dimension of unknown length in front of them (`Lift<T>` is
+ * `RowsOf<T>` for a value place), and a function-valued place takes its lifted self, a function
+ * on batches (`Lift` is `liftedTypeOf`, vmap.cpp), never one row holding a function. A function a
+ * forward transform lifted batches over the lifted signature itself (`vmapMemberSignature`). The
+ * signature is what `vmapSignature` (vmap.h) computes.
  */
 
 #pragma once

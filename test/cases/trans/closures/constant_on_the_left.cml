@@ -1,0 +1,31 @@
+/**
+ * A constant written on the left of an arithmetic primitive, in the batched body and in a closure
+ * the body makes: `weighted` writes `1.0 + 3.0 * x`, and `scaled` makes `triple` over `3.0 * y`
+ * and calls it at `x * 2.0`.
+ *
+ * A constant lifts to a batch of one row (`[3.0]`), and the rule reads a one-row operand as its
+ * value at every row of the batch it meets, whichever side of the primitive it stands on
+ * (`rulesets.vmap`'s `batch_length` and `at`). At x = [1, 2, 3] the two answers are [4, 7, 10] and
+ * [6, 12, 18]: a rule that took its length from the left operand alone would answer one row
+ * ([4.0], [6.0]) and the lines would stop at the second member.
+ */
+
+import rulesets.vmap
+import { vmap } from transforms
+
+func weighted(x: f32) => f32 {
+    return 1.0 + 3.0 * x
+}
+
+func scaled(x: f32) => f32 {
+    let triple = func (y: f32) { 3.0 * y }
+    return triple(x * 2.0)
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, 2.0, 3.0]
+    let a = vmap(weighted)(xs)
+    println(`constant_on_the_left weighted ${a[0]} ${a[1]} ${a[2]}`)
+    let b = vmap(scaled)(xs)
+    println(`constant_on_the_left scaled ${b[0]} ${b[1]} ${b[2]}`)
+}

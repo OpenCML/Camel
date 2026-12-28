@@ -1362,8 +1362,8 @@ class ForwardRewrite {
     /// neither gives the seed a last round to read; taking one anyway would read the last element
     /// of a run of no rounds and fault for a gradient nobody asked for.
     struct LoopReaders {
-        bool lastRoundOrCount = true; // every reader asks the last round or the round count
-        bool readsLastRound   = true; // some reader reads the last round (`last`, `last_or`)
+        bool lastRoundOrCount = false; // every reader asks the last round or the round count
+        bool readsLastRound   = false; // some reader reads the last round (`last`, `last_or`)
     };
     /// Asks the reader question of every loop this pass rewrites, in the draft before any call is
     /// rewritten (`askLoopReaders`).
@@ -2260,8 +2260,8 @@ void ForwardRewrite::expandKernelBodies() {
 /// names the forward half this derivation built, which is not the function whose
 /// `core.sequenceUse` the program's facts state). The facts are scoped from the graph the draft
 /// was decoded from, or from the function being derived: those are the graphs whose callee edges
-/// reach the reader functions. Without either graph the question cannot be asked, and the seed
-/// reads the last round as it did before the question existed.
+/// reach the reader functions. Without either graph the question cannot be asked, and the loop
+/// is refused where its last round would be read.
 void ForwardRewrite::askLoopReaders() {
     const GCGraph *factsRoot =
         draft().baseGraph() != nullptr ? draft().baseGraph() : engine_.function();
