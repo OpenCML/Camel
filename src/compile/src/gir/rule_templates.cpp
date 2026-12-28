@@ -157,6 +157,7 @@ void publish(
         }
         std::vector<camel::runtime::GCGraph *> encoded;
         std::unique_ptr<DeferredFunctionValues> deferred;
+        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> loaderDeferred;
         std::string why;
         const bool encodedRoots =
             table != nullptr ? owner->encodeOwnProgramRoots(*program, roots, table, encoded, why)
@@ -167,7 +168,8 @@ void publish(
                                    encoded,
                                    why,
                                    nullptr,
-                                   &deferred);
+                                   &deferred,
+                                   &loaderDeferred);
         if (!encodedRoots) {
             instance.why = why;
             return;
@@ -176,6 +178,14 @@ void publish(
             // The rule was published before its program had tables: the static function values
             // wait for the tables the program takes in, then take the table of their graphs.
             instance.deferredFunctionValues = std::shared_ptr<void>(std::move(deferred));
+        }
+        if (!loaderDeferred.empty()) {
+            // The function values of the cache bodies this program loaded wait for the same
+            // tables; they are made beside the deferred static values once the tables are
+            // attached (`materializeDeferredRuleInstances`).
+            instance.deferredGraphFunctionValues =
+                std::make_shared<std::vector<camel::runtime::GraphBlockDeferredFunctionValue>>(
+                    std::move(loaderDeferred));
         }
         instance.program = program;
         std::size_t at   = 0;
@@ -857,7 +867,9 @@ const GenericRuleInstance *genericRuleInstanceById(
 void materializeDeferredRuleInstances(
     camel::core::context::Context &context, GenericRuleEntry &entry) {
     for (GenericRuleInstance &instance : entry.instances) {
-        if (instance.deferredFunctionValues == nullptr || instance.program == nullptr) {
+        if ((instance.deferredFunctionValues == nullptr &&
+             instance.deferredGraphFunctionValues == nullptr) ||
+            instance.program == nullptr) {
             continue;
         }
         // The instance was encoded before its program had tables and was not published. Give it
@@ -868,10 +880,24 @@ void materializeDeferredRuleInstances(
             instance.program,
             entry.moduleKey,
             entry.homeTable);
-        auto *deferred =
-            static_cast<DeferredFunctionValues *>(instance.deferredFunctionValues.get());
-        materializeDeferredFunctionValues(*instance.program, *deferred);
-        instance.deferredFunctionValues.reset();
+        if (instance.deferredFunctionValues != nullptr) {
+            auto *deferred =
+                static_cast<DeferredFunctionValues *>(instance.deferredFunctionValues.get());
+            materializeDeferredFunctionValues(*instance.program, *deferred);
+            instance.deferredFunctionValues.reset();
+        }
+        if (instance.deferredGraphFunctionValues != nullptr) {
+            auto *values =
+                static_cast<std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *>(
+                    instance.deferredGraphFunctionValues.get());
+            const std::string detail =
+                camel::runtime::fillGraphBlockFunctionValues(*instance.program, *values);
+            GUARD(
+                detail.empty(),
+                "the function values of the rule instance's loaded bodies cannot be made: " +
+                    detail);
+            instance.deferredGraphFunctionValues.reset();
+        }
     }
 }
 

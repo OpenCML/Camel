@@ -91,6 +91,10 @@ struct GenericRuleInstance {
     /// before its program had tables: the program's tables are attached when it takes them in,
     /// and `materializeDeferredRuleInstances` then makes the values with the table of each graph.
     std::shared_ptr<void> deferredFunctionValues;
+    /// The function values of the cache bodies the instance's program loaded, which wait for the
+    /// program's tables the same way (a `std::vector<GraphBlockDeferredFunctionValue>`); made in
+    /// `materializeDeferredRuleInstances` after the tables are attached.
+    std::shared_ptr<void> deferredGraphFunctionValues;
     /// The condition graph, null when the rule has none.
     const camel::runtime::GCGraph *when  = nullptr;
     /// The number of parameters of the condition, which is the arity of its node list.

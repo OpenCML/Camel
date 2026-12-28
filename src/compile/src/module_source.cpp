@@ -756,6 +756,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             }
             std::vector<camel::runtime::GCGraph *> encoded;
             std::unique_ptr<camel::compile::gir::DeferredFunctionValues> deferred;
+            std::vector<camel::runtime::GraphBlockDeferredFunctionValue> loaderDeferred;
             std::string why;
             std::string failedUnit;
             if (!owner->encodeOwnProgramRoots(
@@ -765,7 +766,8 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                     encoded,
                     why,
                     &failedUnit,
-                    &deferred)) {
+                    &deferred,
+                    &loaderDeferred)) {
                 // The hit's body passed every check made before this program existed; loading it
                 // into a program of its own failed on what only that program knows. The report
                 // names the unit and the link's reason, and nothing is encoded from a placeholder.
@@ -784,6 +786,19 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             // them; they are made now, each with the table of the graph that holds its graph.
             if (deferred != nullptr) {
                 camel::compile::gir::materializeDeferredFunctionValues(program, *deferred);
+            }
+            // The function values of the bodies loaded into this program (a cache hit's graph
+            // that carries one) wait for the same tables; they are made now too.
+            if (!loaderDeferred.empty()) {
+                const std::string detail =
+                    camel::runtime::fillGraphBlockFunctionValues(program, loaderDeferred);
+                if (!detail.empty()) {
+                    camel::compile::gir::reportCacheBodyLoadFailure(
+                        camel::compile::gir::CacheBodyLoadFailure(
+                            failedUnit,
+                            "the function values of the loaded bodies cannot be made: " + detail),
+                        *module.diagnostics());
+                }
             }
             return;
         }
@@ -811,8 +826,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // The program's graphs now exist: a unit whose body was taken from the cache is loaded at
         // the graph numbers its declarations already have, and the units built from source are
         // offered to the writer. A program of its own (fresh numbers) is neither.
+        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> loaderDeferred;
         try {
-            builder.loadCachedUnitBodies(program);
+            builder.loadCachedUnitBodies(program, &loaderDeferred);
         } catch (const camel::compile::gir::CacheBodyLoadFailure &failure) {
             // The body passed every check made before the program existed; binding it can still
             // fail on what only the bound program knows. The unit's diagnostic names the link's
@@ -824,6 +840,19 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // function values then take their tables before anything reads the program.
         builder.buildEnvTables(program);
         camel::compile::gir::materializeDeferredFunctionValues(program, *deferred);
+        // A function value a loaded body carries was left without its table too: it is made now,
+        // each with the table of the graph its block names.
+        if (!loaderDeferred.empty()) {
+            const std::string detail =
+                camel::runtime::fillGraphBlockFunctionValues(program, loaderDeferred);
+            if (!detail.empty()) {
+                camel::compile::gir::reportCacheBodyLoadFailure(
+                    camel::compile::gir::CacheBodyLoadFailure(
+                        {},
+                        "the function values of the loaded bodies cannot be made: " + detail),
+                    *module.diagnostics());
+            }
+        }
         builder.writeUnitsToCache(program);
     }
 

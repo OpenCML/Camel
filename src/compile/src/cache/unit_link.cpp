@@ -150,7 +150,8 @@ UnitLinkResult linkUnitBodyIntoProgram(
     const camel::core::type::StableTypeContext *typeContext,
     std::span<const std::uint32_t> originIds,
     std::span<const UnitBodyInstancePlacement> instancePlacements,
-    std::span<const std::uint32_t> nestedGraphNumbers) {
+    std::span<const std::uint32_t> nestedGraphNumbers,
+    const camel::runtime::EnvTable *functionTable) {
     if (body.unit.empty()) {
         return refuse("the body names no unit");
     }
@@ -335,7 +336,8 @@ UnitLinkResult linkUnitBodyIntoProgram(
         originIds,
         true,
         instancePlacements,
-        nestedGraphNumbers);
+        nestedGraphNumbers,
+        functionTable);
     if (!load.loaded) {
         return refuse(std::move(load.detail));
     }
@@ -373,6 +375,7 @@ UnitLinkResult linkUnitBodyIntoProgram(
     result.linked = true;
     result.unit   = std::move(row);
     result.graphs = std::move(load.graphs);
+    result.deferredFunctionValues = std::move(load.deferredFunctionValues);
     return result;
 }
 

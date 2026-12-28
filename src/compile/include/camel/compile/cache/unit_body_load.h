@@ -41,6 +41,7 @@
 
 #include "camel/compile/cache/unit_body.h"
 #include "camel/core/graph_id.h"
+#include "camel/runtime/graph_block.h"
 
 #include <span>
 #include <string>
@@ -49,6 +50,7 @@
 namespace camel::runtime {
 class Program;
 class GCGraph;
+class EnvTable;
 } // namespace camel::runtime
 
 namespace camel::core::type {
@@ -66,6 +68,12 @@ struct UnitBodyLoadResult {
     /// nested graph under an instance the program already holds is not loaded and its entry is
     /// null. Empty when the body has no graphs; filled only when `loaded` is true.
     std::vector<camel::runtime::GCGraph *> graphs;
+    /// The function values of the bound blocks that wait for the target program's tables (see
+    /// `GraphBlockDeferredFunctionValue`): a load with no `functionTable` leaves every top-level
+    /// static slot that holds a function value empty and records how to fill it once the program
+    /// holds its tables (`fillGraphBlockFunctionValues`). Empty when every slot was built by the
+    /// load.
+    std::vector<camel::runtime::GraphBlockDeferredFunctionValue> deferredFunctionValues;
 };
 
 /// Loads every graph of `body` into `program`, numbering the unit's declared graphs from
@@ -122,6 +130,12 @@ struct UnitBodyLoadResult {
 /// binds its root. A trial load's target must still be a context-reserved program (see the file
 /// comment). A failed trial leaves its graphs in the slots it bound; the caller clears them and
 /// keeps the program.
+///
+/// `functionTable`, when given, is the table a function value of a block carries when the program
+/// maps neither the value's graph nor the graph whose slot holds it to one. A load with none (a
+/// unit body is loaded before the program's tables are built) leaves the static slots that hold
+/// function values empty and returns how to fill them in `deferredFunctionValues`; the caller
+/// fills them once the program holds its tables (`fillGraphBlockFunctionValues`).
 UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::Program &program,
     camel::runtime::GraphId unitRoot = camel::runtime::kInvalidGraphId,
@@ -129,6 +143,7 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     const camel::core::type::StableTypeContext *typeContext            = nullptr,
     std::span<const std::uint32_t> originIds = {}, bool requireUnitRootInProgram = true,
     std::span<const UnitBodyInstancePlacement> instancePlacements = {},
-    std::span<const std::uint32_t> nestedGraphNumbers             = {});
+    std::span<const std::uint32_t> nestedGraphNumbers             = {},
+    const camel::runtime::EnvTable *functionTable                 = nullptr);
 
 } // namespace camel::compile::cache

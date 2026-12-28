@@ -31,6 +31,7 @@
 
 #include "camel/compile/cache/unit_body.h"
 #include "camel/core/graph_id.h"
+#include "camel/runtime/graph_block.h"
 
 namespace camel::core::type {
 struct StableTypeContext;
@@ -47,6 +48,7 @@ struct StableTypeContext;
 namespace camel::runtime {
 class Program;
 class GCGraph;
+class EnvTable;
 } // namespace camel::runtime
 
 namespace camel::compile::cache {
@@ -101,6 +103,10 @@ struct UnitLinkResult {
     /// The row this link added. Empty when the link refused.
     LoadedUnit unit;
     std::vector<camel::runtime::GCGraph *> graphs;
+    /// The function values of the linked blocks that wait for the target program's tables (see
+    /// `UnitBodyLoadResult::deferredFunctionValues` and `fillGraphBlockFunctionValues`). Filled
+    /// only when `linked` is true.
+    std::vector<camel::runtime::GraphBlockDeferredFunctionValue> deferredFunctionValues;
 };
 
 /// Links `body` into `program`, numbering its declared graphs from `firstGraphId` and giving them
@@ -143,6 +149,7 @@ UnitLinkResult linkUnitBodyIntoProgram(
     const camel::core::type::StableTypeContext *typeContext       = nullptr,
     std::span<const std::uint32_t> originIds                      = {},
     std::span<const UnitBodyInstancePlacement> instancePlacements = {},
-    std::span<const std::uint32_t> nestedGraphNumbers             = {});
+    std::span<const std::uint32_t> nestedGraphNumbers             = {},
+    const camel::runtime::EnvTable *functionTable                 = nullptr);
 
 } // namespace camel::compile::cache

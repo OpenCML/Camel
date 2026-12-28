@@ -33,6 +33,7 @@
 #include <cstring>
 #include <format>
 #include <limits>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -1473,6 +1474,20 @@ bool staticConstantTargetNotBound(const WireConstant &constant) {
     return false;
 }
 
+// True when the constant, or a constant nested in it, is a function value: such a top-level slot
+// waits for the program's tables when the load was given no table to make the value with.
+bool staticConstantHasFunction(const WireConstant &constant) {
+    if (constant.kind == WireConstant::Kind::Function) {
+        return true;
+    }
+    for (const WireConstant &child : constant.children) {
+        if (staticConstantHasFunction(child)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Gives back the creator's count of the children a rebuilt parent now holds. The parent's typed
 // `set` retained each child, so the count `buildStaticConstant` returned is the parent's to give
 // back once its slot holds the value (draft_session.cpp, cloneStaticSlot, rules the same).
@@ -1489,10 +1504,14 @@ void releaseAdopted(std::vector<Object *> &adopted) {
 // count the rebuild gave it for the graph's pool; a nested child's count is given back by its
 // parent here, so each value is held exactly once. A function value names the graph of its
 // reference entry, which the load has bound before this runs (a target not bound yet defers the
-// load); it carries no environment table: the program's tables are built after the bodies are
-// loaded and rebind the values then (builder_env.cpp, rebindProgramFunctionValues).
+// load), and carries the table of the graph that holds it: the table the program records for the
+// value's graph, else the table the program records for the graph whose slot holds it, else the
+// table the load was given (see `GraphBlockLoadContext::functionTable`). A load into a program with
+// no tables yet leaves these values to be made after the tables are built
+// (`GraphBlockDeferredFunctionValue`).
 slot_t buildStaticConstant(
-    const WireConstant &constant, const Type *type, const GraphBlockLoadContext &context) {
+    const WireConstant &constant, const Type *type, const GraphBlockLoadContext &context,
+    const EnvTable *functionTable) {
     switch (constant.kind) {
     case WireConstant::Kind::Scalar:
         return constant.word;
@@ -1526,7 +1545,8 @@ slot_t buildStaticConstant(
         std::vector<Object *> adopted;
         for (std::uint64_t i = 0; i < array->numel(); ++i) {
             const WireConstant &child = constant.children[static_cast<std::size_t>(i)];
-            const slot_t value        = buildStaticConstant(child, arrayType->elemType(), context);
+            const slot_t value =
+                buildStaticConstant(child, arrayType->elemType(), context, functionTable);
             array->set<slot_t>(i, value, arrayType);
             if (staticConstantIsObject(child)) {
                 adopted.push_back(fromSlot<Object *>(value));
@@ -1541,7 +1561,8 @@ slot_t buildStaticConstant(
         std::vector<Object *> adopted;
         for (std::size_t i = 0; i < tupleType->size(); ++i) {
             const WireConstant &child = constant.children[i];
-            const slot_t value        = buildStaticConstant(child, tupleType->typeAt(i), context);
+            const slot_t value =
+                buildStaticConstant(child, tupleType->typeAt(i), context, functionTable);
             tuple->set<slot_t>(i, value, tupleType);
             if (staticConstantIsObject(child)) {
                 adopted.push_back(fromSlot<Object *>(value));
@@ -1556,7 +1577,8 @@ slot_t buildStaticConstant(
         std::vector<Object *> adopted;
         for (std::size_t i = 0; i < structType->size(); ++i) {
             const WireConstant &child = constant.children[i];
-            const slot_t member       = buildStaticConstant(child, structType->typeAt(i), context);
+            const slot_t member =
+                buildStaticConstant(child, structType->typeAt(i), context, functionTable);
             value->set<slot_t>(i, member, structType);
             if (staticConstantIsObject(child)) {
                 adopted.push_back(fromSlot<Object *>(member));
@@ -1575,6 +1597,18 @@ slot_t buildStaticConstant(
         if (target == nullptr) {
             fail("a function constant names a graph the target program does not hold");
         }
+        const EnvTable *targetTable =
+            context.program != nullptr ? context.program->tableForGraph(target) : nullptr;
+        if (targetTable == nullptr) {
+            targetTable = functionTable;
+        }
+        if (targetTable == nullptr) {
+            fail(
+                std::format(
+                    "a function constant names graph '{}', and the target program holds no table "
+                    "for it",
+                    target->name()));
+        }
         const TupleType *expected = target->closureTupleType();
         const TupleType *closure =
             constant.closureType != nullptr && constant.closureType->code() == TypeCode::Tuple
@@ -1592,7 +1626,7 @@ slot_t buildStaticConstant(
             }
             const TupleType *empty = expected != nullptr ? expected : TupleType::create();
             return toSlot<Object *>(
-                ::Function::createConstant(target, empty, mm::autoSpace(), nullptr));
+                ::Function::createConstant(target, empty, mm::autoSpace(), targetTable));
         }
         if (expected == nullptr || expected->size() != closure->size() ||
             !closure->equals(const_cast<TupleType *>(expected))) {
@@ -1604,10 +1638,11 @@ slot_t buildStaticConstant(
                     target->name()));
         }
         std::vector<Object *> adopted;
-        auto *value = ::Function::createConstant(target, closure, mm::autoSpace(), nullptr);
+        auto *value = ::Function::createConstant(target, closure, mm::autoSpace(), targetTable);
         for (std::size_t i = 0; i < closure->size(); ++i) {
             const WireConstant &child = constant.children[i];
-            const slot_t member       = buildStaticConstant(child, closure->typeAt(i), context);
+            const slot_t member =
+                buildStaticConstant(child, closure->typeAt(i), context, functionTable);
             value->tuple()->set<slot_t>(i, member, closure);
             if (staticConstantIsObject(child)) {
                 adopted.push_back(fromSlot<Object *>(member));
@@ -2464,15 +2499,67 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     // The objects of the static area are made here, after a preflight load has answered, so a
     // block that is only being tried leaves nothing behind. Each top-level slot keeps the one count
     // its rebuild gave it: the graph's pool is that slot's holder (`poolOwnsStaticCounts` below).
+    // A load into a program with no tables yet leaves a slot that holds a function value empty and
+    // records how to make it once the program has its tables: a function value is born carrying
+    // the table of the graph that holds it, and the tables are built after the bodies are loaded.
     bool holdsObjectConstants = false;
+    std::vector<GraphBlockDeferredFunctionValue> deferredPending;
+    auto graphSlot = std::make_shared<GCGraph *>(nullptr);
     if (!decoded.staticConstants.empty()) {
         decoded.staticSlots.assign(decoded.staticConstants.size(), NullSlot);
         for (std::size_t i = 0; i < decoded.staticConstants.size(); ++i) {
-            const Type *slotType   = decoded.staticType->typeAt(i);
-            decoded.staticSlots[i] =
-                buildStaticConstant(decoded.staticConstants[i], slotType, context);
+            const Type *slotType = decoded.staticType->typeAt(i);
             holdsObjectConstants =
                 holdsObjectConstants || staticConstantIsObject(decoded.staticConstants[i]);
+            if (context.functionTable == nullptr &&
+                staticConstantHasFunction(decoded.staticConstants[i])) {
+                GraphBlockDeferredFunctionValue pending;
+                pending.slot  = static_cast<std::uint32_t>(i);
+                auto constant = std::make_shared<WireConstant>(decoded.staticConstants[i]);
+                auto refs     = std::make_shared<std::vector<GraphId>>(
+                    context.refs.begin(),
+                    context.refs.end());
+                auto names = std::make_shared<std::vector<camel::core::SymId>>(
+                    context.refNames.begin(),
+                    context.refNames.end());
+                Program *program = context.program;
+                pending.fill     = [program, constant, slotType, refs, names, i, graphSlot](
+                                       const EnvTable *fallback,
+                                       std::string &detail) -> bool {
+                    try {
+                        GraphBlockLoadContext fc;
+                        fc.program = program;
+                        fc.refs    = std::span<const GraphId>(refs->data(), refs->size());
+                        fc.refNames =
+                            std::span<const camel::core::SymId>(names->data(), names->size());
+                        fc.functionTable   = fallback;
+                        const slot_t value = buildStaticConstant(*constant, slotType, fc, fallback);
+                        GCGraph *graph     = *graphSlot;
+                        if (graph == nullptr || graph->staticArea() == nullptr) {
+                            detail = "the deferred function value's graph is no longer held";
+                            return false;
+                        }
+                        graph->staticArea()->set<slot_t>(
+                            static_cast<std::size_t>(i),
+                            value,
+                            graph->staticDataType());
+                        return true;
+                    } catch (const BlockError &error) {
+                        detail = error.detail;
+                        return false;
+                    } catch (const std::exception &error) {
+                        detail = error.what();
+                        return false;
+                    }
+                };
+                deferredPending.push_back(std::move(pending));
+                continue;
+            }
+            decoded.staticSlots[i] = buildStaticConstant(
+                decoded.staticConstants[i],
+                slotType,
+                context,
+                context.functionTable);
         }
     }
 
@@ -2598,12 +2685,17 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         // (GCGraph::~GCGraph).
         GCGraphBuildAccess::poolOwnsStaticCounts(graph);
     }
+    *graphSlot = graph;
+    for (GraphBlockDeferredFunctionValue &pending : deferredPending) {
+        pending.graph = graph;
+    }
 
     context.program->bind(context.id, graph);
 
     GraphBlockLoad answer;
     answer.loaded = true;
     answer.graph  = graph;
+    answer.deferredFunctionValues = std::move(deferredPending);
     return answer;
 }
 
@@ -2627,6 +2719,40 @@ GraphBlockLoad loadGraphBlock(std::string_view block, const GraphBlockLoadContex
         answer.detail = error.detail;
         return answer;
     }
+}
+
+std::string fillGraphBlockFunctionValues(
+    const Program &program, std::span<const GraphBlockDeferredFunctionValue> values,
+    const EnvTable *fallback) {
+    const EnvTable *rootFallback = fallback != nullptr ? fallback : program.rootTable();
+    std::vector<GCGraph *> touched;
+    for (const GraphBlockDeferredFunctionValue &value : values) {
+        const EnvTable *table = rootFallback;
+        if (value.graph != nullptr) {
+            if (const EnvTable *held = program.tableForGraph(value.graph); held != nullptr) {
+                table = held;
+            }
+        }
+        std::string detail;
+        if (!value.fill || !value.fill(table, detail)) {
+            return detail.empty() ? std::string("a deferred function value could not be made")
+                                  : detail;
+        }
+        if (value.graph != nullptr &&
+            std::find(touched.begin(), touched.end(), value.graph) == touched.end()) {
+            touched.push_back(value.graph);
+        }
+    }
+    // A slot filled after the load was validated adds a graph reference the load's check could
+    // not read yet: the call check runs again over the graphs a value was filled in.
+    for (GCGraph *graph : touched) {
+        try {
+            validateRuntimeGraphCalls(program, graph);
+        } catch (const std::exception &error) {
+            return error.what();
+        }
+    }
+    return {};
 }
 
 } // namespace camel::runtime

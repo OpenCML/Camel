@@ -101,6 +101,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace camel::core::type {
 class StableTypeTableWriter;
@@ -219,6 +220,25 @@ struct GraphBlockLoadContext {
     /// and answers `deferred`, so the caller can load the block again once more graphs exist.
     /// Empty: an unbound target refuses the load.
     std::function<void()> deferFunctionTarget;
+    /// The table a function value of this block carries when the target program maps neither the
+    /// value's graph nor the slot-holding graph to one. Every function value is born carrying the
+    /// table of the graph that holds it; a protocol that loads a block into a program with no
+    /// tables yet (a unit body is loaded before its program's tables are built) leaves the
+    /// function constants of the block to be made later: it leaves `functionTable` null, the
+    /// load answers `deferredFunctionValues` and the caller fills them once the program holds its
+    /// tables (see `fillGraphBlockFunctionValues`). A caller whose program has one table for all
+    /// its graphs (a bare block in a test) passes it here and the values are made at once.
+    const EnvTable *functionTable = nullptr;
+};
+
+/// A function value of a loaded block that waits for the program's tables. The slot keeps
+/// `NullSlot` until `fill` is called; `fill` takes the table to use when the program maps neither
+/// the value's graph nor its slot-holding graph to a table (only a program with a root table can
+/// need one), and returns false with `detail` when no table can be chosen.
+struct GraphBlockDeferredFunctionValue {
+    GCGraph *graph     = nullptr;
+    std::uint32_t slot = 0;
+    std::function<bool(const EnvTable *fallback, std::string &detail)> fill;
 };
 
 /// A graph bound into the target program, or the reason none was bound.
@@ -229,7 +249,21 @@ struct GraphBlockLoad {
     bool deferred = false;
     std::string detail;
     GCGraph *graph = nullptr;
+    /// The function values of this block that wait for the target program's tables, in the order
+    /// of their slots: a load with no `functionTable` leaves each top-level static slot that
+    /// holds a function value empty and records how to fill it
+    /// (`fillGraphBlockFunctionValues`). Empty when every slot was built by the load.
+    std::vector<GraphBlockDeferredFunctionValue> deferredFunctionValues;
 };
+
+/// Fills the deferred function values of a loaded block once the program holds its tables, with
+/// `fallback` (the program's root table when null) for a value neither graph maps to a table, and
+/// runs the call validation on every graph whose slot was filled. Empty answer: every slot is
+/// filled. A non-empty answer is the reason the first value could not be made; the slots after
+/// it stay empty.
+std::string fillGraphBlockFunctionValues(
+    const Program &program, std::span<const GraphBlockDeferredFunctionValue> values,
+    const EnvTable *fallback = nullptr);
 
 /// Decodes and binds one graph into `context.program`. The caller validates the bound graph once
 /// every graph its checks may name is bound; this function binds before it returns and does not run

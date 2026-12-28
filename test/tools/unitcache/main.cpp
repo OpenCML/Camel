@@ -80,6 +80,7 @@
 #include "camel/init.h"
 #include "camel/parse/parse.h"
 #include "camel/passes/trans/json/gir.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
 #include "camel/runtime/install.h"
@@ -1289,6 +1290,16 @@ void checkFunctionConstants(const std::filesystem::path &root) {
         }
     }
     loadContext.refNames = std::span<const camel::core::SymId>(refNames.data(), refNames.size());
+    // A bare block is loaded into a program that holds no tables: its function value is made with
+    // the one table this load names. A block loaded into a program whose tables are built later
+    // leaves the value empty and fills it with `fillGraphBlockFunctionValues` after the tables.
+    camel::runtime::EnvTableSetBuilder tableBuilder;
+    tableBuilder.addModule("unitfn");
+    camel::runtime::EnvTableSet *tableSet = tableBuilder.build();
+    check(
+        tableSet != nullptr && tableSet->table("unitfn") != nullptr,
+        "the bare block's function value has a table to carry");
+    loadContext.functionTable = tableSet != nullptr ? tableSet->table("unitfn") : nullptr;
 
     {
         const camel::runtime::GraphBlockLoad unbound =

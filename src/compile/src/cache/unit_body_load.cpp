@@ -46,7 +46,8 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     const camel::core::type::StableTypeContext *typeContext,
     std::span<const std::uint32_t> originIds, bool requireUnitRootInProgram,
     std::span<const UnitBodyInstancePlacement> instancePlacements,
-    std::span<const std::uint32_t> nestedGraphNumbers) {
+    std::span<const std::uint32_t> nestedGraphNumbers,
+    const camel::runtime::EnvTable *functionTable) {
     if (!camel::runtime::isValid(firstGraphId)) {
         return refuse("no first graph number was given");
     }
@@ -560,9 +561,14 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
             context.nodeOrigins         = flat[i]->nodeOrigins;
             context.regionOrigins       = flat[i]->regionOrigins;
             context.deferFunctionTarget = []() {};
-            const GraphBlockLoad loaded = camel::runtime::loadGraphBlock(flat[i]->block, context);
+            context.functionTable       = functionTable;
+            GraphBlockLoad loaded       = camel::runtime::loadGraphBlock(flat[i]->block, context);
             if (loaded.loaded) {
                 result.graphs[i] = loaded.graph;
+                for (camel::runtime::GraphBlockDeferredFunctionValue &pending :
+                     loaded.deferredFunctionValues) {
+                    result.deferredFunctionValues.push_back(std::move(pending));
+                }
                 loadedAlready[i] = true;
                 ++progress;
                 continue;
