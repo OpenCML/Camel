@@ -141,19 +141,33 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "transforms: vmap needs a function value");
     }
     camel::runtime::requireSingleWriting(*function, ctx, "vmap");
+    // The type the call was answered with: the lift's shared walk writes `transforms:vmap` on a
+    // function value the body computes and types the node with the lifted signature of the value's
+    // type (`vmapMemberSignature`, the signature a callee lifted by its code takes).
+    // `buildVmapGraph` reads it only where the graph's own type names no batch signature -- a
+    // source-written `vmap(f)` resolves through `vmapSignature` and is answered by that first.
+    FunctionType *const answerSignature = tt::as_ptr<FunctionType>(norm.resultType());
     // The captures are the function *value*'s, not its graph's: they are handed to the build as the
     // constants the batched body reads.
-    const VmapGraph built =
-        buildVmapGraph(ctx.shared_from_this(), function, function->tuple(), readings(), family);
+    const VmapGraph built = buildVmapGraph(
+        ctx.shared_from_this(),
+        function,
+        function->tuple(),
+        readings(),
+        family,
+        answerSignature);
     if (built.graph == nullptr) {
         raiseRefusal(TransformName::Vmap, built.stop);
     }
-    const std::string spelled  = VmapResolver{}.signature();
-    const auto resolved        = VmapResolver{}.resolve({}, type_vec_t{function->graph()->funcType()});
-    const std::string produced = resolved ? (*resolved)->toString() : std::string("-");
-    const std::string lifted =
-        (resolved && (*resolved)->hasExitType()) ? (*resolved)->exitType()->toString()
-                                                 : std::string("-");
+    const std::string spelled = VmapResolver{}.signature();
+    const auto resolved = VmapResolver{}.resolve({}, type_vec_t{function->graph()->funcType()});
+    const std::string produced = resolved                     ? (*resolved)->toString()
+                                 : answerSignature != nullptr ? answerSignature->toString()
+                                                              : std::string("-");
+    const std::string lifted   = (resolved && (*resolved)->hasExitType())
+                                     ? (*resolved)->exitType()->toString()
+                                 : answerSignature != nullptr ? answerSignature->toString()
+                                                              : std::string("-");
     const std::string handedBack =
         built.graph->funcType() != nullptr ? built.graph->funcType()->toString() : "-";
     readings() << "REINTERP vmap op signature=" << spelled << " resolved=" << produced

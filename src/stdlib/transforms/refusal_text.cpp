@@ -79,7 +79,16 @@ constexpr TransformWords wordsOf(TransformName which) {
             " yet",
             false};
     case TransformName::Vmap:
-        return {"vmap", "has no batching for this function", {}, "does not batch ", " yet", false};
+        // A stop with no place still has a reason and a construct to name: a batched graph is
+        // built from graphs a transform made at run time, which have no source of their own, and
+        // the reader is told what the walk stopped at and why (`a closure: ...`).
+        return {
+            "vmap",
+            "has no batching for this function",
+            "does not batch this function",
+            "does not batch ",
+            " yet",
+            true};
     }
     return {"a transform", "has no rule for this function", {}, "cannot build ", "", false};
 }
@@ -443,6 +452,12 @@ std::string refusalText(TransformName which, const WalkStop &stop) {
         if (!words.noPlaceWithReason.empty() && !stop.why.empty()) {
             text += ' ';
             text += words.noPlaceWithReason;
+            // The construct the walk stopped at, when the transform names one without a place:
+            // `does not build this function (a closure: ...)`. A transform whose no-place sentence
+            // has no room for the construct keeps the reason alone.
+            if (words.constructWithNoPlace && !stop.construct.empty()) {
+                return text + " (" + stop.construct + ": " + stop.why + ")";
+            }
             return text + " (" + stop.why + ")";
         }
         text += ' ';
