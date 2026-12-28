@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 378,
-  "tip": "f62b2529219d1405ea85891e6f38a568f8e03f7e",
+  "promotion": 380,
+  "tip": "eb866255e7c3885c27c7345454b2a7288dfd6ca0",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/include/camel/compile/gct/typed_tree.h (shared), src/compile/src/cache/unit_cache.cpp (shared), src/compile/src/const_eval.cpp (shared), src/compile/src/const_eval.h (shared), src/compile/src/gct/builder.cpp (shared), src/compile/src/gct/builder.h (shared) and 21 more changed)",
-    "note": "1556 entries of the fast layer declare more than one back end (5224 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1556,
-    "copies": 5224,
+    "why": "all (because src/stdlib/std/fvm/bcdump.cpp (fvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/jit/src/compile_pass.cpp (jit), src/stdlib/std/gir/gir_metadata.cpp (gir) and 50 more changed)",
+    "note": "1574 entries of the fast layer declare more than one back end (5274 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1574,
+    "copies": 5274,
     "names": [
       "fvm",
       "inline_fvm",
@@ -178,6 +178,7 @@
       "test/plans/feat/compile/struct_join.plan.toml",
       "test/plans/feat/compile/surface.plan.toml",
       "test/plans/feat/compile/tag_permissions.plan.toml",
+      "test/plans/feat/compile/tag_same_name_attr_key.plan.toml",
       "test/plans/feat/compile/tag_same_name_module.plan.toml",
       "test/plans/feat/compile/tagged.plan.toml",
       "test/plans/feat/compile/tags.plan.toml",
@@ -497,6 +498,7 @@
       "test/plans/feat/runtime/graph_draft_ledger.plan.toml",
       "test/plans/feat/runtime/held_function_values.plan.toml",
       "test/plans/feat/runtime/held_graphs.plan.toml",
+      "test/plans/feat/runtime/indirect_entry.plan.toml",
       "test/plans/feat/runtime/invariants.plan.toml",
       "test/plans/feat/runtime/jit_refusal.plan.toml",
       "test/plans/feat/runtime/jit_rounds.plan.toml",
@@ -563,16 +565,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 534,
-    "hash": "2a628e4f94480427fd2ed0804a196c1dc286540a25e85d56242fa5c5cbfb1c23"
+    "count": 536,
+    "hash": "09f1776c9fa0d8ffae4d980f1ca5f8d61877eff75c30ffda8bbca99ac450e1a5"
   },
   "jobs": 16,
-  "measured_at": "2026-12-28T13:05:44.325Z",
+  "measured_at": "2026-12-28T18:17:46.527Z",
   "readings": {
-    "total": 10344,
-    "pass": 10239,
-    "fail": 45,
-    "red": 45,
+    "total": 10364,
+    "pass": 10265,
+    "fail": 39,
+    "red": 39,
     "not_run": 0,
     "skip": 56,
     "known": 4,
@@ -585,14 +587,17 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-28-promotion-377-reds.tsv",
+    "against": "2026-12-28-promotion-379-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 2,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
+    "unattributed_reds": [
+      "defun defun.family_shape.by_structure",
+      "modules.stdlib_registry registry.no_env_switches"
+    ],
     "vanished_reds": 2,
     "unread_reds": 1,
     "unread_red_names": [
@@ -603,17 +608,16 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-28-promotion-378-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-29-promotion-380-reds.tsv"
   },
   "gpu": {
     "read": true,
-    "reds": [
-      "[TREE]"
-    ],
+    "reds": [],
     "not_run": [],
     "total": 211,
     "skipped": 57,
     "unread": [
+      "[TREE]",
       "c2_training_cpu_cuda",
       "reshape_shape_metadata",
       "returned_closure_captures",
@@ -624,52 +628,112 @@
       "total": 205,
       "skipped": 51
     },
-    "against": 377,
+    "against": 379,
     "new_reds": [],
     "no_longer_red": []
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 14,
+    "count": 1,
     "run_alone": true,
     "limit_factor": 2,
     "green": [
-      "modules.autodiff/second_order_refused_vjp_func",
-      "modules.autodiff/grad_unexpanded_specialize.macro_simplify.nvm",
-      "modules.autodiff_library_forward/autodiff.capture_in_a_higher_order_call.nvm",
-      "modules.autodiff_library_forward/autodiff.capture_in_a_higher_order_call.fvm",
-      "modules.autodiff_library_forward/autodiff.capture_in_a_higher_order_call.jit",
-      "modules.autodiff_library_forward/autodiff.capture_in_a_higher_order_call.prl",
-      "opt.stream_fuse/stream_fuse.through_call.backends.nvm",
-      "opt.stream_fuse/stream_fuse.through_call.backends.fvm",
-      "opt.stream_fuse/stream_fuse.through_call.backends.jit",
-      "opt.stream_fuse/stream_fuse.through_call.backends.prl",
-      "opt.stream_fuse/stream_diff.unfold.opt",
-      "transforms/vjp_arities.nvm",
-      "transforms/vjp_arities.fvm",
-      "transforms/transforms.split_of_a_call_through_a_value"
+      "transforms/vjp_arities.nvm"
     ],
     "still_red_not_timeout": []
   },
+  "missing_cases": [
+    "each/each.closure_capture_refused.nvm",
+    "gpu.block_residency/leaf_read_split_cuda_prl",
+    "modules.graph_outline/outline_delivers_a_graph_the_bytecode_vm_can_compile",
+    "opt.each_stream_components/components_of_different_lengths_on_fvm",
+    "opt.each_stream_components/components_of_different_lengths_on_jit",
+    "opt.inline_cycle/inline_cycle.reference",
+    "opt.jit_compile/run.exec.under.prl",
+    "opt.jit_compile/run.interpreter.falls.back"
+  ],
+  "renamed_cases": [
+    "compile.effects_syntax/clock.virtual_clock_past_and_negative_sleep_prl.prl -> compile.effects_syntax/clock.virtual_clock_past_and_negative_sleep_nvm.prl",
+    "compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_fvm.fvm -> compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_nvm.fvm",
+    "compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_jit.jit -> compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_nvm.jit",
+    "compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_prl.prl -> compile.effects_syntax/clock.virtual_clock_reads_its_own_moments_nvm.prl",
+    "compile.slot_encoding/slot_encoding.negative_int_argument.fvm.fvm -> compile.slot_encoding/slot_encoding.negative_int_argument.nvm.fvm",
+    "compile.slot_encoding/slot_encoding.negative_int_argument.jit.jit -> compile.slot_encoding/slot_encoding.negative_int_argument.nvm.jit",
+    "compile.slot_encoding/slot_encoding.wrong_argument_type.fvm.fvm -> compile.slot_encoding/slot_encoding.wrong_argument_type.nvm.fvm",
+    "consistency.comprehension/each.find_gives_one_or_none.fvm.nvm -> consistency.comprehension/each.find_gives_one_or_none.nvm",
+    "consistency.comprehension/each.forms.fvm.nvm -> consistency.comprehension/each.forms.nvm",
+    "consistency.comprehension/each.race_reports_a_fault_before_the_winner.fvm.nvm -> consistency.comprehension/each.race_reports_a_fault_before_the_winner.nvm",
+    "gpu.block_residency/leaf_read_split_cuda_jit -> gpu.block_residency/leaf_read_split_cuda_jit.jit, gpu.block_residency/leaf_read_split_cuda_jit.prl",
+    "mm.host_array_access/marked_map.nvm -> mm.host_array_access/bytecode_map.nvm",
+    "mm.host_array_access/marked_map.prl -> mm.host_array_access/bytecode_map.prl",
+    "modules.autodiff/loop_grad_iterable -> modules.autodiff/loop_grad_iterable.fvm, modules.autodiff/loop_grad_iterable.nvm",
+    "modules.autodiff/loop_grad_iterable_tensors -> modules.autodiff/loop_grad_iterable_tensors.fvm, modules.autodiff/loop_grad_iterable_tensors.nvm",
+    "modules.autodiff/loop_grad_record_tensor_fd -> modules.autodiff/loop_grad_record_tensor_fd.fvm, modules.autodiff/loop_grad_record_tensor_fd.nvm",
+    "modules.graph_outline/outline_delivers_the_graph_it_makes -> modules.graph_outline/outline_delivers_the_graph_it_makes.fvm, modules.graph_outline/outline_delivers_the_graph_it_makes.nvm",
+    "opt.each_stream_components/components_of_different_lengths_on_nvm -> opt.each_stream_components/components_of_different_lengths_on_nvm.fvm, opt.each_stream_components/components_of_different_lengths_on_nvm.jit, opt.each_stream_components/components_of_different_lengths_on_nvm.nvm",
+    "para.wait/wait.single_resume.fvm.fvm -> para.wait/wait.single_resume.nvm.fvm"
+  ],
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 942
+    "seconds": 1903
   },
-  "red_table": "internal/reports/2026-12-28-promotion-378-reds.tsv",
-  "red_table_rows": 45,
-  "durations_file": "internal/reports/2026-12-28-promotion-378-durations.tsv",
-  "durations_on": "record/promotion-378-f62b2529219d",
-  "next_promotion_compares_against": "internal/reports/2026-12-28-promotion-378-reds.tsv",
-  "cards_read_at": "f62b2529219d1405ea85891e6f38a568f8e03f7e",
+  "red_table": "internal/reports/2026-12-29-promotion-380-reds.tsv",
+  "red_table_rows": 39,
+  "durations_file": "internal/reports/2026-12-29-promotion-380-durations.tsv",
+  "durations_on": "record/promotion-380-eb866255e7c3",
+  "next_promotion_compares_against": "internal/reports/2026-12-29-promotion-380-reds.tsv",
+  "new_red_names": [
+    "defun defun.family_shape.by_structure",
+    "modules.stdlib_registry registry.no_env_switches"
+  ],
+  "merges_in_range": [
+    "eb866255e7 work lines: repeated defaults leave 494 plans and 18,398 lines, with every expanded entry compared",
+    "88f9d35faa work lines: the build host is saturated by other accounts and a machine-wide gpu lock serialises the checks",
+    "c48e53a155 work lines: the record reader's tables land with its callers, and the next batch opens with the value graph",
+    "1176b9fa94 Merge the batch built at 300e313fb2c9: lane/C-1216-1028-fnvalue-s5-tables",
+    "0d8a73b375 work lines: the free list's probes live in the line's history, the internal tree stays at its cap",
+    "5a81c8545a work lines: the pattern match check narrows to the explicit substitution, and two causes leave for their own cards",
+    "cea71fd08d work lines: five duplicates leave and two stay, the union of the recorded and written shapes is noted, and the typeof operand stops sticking",
+    "ec9b0eb20e Merge lane/C-1216-1071-test-tidy-dups into integration",
+    "46974387c7 work lines: the promotion starts, the record reader fixes its reds, and the stream takes its shapes",
+    "16f7ffe05e work lines: the collector leaves in three steps, two duplicates stay where they are auto-run, and the slow loop's cliff is asked",
+    "6f7f73f4b0 work lines: the gate repair lands on its own, the counting mode's free list is measured, and the transpose asks once",
+    "f0eaa4b5dd Merge the batch built at 29320930e6cd: lane/C-1216-1060-gate-static",
+    "47f00d71de work lines: the backend copies fold, the slow loop turns linear, and the failed batch names the stale base",
+    "fb19bfaf24 Merge lane/C-1216-1070-test-tidy-backends into integration",
+    "073b21673f Merge lane/C-1216-1067-std-cpp-try-fault into integration",
+    "fbf9aea9bb Merge lane/C-1216-1043-attr-key-identity into integration",
+    "c3d1942efd Merge lane/C-1216-1073-fill-with-rest-signature into integration",
+    "d6e8a5970d work lines: the value references on demand, the cache's closed production, and the check that reads the record first",
+    "923c25e603 work lines: the cache hit restores its unit's kernels, the stream operator names its kernel, and the value references move to names",
+    "511bab92da Merge fsh-dev into integration",
+    "88b5418a42 work lines: the cache measurement, the fill fix handback, and the two follow-up cards find their lines",
+    "4d23dd8353 work lines: the cleanup card closes, the measurement and the fourth step's next card get their places",
+    "485e9485a6 work lines: the cards close as the six branches land, and the lanes take the next ones",
+    "3c868ff1af Merge the batch built at 415ca7df79d0: lane/C-1216-1051-fvm-indirect-entrypc, lane/C-1216-1017-closure-capture-transpose, lane/C-1216-949-join, lane/C-1216-912-g16-debugger-fusion, lane/C-1216-922-agree-fvm, lane/C-1216-1013-choice-records",
+    "1c86bca069 Merge record/promotion-379-af07f088deca into integration",
+    "0dc0f72a66 Merge fsh-dev into integration",
+    "41d3a1daf0 Merge lane/C-1216-1047-a-step into integration"
+  ],
+  "cards_read_at": "9a401bead547e7f6d2d0233fe20d878a359d2439",
   "cards_at_publish": {
-    "read_at": "f62b2529219d1405ea85891e6f38a568f8e03f7e",
-    "known_by_card": [],
+    "read_at": "9a401bead547e7f6d2d0233fe20d878a359d2439",
+    "known_by_card": [
+      {
+        "case": "defun defun.family_shape.by_structure",
+        "card": "C-1216-1091"
+      },
+      {
+        "case": "modules.stdlib_registry registry.no_env_switches",
+        "card": "C-1216-1079"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "063abbe6398f14c3fd6ee83b0f02aaeb1ef5c474",
-  "pushed_develop_sha": "f62b2529219d1405ea85891e6f38a568f8e03f7e",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "af07f088deca99d5d215c5b233ba1bbdd495935e",
+  "pushed_develop_sha": "eb866255e7c3885c27c7345454b2a7288dfd6ca0",
+  "published_by": "promote.mjs publish, after the measurement"
 }
