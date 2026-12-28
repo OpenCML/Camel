@@ -41,11 +41,6 @@ do = "§3.1 产出封闭（一）常量与类型：①图常量区只留一个�
 done = "analysis 与 opt 能写能读；标准库各单位交出零诊断；开关缓存输出逐字同；报首次查出多少处各哪种；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1043"
-do = "同名模块同名 tag 共用一个 AttrKey（Decl.key=attr::key(decl.name) 按显示名）：按 attr 键名反查（tagOf/graph.cpp:3380/stdlib/graph/read.cpp:1162/tagAnswerForType 读声明 facts）两 tag 并存时分不清；attr 键改身份、打印回显示名；另卡（1010 残留）。"
-done = "两同名 tag 的 attr 键分开、facts 各归各家；显示名/golden 按规则 29 说明；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1045"
 do = "1016 笔二（承接 1016）：换底到含 1013 的尖；补 Builder::readCatalogueDeclarations 的 moduleIdentity 一行（builder_cache.cpp:2548）；unitcache.plan.toml 的 sha 以 run 真值为准；重跑 19 个 module-cache 计划+unitcache 检查并点名；规则 29/30。"
 done = "两同名模块各声明 rule 的用例冷热命中、规则头各归各家；19 计划+unitcache 绿点名；guards/AST/traces；树净/枝尖/merge-tree。"
@@ -61,14 +56,10 @@ id = "C-1216-1081"
 do = "函数值记录里跨单位图按名记/取：perf、rulesets.transpose、rulesets.vmap 未命中——a function value of type '(r: Range) => int pure' names graph 'prelude::range_count'，缓存体只收本单位声明的图/实例图/体内写的图；按 3.1「别的单位的图」记名、装载后取；三单位命中。"
 done = "三单位命中；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
-
 [[card]]
 id = "C-1216-1078"
 do = "缓存命中后不还原 #impl 内核名单、直呼落体：非泛型函数 #impl（URI、签名、声明模块）写进记录、读回登记（与泛型同一处）；选中 executor 写进记录读回不重判；builder.h 里 program_ 下声明时登记/调用时读的表逐个核对补齐；冷热图逐项相同用例；test_module_not_installed.mjs 补自己 cache-dir。"
 done = "热跑调 math 的图是 OPER 内核还是 CALL 体（冷热各一行）；读回缺的表一次补齐并列表；冷热图逐项相同；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-
-
 
 [[card]]
 id = "C-1216-1088"
