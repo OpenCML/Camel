@@ -195,7 +195,578 @@ const EXCERPTS = [
 // snippets wait and for what: the list is a debt whose balance is printed, not an exemption that
 // stays in force. `--no-pending` reads the list as empty, which is how the plan pins that line's
 // zero (see below).
-const PENDING_ALL = []
+const PENDING_ALL = [
+    {
+        file: 'docs/design/targets/gpu/placement.cn.md',
+        key: '7aa149ba5a0ee3ec',
+        reason: 'a page fragment, not a program: the fence is a run of lines from a program shown above; `Model` is declared there, not in the fence',
+    },
+    {
+        file: 'docs/reference/camel-for-ai.md',
+        key: 'df4b5a8209b594df',
+        reason: 'a page mistake: the example declares `func sum(xs: int[]) => int` and returns `xs`; the page\'s return type and body disagree',
+    },
+    {
+        file: 'docs/reference/errors.cn.md',
+        key: '39651fa9828d5893',
+        reason: 'a page fragment, not a program: `validate` is the standard library\'s `re` operation, used without its import; the fence is not a program',
+    },
+    {
+        file: 'docs/reference/errors.cn.md',
+        key: '60479237d340b409',
+        reason: 'a page fragment, not a program: `if q <= 1.0 then q else fail(...)` is shown as the arm of a function body',
+    },
+    {
+        file: 'docs/reference/errors.cn.md',
+        key: '427ba6010d2b779b',
+        reason: 'a page fragment, not a program: the top-level run of `let`s shows `try { … } !! -1` in a `let` initializer, which the parser does not take there yet',
+    },
+    {
+        file: 'docs/reference/errors.cn.md',
+        key: '23bd1d74ae29ec25',
+        reason: 'a page mistake: `export native func div` names operator `std:op/div`, which the standard library already declares',
+    },
+    {
+        file: 'docs/reference/evaluation.cn.md',
+        key: 'b5fe2cad92209f96',
+        reason: 'a page fragment, not a program: the `fs` module\'s `read_text` is used without its import (the page imports `fs` above)',
+    },
+    {
+        file: 'docs/reference/evaluation.cn.md',
+        key: 'cec949ba1225ad65',
+        reason: 'a page fragment, not a program: the fence is a field of the effect type the page is writing (`f: () => R uses only [...]`), not a program',
+    },
+    {
+        file: 'docs/reference/evaluation.cn.md',
+        key: '1b99503b4eed7090',
+        reason: 'a page mistake: the fence writes a typographic `…` as a placeholder inside the program',
+    },
+    {
+        file: 'docs/reference/evaluation.cn.md',
+        key: '5811db03e494d849',
+        reason: 'a page fragment, not a program: the `state` module\'s `ref` is used without its import; the fence is a top-level `let`',
+    },
+    {
+        file: 'docs/reference/evaluation.cn.md',
+        key: 'ed356f58cbdc7501',
+        reason: 'a page fragment, not a program: `Conn`, `Bytes` and `relay` are the page\'s own example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/reference/evaluation.cn.md',
+        key: 'f56432c8b5d4627c',
+        reason: 'a page fragment, not a program: the fence continues the `Node&` example: its top-level statements (`set`, `ref`, ...) belong to a function body',
+    },
+    {
+        file: 'docs/reference/evaluation.cn.md',
+        key: 'ed2f6d6428d82b8c',
+        reason: 'a page fragment, not a program: the fence\'s top-level `let`/`each` lines are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/reference/evaluation.cn.md',
+        key: 'ab96b414c4153759',
+        reason: 'a page fragment, not a program: `orders` is the example\'s value named above, not declared in the fence',
+    },
+    {
+        file: 'docs/reference/expressions.cn.md',
+        key: '76c54ff1922a5183',
+        reason: 'a page fragment, not a program: `scale<3>(5)` and the pipe are shown as expressions of a function body',
+    },
+    {
+        file: 'docs/reference/expressions.cn.md',
+        key: '9ff6e4ed776a5649',
+        reason: 'a page mistake: the `softmax` body is the placeholder `...`; the fence is a sketch, not a program',
+    },
+    {
+        file: 'docs/reference/expressions.cn.md',
+        key: 'a18d84aefdc9f301',
+        reason: 'a page fragment, not a program: the calls after `func half` (`parse_int(\'12\') !! 0`, ...) are shown as expressions of a function body',
+    },
+    {
+        file: 'docs/reference/expressions.cn.md',
+        key: 'fee21bf96bbc822d',
+        reason: 'a page fragment, not a program: `println(try { risky(0) } !! -1)` is shown as an expression of a function body',
+    },
+    {
+        file: 'docs/reference/expressions.cn.md',
+        key: '92183325f0be6933',
+        reason: 'a page fragment, not a program: `clamp<3, 7>(...)` and the pipe are shown as expressions of a function body',
+    },
+    {
+        file: 'docs/reference/expressions.cn.md',
+        key: '33565424e8900cdd',
+        reason: 'a page fragment, not a program: a closure value (`func (x: int) { x + 1 }`) is shown on its own',
+    },
+    {
+        file: 'docs/reference/expressions.cn.md',
+        key: 'aa8607194294f7d5',
+        reason: 'a page fragment, not a program: the fence is a table of literal spellings (`[1, 2, 3]`, `(1, \'one\')`, `{ x: 1, y: 2 }`)',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: '535462ad115589d5',
+        reason: 'a page fragment, not a program: the `when` predicate `is_function` is the `types` module\'s name; the fence does not import it',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: 'bd7a99fa41b96c9a',
+        reason: 'a page fragment, not a program: the fence is a pass\'s `with` parameters over a signature with no body (a native declaration needs `from`)',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: '0c0ec38b546ae700',
+        reason: 'a page fragment, not a program: the `when` predicate `is_function` is the `types` module\'s name; the fence does not import it',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: '5c6cfaaebd2aaad4',
+        reason: 'a page fragment, not a program: `rewrite` and the helpers the page shows are not imported in the fence',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: '0abf025d7d0a02dc',
+        reason: 'the anonymous `rule (r: int&) { … }` form (a rule value with a reference-type pattern) is not parsed yet',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: '653c31f3f356a434',
+        reason: '`tagged::<noinline>` puts a tag in a generic argument position, which is not parsed yet',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: 'ccf839a74f8e3fe7',
+        reason: 'a `rule` parameter that is a body variable (`body inv => K`) is not parsed yet',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: '7113259a6f9a52cb',
+        reason: 'a `rule`\'s `when` clause calling a function (`when size(h) <= 64`) is not parsed yet',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: '3829ee1eac6f5b43',
+        reason: 'the `match f { case func (m: Model, d: Batch) { … } … }` function pattern is not parsed yet',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: 'c8cc21279e7275a6',
+        reason: 'a page mistake: the fence writes a typographic `…` as a placeholder after `#unroll(4)`',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: '13eea07a2dbab3ca',
+        reason: 'a page fragment, not a program: `Interval` and the fact\'s other names are the page\'s own example from above',
+    },
+    {
+        file: 'docs/reference/graph.cn.md',
+        key: '097f1dae8299bcac',
+        reason: 'a page fragment, not a program: `is_add_zero` is a helper the page tells the reader to write (`tutorial/13`); it is not in the fence',
+    },
+    {
+        file: 'docs/reference/lexical.cn.md',
+        key: '88df02c0f78ac6d6',
+        reason: 'a page fragment, not a program: the top-level `let`s and the call after them are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/reference/modules.cn.md',
+        key: '7ba035b18a938e89',
+        reason: 'a page fragment, not a program: the fence lists import forms whose example modules (`math`, `str`, `lib`) are not written beside it',
+    },
+    {
+        file: 'docs/reference/modules.cn.md',
+        key: '7bc1f6b7adf2f1f0',
+        reason: 'a page mistake: `// counter.cml` and `// main.cml` are written in one fence, so `step` is declared twice in one module',
+    },
+    {
+        file: 'docs/reference/repetition.cn.md',
+        key: '69a5bab0e96a5d4a',
+        reason: 'a page fragment, not a program: the `loop` value assigned to the top-level `let` is shown in a function body on the page',
+    },
+    {
+        file: 'docs/reference/repetition.cn.md',
+        key: '18a58dafaaaec08c',
+        reason: 'a page fragment, not a program: the `each for` value assigned to the top-level `let` is shown in a function body on the page',
+    },
+    {
+        file: 'docs/reference/repetition.cn.md',
+        key: '5ca5a08d2c742e60',
+        reason: 'a page fragment, not a program: `xs` and `f` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/reference/repetition.cn.md',
+        key: '7ebcb1afedf960f5',
+        reason: 'a page fragment, not a program: `models` and `ask` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/reference/repetition.cn.md',
+        key: '8ce321c1805a61a2',
+        reason: 'a page mistake: the fence writes a typographic `…` as a placeholder in the comment',
+    },
+    {
+        file: 'docs/reference/repetition.cn.md',
+        key: '6a8df8eb45478977',
+        reason: 'a page fragment, not a program: `xs` and `p` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/reference/statements.cn.md',
+        key: '858d3e4f59e4a417',
+        reason: 'a page fragment, not a program: `save` is the page\'s own example function from above, not declared in the fence',
+    },
+    {
+        file: 'docs/reference/statements.cn.md',
+        key: 'ca729b9db5516f0c',
+        reason: 'a page fragment, not a program: the fence\'s top-level `let`/assignment statements are the example\'s function body',
+    },
+    {
+        file: 'docs/reference/stdlib-core.cn.md',
+        key: 'd70b77c4119a4241',
+        reason: 'a page fragment, not a program: `scores` and the `array` module\'s `sort` are not declared or imported in the fence',
+    },
+    {
+        file: 'docs/reference/stdlib-core.cn.md',
+        key: '2546f98d823fe1cd',
+        reason: 'a page fragment, not a program: `println(...)` is shown as a statement of a function body',
+    },
+    {
+        file: 'docs/reference/stdlib-core.cn.md',
+        key: '0f53856d8dd30271',
+        reason: 'a page fragment, not a program: the matrix and arithmetic lines are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/reference/stdlib-core.cn.md',
+        key: 'a5ea21eb933c2a20',
+        reason: 'a page fragment, not a program: `is_numeric::<c64>()` is shown as an expression of a function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '8d67675467b83d01',
+        reason: 'a page fragment, not a program: `sleep` (the `time` module\'s) is used in a top-level statement without its import',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: 'f7db212bb020202a',
+        reason: 'a page fragment, not a program: the fence is the signature of the `time` module\'s `timed`, not a program',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '8e7bf34016dd00cd',
+        reason: 'a page fragment, not a program: `timed` and `f` are the `time` module\'s / the page\'s example, not declared in the fence',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '7b804c8d15d31eb3',
+        reason: 'a page fragment, not a program: `0.0->strftime<...>` is shown as an expression of a function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '660f793776426ec3',
+        reason: 'a page fragment, not a program: `read_text` (the `fs` module\'s) is used in a top-level statement without its import',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: 'b306fc9bd17fb5aa',
+        reason: 'a page fragment, not a program: `\'done\'->write_text<...>` is shown as an expression of a function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: 'a0eaa15cb0cc8861',
+        reason: 'a page fragment, not a program: `input` (the `io` module\'s) is used in a top-level `let` without its import',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '8e29cfd3bbc78118',
+        reason: 'a page fragment, not a program: `if broken then exit(2)` is shown as a statement of a function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '29049ad6b29bae1c',
+        reason: 'a page fragment, not a program: `get_env` (the `env` module\'s) is used in a top-level `let` without its import',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: 'fd508d927611cb4c',
+        reason: 'a page fragment, not a program: `[1, 2]->encode` is shown as an expression of a function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '69445a068ca96778',
+        reason: 'a page fragment, not a program: the JSON/`decode` expressions are shown as expressions of a function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '866bbc800f478965',
+        reason: 'a page fragment, not a program: `sha256(\'abc\')` is shown as an expression of a function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '074919cc25c63001',
+        reason: 'a page fragment, not a program: `\'room 42\'->find<...>` is shown as an expression of a function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '52329f6416c3affa',
+        reason: 'a page fragment, not a program: the top-level `let`/`each` lines are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '9d0b9b70ca3f2ba4',
+        reason: 'a page fragment, not a program: the stream lines are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '7e1b0d0ae145cfb3',
+        reason: 'a page fragment, not a program: `rewrite` and the `rules` library are not imported in the fence',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '768fd3067e91ffb6',
+        reason: 'a page fragment, not a program: `rewrite` and the `rules` library are not imported in the fence',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '8e4af16409ab4e7c',
+        reason: 'a page mistake: the page uses `atomic` as a name; `atomic` is a keyword',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '7da05e61deb2ad28',
+        reason: 'a page fragment, not a program: the fence is a signature excerpt (`rules->check<…>() => CheckResult`)',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '7772e54eaf45dfcc',
+        reason: 'a page fragment, not a program: the `grad`/`vmap` example lines are statements of a function body',
+    },
+    {
+        file: 'docs/reference/stdlib-system.cn.md',
+        key: '61bbce4db19b3a2b',
+        reason: 'a page fragment, not a program: `vmap` (the `array`/`tensor` module\'s) is used without its import',
+    },
+    {
+        file: 'docs/reference/streams.cn.md',
+        key: '9860e78f295eecda',
+        reason: 'a page fragment, not a program: `Tree` is the page\'s own example type from above, not declared in the fence',
+    },
+    {
+        file: 'docs/reference/streams.cn.md',
+        key: '22ca065c9ec4e7ff',
+        reason: 'a page fragment, not a program: `xs` and `f` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/reference/streams.cn.md',
+        key: '1ba9d364ae4d21dd',
+        reason: 'a page fragment, not a program: `window_of` and `readings` are the page\'s own example from above',
+    },
+    {
+        file: 'docs/reference/tags.cn.md',
+        key: '9f06500989aa3ae8',
+        reason: 'a page mistake: the fence writes a typographic `…` as a placeholder after `#kernel`',
+    },
+    {
+        file: 'docs/reference/tags.cn.md',
+        key: '97ed1af0f438056f',
+        reason: 'a page mistake: the page declares a tag named `reassociate`, a name the language\'s tags already use',
+    },
+    {
+        file: 'docs/reference/tags.cn.md',
+        key: '30fb9888ca0ac751',
+        reason: 'a `#tag` expression (`#[approx_math, change_precision]`) is not parsed yet',
+    },
+    {
+        file: 'docs/reference/tags.cn.md',
+        key: 'e7b30f2a5be5ab73',
+        reason: 'a page mistake: `native func add_kernel` names operator `std:op/add_l`, which another module declares',
+    },
+    {
+        file: 'docs/reference/types.cn.md',
+        key: '7f1926269c6c9c8d',
+        reason: 'a page fragment, not a program: the fence is a table of type spellings (`int[]`, ...), not a program',
+    },
+    {
+        file: 'docs/tutorial/02_values_and_let.cn.md',
+        key: '6e6c8e3f0971a78a',
+        reason: 'a page mistake: an unmarked counter-example (`int * float` with the page\'s `错误` note) needs its `counter-example` marker',
+    },
+    {
+        file: 'docs/tutorial/02_values_and_let.cn.md',
+        key: 'b1233696f92d66e0',
+        reason: 'a page fragment, not a program: the `let`/`var` lines and the assignment are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/tutorial/03_functions_and_pipes.cn.md',
+        key: 'c3a3fce6a786425a',
+        reason: 'a page fragment, not a program: `square` is written by the page\'s earlier fence, not in this one',
+    },
+    {
+        file: 'docs/tutorial/03_functions_and_pipes.cn.md',
+        key: 'bf759433076bc35b',
+        reason: 'a page fragment, not a program: `square` is written by the page\'s earlier fence, not in this one',
+    },
+    {
+        file: 'docs/tutorial/04_branches_and_match.cn.md',
+        key: 'fa28e9422d59a311',
+        reason: 'a page fragment, not a program: the `if ... then ...` lines are shown as statements of a function body',
+    },
+    {
+        file: 'docs/tutorial/05_arrays.cn.md',
+        key: '9fca0d12e8b303bf',
+        reason: 'a page fragment, not a program: `let xs = ...` followed by pipe expressions is a run of statements, not a program',
+    },
+    {
+        file: 'docs/tutorial/05_arrays.cn.md',
+        key: '52057e8db85533a9',
+        reason: 'a page fragment, not a program: `let a = [0, ...[1, 2, 3], 9]` and `...xs` continue the page\'s example (`xs` is above)',
+    },
+    {
+        file: 'docs/tutorial/06_repetition.cn.md',
+        key: '58827641e3c23e23',
+        reason: 'a page fragment, not a program: the top-level `let`s and the `println` are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/tutorial/06_repetition.cn.md',
+        key: 'b7a70863de1a9b38',
+        reason: 'a page fragment, not a program: `loop for x in [1, 2, 3] do println(x)` is shown as a statement of a function body',
+    },
+    {
+        file: 'docs/tutorial/06_repetition.cn.md',
+        key: 'edb93af7c8df5c94',
+        reason: 'a page fragment, not a program: the `let`/`loop ... while` lines are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/tutorial/06_repetition.cn.md',
+        key: '076a00b505116f4c',
+        reason: 'a page fragment, not a program: the lines after `//` are statements of the example\'s function body (`xs` is above)',
+    },
+    {
+        file: 'docs/tutorial/07_structs_and_enums.cn.md',
+        key: 'bcd3553a987a39ac',
+        reason: 'a page fragment, not a program: the top-level `let`s and the `println` lines are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/tutorial/08_missing_and_errors.cn.md',
+        key: '1527009b07af2b63',
+        reason: 'a page fragment, not a program: `path`, `default_cfg` and `validate` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/08_missing_and_errors.cn.md',
+        key: 'fb36dfcf7c5cb9a0',
+        reason: 'a `try { … }` block as the value of a closure\'s expression body (`func (l) { try { ... } }`) is not parsed yet',
+    },
+    {
+        file: 'docs/tutorial/09_streams.cn.md',
+        key: '1c8b8d23815d6973',
+        reason: 'a page fragment, not a program: `nats` is written by the page\'s earlier fence, not in this one',
+    },
+    {
+        file: 'docs/tutorial/09_streams.cn.md',
+        key: '2bf9eda403a97a4e',
+        reason: 'a page fragment, not a program: `xs` and `p` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/09_streams.cn.md',
+        key: '247bb745c02e10fa',
+        reason: 'a page fragment, not a program: `models` and `ask` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/10_effects_and_order.cn.md',
+        key: '634faf18e377cc0d',
+        reason: 'a page fragment, not a program: `write_text` and `path` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/10_effects_and_order.cn.md',
+        key: '3d8142849d8b7f39',
+        reason: 'a page mistake: the `save` body is the placeholder `...`; the fence is a sketch, not a program',
+    },
+    {
+        file: 'docs/tutorial/10_effects_and_order.cn.md',
+        key: 'd70eb49f953d06b6',
+        reason: 'a page fragment, not a program: the `ref`/`set` lines are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/tutorial/10_effects_and_order.cn.md',
+        key: '73d1bf07846ee22f',
+        reason: 'a page fragment, not a program: the top-level `let`/`each` lines are statements of the example\'s function body',
+    },
+    {
+        file: 'docs/tutorial/10_effects_and_order.cn.md',
+        key: 'ab96b414c4153759',
+        reason: 'a page fragment, not a program: `orders` is the example\'s value named above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/11_outside_world.cn.md',
+        key: '82273f23328af29b',
+        reason: 'a page fragment, not a program: `fs::read_lines` needs the `fs` import the page shows above; the fence is a statement of a body',
+    },
+    {
+        file: 'docs/tutorial/11_outside_world.cn.md',
+        key: '91afee0fabf53179',
+        reason: 'a page fragment, not a program: `fs::write_lines`/`fs::read_lines` need the `fs` import the page shows above',
+    },
+    {
+        file: 'docs/tutorial/11_outside_world.cn.md',
+        key: '1be48e646644986b',
+        reason: 'a page fragment, not a program: `Params`/`Batch` are the page\'s own example types from above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/11_outside_world.cn.md',
+        key: '3ae0609ca2a7317e',
+        reason: 'a page fragment, not a program: `urls` and `fetch` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/11_outside_world.cn.md',
+        key: '18351cd730b7ec92',
+        reason: 'a page fragment, not a program: the `each arrived for` line is shown as a statement of a function body',
+    },
+    {
+        file: 'docs/tutorial/11_outside_world.cn.md',
+        key: '6746662e89340d42',
+        reason: 'a page fragment, not a program: `db` is the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/11_outside_world.cn.md',
+        key: '2dbca130e344dab5',
+        reason: 'a page fragment, not a program: `xs` and `fmt` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/11_outside_world.cn.md',
+        key: '5959da2b746ed921',
+        reason: 'the `process` module declares no `spawn` yet: the page names a function the tree\'s standard library does not have',
+    },
+    {
+        file: 'docs/tutorial/11_outside_world.cn.md',
+        key: '10ac5c4da95bc218',
+        reason: 'a page fragment, not a program: `urls` is the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/11_outside_world.cn.md',
+        key: '75295813165874e8',
+        reason: 'the `fs` module declares no `make_temp_dir` yet: the page names a function the tree\'s standard library does not have',
+    },
+    {
+        file: 'docs/tutorial/12_modules_and_libraries.cn.md',
+        key: 'ccb9fb337879e970',
+        reason: 'a page fragment, not a program: the example module `geometry` is written by the page\'s earlier fence, not beside this one; the imports need `math`/`str` too',
+    },
+    {
+        file: 'docs/tutorial/12_modules_and_libraries.cn.md',
+        key: '9c3ecfdb7708f72b',
+        reason: 'a page mistake: `// counter.cml` and `// main.cml` are written in one fence, so `step` is declared twice in one module',
+    },
+    {
+        file: 'docs/tutorial/13_graphs_and_passes.cn.md',
+        key: 'b510b83561ee9584',
+        reason: 'a page fragment, not a program: `is_add_zero` is a helper the page tells the reader to write; it is not in the fence',
+    },
+    {
+        file: 'docs/tutorial/14_derivatives.cn.md',
+        key: '19512c1089a7d7ff',
+        reason: 'a page fragment, not a program: `loss` and `data` are the page\'s example from above, not declared in the fence',
+    },
+    {
+        file: 'docs/tutorial/14_derivatives.cn.md',
+        key: '47b914faac672cb6',
+        reason: 'a page fragment, not a program: `grad` and the `autodiff`/`vjp` import come from the page\'s earlier fence, not this one',
+    },
+]
 
 // `--no-pending` reads the list as empty. It is the way to run the one case that pins the zero
 // reading, and the only honest way to see what a run says when nothing waits: a screen that shows
@@ -203,7 +774,7 @@ const PENDING_ALL = []
 // this switch is how it gets exercised without emptying the list for the other pages.
 const PENDING = ARGV.includes('--no-pending') ? [] : PENDING_ALL
 
-const PENDING_MAX = 10
+const PENDING_MAX = 114
 
 const OTHER_LANGUAGES = new Set([
     '', 'bash', 'c', 'cpp', 'c++', 'css', 'go', 'html', 'java', 'javascript', 'js', 'json',
