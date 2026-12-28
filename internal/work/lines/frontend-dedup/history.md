@@ -615,3 +615,6 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 
 ## 2026-12-28T08:06+08:00 Q 批落 20bf13eb0cb8（1013+1025）；1003 补关（P 批落 b3fce52ab7ee）；1049 仍排下一空车道
 - **Q 批落** `20bf13eb0cb8`（1013 合并 26a89ce41c、1025 合并 3f5c2e825e）；**1041 随 1013 落点关、1025 关、1013 留开做笔二**（已告 kernel-tidy）。**1003 补关**：P 批 `b3fce52ab7ee` 早已落（① c72585bf86 ② 0e8e0e733f ③ a6b8fb1b6c），卡当时漏关（插件报“枝已合入、卡还开着 1 张：C-1216-1003”）；已 `lines.mjs close C-1216-1003 --remote origin --commit b3fce52ab7ee --result "fallback entries and the NoMatch record land; -Changed NEW 0; 补关"`。**1049** 仍排下一空出的车道（D-149），已认领两行在卡表；**974** 对现尖 rc=1（unitcache.plan.toml 冲突）已告 lane-graph-fuse 换底重读。
+
+## 2026-12-28T08:12+08:00 1044 对现尖 merge-tree rc=1（unit_cache.cpp、builder_cache.cpp 两处文本冲突；未交回，仅记录）
+- seat-1 重核：1044 `2073eb98b5` 对尖 205923a5c26a rc=1（`src/compile/src/cache/unit_cache.cpp`、`src/compile/src/gir/builder_cache.cpp` 两处文本冲突，Q 批 1025/1013 改到）；1044 在 moved-witness 上、未交回；交回前须换底解冲突并重读。已告 lane-moved-witness。
