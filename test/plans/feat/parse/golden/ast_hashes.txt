@@ -2464,6 +2464,7 @@ c90cd9046c60a9ed ok test/cases/compile/stream/comp_operand_not_unary.cml
 c11d0cc6f6739bc0 ok test/cases/compile/stream/comprehension_over_interval.cml
 cc5353e232761e5d ok test/cases/compile/stream/consumed_in_loop.cml
 f7c31154224b57ee ok test/cases/compile/stream/consumed_twice.cml
+9f856b827efbbb27 ok test/cases/compile/stream/delivering_loop_declared_states.cml
 b2714a10766aeca2 ok test/cases/compile/stream/delivering_loop_not_run.cml
 0ef3ccc9ee9408fd ok test/cases/compile/stream/delivering_loop_positions.cml
 b43301604286fd1e ok test/cases/compile/stream/each_filter_keeps_nothing.cml
@@ -2525,6 +2526,7 @@ a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 937c23cf01fc52f2 ok test/cases/compile/stream/shared_detach.cml
 88a7477a50d104a4 ok test/cases/compile/stream/shared_map_pair.cml
 d303c93ec4708ccc ok test/cases/compile/stream/spread_literal_followed_by.cml
+3ed18291755f7ee2 ok test/cases/compile/stream/spread_literal_join.cml
 c816c563e7467c04 ok test/cases/compile/stream/state_read_after_loop.cml
 5e510deee4c50050 ok test/cases/compile/stream/state_read_write_consumers.cml
 7fc96c2b308f6059 ok test/cases/compile/stream/step_value_signature.cml
@@ -6322,7 +6324,11 @@ c97dbc9d2c9f750c ok test/cases/trans/cpp/print_and_debug.cml
 b3794e0f1184df1e ok test/cases/trans/cpp/print_shape.cml
 74028634e4ec46ad ok test/cases/trans/cpp/recursive_enum_shapes.cml
 6f1daa09bac37ebc ok test/cases/trans/cpp/recursive_struct_shapes.cml
+fac433e96d5e37fb ok test/cases/trans/cpp/refuse_compare_stream.cml
+b61ebfa9ad41286b ok test/cases/trans/cpp/refuse_format_stream.cml
 8fc289adf23b733d ok test/cases/trans/cpp/refuse_iterate_open.cml
+5d94e7621f187e53 ok test/cases/trans/cpp/refuse_print_stream.cml
+2958d511f40b3f0a ok test/cases/trans/cpp/refuse_string_stream.cml
 e4396a621d97c399 ok test/cases/trans/cpp/reshape_flat.cml
 491cf71999f2e83d ok test/cases/trans/cpp/runtime_bridge.cml
 cab34d93fb004c64 ok test/cases/trans/cpp/shape_rank.cml
