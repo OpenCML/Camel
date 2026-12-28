@@ -48,9 +48,14 @@ done = "同一图编两次、释放第一份、复用区间后查无来源指令
 id = "C-1216-1029"
 do = "scalar 立方体/梯度真修：运行期 split(V) 的捕获方向项进切线函数，或 transpose 补 call 规则（call_func.cpp not-a-data-node）；对齐 1000-each-transpose 落点后做；摘新拒句。"
 done = "grad_vjp_g_cube_scalar 四后端正确值（12）；新拒句删净（一处）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
 after = ["C-1216-1000"]
+
 [[card]]
 id = "C-1216-1030"
 do = "泛型 helper 在规则展开提升体里深≥3层（rhs→helper→helper，或 helper 内 map/fold 再实例化泛型）→运行期 holdClosureOf 报 '…recorded in module @entry/… which the closure program <none> does not hold'→abort 134；0c606777c6 可复现。"
 done = "复现→归因（谁记 module、闭包程序为何 none）→修法一处；点名前后读数；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1031"
+do = "批 J 回归（982 d64947ebd9/c1b69cc27e）：9 条 slow 红（hessian 两例×4/×1、mixed_loop_answer_gradient×4）；parameter-value-not-promised：transpose(闭包 backward) 承诺 1 端口而成员体读参数值；374 表 5 条 pass。修/回退。"
+done = "9 条慢红转绿（对 374/373 表 NEW 0）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
