@@ -42,6 +42,7 @@
 namespace camel::runtime {
 class Program;
 class GCGraph;
+struct EnvEntryKey;
 }
 
 namespace camel::core::type {
@@ -905,6 +906,32 @@ class Builder {
         // settled) in this program. Empty for a value.
         std::string declaredSignature;
     };
+
+    /// One top-level function of a unit as the environment table names it: the declaration, the
+    /// signature the row reports, the signature the key names, and the ordinal among the module's
+    /// functions of the same name and declared signature, in source order. The one walk that
+    /// fixes a function row's identity: the unit manifest, the environment tables and the key a
+    /// function value is written under all read it, so a key cannot be computed two ways and an
+    /// overload's ordinal cannot be counted twice.
+    struct FunctionRowIdentity {
+        const TopLevelDeclaration *declaration = nullptr;
+        std::string qualifiedName;
+        /// The signature the build settled on: what the row reports.
+        std::string signature;
+        /// The signature the declaration writes, before the body settles resources: what the
+        /// environment-table key names the function by.
+        std::string declaredSignature;
+        /// Same-signature overloads told apart only by `when` are "0", "1", ... in source order.
+        std::string overload;
+    };
+    /// The top-level functions of one unit the environment tables name, in source order. A value
+    /// declaration and a declaration whose graph has no id are not function rows.
+    std::vector<FunctionRowIdentity> functionRowIdentities(const ModuleUnit &unit) const;
+    /// The environment-table key of one plain function row: the one place its fields are set from
+    /// the row identity and the module identity. The environment rows, the table entries and the
+    /// number a by-name function value resolves at all take the key here.
+    static camel::runtime::EnvEntryKey
+    functionEntryKey(std::string_view moduleKey, const FunctionRowIdentity &row);
 
     /// The top-level value a cached function's capture name names: a value of the capturing
     /// module when the name has no module part, or a value of the module whose identity is written

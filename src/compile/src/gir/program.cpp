@@ -3402,41 +3402,28 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
     };
 
     const std::string rootModule = moduleKey;
-    std::unordered_map<std::string, std::uint32_t> overloadCounts;
-    for (auto &declaration : unit.declarations) {
-        if (declaration == nullptr || declaration->graph == nullptr || declaration->isVar ||
-            declaration->names.empty()) {
-            continue;
-        }
-        const std::string name = declaration->names.front();
-        if (name.empty()) {
-            continue;
-        }
-        const std::uint32_t graphId = graphNumber(declaration->graph->graphId());
+    // The function rows' identities -- the declared signature the key names and the overload
+    // ordinal -- come from the one walk the environment rows and the tables read
+    // (`functionRowIdentities`), so a key cannot be computed two ways.
+    for (const FunctionRowIdentity &identity : functionRowIdentities(unit)) {
+        const std::uint32_t graphId = graphNumber(identity.declaration->graph->graphId());
         const auto local            = declaredLocal.find(graphId);
         if (local == declaredLocal.end()) {
             continue;
         }
-        const FunctionType *type = declaration->graph->funcType();
+        const FunctionType *type = identity.declaration->graph->funcType();
         UnitManifest::TableRow row;
-        row.module          = moduleKey;
-        row.qualifiedName   = unit.module->qualifiedName(Reference(name));
-        row.signature       = type != nullptr ? type->toString() : std::string();
-        // The declared signature the environment table's key uses: as written, before the body
-        // settles resources, so the key is the same in a program that built the body and in one
-        // that left it to a cache hit.
-        row.declaredSignature =
-            declaration->declaredSignature.empty() ? row.signature : declaration->declaredSignature;
-        // The ordinal among this module's function rows of the same name and declared signature:
-        // same-signature overloads told apart only by `when` are 0, 1, ... in source order.
-        const std::string overloadGroup = row.qualifiedName + '\0' + row.declaredSignature;
-        row.overload                    = std::to_string(overloadCounts[overloadGroup]++);
-        row.closedSignature = type != nullptr ? type->closed()->toString() : std::string();
-        row.localId         = static_cast<std::uint32_t>(local->second);
-        row.programId       = loaded != nullptr ? programIdOfLocal(row.localId) : graphId;
-        row.graph           = loaded != nullptr ? nullptr : declaration->graph;
-        row.installed       = row.programId != 0;
-        row.exported        = exportedName(name);
+        row.module            = moduleKey;
+        row.qualifiedName     = identity.qualifiedName;
+        row.signature         = identity.signature;
+        row.declaredSignature = identity.declaredSignature;
+        row.overload          = identity.overload;
+        row.closedSignature   = type != nullptr ? type->closed()->toString() : std::string();
+        row.localId           = static_cast<std::uint32_t>(local->second);
+        row.programId         = loaded != nullptr ? programIdOfLocal(row.localId) : graphId;
+        row.graph             = loaded != nullptr ? nullptr : identity.declaration->graph;
+        row.installed         = row.programId != 0;
+        row.exported          = exportedName(identity.declaration->names.front());
         manifest.functionRows.push_back(row);
     }
     if (loaded != nullptr) {

@@ -3465,22 +3465,34 @@ void collectSlotFunctionNames(
 
 } // namespace
 
-std::vector<GCGraphRef> GraphDraft::referenceTable() const {
+std::vector<GCGraphRef> GraphDraft::namedReferenceEntries(const std::vector<bool> *live) const {
     std::vector<GCGraphRef> namedRefs;
     namedRefs.reserve(payloadRefNames_.size());
     for (const camel::core::SymId name : payloadRefNames_) {
-        if (name != camel::core::kEmptySym) {
+        if (name == camel::core::kEmptySym) {
+            continue;
+        }
+        const auto found =
+            std::find_if(namedRefs.begin(), namedRefs.end(), [&](const GCGraphRef &entry) {
+                return entry.name == name;
+            });
+        if (found == namedRefs.end()) {
             namedRefs.push_back(
                 GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefCallee});
         }
     }
     // A function value written by name names its graph through a by-name static reference entry:
-    // the entry the value's environment-table key gives, which the target program resolves.
+    // the entry the value's environment-table key gives, which the target program resolves. The
+    // name belongs to the value, not to the way a node reads its slot: a commit that keeps a slot
+    // as a value (`keepValueHeldFunctions`) keeps the value and with it the key.
     std::vector<camel::core::SymId> staticNames;
     {
         std::unordered_set<const Object *> visited;
         const auto slotTypes = staticSlotTypes();
         for (size_t i = 1; i < staticSlots_.size(); ++i) {
+            if (live != nullptr && (i >= live->size() || !(*live)[i])) {
+                continue;
+            }
             Type *slotType = i < slotTypes.size() ? slotTypes[i] : nullptr;
             if (!shouldTraverseStaticSlotType(slotType)) {
                 continue;
@@ -3500,6 +3512,11 @@ std::vector<GCGraphRef> GraphDraft::referenceTable() const {
             found->roles |= kGraphRefStatic;
         }
     }
+    return namedRefs;
+}
+
+std::vector<GCGraphRef> GraphDraft::referenceTable() const {
+    const std::vector<GCGraphRef> namedRefs = namedReferenceEntries(nullptr);
     return mergeGraphRefs(
         dependencies_,
         subGraphs_,

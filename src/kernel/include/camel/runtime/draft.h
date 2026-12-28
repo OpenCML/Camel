@@ -1656,6 +1656,16 @@ class GraphDraft : public camel::graph::Graph {
     /// hold leaves its entry empty for a later call.
     void bindForwardReferences(GCGraph *graph, const Program &program) const;
 
+    /// The by-name entries of the reference table an `encode` of this draft builds, in its order:
+    /// the names its nodes call by and the environment-table keys of the function values its
+    /// static slots hold written by name (`Function::nameSym()`). `live`, when given, is the slot
+    /// table the encode keeps (`liveStaticSlots`), so the entries are exactly the values the new
+    /// graph holds; a draft encoded whole passes none. The name is the value's own: whether a node
+    /// reads the slot as a value or calls it does not decide the table, so a slot a commit keeps
+    /// as a value (`keepValueHeldFunctions`) still carries its keys -- the same walk, and the same
+    /// entries, as the draft's own encode.
+    std::vector<GCGraphRef> namedReferenceEntries(const std::vector<bool> *live = nullptr) const;
+
   private:
     /// The reference table an `encode` of this draft builds, in its order: the entries a caller
     /// binds later (`bindForwardReferences`) take their ids from it.

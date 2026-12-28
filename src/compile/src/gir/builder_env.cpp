@@ -68,6 +68,54 @@ std::string instanceName(const Builder::UnitManifest::InstanceRow &row) {
 
 } // namespace
 
+std::vector<Builder::FunctionRowIdentity>
+Builder::functionRowIdentities(const ModuleUnit &unit) const {
+    std::vector<FunctionRowIdentity> rows;
+    if (unit.module == nullptr) {
+        return rows;
+    }
+    std::unordered_map<std::string, std::uint32_t> overloadCounts;
+    for (const auto &declaration : unit.declarations) {
+        if (declaration == nullptr || declaration->graph == nullptr || declaration->isVar ||
+            declaration->names.empty()) {
+            continue;
+        }
+        const std::string name = declaration->names.front();
+        if (name.empty() || !camel::runtime::isValid(declaration->graph->graphId())) {
+            continue;
+        }
+        const FunctionType *type           = declaration->graph->funcType();
+        const std::string settledSignature = type != nullptr ? type->toString() : std::string();
+        FunctionRowIdentity row;
+        row.declaration   = declaration.get();
+        row.qualifiedName = unit.module->qualifiedName(Reference(name));
+        row.signature     = settledSignature;
+        // The key names the function by its declared signature: the one the declaration writes,
+        // before the body settles resources, so a name is the same whether the body was built
+        // here or is left to a cache hit (model.cn.md 27).
+        row.declaredSignature = !declaration->declaredSignature.empty()
+                                    ? declaration->declaredSignature
+                                    : settledSignature;
+        // The ordinal among this module's functions of the same name and declared signature:
+        // same-signature overloads told apart only by `when` are 0, 1, ... in source order.
+        row.overload =
+            std::to_string(overloadCounts[row.qualifiedName + '\0' + row.declaredSignature]++);
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+camel::runtime::EnvEntryKey
+Builder::functionEntryKey(std::string_view moduleKey, const FunctionRowIdentity &row) {
+    camel::runtime::EnvEntryKey key;
+    key.module        = std::string(moduleKey);
+    key.qualifiedName = row.qualifiedName;
+    key.signature     = row.declaredSignature;
+    key.overload      = row.overload;
+    key.kind          = camel::runtime::EnvEntryKind::Plain;
+    return key;
+}
+
 std::vector<std::pair<std::string, DraftGraphBuilder *>>
 Builder::environmentRows(bool tableEntriesOnly) {
     std::vector<std::pair<std::string, DraftGraphBuilder *>> rows;
@@ -91,36 +139,10 @@ Builder::environmentRows(bool tableEntriesOnly) {
             continue;
         }
         const std::string moduleKey = identityOf(unit->module.get(), unit->module->name());
-        std::unordered_map<std::string, std::uint32_t> overloadCounts;
-        for (const auto &declaration : unit->declarations) {
-            if (declaration == nullptr || declaration->graph == nullptr || declaration->isVar ||
-                declaration->names.empty()) {
-                continue;
-            }
-            const std::string name = declaration->names.front();
-            if (name.empty()) {
-                continue;
-            }
-            if (!camel::runtime::isValid(declaration->graph->graphId())) {
-                continue;
-            }
-            const FunctionType *type = declaration->graph->funcType();
-            // The key names the function by its declared signature: the one the declaration
-            // writes, before the body settles resources, so a name is the same whether the body
-            // was built here or is left to a cache hit (model.cn.md 27).
-            const std::string signature =
-                !declaration->declaredSignature.empty()
-                    ? declaration->declaredSignature
-                    : (type != nullptr ? type->toString() : std::string());
-            const std::string overloadGroup =
-                unit->module->qualifiedName(Reference(name)) + '\0' + signature;
-            camel::runtime::EnvEntryKey key;
-            key.module        = moduleKey;
-            key.qualifiedName = unit->module->qualifiedName(Reference(name));
-            key.signature     = signature;
-            key.overload      = std::to_string(overloadCounts[overloadGroup]++);
-            key.kind          = camel::runtime::EnvEntryKind::Plain;
-            rows.emplace_back(camel::runtime::envEntryKey(key), declaration->graph.get());
+        for (const FunctionRowIdentity &row : functionRowIdentities(*unit)) {
+            rows.emplace_back(
+                camel::runtime::envEntryKey(functionEntryKey(moduleKey, row)),
+                row.declaration->graph.get());
         }
     }
     for (const auto &record : program_->genericInstances_) {
@@ -168,13 +190,15 @@ Builder::environmentFunctionNumbers() {
             if (!row.module.empty() && row.module != moduleKey) {
                 continue;
             }
-            camel::runtime::EnvEntryKey key;
-            key.module        = moduleKey;
-            key.qualifiedName = row.qualifiedName;
-            key.signature = row.declaredSignature.empty() ? row.signature : row.declaredSignature;
-            key.overload  = row.overload;
-            key.kind      = camel::runtime::EnvEntryKind::Plain;
-            numbers->try_emplace(camel::runtime::envEntryKey(key), row.programId);
+            FunctionRowIdentity identity;
+            identity.qualifiedName = row.qualifiedName;
+            identity.signature     = row.signature;
+            identity.declaredSignature =
+                row.declaredSignature.empty() ? row.signature : row.declaredSignature;
+            identity.overload = row.overload;
+            numbers->try_emplace(
+                camel::runtime::envEntryKey(functionEntryKey(moduleKey, identity)),
+                row.programId);
         }
     }
     for (const auto &[encoded, instance] : manifest.mergedInstances) {
@@ -236,20 +260,19 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
                 noteDead(row.programId, functionName(moduleKey, row.qualifiedName));
                 continue;
             }
-            const std::string &declaredSignature =
+            FunctionRowIdentity identity;
+            identity.qualifiedName = row.qualifiedName;
+            identity.signature     = row.signature;
+            identity.declaredSignature =
                 row.declaredSignature.empty() ? row.signature : row.declaredSignature;
-            if (row.qualifiedName.empty() || declaredSignature.empty() || row.overload.empty()) {
+            identity.overload = row.overload;
+            if (identity.qualifiedName.empty() || identity.declaredSignature.empty() ||
+                identity.overload.empty()) {
                 fail(
                     "a function row of module '" + moduleKey +
                     "' has no qualified name, signature or overload identity");
             }
-            camel::runtime::EnvEntryKey key;
-            key.module        = moduleKey;
-            key.qualifiedName = row.qualifiedName;
-            key.signature     = declaredSignature;
-            key.overload      = row.overload;
-            key.kind          = camel::runtime::EnvEntryKind::Plain;
-            builder.addEntry(std::move(key), graph);
+            builder.addEntry(functionEntryKey(moduleKey, identity), graph);
         }
     }
 

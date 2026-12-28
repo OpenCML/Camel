@@ -589,80 +589,6 @@ void visitDraftGraphs(
     }
 }
 
-/// The environment-table keys the live static slots of the draft hold function values under: a
-/// function value written by name (Function::nameSym()) names its graph through a by-name static
-/// reference entry, whose key the target program resolves. The keys come in slot order, so the
-/// by-name entries keep the order the graph's own static values have.
-void collectNamedStaticFunctions(
-    const camel::core::context::context_ptr_t &context, const GraphDraft &draft,
-    const std::unordered_set<size_t> &valueHeldSlots, std::vector<camel::core::SymId> &names) {
-    const auto staticSlotTypes = draft.staticSlotTypes();
-    if (staticSlotTypes.empty()) {
-        return;
-    }
-    const std::vector<bool> live = liveStaticSlots(draft);
-    ObjectSet visited;
-    for (size_t i = 1; i < draft.staticSlots().size(); ++i) {
-        if (!live[i] || valueHeldSlots.contains(i)) {
-            continue;
-        }
-        camel::core::type::Type *slotType =
-            i < staticSlotTypes.size() ? staticSlotTypes[i] : nullptr;
-        if (!shouldTraverseStaticSlotType(slotType)) {
-            continue;
-        }
-        visitGraphsInStaticSlot(
-            context,
-            draft.staticSlots()[i],
-            slotType,
-            [&](GraphId, const Function *value) {
-                if (value == nullptr) {
-                    return;
-                }
-                const camel::core::SymId name = value->nameSym();
-                if (name != camel::core::kEmptySym &&
-                    std::find(names.begin(), names.end(), name) == names.end()) {
-                    names.push_back(name);
-                }
-            },
-            visited);
-    }
-}
-
-std::vector<GCGraphRef> collectDraftNamedRefs(
-    const camel::core::context::context_ptr_t &context, const GraphDraft &draft,
-    const std::unordered_set<size_t> &valueHeldSlots = {}) {
-    std::vector<GCGraphRef> namedRefs;
-    for (const camel::core::SymId name : draft.payloadNames()) {
-        if (name == camel::core::kEmptySym) {
-            continue;
-        }
-        const auto found =
-            std::find_if(namedRefs.begin(), namedRefs.end(), [&](const GCGraphRef &entry) {
-                return entry.name == name;
-            });
-        if (found == namedRefs.end()) {
-            namedRefs.push_back(
-                GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefCallee});
-        }
-    }
-    std::vector<camel::core::SymId> staticNames;
-    collectNamedStaticFunctions(context, draft, valueHeldSlots, staticNames);
-    for (const camel::core::SymId name : staticNames) {
-        const auto found =
-            std::find_if(namedRefs.begin(), namedRefs.end(), [&](const GCGraphRef &entry) {
-                return entry.name == name;
-            });
-        if (found == namedRefs.end()) {
-            namedRefs.push_back(
-                GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefStatic});
-        } else {
-            found->roles |= kGraphRefStatic;
-        }
-    }
-    return namedRefs;
-}
-
 std::vector<GraphId> collectDraftDependencyGraphs(const GraphTransaction &transaction) {
     const auto &draft = transaction.graph();
     std::vector<GraphId> dependencies;
@@ -895,7 +821,48 @@ GCGraph *encodeDraftGraph(
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
     const std::unordered_set<size_t> valueHeldSlots =
         keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{};
-    const std::vector<GCGraphRef> namedRefs = collectDraftNamedRefs(context, draft, valueHeldSlots);
+    // The live static area is read once: it decides both the slots the new graph keeps and the
+    // by-name entries its reference table carries. The entries are the draft's own walk, so a
+    // value kept as a value (`keepValueHeldFunctions`) keeps its key exactly as a value the commit
+    // clones does.
+    const std::vector<bool> live            = liveStaticSlots(draft);
+    const std::vector<GCGraphRef> namedRefs = draft.namedReferenceEntries(&live);
+    // TEMPORARY DIAGNOSTIC (card 974): the named static refs a commit writes, and the static
+    // slots the draft holds, so a named value missing from the encoded reference table shows.
+    {
+        const std::vector<GCGraphRef> allNamed = draft.namedReferenceEntries(nullptr);
+        CAMEL_LOG_INFO_S(
+            "EncodeNamed",
+            "graph '{}': slots={} live={} named(live)={} named(all)={}.",
+            identity.name,
+            draft.staticSlots().size(),
+            static_cast<size_t>(std::count(live.begin(), live.end(), true)),
+            namedRefs.size(),
+            allNamed.size());
+        for (const GCGraphRef &entry : allNamed) {
+            CAMEL_LOG_INFO_S(
+                "EncodeNamed",
+                "graph '{}': named(all) '{}' roles={}.",
+                identity.name,
+                camel::core::symbolText(entry.name),
+                static_cast<unsigned>(entry.roles));
+        }
+        for (size_t i = 1; i < draft.staticSlots().size(); ++i) {
+            const auto slotTypes = draft.staticSlotTypes();
+            const Type *slotType = i < slotTypes.size() ? slotTypes[i] : nullptr;
+            const slot_t value   = draft.staticSlots()[i];
+            if (value == NullSlot) {
+                continue;
+            }
+            CAMEL_LOG_INFO_S(
+                "EncodeNamed",
+                "graph '{}': slot {} live={} type={}.",
+                identity.name,
+                i,
+                live[i],
+                slotType != nullptr ? slotType->toString() : std::string{"<null>"});
+        }
+    }
     const std::vector<GCGraphRef> runtimeRefs = mergeGraphRefs(
         dependencies,
         subGraphs,
@@ -909,12 +876,9 @@ GCGraph *encodeDraftGraph(
     // the pool of the graph being built takes its own count for it below.
     std::vector<size_t> cachedStaticSlots;
     // A constant no live node reads is freed: it would keep alive the graphs it refers to.
-    {
-        const std::vector<bool> live = liveStaticSlots(draft);
-        for (size_t i = 1; i < staticSlots.size(); ++i) {
-            if (!live[i]) {
-                staticSlots[i] = NullSlot;
-            }
+    for (size_t i = 1; i < staticSlots.size(); ++i) {
+        if (!live[i]) {
+            staticSlots[i] = NullSlot;
         }
     }
     if (auto *tupleType = staticDataType) {
@@ -1063,10 +1027,10 @@ size_t draftGraphBytesWithPending(
     const std::vector<GraphId> subGraphs =
         collectDraftSubGraphs(transaction, dependencyGraphs, staticRefGraphs);
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
-    const std::vector<GCGraphRef> namedRefs = collectDraftNamedRefs(
-        context,
-        draft,
-        keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{});
+    // The encode keeps the live static slots, so the by-name entries that name their values are
+    // read off the same liveness the encode keeps (`namedReferenceEntries`).
+    const std::vector<bool> live            = liveStaticSlots(draft);
+    const std::vector<GCGraphRef> namedRefs = draft.namedReferenceEntries(&live);
     const std::vector<GCGraphRef> refs      = mergeGraphRefs(
         dependencyGraphs,
         subGraphs,
@@ -2094,19 +2058,15 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
                 }
                 continue;
             }
-            if (index >= frozenKids_.size()) {
-                frozenKids_.resize(index + 1);
-            }
-            FrozenKids &kids = frozenKids_[index];
-            if (kids.graph != graph) {
-                kids.graph = graph;
-                kids.ids.clear();
-                for (GCGraph *ref : graph->refs()) {
-                    kids.ids.push_back(ref != nullptr ? ref->id() : kInvalidGraphId);
-                }
-            }
-            for (GraphId target : kids.ids) {
-                if (GCGraph *found = work_->graph(target)) {
+            // The graphs this one names, through the one listing of graph edges: the reference
+            // table's by-value entries and the keys of its by-name static references, each key
+            // resolved in the table of the program the graph runs in. A by-name static reference
+            // holds no graph id in the reference table itself, so walking that table's ids alone
+            // would leave the graph a function value names outside this commit's closure.
+            for (const GraphEdge &edge :
+                 graphEdges(work_, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+                if (GCGraph *found =
+                        edge.target != nullptr ? work_->graph(edge.target->id()) : nullptr) {
                     reach(found->id(), found);
                 }
             }
@@ -2675,7 +2635,12 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         // held as a value (a lambda, a branch arm, a nested declaration) -- and makes the caller's
         // program depend on the callee; a value-holding reference makes the caller's function
         // value run in this program; and a by-name call works only through the table the running
-        // program holds.
+        // program holds. A function value written by name is a value-holding reference too: the
+        // reference table holds its key, not a graph id, so the edge is read through the one
+        // listing of graph edges, which resolves the key in the table of the program the graph
+        // runs in. A graph that holds such a value reaches the graph the key names exactly as a
+        // by-value holder reaches its graph: the value names one graph version, and the holder
+        // must be a new version for the value to follow a replaced graph.
         struct Edges {
             std::vector<uint32_t> first;
             std::vector<uint32_t> from;
@@ -2700,10 +2665,10 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         const Edges callers      = buildEdges([&](auto &&visit) {
             for (uint32_t from = 0; from < closure.size(); ++from) {
                 auto *graph = closure[from];
-                for (size_t r = 0; r < graph->refs().size(); ++r) {
-                    const GCGraph *target = graph->refs()[r];
-                    if (target != nullptr) {
-                        if (const uint32_t to = indexOfId(target->id()); to != kNone) {
+                for (const GraphEdge &edge :
+                     graphEdges(program_, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+                    if (edge.target != nullptr) {
+                        if (const uint32_t to = indexOfId(edge.target->id()); to != kNone) {
                             visit(from, to);
                         }
                     }
@@ -2713,10 +2678,10 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         const Edges valueCallers = buildEdges([&](auto &&visit) {
             for (uint32_t from = 0; from < closure.size(); ++from) {
                 auto *graph = closure[from];
-                for (size_t r = 0; r < graph->refs().size(); ++r) {
-                    const GCGraph *target = graph->refs()[r];
-                    if (target != nullptr && (graph->refRoles(r) & kValueRoles)) {
-                        if (const uint32_t to = indexOfId(target->id()); to != kNone) {
+                for (const GraphEdge &edge :
+                     graphEdges(program_, *graph, {kEdgeStatic, kEdgeRule})) {
+                    if ((edge.roles & kValueRoles) != 0 && edge.target != nullptr) {
+                        if (const uint32_t to = indexOfId(edge.target->id()); to != kNone) {
                             visit(from, to);
                         }
                     }
@@ -3093,8 +3058,13 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
         }
         std::vector<GraphId> refIds;
         refIds.reserve(graph->refs().size());
-        for (const GCGraph *ref : graph->refs()) {
-            refIds.push_back(ref != nullptr ? ref->id() : kInvalidGraphId);
+        // The graphs this one names: the reference table's by-value ids and the graphs the keys
+        // of its by-name static references resolve to in the delivered program's tables. A key
+        // resolves through the table, so the target is read through `graphEdges` rather than the
+        // reference table, which holds no id for a by-name entry.
+        for (const GraphEdge &edge :
+             graphEdges(committed, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+            refIds.push_back(edge.target != nullptr ? edge.target->id() : kInvalidGraphId);
         }
         nameIds(refIds);
         const EnvTable *table = committed->enclosingTable(*graph);
