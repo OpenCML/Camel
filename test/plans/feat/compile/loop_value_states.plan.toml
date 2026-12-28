@@ -8,30 +8,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 [[tests]]
-name = "loop_value_states.nvm"
-desc = "The running sums of `[1, 2, 3]` are 1, 3, 6 -- one position per element, which the final state alone cannot be; a three-round `while` loop reads 1, 2, 3; and a loop with no rounds reads as an empty sequence of length zero."
+name = "loop_value_states"
+desc = "On `std::nvm`: the running sums of `[1, 2, 3]` are 1, 3, 6 -- one position per element, which the final state alone cannot be; a three-round `while` loop reads 1, 2, 3; and a loop with no rounds reads as an empty sequence of length zero. / The same readings on the fast VM: the positions are the states after the rounds, not the final state."
 kind = "behavior"
 case = "../../../cases/compile/stream/loop_value_states.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_exact = "[1, 3, 6]\n[1, 2, 3]\n0\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 
 [[tests]]
-name = "loop_value_states.fvm"
-desc = "The same readings on the fast VM: the positions are the states after the rounds, not the final state."
-kind = "behavior"
-case = "../../../cases/compile/stream/loop_value_states.cml"
-args = ["${case}", "${backend}"]
-backends = ["fvm"]
-expect_exit = 0
-expect_stdout_exact = "[1, 3, 6]\n[1, 2, 3]\n0\n"
-expect_output_not_contains = ["UnknownInternalError", "[Error]"]
-
-[[tests]]
-name = "loop_value_states.jit"
-desc = "The same readings on the JIT back end: the three agree, so the value is the language's and not one back end's."
+name = "loop_value_states"
+desc = "The same readings on the JIT back end: the three agree, so the value is the language's and not one back end's. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one."
 kind = "behavior"
 case = "../../../cases/compile/stream/loop_value_states.cml"
 args = ["${case}", "${backend}"]

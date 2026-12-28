@@ -166,7 +166,7 @@ struct RuleChoiceWords {
 /// refused rather than guessed: answering with the law's own constant is how the tangent of a
 /// `reshape<[8, 2, 8]>` came out `[2, 2]`.
 RuleChoice chooseRuleAmong(
-    camel::core::context::Context &context,
+    camel::core::context::Context &context, const camel::runtime::Program *program,
     const std::vector<camel::core::RuleMatch> &candidates,
     const std::vector<camel::core::type::Type *> &instanceTypes,
     const std::vector<camel::core::type::Type *> &operandTypes, size_t dataOperandCount,

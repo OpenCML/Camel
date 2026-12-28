@@ -331,6 +331,7 @@ gc_node_ref_t buildRuleTangent(
     // words a refusal is written with are the only part that is this family's own.
     const RuleChoice choice = chooseRuleAmong(
         context,
+        group.program(),
         candidates,
         std::vector<camel::core::type::Type *>{elementType},
         portTypes,

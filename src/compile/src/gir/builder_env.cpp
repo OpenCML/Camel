@@ -469,27 +469,12 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
         GUARD(false, message);
     }
     // A rule instance is built from the rule's sides, and the table those sides resolve names in
-    // is the declaration module's table in the program that builds its unit. The rule records
-    // that table once this program takes its tables in, whatever builder made the entry and
-    // whether an instance exists yet; an instance then reads the table it was declared with
-    // instead of looking one up among the programs already published. Two programs that build the
-    // same module build the same table content under the same module key, so the first program
-    // that sees the entry records the one table the entry holds. A table set belongs to the
-    // program that attached it (`Program::setEnvTables`); program and rule table both live as long
-    // as the context, and a published instance pins its program and carries the set through
-    // `attachModuleTable`, so the pointer the entry holds stays alive with them.
+    // is the declaration module's table in the program that builds its unit. This program's own
+    // instances -- and only its own -- take its tables now; the rule entry holds the declaration
+    // and no table, so a second program takes its own and the first program going away cannot
+    // leave it a table that is no longer there.
     if (context_ != nullptr) {
-        for (const auto &entry : genericRuleTable(*context_)) {
-            if (entry == nullptr || entry->homeTable != nullptr) {
-                continue;
-            }
-            const camel::runtime::EnvTable *home = tables->table(entry->moduleKey);
-            if (home == nullptr) {
-                continue;
-            }
-            entry->homeTable = home;
-            materializeDeferredRuleInstances(*context_, *entry);
-        }
+        materializeDeferredRuleInstances(*context_, program);
     }
     // The values made while the units were built name their module table; the tables exist only
     // now, so the values are bound to the table of the graph version they name before any reader

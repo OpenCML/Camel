@@ -40,6 +40,7 @@
 
 #include <algorithm>
 #include <format>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -57,13 +58,56 @@ namespace {
 
 using Table = std::vector<std::shared_ptr<GenericRuleEntry>>;
 
-/// The context's table, made on first use.
-Table &rulesOf(camel::core::context::Context &context) {
+/// What one program made of the rules: its instances, by rule id, and the engine's compiled
+/// rules. A rule entry is the declaration and nothing here is written back to it, so two programs
+/// that run the same rule keep their own instances and their own tables.
+struct ProgramRuleStore {
+    std::unordered_map<uint64_t, std::vector<GenericRuleInstance>> instances;
+    std::unordered_map<uint64_t, std::shared_ptr<void>> compiled;
+};
+
+/// The context's rule table and the per-program stores beside it. A program is named by where it
+/// is and by the id of its root graph: the collector may put a later program at the address an
+/// older one had, and the root id the context gave the newer one is not the older one's. Null is
+/// the unexecuted program a check asks for.
+struct RuleRegistry {
+    Table entries;
+    std::map<std::pair<const camel::runtime::Program *, uint32_t>, ProgramRuleStore> programs;
+};
+
+uint32_t rootIdOf(const camel::runtime::Program *program) {
+    if (program == nullptr || program->root() == nullptr) {
+        return 0;
+    }
+    return camel::runtime::toValue(program->root()->id());
+}
+
+std::pair<const camel::runtime::Program *, uint32_t>
+programKeyOf(const camel::runtime::Program *program) {
+    return {program, rootIdOf(program)};
+}
+
+/// The context's registry, made on first use.
+RuleRegistry &registryOf(camel::core::context::Context &context) {
     std::shared_ptr<void> &slot = context.genericRuleTemplates();
     if (slot == nullptr) {
-        slot = std::make_shared<Table>();
+        slot = std::make_shared<RuleRegistry>();
     }
-    return *static_cast<Table *>(slot.get());
+    return *static_cast<RuleRegistry *>(slot.get());
+}
+
+Table &rulesOf(camel::core::context::Context &context) { return registryOf(context).entries; }
+
+ProgramRuleStore &
+storeOf(camel::core::context::Context &context, const camel::runtime::Program *program) {
+    return registryOf(context).programs[programKeyOf(program)];
+}
+
+const camel::runtime::EnvTable *
+homeTableOf(const camel::runtime::Program *program, const std::string &moduleKey) {
+    return program != nullptr && program->envTables() != nullptr
+               ? program->envTables()->table(moduleKey)
+               : nullptr;
 }
 
 /// The id of the first registered rule of `name`, or 0 when the table has none. This is the walk
@@ -137,109 +181,123 @@ void publish(
     camel::runtime::Program *program = context.reserveProgram();
     GUARD(program != nullptr, "The context reserves the program an instance is published in.");
     program->setContext(context.handle());
-    const camel::runtime::EnvTable *table = homeTable;
+    const bool rhsIsLhs = rhs != nullptr && rhs == lhs;
+    std::vector<compile_graph_ptr_t> roots;
+    if (lhs != nullptr) {
+        roots.push_back(lhs);
+    }
+    if (rhs != nullptr && !rhsIsLhs) {
+        roots.push_back(rhs);
+    }
+    if (when != nullptr) {
+        roots.push_back(when);
+    }
+    std::vector<camel::runtime::GCGraph *> encoded;
+    std::unique_ptr<DeferredFunctionValues> deferred;
+    std::vector<camel::runtime::GraphBlockDeferredFunctionValue> loaderDeferred;
     if (owner != nullptr) {
         // A side that reaches a declaration graph of a unit the cache served reaches a
         // placeholder the hit left without a body: the load of the hit units' bodies and the
         // encode are the one call a program of its own takes (`encodeOwnProgramRoots`), so
         // nothing is encoded from a placeholder. A unit body that cannot be loaded leaves the
         // instance unpublished and `why` names the unit and the reason.
-        std::vector<compile_graph_ptr_t> roots;
-        if (lhs != nullptr) {
-            roots.push_back(lhs);
-        }
-        const bool rhsIsLhs = rhs != nullptr && rhs == lhs;
-        if (rhs != nullptr && !rhsIsLhs) {
-            roots.push_back(rhs);
-        }
-        if (when != nullptr) {
-            roots.push_back(when);
-        }
-        std::vector<camel::runtime::GCGraph *> encoded;
-        std::unique_ptr<DeferredFunctionValues> deferred;
-        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> loaderDeferred;
         std::string why;
-        const bool encodedRoots =
-            table != nullptr ? owner->encodeOwnProgramRoots(*program, roots, table, encoded, why)
-                             : owner->encodeOwnProgramRoots(
-                                   *program,
-                                   roots,
-                                   table,
-                                   encoded,
-                                   why,
-                                   nullptr,
-                                   &deferred,
-                                   &loaderDeferred);
-        if (!encodedRoots) {
+        if (!owner->encodeOwnProgramRoots(
+                *program,
+                roots,
+                encoded,
+                why,
+                nullptr,
+                &deferred,
+                &loaderDeferred)) {
             instance.why = why;
             return;
-        }
-        if (deferred != nullptr) {
-            // The rule was published before its program had tables: the static function values
-            // wait for the tables the program takes in, then take the table of their graphs.
-            instance.deferredFunctionValues = std::shared_ptr<void>(std::move(deferred));
         }
         if (!loaderDeferred.empty()) {
             // The function values of the cache bodies this program loaded wait for the same
             // tables; they are made beside the deferred static values once the tables are
-            // attached (`materializeDeferredRuleInstances`).
+            // attached.
             instance.deferredGraphFunctionValues =
                 std::make_shared<std::vector<camel::runtime::GraphBlockDeferredFunctionValue>>(
                     std::move(loaderDeferred));
         }
-        instance.program = program;
-        std::size_t at   = 0;
-        if (lhs != nullptr) {
-            instance.lhs = encoded[at++];
-        }
-        // A rule whose right side reads matched values has a matching shell whose right side is
-        // its left side as a placeholder: the engine replaces it by the bound instance's right
-        // side before it applies anything, so the placeholder is never applied and is not encoded
-        // a second time.
-        if (rhs != nullptr) {
-            if (rhsIsLhs) {
-                instance.rhs        = instance.lhs;
-                instance.rhsBuilder = rhs;
-            } else {
-                instance.rhs = encoded[at++];
-                // The builder of the graph just encoded, kept on the instance: a function value
-                // that names the graph is made from the builder (`StaticFunction::create`,
-                // static_function.h#StaticFunction::create), and a transform that runs after this
-                // point has only the instance. Nothing new is kept alive -- the graph is already
-                // in the pinned program above -- only the handle is handed on.
-                instance.rhsBuilder = rhs;
-            }
-        }
-        if (when != nullptr) {
-            instance.when      = encoded[at++];
-            instance.whenArity = static_cast<uint32_t>(when->funcType()->normTypesCount());
-        }
-        // The graphs an instance is made of are the context's from here on, like the definition
-        // graphs of an operator: nothing of the pass that asked for them is left in them.
-        context.pinRuntimeProgram(program);
-        camel::runtime::attachModuleTable(context, instance.program, moduleKey, homeTable);
-        return;
+    } else {
+        // Without the builder that declared the rule there is no hit body to load here: the
+        // encode is the rule instance's own, and a placeholder reaching it is the compiler's own
+        // error. The static function values wait for the tables attach makes, as in both other
+        // programs of their own.
+        deferred = encodeToRuntimeProgramDeferringFunctionValues(
+            roots,
+            *program,
+            &context.graphIds(),
+            nullptr,
+            nullptr,
+            false,
+            &encoded);
     }
-    // Without the builder that declared the rule there is no hit body to load here: the encode
-    // is the rule instance's own, and a placeholder reaching it is the compiler's own error.
-    instance.program = program;
-    encodeToRuntimeProgram(lhs, *program, &context.graphIds(), nullptr, {}, table, nullptr);
-    instance.lhs = program->root();
-    if (rhs != nullptr && rhs == lhs) {
-        instance.rhs        = instance.lhs;
-        instance.rhsBuilder = rhs;
-    } else if (rhs != nullptr) {
-        encodeToRuntimeProgram(rhs, *program, &context.graphIds(), nullptr, {}, table, nullptr);
-        instance.rhs        = program->root();
-        instance.rhsBuilder = rhs;
+    // The rule's sides were encoded without their static function values: the value of each
+    // function slot is made once the program has the table its graph reads its names in.
+    instance.deferredFunctionValues = std::shared_ptr<void>(std::move(deferred));
+    instance.program                = program;
+    std::size_t at                  = 0;
+    if (lhs != nullptr) {
+        instance.lhs = encoded[at++];
+    }
+    // A rule whose right side reads matched values has a matching shell whose right side is
+    // its left side as a placeholder: the engine replaces it by the bound instance's right
+    // side before it applies anything, so the placeholder is never applied and is not encoded
+    // a second time.
+    if (rhs != nullptr) {
+        if (rhsIsLhs) {
+            instance.rhs        = instance.lhs;
+            instance.rhsBuilder = rhs;
+        } else {
+            instance.rhs = encoded[at++];
+            // The builder of the graph just encoded, kept on the instance: a function value
+            // that names the graph is made from the builder (`StaticFunction::create`,
+            // static_function.h#StaticFunction::create), and a transform that runs after this
+            // point has only the instance. Nothing new is kept alive -- the graph is already
+            // in the pinned program above -- only the handle is handed on.
+            instance.rhsBuilder = rhs;
+        }
     }
     if (when != nullptr) {
-        encodeToRuntimeProgram(when, *program, &context.graphIds(), nullptr, {}, table, nullptr);
-        instance.when      = program->root();
+        instance.when      = encoded[at++];
         instance.whenArity = static_cast<uint32_t>(when->funcType()->normTypesCount());
     }
+    // The graphs an instance is made of are the context's from here on, like the definition
+    // graphs of an operator: nothing of the pass that asked for them is left in them.
     context.pinRuntimeProgram(program);
-    camel::runtime::attachModuleTable(context, instance.program, moduleKey, homeTable);
+    if (homeTable == nullptr && owner != nullptr) {
+        // The program that runs the rule may use a module it did not compile itself, as a pass
+        // uses the standard rules library. Its own instance program still gets the tables of the
+        // rule's module, built from the declarations of the builder that holds the rule, so the
+        // function values stay with the program that reads them and no other program's table is
+        // borrowed.
+        owner->buildEnvTables(*program);
+        homeTable = homeTableOf(program, moduleKey);
+    }
+    if (homeTable != nullptr) {
+        camel::runtime::attachModuleTable(context, instance.program, moduleKey, homeTable);
+        if (instance.deferredFunctionValues != nullptr) {
+            auto *pending =
+                static_cast<DeferredFunctionValues *>(instance.deferredFunctionValues.get());
+            materializeDeferredFunctionValues(*instance.program, *pending);
+            instance.deferredFunctionValues.reset();
+        }
+        if (instance.deferredGraphFunctionValues != nullptr) {
+            auto *values =
+                static_cast<std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *>(
+                    instance.deferredGraphFunctionValues.get());
+            const std::string detail =
+                camel::runtime::fillGraphBlockFunctionValues(*instance.program, *values);
+            GUARD(
+                detail.empty(),
+                "the function values of the rule instance's loaded bodies cannot be made: " +
+                    detail);
+            instance.deferredGraphFunctionValues.reset();
+        }
+    }
 }
 
 } // namespace
@@ -327,25 +385,8 @@ uint64_t registerMonomorphicRule(
         entry->head      = *head;
         entry->headKnown = true;
     }
-    // The one instance, made here and not on the first ask: the graphs are the declaration's own
-    // functions, so there is no tuple to wait for, and an entry with `typeParams` empty and exactly
-    // one instance is what `genericRuleInstance` answers without instantiating anything.
-    GenericRuleInstance instance;
-    instance.typeText = tupleText({});
-    publish(
-        context,
-        std::static_pointer_cast<DraftGraphBuilder>(lhs),
-        std::static_pointer_cast<DraftGraphBuilder>(rhs),
-        std::static_pointer_cast<DraftGraphBuilder>(when),
-        instance,
-        entry->moduleKey,
-        static_cast<Builder *>(owner),
-        entry->homeTable);
-    instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
-    if (!instance.made && instance.why.empty()) {
-        instance.why = "its graphs could not be published in the program it runs in";
-    }
-    entry->instances.push_back(std::move(instance));
+    // The declaration's own graphs are the law; its instance is made for the program that first
+    // asks for it, with that program's table, and a second program makes its own.
     table.push_back(std::move(entry));
     return table.size();
 }
@@ -735,34 +776,96 @@ std::string boundArgumentsText(const GenericRuleEntry &entry, const StaticBindin
     return text;
 }
 
+/// Whether an instance still waits for its program's tables to make its function values.
+bool hasDeferredRuleFunctionValues(const GenericRuleInstance &instance) {
+    return instance.deferredFunctionValues != nullptr ||
+           instance.deferredGraphFunctionValues != nullptr;
+}
+
+/// The one report for an instance whose function values are still deferred when it is asked for
+/// by a program that will run it. A check (no program) and registration never come here with a
+/// program; a program whose rule module has no table gets the internal error here instead of an
+/// execution of half-made values.
+void gateDeferredRuleInstance(
+    const GenericRuleEntry &entry, const GenericRuleInstance &instance,
+    const camel::runtime::Program *program) {
+    if (program == nullptr || !hasDeferredRuleFunctionValues(instance)) {
+        return;
+    }
+    const std::string message = std::format(
+        "Internal error: rule '{}' of module '{}' has function values not filled in the program "
+        "it is about to run in (key '{} {} {}').",
+        entry.name,
+        entry.moduleKey,
+        instance.typeText,
+        instance.withText,
+        instance.boundText);
+    GUARD(false, message);
+}
+
+/// Makes the function values an instance deferred once its program has the rule module's table.
+/// Returns false when the table is not there yet, leaving the deferred set for the gate.
+bool fillDeferredRuleInstance(
+    camel::core::context::Context &context, const GenericRuleEntry &entry,
+    GenericRuleInstance &instance, const camel::runtime::EnvTable *home) {
+    if (!hasDeferredRuleFunctionValues(instance) || instance.program == nullptr ||
+        home == nullptr) {
+        return !hasDeferredRuleFunctionValues(instance);
+    }
+    // The instance was encoded before its program had tables and was not published. Give it its
+    // own table set from the rule's module table, then make the deferred values with the table of
+    // each graph; the attach publishes the program once its root is readable.
+    camel::runtime::attachModuleTable(context, instance.program, entry.moduleKey, home);
+    if (instance.deferredFunctionValues != nullptr) {
+        auto *deferred =
+            static_cast<DeferredFunctionValues *>(instance.deferredFunctionValues.get());
+        materializeDeferredFunctionValues(*instance.program, *deferred);
+        instance.deferredFunctionValues.reset();
+    }
+    if (instance.deferredGraphFunctionValues != nullptr) {
+        auto *values = static_cast<std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *>(
+            instance.deferredGraphFunctionValues.get());
+        const std::string detail =
+            camel::runtime::fillGraphBlockFunctionValues(*instance.program, *values);
+        GUARD(
+            detail.empty(),
+            "the function values of the rule instance's loaded bodies cannot be made: " + detail);
+        instance.deferredGraphFunctionValues.reset();
+    }
+    return true;
+}
+
 /// The instance of `entry` at the tuple, the `with` values and the bound values. `bound` says
 /// whether the ask names the matched values: an ask that names none never answers an instance
 /// made with some, and the other way round. An instance that a bound rule is asked for without
 /// the values its right side reads is kept as a failed attempt whose `why` names the first missing
 /// binding.
 size_t instanceAt(
-    camel::core::context::Context &context, uint64_t ruleId, GenericRuleEntry &entry,
-    const std::vector<Type *> &types, const RuleWithArguments &with, const StaticBindings &bindings,
-    bool bound) {
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
+    GenericRuleEntry &entry, const std::vector<Type *> &types, const RuleWithArguments &with,
+    const StaticBindings &bindings, bool bound) {
     // A transform running on a scheduler worker can demand a rule instance without a Builder guard
     // being stack-active on that thread: the owner builder's handles name the context's registry.
     DraftOwnersScope ownersScope(ensureDraftOwners(context));
+    ProgramRuleStore &store                     = storeOf(context, program);
+    std::vector<GenericRuleInstance> &instances = store.instances[ruleId];
     const std::string withKey   = withArgumentsKey(with);
     const std::string withText = withArgumentsText(with, entry.withParams);
     const std::string boundKey  = bound ? boundArgumentsKey(entry, bindings) : std::string();
     const std::string boundText = bound ? boundArgumentsText(entry, bindings) : std::string();
-    for (size_t i = 0; i < entry.instances.size(); ++i) {
-        const GenericRuleInstance &known = entry.instances[i];
+    for (size_t i = 0; i < instances.size(); ++i) {
+        const GenericRuleInstance &known = instances[i];
         if (sameTuple(known.types, types) && known.withKey == withKey &&
             known.boundKey == boundKey && known.boundText == boundText) {
             // One instance per type tuple, set of `with` values and set of bound values: the second
             // ask for a combination is the first instance, and the combination is remembered even
             // when it did not come about, so it is tried once.
-            camel::runtime::attachModuleTable(
+            fillDeferredRuleInstance(
                 context,
-                entry.instances[i].program,
-                entry.moduleKey,
-                entry.homeTable);
+                entry,
+                instances[i],
+                homeTableOf(program, entry.moduleKey));
+            gateDeferredRuleInstance(entry, instances[i], program);
             return i;
         }
     }
@@ -798,6 +901,30 @@ size_t instanceAt(
     const bool baseOnly = !bound && !entry.boundParams.empty();
     if (owner == nullptr) {
         instance.why = "the builder that declared it is gone";
+    } else if (!entry.lhsTemplate && !entry.rhsTemplate && !entry.whenTemplate) {
+        // An ordinary rule's sides are the graphs its declaration built, not templates: they are
+        // the instance as they stand, before they are encoded into this program.
+        lhs  = std::static_pointer_cast<DraftGraphBuilder>(entry.lhs);
+        rhs  = std::static_pointer_cast<DraftGraphBuilder>(entry.rhs);
+        when = entry.when != nullptr ? std::static_pointer_cast<DraftGraphBuilder>(entry.when)
+                                     : compile_graph_ptr_t();
+        if (lhs == nullptr || rhs == nullptr) {
+            instance.why = "its sides are not graphs this build can publish";
+        } else {
+            publish(
+                context,
+                lhs,
+                rhs,
+                when,
+                instance,
+                entry.moduleKey,
+                owner,
+                homeTableOf(program, entry.moduleKey));
+            instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
+            if (!instance.made && instance.why.empty()) {
+                instance.why = "its graphs could not be published in the program it runs in";
+            }
+        }
     } else if (!owner->instantiateRuleTemplates(
                    entry,
                    types,
@@ -819,20 +946,29 @@ size_t instanceAt(
         // for these types has its own reason, and that reason is the one the attempt is kept by.
         instance.why = std::format("its condition does not hold at {}", tupleText(types));
     } else {
-        publish(context, lhs, rhs, when, instance, entry.moduleKey, owner, entry.homeTable);
+        publish(
+            context,
+            lhs,
+            rhs,
+            when,
+            instance,
+            entry.moduleKey,
+            owner,
+            homeTableOf(program, entry.moduleKey));
         instance.made = instance.lhs != nullptr && instance.rhs != nullptr;
         if (!instance.made && instance.why.empty()) {
             instance.why = "its graphs could not be published in the program it runs in";
         }
     }
-    entry.instances.push_back(std::move(instance));
-    return entry.instances.size() - 1;
+    instances.push_back(std::move(instance));
+    gateDeferredRuleInstance(entry, instances.back(), program);
+    return instances.size() - 1;
 }
 
 const GenericRuleInstance *genericRuleInstanceById(
-    camel::core::context::Context &context, std::string_view name, uint64_t ruleId,
-    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
-    const StaticBindings &bindings, bool bound, std::string &why) {
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    std::string_view name, uint64_t ruleId, const std::vector<camel::core::type::Type *> &types,
+    const RuleWithArguments &with, const StaticBindings &bindings, bool bound, std::string &why) {
     if (ruleId == 0) {
         // Resolve the name when the caller did not give an id: the last rule of the name is the
         // one the module under build registered last.
@@ -847,87 +983,94 @@ const GenericRuleInstance *genericRuleInstanceById(
         why = "the context has no rule of that name";
         return nullptr;
     }
-    const size_t at = bound ? genericRuleInstanceBound(context, ruleId, types, with, bindings)
-                            : genericRuleInstance(context, ruleId, types, with);
+    const size_t at =
+        bound ? genericRuleInstanceBound(context, program, ruleId, types, with, bindings)
+              : genericRuleInstance(context, program, ruleId, types, with);
     GenericRuleEntry *entry = genericRuleEntry(context, ruleId);
-    if (entry == nullptr || at >= entry->instances.size()) {
+    const GenericRuleInstance *instance =
+        entry != nullptr ? genericRuleInstanceAt(context, program, ruleId, at) : nullptr;
+    if (instance == nullptr) {
         why = "the rule's instance could not be read back";
         return nullptr;
     }
-    const GenericRuleInstance &instance = entry->instances[at];
-    if (!instance.made || instance.rhs == nullptr) {
-        why = instance.why.empty() ? "the rule has no instance at these types" : instance.why;
+    if (!instance->made || instance->rhs == nullptr) {
+        why = instance->why.empty() ? "the rule has no instance at these types" : instance->why;
         return nullptr;
     }
-    return &instance;
+    return instance;
 }
 
 } // namespace
 
+const GenericRuleInstance *genericRuleInstanceAt(
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
+    size_t index) {
+    RuleRegistry &registry = registryOf(context);
+    const auto found       = registry.programs.find(programKeyOf(program));
+    if (found == registry.programs.end()) {
+        return nullptr;
+    }
+    const auto instances = found->second.instances.find(ruleId);
+    if (instances == found->second.instances.end() || index >= instances->second.size()) {
+        return nullptr;
+    }
+    return &instances->second[index];
+}
+
+std::shared_ptr<void> &genericRuleCompiledState(
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    uint64_t ruleId) {
+    return storeOf(context, program).compiled[ruleId];
+}
+
 void materializeDeferredRuleInstances(
-    camel::core::context::Context &context, GenericRuleEntry &entry) {
-    for (GenericRuleInstance &instance : entry.instances) {
-        if ((instance.deferredFunctionValues == nullptr &&
-             instance.deferredGraphFunctionValues == nullptr) ||
-            instance.program == nullptr) {
+    camel::core::context::Context &context, const camel::runtime::Program &program) {
+    RuleRegistry &registry = registryOf(context);
+    const auto found       = registry.programs.find(programKeyOf(&program));
+    if (found == registry.programs.end()) {
+        return;
+    }
+    ProgramRuleStore &store = found->second;
+    for (size_t i = 0; i < registry.entries.size(); ++i) {
+        const GenericRuleEntry *entry = registry.entries[i].get();
+        if (entry == nullptr) {
             continue;
         }
-        // The instance was encoded before its program had tables and was not published. Give it
-        // its own table set from the rule's module table, then make the deferred values with the
-        // table of each graph; the attach publishes the program once its root is readable.
-        camel::runtime::attachModuleTable(
-            context,
-            instance.program,
-            entry.moduleKey,
-            entry.homeTable);
-        if (instance.deferredFunctionValues != nullptr) {
-            auto *deferred =
-                static_cast<DeferredFunctionValues *>(instance.deferredFunctionValues.get());
-            materializeDeferredFunctionValues(*instance.program, *deferred);
-            instance.deferredFunctionValues.reset();
+        const auto instances = store.instances.find(static_cast<uint64_t>(i) + 1);
+        if (instances == store.instances.end()) {
+            continue;
         }
-        if (instance.deferredGraphFunctionValues != nullptr) {
-            auto *values =
-                static_cast<std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *>(
-                    instance.deferredGraphFunctionValues.get());
-            const std::string detail =
-                camel::runtime::fillGraphBlockFunctionValues(*instance.program, *values);
-            GUARD(
-                detail.empty(),
-                "the function values of the rule instance's loaded bodies cannot be made: " +
-                    detail);
-            instance.deferredGraphFunctionValues.reset();
+        const camel::runtime::EnvTable *home = homeTableOf(&program, entry->moduleKey);
+        if (home == nullptr) {
+            continue;
+        }
+        for (GenericRuleInstance &instance : instances->second) {
+            fillDeferredRuleInstance(context, *entry, instance, home);
         }
     }
 }
 
 size_t genericRuleInstance(
-    camel::core::context::Context &context, uint64_t ruleId,
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with) {
     Table &table = rulesOf(context);
     GUARD(
         ruleId >= 1 && ruleId <= table.size(),
         "The id of a generic rule names a rule the context has registered.");
     GenericRuleEntry &entry = *table[static_cast<size_t>(ruleId) - 1];
-    if (entry.typeParams.empty() && entry.instances.size() == 1 && entry.boundParams.empty()) {
-        // A rule whose head declares no type parameters is one law, and the instance made when it
-        // was registered is that law: there is no tuple to instantiate and no `with` value to bind,
-        // so every ask answers the same instance. (`registerMonomorphicRule`; the entry has exactly
-        // one instance from the moment it exists.)
-        if (!entry.instances.empty()) {
-            camel::runtime::attachModuleTable(
-                context,
-                entry.instances[0].program,
-                entry.moduleKey,
-                entry.homeTable);
-        }
-        return 0;
+    if (entry.typeParams.empty() && entry.withParams.empty() && entry.boundParams.empty()) {
+        // A rule whose head declares no type parameters, no `with` parameters and no values read
+        // at build time is one law: there is no tuple to instantiate and nothing to bind, so every
+        // ask for a program answers that program's one instance of it. A rule with `with`
+        // parameters is not that law even when its type tuple is empty: its values are part of
+        // the instance's key.
+        return instanceAt(context, program, ruleId, entry, {}, {}, {}, false);
     }
-    return instanceAt(context, ruleId, entry, types, with, {}, false);
+    return instanceAt(context, program, ruleId, entry, types, with, {}, false);
 }
 
 size_t genericRuleInstanceBound(
-    camel::core::context::Context &context, uint64_t ruleId,
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
     const StaticBindings &bindings) {
     Table &table = rulesOf(context);
@@ -937,24 +1080,24 @@ size_t genericRuleInstanceBound(
     GenericRuleEntry &entry = *table[static_cast<size_t>(ruleId) - 1];
     if (entry.boundParams.empty()) {
         // A rule whose right side reads no matched value at build time: the bindings say nothing
-        // about it, and the ordinary instance (the one instance of a monomorphic rule) is the ask.
-        return genericRuleInstance(context, ruleId, types, with);
+        // about it, and the ordinary instance is the ask.
+        return genericRuleInstance(context, program, ruleId, types, with);
     }
-    return instanceAt(context, ruleId, entry, types, with, bindings, true);
+    return instanceAt(context, program, ruleId, entry, types, with, bindings, true);
 }
 
 const GenericRuleInstance *genericRuleInstanceByName(
-    camel::core::context::Context &context, std::string_view name,
-    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
-    std::string &why) {
-    return genericRuleInstanceById(context, name, 0, types, with, {}, false, why);
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    std::string_view name, const std::vector<camel::core::type::Type *> &types,
+    const RuleWithArguments &with, std::string &why) {
+    return genericRuleInstanceById(context, program, name, 0, types, with, {}, false, why);
 }
 
 const GenericRuleInstance *genericRuleInstanceBoundByName(
-    camel::core::context::Context &context, std::string_view name,
-    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
-    const StaticBindings &bindings, std::string &why) {
-    return genericRuleInstanceById(context, name, 0, types, with, bindings, true, why);
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    std::string_view name, const std::vector<camel::core::type::Type *> &types,
+    const RuleWithArguments &with, const StaticBindings &bindings, std::string &why) {
+    return genericRuleInstanceById(context, program, name, 0, types, with, bindings, true, why);
 }
 
 std::vector<std::string> ruleStaticBindings(
@@ -1120,8 +1263,8 @@ struct BoundInstanceAssembly {
 /// keyed by, and makes (or refuses) the instance. Every bound-instance ask goes through here: the
 /// runtime rewrite engine and the static transform pass answer only the provider's sites.
 BoundInstanceAssembly assembleBoundInstance(
-    camel::core::context::Context &context, uint64_t ruleId, GenericRuleEntry &entry,
-    const std::vector<Type *> &types, const RuleWithArguments &with,
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
+    GenericRuleEntry &entry, const std::vector<Type *> &types, const RuleWithArguments &with,
     const StaticBindingProvider &provider) {
     BoundInstanceAssembly assembly;
     const auto *left = signatureOf(entry.lhs, entry.lhsTemplate);
@@ -1236,14 +1379,14 @@ BoundInstanceAssembly assembleBoundInstance(
                              : (site.declared != nullptr ? site.declared : answer.type);
         bindings.push_back({site.name, std::move(value), declared});
     }
-    const size_t index        = genericRuleInstanceBound(context, ruleId, types, with, bindings);
-    GenericRuleEntry *current = genericRuleEntry(context, ruleId);
-    assembly.index            = index;
-    if (current == nullptr || index >= current->instances.size()) {
+    const size_t index = genericRuleInstanceBound(context, program, ruleId, types, with, bindings);
+    assembly.index     = index;
+    const GenericRuleInstance *found = genericRuleInstanceAt(context, program, ruleId, index);
+    if (found == nullptr) {
         assembly.instanceUnavailable = true;
         return assembly;
     }
-    const GenericRuleInstance &instance = current->instances[index];
+    const GenericRuleInstance &instance = *found;
     if (!instance.made) {
         assembly.why = instance.why;
         return assembly;
@@ -1256,7 +1399,7 @@ BoundInstanceAssembly assembleBoundInstance(
 } // namespace
 
 const GenericRuleInstance *genericRuleInstanceBound(
-    camel::core::context::Context &context, uint64_t ruleId,
+    camel::core::context::Context &context, const camel::runtime::Program *program, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
     const StaticBindingProvider &provider, std::string &why, StaticBindingLookup *lookup,
     size_t *instanceIndex) {
@@ -1269,7 +1412,7 @@ const GenericRuleInstance *genericRuleInstanceBound(
         return nullptr;
     }
     const BoundInstanceAssembly assembly =
-        assembleBoundInstance(context, ruleId, *entry, types, with, provider);
+        assembleBoundInstance(context, program, ruleId, *entry, types, with, provider);
     why = assembly.instanceUnavailable ? "the rule's bound instance could not be built"
                                        : assembly.why;
     if (lookup != nullptr) {
@@ -1282,9 +1425,10 @@ const GenericRuleInstance *genericRuleInstanceBound(
 }
 
 const GenericRuleInstance *genericRuleInstanceBoundByName(
-    camel::core::context::Context &context, std::string_view name,
-    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
-    const StaticBindingProvider &provider, std::string &why, StaticBindingLookup *lookup) {
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    std::string_view name, const std::vector<camel::core::type::Type *> &types,
+    const RuleWithArguments &with, const StaticBindingProvider &provider, std::string &why,
+    StaticBindingLookup *lookup) {
     const uint64_t ruleId = ruleIdOfName(context, name);
     if (ruleId == 0) {
         why = "the context has no rule of that name";
@@ -1302,7 +1446,7 @@ const GenericRuleInstance *genericRuleInstanceBoundByName(
         return nullptr;
     }
     const BoundInstanceAssembly assembly =
-        assembleBoundInstance(context, ruleId, *entry, types, with, provider);
+        assembleBoundInstance(context, program, ruleId, *entry, types, with, provider);
     why =
         assembly.instanceUnavailable ? "the rule's instance could not be read back" : assembly.why;
     if (lookup != nullptr) {

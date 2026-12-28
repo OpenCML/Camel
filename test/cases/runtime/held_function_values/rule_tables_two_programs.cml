@@ -1,0 +1,11 @@
+// A rule module compiled as two programs of one context: the first program's rule instance, its
+// table and the program itself are released before the rule is applied in the second.
+//
+// `test::ruletwoprograms` (test/passes/test/rule_two_programs.cpp) compiles its own rule module as
+// two programs, asks the first for a rule instance, unpins and collects the first program, then
+// checks the second program's instance reads the second program's table and hands the second
+// program's entry on. The rule's right side names the module's `helper` through a function value,
+// so the answer below is the second program's `helper`, not the released first one's.
+func main() sync {
+    println('case=rule-two-programs')
+}

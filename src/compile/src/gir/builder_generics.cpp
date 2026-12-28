@@ -4636,8 +4636,10 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 if (instance.failed) {
                     // Built once and it did not compile for these types. Outside a scope that is
                     // the program's error as much as it was the first time; inside one the answer
-                    // is "no instance", and nothing is reported that was not reported before.
+                    // is "no instance", and the reason the first build kept is handed on so a
+                    // second program's attempt answers with the same cause.
                     if (speculative() != nullptr) {
+                        speculative()->noteFailedMemo(instance.failureWhy);
                         return nullptr;
                     }
                     throw BuildAbortException();
@@ -4945,6 +4947,11 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         }
         if (instanceIndex < tmpl->instances.size()) {
             tmpl->instances[instanceIndex].failed = true;
+            // Keep the first body's reason with the failure: a second program can ask at the same
+            // types, and the memo then answers it without a diagnostic of its own.
+            if (speculative() != nullptr) {
+                tmpl->instances[instanceIndex].failureWhy = speculative()->reason();
+            }
         }
         if (graph && tmpl->ownerGraph) {
             // The instance stays in `tmpl->instances` as the memo of the attempt, so the graph

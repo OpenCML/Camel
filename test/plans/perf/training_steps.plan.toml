@@ -59,7 +59,7 @@ tags = ["perf", "training", "gpu"]
 
 [[tests]]
 name = "dependency_chain.nvm"
-desc = "500 rounds of a two-matmul dependency chain on std::nvm: the per-round cost of the external report's microbenchmark."
+desc = "500 rounds of a two-matmul dependency chain on std::nvm: the per-round cost of the external report's microbenchmark. Timed with `--timeit std::nvm/10`; no budget on either back end (every range is one chunk, so the guard would only measure the neighbours)."
 kind = "benchmark"
 case = "../../cases/modules/autodiff/dependency_chain.cml"
 args = ["${timeit_nvm_10}", "${case}", "--arg", "rounds=500", "${run_nvm}"]
@@ -70,7 +70,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "dependency_chain.fvm"
-desc = "The same chain on std::fvm."
+desc = "The same chain on std::fvm, timed with `--timeit std::fvm/10`; no budget on either back end (every range is one chunk, so the guard would only measure the neighbours)."
 kind = "benchmark"
 case = "../../cases/modules/autodiff/dependency_chain.cml"
 args = ["${timeit_fvm_10}", "${case}", "--arg", "rounds=500", "${run_fvm}"]
@@ -81,7 +81,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "mlp_step.nvm"
-desc = "The C2 training step, 50 steps of batch 32 on std::nvm: the per-step cost of a step whose optimizer is a third of it."
+desc = "The C2 training step, 50 steps of batch 32 on std::nvm: the per-step cost of a step whose optimizer is a third of it. Timed with `--timeit std::nvm/10`; no budget: std::nvm is the node-at-a-time reference implementation, recorded here to compare against."
 kind = "benchmark"
 case = "../../cases/modules/autodiff/mlp_step.cml"
 args = ["${timeit_nvm_10}", "${case}", "--arg", "steps=50", "--arg", "batch=32", "--arg", "lr=0.001", "${run_nvm}"]
@@ -92,11 +92,12 @@ timeout_ms = 300000
 
 [[tests]]
 name = "mlp_step.fvm"
-desc = "The same steps on std::fvm."
+desc = "The same steps on std::fvm, timed with `--timeit std::fvm/10`; the regression guard is 500 ms mean, tolerance 100 % (`local.sample`)."
 kind = "benchmark"
 case = "../../cases/modules/autodiff/mlp_step.cml"
 args = ["${timeit_fvm_10}", "${case}", "--arg", "steps=50", "--arg", "batch=32", "--arg", "lr=0.001", "${run_fvm}"]
 expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"timeit\"", "\"iterations\": 10", "\"pass\": \"std::fvm\"", "\"mean_ms\":"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 300000
 perf_budget_platform = "local.sample"

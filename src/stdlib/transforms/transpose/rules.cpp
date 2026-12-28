@@ -43,11 +43,17 @@ using camel::runtime::gc_node_ref_t;
 /// place the port is stated. This is the question `ruleCotangent` asks before it hands the value
 /// over.
 Type *cotangentPortOf(
-    camel::core::context::Context &context, const std::string &rule,
-    const std::vector<Type *> &instanceTypes, size_t position) {
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    const std::string &rule, const std::vector<Type *> &instanceTypes, size_t position) {
     std::string why;
     const camel::compile::gir::GenericRuleInstance *instance =
-        camel::compile::gir::genericRuleInstanceByName(context, rule, instanceTypes, {}, why);
+        camel::compile::gir::genericRuleInstanceByName(
+            context,
+            program,
+            rule,
+            instanceTypes,
+            {},
+            why);
     if (instance == nullptr) {
         return nullptr;
     }
@@ -83,8 +89,9 @@ Type *cotangentPortOf(
 /// made. Handing back a bare `why` made the walk re-derive the class from the text, or lose it; the
 /// `showcase_s2` case that pins the difference is the one that fails when it is lost.
 RuleChoice chooseTransposedRule(
-    camel::core::context::Context &context, const camel::core::RuleFamily &family,
-    std::string_view uri, std::span<const gc_node_ref_t> inputs, size_t dataOperandCount,
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    const camel::core::RuleFamily &family, std::string_view uri,
+    std::span<const gc_node_ref_t> inputs, size_t dataOperandCount,
     const std::function<const Type *(gc_node_ref_t)> &typeOf, const Type *cotangentType,
     const std::vector<bool> *answered, const std::vector<Type *> *offeredOperands, bool *lawFits,
     const std::function<std::optional<slot_t>(gc_node_ref_t)> *valueOf) {
@@ -151,6 +158,7 @@ RuleChoice chooseTransposedRule(
     // per shape.
     RuleChoice choice = chooseRuleAmong(
         context,
+        program,
         family.rulesOf(std::string(uri), dataOperandCount),
         instanceTypes,
         actual,
@@ -195,6 +203,7 @@ RuleChoice chooseTransposedRule(
         // type.
         choice = chooseRuleAmong(
             context,
+            program,
             family.rulesOf(std::string(uri), dataOperandCount),
             soleTypes,
             actual,
@@ -389,8 +398,8 @@ std::optional<std::string> statedShapeDisagreement(const Type *answer, const Typ
 /// the shape test, the choice and the expansion cannot disagree about which instance is under
 /// discussion.
 std::vector<Type *> lawInstanceTypes(
-    camel::core::context::Context &context, const std::string &ruleName,
-    const std::vector<Type *> &portTypes) {
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    const std::string &ruleName, const std::vector<Type *> &portTypes) {
     std::string unused;
     std::vector<Type *> types = portTypes;
     // A law instantiated at no operand type at all: there is nothing to ask and nothing to reduce,
@@ -406,8 +415,13 @@ std::vector<Type *> lawInstanceTypes(
     if (types.empty()) {
         return types;
     }
-    if (camel::compile::gir::genericRuleInstanceByName(context, ruleName, types, {}, unused) !=
-        nullptr) {
+    if (camel::compile::gir::genericRuleInstanceByName(
+            context,
+            program,
+            ruleName,
+            types,
+            {},
+            unused) != nullptr) {
         return types;
     }
     if (types.front() == nullptr) {
@@ -422,8 +436,13 @@ std::vector<Type *> lawInstanceTypes(
         }
     }
     const std::vector<Type *> single{sole};
-    if (camel::compile::gir::genericRuleInstanceByName(context, ruleName, single, {}, unused) !=
-        nullptr) {
+    if (camel::compile::gir::genericRuleInstanceByName(
+            context,
+            program,
+            ruleName,
+            single,
+            {},
+            unused) != nullptr) {
         return single;
     }
     // Neither tuple has an instance: the ports' own is asked again, so the expansion says what it
@@ -432,13 +451,19 @@ std::vector<Type *> lawInstanceTypes(
 }
 
 bool ruleTakesOperands(
-    camel::core::context::Context &context, const std::string &ruleName,
-    const std::vector<Type *> &operandTypes, const std::vector<bool> &answered, std::string &why) {
+    camel::core::context::Context &context, const camel::runtime::Program *program,
+    const std::string &ruleName, const std::vector<Type *> &operandTypes,
+    const std::vector<bool> &answered, std::string &why) {
     std::string unused;
     // The same types the expansion asks for: a rule is judged at the types it will be built at.
-    const std::vector<Type *> types = lawInstanceTypes(context, ruleName, operandTypes);
-    const auto *instance =
-        camel::compile::gir::genericRuleInstanceByName(context, ruleName, types, {}, unused);
+    const std::vector<Type *> types = lawInstanceTypes(context, program, ruleName, operandTypes);
+    const auto *instance            = camel::compile::gir::genericRuleInstanceByName(
+        context,
+        program,
+        ruleName,
+        types,
+        {},
+        unused);
     const FunctionType *ports =
         instance != nullptr && instance->lhs != nullptr ? instance->lhs->funcType() : nullptr;
     if (ports == nullptr) {

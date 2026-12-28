@@ -18,6 +18,7 @@ desc = "std::profile reports the device and time of operators, the numbers of a 
 # that write them, not restated.
 [[tests]]
 name = "host_loop.nvm"
+desc = "The profile report on `std::nvm`: a profile build prints the sections (the back end, the operators per step, the compilation's phase split, `parse`, and the host-loop hints), and a Release build prints the line that says the counts were not kept instead; the entry reads exactly one of the two."
 kind = "behavior"
 case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", "std::profile", "std::nvm"]
@@ -41,6 +42,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "host_loop.fvm"
+desc = "The profile report on `std::fvm`: a profile build prints the sections (the back end, the operators per step, the compilation's phase split, `parse`, and the host-loop hints), and a Release build prints the line that says the counts were not kept instead; the entry reads exactly one of the two."
 kind = "behavior"
 case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", "std::profile", "std::fvm"]
@@ -55,6 +57,9 @@ async ({ input, assert }) => {
     // The report's sections, unchanged from where these were declarative: the profiler's own words.
     assert(printed.includes('backend              std::fvm'), `the report has "backend              std::fvm": ${printed}`)
     assert(printed.includes('operators per step'), `the report has "operators per step": ${printed}`)
+    assert(printed.includes('compilation - self time by phase'), `the report has "compilation - self time by phase": ${printed}`)
+    assert(printed.includes('parse'), `the report has "parse": ${printed}`)
+    assert(printed.includes('hints - loops that run on the host element by element'), `the report has "hints - loops that run on the host element by element": ${printed}`)
 }
 """
 timeout_ms = 60000
@@ -71,6 +76,7 @@ timeout_ms = 60000
 # feat/linear/jit_native.plan.toml); `--absent` is its opposite.
 [[tests]]
 name = "host_loop.jit"
+desc = "The profile report on `std::jit`: a profile build prints the sections (the back end, the operators per step, the compilation's phase split, `parse`, and the host-loop hints), and a Release build prints the line that says the counts were not kept instead; the entry reads exactly one of the two. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one; it gets twice the other entries' timeout."
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 kind = "behavior"
 case = "../../cases/gpu/profile/host_loop.cml"
@@ -85,6 +91,10 @@ async ({ input, assert }) => {
     if (!counted) return
     // The report's sections, unchanged from where these were declarative: the profiler's own words.
     assert(printed.includes('backend              std::jit'), `the report has "backend              std::jit": ${printed}`)
+    assert(printed.includes('operators per step'), `the report has "operators per step": ${printed}`)
+    assert(printed.includes('compilation - self time by phase'), `the report has "compilation - self time by phase": ${printed}`)
+    assert(printed.includes('parse'), `the report has "parse": ${printed}`)
+    assert(printed.includes('hints - loops that run on the host element by element'), `the report has "hints - loops that run on the host element by element": ${printed}`)
 }
 """
 timeout_ms = 120000

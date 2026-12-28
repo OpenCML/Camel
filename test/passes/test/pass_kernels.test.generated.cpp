@@ -145,6 +145,7 @@ std::size_t installAll() {
     camelRegisterPass_retypeEnumKernel();
     camelRegisterPass_retypeTrivialKernel();
     camelRegisterPass_ruleHeadsTwiceKernel();
+    camelRegisterPass_ruleTwoProgramsKernel();
     camelRegisterPass_rulesGreedyKernel();
     camelRegisterPass_rulesKernel();
     camelRegisterPass_saturateOneRoundKernel();
