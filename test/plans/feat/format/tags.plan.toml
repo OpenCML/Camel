@@ -11,24 +11,20 @@ tags = ["feat", "format", "formatter", "comments", "tags"]
 # tag lines of the output are those of the case in the same order, that the output is a fixed
 # point, and that the case really writes a tag against a comment.
 
-[[tests]]
-name = "format.tag_above_doc_comment"
-desc = "A doc comment written between a declaration's tag and the declaration stays there: the formatter writes the tag, then the comment, then the declaration, and no comment is written at the end of the file."
+[defaults]
 kind = "behavior"
 tool = "camel-format"
-case = "../../../cases/format/tags/tag_above_doc_comment.cml"
 args = ["${case}"]
 expect_exit = 0
 verify_script_path = "./verify/tag_and_doc_order.mjs"
 timeout_ms = 10000
 
 [[tests]]
+name = "format.tag_above_doc_comment"
+desc = "A doc comment written between a declaration's tag and the declaration stays there: the formatter writes the tag, then the comment, then the declaration, and no comment is written at the end of the file."
+case = "../../../cases/format/tags/tag_above_doc_comment.cml"
+
+[[tests]]
 name = "format.tag_below_doc_comment"
 desc = "A doc comment written above a declaration's tag stays above it: the formatter writes the comment, then the tag, then the declaration, which is the order the standard library writes and the order the reference reader reads through the tag."
-kind = "behavior"
-tool = "camel-format"
 case = "../../../cases/format/tags/tag_below_doc_comment.cml"
-args = ["${case}"]
-expect_exit = 0
-verify_script_path = "./verify/tag_and_doc_order.mjs"
-timeout_ms = 10000
