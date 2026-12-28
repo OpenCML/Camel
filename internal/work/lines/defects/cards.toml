@@ -40,7 +40,3 @@ id = "C-1216-1074"
 do = "查 379 新红 facts.arrangeable_fill_access（arrangeable_fill_access.cml，期望 exit 0 得 1）；378 时绿（用例与计划自 378 前未变）；查 378→379 间哪笔代码改动/哪两支交互把它弄红并修。"
 done = "该用例 exit 0；-Changed 对 379 逐名 NEW 0；规则 29（改期望带依据）/30；guards/AST/traces；树净、枝尖/底/merge-tree。"
 
-[[card]]
-id = "C-1216-1078"
-do = "同一源码同一例（impl_body_effect.body_within_declaration）有时跑内核（forward=1.0）有时跑体（forward=4.0）；体本就是语义、无合适内核时跑体允许、不改那行不加报错。40 次×四条件（基线/关缓存/setarch -R/并发 8）查不确定来源；四组不红就对比 380 与 80cd 两次红运行的构建与环境，写清后关到观察。"
-done = "根因写明（或四组不红时两次红运行的构建/环境对比）；按普通缺陷排、不压最前；观察后关。"

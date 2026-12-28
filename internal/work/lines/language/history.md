@@ -322,3 +322,12 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-28T21:00+08:00 C-1216-1050 派 lane-exec-unify（1052 已交回；B 落点后起枝）
 - 1052 终读在跑（`[SUMMARY]` 待出；枝尖 `39a484543e` 不变、不换底）；lane-exec-unify 空出手 → 按 language 线序（1049 已落、1045 等 1013 落点、1050 下一）派 **C-1216-1050**（`static loop` 与 `loop` 同结果；D-1228-150 已同意；负责人已同意语义改动）。
 - 安排：先只读读码/改法半页；**B 六枝批 20:54:58 起（尖 `2d22e10bc0`，预计 21:02–21:10 落）** → 落点通知到后从落点尖另起枝 `lane/C-1216-1050-static-loop-same`（worktree `jvp-split-forward-rules`）、自绑 dev/C-1216-1050；1052 枝保留不动；落点前不起枝/不 commit。
+
+## 2026-12-29T00:55+08:00 1050 急停：is_plain 坏版 9 新红被批 4 带入；裁 B
+- lane-exec-unify 报：`types.cml` 的 `is_plain` 字段遍历不能用 `(static loop …)->last_or`（types.cml 被 prelude 导入、检查在 prelude 声明之前：不能写 last_or/last/is_empty）；标记写法（每字段推导式+`is_same::<typeof marks, typeof all_plain>()`）撞两处既有编译器限制：① 检查器 `selectedTypeMatchCase`（type_checker.cpp:11609+）遇 `tree.caseGuardOf(caseNode) != nullptr` 返回 nullptr → 守卫是类型常量谓词时值位置 match type 无记录类型（`typeof marks` 报 InternalDiag）；② GIR `visitTypeMatchNode`（builder_static.cpp:647）用 `tree_->caseGuardOf` 查的是调用方/程序模块树，外来模块泛型实例（every_field_plain 在 types、调用在程序模块）误报 `StaticMatchUnreachableCase`。**枝尖 `6426726db430`（批 4 钉的）整套 -Changed 9 新红**（when.plain_struct/plain_nested/inner_tuple_plain/plain_struct_false/generic_overload_none_apply、tensor.binary_aggregate_{bytes,roundtrip,not_plain} 等；其余 20 红=378 基线）。**已令 seat-1 把 1050 从批 4 拿下**（批 4 后因 1066 ratchet 自己 EXIT=2，1050 只在丢弃的本地树，未推）。**裁 B**：修两处既有编译器限制（检查器对守卫=类型常量谓词的 match type 记类型；GIR case guard 用节点自己的树），各带最小测试；不改 match type/守卫语言规则；不选 A（在 types.cml 重复列数值/bool 家族）、不选 C。is_plain 保持只问 `is_plain::<F>()`；换底新提交、重跑 -Changed 确认 9 红归零再交回重排。
+
+## 2026-12-29T00:55+08:00 D-1229-17：1050 按 B 细则
+- ① 带守卫的 `match type`：检查器按守卫的值选分支——真选它；假看下一支；定不下来才算未定；**建图器照记录选、不另判**（不让 GIR 用树查 caseGuard 判守卫）；记录能表达选中分支（值位置守卫分支选中并记录类型）。② 「建外来模块泛型实例时用错语法树」**单独一个提交**、自带最小用例（两模块、泛型体里有 match type），并核同一处别的查询是否也用了当前树（builder_static.cpp:647 附近逐一列）。③ ckpt、json、python、tree 里同样的 static loop 取末值写法与 is_plain 用同一种改法；改完交回贴 is_plain 新写法。is_plain 仍只问 `is_plain::<F>()`、零重复数值清单。旧 6426726db430 坏版留枝尾/新枝；换底新提交、-Changed 显式、9 红归零再交回。
+
+## 2026-12-29T00:55+08:00 1050 计划与 tree.cml 一句
+- lane-exec-unify 按 B 从 915bb 重整五笔（①编译器 static loop 交序列 ②测试用例 last_or ③检查器按守卫值选分支写 TypedNode 记录（按 static 轮次路径存）、GIR 先读记录不判守卫 ④外模块泛型实例用节点自己的树（`GCT::Tree::of(gct)`）+两模块最小用例+核同函数其它 tree_ 查询 ⑤stdlib 字段遍历统一（types/ckpt/json/python））；旧坏版留本地枝 `lane/C-1216-1050-static-loop-sequence-bad`。**tree.cml**：`tree_fold` 是值折叠、无标记类型对应物 → 默认保留 `->last_or<init>`（规则 29 原文），只改 ckpt/json/python 三谓词；交回写明、贴 is_plain 原文；换底到届时尖（不去 915bb 起）。已报决策者（默认如此）。

@@ -60,3 +60,9 @@ done = "三处收完；命中统计单列记录被拒；行读法余量写进 10
 id = "C-1216-1081"
 do = "函数值记录里跨单位图按名记/取：perf、rulesets.transpose、rulesets.vmap 未命中——a function value of type '(r: Range) => int pure' names graph 'prelude::range_count'，缓存体只收本单位声明的图/实例图/体内写的图；按 3.1「别的单位的图」记名、装载后取；三单位命中。"
 done = "三单位命中；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+
+[[card]]
+id = "C-1216-1078"
+do = "缓存命中后不还原 #impl 内核名单、直呼落体：非泛型函数 #impl（URI、签名、声明模块）写进记录、读回登记（与泛型同一处）；选中 executor 写进记录读回不重判；builder.h 里 program_ 下声明时登记/调用时读的表逐个核对补齐；冷热图逐项相同用例；test_module_not_installed.mjs 补自己 cache-dir。"
+done = "热跑调 math 的图是 OPER 内核还是 CALL 体（冷热各一行）；读回缺的表一次补齐并列表；冷热图逐项相同；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

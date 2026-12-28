@@ -22,3 +22,8 @@ done = "2 例 agree_with_fvm same；-Changed 无新红；规则 29/30；guards/A
 id = "C-1216-1080"
 do = "gate-static document snippets：src/stdlib 的 @example 19/935 在当前语义下编不过（json×9、opt、prelude、rewrite×3、jvp、transpose、vmap×2、types）；逐条按现规格改示例（规则 29 旧→新+依据），重生成 stdlib-reference 与 AST；gate-static 13/13。"
 done = "19 条 @example 在现语义下编过；gate-static document snippets 0 红、13/13；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1082"
+do = "std::cpp 流构造缺口：带流的元组空间（take/first/流上 zip 等 (s, range) 空间）、JOIN（... 几段接成一条）与流值进本机算子——按位置点名 op/kind 拒，或按规格给译法。"
+done = "点名前后读数；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

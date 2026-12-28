@@ -1103,3 +1103,9 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 - **1080 开卡**（red-tests，gate-static document snippets：src/stdlib 19/935 @example 在当前语义下编不过；逐条按规格改示例+重生成 stdlib-reference+AST；归 p6-audit 1060 落点后接）。
 - 1070 交回（a4538354c190）→ 批 4；1062 已代绑 lane-loop-delivery（D-173 两落点按提案准：记录加最小默认槽字段、删 nativeDefaults_[uri]、builder 读记录）。
 - 1067 交回（f9e04cd5137）→ 批 4。
+
+## 2026-12-29T00:55+08:00 1066 交回后落不下（guard ratchet）；1082 开卡
+- **1066 交回**（lane-stream-s3-fuse）：`lane/C-1216-1066-std-cpp-stream-spelling@bd58244c3b`（底 af07，1 笔，11 文件 +451/−51 净 400；对 4d23dd8353 merge-tree rc=0 树 1f9ac1fa0132）；三例（20261228_235412）：narrow_argmax PASS、stream_value_translates PASS、agree_with_fvm 红=基线既有红；-Changed（20261229_000656，`-ChangedBase af07f088deca`，11 计划）3629 项 3615/3/11/9、`[NEW] 0`（3 红=transpose_loop_condition_reads_state、open_shape_loop_round_counts.nvm/.fvm 基红）；ast-hashes 0 受影响、process-traces report-only 1、doc-links 绿；规则 29 (a) `refuses_a_stream_type`→`stream_value_translates`（负例放宽为译得出，依据 D-1228-179 A + cpp.cn.md §3/§5）、(b) `every_expect_program_five_times` 147→172 文件、(c) expect.txt/refusal words/新例 arms_consume_once；规则 30：ProgramValues::type 的 Stream 拒绝分支删除、拼写只在 cpp_types.cpp:1215 一处。
+- **1066 落不下**：批 4 前守卫 ratchet `check-operator-uri-literals` 143→144（`src/stdlib/std/cpp/operator_rules.cpp` 加 `r["std:op/stream"]` 字面量、非豁免文件）；已问决策者：`operator_rules.cpp` 属「a module's lowering table」大族→加豁免+理由，还是改写法不用字面量；等回话。批 4 5 枝（1073/1043/1067/1070/1028）已在起。
+- **1082 开卡**（red-tests，1066 后继）：std::cpp 流构造缺口——带流的元组空间（take/first/流上 zip 等 (s, range) 空间）、JOIN（... 几段接成一条）与流值进本机算子——按位置点名 op/kind 拒或按规格给译法。
+- 1078 不在批 4（查不确定）；1080 归 p6-audit 1060 落点后。
