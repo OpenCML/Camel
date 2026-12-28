@@ -1,0 +1,21 @@
+/**
+ * Loads the `lib` beside it as `lib` and marks its own type `Mine` with that `lib`'s tag `t`; the
+ * tag shows the same name `lib::t` as the tag of the `lib` in directory `a`. `kind` asks, in this
+ * module, whether a type is marked with the tag of this module's `lib`; `kind_b` asks about the
+ * exported type `B` of `b`'s `lib`.
+ */
+import lib
+
+#lib::t(4)
+export type Mine = { v: int }
+
+export func kind::<T>() => string {
+    return match type T {
+        case #lib::t => 'b'
+        case _ => 'other'
+    }
+}
+
+export func kind_b() => string {
+    return kind::<lib::B>()
+}

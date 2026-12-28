@@ -1,0 +1,21 @@
+/**
+ * The two modules named `lib` each declare a tag `t` on a type; both tags show the name `lib::t`.
+ * `a.one` and `b.one` each load the `lib` beside them and mark a type of their own (and `a`'s and
+ * `b`'s `lib` mark `A` and `B`). `one_a::kind` asks, in `a.one`, about `b.one`'s type `Mine` and
+ * the tag of `a`'s `lib` does not answer for it; `one_b::kind` asks about `b.one`'s type with the
+ * tag of `b`'s `lib` and answers `b`; `one_a::kind` asks about `a.one`'s own type and answers
+ * `a`; `kind_a` and `kind_b` ask about `A` and `B` of their own `lib` and answer `a` and `b`.
+ * Prints `other b a a b`.
+ */
+import a.one as one_a
+import b.one as one_b
+
+func main() sync {
+    println(
+        one_a::kind::<one_b::Mine>(),
+        one_b::kind::<one_b::Mine>(),
+        one_a::kind::<one_a::Mine>(),
+        one_a::kind_a(),
+        one_b::kind_b()
+    )
+}

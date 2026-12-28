@@ -1,0 +1,10 @@
+/**
+ * A module named `lib` in directory `b`: it declares the tag `t` on a type, with one parameter,
+ * and marks the exported type `B` with it. The `lib` of directory `a` declares a tag of the same
+ * name with the same parameters and marks its own type `A`: the two tags have one display name
+ * and are two tags.
+ */
+export tag t(x: int) on type
+
+#t(2)
+export type B = { v: int }

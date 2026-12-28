@@ -1,0 +1,78 @@
+id = "compile.tag_same_name_attr_key"
+tier = "fast"
+tags = ["feat", "compile", "module-cache", "tags"]
+desc = "Two modules named `lib` each declare a tag `t` on a type with the same parameters and the same display name `lib::t`, and each marks a type of its own (`a.one` marks `Mine` with the tag of `a`'s `lib`, `b.one` its `Mine` with the tag of `b`'s `lib`, and the two `lib` modules mark `A` and `B`). A tag answers only for the types its own module marked: the tag of `a`'s `lib` answers `A`, `a.one`'s `Mine`, and not `b.one`'s `Mine` marked with the tag of `b`'s `lib`; dumps still show `lib::t` for both tags and each module's own fact."
+
+build = ["release"]
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 180000
+
+# The fixture is `test/cases/compile/tag_same_name_attr_key/`. Each `one` loads the `lib` beside
+# it as `lib`, so two modules named `lib` are in the program; each declares a tag `t` on type
+# (`lib::t`) and marks its own exported type with it (`A` in `a`, `B` in `b`). `a.one` and `b.one`
+# mark a type of their own with the `lib` beside them and each asks, with that `lib`'s tag, about
+# its own type and the other one's; `a.one`'s question about `b.one`'s type is not answered.
+
+[[tests]]
+name = "attr_key.run"
+desc = "the tag of `a`'s `lib` does not answer `b.one`'s type marked with the tag of `b`'s `lib`, while each tag answers its own module's types: the program prints `other b a a b`, although both tags show the name `lib::t`."
+kind = "behavior"
+case = "../../../cases/compile/tag_same_name_attr_key/main.cml"
+args = ["${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const lines = out.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+assert(lines.length === 1 && lines[0] === 'other b a a b', out)
+}
+"""
+
+[[tests]]
+name = "attr_key.inspect"
+desc = "`camel inspect --tags` lists two `tags of lib:` sections, each with `lib::t on type<x: int>` and exactly its own fact: `A : lib::t=1` in one, `B : lib::t=2` in the other."
+kind = "behavior"
+case = "../../../cases/compile/tag_same_name_attr_key/main.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const blocks = []
+let current = null
+for (const line of out.split('\n')) {
+  if (line.startsWith('tags of ')) {
+    current = { header: line, lines: [] }
+    blocks.push(current)
+    continue
+  }
+  if (current !== null) current.lines.push(line)
+}
+const facts = (block) => block.lines.filter((line) => /^  \S+ : /.test(line))
+const libs = blocks.filter((block) => block.header === 'tags of lib:')
+assert(libs.length === 2, out)
+assert(libs.every((block) => block.lines.includes('  lib::t on type<x: int>')), out)
+assert(libs.every((block) => facts(block).length === 1), out)
+assert(libs.some((block) => facts(block)[0] === '  A : lib::t=1'), out)
+assert(libs.some((block) => facts(block)[0] === '  B : lib::t=2'), out)
+}
+"""
+
+# The case is `test/tools/tag-same-name-attr-key.test.mjs`; it copies the fixture to a scratch
+# directory and runs the program and `camel inspect --tags` cold, warm and with the cache off,
+# checking the same line and the same listing, and that the warm run takes both `lib` units from
+# the cache.
+
+[[tests]]
+name = "attr_key.cold_and_warm"
+desc = "the same line and the same tag listing cold, warm and with the cache off, and the warm run takes both `lib` units from the cache"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/tag-same-name-attr-key.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "tag-same-name-attr-key: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
