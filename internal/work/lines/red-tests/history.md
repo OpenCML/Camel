@@ -994,3 +994,8 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 
 ## 2026-12-28T11:58+08:00 1037 落 `7e859357a8`（快车道，卡关）
 - 落点 `7e859357a8b7`（subject "Merge the batch built at 0989f4f164b3: lane/C-1216-1037-gpu-reshape"；父 ba247307cab0 + 0989f4f164b3；`is-ancestor 7e3e96d7e9` rc=0；diff = 1 文件 test/plans/gpu/transformer.plan.toml +12/−7）；首次合并在旧尖 e4c066685d 上被 ba247307cab0（docs 2 笔）抢尖 → merge-batch 自算重合并后推成；no compile、builds 0、guards 0/0、moved-entries 0。卡 C-1216-1037 关（commit 7e859357a8）。reds-448 接 1036（绑定改到 1036；枝 lane/C-1216-1036-tiles-loss-pullback；工作树 prl-584b）。
+
+## 2026-12-28T18:52+08:00 关卡 C-1216-1036（43423793fd）：旧红已被 1018 的 738f16231e（S 批 43423793fd 落）带绿；named run gpu.tiles/returned_loss_pullback PASS（41/1/0/40）；无需改动、无枝提交；AST 未录
+
+## 2026-12-28T12:00+08:00 1036 交回：已绿无需改动（1018 的 738f16231e 带绿），卡关
+- **1036**（lane-reds-448）：枝 `lane/C-1216-1036-tiles-loss-pullback@ba247307ca`（0 笔，树净）。归因：旧红 `ad147071284`（jvp 拒 `tiles:exec_block`；verify 的 JSON SyntaxError 是 exit 1 无 result 的次生）；**1018 的 `738f16231e`（`projectionInputOf` 的 `payloadType() != signature->exitType()` → `!equals`，随 S 批 `12046da99df6`/merge `43423793fd` 17:07 落）把它带绿**（1018 关卡行已记 returned_loss_pullback 转绿）。读数：named run `20261228_184921_69496_cxvp`（-Plan tiles -Entry returned_loss_pullback -Tier slow -Build release，tool=ba247307ca）exit 0、`[PASS] returned_loss_pullback 6.48 s`、41/1/0/40、TREE clean、provenance binary sha 138cf5d287a2；规则 29/30 未动；guards 0；traces 0；merge-tree 对 739d7245c3 rc=0。卡 C-1216-1036 关（commit 43423793fd）。下一张 1039（`lane/C-1216-1039-vjp-parity-stream`，从现尖）。
