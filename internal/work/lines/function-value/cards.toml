@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-1004"
-do = "规则条目的函数表按程序各一份（P119）：条目只存声明（模块键/名字/模板/头），表与实例由程序按模块键取不写回；执行前未填函数值→内部错误点名规则/模块/键（只此一处，登记时无表不报）；graph_encode 取表只问 noteGraphCreator/recordGraphTableModule（删 tableReached_ 等退路；缺记录→内部错误点名图；造图处补记）。"
-done = "两程序先后编同一规则模块、前者释放后后者仍正确（新用例）；条目上不再有表指针；opt_saturate 不误报；三份规则计划四后端、shared_table_two_programs、同名模块计划不退；graph_encode 取表只剩一种写法；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1025"
 do = "S5 续：整程序操作收函数值，遍的产物是函数值——余 function->program() 34、adoptProgram 16、producedHold_ 2、collectGivenProgram 3；S6 在后。"
 done = "余量清零或写明余项归属；旧路删净（一处）；guards/AST/traces；规则 29/30；树净/枝尖/merge-tree；-Changed NEW 0。"
