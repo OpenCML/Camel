@@ -1,7 +1,7 @@
 [[card]]
 id = "C-1216-1003"
-do = "924 批 4 余量：B1 66（348/349/498 向量逐元素）与 B3 2（277/283 负例）——checker 补元素级规则面/记录；A4 3+351 1——类型层 when/谓词求值：谓词从建图器提成一份、checker 与 builder 同调（先交半页）；『或』一支真即定；debug::print 无 with 调用应落后一条，核两候选为何都在（一处可修随此卡）。"
-done = "B1 66/B3 2/A4 3/351 1 归零或点名归族；527/527、exit 不变、NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "两笔就关：① 缓存读回的选择与现走查不一致那一处（正确性问题，单独一笔，修好就进最近一批，不等记录段）；② NoMatch 即终局的记录段；其余 Undecided 不留在 1003（归 1014）。"
+done = "两笔各交回；-Changed 对 373 NEW 0（13 NEW 全消）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1005"
@@ -10,5 +10,5 @@ done = "429 归零；记录与建图一致；兜底默认路关闭、失效重�
 
 [[card]]
 id = "C-1216-1014"
-do = "兜底收尾（1005 后另批）：① builder_enum == 多规则组（19 条）② maker 组（__rule_generic 2171/__fact 3）③ NoMatch 候选 0（graph::name/exit）④ Undecided 条件未决（rules.cml:409 simplify::<F>）→ 写进检查器记 Selected 再删那条路。"
-done = "四条路各归检查器记录/点名机制并删旧路；429 及 b1003e 各计数不变；-Changed 对 371 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "兜底收尾（1005 后另批）：① == 多规则组 ② maker 组 ③ NoMatch 候选 0 ④ 走查未定型 Undecided 整族（441/502/351/270-272/debug::print 等）：类型定后检查器再判改写记录→Selected/NoMatch，实例化才知道的记明写『按实例再选』；⑤ selectedUnresolved → 各归记录再删路。"
+done = "五条路各归检查器记录/点名机制并删旧路；429 及 b1003e 各计数不变；-Changed 对 373 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
