@@ -1331,6 +1331,23 @@ class BodyReader {
         if (body == nullptr || body->type() != gct::NodeKind::EXEC) {
             return false;
         }
+        // A `var` parameter is the caller's cell, so what the body does to it is a write of the
+        // call rather than of the body: the clause inference declines such a body too.
+        if (const auto *type = func->at(0) != nullptr
+                                   ? camel::core::type::asFunctionType(func->at(0)->dataType())
+                                   : nullptr;
+            type != nullptr) {
+            for (size_t i = 0; i < type->withTypesCount(); ++i) {
+                if (type->withIsVarAt(i)) {
+                    return false;
+                }
+            }
+            for (size_t i = 0; i < type->normTypesCount(); ++i) {
+                if (type->normIsVarAt(i)) {
+                    return false;
+                }
+            }
+        }
         function_ = func;
         collectDeclared(body);
         walk(body);
@@ -2409,7 +2426,10 @@ Fit fitCall(
         }
         return fit;
     }
-    for (size_t i = 0; i < normCount; ++i) {
+    // A rest parameter's pack arguments are the builder's to expand (`fitCall` above checks the
+    // fixed prefix only), so a call can carry fewer ordinary arguments than the signature names:
+    // the arguments written are the ones this reads.
+    for (size_t i = 0; i < normCount && i < site.normArgs.size(); ++i) {
         const ArgView &arg = site.normArgs[i];
         if (arg.fromDefault) {
             continue;
