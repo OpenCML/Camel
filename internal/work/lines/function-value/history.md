@@ -465,3 +465,7 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 - 起批 pin 7bebe7790735，换底 d6e8a5970d→届尖、4 处 `tableForGraph`→`enclosingTable`（src/test grep 0）、树净；等 build slot 308 s（host 负载高）；BUILD_EXIT=0（BUILD_SECONDS 817.4、ccache hits 736/misses 249、compile 79/82 文件）、regen 45.7 s；推时遇尖动（46974387c7→0d8a73b375，10 笔无编译输入）自动重并跑 plan-fields/doc-links 后落；moved-entries 8991→8991；traces 0；guards 全在基线。
 - 两个候选新红不挡落点：`registry.no_env_switches`→1079、`defun.family_shape.by_structure` 等晋级 382 判词；-Changed 旧读数 8015 项 NEW 2。规则 18：枝保留（worktree `D:/Projects/Camel-wt/fn-values` 持）。
 - 关 1028 卡；lane-nvm-residual 在新尖重读受影响点名并转 1084；1028 点名的 29 plan + feat/compile 批（-NoBuild）先前等槽、出结果后在新尖复跑。
+
+## 2026-12-29T01:48+08:00 删枝 1028-s6-remaining（dbe74538bb，由 d4bd01ddc2 覆盖）；1028 后新尖点名重发
+- lane-nvm-residual 确认 `lane/C-1216-1028-s6-remaining` @ dbe74538bb（12-28 12:17）不再做、不属 1028 落点；同刻重放版 d4bd01ddc2 已随 1025（3f5c2e825e，12-28 15:02）落进整合，concept（noteEnvTableSet/programOfEnvTable/envTableSetOwner/programOfRuntimeGraphForFacts/adoptProgram）在 d6e8 与 1028 树里都在 → 已 `git branch -D`（1 笔留本段作数）。
+- 1028 落点 1176b9fa94 后：lane-nvm-residual 枝 ff 到 origin/integration（eb866255e7，1176 后只 internal/work 4 文件、src/test 同 1176）→ 新尖重发点名（29 plan + feat/compile，这回带 build；旧树那趟已杀）；1084 等 974 落点。
