@@ -2784,6 +2784,27 @@ struct JvpLift {
     std::vector<bool> mayMove;
     std::vector<gc_node_ref_t> walkOrder;
     std::vector<size_t> rankOf;
+    /// Whether the lifted callee takes `position`'s `with` parameter as a **value place**
+    /// (`liftSignature`): a place with a direction that moves, and every function-typed place.
+    /// A function value in lifted code is its lifted self (`liftedValueTypeOf`), the same form an
+    /// ordinary function-typed argument is handed in, so its place in the lifted signature is the
+    /// lifted self whether or not anything moves: the source's own function type is what the
+    /// source world holds, and a lifted body never hands it. The direction of a function value is
+    /// the empty tangent (`liftTangentOf`); it has no direction worth a slot, and its lifted self
+    /// already carries the directions of its captures. A `var` `with` parameter is a cell the body
+    /// writes, and keeps its place.
+    static bool
+    withPlaceIsLifted(const FunctionType *calledType, size_t position, bool argumentMoves) {
+        camel::core::type::Type *const place = calledType->withTypeAt(position);
+        if (place == nullptr || calledType->withIsVarAt(position)) {
+            return false;
+        }
+        if (liftedValueTypeOf(place) != place) {
+            return true;
+        }
+        return argumentMoves && (camel::core::tangentSpaceOf(place).hasSpace() ||
+                                 camel::core::hasPartialTangent(place));
+    }
     uint32_t movingWithOf(gc_node_ref_t ref, const FunctionType *calledType) {
         uint32_t mask = 0;
         if (calledType == nullptr) {
@@ -2792,10 +2813,8 @@ struct JvpLift {
         const std::span<const gc_node_ref_t> withArgs = function.withInputsOf(ref);
         for (size_t i = 0; i < withArgs.size() && i < calledType->withTypesCount() && i < 32; ++i) {
             const gc_node_ref_t input = withArgs[i];
-            if (input >= function.nodeCount() || !mayMove[input] || calledType->withIsVarAt(i) ||
-                calledType->withTypeAt(i) == nullptr ||
-                !(camel::core::tangentSpaceOf(calledType->withTypeAt(i)).hasSpace() ||
-                  camel::core::hasPartialTangent(calledType->withTypeAt(i)))) {
+            if (input >= function.nodeCount() ||
+                !withPlaceIsLifted(calledType, i, mayMove[input])) {
                 continue;
             }
             mask |= 1U << i;
@@ -2816,10 +2835,8 @@ struct JvpLift {
              i < withArgs.size() && i - 1 < calledType->withTypesCount() && i - 1 < 32;
              ++i) {
             const gc_node_ref_t input = withArgs[i];
-            if (input >= function.nodeCount() || !mayMove[input] ||
-                calledType->withIsVarAt(i - 1) || calledType->withTypeAt(i - 1) == nullptr ||
-                !(camel::core::tangentSpaceOf(calledType->withTypeAt(i - 1)).hasSpace() ||
-                  camel::core::hasPartialTangent(calledType->withTypeAt(i - 1)))) {
+            if (input >= function.nodeCount() ||
+                !withPlaceIsLifted(calledType, i - 1, mayMove[input])) {
                 continue;
             }
             mask |= 1U << (i - 1);

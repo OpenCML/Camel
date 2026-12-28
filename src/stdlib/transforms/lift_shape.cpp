@@ -139,6 +139,14 @@ camel::core::type::Type *sourceValueTypeAt(camel::core::type::FunctionType *lift
 /// could be dropped. A `var` `with` parameter is a cell the body writes, listed as the variable it
 /// is; the lift reads it and does not write it.
 ///
+/// **A function-typed `with` value is a value place in every lift that writes lifted code**, the
+/// same as a function-typed ordinary parameter: in lifted code a function value has one form, its
+/// lifted self (`liftedValueTypeOf`), and a caller hands it there whatever it captured. The place
+/// in the lifted signature is therefore the lifted self, and the direction beside it is the empty
+/// tangent (`liftTangentOf`) -- a function has no direction of its own, and its lifted self carries
+/// the directions of its captures. Only the boundary `jvp(f)` keeps the source's own function type,
+/// where a source caller hands the source function.
+///
 /// **A `with` value that moves is the exception, and it is a callee-only one.** `movingWith` is the
 /// set of positions in the `with` list (bit `i` for the `i`-th) whose argument at a call site
 /// carries a direction. Those `with` parameters are lifted as ordinary ones: they stand after the
