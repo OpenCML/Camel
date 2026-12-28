@@ -777,3 +777,10 @@
 - 尖 02:20:32 = `6fef4170ea`（"Merge record/promotion-380-eb866255e7c3 into integration"，第二父 1b5c78c0e299）；1059 尚未落入（ancestor rc=1）；同时 1176..6fef 无 src 改动（只 test/plans 455 份 + internal）。
 - **1059 批**在编（02:19:5x 起，单枝，pin 35e491c93d；02:25:45 在 host 重生成 docs 阶段）。
 - **1064**（test-tidy 只读盘点）派给 lane-frontend-typing（1059 收工空出，绑 test-tidy/dev/C-1216-1064）。
+
+## 2026-12-29T02:30+08:00 1059 落 f8361234277 → 文档批 acbca08800 → 晋级 381 待起；974 r6 编译一处旧 API 改后 r7；1058/1068/1080 换底
+- **1059 落成 `f836b1234277`**（02:26:56，EXIT=0，pushed yes；含它的合并提交 `964356529c7b`（父 9a401bead547 + 35e491c93d）= 第二父；落点父 6fef4170ea05 + 964356529c7b；树 c106e16c192d；diff 6fef..落点 = 4 文件 +401/−114；首推被尖动拒→重并后过（reports-index/doc-links/guards 过）；build slot 0，run 20261229_022013_58364_lo48，BUILD_EXIT=0 RUN_EXIT=0，BUILD_SECONDS=186.3，build (1 merge) exit 0 in 254.7 s；traces 6 笔 4 read 2 merge 0 痕迹；moved-entries 8991→8991 0/0/0；枝保留（fn-values-r2 持有，rule 18））。归属 ancestor rc=0 已核。
+- 我随批推文档 → **尖 `acbca08800`**（只 internal/docs）；**令 seat-2 在 acbca08800 起晋级 381（promote start --publish）**；令 **1058** 换底到 acbca08800（lane-rule-engine-b 已执行：新 sha 162316f8d2，plan 已起，随后 -Changed base acbca08800）。
+- **1080 换底读数收（9a852ac739，底 624be73a51）**：-Generate 5 件全 identical；gate-static 12/13（唯 rewrite 3 → 1086）；-Changed base 624be 6486 项 17 fail、NEW 0 + 1 owned by standing card（registry.no_env_switches→1079）；merge-tree 对 f836 rc=0 树 a00b1a87；因 1059 在其底后落 → 令 rebase 到届尖（acbca08800）重来并重读 -Changed。
+- **974**：r6 编译 998/1081 时 test/tools/envtable/main.cpp:1590 仍调 `Program::tableForGraph`（974 侧测试代码）→ 改 `next->enclosingTable(*newHolder)` fixup+autosquash → 尖 **4c52e13819**（8 笔，基 3a3390d0e6）；r7 已发（只重编 TU+链接）。
+- **1064** 派 lane-frontend-typing（test-tidy 盘点；见 test-tidy 段）。
