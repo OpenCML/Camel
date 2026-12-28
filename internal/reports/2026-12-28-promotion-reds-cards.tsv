@@ -50,3 +50,6 @@ modules.definitions	mean_empty_expanded.fvm	C-1216-1053
 modules.definitions	mean_empty_expanded.jit	C-1216-1053
 modules.definitions	mean_empty_expanded.nvm	C-1216-1053
 modules.definitions	mean_empty_expanded.prl	C-1216-1053
+runtime.oper_shape	runtime.oper_shape.the_operator_and_the_kind_answer_one_shape	C-1216-1073
+tools.facts_compare	facts.arrangeable_fill_access	C-1216-1074
+compile.when	when.generic_overload_none_apply	C-1216-1077

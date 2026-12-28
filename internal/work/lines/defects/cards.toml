@@ -36,11 +36,16 @@ do = "fvm `IndirectSite` 缓存 (callee graph, closure program) 的 entryPc：�
 done = "入口退掉/区间复用后二次调用不跳旧 pc（命中缓存前核版本/区间或随释放清缓存）；新用例（含复用区间）四后端；规则 29/30、guards/AST/traces、树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1053"
-do = "modules.definitions kernels_expanded 与 mean_empty_expanded 各四后端新红（376 新红）；375→376 间算法读数变了（误差 5e-08~1.3e-07，用例只承诺 1e-5）；最可能来源 edd8eb0594、534fb5c7f3；照该口径核，不按名字撤销。"
-done = "8 条新红收口：改期望（规则 29 逐条：文件:条目、旧、新、依据）或修回；四后端绿、-Changed 对 376 NEW 0；规则 29/30、guards/AST/traces、树净/merge-tree、src/compile 净增减一行。"
-
-[[card]]
 id = "C-1216-1068"
 do = "deep_enum_chain 变慢（约 85×）：① 构建机同二进制量 n=1/10/20/100 万（线性或平方；注明本地 429.7 构建类型）② 平方则 callgrind/perf 前几函数、四后端各 20 万 ③ 对照 loop…while…else 无流同 n；修在产出处；查每日慢层该条近况与用时、早超时未登记则补；修好前 agree 记 not a program。"
 done = "100 万节点回到个位数秒；用例与预算不动；四后端 20 万对照；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1073"
+do = "查 379 新红 runtime.oper_shape.the_operator_and_the_kind_answer_one_shape（two_forms_one_shape.cml，test::oper_shape，期望 exit 0 得 1）；378 时绿（用例与计划自 378 前未变）；查 378→379 间哪笔代码改动/哪两支交互把它弄红并修。"
+done = "该用例 exit 0；-Changed 对 379 逐名 NEW 0；规则 29（改期望带依据）/30；guards/AST/traces；树净、枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1074"
+do = "查 379 新红 facts.arrangeable_fill_access（arrangeable_fill_access.cml，期望 exit 0 得 1）；378 时绿（用例与计划自 378 前未变）；查 378→379 间哪笔代码改动/哪两支交互把它弄红并修。"
+done = "该用例 exit 0；-Changed 对 379 逐名 NEW 0；规则 29（改期望带依据）/30；guards/AST/traces；树净、枝尖/底/merge-tree。"
