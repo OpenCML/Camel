@@ -965,3 +965,8 @@
 - **自测/最小运行**：19 个 camel-remote* 自测全 exit 0；最小运行（合并树、`-Reserved -Kind merge`、无计划）run `20261229_071629_46096_98b9`，`BUILD_SECONDS=0.0`、`RUN_EXIT=0`、exit 0；**没带 -Check 所以 check-node-kind-switch 未跑** → 头一趟带该检查的运行仍待观察（第二趟正常批/点名车道），到时记占位时长+检查结果行是否进汇总。guards：internal 300/300、lines 84396/85000、layer-includes 26/26、operator-uri 143/143、ruleset-module-surface 1/1；moved-entries 9004→9004；traces 2 commits 0 read。
 - **主检出** `D:\Projects\Camel` 按提醒 `git merge --ff-only origin/develop`：`08cda82550 → df1fc1200e`（388 发布；19 files +488/−208；干净）。
 - **现尖 `33d4bcd2e20d`**；批 18 候：现无完整交回（1024/1118/1090/1098/1084/1115-2/1103 在途），未起。
+
+## 2026-12-29T07:47+08:00 390（晋级 389）发布：10396 例、39 红、0 新、0 新崩；层测试 31.4 分钟（超 30 分钟参考线 1.4 分，非卡住）；记录落 9b6e1eebe7
+- job `20261228-230712-cb9404d8`（pin `cb9404d8223c`，07:07:12 起）07:41:34–43 收尾：**10396 例、39 红、0 新（对 388 表）、0 新崩、12/12 重跑超时转绿；gpu 0 红 0 新**（57/211 skip → 6 条旧红未读，report-only 不决判）。层测试 tree run `20261229_070715_63504_8d0j`：07:08:56–07:40:17（**1881 s**，exit 1，39 红=表内），构建 71 s；checked readings 2（0 red）。**>30 分钟提醒**：是整层读法（fast+slow 全树）跑满、不是某计划卡住；07:40:33 出 layer-summary、07:41 发布；无需截断（整趟 33 分钟，超参考线 1.4 分）。
+- 发布：**develop `df1fc1200e → cb9404d8223c`**；记录枝 `record/promotion-389-cb9404d8223c` 已推；**tag `promotion/389` → `cb9404d8223c`**；**记录落 integration `9b6e1eebe7`**（父 `0e363adaa4b` + `c0d78295e91`；树 `c28cb0dbc27f`）。**新基线 = `internal/reports/2026-12-29-promotion-389-reds.tsv`**（388 表已不在报告树；389 record.json 在）。后续交回/`-Changed` 自动选表按 389。
+- 07:32 快照：tree 层测试占 tree 槽至 07:38 后交 tidy-775；build 1=agree-red(1090)、2=fn-values(1115)、3=fn-values-r2(1024)；call-record(1106) 在 plan 槽。批 18 候不变，未起。
