@@ -15,21 +15,13 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/with_context_step_demo metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+)/, out)
-const [before, step, after] = found.slice(1, 4).map(Number)
-assert([before, step, after].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'with_context_step_demo', 'step')
 match(/with_context_step_demo weight=/, out)
 match(/with_context_step_demo grad=/, out)
-const nums = (line) => (line.match(/-?[0-9]+[.]?[0-9]*(e[-+]?[0-9]+)?/g) || []).map(Number)
-const gradValues = nums(match(/with_context_step_demo grad=(.*)/, out)[1])
+const gradValues = nn.fieldNumbers(input, match, 'with_context_step_demo', 'grad')
 assert(approx(gradValues[0], -2, 1e-6), `expected d(loss)/d(weight[0]) = -2, got ${gradValues[0]}`)
-}
 """
 timeout_ms = 10000
 
@@ -42,22 +34,13 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/autograd_linear_demo metrics before=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, after, trained] = found.slice(1, 4).map(Number)
-assert([before, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(approx(before, 1, 1e-9), `expected initial loss 1, got ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'autograd_linear_demo', 'train10')
 match(/autograd_linear_demo w0=/, out)
 match(/autograd_linear_demo w1=/, out)
-const nums = (line) => (line.match(/-?[0-9]+[.]?[0-9]*(e[-+]?[0-9]+)?/g) || []).map(Number)
-const weightGrad = nums(match(/autograd_linear_demo weight_grad=(.*)/, out)[1])
+const weightGrad = nn.fieldNumbers(input, match, 'autograd_linear_demo', 'weight_grad')
 assert(approx(weightGrad[0], -2, 1e-6), `expected weight gradient -2, got ${weightGrad[0]}`)
-
-}
 """
 timeout_ms = 10000
 
@@ -70,25 +53,17 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/graph_autograd_multi_param_demo metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+)/, out)
-const [before, step, after] = found.slice(1, 4).map(Number)
-assert([before, step, after].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'graph_autograd_multi_param_demo', 'step')
 match(/graph_autograd_multi_param_demo weight=/, out)
 match(/graph_autograd_multi_param_demo bias=/, out)
 match(/graph_autograd_multi_param_demo weight_grad=/, out)
-const nums = (line) => (line.match(/-?[0-9]+[.]?[0-9]*(e[-+]?[0-9]+)?/g) || []).map(Number)
-const bias_gradLine = match(/graph_autograd_multi_param_demo bias_grad=(.*)/, out)[1]
-assert(bias_gradLine.startsWith('[') && !bias_gradLine.startsWith('[['), `expected rank-1 bias_grad, got ${bias_gradLine}`)
-assert(approx(nums(bias_gradLine)[0], -2, 1e-6), `expected bias gradient -2, got ${bias_gradLine}`)
-const weightGrad = nums(match(/graph_autograd_multi_param_demo weight_grad=(.*)/, out)[1])
+const bias_gradLine = nn.fieldLine(input, match, 'graph_autograd_multi_param_demo', 'bias_grad')
+nn.rankOne(assert, bias_gradLine, 'bias_grad')
+assert(approx(nn.fieldNumbers(input, match, 'graph_autograd_multi_param_demo', 'bias_grad')[0], -2, 1e-6), `expected bias gradient -2, got ${bias_gradLine}`)
+const weightGrad = nn.fieldNumbers(input, match, 'graph_autograd_multi_param_demo', 'weight_grad')
 assert(approx(weightGrad[0], -2, 1e-6), `expected weight gradient -2, got ${weightGrad[0]}`)
-}
 """
 timeout_ms = 10000
 
@@ -101,27 +76,13 @@ args = ["${case}", "std::macro", "std::rgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const text = input.normalized.output
-const bs = String.fromCharCode(92)
-const ops = new Map()
-for (const chunk of text.split('tooltip="').slice(1)) {
-    const end = chunk.indexOf('::node#')
-    if (end < 0) continue
-    const parts = chunk.slice(0, end).split(bs + 'n')
-    if (parts.length !== 2) continue
-    const [op, graph] = parts
-    if (!ops.has(graph)) ops.set(graph, new Map())
-    ops.get(graph).set(op, (ops.get(graph).get(op) || 0) + 1)
-}
-const count = (graph, op) => (ops.get(graph) && ops.get(graph).get(op)) || 0
-const has = (graph, op) => assert(count(graph, op) > 0, `expected ${op} in graph ${graph}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const ops = nn.graphOps(input)
 assert(ops.has('grad(mse_loss)'), 'GIR output missing the grad(mse_loss) graph')
-has('grad(mse_loss)', 'tensor:matmul_grad_rhs')
-has('grad(mse_loss)', 'tensor:sum_to')
-assert(count('main', 'nn:sgd') === 1, `expected one nn:sgd call in main, got ${count('main', 'nn:sgd')}`)
-}
+nn.graphHas(assert, ops, 'grad(mse_loss)', 'tensor:matmul_grad_rhs')
+nn.graphHas(assert, ops, 'grad(mse_loss)', 'tensor:sum_to')
+assert(nn.graphCount(ops, 'main', 'nn:sgd') === 1, `expected one nn:sgd call in main, got ${nn.graphCount(ops, 'main', 'nn:sgd')}`)
 """
 timeout_ms = 10000
 
@@ -134,23 +95,14 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/autoencoder metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'autoencoder')
 match(/autoencoder enc_w=/, out)
 match(/autoencoder dec_w=/, out)
 match(/autoencoder enc_grad=/, out)
 match(/autoencoder dec_grad=/, out)
-const dec_b_gradLine = match(/autoencoder dec_b_grad=(.*)/, out)[1]
-assert(dec_b_gradLine.startsWith('[') && !dec_b_gradLine.startsWith('[['), `expected rank-1 dec_b_grad, got ${dec_b_gradLine}`)
-}
+nn.rankOne(assert, nn.fieldLine(input, match, 'autoencoder', 'dec_b_grad'), 'dec_b_grad')
 """
 timeout_ms = 10000
 
@@ -201,24 +153,15 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/tiny_rnn metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'tiny_rnn')
 match(/tiny_rnn wxh=/, out)
 match(/tiny_rnn whh=/, out)
 match(/tiny_rnn why=/, out)
 match(/tiny_rnn wxh_grad=/, out)
 match(/tiny_rnn whh_grad=/, out)
-const b_gradLine = match(/tiny_rnn b_grad=(.*)/, out)[1]
-assert(b_gradLine.startsWith('[') && !b_gradLine.startsWith('[['), `expected rank-1 b_grad, got ${b_gradLine}`)
-}
+nn.rankOne(assert, nn.fieldLine(input, match, 'tiny_rnn', 'b_grad'), 'b_grad')
 """
 timeout_ms = 10000
 
@@ -257,26 +200,17 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/matrix_factorization metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'matrix_factorization')
 match(/matrix_factorization user_table=/, out)
 match(/matrix_factorization item_table=/, out)
 match(/matrix_factorization user_grad=/, out)
 match(/matrix_factorization item_grad=/, out)
-const nums = (line) => (line.match(/-?[0-9]+[.]?[0-9]*(e[-+]?[0-9]+)?/g) || []).map(Number)
-const userGrad = nums(match(/matrix_factorization user_grad=(.*)/, out)[1])
+const userGrad = nn.fieldNumbers(input, match, 'matrix_factorization', 'user_grad')
 assert(approx(userGrad[0], -0.384, 1e-4), `expected selected user row gradient -0.384, got ${userGrad[0]}`)
-const itemGrad = nums(match(/matrix_factorization item_grad=(.*)/, out)[1])
+const itemGrad = nn.fieldNumbers(input, match, 'matrix_factorization', 'item_grad')
 assert(approx(itemGrad[0], 0, 1e-9), `expected unselected item row gradient 0, got ${itemGrad[0]}`)
-}
 """
 timeout_ms = 10000
 
@@ -289,16 +223,11 @@ args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const found = match(/softmax_cross_entropy_sanity loss=([0-9.eE+-]+) grad0=([0-9.eE+-]+) finite=([0-9.eE+-]+)/, input.normalized.stdout)
-const loss = Number(found[1])
-const grad0 = Number(found[2])
-const finite = Number(found[3])
-assert(Number.isFinite(loss) && Number.isFinite(grad0) && Number.isFinite(finite), 'metrics are not finite')
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const [loss, grad0, finite] = nn.allFinite(assert, nn.matchedNumbers(input, match, /softmax_cross_entropy_sanity loss=([0-9.eE+-]+) grad0=([0-9.eE+-]+) finite=([0-9.eE+-]+)/))
 assert(loss > 0, `expected positive loss, got ${loss}`)
 assert(approx(grad0, finite, 1e-3), `gradient ${grad0} should match finite difference ${finite}`)
-}
 """
 timeout_ms = 10000
 
@@ -311,22 +240,13 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/softmax_classifier metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'softmax_classifier')
 match(/softmax_classifier weight=/, out)
 match(/softmax_classifier bias=/, out)
 match(/softmax_classifier weight_grad=/, out)
-const bias_gradLine = match(/softmax_classifier bias_grad=(.*)/, out)[1]
-assert(bias_gradLine.startsWith('[') && !bias_gradLine.startsWith('[['), `expected rank-1 bias_grad, got ${bias_gradLine}`)
-}
+nn.rankOne(assert, nn.fieldLine(input, match, 'softmax_classifier', 'bias_grad'), 'bias_grad')
 """
 timeout_ms = 10000
 
@@ -339,31 +259,17 @@ args = ["${case}", "std::macro", "std::rgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const text = input.normalized.output
-const bs = String.fromCharCode(92)
-const ops = new Map()
-for (const chunk of text.split('tooltip="').slice(1)) {
-    const end = chunk.indexOf('::node#')
-    if (end < 0) continue
-    const parts = chunk.slice(0, end).split(bs + 'n')
-    if (parts.length !== 2) continue
-    const [op, graph] = parts
-    if (!ops.has(graph)) ops.set(graph, new Map())
-    ops.get(graph).set(op, (ops.get(graph).get(op) || 0) + 1)
-}
-const count = (graph, op) => (ops.get(graph) && ops.get(graph).get(op)) || 0
-const has = (graph, op) => assert(count(graph, op) > 0, `expected ${op} in graph ${graph}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const ops = nn.graphOps(input)
 assert(ops.has('grad(model_loss)'), 'GIR output missing the grad(model_loss) graph')
-has('grad(model_loss)', 'logits.fwd')
-has('grad(model_loss)', 'classifier_loss.fwd')
-has('logits.fwd', 'linear.fwd')
-has('classifier_loss.fwd', 'nn:softmax_cross_entropy')
-has('classifier_loss.pb', 'nn:softmax_cross_entropy_grad')
-has('linear.pb', 'tensor:matmul_grad_rhs')
-has('linear.pb', 'tensor:sum_to')
-}
+nn.graphHas(assert, ops, 'grad(model_loss)', 'logits.fwd')
+nn.graphHas(assert, ops, 'grad(model_loss)', 'classifier_loss.fwd')
+nn.graphHas(assert, ops, 'logits.fwd', 'linear.fwd')
+nn.graphHas(assert, ops, 'classifier_loss.fwd', 'nn:softmax_cross_entropy')
+nn.graphHas(assert, ops, 'classifier_loss.pb', 'nn:softmax_cross_entropy_grad')
+nn.graphHas(assert, ops, 'linear.pb', 'tensor:matmul_grad_rhs')
+nn.graphHas(assert, ops, 'linear.pb', 'tensor:sum_to')
 """
 timeout_ms = 10000
 
@@ -376,19 +282,13 @@ args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const found = match(/embedding_grad_sanity gathered_sum=([0-9.eE+-]+) row0=([0-9.eE+-]+) row1=([0-9.eE+-]+) row2=([0-9.eE+-]+)/, input.normalized.stdout)
-const gathered = Number(found[1])
-const row0 = Number(found[2])
-const row1 = Number(found[3])
-const row2 = Number(found[4])
-assert(Number.isFinite(gathered) && Number.isFinite(row0) && Number.isFinite(row1) && Number.isFinite(row2), 'metrics are not finite')
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const [gathered, row0, row1, row2] = nn.allFinite(assert, nn.matchedNumbers(input, match, /embedding_grad_sanity gathered_sum=([0-9.eE+-]+) row0=([0-9.eE+-]+) row1=([0-9.eE+-]+) row2=([0-9.eE+-]+)/))
 assert(approx(gathered, 2.5, 1e-6), `unexpected gathered sum ${gathered}`)
 assert(approx(row0, 0.0, 1e-6), `unvisited row should have zero grad, got ${row0}`)
 assert(approx(row1, 7.0, 1e-6), `repeated row grad should accumulate to 7, got ${row1}`)
 assert(approx(row2, 9.0, 1e-6), `single visited row grad should be 9, got ${row2}`)
-}
 """
 timeout_ms = 10000
 
@@ -401,26 +301,17 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/embedding_mf metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'embedding_mf')
 match(/embedding_mf user_table=/, out)
 match(/embedding_mf item_table=/, out)
 match(/embedding_mf user_grad=/, out)
 match(/embedding_mf item_grad=/, out)
-const nums = (line) => (line.match(/-?[0-9]+[.]?[0-9]*(e[-+]?[0-9]+)?/g) || []).map(Number)
-const userGrad = nums(match(/embedding_mf user_grad=(.*)/, out)[1])
+const userGrad = nn.fieldNumbers(input, match, 'embedding_mf', 'user_grad')
 assert(approx(userGrad[0], 0, 1e-9), `expected unused user row 0 gradient 0, got ${userGrad[0]}`)
-const itemGrad = nums(match(/embedding_mf item_grad=(.*)/, out)[1])
+const itemGrad = nn.fieldNumbers(input, match, 'embedding_mf', 'item_grad')
 assert(approx(itemGrad[0], -0.184, 1e-4), `expected item row 0 gradient -0.184, got ${itemGrad[0]}`)
-}
 """
 timeout_ms = 10000
 
@@ -433,27 +324,13 @@ args = ["${case}", "std::macro", "std::rgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const text = input.normalized.output
-const bs = String.fromCharCode(92)
-const ops = new Map()
-for (const chunk of text.split('tooltip="').slice(1)) {
-    const end = chunk.indexOf('::node#')
-    if (end < 0) continue
-    const parts = chunk.slice(0, end).split(bs + 'n')
-    if (parts.length !== 2) continue
-    const [op, graph] = parts
-    if (!ops.has(graph)) ops.set(graph, new Map())
-    ops.get(graph).set(op, (ops.get(graph).get(op) || 0) + 1)
-}
-const count = (graph, op) => (ops.get(graph) && ops.get(graph).get(op)) || 0
-const has = (graph, op) => assert(count(graph, op) > 0, `expected ${op} in graph ${graph}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const ops = nn.graphOps(input)
 assert(ops.has('grad(model_loss)'), 'GIR output missing the grad(model_loss) graph')
-has('grad(model_loss)', 'score.fwd')
-has('score.fwd', 'nn:embedding')
-assert(count('score.pb', 'nn:embedding_table_grad') >= 2, 'expected a table-gradient scatter for both embedding tables')
-}
+nn.graphHas(assert, ops, 'grad(model_loss)', 'score.fwd')
+nn.graphHas(assert, ops, 'score.fwd', 'nn:embedding')
+assert(nn.graphCount(ops, 'score.pb', 'nn:embedding_table_grad') >= 2, 'expected a table-gradient scatter for both embedding tables')
 """
 timeout_ms = 10000
 
@@ -465,14 +342,7 @@ case = "../../../cases/modules/nn/embedding_index_error.cml"
 args = ["${case}"]
 expect_exit = 1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-assert(input.exit_code !== 0, 'embedding index error case unexpectedly succeeded')
-assert(text.includes('embedding index out of range'), 'missing embedding index diagnostic')
-assert(text.includes('RuntimeDiag::RuntimeError'), 'missing runtime diagnostic category')
-}
-"""
+expect_output_contains = ["embedding index out of range", "RuntimeDiag::RuntimeError"]
 timeout_ms = 10000
 
 [[tests]]
@@ -484,16 +354,11 @@ args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const found = match(/softmax_grad_sanity prob_sum=([0-9.eE+-]+) grad0=([0-9.eE+-]+) finite=([0-9.eE+-]+)/, input.normalized.stdout)
-const probSum = Number(found[1])
-const grad0 = Number(found[2])
-const finite = Number(found[3])
-assert(Number.isFinite(probSum) && Number.isFinite(grad0) && Number.isFinite(finite), 'metrics are not finite')
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const [probSum, grad0, finite] = nn.allFinite(assert, nn.matchedNumbers(input, match, /softmax_grad_sanity prob_sum=([0-9.eE+-]+) grad0=([0-9.eE+-]+) finite=([0-9.eE+-]+)/))
 assert(approx(probSum, 1.0, 1e-6), `softmax row should sum to 1, got ${probSum}`)
 assert(approx(grad0, finite, 1e-3), `gradient ${grad0} should match finite difference ${finite}`)
-}
 """
 timeout_ms = 10000
 
@@ -506,16 +371,9 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/tiny_attention metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'tiny_attention')
 match(/tiny_attention wq=/, out)
 match(/tiny_attention wk=/, out)
 match(/tiny_attention wv=/, out)
@@ -524,7 +382,6 @@ match(/tiny_attention wq_grad=/, out)
 match(/tiny_attention wk_grad=/, out)
 match(/tiny_attention wv_grad=/, out)
 match(/tiny_attention wo_grad=/, out)
-}
 """
 timeout_ms = 10000
 
@@ -537,29 +394,15 @@ args = ["${case}", "std::macro", "std::rgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const text = input.normalized.output
-const bs = String.fromCharCode(92)
-const ops = new Map()
-for (const chunk of text.split('tooltip="').slice(1)) {
-    const end = chunk.indexOf('::node#')
-    if (end < 0) continue
-    const parts = chunk.slice(0, end).split(bs + 'n')
-    if (parts.length !== 2) continue
-    const [op, graph] = parts
-    if (!ops.has(graph)) ops.set(graph, new Map())
-    ops.get(graph).set(op, (ops.get(graph).get(op) || 0) + 1)
-}
-const count = (graph, op) => (ops.get(graph) && ops.get(graph).get(op)) || 0
-const has = (graph, op) => assert(count(graph, op) > 0, `expected ${op} in graph ${graph}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const ops = nn.graphOps(input)
 assert(ops.has('grad(model_loss)'), 'GIR output missing the grad(model_loss) graph')
-has('attend.fwd', 'tensor:softmax')
-has('attend.pb', 'tensor:softmax_grad')
-has('attend.pb', 'tensor:matmul_grad_lhs')
-has('attend.pb', 'tensor:matmul_grad_rhs')
-has('linear.pb', 'tensor:matmul_grad_rhs')
-}
+nn.graphHas(assert, ops, 'attend.fwd', 'tensor:softmax')
+nn.graphHas(assert, ops, 'attend.pb', 'tensor:softmax_grad')
+nn.graphHas(assert, ops, 'attend.pb', 'tensor:matmul_grad_lhs')
+nn.graphHas(assert, ops, 'attend.pb', 'tensor:matmul_grad_rhs')
+nn.graphHas(assert, ops, 'linear.pb', 'tensor:matmul_grad_rhs')
 """
 timeout_ms = 10000
 
@@ -571,14 +414,7 @@ case = "../../../cases/modules/nn/softmax_axis_error.cml"
 args = ["${case}"]
 expect_exit = 1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-assert(input.exit_code !== 0, 'softmax axis error case unexpectedly succeeded')
-assert(text.includes('the axis 1 is outside the rank 1 of the input [2]'), 'missing softmax axis diagnostic')
-assert(text.includes('SemanticDiag::ArgumentsRejected'), 'the axis must be checked at compile time')
-}
-"""
+expect_output_contains = ["the axis 1 is outside the rank 1 of the input [2]", "SemanticDiag::ArgumentsRejected"]
 timeout_ms = 10000
 
 [[tests]]
@@ -590,16 +426,11 @@ args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const found = match(/conv2d_grad_sanity grad0=([0-9.eE+-]+) finite=([0-9.eE+-]+) bias_sum=([0-9.eE+-]+)/, input.normalized.stdout)
-const grad0 = Number(found[1])
-const finite = Number(found[2])
-const biasSum = Number(found[3])
-assert(Number.isFinite(grad0) && Number.isFinite(finite) && Number.isFinite(biasSum), 'metrics are not finite')
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const [grad0, finite, biasSum] = nn.allFinite(assert, nn.matchedNumbers(input, match, /conv2d_grad_sanity grad0=([0-9.eE+-]+) finite=([0-9.eE+-]+) bias_sum=([0-9.eE+-]+)/))
 assert(approx(grad0, finite, 1e-3), `kernel gradient ${grad0} should match finite difference ${finite}`)
 assert(approx(biasSum, 4.0, 1e-6), `bias gradient sum should be 4, got ${biasSum}`)
-}
 """
 timeout_ms = 10000
 
@@ -641,26 +472,17 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/tiny_cnn metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'tiny_cnn')
 match(/tiny_cnn kernel=/, out)
 match(/tiny_cnn bias=/, out)
 match(/tiny_cnn head=/, out)
 match(/tiny_cnn kernel_grad=/, out)
 match(/tiny_cnn head_grad=/, out)
-const nums = (line) => (line.match(/-?[0-9]+[.]?[0-9]*(e[-+]?[0-9]+)?/g) || []).map(Number)
-const bias_gradLine = match(/tiny_cnn bias_grad=(.*)/, out)[1]
-assert(bias_gradLine.startsWith('[') && !bias_gradLine.startsWith('[['), `expected rank-1 bias_grad, got ${bias_gradLine}`)
-assert(approx(nums(bias_gradLine)[0], -0.7802, 1e-3), `expected conv bias gradient about -0.7802, got ${bias_gradLine}`)
-}
+const bias_gradLine = nn.fieldLine(input, match, 'tiny_cnn', 'bias_grad')
+nn.rankOne(assert, bias_gradLine, 'bias_grad')
+assert(approx(nn.fieldNumbers(input, match, 'tiny_cnn', 'bias_grad')[0], -0.7802, 1e-3), `expected conv bias gradient about -0.7802, got ${bias_gradLine}`)
 """
 timeout_ms = 10000
 
@@ -673,28 +495,14 @@ args = ["${case}", "std::macro", "std::rgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const text = input.normalized.output
-const bs = String.fromCharCode(92)
-const ops = new Map()
-for (const chunk of text.split('tooltip="').slice(1)) {
-    const end = chunk.indexOf('::node#')
-    if (end < 0) continue
-    const parts = chunk.slice(0, end).split(bs + 'n')
-    if (parts.length !== 2) continue
-    const [op, graph] = parts
-    if (!ops.has(graph)) ops.set(graph, new Map())
-    ops.get(graph).set(op, (ops.get(graph).get(op) || 0) + 1)
-}
-const count = (graph, op) => (ops.get(graph) && ops.get(graph).get(op)) || 0
-const has = (graph, op) => assert(count(graph, op) > 0, `expected ${op} in graph ${graph}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const ops = nn.graphOps(input)
 assert(ops.has('grad(model_loss)'), 'GIR output missing the grad(model_loss) graph')
-has('grad(model_loss)', 'predict.fwd')
-has('features.pb', 'nn:conv2d_kernel_grad')
-has('features.pb', 'nn:conv2d_bias_grad')
-has('predict.pb', 'tensor:matmul_grad_rhs')
-}
+nn.graphHas(assert, ops, 'grad(model_loss)', 'predict.fwd')
+nn.graphHas(assert, ops, 'features.pb', 'nn:conv2d_kernel_grad')
+nn.graphHas(assert, ops, 'features.pb', 'nn:conv2d_bias_grad')
+nn.graphHas(assert, ops, 'predict.pb', 'tensor:matmul_grad_rhs')
 """
 timeout_ms = 10000
 # Slow layer: over the 2 s the fast layer allows -- 2.03 s of
@@ -708,16 +516,8 @@ kind = "behavior"
 case = "../../../cases/modules/nn/conv2d_shape_error.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["Array shape mismatch in '"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-assert(input.exit_code !== 0, 'conv2d shape error case unexpectedly succeeded')
-assert(text.includes("Array shape mismatch in 'conv2d': conv2d input channels 1 do not match kernel channels 2"), 'missing conv2d channel diagnostic')
-assert(text.includes('RuntimeDiag::DimensionMismatch'), 'missing tensor shape diagnostic category')
-}
-"""
+expect_output_contains = ["Array shape mismatch in 'conv2d': conv2d input channels 1 do not match kernel channels 2", "RuntimeDiag::DimensionMismatch"]
 timeout_ms = 10000
 
 [[tests]]
@@ -729,17 +529,9 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const found = match(/residual_mlp start=([0-9.eE+-]+) value=([0-9.eE+-]+) sgd=([0-9.eE+-]+) adam=([0-9.eE+-]+) depth=([0-9]+)/, input.normalized.stdout)
-const [start, value, bySgd, byAdam, depth] = found.slice(1, 6).map(Number)
-assert([start, value, bySgd, byAdam].every(Number.isFinite), 'metrics are not finite')
-assert(start > 0, `expected positive initial loss, got ${start}`)
-assert(approx(value, start, 1e-9), `with_grad loss ${value} should equal the direct loss ${start}`)
-assert(bySgd < start, `expected sgd training to lower the loss: start=${start}, sgd=${bySgd}`)
-assert(byAdam < start, `expected adam training to lower the loss: start=${start}, adam=${byAdam}`)
-assert(depth === 2, `expected the int field to survive sgd updates unchanged, got depth=${depth}`)
-}
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+nn.training(input, { assert, approx, match }, 'residual_mlp', 'adam')
 """
 timeout_ms = 10000
 
@@ -752,32 +544,19 @@ args = ["${case}", "std::macro", "std::rgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const text = input.normalized.output
-const bs = String.fromCharCode(92)
-const ops = new Map()
-for (const chunk of text.split('tooltip="').slice(1)) {
-    const end = chunk.indexOf('::node#')
-    if (end < 0) continue
-    const parts = chunk.slice(0, end).split(bs + 'n')
-    if (parts.length !== 2) continue
-    const [op, graph] = parts
-    if (!ops.has(graph)) ops.set(graph, new Map())
-    ops.get(graph).set(op, (ops.get(graph).get(op) || 0) + 1)
-}
-const count = (graph, op) => (ops.get(graph) && ops.get(graph).get(op)) || 0
-const has = (graph, op) => assert(count(graph, op) > 0, `expected ${op} in graph ${graph}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const ops = nn.graphOps(input)
 assert(ops.has('grad(loss)'), 'GIR output missing the grad(loss) graph')
-has('grad(loss)', 'forward.fwd')
-has('forward.fwd', 'linear.fwd')
 assert(ops.has('forward.pb'), 'GIR output missing the forward.pb pullback graph')
-has('linear.pb', 'tensor:matmul_grad_rhs')
-has('linear.pb', 'tensor:sum_to')
-has('train_adam', 'nn:adam')
-has('main', 'nn:adam_state')
+nn.graphHas(assert, ops, 'grad(loss)', 'forward.fwd')
+nn.graphHas(assert, ops, 'forward.fwd', 'linear.fwd')
+nn.graphHas(assert, ops, 'linear.pb', 'tensor:matmul_grad_rhs')
+nn.graphHas(assert, ops, 'linear.pb', 'tensor:sum_to')
+nn.graphHas(assert, ops, 'train_adam', 'nn:adam')
+nn.graphHas(assert, ops, 'main', 'nn:adam_state')
+const text = input.normalized.output
 assert(text.includes('nn:sgd'), 'GIR output missing nn:sgd')
-}
 """
 timeout_ms = 10000
 # Slow layer: over the 2 s the fast layer allows -- 2.06 s of
@@ -793,22 +572,13 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/siamese_shared_encoder metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'siamese_shared_encoder')
 match(/siamese_shared_encoder weight=/, out)
 match(/siamese_shared_encoder bias=/, out)
 match(/siamese_shared_encoder weight_grad=/, out)
-const bias_gradLine = match(/siamese_shared_encoder bias_grad=(.*)/, out)[1]
-assert(bias_gradLine.startsWith('[') && !bias_gradLine.startsWith('[['), `expected rank-1 bias_grad, got ${bias_gradLine}`)
-}
+nn.rankOne(assert, nn.fieldLine(input, match, 'siamese_shared_encoder', 'bias_grad'), 'bias_grad')
 """
 timeout_ms = 10000
 
@@ -848,31 +618,17 @@ args = ["${case}", "std::macro", "std::rgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const text = input.normalized.output
-const bs = String.fromCharCode(92)
-const ops = new Map()
-for (const chunk of text.split('tooltip="').slice(1)) {
-    const end = chunk.indexOf('::node#')
-    if (end < 0) continue
-    const parts = chunk.slice(0, end).split(bs + 'n')
-    if (parts.length !== 2) continue
-    const [op, graph] = parts
-    if (!ops.has(graph)) ops.set(graph, new Map())
-    ops.get(graph).set(op, (ops.get(graph).get(op) || 0) + 1)
-}
-const count = (graph, op) => (ops.get(graph) && ops.get(graph).get(op)) || 0
-const has = (graph, op) => assert(count(graph, op) > 0, `expected ${op} in graph ${graph}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const ops = nn.graphOps(input)
 const g = 'grad(siamese_loss)'
 assert(ops.has(g), 'GIR output missing the grad(siamese_loss) graph')
-const encodes = count(g, 'encode.fwd')
-const pairs = count(g, 'pair_loss.fwd')
+const encodes = nn.graphCount(ops, g, 'encode.fwd')
+const pairs = nn.graphCount(ops, g, 'pair_loss.fwd')
 assert(pairs > 0 && encodes === 2 * pairs, `expected two encode.fwd calls per pair_loss.fwd, got ${encodes} vs ${pairs}`)
-has(g, 'tensor:add')
-has('encode.fwd', 'linear.fwd')
-has('linear.pb', 'tensor:matmul_grad_rhs')
-}
+nn.graphHas(assert, ops, g, 'tensor:add')
+nn.graphHas(assert, ops, 'encode.fwd', 'linear.fwd')
+nn.graphHas(assert, ops, 'linear.pb', 'tensor:matmul_grad_rhs')
 """
 timeout_ms = 10000
 
@@ -885,16 +641,9 @@ args = ["${case}", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/gru_lite metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'gru_lite')
 match(/gru_lite wxz=/, out)
 match(/gru_lite whz=/, out)
 match(/gru_lite wxn=/, out)
@@ -903,7 +652,6 @@ match(/gru_lite wxz_grad=/, out)
 match(/gru_lite whz_grad=/, out)
 match(/gru_lite wxn_grad=/, out)
 match(/gru_lite whn_grad=/, out)
-}
 """
 timeout_ms = 10000
 
@@ -916,31 +664,17 @@ args = ["${case}", "std::macro", "std::rgir", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const text = input.normalized.output
-const bs = String.fromCharCode(92)
-const ops = new Map()
-for (const chunk of text.split('tooltip="').slice(1)) {
-    const end = chunk.indexOf('::node#')
-    if (end < 0) continue
-    const parts = chunk.slice(0, end).split(bs + 'n')
-    if (parts.length !== 2) continue
-    const [op, graph] = parts
-    if (!ops.has(graph)) ops.set(graph, new Map())
-    ops.get(graph).set(op, (ops.get(graph).get(op) || 0) + 1)
-}
-const count = (graph, op) => (ops.get(graph) && ops.get(graph).get(op)) || 0
-const has = (graph, op) => assert(count(graph, op) > 0, `expected ${op} in graph ${graph}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const ops = nn.graphOps(input)
 const g = 'grad(sequence_loss)'
 assert(ops.has(g), 'GIR output missing the grad(sequence_loss) graph')
-const cells = count(g, 'gru_cell.fwd')
-const preds = count(g, 'predict.fwd')
+const cells = nn.graphCount(ops, g, 'gru_cell.fwd')
+const preds = nn.graphCount(ops, g, 'predict.fwd')
 assert(preds > 0 && cells === 2 * preds, `expected two gru_cell.fwd calls per predict.fwd, got ${cells} vs ${preds}`)
-has('gru_cell.pb', 'tensor:matmul_grad_lhs')
-has('gru_cell.pb', 'tensor:matmul_grad_rhs')
-has('predict.pb', 'tensor:matmul_grad_rhs')
-}
+nn.graphHas(assert, ops, 'gru_cell.pb', 'tensor:matmul_grad_lhs')
+nn.graphHas(assert, ops, 'gru_cell.pb', 'tensor:matmul_grad_rhs')
+nn.graphHas(assert, ops, 'predict.pb', 'tensor:matmul_grad_rhs')
 """
 timeout_ms = 10000
 
@@ -1029,23 +763,14 @@ args = ["${case}", "tensor::fuse", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/autoencoder metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'autoencoder')
 match(/autoencoder enc_w=/, out)
 match(/autoencoder dec_w=/, out)
 match(/autoencoder enc_grad=/, out)
 match(/autoencoder dec_grad=/, out)
-const dec_b_gradLine = match(/autoencoder dec_b_grad=(.*)/, out)[1]
-assert(dec_b_gradLine.startsWith('[') && !dec_b_gradLine.startsWith('[['), `expected rank-1 dec_b_grad, got ${dec_b_gradLine}`)
-}
+nn.rankOne(assert, nn.fieldLine(input, match, 'autoencoder', 'dec_b_grad'), 'dec_b_grad')
 """
 timeout_ms = 10000
 
@@ -1059,24 +784,15 @@ args = ["${case}", "tensor::fuse", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/tiny_rnn metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'tiny_rnn')
 match(/tiny_rnn wxh=/, out)
 match(/tiny_rnn whh=/, out)
 match(/tiny_rnn why=/, out)
 match(/tiny_rnn wxh_grad=/, out)
 match(/tiny_rnn whh_grad=/, out)
-const b_gradLine = match(/tiny_rnn b_grad=(.*)/, out)[1]
-assert(b_gradLine.startsWith('[') && !b_gradLine.startsWith('[['), `expected rank-1 b_grad, got ${b_gradLine}`)
-}
+nn.rankOne(assert, nn.fieldLine(input, match, 'tiny_rnn', 'b_grad'), 'b_grad')
 """
 timeout_ms = 10000
 
@@ -1090,22 +806,13 @@ args = ["${case}", "tensor::fuse", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/softmax_classifier metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'softmax_classifier')
 match(/softmax_classifier weight=/, out)
 match(/softmax_classifier bias=/, out)
 match(/softmax_classifier weight_grad=/, out)
-const bias_gradLine = match(/softmax_classifier bias_grad=(.*)/, out)[1]
-assert(bias_gradLine.startsWith('[') && !bias_gradLine.startsWith('[['), `expected rank-1 bias_grad, got ${bias_gradLine}`)
-}
+nn.rankOne(assert, nn.fieldLine(input, match, 'softmax_classifier', 'bias_grad'), 'bias_grad')
 """
 timeout_ms = 10000
 
@@ -1118,17 +825,9 @@ args = ["${case}", "tensor::fuse", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const found = match(/residual_mlp start=([0-9.eE+-]+) value=([0-9.eE+-]+) sgd=([0-9.eE+-]+) adam=([0-9.eE+-]+) depth=([0-9]+)/, input.normalized.stdout)
-const [start, value, bySgd, byAdam, depth] = found.slice(1, 6).map(Number)
-assert([start, value, bySgd, byAdam].every(Number.isFinite), 'metrics are not finite')
-assert(start > 0, `expected positive initial loss, got ${start}`)
-assert(approx(value, start, 1e-9), `with_grad loss ${value} should equal the direct loss ${start}`)
-assert(bySgd < start, `expected sgd training to lower the loss: start=${start}, sgd=${bySgd}`)
-assert(byAdam < start, `expected adam training to lower the loss: start=${start}, adam=${byAdam}`)
-assert(depth === 2, `expected the int field to survive sgd updates unchanged, got depth=${depth}`)
-}
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+nn.training(input, { assert, approx, match }, 'residual_mlp', 'adam')
 """
 timeout_ms = 10000
 
@@ -1142,16 +841,9 @@ args = ["${case}", "tensor::fuse", "std::macro", "std::nvm"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/gru_lite metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'gru_lite')
 match(/gru_lite wxz=/, out)
 match(/gru_lite whz=/, out)
 match(/gru_lite wxn=/, out)
@@ -1160,7 +852,6 @@ match(/gru_lite wxz_grad=/, out)
 match(/gru_lite whz_grad=/, out)
 match(/gru_lite wxn_grad=/, out)
 match(/gru_lite whn_grad=/, out)
-}
 """
 timeout_ms = 10000
 
@@ -1188,17 +879,9 @@ backends = ["fvm", "jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const found = match(/residual_mlp start=([0-9.eE+-]+) value=([0-9.eE+-]+) sgd=([0-9.eE+-]+) adam=([0-9.eE+-]+) depth=([0-9]+)/, input.normalized.stdout)
-const [start, value, bySgd, byAdam, depth] = found.slice(1, 6).map(Number)
-assert([start, value, bySgd, byAdam].every(Number.isFinite), 'metrics are not finite')
-assert(start > 0, `expected positive initial loss, got ${start}`)
-assert(approx(value, start, 1e-9), `with_grad loss ${value} should equal the direct loss ${start}`)
-assert(bySgd < start, `expected sgd training to lower the loss: start=${start}, sgd=${bySgd}`)
-assert(byAdam < start, `expected adam training to lower the loss: start=${start}, adam=${byAdam}`)
-assert(depth === 2, `expected the int field to survive sgd updates unchanged, got depth=${depth}`)
-}
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+nn.training(input, { assert, approx, match }, 'residual_mlp', 'adam')
 """
 timeout_ms = 10000
 # Slow layer: over the 2 s the fast layer allows -- 2.12 s of
@@ -1216,16 +899,9 @@ args = [ "${case}", "std::cxx::specialize", "std::opt", "tensor::fuse", "std::cx
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/gru_lite metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'gru_lite')
 match(/gru_lite wxz=/, out)
 match(/gru_lite whz=/, out)
 match(/gru_lite wxn=/, out)
@@ -1234,7 +910,6 @@ match(/gru_lite wxz_grad=/, out)
 match(/gru_lite whz_grad=/, out)
 match(/gru_lite wxn_grad=/, out)
 match(/gru_lite whn_grad=/, out)
-}
 """
 timeout_ms = 10000
 
@@ -1248,17 +923,9 @@ args = [ "${case}", "std::cxx::specialize", "std::opt", "tensor::fuse", "std::cx
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const found = match(/residual_mlp start=([0-9.eE+-]+) value=([0-9.eE+-]+) sgd=([0-9.eE+-]+) adam=([0-9.eE+-]+) depth=([0-9]+)/, input.normalized.stdout)
-const [start, value, bySgd, byAdam, depth] = found.slice(1, 6).map(Number)
-assert([start, value, bySgd, byAdam].every(Number.isFinite), 'metrics are not finite')
-assert(start > 0, `expected positive initial loss, got ${start}`)
-assert(approx(value, start, 1e-9), `with_grad loss ${value} should equal the direct loss ${start}`)
-assert(bySgd < start, `expected sgd training to lower the loss: start=${start}, sgd=${bySgd}`)
-assert(byAdam < start, `expected adam training to lower the loss: start=${start}, adam=${byAdam}`)
-assert(depth === 2, `expected the int field to survive sgd updates unchanged, got depth=${depth}`)
-}
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+nn.training(input, { assert, approx, match }, 'residual_mlp', 'adam')
 """
 # 16 s, line 4.0 s. The 4x rule wants a test under a quarter of its timeout in its own CPU time, and
 # the figure that decides is the slowest leg's, not the quietest host's. On 2026-11-22 the
@@ -1291,22 +958,14 @@ args = ["--gc-stress", "safepoint=1", "${case}", "std::cxx::specialize", "std::o
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const out = input.normalized.stdout
-const found = match(/gru_lite metrics before=([0-9.eE+-]+) step=([0-9.eE+-]+) after=([0-9.eE+-]+) train10=([0-9.eE+-]+)/, out)
-const [before, step, after, trained] = found.slice(1, 5).map(Number)
-assert([before, step, after, trained].every(Number.isFinite), 'metrics are not finite')
-assert(before > 0, `expected positive initial loss, got ${before}`)
-assert(approx(step, before, 1e-9), `with_grad loss ${step} should equal pre-update loss ${before}`)
-assert(after < before, `expected one sgd step to lower the loss: before=${before}, after=${after}`)
-assert(trained < after, `expected ten sgd steps to beat one: after=${after}, train10=${trained}`)
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+const { out } = nn.training(input, { assert, approx, match }, 'gru_lite')
 for (const name of ['wxz', 'whz', 'wxn', 'whn', 'wxz_grad', 'whz_grad', 'wxn_grad', 'whn_grad']) {
     match(new RegExp(`gru_lite ${name}=`), out)
 }
 const lines = out.trim().split(String.fromCharCode(10))
 assert(lines.length === 9, `the case prints one line per value: expected 9 lines, got ${lines.length}`)
-}
 """
 # 60 s: a collection at every safepoint on the large-bytecode pipeline (0.6 s on a quiet host),
 # with room for a host that other lanes are loading.
@@ -1321,17 +980,9 @@ args = ["${case}", "std::opt", "std::cxx::specialize", "std::macro", "std::cxx::
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
-({ input, assert, approx, match }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-const found = match(/residual_mlp start=([0-9.eE+-]+) value=([0-9.eE+-]+) sgd=([0-9.eE+-]+) adam=([0-9.eE+-]+) depth=([0-9]+)/, input.normalized.stdout)
-const [start, value, bySgd, byAdam, depth] = found.slice(1, 6).map(Number)
-assert([start, value, bySgd, byAdam].every(Number.isFinite), 'metrics are not finite')
-assert(start > 0, `expected positive initial loss, got ${start}`)
-assert(approx(value, start, 1e-9), `with_grad loss ${value} should equal the direct loss ${start}`)
-assert(bySgd < start, `expected sgd training to lower the loss: start=${start}, sgd=${bySgd}`)
-assert(byAdam < start, `expected adam training to lower the loss: start=${start}, adam=${byAdam}`)
-assert(depth === 2, `expected the int field to survive sgd updates unchanged, got depth=${depth}`)
-}
+const url = await import('url')
+const nn = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/nn/verify/nn.mjs`).href)
+nn.training(input, { assert, approx, match }, 'residual_mlp', 'adam')
 """
 timeout_ms = 90000
 # Slow layer: over the 2 s the fast layer allows -- 2.19 s of
@@ -1506,12 +1157,7 @@ case = "../../../cases/modules/nn/bn_rankone_one_axis.cml"
 args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-assert(input.normalized.output.includes('bn_rankone_one_axis sum=4'), 'a [1] parameter on [2,1,1] must run: ' + input.normalized.output)
-}
-"""
+expect_stdout_exact = "bn_rankone_one_axis sum=4.0\n"
 timeout_ms = 10000
 
 [[tests]]
@@ -1522,15 +1168,7 @@ case = "../../../cases/modules/nn/bn_rankone_two_axes.cml"
 args = ["${case}"]
 expect_exit = 1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const text = input.normalized.output
-assert(input.exit_code !== 0, 'a [2] parameter on [2,2,2] must be refused')
-assert(text.includes('batch_norm: the [2] parameter fits axes 1 or 2 of the tensor\'s shape [2, 2, 2] and does not say which one'), 'the refusal must list the axes it fits: ' + text)
-assert(text.includes('a rank-1 parameter that fits more than one axis is refused'), 'the refusal must say why: ' + text)
-assert(text.includes('RuntimeDiag::DimensionMismatch'), 'missing runtime diagnostic category')
-}
-"""
+expect_output_contains = ["batch_norm: the [2] parameter fits axes 1 or 2 of the tensor's shape [2, 2, 2] and does not say which one", "a rank-1 parameter that fits more than one axis is refused", "RuntimeDiag::DimensionMismatch"]
 timeout_ms = 10000
 
 [[tests]]
