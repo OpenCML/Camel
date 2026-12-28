@@ -32,6 +32,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <stdexcept>
 #include <string_view>
@@ -6291,6 +6292,16 @@ class Builder {
         bool cacheEntryCompiling_ = false;
         // The modules this program's source reads have rebuilt from their record's catalogue.
         std::unordered_set<const camel::core::module::Module *> catalogueDeclaredModules_;
+        // The signature a catalogue operator row states. The rule made from the row and the
+        // checker's candidate for it both ask this one cell, so the decode happens once, and the
+        // counter `cache.claims.decoded` counts rows, not readers.
+        struct CatalogueOperatorSignature {
+            std::string encoded;
+            std::once_flag once;
+            camel::core::type::FunctionType *value = nullptr;
+        };
+        static camel::core::type::FunctionType *
+        decodeCatalogueOperatorSignature(const std::shared_ptr<CatalogueOperatorSignature> &cell);
         // The prelude operator declarations a record states as facts: the row states the name, the
         // URI of the built-in operator it names, the encoded signature (resources included), the
         // operand counts and the row as written, and the declaration's text is neither parsed nor
@@ -6312,6 +6323,13 @@ class Builder {
             // those parsed rules and after the facts whose declarations stand before it.
             std::size_t parsedBefore = 0;
             std::size_t sourceStart  = 0;
+            // The row's signature, decoded the first time a rule made from the row or a checker
+            // candidate for it asks; both read the one cell, so it is decoded once.
+            std::shared_ptr<CatalogueOperatorSignature> signatureCell;
+            // The declaration the row states, as a candidate identity: the record's rows are not
+            // parsed into a declaration node, so the candidate names the declaration made here.
+            // Made the first time a candidate asks for it; a row no site asks about makes none.
+            std::shared_ptr<camel::compile::name::Declaration> declaration;
         };
         std::unordered_map<const camel::core::module::Module *, std::vector<CatalogueOperatorFact>>
             catalogueNativeOperators_;

@@ -232,6 +232,24 @@ bool holdsRule(const camel::compile::gct::node_ptr_t &node) {
     return false;
 }
 
+/// Whether the declaration writes a default on one of its parameters. A parameter without one
+/// keeps its place in the list with a null expression, so the list being there says nothing.
+bool writesParameterDefault(const camel::compile::gct::Tree::ParameterDefaults *defaults) {
+    if (defaults == nullptr) {
+        return false;
+    }
+    const auto anyDefault =
+        [](const std::vector<camel::compile::gct::Tree::ParameterDefault> &list) {
+            return std::any_of(
+                list.begin(),
+                list.end(),
+                [](const camel::compile::gct::Tree::ParameterDefault &entry) {
+                    return entry.expr != nullptr;
+                });
+        };
+    return anyDefault(defaults->with) || anyDefault(defaults->norm);
+}
+
 } // namespace
 
 camel::compile::cache::UnitDeclarations
@@ -532,8 +550,11 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         // parsed: a signature the stable grammar cannot state, a signature carrying a type
         // variable (the type a generic declaration binds is the declaration's, not a name the
         // table reads back), a declaration with a condition (a rule the reader would install
-        // without one), an operator whose tag grants permissions or declares a macro, and a URI
-        // that names a pattern or carries a space.
+        // without one), a declaration with a parameter default (the row states the signature and
+        // the call form only; a call that leaves a defaulted parameter out is completed from the
+        // declaration, so the declaration has to be parsed and read as the source path reads
+        // it), an operator whose tag grants permissions or declares a macro, and a URI that names
+        // a pattern or carries a space.
         std::string factFields;
         const bool preludeUnit = context_ != nullptr && context_->preludeModule() != nullptr &&
                                  context_->preludeModule().get() == unit.module.get();
@@ -553,7 +574,8 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
             std::string uri;
             bool usable = described != nullptr && typeTable != nullptr &&
                           !camel::core::type::containsTypeVar(described) &&
-                          unit.tree->whenOf(node) == nullptr;
+                          unit.tree->whenOf(node) == nullptr &&
+                          !writesParameterDefault(unit.tree->parameterDefaultsOf(node));
             if (usable) {
                 const auto named = nativeOperatorUri(node);
                 uri    = named.has_value()

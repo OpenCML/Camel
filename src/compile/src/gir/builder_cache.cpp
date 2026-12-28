@@ -2160,15 +2160,18 @@ bool Builder::readCatalogueDeclarations(
         const CatalogueRow &row  = rows[i];
         const std::string group  = groupNameOf(row.namesList.front());
         const std::string &entry = reading.body.typeTable[row.sigIndex - 1];
-        operatorFacts.push_back(
-            {row.namesList.front(),
-             row.uri,
-             hexOfBytes(entry),
-             row.arity,
-             row.with,
-             declared.declarations.rows[i],
-             countBefore(parsedOperators[group], row, i),
-             row.start});
+        ProgramState::CatalogueOperatorFact fact;
+        fact.name                   = row.namesList.front();
+        fact.uri                    = row.uri;
+        fact.signature              = hexOfBytes(entry);
+        fact.arity                  = row.arity;
+        fact.with                   = row.with;
+        fact.row                    = declared.declarations.rows[i];
+        fact.parsedBefore           = countBefore(parsedOperators[group], row, i);
+        fact.sourceStart            = row.start;
+        fact.signatureCell          = std::make_shared<ProgramState::CatalogueOperatorSignature>();
+        fact.signatureCell->encoded = entry;
+        operatorFacts.push_back(std::move(fact));
     }
     // The declared graphs the rows name are the function declarations, in source order; the
     // entries are the exported ones, on the numbers those declarations give their graphs, and
@@ -2600,19 +2603,25 @@ bool Builder::readCatalogueDeclarations(
             return true; // committed: the errors are on the module
         }
         declareNames(module, *built);
-        if (!user->diagnostics()->hasErrors() && typeCheck) {
-            typeCheck(*built);
-        }
+        // The record's catalogue state is in the program before the unit is checked, in the order
+        // the source path declares and then checks: the rows that state an operator's facts are
+        // declarations of the unit (a source-declared unit has them in the name table before its
+        // bodies are checked), the unit is known to be declared from its record, and its own type
+        // table is the one the record's rows name their types by. The checker reads its own
+        // operator declarations as candidates, so those facts are in hand for it. Their rules and
+        // the export of their group are made when the unit is declared
+        // (`declareCatalogueNativeOperators`, `exportNativeOperators`), as for any declaration.
         if (!user->diagnostics()->hasErrors()) {
             program_->catalogueDeclaredModules_.insert(module.get());
-            if (!operatorFacts.empty()) {
-                program_->catalogueNativeOperators_[module.get()] = std::move(operatorFacts);
-            }
-            // The rows the record wrote name their signatures by the table the record carried; the
-            // unit's own table takes that table first so the rows keep the indices they state.
             if (!reading.body.typeTable.empty()) {
                 program_->catalogueTypeTables_[module.get()] = reading.body.typeTable;
             }
+            if (!operatorFacts.empty()) {
+                program_->catalogueNativeOperators_[module.get()] = std::move(operatorFacts);
+            }
+        }
+        if (!user->diagnostics()->hasErrors() && typeCheck) {
+            typeCheck(*built);
         }
     }
     tree = std::move(built);
