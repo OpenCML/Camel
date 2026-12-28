@@ -2233,3 +2233,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - lane-moved-witness 只读核 `again` 实参（临时 stderr 已撤）：cube `UNREADABLE answer=7 args=2 carried=1 function=(float, float) => (float, float)`、`arg=0 kind=1 port=0`、`arg=1 kind=1 port=1`；linear `(f32[4], f32[4]) => (f32, f32)` 同形（arg0 port0、arg1 port1）。重造 lifted answer 必须同时有 source port 1（tangent）；forward 半只有 port 0，port 1 正是 backward 的参数（B 实测 `param=0`）。
 - **A-only**：cube/linear 都是 `skip=call-no-transpose … reason=not-a-data-node`（cube node=15、linear node=16）；linear 的 `PassEffectOrder` 是 B 之后才有，A-only 没有。B 存 `wip/1029-computed-carrier`@`f28e3908558`；A-only 尖 `470c2bd6be`（树净、诊断撤净）。
 - **处置**：按 D-1229-81 第 4 条**只交 A**（A 读数 nvm/fvm 原文、缺值原文、-Changed 对 388 表、规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree；不再动 split 结构）。**另开 C-1216-1123（defects，after 1029，do 198 字/done 189 字）**：do=缺值（source port 1=source 的 tangent=backward 参数；cube/linear 同形）+ 两条候选（a: source port 1 作 linV 额外函数参数=原卡"捕获方向项进切线函数"路；b: transpose call 规则）、先只读答选哪条；done=cube/linear nvm/fvm 正确（grad_vjp_g_cube_scalar 四后端 12）、三种拒均不再出现、-Changed 对届时表 NEW 0。已问决策者：1029 卡默认 A 落即关（"新拒句删净"+A 清理算达成、立方体正确值移 1123）、1123 先只读答两条候选。
+
+## 2026-12-29T07:14+08:00 D-1229-85：1029 只交 A、A 落即关（A 报错仍须按名拒绝、不出错数）；1123 走 a；开工先答半页
+- 决策者：**1029 只交 A，A 落即关**（同意）；**A 换来的报错仍须是按名拒绝、不出错数**（已令 lane-moved-witness 贴 A-only 下 cube/linear nvm/fvm 拒因原文与退出码）。
+- **1123 定走 a，b 不再考虑**：闭包捕获的方向对切线函数来说就是一个线性输入，和它的参数同等，应作为参数传进去，转置时它也得到自己的余切。
+- **1123 开工先答半页（答清再动码）**：① 成员的代码在编译期读不到时，谁捕获里哪几项是值、哪几项是方向（类型、标记，还是提升时记下的）；② 求导结果里捕获方向的余切加回到哪里。先发我转决策者，认了再动码；A 交回照常先走。
