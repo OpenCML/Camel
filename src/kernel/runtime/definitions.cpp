@@ -178,13 +178,16 @@ entryModuleTable(const camel::core::context::Context &context, const std::string
 void attachModuleTable(
     camel::core::context::Context &context, const Program *program, const std::string &moduleKey,
     const camel::runtime::EnvTable *table) {
-    if (program == nullptr || moduleKey.empty() || table == nullptr) {
+    if (program == nullptr || moduleKey.empty()) {
         return;
     }
     Program &target = *const_cast<Program *>(program);
     // A program encoded from a module already carries its table and graph index; only one without
-    // them takes the table that names this module.
-    if (target.envTables() == nullptr && target.graphEnvTables().empty()) {
+    // them takes the table that names this module. A program of its own whose module the entry
+    // program does not name (a definition library loaded while a pass runs) has no table to take
+    // and is still finished: its graphs are read by id, and by names in the program that inlines
+    // them.
+    if (table != nullptr && target.envTables() == nullptr && target.graphEnvTables().empty()) {
         // A table set belongs to one program: the target takes a set of its own with the same
         // modules, entries and import links, and its graphs resolve in this module's table of
         // that set. No collection may run between the rebuild and the attach. The table names no

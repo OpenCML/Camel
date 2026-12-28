@@ -1031,3 +1031,7 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 - **deep_enum_chain.cml**（1M 节点 enum 链）：box 修后首次真跑到 fvm，本地 fvm **429.7 s**、运行器默认每程序 **60 s** → `not a program`（`std::fvm does not finish within 60 s`，非 FAIL 行；仍 non-same）。候选：a `--timeout 600`（整套 plan 多约 7 分钟）；b fvm 超时单独归类（元层测试运行器 → 决策者）；c 降规模/另做慢例（改测例 → 开卡）。**默认：不动判据、按既有 not-a-program 记、不开卡不进红表；已报决策者裁**。
 - **后继卡（red-tests）**：**1066** std::cpp 流类型拼写缺（5 例）；**1067** std::cpp try 块故障边界（2 例）——922 余红、既有。
 - **922 换底**：枝底 `46b9a3d29e` 早于 A 批/910 → 等 **B 落点**后换底 + 重录 `agree_with_fvm`/AST/guards/traces → 入 B 之后下一批（已令）。
+
+## 2026-12-28T21:09+08:00 1066 派 lane-stream-s3-fuse（等 B 落点空档先只读半页；949 换底重录后再起 1066 枝）；1067 未派
+- 1066（red-tests）：std::cpp 流类型拼写缺（922 余红 5 例：`linear/loops/{arm_loops,captures,effects,shapes}`、`trans/cpp/narrow_argmax` 因 `a stream type (a recipe, 'T..') is a value this pass has no source for: std::cpp has no spelling for a stream type` refused）→ 派 **lane-stream-s3-fuse**：先只读半页（std::cpp 现为何无流拼写；规格/设计页有无要求（文件:行）；5 例各自形状；改法/或按规格证明不该如此；行数/风险；是否等设计裁定）→ 交回我/决策者看过再定改法起枝（枝名 `lane/C-1216-1066-std-cpp-stream-spelling`，worktree `slot-scan-close`，card C-1216-1066）；**B 落点后先做 949 换底重录**，完了回 1066。
+- 1067（red-tests，std::cpp try 块故障边界 2 例 `exec/tagged`/`fail_program`）暂未派（等空车道）。
