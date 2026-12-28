@@ -55,8 +55,10 @@
 #include <limits>
 #include <queue>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -176,6 +178,67 @@ std::vector<gc_node_ref_t> cotangentWalkOrder(const camel::runtime::GCGraph *fun
     return camel::transforms::reverseDependencyOrderOf(*function);
 }
 
+/// What the requirements table names a member by: the graph (its id in its program, the revision of
+/// its content), the program by number -- never by address, since a probe's scratch graph is gone
+/// with the probe and the next graph may stand where it stood -- the places it answers for, and
+/// for a cut which half (0 the graph itself, 1 forward, 2 backward).
+using MemberGraphKey = std::tuple<GraphId, std::uint64_t, std::uint32_t, std::uint8_t>;
+
+/// The needs and the cuts one transposition has found and built, shared by every probe it runs and
+/// the build after them (`TransposeShared`, `walk.h`).
+struct TransposeShared {
+    struct Requirements {
+        std::vector<size_t> found;
+        bool settled   = false; // the rounds converged: no later ask probes the member again
+        bool computing = false; // a probe is finding this entry now
+    };
+    std::map<std::pair<MemberGraphKey, std::vector<bool>>, Requirements> needs;
+    std::map<MemberGraphKey, std::pair<SplitGraph, std::string>> splits; // cut and the log it wrote
+    std::vector<std::pair<const camel::runtime::Program *, camel::runtime::ProgramHold>> programs;
+    std::uint64_t readWhileComputing = 0; // a probe read an entry it was in the middle of finding
+};
+
+namespace {
+
+MemberGraphKey graphKeyOf(
+    TransposeState &state, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph *graph, std::uint8_t half = 0) {
+    if (!state.shared) {
+        state.shared = std::make_shared<TransposeShared>();
+    }
+    auto &known = state.shared->programs;
+    size_t at   = 0;
+    while (at < known.size() && known[at].first != program) {
+        ++at;
+    }
+    if (at == known.size()) {
+        known.emplace_back(program, camel::runtime::ProgramHold(*state.context, program));
+    }
+    return MemberGraphKey{graph->id(), graph->revision(), static_cast<std::uint32_t>(at), half};
+}
+
+} // namespace
+
+std::vector<size_t> &needsOf(
+    TransposeState &state, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph *graph, const std::vector<bool> &participates,
+    std::uint8_t half) {
+    return state.shared->needs[{graphKeyOf(state, program, graph, half), participates}].found;
+}
+
+SplitGraph &cutOf(TransposeState &state, camel::runtime::GCGraph *callee, std::ostream &os) {
+    const MemberGraphKey key = graphKeyOf(state, state.program, callee);
+    auto &splits             = state.shared->splits;
+    if (const auto known = splits.find(key); known != splits.end()) {
+        os << known->second.second;
+        return known->second.first;
+    }
+    std::ostringstream log;
+    SplitGraph cut = buildSplitGraph(state.context, state.origin, state.program, callee, log);
+    os << log.str();
+    return splits.emplace(key, std::make_pair(std::move(cut), log.str())).first->second.first;
+}
+
 /// Transposes a call of a callee that answers the pair (value, tangent) **by the content of that
 /// callee**, at whichever path the call stands on -- the straight-line body and an arm both call
 /// this, so the two cannot drift apart, and nothing here reads a record of where the callee came
@@ -192,7 +255,7 @@ std::vector<gc_node_ref_t> cotangentWalkOrder(const camel::runtime::GCGraph *fun
 bool buildTransposeMember(
     TransposeState &state, camel::runtime::GCGraph *function, const GraphId member,
     std::ostream &os, const std::vector<bool> &participates, std::vector<size_t> *needs,
-    bool builtForACallSite) {
+    bool builtForACallSite, camel::runtime::GCGraph *cutSource) {
     camel::runtime::GraphDraftGroup &group = state.group;
     if (state.program == nullptr || function == nullptr) {
         return false;
@@ -220,116 +283,94 @@ bool buildTransposeMember(
     const auto noteUnstatedParameter = [&](size_t param) -> void {
         noteUnstatedParameterOf(walkCtx, param);
     };
+    // The needs are filed under the member's key: its graph's, or for the backward half of a cut
+    // the graph the cut was made from and half 2. Asking for the key makes the table exist, so the
+    // rule path's own `needsOf` finds it.
+    const MemberGraphKey needGraph = cutSource != nullptr
+                                         ? graphKeyOf(state, state.program, cutSource, 2)
+                                         : graphKeyOf(state, state.program, function, 0);
     // A function that declares `#vjp(rule)`, called with tangents, is its rule: the body is not
     // what is transposed (`reverse_rule.cpp`).
     if (!participates.empty() && function->declaredRule("vjp").has_value()) {
         return buildReverseRuleMember(state, function, member, os, participates);
     }
-    // What this member needs is discovered by asking: the body decides which parameters it reads by
-    // asking for their values, and nothing in the type says which. The ask is itself a build, so it
-    // runs in a draft of its own -- a scratch group, destroyed with the members reserved in it --
-    // because the real member's id was reserved before this call and cannot be taken back: what
-    // must not be written into it is exactly what a failed attempt would leave behind. The probe's
-    // log is an `ostringstream` too: a member that succeeds must not print the requests of its own
-    // trial.
-    // One expansion cache for this build and every probe it runs (`closure_expand.h`): the graph a
-    // probe expands and the graph the build after it expands are then the same graph, so the
-    // `calleeNeeds` entry that names it is one entry.
+    // What this member needs is discovered by asking (the body decides which parameters it reads by
+    // asking for their values); the ask is itself a build, run in a scratch group of its own
+    // because the member's id is already reserved and cannot be taken back, with a log of its own
+    // so the build that succeeds prints none of the trial's requests. Needs and cuts live in the
+    // table the whole transposition shares, so a probe and the build after it read one answer.
     if (!state.expansions) {
         state.expansions = makeExpansionCache();
     }
-    if (!state.inProbe) {
-        // One attempt answers only the asks it reaches before the first value it is not handed, and
-        // that attempt stops where the port would be: the port has to exist before the walk that
-        // reads it. So the probe is repeated while its answer grows -- each round is built with the
-        // ports the rounds before it found, and the walk of that round reaches the steps behind
-        // them. A body that reads two parameters' values needs two rounds; the bound is only there
-        // so a state that kept asking for something new cannot spin.
-        std::vector<size_t> found;
-        for (size_t round = 0; round < 8; ++round) {
-            const size_t known = found.size();
-            camel::runtime::GraphDraftGroup scratch(state.context, state.program);
-            TransposeState probe{scratch, state.program, {}, state.context, state.family, true};
-            probe.origin                                = state.origin;
-            probe.expansions                            = state.expansions;
-            probe.calleeNeeds[{function, participates}] = found;
-            std::ostringstream probeLog;
-            // A probe is a scratch graph no source names, so its name comes from no source place.
-            const GraphId probeMember =
-                scratch.reserve("transpose_probe", "transpose_probe", false);
-            std::vector<size_t> asked;
-            (void)buildTransposeMember(
-                probe,
-                function,
-                probeMember,
-                probeLog,
-                participates,
-                &asked,
-                builtForACallSite);
-            for (const size_t at : asked) {
-                if (std::find(found.begin(), found.end(), at) == found.end()) {
-                    found.push_back(at);
-                }
-            }
-            // The ask is the probe's, so the fact it was a parameter's *shape* is the probe's too:
-            // the member being built here answers those parameters from the ports `found` names and
-            // never reaches the ask, so a fact recorded only there would be lost with the probe's
-            // state. Read here for the same reason `found` is: one discovery, not two.
-            if (probe.shapeWanted && !state.shapeWanted) {
-                state.shapeWanted = true;
-                state.shapeParam  = probe.shapeParam;
-                state.shapeName   = probe.shapeName;
-                state.shapeType   = probe.shapeType;
-            }
-            if (found.size() == known) {
-                break;
-            }
+    TransposeShared &shared = *state.shared;
+    auto &entry             = shared.needs[{needGraph, participates}];
+    if (entry.computing) {
+        // An outer probe is finding this entry now: this ask takes what is found so far, which may
+        // still grow. The probe building the entry itself is not counted.
+        if (needs == nullptr) {
+            ++shared.readWhileComputing;
         }
-        // `found` is what this half needs and is recorded on the state; nothing prints it. A
-        // probe line here would make every reading carry a line no cause asked for.
-        state.calleeNeeds[{function, participates}] = found;
-    } else if (needs == nullptr) {
-        // A callee's member a probe's walk asks for: the probe is a discovery, so nothing this
-        // build would write is kept -- the scratch group, the reserved member and the walk are
-        // thrown away with the probe that asked for them. What the caller's call site reads off
-        // the callee is its *signature* (from `participates` and the values the callee's body
-        // reads), and a walked build would refuse at those values before the call site ever
-        // reached the arguments its own body forwards: a callee whose member reads values of its
-        // own parameters would stop the caller's probe before the caller asked anything. So the
-        // callee is probed and nothing is built: the same loop the build above runs, on a scratch
-        // state of its own, answers the set the caller's call site then writes with. Its own
-        // callees take this branch too, so a chain of calls discovers each member's needs without
-        // building any of their graphs.
-        std::vector<size_t> found;
-        for (size_t round = 0; round < 8; ++round) {
-            const size_t known = found.size();
-            camel::runtime::GraphDraftGroup scratch(state.context, state.program);
-            TransposeState probe{scratch, state.program, {}, state.context, state.family, true};
-            probe.origin                                = state.origin;
-            probe.expansions                            = state.expansions;
-            probe.calleeNeeds[{function, participates}] = found;
-            std::ostringstream probeLog;
-            const GraphId probeMember =
-                scratch.reserve("transpose_probe", "transpose_probe", false);
-            std::vector<size_t> asked;
-            (void)buildTransposeMember(
-                probe,
-                function,
-                probeMember,
-                probeLog,
-                participates,
-                &asked,
-                builtForACallSite);
-            for (const size_t at : asked) {
-                if (std::find(found.begin(), found.end(), at) == found.end()) {
-                    found.push_back(at);
+    } else if (!entry.settled) {
+        entry.computing           = true;
+        std::vector<size_t> found = entry.found;
+        bool settled              = false;
+        for (size_t pass = 0; pass < 32 && !settled; ++pass) {
+            const std::uint64_t before = shared.readWhileComputing;
+            bool grown                 = true;
+            // One attempt answers only the asks it reaches before the first value it is not
+            // handed: the port has to exist before the walk that reads it. So the probe repeats
+            // while its answer grows, each round built with the ports the rounds before it found.
+            for (size_t round = 0; round < 8 && grown; ++round) {
+                const size_t known = found.size();
+                entry.found        = found;
+                camel::runtime::GraphDraftGroup scratch(state.context, state.program);
+                TransposeState probe{scratch, state.program, {}, state.context, state.family, true};
+                probe.origin     = state.origin;
+                probe.expansions = state.expansions;
+                probe.shared     = state.shared;
+                std::ostringstream probeLog;
+                // A probe is a scratch graph no source names, so its name comes from no source
+                // place.
+                const GraphId probeMember =
+                    scratch.reserve("transpose_probe", "transpose_probe", false);
+                std::vector<size_t> asked;
+                (void)buildTransposeMember(
+                    probe,
+                    function,
+                    probeMember,
+                    probeLog,
+                    participates,
+                    &asked,
+                    builtForACallSite,
+                    cutSource);
+                for (const size_t at : asked) {
+                    if (std::find(found.begin(), found.end(), at) == found.end()) {
+                        found.push_back(at);
+                    }
                 }
+                // The ask is the probe's, so the fact it was a parameter's *shape* is the probe's
+                // too: a fact recorded only there would be lost with the probe's state.
+                if (!state.inProbe && probe.shapeWanted && !state.shapeWanted) {
+                    state.shapeWanted = true;
+                    state.shapeParam  = probe.shapeParam;
+                    state.shapeName   = probe.shapeName;
+                    state.shapeType   = probe.shapeType;
+                }
+                grown = found.size() != known;
             }
-            if (found.size() == known) {
-                break;
-            }
+            // An answer resting on an entry still being found is kept but not settled: a later ask
+            // runs the rounds again, so mutual recursion is followed until nothing grows.
+            settled = !grown && shared.readWhileComputing == before;
         }
-        state.calleeNeeds[{function, participates}] = found;
+        entry.found     = found;
+        entry.settled   = settled;
+        entry.computing = false;
+    }
+    // A callee's member a probe's walk asks for: the probe is a discovery, so nothing it would
+    // write is kept. The call site reads only the callee's *signature* (from `participates` and
+    // the values its body reads), and a walked build would refuse at those values before the call
+    // site reached the arguments its own body forwards. So the set is found above, nothing built.
+    if (state.inProbe && needs == nullptr) {
         return true;
     }
     // The graph being built takes the ports the walk fills, so it asks for the shape its ports can
@@ -337,10 +378,9 @@ bool buildTransposeMember(
     // resolver, which sees only the type) and this graph still takes the tangents, which is what
     // `same=no` reports until the graph side learns where their cotangents land.
     // The values the body asked for are capture ports of the member, and a port is a parameter of
-    // the type the member is called with -- so the set has to be in hand before the signature is
-    // written, not after the build that reads it. The probe above is the one that found it, and its
-    // answer is read here rather than decided a second time.
-    const std::vector<size_t> &capturesOf = state.calleeNeeds[{function, participates}];
+    // the type the member is called with -- the table above found them, and they are read here
+    // rather than decided a second time.
+    const std::vector<size_t> &capturesOf = entry.found;
     // Which of the law's two readings this signature takes: a fact about the graph, not about the
     // type (`lift.h#liftedParametersOf` says why the two shapes cannot be told apart from a type).
     // `lineage` is the record a forward transform writes on every graph it lifts, so it is the
@@ -1854,7 +1894,11 @@ bool buildTransposeMember(
                                 codeType,
                                 closurePlaces,
                                 &answersOf,
-                                &state.calleeNeeds[{expansion->graph, closurePlaces}],
+                                &needsOf(
+                                    state,
+                                    expansion->program,
+                                    expansion->graph,
+                                    closurePlaces),
                                 expansion->graph->lineage() != rt::kInvalidGraphId);
                             if (transposedType == nullptr) {
                                 return stopArmClosure(
@@ -1885,8 +1929,11 @@ bool buildTransposeMember(
                                 }
                                 arguments.push_back(forwarded);
                             }
-                            for (const size_t idx :
-                                 state.calleeNeeds[{expansion->graph, closurePlaces}]) {
+                            for (const size_t idx : needsOf(
+                                     state,
+                                     expansion->program,
+                                     expansion->graph,
+                                     closurePlaces)) {
                                 if (idx >= codeParams) {
                                     return stopArmClosure("need");
                                 }
@@ -2194,7 +2241,8 @@ bool buildTransposeMember(
                     // arguments of the member, not identities of the callee, so they join
                     // `arguments` and not `callArgs`. A value the arm cannot forward stops the arm
                     // exactly as one of the callee's values would: no partial capture.
-                    for (const size_t idx : state.calleeNeeds[{calleeToTranspose, participates}]) {
+                    for (const size_t idx :
+                         needsOf(state, state.program, calleeToTranspose, participates)) {
                         if (idx >= callInputs.size()) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
@@ -2237,7 +2285,7 @@ bool buildTransposeMember(
                         calleeToTranspose->funcType(),
                         participates,
                         nullptr,
-                        &state.calleeNeeds[{calleeToTranspose, participates}],
+                        &needsOf(state, state.program, calleeToTranspose, participates),
                         calleeToTranspose->lineage() != rt::kInvalidGraphId);
                     Type *const calleeExit =
                         calleeSignature != nullptr ? calleeSignature->exitType() : nullptr;
@@ -3669,7 +3717,7 @@ bool transposePairCall(
     // The cut. The criterion answered that the callee *is* a pair; whether the cut can be built is
     // the cut's own question, and its answer -- in its own words -- is this call's answer. It is
     // never a reason to fall back on another rule for the same call.
-    SplitGraph cut = buildSplitGraph(state.context, state.origin, state.program, call.callee, os);
+    SplitGraph &cut = cutOf(state, call.callee, os);
     if (cut.forward == nullptr || cut.backward == nullptr) {
         return fail(
             cut.stop.why.empty()
@@ -3712,7 +3760,8 @@ bool transposePairCall(
     }
     // The member: the transposition of the **second half**, built once per graph (the map the main
     // walk fills too), so two calls of one callee call one member.
-    GraphId member = rt::kInvalidGraphId;
+    rt::GCGraph *const callee = call.callee;
+    GraphId member            = rt::kInvalidGraphId;
     if (const auto known = state.callees.find({cut.backward, {}}); known != state.callees.end()) {
         member = known->second;
     } else {
@@ -3721,7 +3770,7 @@ bool transposePairCall(
             "transpose_of_" + std::string(cut.backward->name()),
             cut.backward->nameComesFromSource());
         state.callees.emplace(TransposeState::MemberKey{cut.backward, {}}, member);
-        if (!buildTransposeMember(state, cut.backward, member, os, {}, nullptr, true)) {
+        if (!buildTransposeMember(state, cut.backward, member, os, {}, nullptr, true, callee)) {
             return fail("the second half of the callee cannot be transposed");
         }
     }
@@ -3736,13 +3785,13 @@ bool transposePairCall(
         cut.backward->funcType(),
         {},
         &answersOf,
-        &state.calleeNeeds[{cut.backward, {}}],
+        &needsOf(state, state.program, call.callee, {}, 2),
         memberLifted);
     if (memberType == nullptr || memberType->exitType() == nullptr) {
         return fail("the second half of the callee has no transposition signature");
     }
     // The values the member takes for the parameters it answers nothing for, and then the values
-    // the member asked for (`calleeNeeds`), in that order: the order the signature wrote them in.
+    // the member asked for (the table), in that order: the order the signature wrote them in.
     // Which parameters those are is this file's reading of the second half's signature
     // (`transposedPlacesOf`, which starts from the lift law's answer in
     // `lift.h#liftedParametersOf`), the same entry `transposeSignature` above built the member's
@@ -3769,7 +3818,7 @@ bool transposePairCall(
         }
         arguments.push_back(placed);
     }
-    for (const size_t at : state.calleeNeeds[{cut.backward, {}}]) {
+    for (const size_t at : needsOf(state, state.program, call.callee, {}, 2)) {
         if (half + at >= call.arguments.size()) {
             return fail("the call does not carry a value the member needs");
         }

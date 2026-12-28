@@ -21,7 +21,7 @@
  * built, `buildTransposeMember`), and this graph is only the source it is built from. A source
  * whose reading is not the ordinary one (a lifted graph, `lineage`) is refused by name: the lift
  * law's reading of its parameters is a different signature, and a copy that dropped the record
- * would transpose a different function than the one the caller wrote (`rule 9.9`, refuse by name
+ * would transpose a different function than the one the caller wrote (`rule 12.1`, refuse by name
  * rather than a wrong derivative).
  */
 
@@ -35,8 +35,8 @@
 namespace camel::transforms {
 
 /// The expanded graph of one closure code, owned by the cache the transpose state carries so that
-/// the probe rounds and the member that follows read the same graph (and the `calleeNeeds` key that
-/// names it is one key).
+/// the probe rounds and the member that follows read the same graph (and the requirements entry
+/// that names it is one entry).
 struct ClosureExpansion {
     /// The expanded graph: the code with the captures as its leading ordinary parameters.
     rt::GCGraph *graph = nullptr;

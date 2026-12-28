@@ -129,7 +129,7 @@ bool MemberWalk::nodeClosureCall(
         codeType,
         call.participates,
         &answersOf,
-        &state.calleeNeeds[{code, call.participates}],
+        &needsOf(state, call.program, code, call.participates),
         code->lineage() != rt::kInvalidGraphId);
     if (transposedType == nullptr || transposedType->normTypesCount() == 0) {
         refuse(TransposeRefusalCause::CallNoTranspose);
@@ -166,7 +166,7 @@ bool MemberWalk::nodeClosureCall(
     }
     // The values the expanded member needs and its own parameters cannot give it: the capture
     // ports of the signature, in the set's order, forwarded from the same source values.
-    for (const size_t idx : state.calleeNeeds[{code, call.participates}]) {
+    for (const size_t idx : needsOf(state, call.program, code, call.participates)) {
         if (idx >= params) {
             refuse(TransposeRefusalCause::CallNoTranspose);
             os << " node=" << ref << " callee=" << calleeName << " need=" << idx << '\n';
@@ -913,7 +913,7 @@ bool MemberWalk::nodeCallFunc(
     // The member, built as the shape the participating set names -- the same build the
     // arm path asks for, one graph per callee. It is built **before** the signature is
     // asked for, because the build is what discovers the values the member needs
-    // (`TransposeState::calleeNeeds`, from the probe the build runs first) and those
+    // (the shared requirements table, from the probe the build runs first) and those
     // values are capture ports of the signature: a type written before the discovery
     // would name a member that is one argument short.
     {
@@ -954,7 +954,7 @@ bool MemberWalk::nodeCallFunc(
         callee->funcType(),
         participates,
         &answersOf,
-        &state.calleeNeeds[{callee, participates}],
+        &needsOf(state, state.program, callee, participates),
         callee->lineage() != rt::kInvalidGraphId);
     if (transposedType == nullptr || transposedType->normTypesCount() == 0) {
         refuse(TransposeRefusalCause::CallNoTranspose);
@@ -1043,7 +1043,7 @@ bool MemberWalk::nodeCallFunc(
     // set's order -- which is the order the member's capture ports stand in. A value
     // that cannot be forwarded refuses the whole call: a capture port left unfilled is
     // a member called with a hole in its list, which is worse than a refusal.
-    for (const size_t idx : state.calleeNeeds[{callee, participates}]) {
+    for (const size_t idx : needsOf(state, state.program, callee, participates)) {
         if (argumentAt + idx >= inputs.size()) {
             refuse(TransposeRefusalCause::CallValueMissing, idx);
             os << " param=" << idx << " node=" << ref << " arg=" << idx
