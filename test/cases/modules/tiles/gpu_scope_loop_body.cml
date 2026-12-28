@@ -1,0 +1,61 @@
+/**
+ * A LOOP a `#on(tiles::gpu(0))` scope cannot lower whole: the body and the arms written in it
+ * are segments of their own (docs/design/targets/gpu/README.cn.md 66;
+ * docs/design/targets/gpu/compile.cn.md 2, 5). A segment does not cross an arm or a loop body,
+ * and the LOOP node itself stays on the host unless the whole structure can be lowered there.
+ *
+ * `sequence` writes a loop whose value is the sequence of its rounds and reads the last round.
+ * The source loop carries the collection slot its value delivers, so Tiles compiles it no more
+ * whole than a loop whose condition it cannot lower: the LOOP is not a segment, the operator
+ * written in its body is a segment, and the call is written in the loop body, so it runs once
+ * per round. `branching` writes an `if` in the body: each arm is a segment of its own, in the
+ * arm's region, and the PICK stays on the host. `reduction` writes a body of the shape a
+ * terminal loop reader was lifted for (a reduction in the state update, `->last` after it): the
+ * reader has no device program and stays on the host, and the operators beside it in the body
+ * are a segment.
+ *
+ * What the report prints before `tiles::compile` is the analysis of the graph: one region per
+ * body or arm, the LOOP excluded with the reason its whole lowering is refused
+ * (`unsupported_loop_form`), and no node written in the loop excluded `inside_loop`. After the
+ * pass the same lines report the calls it cut: one per region, the arm calls in their arms.
+ *
+ * Red when: a node written in the loop body is excluded `inside_loop` or the LOOP is a segment;
+ * the arms are one region instead of two; a body segment is missing from the loop body (the
+ * value is the one a single round gives, not the loop's); or the reader with no device program
+ * is refused inside the scope.
+ */
+
+import tiles
+
+import { reshape, sum } from tensor
+
+import { regions } from tiles
+
+#on(tiles::gpu(0))
+func sequence(x: f32[3]) => f32[3] {
+    let ys = loop y = x for k in [1, 2] do y + x
+    return ys->last
+}
+
+#on(tiles::gpu(0))
+func branching(flag: bool, x: f32[3]) => f32[3] {
+    let ys = loop y = x for k in [1, 2] do if flag then y + x else y - x
+    return ys->last
+}
+
+#on(tiles::gpu(0))
+func reduction(x: f32[3]) => f32[3] {
+    let ys = loop y = x for k in [1, 2] do y + x * f32(sum(y))
+    return ys->last
+}
+
+func main() sync {
+    let x = reshape<[3]>([1.0, 2.0, 3.0] as f32[])
+    println('sequence ' + regions<sequence>())
+    println('branching ' + regions<branching>())
+    println('reduction ' + regions<reduction>())
+    println(
+        'value {}'->format<
+            sum(sequence(x)) + sum(branching(true, x)) + sum(branching(false, x)) + sum(reduction(x))
+        >)
+}

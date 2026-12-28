@@ -35,6 +35,7 @@
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace camel::tiles {
@@ -61,7 +62,8 @@ std::optional<DType> narrowElementType(ty::Type *type) {
 std::string eligibility(
     const rt::ResourceOwner &graphs, const std::shared_ptr<camel::core::context::Context> &context,
     const rt::GCGraph &graph, rt::gc_node_ref_t id, camel::facts::Store &facts, bool device,
-    bool invocationShapes, std::span<const rt::gc_node_ref_t> metadataInputs) {
+    bool invocationShapes, std::span<const rt::gc_node_ref_t> metadataInputs,
+    std::string_view loopReason) {
     const auto *node = graph.node(id);
     // Whether the node is a statement of a block, ordered by the edges that order one. The order of
     // a `sync` block is its chain, so a node the chain reaches is a statement as much as one the
@@ -77,7 +79,12 @@ std::string eligibility(
     if (node->kind == rt::GCNodeKind::Loop) {
         if (ordered && !device)
             return "control_edge";
-        return loopEligibility(graphs, context, graph, id, facts);
+        // Whether the whole loop can be lowered is the loop's own answer, asked once before the
+        // nodes written in it are read. A loop whose whole lowering is refused stays on the host,
+        // and the design cuts the body and the arms written in it into segments of their own
+        // (docs/design/targets/gpu/compile.cn.md 2, 5; README 66): the reason names the structure
+        // that stays on the host, not the operators written in it.
+        return std::string(loopReason);
     }
     if (node->kind != rt::GCNodeKind::Oper)
         return "node_kind";
@@ -442,17 +449,31 @@ SegmentAnalysis analyzeRegions(
     // or a part of a LOOP.
     const rt::ControlRegions control(graph);
 
-    // The nodes of the condition and of the body of a loop are the loop's: a region that holds
-    // the LOOP node holds them, and what they read from outside is read by the LOOP node.
+    // The nodes of the condition and of the body of a loop are the loop's when the whole loop is
+    // lowered: a region that holds the LOOP node holds them, and what they read from outside is
+    // read by the LOOP node. A loop whose whole lowering is refused stays on the host, and the
+    // design cuts its body and the arms written in it into segments of their own
+    // (docs/design/targets/gpu/compile.cn.md 2, 5; README 66): the nodes written in it are not the
+    // loop's then, and each answers by its own operator, placement and scope. So the loop's own
+    // answer is asked first, and its nodes stay the loop's only when that answer is that the
+    // structure can be lowered whole.
     std::vector<bool> insideLoop(nodes.size(), false);
     std::vector<std::vector<rt::gc_node_ref_t>> loopReads(nodes.size());
+    std::vector<std::string> loopReasons(nodes.size());
     for (rt::gc_node_ref_t id = 0; id < graph.nodeCount(); ++id) {
         if (graph.node(id)->kind != rt::GCNodeKind::Loop) {
             continue;
         }
         const rt::LoopView view(graph, id);
-        for (auto inner : view.regionNodes()) {
-            insideLoop[inner] = true;
+        // A loop no placement this selection reads puts on the device cannot be a region here, and
+        // its nodes stay the loop's as they always were: the placement answer is what it gives,
+        // and the whole lowering is not asked of it.
+        if (!(placedDevice && scopes != nullptr && !scopes->covers(graph, id)))
+            loopReasons[id] = loopEligibility(graphs, context, graph, id, facts);
+        if (loopReasons[id].empty()) {
+            for (auto inner : view.regionNodes()) {
+                insideLoop[inner] = true;
+            }
         }
         // Every value the regions read, constants included: this is dependency analysis (was the
         // read computed outside the loop?), not the loop's capture list. A constant is not a
@@ -478,7 +499,8 @@ SegmentAnalysis analyzeRegions(
                 facts,
                 device,
                 placedDevice && device,
-                metadata.inputs);
+                metadata.inputs,
+                loopReasons[id]);
         nodes[id].eligible = reasons[id].empty();
         nodes[id].embedded =
             graph.node(id)->kind == rt::GCNodeKind::Data && graph.node(id)->dataIndex < 0;
@@ -503,6 +525,14 @@ SegmentAnalysis analyzeRegions(
                 nodes[id].inputs.end(),
                 loopReads[id].begin(),
                 loopReads[id].end());
+            if (!loopReasons[id].empty()) {
+                // A loop that stays on the host delivers the body's and the condition's values
+                // through its With inputs: they are what the loop node reads, so the nodes that
+                // compute them are live through it and the segments written in the loop reach the
+                // loop's value (a region holds the members reachable from what the program reads).
+                for (auto edges : {graph.withInputsOf(id)})
+                    nodes[id].inputs.insert(nodes[id].inputs.end(), edges.begin(), edges.end());
+            }
         } else {
             for (auto edges : {graph.normInputsOf(id), graph.withInputsOf(id)})
                 nodes[id].inputs.insert(nodes[id].inputs.end(), edges.begin(), edges.end());
