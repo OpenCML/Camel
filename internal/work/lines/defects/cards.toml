@@ -31,11 +31,6 @@ do = "deep_enum_chain 变慢（约 85×）：① 构建机同二进制量 n=1/10
 done = "100 万节点回到个位数秒；用例与预算不动；四后端 20 万对照；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1083"
-do = "转置需求只算一次：需求表移出 TransposeState 成整次共用、probe 与真建读写；键=已提交图 GraphId+版本，切半用源图键+哪一半+参与位置（禁裸指针）；buildSplitGraph 切半同键共用、放长命草稿组；未定条目不当已定、递归互求到不再增长；两处 probe 循环合一。"
-done = "grad(vmap(sq)) 每（图,参与位置）需求只求一次、草稿图随不同成员线性；转置/vmap/jvp/nn 计划读数不变（期望不动）；报编译毫秒前后各一次；净行数不增；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1086"
 do = "带 with 参数的泛型函数作值/作 with 实参：只做规则已允许的半——with 参数全写明的 simplify<strict: false> 应成立；检查器记录写对、bindGenericAs 照读、删个数比较；默认 with 不补全进值（参考 230/251，放宽归负责人）；三条示例不动；排 1058 交回后同车道。"
 done = "全写明 with 的泛型函数作值/作 with 实参成立且记录写对；bindGenericAs 个数比较删净照读记录；无 with 形态不变；三条示例不动；另回一句普通函数默认 with 同位置接受/拒绝+一例；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
@@ -44,3 +39,8 @@ done = "全写明 with 的泛型函数作值/作 with 实参成立且记录写�
 id = "C-1216-1091"
 do = "1091：defun 报 family 类型取了同族纯端口（members.front() 按 TypeId 先到），冷热 TypeId 序不同→输出不同。修：族类型取各变体效应并集（原则 7.2，用文件里分派处已有那份；无变体族按声明）；报告与诊断共用小函数，members.front()->type->toString() 几处换掉；不改期望；另列 TypeId/指针次序影响输出图处。"
 done = "冷热同形、family_shape 转绿；效应并集只由程序决定；报告/诊断同一小函数；TypeId/指针次序影响输出图的处清单；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1101"
+do = "974 同类隐患：src/stdlib/tiles/src/shape_metadata.cpp:34 everyDirectCall 用 graph->staticGraphRefs()（by-value 视图）判「是否被当函数值持有」，by-name 静态引用会漏；需 program-aware 的 static 视图（或复用 reachable 按名解析）。先只读确认漏判例再修。"
+done = "tiles everyDirectCall 对 by-name 静态引用不漏判（program-aware 静态视图或复用 reachable）；一例钉住；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
