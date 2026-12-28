@@ -526,3 +526,8 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 - **修法**：补表时用与 `enclosingTable` 同一条规则求归属——**把那条规则提成一个函数、两边共用（条目图按 fresh 映射），再加上按名静态函数值也算名字；不许各留一套**。
 - **修好后另答一问（不动码）**：键里已写明模块、set 里按模块就能找到表，按名解析为什么还要看 home 的 import？若只为让单独拿出来的函数值带上够用的表，**这些补 import 的遍历能不能整段删掉、改成取函数值时一次算清**？
 - 已转 lane-graph-fuse；临时诊断笔撤净、第一笔格林才交回。
+
+## 2026-12-29T07:12+08:00 1118 打印证实 D-1229-78（run 20261229_063932_36724_a6bs，tip 19d139d2d9，fvm）
+- 原样：[dbg walk] visited=286；[dbg key] graph=__g_496__$closure10 id=1593 outer=493 home=@stdlib#2/vjp.cml root=@entry/library_grad_after_inline.cml；key=[21:@stdlib#2/prelude.cml20:prelude::range_count17:(r: Range) => int1:01:01:05:plain] keyModule=@stdlib#2/prelude.cml inSet=1；home import=@stdlib#2/laws.cml / rulesets/transpose.cml / transforms.cml / types.cml（无 prelude）；set table=prelude.cml entry=[21:prelude.cml…range_count…plain]；chain 1593→493(vjp::with_grad，表 vjp，outer=1)→1(__root__，entry 模块表，outer=0)。
+- 结论：**① prelude 表有该条、键逐字相同**（module/qualifiedName/声明签名/overload/kind 全同）→不是键差异；**② home=vjp 缺 import 链接**（imports 无 prelude）；**③ 补表遍历 visited=286 没有 closure10 一行**——graphHome 里没有它（不是先被别的表走到，而是没走到），旧表条目按值走不到；closure10 只按名静态/外层链挂在 vjp 表下。→ D-1229-78 成立：`enclosingTable` 规则提成 `enclosingTableBy` 共用 + 补表处逐张交付图（closure）求 home 补 import（同一次 `eachNamedReference` 收按名调用+静态值）。
+- 车道接下来：落码、撤诊断笔（e051691937e/8adb2153d1d）、rebase、两计划读数对 **387** 表、规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree 交回第一笔；交回里答 DM 的「为什么按名解析还需要 home 的 import / import-patching 遍历能否整个删掉改为取函数值那一刻算一次」（不写码）。1101 等其第一笔落地再开修（预案：现成 `Program::staticGraphRefs`+传 `rt::Program*`，不加遍历不碰 kernel；需动 kernel refNames 枚举先报）。
