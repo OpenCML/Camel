@@ -26,11 +26,6 @@ done = "该形态冷写/热读与 --no-cache 逐字同或按名拒且不写坏�
 after = ["C-1216-959"]
 
 [[card]]
-id = "C-1216-983"
-do = "966 回归（861 换底见 27 条 rules/RuleInvalid：modules.rules 23 + compile.rulesets 1 + transforms 3；float_combine condition 5 参 vs sides 5(2 const)）——查 966 登记路（with 参数从类型数 vs 声明；when/lhs 模板未定型）并修或 1 小时内撤 966。"
-done = "modules.rules/compile.rulesets/modules.rules_quant 点名绿；27 条逐条；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree；单独一批先合。"
-
-[[card]]
 id = "C-1216-998"
 do = "known_fail 无卡：compositions.vmap_grad_f XFAIL，墙=vmap 仍提升 vjp::grad 的体（first_with_as_param，vjp.cml:192）。vmap 对『无输入随批变』的调用应原样留下、不进被调体（jvp 同判据）；先查判『随批变』没沿实参查还是按被调一律提升，修在该处；留下的梯度函数再被批变 x 调用若遇墙先报再做。"
 done = "vmap 对无随批变输入的调用原样留下（jvp 同判据）；grad_vmap_f/vmap_grad_f 四后端绿摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
