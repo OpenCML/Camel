@@ -57,7 +57,7 @@ done = "9 条慢红转绿（对 374/373 表 NEW 0）；规则 29/30；guards/AST
 
 [[card]]
 id = "C-1216-1033"
-do = "375 唯一新红 benchmarks.rq3.rnn_residual.prl：forward_only 实跑 live_blocks=-1 bytes=-524288（期望 0）；fvm/nvm/jit 过；374 过；批 J 后出现，疑 1026 pullback LoopReaders 默认 true→false，次查 1011/982；复现、定因、修或回退。"
+do = "375 新红 benchmarks.rq3.rnn_residual.prl（forward_only live_blocks=-1 bytes=-524288，期望 0）；D-1228-102 直跑 50 趟（n=1 ×40、n=10 ×10）0 红未复现；修=等 worker 释放后读/收集计 worker 持有块、不改期望，候 906；再红即查 982/1011/1026。"
 done = "rnn_residual.prl 四后端绿（期望 0）；对 374 表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
