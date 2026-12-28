@@ -550,8 +550,11 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
         // A name the row table does not hold can still be an import or a built-in the graph
         // builder finds through an entity (a native generic such as `ones`, `sum`). So can a name
         // opened by `using namespace`: the opened row holds it without saying which module, and
-        // the built-in layer still answers when no opened namespace declares it.
-        if (!site.row.held || site.row.opened || (!askImported && !askBuiltin && !askOwn)) {
+        // the built-in layer still answers when no opened namespace declares it. A held row that
+        // answers with a value of its own (a local or module value binding, a decorated name) is
+        // not such a name: its binding shadows the import and prelude layers, as it does for a
+        // name read.
+        if (!site.row.held || site.row.opened) {
             askImported = true;
             askBuiltin  = true;
         }
@@ -1956,7 +1959,9 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
     // written signature alone: the written form can accept a type the rule itself refuses
     // (`operator ==::<T>` is written over one `T` but takes only arrays, tuples and structs of
     // comparable parts). Ask the rule itself with the concrete arguments; no answer means the
-    // arguments are not concrete enough to ask. `std::nullopt` is "not askable", false "refused".
+    // arguments are not concrete enough to ask, or a rule with no written signature has no answer
+    // at a position that states no type and names no refusal. `std::nullopt` is "not askable",
+    // false "refused".
     const auto askRuleResolver = [&](Fit &target,
                                      const Fit *written  = nullptr,
                                      bool enterArguments = true) -> std::optional<bool> {
@@ -2079,6 +2084,23 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
         const auto resolved =
             resolver->resolveForCall(explicitTypes, site.expected, withActual, normActual, statics);
         if (!resolved.has_value() || *resolved == nullptr) {
+            // A rule with no written signature that does not answer the call here and names no
+            // refusal for these arguments has not refused it: its result can depend on what the
+            // position states (a tensor dtype the call names or the position gives), which the
+            // checker holds only where the position states a type. At a position that states
+            // none, that call is undecided, not a no-match; the builder asks the rule again with
+            // the position type it has there.
+            if (candidate.signature == nullptr && site.expected == nullptr &&
+                !resolver
+                     ->explainCallRejection(
+                         explicitTypes,
+                         site.expected,
+                         withActual,
+                         normActual,
+                         statics)
+                     .has_value()) {
+                return std::nullopt;
+            }
             return false;
         }
         target.nativeSignature = *resolved;
