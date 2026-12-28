@@ -42,5 +42,5 @@ done = "该用例 exit 0；-Changed 对 379 逐名 NEW 0；规则 29（改期望
 
 [[card]]
 id = "C-1216-1078"
-do = "查 1017 的 -Changed 新红 impl_body_effect.body_within_declaration（期望 forward=1.0，实得 4.0；用例自 8c60 未变；378→379 间 43 笔，疑 native 声明/defun 可达族）并修。"
-done = "该用例 exit 0 且 forward=1.0；-Changed 对 379 逐名 NEW 0（除已卡红）；规则 29/30；guards/AST/traces；树净、枝尖/底/merge-tree。"
+do = "同一源码同一例（impl_body_effect.body_within_declaration）有时跑内核（forward=1.0）有时跑体（forward=4.0）；体本就是语义、无合适内核时跑体允许、不改那行不加报错。40 次×四条件（基线/关缓存/setarch -R/并发 8）查不确定来源；四组不红就对比 380 与 80cd 两次红运行的构建与环境，写清后关到观察。"
+done = "根因写明（或四组不红时两次红运行的构建/环境对比）；按普通缺陷排、不压最前；观察后关。"
