@@ -2784,10 +2784,24 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
                 if (fitted.size() > 1) {
                     // Both (or more) take the arguments in this pass: no declaration order
-                    // chooses between them. The signatures shown are the ones the call would
-                    // be made with, decorated forms included.
-                    // Overloads told apart by their conditions are listed each with the condition
-                    // it wrote (design principles 6.4).
+                    // chooses between them. The overload record lists each candidate as the
+                    // report shows it -- its written signature, and the condition it wrote when
+                    // every one of them wrote one (design principles 6.4); the builder prints the
+                    // record's list. A call the record holds no list for is named here, as before.
+                    const GCT::TypedTree::TypedNode *typed = typedRecordOf(gct);
+                    const GCT::TypedTree::ResolutionRecord *resolution =
+                        typed != nullptr ? typed->resolution.get() : nullptr;
+                    if (resolution != nullptr &&
+                        resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous &&
+                        !resolution->ambiguity.empty()) {
+                        rejectAmbiguousCall(
+                            graphs->front()->name(),
+                            argumentTypes,
+                            resolution->ambiguity,
+                            gct);
+                    }
+                    // The signatures shown are the ones the call would be made with, decorated
+                    // forms included.
                     const bool allConditioned =
                         std::all_of(fitted.begin(), fitted.end(), [&](const auto &g) {
                             return whenClauses_.contains(g.get());
