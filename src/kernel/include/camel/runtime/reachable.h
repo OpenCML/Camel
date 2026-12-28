@@ -27,9 +27,10 @@ std::vector<GCGraph *> collectReachableGraphs(const Program &program);
 /// the table of the graph that holds it, up to the program's root table. A graph no table reaches
 /// has none; no default table is guessed for it.
 const EnvTable *enclosingTableOf(const Program &program, const GCGraph *graph);
-/// The table recorded for `graph` when it was taken into `program`: the one record the program
-/// keeps for the graph, and the one answer every value a transform or an engine makes over a graph
-/// asks. A graph the program holds with no recorded table is an internal error naming the graph.
+/// The same derivation, checked for the internal invariant that the program has a table for the
+/// graph: a graph a caller holds and reads names in is an internal error when no table answers for
+/// it. The one derivation is `Program::enclosingTable`; this name is the answer every value a
+/// transform or an engine makes over a graph asks, and it observes that invariant at the call.
 const EnvTable *holderTableOf(const Program &program, const GCGraph *graph);
 /// The graphs a function value reaches through the graph it holds and the environment table it
 /// carries: the graph's references and by-name callees, every graph an entry of that table (or of

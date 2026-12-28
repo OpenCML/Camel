@@ -427,7 +427,7 @@ static const runtime::Program *specializePlacementCalls(
             if (kind != runtime::GCNodeKind::Func && kind != runtime::GCNodeKind::Call)
                 continue;
             const auto *target = kind == runtime::GCNodeKind::Func
-                                     ? program.calleeOf(program.tableForGraph(graph), graph, n)
+                                     ? program.calleeOf(program.enclosingTable(graph), graph, n)
                                      : targets.at(graph, n);
             if (!target)
                 continue;

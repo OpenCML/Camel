@@ -174,9 +174,9 @@ bool makeEscapedConstant(
     // value (the D7 rule) is read by the check after the frame's count is given back.
     auto &heap         = camel::core::mm::autoSpace();
     auto *emptyClosure = TupleType::create(std::vector<Type *>{});
-    const EnvTable *constantTable = target->tableForGraph(slotGraph);
+    const EnvTable *constantTable = target->enclosingTable(slotGraph);
     if (constantTable == nullptr) {
-        constantTable = program->tableForGraph(slotGraph);
+        constantTable = program->enclosingTable(slotGraph);
     }
     auto *constant = ::Function::createConstant(made, emptyClosure, heap, constantTable);
 

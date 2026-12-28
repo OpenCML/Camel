@@ -75,42 +75,25 @@ std::vector<GCGraph *> collectReachableGraphs(const Program &program, GCGraph *r
 }
 
 const EnvTable *enclosingTableOf(const Program &program, const GCGraph *graph) {
-    // A graph a transform made names no module of its own: it takes the table of the graph that
-    // holds it. Walk out through the graphs that contain it; a module table is its home at the
-    // first graph the program maps to one, and the program's root table answers at the root. A
-    // graph no table reaches has no table; no default is guessed for it.
-    const GCGraph *current = graph;
-    for (size_t depth = 0; current != nullptr && depth < 1024; ++depth) {
-        if (const EnvTable *table = program.tableForGraph(current); table != nullptr) {
-            return table;
-        }
-        if (current == program.root()) {
-            return program.rootTable();
-        }
-        const GraphId outer = current->outerGraphId();
-        if (!isValid(outer) || outer == current->id()) {
-            break;
-        }
-        const GCGraph *parent = program.graph(outer);
-        if (parent == nullptr || parent == current) {
-            break;
-        }
-        current = parent;
-    }
-    return nullptr;
+    // A graph's table is derived from the program's table set and the graphs: the table that owns
+    // the graph as an entry, else the table of the graph that holds it through its outer chain,
+    // and the program's root table for the root and for a graph no table names. No
+    // graph-to-table index is kept on the program; the tables and the root table's value are the
+    // record.
+    return program.enclosingTable(graph);
 }
 
 const EnvTable *holderTableOf(const Program &program, const GCGraph *graph) {
     GUARD(graph != nullptr, "Internal error: the table of no graph was asked for.");
-    const EnvTable *recorded = program.recordedTable(graph);
+    const EnvTable *table = program.enclosingTable(graph);
     GUARD(
-        recorded != nullptr,
+        table != nullptr,
         std::format(
-            "Internal error: graph '{}' (#{}) has no table recorded in the program that holds "
-            "it; the table is recorded when the graph is taken in.",
+            "Internal error: graph '{}' (#{}) has no table in the program that holds it; the "
+            "program attaches no table set its names resolve in.",
             graph->name(),
             toValue(graph->id())));
-    return recorded;
+    return table;
 }
 
 namespace {

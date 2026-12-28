@@ -943,7 +943,7 @@ class EncodeSession {
                 // belongs to; that program is not the one being encoded here.
                 const camel::runtime::EnvTable *heldTable =
                     heldProgram != nullptr && heldGraph != nullptr
-                        ? heldProgram->recordedTable(heldGraph)
+                        ? heldProgram->enclosingTable(heldGraph)
                         : nullptr;
                 GUARD(
                     heldTable != nullptr,
@@ -973,14 +973,15 @@ class EncodeSession {
                     target = bound;
                 }
             }
-            // The value carries the table the program records for the graph it names. The graph
-            // was taken into the program by the party that made it, and that record is the one
-            // table the value, a call through it and every later reader ask.
-            const camel::runtime::EnvTable *targetTable = program_.recordedTable(target);
+            // The value carries the table the graph reads its names in: the table that owns the
+            // graph as an entry, else the table the graph's outer chain reaches, else the root
+            // table. The program keeps no graph-to-table record; the tables answer for the graphs
+            // they hold and the value, a call through it and every later reader ask that table.
+            const camel::runtime::EnvTable *targetTable = program_.enclosingTable(target);
             GUARD(
                 targetTable != nullptr,
                 std::format(
-                    "Internal error: graph '{}' has no table recorded in program '{}'; a function "
+                    "Internal error: graph '{}' has no table in program '{}'; a function "
                     "value made in graph '{}' names it.",
                     target != nullptr ? target->name() : std::string{"<none>"},
                     program_.root() != nullptr ? program_.root()->name() : std::string{"<none>"},
