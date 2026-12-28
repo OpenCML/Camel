@@ -32,7 +32,6 @@
 #include "camel/utils/type.h"
 #include "core/module/entity_internal.h"
 #include "typecheck/generics.h"
-#include "typecheck/instance_probe.h"
 
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/collection.h"
@@ -754,27 +753,9 @@ const GCT::TypedTree::TypedNode *Builder::typedRecordOf(const GCT::node_ptr_t &g
     // keeps reading the declaration tree.
     if (const auto *instance = camel::compile::typecheck::currentInstanceRecordOf(tree, id);
         instance != nullptr) {
-        const GCT::TypedTree::TypedNode *record =
-            camel::compile::typecheck::instanceTyped(*instance, tree, id, sharedRoundPath());
-        camel::utils::phase::count(
-            record == nullptr ? (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
-                                     ? "typecheck.instance.read.type_missing_overlay"
-                                     : "typecheck.instance.read.type_missing")
-                              : "typecheck.instance.read.type",
-            1);
-        return record;
+        return camel::compile::typecheck::instanceTyped(*instance, tree, id, sharedRoundPath());
     }
-    const GCT::TypedTree::TypedNode *record = tree->typed().find(id);
-    // Step-0 probe: how many records read here stand inside a generic instance copy.
-    if (camel::compile::typecheck::insideInstanceCopy(tree, id)) {
-        camel::utils::phase::count(
-            record == nullptr ? (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
-                                     ? "typecheck.instance.read.type_missing_overlay"
-                                     : "typecheck.instance.read.type_missing")
-                              : "typecheck.instance.read.type",
-            1);
-    }
-    return record;
+    return tree->typed().find(id);
 }
 
 Type *Builder::typedTypeOf(const GCT::node_ptr_t &gct) const {

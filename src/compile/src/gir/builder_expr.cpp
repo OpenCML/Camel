@@ -1106,11 +1106,10 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         if (tree->isBlockEdit(gct) && tree->isReferenceWrite(gct)) {
             referenceWriteTargets_.insert(drefNode);
         }
-        recordOperatorResolution(written, gct, drefNode);
         LEAVE("DREF");
         return drefNode;
     }
-    // The name rows, local scopes through the prelude: read and recorded in `name_resolver.cpp`.
+    // The name rows, local scopes through the prelude: read in `name_resolver.cpp`.
     ValueLookup lookup = resolveValueName(written, name, gct);
     if (lookup.form == ValueLookup::Form::Node) {
         node_handle_t node = lookup.node;
@@ -1388,7 +1387,6 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             oneLayer = builtinLayerNamed(name, e);
         }
         if (oneLayer.has_value()) {
-            recordOverloadSet(gct, *oneLayer, lookup.resolution.layer, true);
             node_handle_t drefNode{graph->addDrefNode(
                 std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{oneLayer->ops})};
             registerNodeOrigin(context_, drefNode, gct, "gir.dref");
