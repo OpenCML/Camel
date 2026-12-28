@@ -32,6 +32,7 @@
 import { spawnSync } from './child-process.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
+import { dropOldPromotionRecords } from './promotion-retention.mjs'
 
 /** How many times the records are merged and pushed before the landing is left to the merge seat. */
 export const RECORD_LANDING_ATTEMPTS = 5
@@ -80,6 +81,9 @@ function git(cwd, args, allowFailure = false) {
  * the tip it lands on: two records are alike enough that git would read each side as renaming the
  * same old file to a different name, and refuse a merge in which no file is changed twice.
  *
+ * The retention rule is applied to the merged tree as well: each side kept its own newest records, so
+ * together they hold more than the rule keeps, and the cap on internal files would refuse the push.
+ *
  * Answers `{ sha }` or `{ said }` -- the git lines that refused the merge -- so a refused merge and
  * a made one are told apart by the caller.
  */
@@ -115,6 +119,8 @@ export function mergeRecordsOntoTip({ tree, on, recordCommit, recordBranch, repo
         git(tree, ['rm', '--quiet', '--cached', '--', ...durations])
         for (const file of durations) fs.rmSync(path.join(tree, file), { force: true })
     }
+    dropOldPromotionRecords(path.join(tree, reports))
+    git(tree, ['add', '-u', '--', reports])
     git(tree, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', `Merge ${recordBranch} into integration`])
     return { sha: git(tree, ['rev-parse', 'HEAD']) }
 }
