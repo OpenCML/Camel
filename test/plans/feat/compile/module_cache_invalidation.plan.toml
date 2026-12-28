@@ -1,13 +1,13 @@
 id = "compile.module_cache_invalidation"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "The cache's invalidation table: a change to a library's interface or arrangement facts refuses the dependent's entry, and an interface two imports away refuses it too; a top-level value change keeps the entry while the answer takes the new value; a warning is replayed; a library function that writes a lambda is written with its nested graph and hit, while a change inside the lambda keeps the importer's entry. A unit that declares rules has its rules written to its record by module and name and registers them again on a hit; rulesets.probe_missing holds a nested graph and a static function-typed constant and hits, while opt and rulesets.transpose and rulesets.vmap still miss for a reason that is not a rule and not a nested graph."
+desc = "The cache's invalidation table: a change to a library's interface or arrangement facts refuses the dependent's entry, and an interface two imports away refuses it too; a top-level value change keeps the entry while the answer takes the new value; a warning is replayed; a library function that writes a lambda is written with its nested graph and hit, while a change inside the lambda keeps the importer's entry. A unit that declares rules has its rules written to its record by module and name and registers them again on a hit; rulesets.probe_missing holds a nested graph and a static function-typed constant and hits, rulesets.transpose and rulesets.vmap hold a function value of another unit's graph and hit too, while opt still misses for a reason that is not a rule and not a nested graph."
 
 build = ["release"]
 
 [[tests]]
 name = "table.readback_invalidation"
-desc = "the invalidation table runs: cold runs miss and warm runs read the units; its entry is still taken for a moved body, comment or top-level value, and refused when the interface, the arrangement facts or an interface two imports away moved; a warning is replayed from a hit and removing it refuses the old entry; a lambda-writing library function is written with its nested graph and hit and a change inside keeps the entry; rulesets.probe_missing holds a nested graph and a static function-typed constant and hits while opt, rulesets.transpose and rulesets.vmap miss for a reason that is not a rule and not a nested graph"
+desc = "the invalidation table runs: cold runs miss and warm runs read the units; its entry is still taken for a moved body, comment or top-level value, and refused when the interface, the arrangement facts or an interface two imports away moved; a warning is replayed from a hit and removing it refuses the old entry; a lambda-writing library function is written with its nested graph and hit and a change inside keeps the entry; rulesets.probe_missing holds a nested graph and a static function-typed constant and hits, rulesets.transpose and rulesets.vmap hold a function value of another unit's graph and hit too, while opt misses for a reason that is not a rule and not a nested graph"
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/module-cache-invalidation.test.mjs"

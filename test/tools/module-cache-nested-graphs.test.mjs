@@ -27,10 +27,11 @@
  * the second unit loads its body from the same cache root and hits.
  *
  * The standard-library units that write lambdas differ now: `optim`, `re`, `statistics` and `fs`
- * are written and hit with their nested graphs; `analysis`, `perf`, `rulesets.transpose` and
- * `rulesets.vmap` still miss for reasons that are not the nested graph (a constant of a type the
- * block does not carry, a function value that names an external graph), and the rows name those
- * reasons, never a nested graph. A retired region publishes no form port, so the region port that
+ * are written and hit with their nested graphs; `perf`, `rulesets.transpose` and `rulesets.vmap`
+ * are written and hit too, now that a function value of another unit's graph is written by its
+ * environment-table key and made again in the warm run. `analysis` still misses for a reason that
+ * is not the nested graph (a constant of a type the block does not carry), and its rows name that
+ * reason, never a nested graph. A retired region publishes no form port, so the region port that
  * kept `fs::read_lines` out is no longer named and its body is written. Every unit prints the same
  * bytes in the cold, warm and `--no-cache` runs; a unit whose miss is not about its nested graph
  * writes no container and does not build its nested graph on the warm run either.
@@ -300,20 +301,20 @@ func main() sync {
 // --- the standard-library units that write lambdas ---------------------------------------------
 
 // The declared function graph each unit's miss names, where one does: the misses that remain are
-// not about the nested graph, and each row says what the body cannot carry -- a function value
-// that names an external graph for perf, rulesets.transpose and rulesets.vmap, a constant of a
+// not about the nested graph, and each row says what the body cannot carry -- a constant of a
 // type the block does not carry for analysis. The nested graph itself is named by none of them.
-// `optim`, `re`, `statistics` and `fs` are written and hit: a retired region publishes no form
-// port, so the port that kept `fs` out is gone.
+// `optim`, `re`, `statistics`, `fs`, `perf`, `rulesets.transpose` and `rulesets.vmap` are written
+// and hit: a retired region publishes no form port, and a function value of another unit's graph
+// is written by its environment-table key and made again in the warm run.
 const STDLIB_UNITS = [
     ['analysis', 'analysis::ports_of', 'miss'],
     ['fs', 'fs::read_lines', 'hit'],
     ['optim', 'optim::constant', 'hit'],
-    ['perf', 'perf::timeit', 'miss'],
+    ['perf', 'perf::timeit', 'hit'],
     ['re', 're::replace', 'hit'],
     ['statistics', 'statistics::variance_of', 'hit'],
-    ['rulesets.transpose', 'rulesets.transpose::batch_norm_train_t__rhs', 'miss'],
-    ['rulesets.vmap', 'rulesets.vmap::vmap_f32', 'miss'],
+    ['rulesets.transpose', 'rulesets.transpose::batch_norm_train_t__rhs', 'hit'],
+    ['rulesets.vmap', 'rulesets.vmap::vmap_f32', 'hit'],
 ]
 
 for (const [unit, unitGraph, state] of STDLIB_UNITS) {
