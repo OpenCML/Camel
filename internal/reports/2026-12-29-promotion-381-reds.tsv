@@ -1,6 +1,7 @@
 # 43 failed in this layer; 4 taken in as known; 40 left in this table, 1 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
+defun	defun.family_shape.by_structure	assertion	verification exited 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
@@ -24,6 +25,7 @@ modules.onnx_loop_collect	loop_collect_for_scan_output_shape	exit	expected exit 
 modules.onnx_loop_collect	loop_collect_for_while_stops_early	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
+modules.stdlib_registry	registry.no_env_switches	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
@@ -33,8 +35,6 @@ runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	as
 runtime.block_identity	runtime.block_identity.a_body_names_its_content	exit	expected exit 0, got exit 1
 runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_scheduler	exit	expected exit 0, got exit 1
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
-runtime.oper_shape	runtime.oper_shape.the_operator_and_the_kind_answer_one_shape	exit	expected exit 0, got exit 1
-tools.facts_compare	facts.arrangeable_fill_access	exit	expected exit 0, got exit 1
 tools.program_facts	program_facts.known_targets	assertion	verification exited 1
 trans.cpp	narrow_argmax	exit	expected exit 0, got exit 1
 transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
