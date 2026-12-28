@@ -824,10 +824,13 @@ class ExecPlan {
         uint32_t region     = kNoRegion;
         uint32_t loopIndex  = UINT32_MAX;
         uint32_t returnAt   = 0;
-        uint32_t chainBegin = 0, chainCount = 0;   // into `forkSharedChains` (chain indexes)
+        uint32_t chainBegin = 0, chainCount = 0;   // into `forkSharedChains`
         uint32_t updateBegin = 0, updateCount = 0; // into `forkSharedUpdates` (node refs)
     };
     std::vector<ForkShared> forkShared;
+    /// The chains of each record, as the columns of `regionChainStarts`/`regionChainHeadPlaces`
+    /// for a region's group (`region.chainBegin + c`); a repetition body's record names its fork
+    /// point's own chain indexes (`forkPointChainStarts`), whose tables are not the region's.
     std::vector<uint32_t> forkSharedChains;
     std::vector<gc_node_ref_t> forkSharedUpdates;
     /// The values a chain of a fork group reads but did not produce, with the slot and traced type
