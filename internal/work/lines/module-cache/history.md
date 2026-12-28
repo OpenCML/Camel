@@ -517,3 +517,11 @@
 - 决策者（D-1229-59）：一，**凡没有事实的行都登记为待解析，第一次按名字查到才解析并建；不分泛型不泛型，也不在写侧加字段**（比按种类分流更简单，4.3 那条规则）；**删「没有函数就拒」（functionRows==0 拒）**；**三处按函数行数对齐的核对保留，泛型不计入图的个数**。两处守住：① **运算符与类型函数要能按名字查到存在**（不能因没解析就说「没有匹配」）；② **prelude 的 `+` 一组第一次用到时整组解析**；核对**空程序没用到时一条不解析**，并**报空程序与 p_opt 各解析了多少条**。二，无事实 type 行一律待解析（b）。三，rules.cml 是装载行说错了，以读数为准：其 41 条是无事实行，①已覆盖，不必另做一步。四，**剩 6 个规则集单位的 RuleSet 类型行**：答清**装载时非登记不可的是什么**；**若第一次有人查这个类型时登记也行，就同样待解析，`load` 这个字段连同它的分支一起删**；**乙之前交答案**（不挡甲）。digest 照 D-1229-58 不删。**可以开写。**
 - release 段：**批 11 照列候选，1050 先进；哪枝好了进哪枝，凑三四枝就起**（已告 seat-1）。
 - 已令 lane-nvm-residual 开写甲（补：空程序/p_opt 解析条数、两程序不同次序例、RuleSet 答案乙前交）。
+
+## 2026-12-29T04:52+08:00 1115 甲：RuleSet 答案（乙前）+ 三拒口/口径五条默认放行；甲先落第 7 条（静默拒计数）再动按组 demand
+- **RuleSet 装载答案（D-1229-59 四，乙前）**：6 单位 `src/stdlib/rulesets/{int8,jvp,probe_batch,probe_missing,…}.cml`；装载现在做的是：`type RuleSet` 带 `#ruleset`→行 load=1；declareModule 里 `unit.declaresRuleSet=moduleDeclaresRuleSet(...)`（看类型节点 tag uses）随即 `registerDeclaredRules` 用 `core::ruleHeads(moduleKey)`（来自解析 `rule` 行）把 `__lhs/__rhs/__when` 模板/图登记进泛型规则表。**RuleSet 行改待解析、删 load 可行但不够**：规则头+规则函数行也要待解析，首次查 RuleSet/规则名时整组解析并补跑 registerDeclaredRules（时序可行）；否则写侧多带规则头。**默认：乙做前者（写侧不加字段）；甲不碰 load。**
+- **甲另两拒口**：`declareUnitFromCatalogueFacts` :3836 硬拒 prelude；`!record.hasBody` 拒口（prelude 记录 bodies 0=hasBody false 但体载荷在，RecordOnly；行路按 `carriedFunctionGraphs = hasBody ? functionRows : 0` 对齐）→ **批准甲删 :3836、删 !hasBody 拒口、用同一 carried 式**。
+- **check=0 口径确认**：命中不调 typeCheck/runDeclarationCheck（builder_cache.cpp:4656-4660 命中不执行）；只留 :3870-3871 declared-interface 摘要校验（命中只比记下的指纹、不重算 digest）。
+- **待解析定义批准**：事实不能直接建的行——pass 行（std 55）、规则事实不完整的算子行（tensor 32）、任何 hasWhen 行、rules.cml 41 value+4 函数（其中 4 个 __lhs/__rhs 是有体函数；源里排在 3 个事实函数之前）。**「编号」口径 = 产物里看得见的编号与次序**（实例名/实例号、接口 localId 若进记录/产物、诊断次序、任何进输出序号）；内部图号不进产物不算；判据冷热输出/图/记录逐字相同；若后补让库图号进产物对不上 → 按冷次序整组延后一起建。p_rules 十行冷热 gir 逐字同=过。
+- **算子规则次序（甲最大一处）批准**：`declareCatalogueNativeOperators` 以 parsedBefore 把事实规则插进已解析规则之间；混合组（事实+待解析，如 prelude `+`）**整组延到首次查名一起建**；prelude 组 export 并入 builtin；**首次算子查找挂钩触发整组**；prelude 首查整组解析、空程序一条不解析（报空程序与 p_opt 解析条数）。
+- 步骤：先落第 7 条（静默拒→带原因未命中计数进 --time-phases，含 :3666-3668、行路 :2286-2320），再做按组 demand 引擎+命中改动；每落一笔可交。
