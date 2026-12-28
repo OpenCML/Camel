@@ -793,3 +793,6 @@
 ## 2026-12-29T02:50+08:00 lines.mjs 无移卡命令（已告决策者）；agents/test.md 加图打印写法一条
 - 误删卡块事故后决策者口径：移卡用工具改、不手工截块；查 `scripts/lines.mjs` 用法：add/close/check/report/cards/merge，**无 move** → 已告诉决策者请他加命令。本次两笔移卡（1091: module-cache→defects；1089: defects→language）均手工。
 - D-1229-40 政策一落文：`agents/test.md` "Writing and changing tests" 加一条（图打印是变换/编译用例的合法断言；整份比对图文本不再新增；现有图打印用例不做专项改写；遇到因编号/排版/无关改动变红时改断言要紧处）。
+
+## 2026-12-29T02:54+08:00 lines.mjs 有 move 了（D-1229-41）；以后移卡走工具
+- 决策者加了 `node scripts/lines.mjs move <卡> <线> [--do "…"] [--done "…"]`，已推 fsh-dev、快车道合入；以后移卡/移卡时改口径一律用它，不手工截块。
