@@ -52,5 +52,5 @@ done = "死拒例与 skeleton §5/§7 对齐（按裁删拒例/字段/句/头行
 
 [[card]]
 id = "C-1216-1118"
-do = "promotion 384 新红 3 条（unattributed）：modules.autodiff_library_reverse / autodiff.grad_after_inline.{fvm,jit,nvm}；383 pin → 384 pin 只多批 9（974、lane/C-1216-974-b-value-graph-ref）；先定来源，修到绿或按名拒；卡表已填→1118。"
-done = "3 条转绿或按名拒并写进卡表；-Changed/点名对届时表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+do = "384 新红 autodiff.grad_after_inline.{fvm,jit,nvm}（归因 974 批 9）：先贴失败原文，静默算错最急；最省对照（批 9 第一父 vs 4ad7e85a0d 各只跑本案）；产出处修，不放宽期望、不加 known_fail；点名 autodiff_library_reverse+envtable。"
+done = "3 条转绿或按名拒并写进卡表；点名 autodiff_library_reverse 与 envtable 两计划过；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
