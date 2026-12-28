@@ -186,7 +186,7 @@ tier = "slow"
 
 [[tests]]
 name = "every_expect_program_five_times"
-desc = "Every program the expect list names (172 files and one directory) is translated five times and no program may be written two ways; a program that comes back with two hashes is named with both and the entry goes red."
+desc = "Every program the expect list names (177 files and one directory) is translated five times and no program may be written two ways; a program that comes back with two hashes is named with both and the entry goes red."
 tool = "python"
 case = "../../../tools/cppexec/narrow_repeat.py"
 args = ["${case}", "--expect=test/tools/cppexec/expect.txt", "--runs=5"]
@@ -619,6 +619,24 @@ desc = "A stream type (`T..`) is a value this pass spells: a recipe of a repetit
 case = "../../../cases/compile/stream/arms_consume_once.cml"
 expect_stdout_contains = ["#include \"camel/standalone/stream.h\"", "rt::Stream<int64_t>"]
 expect_output_not_contains = ["TranslationRefused", "std::cpp has no spelling for a stream type"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_tuple_space_translates"
+desc = "A space written as a tuple holding a stream -- `take`'s `(s, 0..n)`, `zip`'s `(a, b)`, a `loop` over `(xs, s)` -- is walked by its members: the stream components are consumptions of their own, opened on the value the space holds (`rt::Stream<int64_t>::Activity`), the counted components are the round region's own reads at the round's number, and the shortest counted component's count is the rounds' upper bound. The translation of an unbounded source in a `take` holds the bound and no refusal says a tuple space is not translated."
+case = "../../../cases/compile/stream/take_terminates.cml"
+expect_stdout_contains = ["#include \"camel/standalone/stream.h\"", "rt::Stream<int64_t>::Activity", ".open()"]
+expect_output_not_contains = ["TranslationRefused", "tuple space"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_tuple_space_loop_translates"
+desc = "A `loop` whose space is a tuple of sequences with a stream among them opens a consumption of the stream component and reads the counted component at the round's number, so the loop is the same graph an interval's space is. The translation holds the stream's activity and no refusal names the tuple space."
+case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
+expect_stdout_contains = ["#include \"camel/standalone/stream.h\"", "rt::Stream<int64_t>::Activity"]
+expect_output_not_contains = ["TranslationRefused", "tuple space"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

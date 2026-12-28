@@ -1626,11 +1626,50 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     bind(frame, ref, std::move(*expr), rule->inlinable, out, operatorHint(uri));
 }
 
+// A space written as a tuple holding a stream (`take` and `first` walk one; a `zip` over streams,
+// or a repetition over several sequences with a stream among them, makes one) is walked by members:
+// its counted components are read by the round's own region at the round's number, each stream
+// component is pulled through a consumption of its own, and the rounds end at the shortest counted
+// component's count -- the space's upper bound -- or when a stream has nothing left
+// (docs/reference/repetition.cn.md 2.2). The two questions below read the space's type, which is
+// what says how each component is walked.
+size_t FunctionEmitter::tupleSpacePulls(const Type *space) {
+    using camel::core::type::TypeCode;
+    if (space == nullptr || space->code() != TypeCode::Tuple) {
+        return 0;
+    }
+    const auto *tuple = static_cast<const camel::core::type::TupleType *>(space);
+    size_t streams    = 0;
+    for (size_t i = 0; i < tuple->size(); ++i) {
+        const Type *component = tuple->typeAt(i);
+        if (component != nullptr && component->code() == TypeCode::Stream) {
+            ++streams;
+        }
+    }
+    return streams;
+}
+
+bool FunctionEmitter::tupleSpaceCounts(const Type *space) {
+    using camel::core::type::TypeCode;
+    if (space == nullptr || space->code() != TypeCode::Tuple) {
+        return false;
+    }
+    const auto *tuple = static_cast<const camel::core::type::TupleType *>(space);
+    for (size_t i = 0; i < tuple->size(); ++i) {
+        const Type *component = tuple->typeAt(i);
+        if (component != nullptr && component->code() != TypeCode::Stream) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // What walking a space opens: the array the rounds read (an interval is written out as the array
 // of its integers) or the stream value they open, and the index of the next round.
 FunctionEmitter::Iteration FunctionEmitter::openIteration(
     Frame &frame, gc_node_ref_t owner, gc_node_ref_t iterable, bool interval,
-    const std::vector<gc_node_ref_t> &bounds, gc_node_ref_t element, Block &out, bool lazy) {
+    const std::vector<gc_node_ref_t> &bounds, gc_node_ref_t element, Block &out, bool lazy,
+    gc_node_ref_t cap) {
     auto *g = frame.graph;
     Iteration iteration;
     iteration.array = locals_.unique(std::format("v{}_items", nextValue_++));
@@ -1661,9 +1700,68 @@ FunctionEmitter::Iteration FunctionEmitter::openIteration(
         out.push_back(Stmt::line(std::format("std::size_t {} = 0;", iteration.index)));
         return iteration;
     }
-    // A space handed over as a tuple or a struct (`take` and `first` walk a tuple holding a
-    // stream; an `each` over several sequences at once walks a tuple of them) is walked by
-    // members, not by a sequence. A counted tuple is interval form (`builder_control.cpp`).
+    // A space written as a tuple holding a stream: the space is the tuple itself, copied where the
+    // repetition stands, and every stream component gets a consumption of its own -- opened at the
+    // definition for a consumer, on its first pull for a recipe (`lazy`), as a stream space's is.
+    // The counted components are the round's own region's reads at the round's number; the tuple
+    // value holds each stream component, which the round pulls by its field.
+    if (!interval && tupleSpacePulls(space) != 0) {
+        const auto *spaceTuple     = static_cast<const camel::core::type::TupleType *>(space);
+        const std::string spaceCpp = cppType(g, iterable, space);
+        out.push_back(
+            Stmt::line(
+                std::format(
+                    "const {} {} = {};",
+                    spaceCpp,
+                    iteration.array,
+                    withoutParentheses(valueOf(frame, iterable).text))));
+        iteration.tuple = true;
+        for (size_t i = 0; i < spaceTuple->size(); ++i) {
+            const Type *component = spaceTuple->typeAt(i);
+            if (component == nullptr || component->code() != camel::core::type::TypeCode::Stream) {
+                continue;
+            }
+            const std::string streamCpp = cppType(g, iterable, component);
+            Iteration::Component part;
+            part.elemCpp = cppType(
+                g,
+                iterable,
+                static_cast<const camel::core::type::StreamType *>(component)->elemType());
+            part.stream = locals_.unique(std::format("v{}_stream", nextValue_++));
+            out.push_back(
+                Stmt::line(
+                    std::format(
+                        "const {} {} = {}.{};",
+                        streamCpp,
+                        part.stream,
+                        iteration.array,
+                        program_.values.fieldName(space, i))));
+            part.activity = locals_.unique(std::format("v{}_activity", nextValue_++));
+            out.push_back(
+                Stmt::line(
+                    std::format(
+                        "{}::Activity {}{};",
+                        streamCpp,
+                        part.activity,
+                        lazy ? std::string() : std::format(" = {}.open()", part.stream))));
+            iteration.components.push_back(std::move(part));
+        }
+        // The rounds' upper bound is the shortest counted component's count; a space of streams
+        // only has none, and its rounds end when one of them does.
+        if (cap != kInvalidNodeRef) {
+            iteration.cap = locals_.unique(std::format("v{}_cap", nextValue_++));
+            out.push_back(
+                Stmt::line(
+                    std::format(
+                        "const int64_t {} = {};",
+                        iteration.cap,
+                        withoutParentheses(valueOf(frame, cap).text))));
+        }
+        out.push_back(Stmt::line(std::format("std::size_t {} = 0;", iteration.index)));
+        return iteration;
+    }
+    // A tuple or struct space no stream is pulled from has no rounds to walk here: a counted tuple
+    // is interval form (`builder_control.cpp`), and anything else is refused by name.
     if (!interval && space != nullptr &&
         (space->code() == camel::core::type::TypeCode::Tuple ||
          space->code() == camel::core::type::TypeCode::Struct)) {
@@ -1671,10 +1769,10 @@ FunctionEmitter::Iteration FunctionEmitter::openIteration(
             g,
             owner,
             std::format(
-                "{} walks a space written as a tuple holding a stream (the space of `take` or "
-                "`first` over a stream, a `zip` over streams, or a repetition over several "
-                "sequences at once with a stream among them), and std::cpp does not translate "
-                "a tuple space yet",
+                "{} walks a space written as a tuple (the space of `take` or `first` over a "
+                "stream, a `zip` over streams, or a repetition over several sequences at once "
+                "with a stream among them) without a stream component, and std::cpp does not "
+                "translate such a tuple space",
                 describeFunction(g)));
     }
     // A `for` walks the first dimension (design principles 6.2): on a value of several the item
@@ -1799,6 +1897,50 @@ void FunctionEmitter::bindStreamElement(
     frame.values[element] = CppValue{name, false};
 }
 
+// The start of a round of a space written as a tuple holding a stream
+// (docs/reference/repetition.cn.md 2.2): the rounds' upper bound -- the shortest counted
+// component's count, when there is one -- is checked before any stream is pulled, then every
+// stream component is pulled in
+// the space's order, and a component with nothing left ends the repetition. The streams pulled
+// before it were taken: that is the round the interpreter does not run, and the pulls it made
+// before finding out are the same ones (loop_frame.h, pullTupleRound). A lazy activity is opened at
+// this pull, which is the state a stream recipe carries.
+std::vector<std::string> FunctionEmitter::bindTupleRound(
+    Frame &frame, const Iteration &iteration, bool lazy, const std::string &stop, Block &round) {
+    if (!iteration.cap.empty()) {
+        round.push_back(
+            Stmt::line(
+                std::format(
+                    "if ({} <= 0 || static_cast<int64_t>({}) >= {}) {{ {} }}",
+                    iteration.cap,
+                    iteration.index,
+                    iteration.cap,
+                    stop)));
+    }
+    std::vector<std::string> items;
+    for (const Iteration::Component &component : iteration.components) {
+        if (lazy) {
+            round.push_back(
+                Stmt::line(
+                    std::format(
+                        "if ({}.isNull()) {{ {} = {}.open(); }}",
+                        component.activity,
+                        component.activity,
+                        component.stream)));
+        }
+        const std::string option = locals_.unique(std::format("v{}_option", nextValue_++));
+        round.push_back(
+            Stmt::line(std::format("auto {} = {}.next();", option, component.activity)));
+        round.push_back(Stmt::line(std::format("if ({}.isNull()) {{ {} }}", option, stop)));
+        const std::string name = locals_.unique(std::format("v{}_item", nextValue_++));
+        round.push_back(
+            Stmt::line(std::format("const {} {} = {}.value();", component.elemCpp, name, option)));
+        items.push_back(name);
+    }
+    round.push_back(Stmt::line(std::format("++{};", iteration.index)));
+    return items;
+}
+
 // An EACH, run in order: its rounds are the rounds of a loop that carries no state, and the value
 // is the array of their results (`Position`, `Keep`, which leaves out the rounds whose condition
 // did not hold, and `Arrived`, for which a sequential run's order is a legal arrival order). The
@@ -1834,8 +1976,24 @@ void FunctionEmitter::lowerEach(
     if (interval && norm.size() >= 3) {
         bounds = {norm[1], norm[2]};
     }
-    const Iteration iteration =
-        openIteration(frame, each, norm.front(), interval, bounds, element, out, producesAStream);
+    // A space written as a tuple holding a stream links the shortest counted component's count as
+    // its second normal input (`builder_control.cpp`); a space of streams only has none.
+    const Type *spaceType  = norm.empty() ? nullptr : g->node(norm.front())->dataType();
+    const bool pulledTuple = !interval && tupleSpacePulls(spaceType) != 0;
+    const bool cappedTuple = pulledTuple && tupleSpaceCounts(spaceType);
+    if (cappedTuple && norm.size() < 2) {
+        refuse(g, each, std::format("an EACH of {} is malformed", describeFunction(g)));
+    }
+    const Iteration iteration = openIteration(
+        frame,
+        each,
+        norm.front(),
+        interval,
+        bounds,
+        element,
+        out,
+        producesAStream,
+        cappedTuple ? norm[1] : kInvalidNodeRef);
     const bool streamSpace = !iteration.activity.empty();
     const std::string elementCpp =
         producesAStream ? cppType(g, each, streamValue->elemType()) : std::string();
@@ -1866,7 +2024,10 @@ void FunctionEmitter::lowerEach(
     const std::vector<gc_node_ref_t> bodyNodes = nodesIn(bodyRegion);
 
     Block round;
-    if (streamSpace) {
+    std::vector<std::string> tupleItems;
+    if (iteration.tuple) {
+        tupleItems = bindTupleRound(frame, iteration, producesAStream, emptyAnswer, round);
+    } else if (streamSpace) {
         bindStreamElement(
             frame,
             iteration.array,
@@ -1880,11 +2041,25 @@ void FunctionEmitter::lowerEach(
         bindRoundElement(frame, norm.front(), iteration.array, iteration.index, element, round);
     }
     // The ports of the condition and of the body hold the round's element and, when one is written,
-    // its number (the index moved on already, so the round's own number is one less).
-    const std::string elementName = frame.values.at(element).text;
+    // its number (the index moved on already, so the round's own number is one less). A space
+    // written as a tuple holding a stream hands the round's number twice -- the round's position
+    // and the index the plan names beside it -- then one element per stream component, in the
+    // space's order.
     const std::string number      = std::format("static_cast<int64_t>({} - 1)", iteration.index);
+    const std::string elementName = iteration.tuple ? number : frame.values.at(element).text;
     const auto give               = [&](uint32_t region) {
         const auto parameters = g->view().regionParameters(region);
+        if (iteration.tuple) {
+            if (parameters.size() != 2 + tupleItems.size()) {
+                refuse(g, each, std::format("an EACH of {} is malformed", describeFunction(g)));
+            }
+            frame.values[parameters[0]] = CppValue{number, false};
+            frame.values[parameters[1]] = CppValue{number, false};
+            for (size_t i = 0; i < tupleItems.size(); ++i) {
+                frame.values[parameters[2 + i]] = CppValue{tupleItems[i], false};
+            }
+            return;
+        }
         for (size_t at = 0; at < parameters.size(); ++at) {
             frame.values[parameters[at]] =
                 at == 0 ? CppValue{elementName, false} : CppValue{number, false};
@@ -1950,8 +2125,19 @@ void FunctionEmitter::lowerLoop(
     }
     const bool iterates = camel::core::loopHasIterable(g->view().loopFormOf(loop).kind);
     const auto norm     = g->view().inputs(loop, PortGroup::Normal);
-    const size_t k      = norm.size() - (iterates ? 1 : 0);
-    const size_t s      = g->view().loopFormOf(loop).collectionCount;
+    // A space written as a tuple holding a stream: the stream components are pulled into ports of
+    // the round's region, and the shortest counted component's count -- when there is one -- is the
+    // rounds' upper bound, linked after the space (`loop.h`: the state follows that bound).
+    const Type *spaceType    = norm.empty() ? nullptr : g->node(norm.front())->dataType();
+    const bool pulledTuple   = iterates && tupleSpacePulls(spaceType) != 0;
+    const bool cappedTuple   = pulledTuple && tupleSpaceCounts(spaceType);
+    const size_t streamPorts = pulledTuple ? tupleSpacePulls(spaceType) : 0;
+    const size_t normPrefix  = (iterates ? 1 : 0) + (cappedTuple ? 1 : 0);
+    if (norm.size() < normPrefix) {
+        refuse(g, loop, std::format("a LOOP of {} is malformed", describeFunction(g)));
+    }
+    const size_t k = norm.size() - normPrefix;
+    const size_t s = g->view().loopFormOf(loop).collectionCount;
     const camel::runtime::ControlRegions regions(*g);
     const auto parts               = regions.loopPartsOf(loop);
     const auto results             = g->view().inputs(loop, PortGroup::Context);
@@ -1989,9 +2175,12 @@ void FunctionEmitter::lowerLoop(
         producesAStream ? cppType(g, loop, streamValue->elemType()) : std::string();
 
     // The state is k variables the rounds assign; the ports of both regions are those variables.
+    // A pulled tuple space's body takes the round's number and one port per stream component before
+    // them; its condition takes the state alone.
+    const size_t elementPorts = iterates ? (pulledTuple ? 1 + streamPorts : 1) : 0;
     std::vector<std::string> state;
     for (size_t j = 0; j < k; ++j) {
-        const gc_node_ref_t port = g->view().regionParameters(parts[1])[(iterates ? 1 : 0) + j];
+        const gc_node_ref_t port = g->view().regionParameters(parts[1])[elementPorts + j];
         const std::string name   = locals_.unique(std::format("v{}_state", nextValue_++));
         out.push_back(
             Stmt::line(
@@ -1999,7 +2188,7 @@ void FunctionEmitter::lowerLoop(
                     "{} {} = {};",
                     cppType(g, port, g->node(port)->dataType()),
                     name,
-                    withoutParentheses(valueOf(frame, norm[(iterates ? 1 : 0) + j]).text))));
+                    withoutParentheses(valueOf(frame, norm[normPrefix + j]).text))));
         state.push_back(name);
         frame.values[port] = CppValue{name, false};
         if (hasCond) {
@@ -2084,6 +2273,7 @@ void FunctionEmitter::lowerLoop(
         }
     }
     std::string array, index, activity;
+    Iteration iteration;
     const gc_node_ref_t element = iterates ? g->view().regionParameters(parts[1]).front()
                                            : static_cast<gc_node_ref_t>(kInvalidNodeRef);
     if (iterates) {
@@ -2101,7 +2291,7 @@ void FunctionEmitter::lowerLoop(
                 bounds = {pair->first, pair->second};
             }
         }
-        const Iteration iteration = openIteration(
+        iteration = openIteration(
             frame,
             loop,
             iterable,
@@ -2109,7 +2299,8 @@ void FunctionEmitter::lowerLoop(
             bounds,
             element,
             out,
-            producesAStream);
+            producesAStream,
+            cappedTuple ? norm[1] : kInvalidNodeRef);
         array    = iteration.array;
         index    = iteration.index;
         activity = iteration.activity;
@@ -2144,7 +2335,18 @@ void FunctionEmitter::lowerLoop(
         }
     }
     if (iterates) {
-        if (!activity.empty()) {
+        if (iteration.tuple) {
+            const std::vector<std::string> items =
+                bindTupleRound(frame, iteration, producesAStream, stop, round);
+            // The round's number and the elements of the stream components are the first ports of
+            // the body; the state's ports hold the state variables, bound where the loop starts.
+            const auto parameters         = g->view().regionParameters(parts[1]);
+            const std::string roundNumber = std::format("static_cast<int64_t>({} - 1)", index);
+            frame.values[parameters[0]]   = CppValue{roundNumber, false};
+            for (size_t i = 0; i < items.size(); ++i) {
+                frame.values[parameters[1 + i]] = CppValue{items[i], false};
+            }
+        } else if (!activity.empty()) {
             bindStreamElement(frame, array, activity, index, producesAStream, element, stop, round);
         } else {
             bindRoundElement(frame, norm.front(), array, index, element, round);

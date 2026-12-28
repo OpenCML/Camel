@@ -148,4 +148,14 @@ template <typename T> Stream<T> streamOf(Array<T> items) {
     });
 }
 
+/// A stream in the text of a value that holds one. A program here cannot print a stream: the
+/// interpreter's text names the run (a sequence's count, or the graph and construct of a recipe),
+/// and a recipe value holds neither, so printing a value with a stream in it is refused at
+/// translation (docs/design/targets/cpp.cn.md 3). The printer of a struct whose type holds a
+/// stream is still written of every field; this overload is what such a field's call is written
+/// against, and no translated program reads its text.
+template <typename T> inline void appendText(std::string &out, const Stream<T> &) {
+    out += "stream";
+}
+
 } // namespace camel::standalone

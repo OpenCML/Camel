@@ -220,6 +220,14 @@ test/cases/linear/loops/arm_loops.cml
 test/cases/linear/loops/arm_loops_edges.cml
 # Streams (design principles 5): a repetition that delivers a stream, and loops that consume it.
 test/cases/compile/stream/arms_consume_once.cml
+# A space written as a tuple holding a stream: the stream components are pulled in the space's
+# order and the counted components are read at the round's number, so the rounds end at the
+# shortest counted component's count or when a stream has nothing left (`take` ends with either).
+test/cases/compile/stream/take_short_stream.cml
+test/cases/compile/stream/take_terminates.cml
+test/cases/compile/stream/each_paired_stream_space.cml
+test/cases/compile/stream/loop_paired_stream_space.cml
+test/cases/modules/stream/zip_streams_unqualified.cml
 # A loop state appended in place (single and multiple states): the private copy of
 # the first value translates to the array value itself, which `append` copies when it is shared.
 test/cases/trans/cpp/loop_state_in_place.cml
