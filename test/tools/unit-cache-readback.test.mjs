@@ -362,7 +362,7 @@ function readU32At(text, at) {
 }
 
 /**
- * Skips one graph record of a unit body -- the record as version 14 writes it, with a nested owner
+ * Skips one graph record of a unit body -- the record as version 15 writes it, with a nested owner
  * word in every callee entry, the graphs the record lists at its end and the nested graph records
  * after that list, recursively -- and returns the offset of the next word.
  */

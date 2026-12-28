@@ -3935,13 +3935,31 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                     // A cached function graph's captures are the values its callers pass it as
                     // With inputs. The hit builds those values from their declarations, so every
                     // name the body recorded must name a top-level value this program has: one
-                    // whose declaration can be built.
+                    // whose declaration can be built. The body names each by the value's
+                    // declaration identity; a report shows the module by its name, the way a
+                    // program writes it, and keeps the identity when no unit is that module.
+                    const auto shownCapture = [this](const std::string &name) -> std::string {
+                        const auto separator = name.rfind("::");
+                        if (separator == std::string::npos) {
+                            return name;
+                        }
+                        const std::string identity = name.substr(0, separator);
+                        for (const ModuleUnit *unit : program_->unitOrder_) {
+                            if (unit != nullptr && unit->module != nullptr &&
+                                camel::core::type::moduleIdentityText(unit->module.get()) ==
+                                    identity) {
+                                return unit->module->name() + "::" + name.substr(separator + 2);
+                            }
+                        }
+                        return name;
+                    };
                     for (std::size_t i = 0; why.empty() && i < bodyCaptures.size(); ++i) {
                         for (const std::string &name : bodyCaptures[i]) {
                             TopLevelDeclaration *declaration = nullptr;
                             std::string detail;
                             if (!cachedCaptureValue(unit, name, declaration, detail)) {
-                                why = "the body captures '" + name + "', and " + detail;
+                                why =
+                                    "the body captures '" + shownCapture(name) + "', and " + detail;
                                 break;
                             }
                         }
@@ -4324,82 +4342,29 @@ bool Builder::cachedCaptureValue(
     const ModuleUnit &capturing, const std::string &name, TopLevelDeclaration *&declaration,
     std::string &detail) const {
     declaration = nullptr;
-    std::string moduleName;
+    std::string moduleIdentity;
     std::string valueName = name;
-    // The name a capture is shown under names the module when the value is another module's
-    // (`module::name`); a value of the capturing module is shown under its own name.
+    // A cached body names a capture of a top-level value by the value's declaration identity
+    // (`moduleIdentity::value`, `declarationIdentityText`), the identity the unit and its named
+    // types use; a name without one names a value of the capturing module.
     if (const auto separator = name.rfind("::"); separator != std::string::npos) {
-        moduleName = name.substr(0, separator);
-        valueName  = name.substr(separator + 2);
+        moduleIdentity = name.substr(0, separator);
+        valueName      = name.substr(separator + 2);
     }
     const ModuleUnit *owner = &capturing;
-    if (!moduleName.empty()) {
+    if (!moduleIdentity.empty()) {
         owner = nullptr;
-        // A capture name carries the name the value's module declares, and two modules of one
-        // program can declare one name. The module the name means is the one the capturing unit
-        // reaches under it: a module the unit imports under that name decides it, then one its
-        // imports lead to; a name neither reaches is looked for among the program's units. Two
-        // modules offering the name are a conflict the capture name cannot settle.
-        const auto unitOf = [&](const camel::core::module::Module *module) -> const ModuleUnit * {
-            if (module == nullptr) {
-                return nullptr;
-            }
-            const auto found = program_->units_.find(module);
-            return found == program_->units_.end() ? nullptr : found->second.get();
-        };
-        std::vector<const ModuleUnit *> named;
-        const auto note = [&](const camel::core::module::Module *module) {
-            if (module == nullptr || module->name() != moduleName) {
-                return;
-            }
-            const ModuleUnit *unit = unitOf(module);
-            if (unit != nullptr && std::find(named.begin(), named.end(), unit) == named.end()) {
-                named.push_back(unit);
-            }
-        };
-        if (capturing.module != nullptr) {
-            for (const auto &site : capturing.module->importSites()) {
-                note(site.mod.get());
+        for (const ModuleUnit *unit : program_->unitOrder_) {
+            if (unit != nullptr && unit->module != nullptr &&
+                camel::core::type::moduleIdentityText(unit->module.get()) == moduleIdentity) {
+                owner = unit;
+                break;
             }
         }
-        if (named.empty() && capturing.module != nullptr) {
-            std::vector<const camel::core::module::Module *> pending;
-            std::unordered_set<const camel::core::module::Module *> visited;
-            const auto enqueue = [&](const camel::core::module::Module *module) {
-                if (module != nullptr && module != capturing.module.get() &&
-                    visited.insert(module).second) {
-                    pending.push_back(module);
-                }
-            };
-            for (const auto &site : capturing.module->importSites()) {
-                enqueue(site.mod.get());
-            }
-            while (!pending.empty()) {
-                const camel::core::module::Module *module = pending.back();
-                pending.pop_back();
-                note(module);
-                for (const auto &site : module->importSites()) {
-                    enqueue(site.mod.get());
-                }
-            }
-        }
-        if (named.empty()) {
-            for (const ModuleUnit *unit : program_->unitOrder_) {
-                if (unit != nullptr && unit->module != nullptr &&
-                    unit->module->name() == moduleName) {
-                    named.push_back(unit);
-                }
-            }
-        }
-        if (named.empty()) {
-            detail = "no module of this program is named '" + moduleName + "'";
+        if (owner == nullptr) {
+            detail = "no unit of this program is the module '" + moduleIdentity + "'";
             return false;
         }
-        if (named.size() > 1) {
-            detail = "more than one unit of this program is named '" + moduleName + "'";
-            return false;
-        }
-        owner = named.front();
     }
     if (owner == nullptr || owner->module == nullptr) {
         detail = "the capturing unit has no module";
@@ -4425,8 +4390,11 @@ void Builder::restoreCachedCaptures(DraftGraphBuilder *callee) {
     }
     std::vector<std::string> names = std::move(pending->second);
     program_->cachedCaptureNames_.erase(pending);
-    // A declared function graph's unit is the unit of its declaration; the module its captures are
-    // shown under is that unit's, and the value a name names is built in the value's own module.
+    // A declared function graph's unit is the unit of its declaration; the value a name names is
+    // built in the value's own module. The body names each capture by the value's declaration
+    // identity; the entry this makes carries the shown name the way a build from source names it
+    // (`captureNameOf`: the value's own name in the capturing module, `module::name` otherwise), so
+    // a port the callers make for the capture is named as a cold build names it.
     const auto function = program_->topLevelFunctions_.find(callee);
     if (function == program_->topLevelFunctions_.end() || function->second == nullptr ||
         function->second->unit == nullptr) {
@@ -4451,7 +4419,12 @@ void Builder::restoreCachedCaptures(DraftGraphBuilder *callee) {
         if (!node.has_value()) {
             continue;
         }
-        captured.push_back({*node, nullptr, name});
+        const std::string shown = declaration->unit != nullptr &&
+                                          declaration->unit->module != nullptr &&
+                                          declaration->unit != &capturing
+                                      ? declaration->unit->module->name() + "::" + valueName
+                                      : valueName;
+        captured.push_back({*node, nullptr, shown});
     }
 }
 
@@ -4577,17 +4550,46 @@ bool Builder::loadHitUnitBodiesForProgram(
                     // A by-name callee names no unit: the key is the entry program's environment
                     // key, whose owning table names the module -- and the unit -- whose graph the
                     // call finds. That unit's body is loaded with the rest, so the name resolves
-                    // to a graph this program holds at the same number.
+                    // to a graph this program holds at the same number. A callee no table, no unit
+                    // or no cached body answers is a body that cannot be loaded whole: the unit is
+                    // a miss with a reason, never a body quietly loaded without it.
+                    const std::string callerName =
+                        i < units.size() && units[i] != nullptr && units[i]->module != nullptr
+                            ? units[i]->module->name()
+                            : std::string();
                     const camel::runtime::Program *entry = context_->entryProgramIfLoaded();
+                    if (entry == nullptr || entry->envTables() == nullptr) {
+                        return failUnit(
+                            callerName,
+                            std::format(
+                                "a cached body of unit '{}' calls '{}' by name, and the program's "
+                                "environment tables are not loaded to name the unit that holds it",
+                                callerName,
+                                callee.name));
+                    }
                     const camel::runtime::EnvTable *owner =
-                        entry != nullptr && entry->envTables() != nullptr
-                            ? entry->envTables()->tableForEntry(callee.name)
-                            : nullptr;
+                        entry->envTables()->tableForEntry(callee.name);
                     if (owner == nullptr) {
-                        continue;
+                        return failUnit(
+                            callerName,
+                            std::format(
+                                "a cached body of unit '{}' calls '{}' by name, and no environment "
+                                "table of this program holds that name",
+                                callerName,
+                                callee.name));
                     }
                     const ModuleUnit *calleeUnit = unitFor(owner->moduleKey());
-                    if (calleeUnit != nullptr && !addUnit(calleeUnit)) {
+                    if (calleeUnit == nullptr) {
+                        return failUnit(
+                            callerName,
+                            std::format(
+                                "a cached body of unit '{}' calls '{}' by name, and the table that "
+                                "holds it names the unit '{}', which is not in the program",
+                                callerName,
+                                callee.name,
+                                owner->moduleKey()));
+                    }
+                    if (!addUnit(calleeUnit)) {
                         return false;
                     }
                     continue;
@@ -5963,9 +5965,12 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             continue;
         }
         // The graph block records the names of the values a graph captures as text, and a hit turns
-        // them back into captures of top-level values. A graph whose capture is not a top-level
-        // value (a function value, or a value of a graph the unit does not carry) has no name a
-        // reader could resolve to the same value, so the unit compiles from source on the next run.
+        // them back into captures of top-level values. The text the body writes for such a capture
+        // is the value's declaration identity (`declarationIdentityText`), not the name a program
+        // shows (`module::value`): the identity tells two modules of one name apart, and the reader
+        // finds the value by it with one lookup. A graph whose capture is not a top-level value (a
+        // function value, or a value of a graph the unit does not carry) has no identity a reader
+        // could resolve to the same value, so the unit compiles from source on the next run.
         bool capturesAreValues = true;
         for (std::size_t i = 0; i < bodyDrafts.size() && capturesAreValues; ++i) {
             const auto captured =
@@ -6096,9 +6101,9 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // A graph written inside another that captures values needs no name: the value that holds
         // it supplies the captures in capture-port order (a BIND does, and records nothing else),
         // so the body carries the capture types and their order in the graph's closure type and
-        // nothing is resolved by name. Only a capture of a top-level value by a top-level graph
-        // is a module-and-name fact -- the check above, which reads the manifest names -- and it
-        // is not mixed with these ports.
+        // nothing is resolved by name. Only a capture of a top-level value by a top-level graph is
+        // a declaration fact -- the identity of the value its graph names -- and it is not mixed
+        // with these ports.
         if (!collected) {
             CAMEL_LOG_INFO_S(
                 "Module",
@@ -6107,6 +6112,44 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 flatWhy);
             camel::compile::cache::recordCacheMiss(unit->module->name(), flatWhy);
             continue;
+        }
+        // The text the body writes for a capture of a top-level value: the value's declaration
+        // identity (`declarationIdentityText`), which is the identity the unit and its named types
+        // carry, plus the value's name. Only a capture of a top-level graph is named this way: a
+        // graph written inside another supplies its captures by position (the comment above), so
+        // its names stay as the build recorded them. A graph whose captures are not all top-level
+        // values keeps the names it recorded; a top-level graph with such a capture was refused
+        // above.
+        std::unordered_map<const camel::runtime::GCGraph *, std::vector<std::string>>
+            captureIdentities;
+        for (std::size_t i = 0; i < topCount; ++i) {
+            const FlatRow &row = flat[i];
+            if (row.draft == nullptr || row.graph == nullptr) {
+                continue;
+            }
+            const auto captured = capturedValues_.find(const_cast<DraftGraphBuilder *>(row.draft));
+            const auto names    = row.graph->captureNames();
+            if (captured == capturedValues_.end() || names.empty() ||
+                captured->second.size() != names.size()) {
+                continue;
+            }
+            std::vector<std::string> identities;
+            identities.reserve(names.size());
+            bool allValues = true;
+            for (const CapturedValue &value : captured->second) {
+                const auto top = program_->topLevelValues_.find(value.origin);
+                if (top == program_->topLevelValues_.end() || top->second.module == nullptr) {
+                    allValues = false;
+                    break;
+                }
+                identities.push_back(
+                    camel::core::type::declarationIdentityText(
+                        top->second.module,
+                        top->second.name));
+            }
+            if (allValues) {
+                captureIdentities.emplace(row.graph, std::move(identities));
+            }
         }
         std::vector<const camel::runtime::GCGraph *> unitGraphs;
         unitGraphs.reserve(flat.size());
@@ -6224,6 +6267,18 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             // its flags and the kernel URI, and the unit's `#impl` declarations are read before the
             // cache question is asked, so the hit adopts the same kernel the source build does and
             // the body it holds is the semantic body the record wrote.
+            const auto identities = captureIdentities.find(graph);
+            if (identities == captureIdentities.end()) {
+                context.captureText = nullptr;
+            } else {
+                const std::vector<std::string> *texts = &identities->second;
+                context.captureText = [texts](
+                                          const camel::runtime::GCGraph &,
+                                          std::size_t capture,
+                                          std::string_view written) -> std::string {
+                    return capture < texts->size() ? (*texts)[capture] : std::string(written);
+                };
+            }
             const camel::runtime::GraphBlockEncoding encoded =
                 camel::runtime::encodeGraphBlock(*graph, context);
             if (!encoded.encoded) {

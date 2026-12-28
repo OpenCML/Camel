@@ -1,0 +1,19 @@
+/**
+ * The other module named `lib`. Its guard accepts a `string`, so its rule never fires on the
+ * `int` redex the program rewrites; the program's answer for it is the redex's own value.
+ */
+
+import { Node, type_of, type_name } from graph
+
+export func guard(n: Node) => bool {
+    return match type_of(n) {
+        case null => true
+        case t => type_name(t) == 'string'
+    }
+}
+
+export rule add_zero::<T>(x: T) when guard(x) { x + 0 => x + 20 }
+
+export func redex_add(x: int) => int {
+    return x + 0
+}

@@ -1,0 +1,27 @@
+id = "compile.module_cache_capture_names"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "Two modules named `lib` export the same-named top-level value `bias`, 3 and 7, and the cached unit `one` captures both: its own `lib`'s value directly and the other `lib`'s through the `bias_plus` instance it builds. A cache body names each capture of a top-level value by the value's module identity, not by the shown module name `lib::bias`, so a warm run takes the unit from the cache and prints the same bytes the cold run and the cache-off run print."
+build = ["release"]
+
+# The case is `test/tools/module-cache-capture-names.test.mjs`; the fixture is
+# `test/cases/compile/module_cache_capture_names/`. The body format still records a capture name
+# as text; what changed is the text: the declaration identity (`declarationIdentityText`, the
+# module's identity and the value's name) instead of the name a program shows (`lib::bias`). The
+# reader resolves that name with one lookup among the program's units by identity and no longer
+# searches the capturing unit's imports for a module of the shown name. The body version moved
+# with the meaning (kBodyVersion 14 -> 15), so a body of the old spelling is refused as a miss.
+# The case asserts the identity names in the `one` container's body, the shown name still in its
+# interface facts, and the same bytes from the off, cold and warm runs.
+
+[[tests]]
+name = "capture_names.cold_and_warm"
+desc = "the cached `one` unit's body names each capture by its value's module identity while its interface facts keep the shown name `lib::bias`, and the off, cold and warm runs print the same two values and the instance call"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-capture-names.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-capture-names: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

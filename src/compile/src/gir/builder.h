@@ -641,10 +641,10 @@ class Builder {
     /// program nodes the declarations make, and the body carries no top-level segment.
     void buildTopLevelValues(ModuleUnit &unit);
     /// Turns the capture names a hit read from a cached function graph into the entries its
-    /// callers link as With inputs. Each name is a top-level value of the capturing module or of
-    /// another module written `module::name`; the value is built if it is not. A graph that
-    /// already holds captures (one whose body a caller built from source before the hit) keeps
-    /// them.
+    /// callers link as With inputs. Each name is the declaration identity of a top-level value
+    /// (`moduleIdentity::name`, `declarationIdentityText`); a name with no identity is a value of
+    /// the capturing module. The value is built if it is not. A graph that already holds captures
+    /// (one whose body a caller built from source before the hit) keeps them.
     void restoreCachedCaptures(DraftGraphBuilder *callee);
     /// Turns the captures of the graphs a cached body directly calls by name into with-ports, so
     /// the With inputs the body passes meet the callee's ports. A callee built from source in this
@@ -802,10 +802,10 @@ class Builder {
     };
 
     /// The top-level value a cached function's capture name names: a value of the capturing
-    /// module when the name has no module part, or a value of the module named before `::`, found
-    /// among the modules the capturing unit imports or the imports lead to before the program's
-    /// units are asked. False with `detail` when this program has no one such value, including a
-    /// name more than one module it reaches declares.
+    /// module when the name has no module part, or a value of the module whose identity is written
+    /// before `::` (the identity `declarationIdentityText` writes and `moduleIdentityText` answers;
+    /// one lookup among the program's units). False with `detail` when this program has no such
+    /// module or it declares no such value; the detail names the module by its name.
     bool cachedCaptureValue(
         const ModuleUnit &capturing, const std::string &name, TopLevelDeclaration *&declaration,
         std::string &detail) const;
@@ -1834,7 +1834,9 @@ class Builder {
     /// (`addArgumentCaptures` asks the same question for a function-typed argument).
     bool enclosesOrigin(node_handle_t origin) const;
     /// The name a capture of `origin` is shown with: the qualified name of a top-level value
-    /// (with its module when it is not the current module's), `fallback` otherwise.
+    /// (with its module when it is not the current module's), `fallback` otherwise. A cache body
+    /// writes the value's declaration identity (`declarationIdentityText`) instead of this shown
+    /// name, so two modules of one name stay two values in it.
     std::string captureNameOf(node_handle_t origin, const std::string &fallback) const;
     /// Maps the nodes that stand for parameters to the origin of the parameter declaration, so
     /// a capture of a parameter can name the place the checker reports it at. A parameter port
@@ -6330,10 +6332,10 @@ class Builder {
         std::unordered_set<node_handle_t> topLevelEffectsReported_;
         std::unordered_set<const void *> failedBodies_;
         std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> capturedValues_;
-        // A cached function graph's capture names, as its body recorded them (`module::name` for a
-        // value of another module), until the values they name are built and the names become
-        // `capturedValues_` entries. Only a hit leaves names here; `restoreCachedCaptures` takes
-        // them out.
+        // A cached function graph's capture names, as its body recorded them (the declaration
+        // identity of a top-level value, `moduleIdentity::name`), until the values they name are
+        // built and the names become `capturedValues_` entries. Only a hit leaves names here;
+        // `restoreCachedCaptures` takes them out.
         std::unordered_map<const DraftGraphBuilder *, std::vector<std::string>> cachedCaptureNames_;
         std::unordered_map<node_handle_t, node_handle_t> captureOriginOf_;
         std::unordered_map<node_handle_t, camel::source::origin_id_t> captureCheckerOrigins_;
