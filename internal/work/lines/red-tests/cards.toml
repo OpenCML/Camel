@@ -8,8 +8,3 @@ id = "C-1216-1114"
 do = "1080 余步（after 1086）：rewrite.cml:276/292/306 三例（fixpoint<simplify, 8>、optional<simplify>、first<simplify, simplify>，GenericArgumentsMismatch）等 1086 落点后转绿；gate-static 13/13（现 12/13，唯红 #7 即这 3 条）。"
 done = "gate-static 13/13；3 条 @example 在现语义下编过；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-1086"]
-
-[[card]]
-id = "C-1216-1122"
-do = "1066 改名漏声明：test/selection/moved-entries.json 补一行 refuses_a_stream_type→stream_value_translates（同程序 arms_consume_once.cml，派生行 split:false，why=1066 让流可译 D-1228-179 A）；只动声明表。"
-done = "声明行补上（derived、split:false、带 why）；check-moved-entries 与 scripts 自测绿；树净/枝尖/底/merge-tree；只动 moved-entries.json。"
