@@ -85,7 +85,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "vmap_closures.deep_helper_chain"
-desc = "A generic helper chain three calls deep in a batched body: the body calls `top`, which calls `middle`, which calls `leaf`, all generic in the element, and the batched answer is the row-wise double [2, 4, 6]."
+desc = "A generic helper chain three calls deep on both sides of a batched addition: the body calls `top`, which calls `middle`, which calls `leaf`, all generic in the element, and the addition's rule right side calls `vmap_add`, whose row helper `vmap_add_row` calls its cell helper `vmap_add_cell`; the batched answer is the row-wise double [2, 4, 6]."
 kind = "behavior"
 case = "../../../cases/trans/closures/deep_helper_chain.cml"
 args = ["${case}", "${backend}"]

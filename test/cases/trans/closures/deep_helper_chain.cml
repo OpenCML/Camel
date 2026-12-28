@@ -1,6 +1,8 @@
 /**
- * A generic helper chain three calls deep inside a batched body: `twice` calls `top`, which calls
- * `middle`, which calls `leaf`, and the batched answer is the row-wise double [2, 4, 6].
+ * A generic helper chain three calls deep inside a batched body: `doubled` calls `top`, which calls
+ * `middle`, which calls `leaf`. The batched addition's rule right side reaches its own helpers
+ * the same way -- `vmap_add` reads a row through `vmap_add_row`, which reads an element through
+ * `vmap_add_cell` -- and the batched answer is the row-wise double [2, 4, 6].
  */
 
 import { is_numeric } from types
@@ -18,12 +20,12 @@ func top::<T>(x: T) => T when is_numeric::<T>() {
     return middle::<T>(x)
 }
 
-func twice(x: f32) => f32 {
+func doubled(x: f32) => f32 {
     return top::<f32>(x)
 }
 
 func main() sync {
     let xs: f32[3] = [1.0, 2.0, 3.0]
-    let ys = vmap(twice)(xs)
+    let ys = vmap(doubled)(xs)
     println(`deep_helper_chain ${ys[0]} ${ys[1]} ${ys[2]}`)
 }
