@@ -125,6 +125,9 @@ printf 'the same\n' > from/src/unchanged.cpp
 printf 'version one\n' > to/src/changed.cpp
 printf 'the same\n' > to/src/unchanged.cpp
 printf 'object\n' > to/build/unit.o
+printf 'left by another tree\n' > 'to/src/gone with a space.cpp'
+mkdir -p to/old/deep; printf 'x\n' > to/old/deep/gone.h
+printf '#!/bin/sh\n' > from/src/tool.sh; chmod +x from/src/tool.sh
 touch -d '2026-12-09 04:00:00' to/src/changed.cpp to/src/unchanged.cpp
 touch -d '2026-12-09 05:00:00' to/build/unit.o
 printf 'another tree\n' > to/build/.camel-slot-tree
@@ -132,6 +135,10 @@ printf 'cache\n' > to/build/CMakeCache.txt
 printf 'generated\n' > to/build/build.ninja
 slot_tree_sync 'PWD/from' 'PWD/to' 'thistree'
 echo "SYNC_EXIT=$?"
+if [ -e 'PWD/to/src/gone with a space.cpp' ] || [ -e 'PWD/to/old' ]; then echo 'GONE=left'; else echo 'GONE=removed'; fi
+if [ -e 'PWD/to/build/unit.o' ]; then echo 'OBJECT=kept'; else echo 'OBJECT=removed'; fi
+if [ -x 'PWD/to/src/tool.sh' ]; then echo 'TOOL=runs'; else echo 'TOOL=does not run'; fi
+if ls -d 'PWD'/to.come-in* >/dev/null 2>&1; then echo 'LISTS=left'; else echo 'LISTS=gone'; fi
 if [ 'PWD/to/src/changed.cpp' -nt 'PWD/to/build/unit.o' ]; then echo 'CHANGED_NEWER=yes'; else echo 'CHANGED_NEWER=no'; fi
 if [ 'PWD/to/src/unchanged.cpp' -nt 'PWD/to/build/unit.o' ]; then echo 'UNCHANGED_TOUCHED=yes'; else echo 'UNCHANGED_TOUCHED=no'; fi
 if [ -e 'PWD/to/build/CMakeCache.txt' ]; then echo 'CACHE=kept'; else echo 'CACHE=removed'; fi
@@ -180,6 +187,13 @@ $text = ($output -join "`n")
 Check 'the copy runs and answers 0' ($text -match 'SYNC_EXIT=0') $text
 Check 'a changed source arrives newer than the object, so ninja compiles it' ($text -match 'CHANGED_NEWER=yes') $text
 Check 'an unchanged source keeps its time, so an unchanged tree stays incremental' ($text -match 'UNCHANGED_TOUCHED=no') $text
+Check 'a file only the slot had is removed, and the directory it was alone in' ($text -match 'GONE=removed') $text
+Check 'the objects of the slot stay' ($text -match 'OBJECT=kept') $text
+Check 'a file that can be run arrives so' ($text -match 'TOOL=runs') $text
+Check 'nothing of the comparison is left beside the slot' ($text -match 'LISTS=gone') $text
+Check 'the sync says how many files differ' ($text -match 'slot tree: 2 of 3 file') $text
+Check 'the slot tree is not emptied before the sync, which would give every source a new time' (-not ($toolText -match '-maxdepth 1 ! -name build ! -name out -exec rm -rf')) 'the emptying is back'
+Check 'only the run whose result is published clears build/' ($toolText -match 'slotFromNothing = if \(\$Kind -eq ''promote''\)') 'the rule is not in the tool'
 Check 'a slot configured for another tree has its cache and generator removed' (($text -match 'CACHE=removed') -and ($text -match 'configured for another tree')) $text
 Check 'the slot records the tree it holds' ($text -match 'RECORD=thistree') $text
 Check 'the same tree synced again keeps the configuration' ($text -match 'SECOND_EXIT=0' -and $text -match 'SAME_CACHE=kept') $text

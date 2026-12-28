@@ -2341,6 +2341,7 @@ $verifyTag = if ($Sanitize) { "sanitize-$Sanitize" } elseif ($Build -eq 'debug')
 # run, whose install is the tag above. `CAMEL_HOME` is what the checkers read (the plan reaches its
 # install by `--camel`, from `CAMEL_PLAN_INSTALL`), and it is exported twice below -- once before the
 # build and again after the slot tree replaces `R` -- so this is the one place the name is decided.
+$slotFromNothing = if ($Kind -eq 'promote') { 'yes' } else { '' }
 $homeTag = if ($Sanitize) { $verifyTag } else { 'latest' }
 # `--config` is passed only where the tag decides the configuration. out/debug holds the Debug build
 # by construction (scripts/collect-out.js writes that tag from `npm run debug`), so naming it lets
@@ -7867,6 +7868,15 @@ if [ -n "`$build_here" ]; then
         done
         rm -rf -- "`$@"
     }
+    # The files of a tree but for build/, out/ and the repository, a line each: whether it can be run,
+    # its checksum, its path.
+    slot_tree_list() {
+        ( cd "`$1" && for _run in x -; do
+            if [ "`$_run" = x ]; then _not=''; else _not='!'; fi
+            find . \( -path ./build -o -path ./out -o -path ./.git \) -prune -o -type f `$_not -perm -u+x -print0 |
+                xargs -0 -r sha256sum | sed "s/ [ *]/ /; s/^/`$_run /"
+        done | LC_ALL=C sort )
+    }
     slot_tree_sync() {
         if ! slot_tree_is_mine; then
             echo '[camel-remote] refusing to write the slot tree: this run does not hold its slot, or the holder record names another run' >&2
@@ -7883,18 +7893,30 @@ if [ -n "`$build_here" ]; then
             remove_trees "`$came_in"
             return 2
         }
-        ( cd "`$came_in" && find . -type f -print0 ) | while IFS= read -r -d '' one; do
-            if [ -f "`$sync_to/`$one" ] && cmp -s "`$came_in/`$one" "`$sync_to/`$one"; then
-                rm -f "`$came_in/`$one"
-            fi
-        done
+        # One line a file of what arrives and of what the slot holds. A line
+        # on both sides is a file that stays as it is, time included; a path only the slot has is not a
+        # source of this tree and goes. Links and the repository are laid down again whole.
+        if ! slot_tree_list "`$came_in" > "`$came_in.new" || ! slot_tree_list "`$sync_to" > "`$came_in.old"; then
+            echo '[camel-remote] the slot tree could not be compared with the checkout; nothing was built or planned' >&2
+            remove_trees "`$came_in" "`$came_in.new" "`$came_in.old"
+            return 2
+        fi
+        LC_ALL=C comm -12 "`$came_in.new" "`$came_in.old" | cut -d' ' -f3- | tr '\n' '\0' |
+            ( cd "`$came_in" && xargs -0 -r rm -f -- )
+        cut -d' ' -f3- "`$came_in.new" | LC_ALL=C sort > "`$came_in.names"
+        cut -d' ' -f3- "`$came_in.old" | LC_ALL=C sort | LC_ALL=C comm -13 "`$came_in.names" - | tr '\n' '\0' |
+            ( cd "`$sync_to" && xargs -0 -r rm -f -- )
+        echo "[camel-remote] slot tree: `$(LC_ALL=C comm -23 "`$came_in.new" "`$came_in.old" | wc -l | tr -d ' ') of `$(wc -l < "`$came_in.new" | tr -d ' ') file(s) differ from what the slot held"
+        rm -rf -- "`$sync_to/.git" "`$came_in.new" "`$came_in.old" "`$came_in.names"
+        find "`$sync_to" -mindepth 1 \( -path "`$sync_to/build" -o -path "`$sync_to/out" \) -prune -o -type l -exec rm -f {} +
+        find "`$sync_to" -mindepth 1 \( -path "`$sync_to/build" -o -path "`$sync_to/out" \) -prune -o -type d -empty -exec rmdir -p --ignore-fail-on-non-empty {} + 2>/dev/null
+        mkdir -p "`$sync_to"
         tar -C "`$came_in" -cf - . | tar -C "`$sync_to" -xf - --touch || {
             echo '[camel-remote] the slot tree could not be given the checkout; nothing was built or planned' >&2
             remove_trees "`$came_in"
             return 2
         }
         remove_trees "`$came_in"
-        # Inner record: the fingerprint above already decided build/ is kept; this only says which commit it serves.
         built_id=''
         if [ -f "`$sync_to/build/.camel-slot-tree" ]; then
             built_id=`$(cat "`$sync_to/build/.camel-slot-tree" 2>/dev/null)
@@ -7929,9 +7951,10 @@ if [ -n "`$build_here" ]; then
         exit 2
     fi
     mkdir -p "`$slot_tree" || exit 2
-    # Everything in the slot tree that is not the slot's own build or install goes, dotfiles and the
-    # copied repository under .git included: the slot tree ends up as the lane checkout at its commit
-    # and nothing else. A leftover in it (a modified tracked file, an untracked file, a probe's output)
+    # What is in the slot tree and not in the lane checkout at its commit goes, in the sync below, which
+    # leaves a file whose bytes are the same where it is: an object is compiled again when a source of it
+    # differs, and a slot emptied first would give every source a new time and every build the whole tree.
+    # A leftover (a modified tracked file, an untracked file, a probe's output)
     # is named first with the sentence the checkout restore uses, and joins the provenance line's field.
     # build/ and out/ stay -- they are what the slot is.
     slot_note=''
@@ -7943,21 +7966,16 @@ if [ -n "`$build_here" ]; then
     # Directories an ended case left without the write permission are given it back first.
     find "`$slot_tree" -mindepth 1 \( -path "`$slot_tree/build" -o -path "`$slot_tree/out" \) -prune -o \
         -type d ! -perm -u+rwx -exec chmod u+rwx {} \;
-    find "`$slot_tree" -mindepth 1 -maxdepth 1 ! -name build ! -name out -exec rm -rf {} + ||
-        { echo "[camel-remote] the slot tree `$slot_tree could not be emptied; nothing was built or planned" >&2; exit 2; }
     stage_end slot-tree-clear
     # Which tar it is, and whether it takes --exclude, is said here rather than discovered halfway
     # through a slot tree on a host that has another one.
     echo "[camel-remote] copying the checkout into the slot tree with: `$(tar --version 2>/dev/null | head -n 1)"
     # >>> slot_tree_stamp
-    # A slot's build/ belongs to the tree it was configured from, and a slot outlives any one tree: the
-    # next lane in this slot brings different sources, and objects built from the sources it left can
-    # satisfy the link in place of the ones this tree would have produced -- the failure is a symbol
-    # undefined in every source file of this tree, or a build that links against an older shape of a
-    # header. So a slot records the tree its build/ came from, by content, and a tree that is not that
-    # one starts from no build/ at all. A fingerprint of the copies, not of their times: a file whose
-    # content changed can carry a time older than the object built from it, and the time would say
-    # nothing changed.
+    # A slot outlives any one tree: the next lane in it brings different sources. Its objects stay, and
+    # the sync gives every source that differs a time newer than any of them, so ninja compiles what
+    # reads one and nothing else; the configuration goes when the tree is another. What ninja cannot see
+    # is a new header that hides one of the same name further along the include path, so the run whose
+    # result is published starts from no build/ at all.
     #
     # The fingerprint is the checksum of one archive of the sources, with the times taken out of its
     # headers and its entries in name order: the same sources packed twice are the same bytes, and one
@@ -7971,33 +7989,24 @@ if [ -n "`$build_here" ]; then
     # to the build-<slot>/ directory): the tree is read as a git worktree, and a file of the tool's
     # inside it would be an untracked change in every reading taken there. Out here it is not hidden
     # from that count by an exclude -- it is simply not in the tree the count is taken in.
-    # This record decides; the copy's record inside build/ is read only after this one agrees on the content.
     slot_stamp="`$slot_tree.tree"
     slot_tar="$remoteScratch/slot-tree.tar"
     if tree_fp=`$(bash "`$R/internal/tools/host-slots.sh" tree-fingerprint "`$R" "`$slot_tar" ./build ./out ./.git); then
         stage_end fingerprint
         last_fp=`$(cat "`$slot_stamp" 2>/dev/null || echo none)
         if [ "`$tree_fp" != "`$last_fp" ]; then
-            # Said before the clear, so a build's log names the reason its first compile is a cold one.
-            echo "[camel-remote] this slot's build belongs to another tree (this tree `$tree_fp)"
-            echo "[camel-remote] the build/ it holds was made from `$last_fp; clearing it and building from scratch"
+            echo "[camel-remote] this slot's build/ was made from another tree (`$last_fp, this tree `$tree_fp); compiling what differs"
+        else
+            echo "[camel-remote] this slot's build is this tree's (`$tree_fp): keeping build/"
+        fi
+        if [ -n '$slotFromNothing' ]; then
             if ! slot_tree_is_mine; then
                 echo "[camel-remote] refusing to clear this slot's build/: this run does not hold its slot, or the holder record names another run" >&2
                 exit 2
             fi
+            echo '[camel-remote] this run builds from nothing: clearing build/'
             rm -rf "`$slot_tree/build"
-        else
-            echo "[camel-remote] this slot's build is this tree's (`$tree_fp): keeping build/"
         fi
-        # Two questions, two answers. The record above asks what the content is, so its archive has the
-        # times taken out of it and the entries in name order: the same sources pack the same twice. The
-        # copy asks what the build reads, so it compares bytes and not times: a file the slot already
-        # holds unchanged is dropped before extraction, and the rest lands with this sync's time on it
-        # -- every changed file is then newer than any object compared against it, while an unchanged
-        # tree keeps its times and stays incremental. What decides whether build/ is kept is still the
-        # record above and not the copy: a file whose content changed can carry a time older than the
-        # object built from it, and that tree must still be built from nothing.
-        #
         # The tree this run is: the commit, plus the change a lane may have left uncommitted on it. The
         # copy writes it into build/ beside the configuration it belongs to, and reads it back on the
         # next sync, so a slot that was configured for another tree drops the cache and the generator
