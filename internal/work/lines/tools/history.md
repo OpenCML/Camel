@@ -546,3 +546,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-28T22:50+08:00 D-1228-189：1075 挪 scripts/（internal 零新增）
 - 1075 的 2 个新文件（internal/tools/host-cleanup-list.sh、自测）致 internal 300/300 超 2；不抬上限、reports 未满 14 天、晋级记录留最近 2 次、旧 work 目录退役要核引用 → **挪 scripts/host-cleanup-list.sh（+ .test.ps1 或内嵌 --self-test），撤回 internal/tools/README.md 改动**；仿 scripts/host-slots-guard.sh（规则 10 把 scripts/host-* 与 host 工具并列为运行链路）；自测 88 项照跑；核不进 build（仍快车道）。1069 关（8c60021806）。
+
+## 2026-12-28T22:50+08:00 1075 交回（lane-p6-audit；按 D-189 裁挪 scripts/）
+- 枝 lane/C-1216-1075-host-cleanup-list @ 3578495cac（基 8c60021806，未推）；git diff --stat origin/integration..HEAD：scripts/host-cleanup-list.sh | 519 +（唯一改动，100755；自测 --self-test 内嵌；SPDX 头；用法在文件头+--help）；删 internal/tools/host-cleanup-list.sh 与 internal/tools/host-cleanup-list.test.ps1，internal/tools/README.md 回退到基线 → **internal 零新增**。
+- 自测（88zjwei，脚本 scp 到 /tmp/camel-cleanup-list-selftest-* 跑完 rm；假 home/假 tmp-root；真 /tmp 未碰）原文：88 checks, 0 failed / RC=0（全文 D:\Temp\1075\selftest-scripts.log）；guards 原文（rc=0）：guards: 0 guard(s) above the baseline, 0 over a cap, 0 unreadable, 0 without a baseline、check-internal-files: 300 files ... at the cap 300、check-internal-lines: 82867 ... under the cap 85000 by 2133；fast-lane 判词：uildTouch(['scripts/host-cleanup-list.sh'])={hits:[],unreadable:[]}、eachesBuild=false、eachesMachinery=true、docsOnly=false → no-compile 合并（D:\Temp\1075\classification.log）；traces rc=0（1 commit，0 traces）、doc-links 0 断链。卡面原写「用法说明入 internal/tools」，现按裁落 scripts/ 文件头。
+- 排入快车道：**等 1052 落点 + docs 推（卡 C-1216-1075 进树）后由合并位快车道合**；1060 换底进行中（ebase --onto 915bb9114a b781c70c8f 4 笔；第 4 笔两处冲突已解：src/stdlib/para/module.cpp 取删、	est/selection/coverage-table.json 重生成；尖 a017dbd31；下一步 -Generate/-Changed/-Check）。
