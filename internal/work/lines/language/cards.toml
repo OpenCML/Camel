@@ -16,6 +16,12 @@ done = "整数数组 + - * / % ^ 一元负与比较写 Selected 且 i8/i16/u* �
 
 [[card]]
 id = "C-1216-1120"
-do = "1050 抽查（D-1229-66）：删 builder_call.cpp foldStaticLoopLastOr 与 staticLoopLastOnly_——static loop 总给序列、last_or 照常取末项，由优化规则「取字面量序列末项=该项」消（看能否共用运行期只省序列遍）；不改期望。"
-done = "用例期望零改、图与诊断逐例比（差异逐条归因）；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+do = "1050 抽查后（D-1229-66）：删 builder_call.cpp foldStaticLoopLastOr 与 staticLoopLastOnly_；static loop 总给序列、last_or 照常取末项；加编译期规则 last_or(FILL(..),init)→末项（空→初值）消序列；8 个图断言与注释照新形态改（规则 29 逐条列）。"
+done = "输出期望不变；8 图断言逐条列原文/新文/依据；rules_static_array 两 RHS 仍得 20/34（规则折回常量）；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-1089"]
+
+[[card]]
+id = "C-1216-1121"
+do = "函数体里写 rule 与规则/事实就地写成表达式（并池里 P127）：建图器与前端支持体规则/表达式——身份=所在函数引用+序号、块内表示、装载登记进本程序规则表并换编号；删 ruleCacheReason/ruleNumberInBody。"
+done = "体规则与就地表达式可编译运行、编号不随源序、旧特例删净；函数里写 rule 只报「规则写在模块顶层」正常诊断；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+after = ["C-1216-1088"]
