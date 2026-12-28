@@ -440,3 +440,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-28T11:28+08:00 1055 生效对照（M 列）：debug-assertions 24546→11515
 - merge-seat-2 只读汇总（`.remote-runs` 现 20 个 .out 里有 slot tree 的 8 趟）：调试信息树 1013 新脚本 `41 of 11515`、旧脚本（17:12 run 171258-640815）`13058 of 24546` → **M 掉 13031 ≈ test/results 文件数**；tree-debug-info 11511、slot-scan-close 12905、晋级 tree 11512、call-record 12295（旧 12274 基本没变，那树 results 本来就小）、prl-584b 11749、fn-values-r2 11902、wait-fallback 42039（17:15 起跑早于 1055 落地 17:25:40，预期）。1013 编中（configured for another tree → configuring again）。
+
+## 2026-12-28T11:34+08:00 D-1228-158：abf89742dc 摘出快车道（卡 1057），编完即还 build 槽
+- 决策者已修（fsh-dev `abf89742dc`，父 06b55b6019；2 文件：internal/tools/camel-remote.ps1 +28/−16 与它的自测 +16/−2）：`sourcesOnly` 换成 `buildTree` 标记——只有 clang-syntax、node-kind-switch、layer-symbols、autodiff-parity、nojit-compile 五项仍"buildTree"占槽；ast-hashes、process-traces、plan-debt、plan-fields、check-doc-links、gate-static 等只读源码或已留存安装的检查不再占槽（编完即 `build slot returned`；日志原行为 slot1 编 8 分钟、占 30 分钟）。自测全过。
+- **照 1054/1055 的办法**：开卡 **C-1216-1057**（tools），派 merge-seat-2 从 fsh-dev 单摘该笔走快车道当轮合（两文件不编整树 → 自测+最小运行，推前）；合完通知各车道下次跑前换底、在跑的不动；随后回两行：带 -Check ast-hashes,process-traces 的运行的 `build slot returned` 行 + 两项检查结果（照常）+ 当时 build 队列长度；有检查报读不到东西立刻点名。
+- （只读快照 18:16）build 槽 0 晋级 tree-debug-info、1 free-recorded/1043 的 AST 记录步刚拿槽、2 call-record/1048 plan、3 slot-scan-close/949 check-plan-slots；1013 的 run BUILD_EXIT=0、BUILD_SECONDS=187.0、BUILD_UPTODATE=1、`slot tree: 41 of 11515`，但这次没定读数（无 summary.json）且其 host 树 HEAD 24b43d3e1a 带 2 个未提交文件（builder_diagnostics.cpp +43、builder_resources.cpp +44，lane 自己的 dirty）；load 149。
