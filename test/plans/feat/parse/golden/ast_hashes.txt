@@ -2069,6 +2069,7 @@ c19e6778fb54afc2 no test/cases/compile/precedence/leading_zero_integer.cml
 af0c613e5b2f7da9 ok test/cases/compile/precedence/unary_link.cml
 51b64c703f5fb9dd no test/cases/compile/precedence/unterminated_fstring.cml
 51b64c703f5fb9dd no test/cases/compile/precedence/unterminated_string.cml
+ff81a553ccb9bdf9 ok test/cases/compile/prelude_signatures/fill_with_pack.cml
 618ce2e8eda941f5 ok test/cases/compile/prelude_signatures/function_type_pack.cml
 7a0a31dcc5f19901 ok test/cases/compile/prelude_signatures/imported_function.cml
 a810dc17be5b6d0d ok test/cases/compile/prelude_signatures/imported_name.cml

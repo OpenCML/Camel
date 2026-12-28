@@ -504,7 +504,7 @@ void parameterizeCaptures(Draft &draft, const camel::runtime::GraphFootprint &fo
     for (size_t i = 0; i < type->withTypesCount(); ++i) {
         const std::string name = named ? std::string(type->argNameAt(i)) : std::string();
         if (type->hasWithRest() && i + 1 == type->withTypesCount()) {
-            factory.addWithRest(name);
+            factory.addWithRest(name, type->withTypeAt(i));
         } else if (type->withIsConstasAt(i)) {
             factory.addWithConstasArg(name, type->withTypeAt(i));
         } else {
