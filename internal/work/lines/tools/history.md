@@ -430,3 +430,10 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **1044 补充**：对 545124 整趟 4815/4795、fail 8、NEW 2（binary_roundtrip、tiles returned_closure_captures）归 C-1216-1049；已换底 b4656bb57a → `fd8a23321b` 等槽做最终 -Changed/ast-hashes/traces。
 - **1028 白编**：17:05 fn-values 树编译 BUILD_EXIT=1/949.2 s（`commit_checks.cpp:137 no member named 'tableForGraph' in Program`）是 72 项未提交含 UU 冲突（builder_cache.cpp、graph_encode.cpp）的中间态快照，非槽/工具；已提醒 lane：树净再起编。
 - **1028/1047/1030/974/1010 在候**；**1052 未交回**（lane-exec-unify 在做 host -Generate → 重录 ast → 四处+smoke；`test/plans/feat/compile/check_command.plan.toml` 已加 `run.library_without_main`）。
+
+## 2026-12-28T18:12+08:00 关卡 C-1216-1055（dd3719e762）：快车道落 dd3719e7629b（2 文件 +9/−3）；自测 34/0；规则 10 最小运行 exit 0；1055 后 1013 树编译 slot tree: 41 of 11515（旧 24546）。
+
+## 2026-12-28T11:20+08:00 D-1228-155 收尾：1013 树 1055 后第一行 `slot tree: 41 of 11515`（旧 24546）；关 C-1216-1055
+- **D-1228-155 要的那一行**（18:12:09）：1013 树（debug-assertions，`lane/C-1216-1013-choice-records`，run `20261228_174106_69016_fhsr`，.out `20261228-174126-2568624`，18:11:25 拿 slot1、等了 1792 s）：**`slot tree: 41 of 11515 file(s) differ from what the slot held`** → M=11515（1055 前该树是 24546；17:43 的 1044 树 42039 是 1055 前旧跑）。新脚本；build 阶段中。
+- **关 C-1216-1055**（tools）：快车道落 `dd3719e7629b`（2 文件 +9/−3、父 df896fcf47bd+3aee83a430）；自测 34/0；规则 10 最小运行 exit 0；1055 后 1013 树 slot tree 如上。
+- **1047 第 1 步交回**（lane-frontend-typing）：`214299afba`（底 b4656bb57a，10 文件 +115/−83、src/compile 净 +32），4816→4806/4786/8/12、re-run 7/7、NEW 0 vs 376；规则 30：`#impl` 核 URI 移到候选源 `OverloadCandidates::nativeUriOf`、candidateCount 清零、selectedImplBody/kernelOfGroup/noMatchUnanswered 删、builder implTagOf/tagValueOf 只剩构建期；对 16b86dd568 merge-tree 干净 4bf06dff26；入 1052 之后那批；下一步 3 参数绑定用新枝。
