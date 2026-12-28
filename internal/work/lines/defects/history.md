@@ -1940,3 +1940,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T02:03+08:00 1086 只读设计要点与一处待裁
 - lane-rule-engine-b 只读结论：只补检查器记录 + bindGenericAs 照读 + 删 with 个数比较不够——bindGenericAs 返回仍带 strict 端口的模板实例，外层 `(f:F)=>F!` 仍类型不合。缺口在 `partialApplicationOf` 开头拒 generic：须把 generic 目标在**全 with 绑定后**按普通函数期望走 partial application（剩余函数类型 `functionTypeAfterBoundWith`、body 用模板 DREF `simplify<strict:false>` 调用、类型参数从 norm 实参推）；generic function type 期望（`Pass`）仍走模板值；检查器 fitPartial 给「无显式类型实参但 with 全绑定」的 generic 候选按剩余签名 vs expected 绑类型变量并写 Selected。
 - 已报决策者问「是否允许动 partialApplicationOf generic 拒（限在这半）」；**默认允许**（否则规则允许的半做不到；不碰默认 with、三条示例不动、规则 29 无期望改动）；先做 1058（等 1059 落点），不挡 1058。
+
+## 2026-12-29T02:04+08:00 D-1229-34：1086 做法收简（检查器从期望具体函数型定类型实参写记录；建图器取具体实例后走普通函数部分应用）
+- 决策者：1086 那半允许做，**做法收简**——期望是具体函数类型时，检查器**从期望类型把类型实参定出来**（F 就是期望里的那个）写进记录；建图器照记录**先取出具体实例**，再对这个实例做与普通函数完全相同的部分应用；`partialApplicationOf` 只见到普通函数，「拒 generic」对具体实例自然不再碰到，**不用给泛型另写模板调用路**。期望是泛型函数类型（`Pass`）照 `docs/design/types/generics.cn.md` 5.2 仍模板值、不动。**若具体实例此时取不到**，查清哪一步拦着先回决策者。1058 先做、不挡。
+- **1068 口径（release）**：换底后只点名重读那几条、对；以后同类情形都这样，不整份重跑。
