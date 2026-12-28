@@ -977,6 +977,11 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
     for (const char *header : kStandaloneHeapHeaders) {
         out += std::format("#include \"camel/standalone/{}.h\"\n", header);
     }
+    // Only a program that spells a stream type holds a stream value, and only it includes the
+    // stream header: the files that spell none keep their includes as they were.
+    if (parts_.values.usesStream()) {
+        out += "#include \"camel/standalone/stream.h\"\n";
+    }
     if (!wrappers.empty()) {
         // The outward wrappers of a module are written in the standard types a host has.
         out +=

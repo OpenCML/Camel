@@ -1,0 +1,13 @@
+/**
+ * An array literal with a stream spread is a stream, a JOIN of the pieces the literal writes: the
+ * runs of written items in order and the spread streams where they stand (docs/design/structures/
+ * join.cn.md 2). The literal's type states the empty terminal, so the join ends with `()`, and the
+ * stream's elements are the items and the spread elements in the written order.
+ */
+func main() {
+    let xs = [1, 2]
+    let s: int.. = [0, ...stream(xs), 9]
+    println(s->collect)
+    println([...stream(xs)]->collect)
+    println([...stream(xs), ...stream([3, 4])]->collect)
+}

@@ -1,0 +1,10 @@
+/**
+ * `string(x)` of a value that holds a stream is refused by name, as printing it is: the
+ * interpreter's text names the run (a sequence's count, or the graph and construct a recipe was
+ * made from), and the translation's stream value holds neither. The refusal names the conversion
+ * operator and the value's type; the same conversion of a value that holds no stream writes its
+ * text as any other.
+ */
+func main() sync {
+    let text = string(loop i = 0 while i < 3 do i + 1); println(len(text))
+}

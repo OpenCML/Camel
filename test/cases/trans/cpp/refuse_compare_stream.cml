@@ -1,0 +1,13 @@
+/**
+ * Equality of two values holding a stream is refused by name before a translation is asked for:
+ * `==` and `!=` are defined over parts that are comparable by content, and a stream is not one,
+ * so the type layer refuses the comparison and names the operator and the operand types. The
+ * translation holds a rule for an equality that reaches it with such an operand and refuses it
+ * the same way; this program is refused earlier, at the type layer, and a value that holds no
+ * stream compares as any other.
+ */
+func main() sync {
+    let s = loop i = 0 while i < 3 do i + 1
+    let t = loop i = 0 while i < 3 do i + 1
+    let same = (s, 1) == (t, 2); println(same)
+}

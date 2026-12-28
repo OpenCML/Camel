@@ -9,11 +9,14 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/members.h"
 #include "camel/graph/oper_shape.h"
 #include "fault_sites.h"
 
 #include <format>
+#include <set>
 #include <string>
 #include <unordered_map>
 
@@ -22,6 +25,7 @@ namespace camel::passes::cpp {
 using camel::core::error::RuntimeDiag;
 using camel::core::type::ArrayType;
 using camel::core::type::asArrayType;
+using camel::core::type::asStreamType;
 using camel::core::type::TupleType;
 using camel::core::type::TypeCode;
 
@@ -334,11 +338,88 @@ OperatorRule cmath(const char *function, bool toFloat = false) {
     };
 }
 
+/// Whether a value of `type` holds a stream somewhere in it: a tuple's or struct's field, an
+/// array's element, a nullable's payload, an enum's variant field -- the positions
+/// camel/core/type/members.h lists. A function value's parameters are not walked: its text is its
+/// signature, which holds no value of the capture.
+bool holdsStream(const Type *type, std::set<const Type *> &seen) {
+    if (type == nullptr || !seen.insert(type).second) {
+        return false;
+    }
+    if (type->code() == TypeCode::Stream) {
+        return true;
+    }
+    if (type->code() == TypeCode::Function) {
+        return false;
+    }
+    bool found = false;
+    camel::core::type::forEachTypeMember(type, [&](const Type *member) {
+        if (!found && holdsStream(member, seen)) {
+            found = true;
+        }
+    });
+    return found;
+}
+
+bool holdsStream(const Type *type) {
+    std::set<const Type *> seen;
+    return holdsStream(type, seen);
+}
+
+/// `==` and `!=` on a value that holds a stream: the interpreter compares the recipe itself (a
+/// sequence's count, or the graph and construct a recipe was made from), which the translation's
+/// stream value does not carry, so the rule says no and the translator refuses the comparison,
+/// naming the operator and the value's type (docs/design/targets/cpp.cn.md 7). A comparison of
+/// values that hold no stream is the plain C++ operator on their parts.
+OperatorRule equality(const char *symbol) {
+    return {
+        [symbol](OperatorCall &c) -> std::optional<std::string> {
+            for (size_t i = 0; i < c.normCount(); ++i) {
+                if (holdsStream(c.normType(i))) {
+                    return std::nullopt;
+                }
+            }
+            return std::format("({} {} {})", c.norm(0).text, symbol, c.norm(1).text);
+        },
+        true,
+    };
+}
+
+/// `string(x)` (cast.cpp, `std:op/atos`): the text of a value of any type. A value that holds a
+/// stream has no text this target can write -- the interpreter's names the run (a sequence's
+/// count, or the graph and construct of a recipe) -- so the rule says no and the translator
+/// refuses the conversion; any other value's text is `rt::toText`.
+OperatorRule toText() {
+    return {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            for (size_t i = 0; i < c.normCount(); ++i) {
+                if (holdsStream(c.normType(i))) {
+                    return std::nullopt;
+                }
+            }
+            std::string args;
+            for (size_t i = 0; i < c.normCount(); ++i) {
+                args += (i ? ", " : "") + c.operand(i);
+            }
+            return std::format("rt::toText({})", args);
+        },
+        true,
+    };
+}
+
 /// `println` and `print` (src/kernel/builtin/operators/io.cpp): without a format string the texts
-/// separated by blanks; with one (the `with` argument) the formatted text.
+/// separated by blanks; with one (the `with` argument) the formatted text. A value that holds a
+/// stream has no text this target can write: the interpreter's names the run (a sequence's count,
+/// or the graph and construct of a recipe), and a recipe value holds none of those, so the rule
+/// says no and the translator refuses the call, naming the operator and the value's type.
 OperatorRule printing(const char *plain, const char *formatted) {
     return {
         [plain, formatted](OperatorCall &c) -> std::optional<std::string> {
+            for (size_t i = 0; i < c.normCount(); ++i) {
+                if (holdsStream(c.normType(i))) {
+                    return std::nullopt;
+                }
+            }
             if (c.withCount() == 0) {
                 return std::format("rt::{}({})", plain, joinedNorm(c));
             }
@@ -368,6 +449,11 @@ OperatorRule debugPrinting() {
         [](OperatorCall &c) -> std::optional<std::string> {
             if (c.normCount() < 2) {
                 return std::nullopt;
+            }
+            for (size_t i = 0; i + 1 < c.normCount(); ++i) {
+                if (holdsStream(c.normType(i))) {
+                    return std::nullopt;
+                }
             }
             std::string values;
             for (size_t i = 0; i + 1 < c.normCount(); ++i) {
@@ -476,8 +562,8 @@ Rules buildRules() {
     for (const char *t : {"i", "l", "i8", "i16", "u8", "u16", "u32", "u64", "f", "d", "b", "s"}) {
         r[std::format("std:op/eq_{}", t)] = infix("==");
     }
-    r["std:op/eq"] = infix("==");
-    r["std:op/ne"] = infix("!=");
+    r["std:op/eq"] = equality("==");
+    r["std:op/ne"] = equality("!=");
 
     // ---- Booleans: `&` and `|` evaluate both sides (design principles 6.2); here both
     // operands are values already, so && and || compute the same.
@@ -490,7 +576,7 @@ Rules buildRules() {
     r["std:op/ltol"] = identity();
     r["std:op/ftof"] = identity();
     r["std:op/dtod"] = identity();
-    r["std:op/atos"] = runtimeFunction("toText");
+    r["std:op/atos"] = toText();
     r["std:op/itol"] = cast("int64_t");
     r["std:op/itof"] = cast("float");
     r["std:op/ltof"] = cast("float");
@@ -532,7 +618,7 @@ Rules buildRules() {
         "float",
         "a number",
         camel::core::floatRangeReason<double>("float"));
-    for (const char *t : {"i", "l", "f", "d", "a"}) {
+    for (const char *t : {"i", "l", "f", "d"}) {
         r[std::format("std:op/{}tos", t)] = runtimeFunction("toText");
     }
     // A bf16 or an f16 (cast.cpp): a written conversion rounds once into the element type -- a
@@ -736,6 +822,11 @@ Rules buildRules() {
     r["debug:print"] = debugPrinting();
     r["std:str/format"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
+            for (size_t i = 0; i < c.withCount(); ++i) {
+                if (holdsStream(c.withType(i))) {
+                    return std::nullopt;
+                }
+            }
             const std::string values = joinedWith(c);
             return std::format(
                 "rt::format({}, {}{}{})",
@@ -883,6 +974,54 @@ Rules buildRules() {
                 "rt::last({}, {})",
                 c.operand(0),
                 c.site(RuntimeDiag::IndexOutOfRange, marks(3)));
+        },
+        false,
+    };
+    // The stream of an array (`->stream`, `stream::<T>` in src/stdlib/prelude.cml, std:op/stream):
+    // a stream value over the array's elements in order -- a recipe holding the array and a cursor,
+    // opened anew for each consumption (camel/standalone/stream.h, rt::streamOf). One dimension
+    // only: the rows of a value of several dimensions are what its stream hands out, and the flat
+    // array of this back end cannot spare them; that is left to the default refusal.
+    r[std::string(camel::core::kStreamOperatorUri)] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            const ArrayType *items = asArrayType(c.normCount() == 1 ? c.normType(0) : nullptr);
+            if (items == nullptr || items->anyRank() || items->rank() != 1 ||
+                asStreamType(c.resultType()) == nullptr) {
+                return std::nullopt;
+            }
+            return std::format("rt::streamOf({})", c.operand(0));
+        },
+        false,
+    };
+    // The ending of a stream (`->ending`, std:op/ending; __ending__ in
+    // src/kernel/builtin/operators/stream.cpp): one consumption drained to its end, answering the
+    // record (terminal, rounds) -- the terminal the stream ends with and the number of elements
+    // this consumption delivered (docs/reference/streams.cn.md 3.7; camel/standalone/stream.h,
+    // rt::ending). A terminal type that states `()` ends with `()`, whether or not the producer
+    // left one; a type that states a terminal and a stream that ends without it faults at the
+    // read. The record's type is what the read states, so the fault and the empty tuple are
+    // decided by it, as the operator decides them by its result type.
+    r[std::string(camel::core::kEndingOperatorUri)] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            const auto *stream = c.normCount() == 1 ? asStreamType(c.normType(0)) : nullptr;
+            const auto *record = dynamic_cast<const TupleType *>(c.resultType());
+            if (stream == nullptr || record == nullptr || record->size() != 2 ||
+                record->typeAt(0) == nullptr || record->typeAt(1) == nullptr ||
+                record->typeAt(1)->code() != TypeCode::Int64) {
+                return std::nullopt;
+            }
+            const Type *terminal     = record->typeAt(0);
+            const bool emptyTerminal = terminal->code() == TypeCode::Tuple &&
+                                       static_cast<const TupleType *>(terminal)->size() == 0;
+            return std::format(
+                "rt::ending<{}, {}>({}, {}, {})",
+                c.cppType(record),
+                c.cppType(terminal),
+                c.operand(0),
+                c.site(
+                    RuntimeDiag::RuntimeError,
+                    {"the stream ended without the terminal its type states"}),
+                emptyTerminal ? "true" : "false");
         },
         false,
     };

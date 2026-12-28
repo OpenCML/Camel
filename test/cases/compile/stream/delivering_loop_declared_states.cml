@@ -1,0 +1,16 @@
+/**
+ * A delivering loop hands out the states its head declares, and no carried name: the two declared
+ * states `i` and `j` are the stream's positions -- the pairs its rounds leave -- while the `var`
+ * `t` the body writes is carried state beside them and no part of a position. Collecting gives the
+ * two pairs, and the read of `t` after the loop is the terminal of the last round, the loop's whole
+ * state `(i, j, t)` looked at by name.
+ */
+func main() {
+    var t = 0
+    let s = loop i = 0, j = 0 while i < 2 do {
+        t = t + 100
+        (i + 1, j + i)
+    }
+    println(s->collect)
+    println(t)
+}
