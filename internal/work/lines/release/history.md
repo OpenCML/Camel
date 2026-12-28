@@ -905,3 +905,6 @@
 
 ## 2026-12-29T06:20+08:00 批 13 已起（05:54:1x）：1113 → 1107；pin d56682b950 / 97fd8639a778；--atomic --push 只编译
 - 2 枝：**1113 `d56682b95089`**（lane/C-1216-1113-dead-keyed-refusal，底 c1861fdb12）→ **1107 `97fd8639a778`**（lane/C-1216-1107-emit-order，底 2611bacef3）；两枝尖==pin，无 --allow-revert，`--atomic --push`、只编译，日志 `batchAS-1113-1107.log`。起前对现尖 `c69cc26563d3`（==ls-remote）重核：均 rc=0（1113 树 39b3891f4ef0 diff 5、1107 树 f3dfe7894f09 diff 5）、revertRisks 0、seat 切尖干净。
+
+## 2026-12-29T06:26+08:00 D-1229-72：385 记录手工补=merge --no-ff --no-commit -X no-renames record/promotion-385-ed76295d4b4b（逐次耗时表不带）；387 发布后同法
+- 记录没落根因：git 把「删最旧的记录、加新记录」认成改名，两边各改名→冲突；已修（fsh-dev `1f93a6b9dc`：不再找改名、被拒写出冲突文件名）。**385 手工补命令**：`git merge --no-ff --no-commit -X no-renames record/promotion-385-ed76295d4b4b`，逐次耗时表照旧不带进树；**387 用旧工具，记录多半也落不了，发布后照同一条命令补**。已转 seat-2。
