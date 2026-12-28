@@ -99,7 +99,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "branch_arm.hands_the_parameter.runtime.nvm"
-desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and three same-shape variants -- carries that value's gradient: handing a value out is the identity (design principles 9.9), not the zero the pullback answers when none of the arm's own nodes read it."
+desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and three same-shape variants -- carries that value's gradient: handing a value out is the identity (design principles 12.1), not the zero the pullback answers when none of the arm's own nodes read it."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
 args = ["${case}", "${run_nvm}"]
@@ -110,7 +110,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "branch_arm.hands_the_parameter.macro.nvm"
-desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and three same-shape variants -- carries that value's gradient: handing a value out is the identity (design principles 9.9), not the zero the pullback answers when none of the arm's own nodes read it."
+desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and three same-shape variants -- carries that value's gradient: handing a value out is the identity (design principles 12.1), not the zero the pullback answers when none of the arm's own nodes read it."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
 args = ["${case}", "std::macro", "${run_nvm}"]
@@ -1109,7 +1109,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loop_grad_iterable"
-desc = "A loop that iterates over an array built from the differentiated parameter differentiates: the reverse of a read by index is a scatter-add, so each round's element gradient goes back into the array's gradient at that round's index (design principles 9.9). f(w) = sum([w, 2w, 3w]) = 12 at w = 2, gradient 6."
+desc = "A loop that iterates over an array built from the differentiated parameter differentiates: the reverse of a read by index is a scatter-add, so each round's element gradient goes back into the array's gradient at that round's index (design principles 12.1). f(w) = sum([w, 2w, 3w]) = 12 at w = 2, gradient 6."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/loop_grad_iterable.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2262,7 +2262,7 @@ expect_output_contains = ["#vjp(rule)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
-# Discrete values have zero derivative (design principles 9.9): a label, an argmax result and a
+# Discrete values have zero derivative (design principles 12.1): a label, an argmax result and a
 # comparison mask must materialize an exact zero in the backward pass and must not refuse, while a
 # value with no gradient channel at all (a Map) is still refused where it is built.
 
@@ -2361,7 +2361,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "adjoint_reshape_array.runtime.nvm"
-desc = "A float array is continuous (design principles 9.9) and a reshape moves no element, so the adjoint of `reshape(a, shape)` is the upstream gradient in the element order of `a`: `g.w` is 5.0, `gw` is [2.0, 3.0, 5.0, 7.0] with distance 0.0, and `trap` is 60.0."
+desc = "A float array is continuous (design principles 12.1) and a reshape moves no element, so the adjoint of `reshape(a, shape)` is the upstream gradient in the element order of `a`: `g.w` is 5.0, `gw` is [2.0, 3.0, 5.0, 7.0] with distance 0.0, and `trap` is 60.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_reshape_array.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2383,7 +2383,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "adjoint_concat_array.runtime.nvm"
-desc = "concat's array part is continuous (design principles 9.9), and the adjoint of an array part is the slice of the upstream gradient that covers it: `g.w` is 2.0, `gw` is [3.0, 4.0] with distance 0.0, and `trap` is 24.0."
+desc = "concat's array part is continuous (design principles 12.1), and the adjoint of an array part is the slice of the upstream gradient that covers it: `g.w` is 2.0, `gw` is [3.0, 4.0] with distance 0.0, and `trap` is 24.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_concat_array.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2427,7 +2427,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "adjoint_cast_array.runtime.nvm"
-desc = "`cast` accepts a numeric array as well as a tensor, and an array's tangent is the array of its elements' tangents (design principles 9.9), so the adjoint of `f32(xs)` is the tensor's gradient cast back: `g` is [1.0, 1.0, 1.0] and `gw` is [2.0, 3.0, 4.0]."
+desc = "`cast` accepts a numeric array as well as a tensor, and an array's tangent is the array of its elements' tangents (design principles 12.1), so the adjoint of `f32(xs)` is the tensor's gradient cast back: `g` is [1.0, 1.0, 1.0] and `gw` is [2.0, 3.0, 4.0]."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/adjoint_cast_array.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2543,7 +2543,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "gather_discrete_index_zero.runtime.nvm"
-desc = "The zero the refusal must leave alone (design principles 9.9): a gather whose index array is discrete -- take never accumulates into its indices, so the zero of their own type is materialized for them while the rows they name get their real gradient. The weights' gradient sums to 6.0 and the labels' to exactly 0.0."
+desc = "The zero the refusal must leave alone (design principles 12.1): a gather whose index array is discrete -- take never accumulates into its indices, so the zero of their own type is materialized for them while the rows they name get their real gradient. The weights' gradient sums to 6.0 and the labels' to exactly 0.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/gather_discrete_index_zero.cml"
 args = ["${case}", "${run_nvm}"]
@@ -2564,7 +2564,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 # Second order through the array kind: the tangent of an array is the array of its elements'
-# tangents (design principles 9.9), so a first-order gradient of an array expression is built from
+# tangents (design principles 12.1), so a first-order gradient of an array expression is built from
 # the `:tangent/*` operators and taking its gradient needs a rule per operator. `tangent/init_arr`
 # and `tangent/last_arr` stay blocked, their adjoints needing an append or a pad that takes a
 # computed element as an ordinary input; each case below fails when its own rule is removed.
@@ -2887,7 +2887,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 20000
 
 # The gradient of a loop that collects one value per round, against finite differences: the CC main
-# case's backward half (design principles 9.9).
+# case's backward half (design principles 12.1).
 [[tests]]
 name = "loop_residual_grad.runtime.nvm"
 desc = "The gradient of a loop that collects one value per round matches central differences: 4 coordinates, h = 1e-4, f64 throughout, a loss exactly quadratic in w, and the program fails unless the largest relative difference stays under 1e-9."

@@ -32,7 +32,7 @@
 #
 # marker	owner	reason
 
-# ---- 乙: the tangent space's own scatters (design principles 9.9) -------------------------------
+# ---- 乙: the tangent space's own scatters (design principles 12.1) -------------------------------
 #
 # A gradient is scattered back into its shape with these, so a rule for them is a rule about the
 # *tangent* space, and only the engine's rules build the nodes they answer. They have source-level
@@ -95,13 +95,13 @@
 # library's forward half files a `jvp_<op>` law per operator a program writes; no program writes one
 # of these, so there is nothing for it to file and its table legitimately answers none of the three.
 # The reverse question is still asked, because a differentiated value passes *through* such a node
-# (design principles 9.9): `memberReadVjp` and `castVjp` (src/kernel/builtin/operators/
+# (design principles 12.1): `memberReadVjp` and `castVjp` (src/kernel/builtin/operators/
 # derivative.cpp) are the engine's own rules for them, and the engine's leg is the only leg there is.
 
 
 # ---- 乙: locally constant, or a value with no tangent space -----------------------------------
 #
-# `design principles 9.9`: a reading of a shape, a comparison and a label are locally constant in
+# `design principles 12.1`: a reading of a shape, a comparison and a label are locally constant in
 # the value they read, so their contribution to a gradient is exactly zero. The engine files a rule
 # that answers no gradient because the pullback visits any operator one of whose inputs is active --
 # without the row it would refuse a shape query in a loss whose contribution is zero. A transposition
