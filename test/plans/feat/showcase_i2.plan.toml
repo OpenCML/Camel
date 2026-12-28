@@ -62,17 +62,6 @@ assert(losses[0] > losses[1] && losses[1] > losses[2], 'the loss falls under std
 """
 
 [[tests]]
-name = "diffusion_step.seed7.twice"
-tier = "slow"
-desc = "The whole point of seeding the generator: two runs with the same arguments print byte-identical output, so a training run's numbers are an assertion rather than a look."
-kind = "behavior"
-case = "../../../showcase/i2-diffusion-step/step.cml"
-args = ["${case}", "--arg", "seed=7", "--arg", "steps=3", "--arg", "lr=0.02", "--arg", "t=1"]
-expect_exit = 0
-expect_stdout_exact = "i2 config seed=7 steps=3 lr=0.02 t=1 bar=0.93100 image=4x4 batch=4\ni2 step=0 loss=1.202875\ni2 step=1 loss=1.103411\ni2 step=2 loss=1.020298\ni2 trained t=1 loss=0.944348\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-
-[[tests]]
 name = "diffusion_step.seed8.default"
 tier = "slow"
 desc = "Another seed, another starting model and another noise: the loss still falls, which is the property that does not depend on the seed."

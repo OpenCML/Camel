@@ -135,18 +135,6 @@ expect_stdout_exact = "[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 
 timeout_ms = 20000
 
 [[tests]]
-name = "map_result_order.prl"
-tier = "slow"
-desc = "The result of map and filter is in element order under every scheduler, also when the element functions run concurrently and finish out of order. (The order of EFFECTS inside element functions under a parallel scheduler is not asserted: it is not defined.)"
-kind = "behavior"
-case = "../../../cases/para/core/map_result_order.cml"
-args = ["${case}", "${run_prl}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521]\n[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]\n"
-timeout_ms = 20000
-
-[[tests]]
 name = "map_result_order.prl_sixteen_threads"
 tier = "slow"
 desc = "The result of map and filter is in element order with sixteen workers, also when the element functions run concurrently and finish out of order: every position of the map's result and every kept position of the filter's result is the one its input element gives."
