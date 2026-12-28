@@ -1,0 +1,33 @@
+/**
+ * M6, the pullback read at cotangent 1, first order, with a scalar `g`:
+ * `grad` of `vjp(g)(w).1(1.0).0` where `g(v) = v*v*v`, at w = 2 and w = -1.
+ *
+ * `vjp(g)(w).1(1.0).0` is the pullback's cotangent, `3*w*w`, so the differentiated function is
+ * `3*w*w` and its gradient is `6*w`: 12 at w = 2 and -6 at w = -1.
+ *
+ * The shape is `grad_vjp_g_linear`'s -- the same pullback read at cotangent 1, differentiated once
+ * more by the library's `grad` -- with `g` taking a scalar, so the differentiated body has no
+ * indexing. The cut of the lifted `first_with_as_param` meets a call through a function member of
+ * a lifted answer whose lifted code the cut cannot read where the call stands (the member is
+ * read off a `Lift<F>` capture port): the value half holds the un-lifted function, closed over
+ * its value captures, and the tangent it would build would miss the directions those captures
+ * move in. The call is refused by name on all four back ends, before any number is printed.
+ */
+// The numbers stay the point: a tangent that missed what the closure closes over answers 0 here,
+// and so does one that read the pullback's argument alone, because the cotangent 1 is a constant.
+// The plan runs this case as the refusal; the answer it grades against once the tangent is built
+// is 12.0 and -6.0.
+import { grad } from vjp
+import { vjp } from vjp
+
+func g(v: float) => float {
+    return v * v * v
+}
+
+func main() sync {
+    let f = func <w: float>() => float {
+        vjp(g)(w).1(1.0).0
+    }
+    println(grad(f)<2.0>())
+    println(grad(f)<-1.0>())
+}
