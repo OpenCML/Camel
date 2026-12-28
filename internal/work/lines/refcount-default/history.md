@@ -694,3 +694,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 批 A = 948(d5fbf937878f)+973(b2fbe654d34a)+924(96081dced2b0)+988(99f9180ec5fc) 落 `12e97542bed6`；948/988 的卡待落点七组+autodiff_library_reverse 读数回来再关；924 卡保持开（批 4-6 待做，当前 924 op-slots 批 4 方案已批：归零 292/326，B2 34 真 NoMatch 不计、去批 6）。
 
 ## 2026-12-28T07:19+08:00 关卡 C-1216-948（12e97542be）：948 落地 12e97542bed6（批 A：948+973+924+988）；七组+autodiff_library_reverse 0 新红（autodiff 红 loop_grad_zero_rounds、autodiff_library_reverse 红 loop_branch.fvm/two_loops.fvm 均 369 旧表）
+
+## 2026-12-28T08:22+08:00 关卡 C-1216-997（745a6715e6）：复现不出：三写法×三档 24 组 µs/轮持平（差≤3.5%）、--copies 全 copied 0；按 D-1228-60 只改 --loop-state 措辞（未变数组 unchanged、非数组 no-array）；189/189；规则 29 新例、AST+1；建批时尖 101df2493d06
+## 2026-12-28T11:50+08:00 批 E 落 745a6715e646（997+949）：997 按"复现不出"关；949 卡开（uncovered 549）
+- **批 E 落 `745a6715e64632c330ed308f9c86218d414151f2`**（`Merge the batch built at 9052a4ebde0b: lane/C-1216-997-loop-state-copy, lane/C-1216-949-uncovered-zero`；父 = [`101df2493d06`, `9052a4ebde0b`]；`merged 2`：997→699f11aca758、949→9052a4ebde0b；builds 1、70.2 s、total 349.3 s、pushed yes；落点 vs 101df2493d06 diff 8 files 744+/273−；编中尖连动两次 d29d→c046d2552162→101df2493d06 各 0 构建输入、两次 push 被拒后自动重并）；**997 枝尖 76a1a424c0 与 949 枝尖 4b90a361a2 is-ancestor 到落点 rc=0 已核**。落点后 1006 快车道已起（e1a1154c2f）。
+- **997 卡在 745a6715e646 关**：复现不出（三写法×三档 10/1000/100000、1e5 轮、四后端×两回收器 24 组 µs/轮持平差 ≤3.5%、`--copies` 全 copied 0）；按 D-1228-60 只改输出措辞（未变数组 `plan=unchanged form=unchanged`、非数组 `plan=no-array`，旧 copying；规则答案/plan 仍 Copy、copies 0）；189/189、ast-hashes+doc-links 过；新例 `inspect.loop_state.unchanged_and_no_array`、`loops.unchanged_state_array`、AST +1。**949 卡仍开**（uncovered 549，每段交回排批；下段 each-keep 本地分析中）。
