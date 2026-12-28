@@ -8,420 +8,241 @@
 # `... library=<g> library_agrees=true` says the library's gradient is within 1e-6 * max(1, |g|) of
 # the engine's; `fd_agrees=true` says the central difference agrees with the engine the same way.
 
-[[tests]]
-name = "loop_gradient.while_condition"
-desc = "`loop s = x while s > 1.0 do s / 2.0 + 0.01 * x` read at four weights that run 0, 1, 3 and 5 rounds (0.5, 1.5, 4.0, 16.0): the condition reads the state, so the lifted loop takes the state's pair and the tape's length is the round count. The five-round derivative is 0.050625 (engine, library and a central difference)."
+[defaults]
 kind = "behavior"
-case = "../../../cases/compile/transforms/loop_while_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
-expect_output_contains = ["loop_while rounds=0 library=1.0 library_agrees=true", "loop_while rounds=1 library=0.51 library_agrees=true", "loop_while rounds=3 library=0.1425 library_agrees=true", "loop_while rounds=5 library=0.050625 library_agrees=true"]
-expect_output_not_contains = ["agrees=false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.while_condition"
+desc = "`loop s = x while s > 1.0 do s / 2.0 + 0.01 * x` read at four weights that run 0, 1, 3 and 5 rounds (0.5, 1.5, 4.0, 16.0): the condition reads the state, so the lifted loop takes the state's pair and the tape's length is the round count. The five-round derivative is 0.050625 (engine, library and a central difference)."
+case = "../../../cases/compile/transforms/loop_while_gradient.cml"
+expect_output_contains = ["loop_while rounds=0 library=1.0 library_agrees=true", "loop_while rounds=1 library=0.51 library_agrees=true", "loop_while rounds=3 library=0.1425 library_agrees=true", "loop_while rounds=5 library=0.050625 library_agrees=true"]
+expect_output_not_contains = ["agrees=false"]
 
 [[tests]]
 name = "loop_gradient.two_states"
 desc = "Two states, `loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i))`, at 0, 1, 3 and 5 rounds: the per-round maps do not commute, so a derivative that swapped two rounds or read one round's counter twice would differ. The `int` counter has no tangent, so the cut carries one tangent state and the counter rides in the tape."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_two_states_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["loop_two_states rounds=0 library=1.0 library_agrees=true", "loop_two_states rounds=1 library=1.5 library_agrees=true", "loop_two_states rounds=3 library=6.51123046875 library_agrees=true", "loop_two_states rounds=5 library=86.99406082830558 library_agrees=true"]
 expect_output_not_contains = ["agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.for_while"
 desc = "`loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x` at four weights that stop it after 0, 1, 3 and 4 rounds -- the first three by the condition, the last by the end of the array -- so both ways a round count is decided are read. The cut's forward half keeps the source's form (`for ... while`, over the same array) and the backward half walks the tape, whatever ended the rounds."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_for_while_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["loop_for_while rounds=0 library=1.0 library_agrees=true", "loop_for_while rounds=1 library=2.0 library_agrees=true", "loop_for_while rounds=3 library=16.0 library_agrees=true", "loop_for_while rounds=4 library=65.0 library_agrees=true"]
 expect_output_not_contains = ["agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.tail_recursion_scalar"
 desc = "`go(x, i, n, v)` recurses while `i < n` with the weight `x` and the bound `n` passed on unchanged, read at depth 0, 1, 3 and 5 (at x = 3: 1, 3.5, 11, 33.5, 101.5, ... with the derivatives 0, 1, 30.5, 476). `jvp` lifts the function as the loop it is equivalent to, so the cut and the transposition see a loop and no recursion."
-kind = "behavior"
 case = "../../../cases/compile/transforms/tail_recursion_scalar_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["tail_scalar depth=0 library=0.0 library_agrees=true", "tail_scalar depth=1 library=1.0 library_agrees=true", "tail_scalar depth=3 library=30.5 library_agrees=true", "tail_scalar depth=5 library=476.0 library_agrees=true"]
 expect_output_not_contains = ["agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.two_tangent_states"
 desc = "A `while` of an `int` counter and two states with a tangent each, `(i + 1, a * b, b + a)`: the backward half's loop carries a pair of tangents and each round's `a` and `b` ride in the tape twice over (each tangent reads both). Read at 0, 1, 2 and 3 rounds."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_two_tangent_states_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["loop_two_tangent_states rounds=0", "loop_two_tangent_states rounds=3"]
 expect_output_not_contains = ["agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.tail_recursion_tensor"
 desc = "`iterate(i, n, v, w)` feeds `tanh(v @ w) + v * 0.5` back until `i` reaches `n = int(0.5 * sum(v*v))` = 3, with a non-square `[2, 3]` state, a square weight and the cotangent `[[0.3, -1.7, 2.1], [1.1, 0.0, -0.4]]`. The library's gradient equals the engine's lane by lane on the f32 program, and on an f64 copy equals a central difference along the non-square direction `E` (`<dw, E>`)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/tail_recursion_tensor_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["tail_tensor depth=3", "lane_agrees=true", "fd_agrees=true"]
 expect_output_not_contains = ["agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.tail_recursion_branch"
 desc = "A data-dependent branch in the step (`if sum(v) > 0.0 then tanh(v @ w) + v * 0.5 else v * 0.8 - (v @ w) * 0.1`), both arms taken on this input: each round's tape element holds the arm that ran, and the weight's cotangent leaves through the branch and is summed over the rounds. The library agrees with the engine and a central difference on an f64 copy."
-kind = "behavior"
 case = "../../../cases/compile/transforms/tail_recursion_branch_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["tail_branch depth=3", "lane_agrees=true", "fd_agrees=true"]
 expect_output_not_contains = ["agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.recursion_not_in_tail_position"
 desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` multiplies the call's result after it returns, so the rounds cannot be run as a loop. The cut carries the linear half of the recursive call in the arm that makes it (a field of that arm's variant of the residual enum), and the pullback is the recursion run backwards: the value is 8 and the cotangent of x is 3x^2 = 12."
-kind = "behavior"
 case = "../../../cases/compile/transforms/recursion_not_in_tail_position.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["8.0", "(12.0, 0)"]
 expect_output_not_contains = ["split has no rule for this function", "split does not build this function"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.branch_arms_several_tangents"
 desc = "A function of several float parameters whose exit is a branch (`pick(b, c)` under the first `with` parameter), and a recursion whose recursing arm reads a branch computed before the exit: the cut carries the arm each branch took and each arm of the transposed branch answers one cotangent per float parameter. The values are the engine's: 12.0, 0.0 and -10.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/branch_arms_several_tangents.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["d=12.0 e=0.0 w=-10.0"]
 expect_output_not_contains = ["split has no rule for this function", "split does not build this function", "no transpose for this function"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.grad_has_aux"
 desc = "`grad(f, has_aux: true)` through the library answers `(gradient, aux)`, JAX's `grad(f, has_aux=True)`: the value member is seeded with 1 and the auxiliary member with its own zero, so the auxiliary value is handed back and not differentiated."
-kind = "behavior"
 case = "../../../cases/compile/transforms/grad_has_aux.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["(4.0, 6.0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.library_take_family"
 desc = "The take family through the library, against the engine: `weights[labels]` (`:op/idx_take`), the embedding table's rows and the label form of the cross-entropy loss. The positions and the labels are integers of any rank and take no tangent; each rule answers the tangent of the table or the logits alone, and the transposed law scatters the cotangent back to the rows the positions name."
-kind = "behavior"
 case = "../../../cases/compile/transforms/library_take_family.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["gather true true", "embedding true true", "label_loss true true"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.recursion_two_calls"
 desc = "`fib(n, x) = if n < 2 then x else fib(n - 1, x) + fib(n - 2, x)` calls itself twice on one path: a tree of calls, not a chain of rounds. Refused by name, by the forward transform."
-kind = "behavior"
 case = "../../../cases/compile/transforms/recursion_refused_two_calls.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["jvp cause=callee function=fib"]
 expect_output_contains = ["transforms: jvp cannot differentiate through a tree recursion (`fib` calls itself 2 times in one call", "recursion_refused_two_calls.cml:7:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.recursion_mutual"
 desc = "`halve` and `double` call each other, each in tail position. Neither calls itself, so neither is a tail recursion the loop form covers, and the pair is refused by name with both functions."
-kind = "behavior"
 case = "../../../cases/compile/transforms/recursion_refused_mutual.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["split cause=recursion construct=\"mutually recursive calls\""]
 expect_output_contains = ["call each other", "recursion_refused_mutual.cml:7:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.tail_recursion_is_lifted_as_a_loop"
 desc = "The reading `jvp` prints when it lifts a tail-recursive function: `go(x, i, n, v)` carries the counter and the accumulator as the loop's two states and leaves the weight and the bound as invariants. The function is lifted as the loop it is equivalent to, and the cut that follows sees a loop (`loop=1`) and never a recursion."
-kind = "behavior"
 case = "../../../cases/compile/transforms/tail_recursion_scalar_gradient.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["tail_scalar depth=5 library=476.0 library_agrees=true"]
 expect_output_not_contains = ["skip=recursion", "agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.recursion_that_is_not_a_tail_is_not_rewritten"
 desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` is not lifted as a loop, and the reading says why: its call is not the value its arm yields. It is lifted as a recursion instead, and the cut that follows carries the linear half of the call."
-kind = "behavior"
 case = "../../../cases/compile/transforms/recursion_not_in_tail_position.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["(12.0, 0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.struct_weight"
 desc = "A loop that reads a struct weight in every round (`s * m.w + t` and `t + m.v`, two states with a tangent each, rounds decided by `s < limit`): the cotangent of `m` is a struct, the sum over the rounds of what each round sends to each member. The library's gradient is the engine's and a central difference's, member by member."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_struct_weight_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["fd_agrees=true true", "library_agrees=true true"]
 expect_output_not_contains = ["agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.nested_branch_gradient"
 desc = "A branch inside an arm of a branch, two and three levels deep: the residual sum of the outer arm holds the inner branch's own sum, and each gradient agrees with a central difference."
-kind = "behavior"
 case = "../../../cases/compile/transforms/nested_branch_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["two 200 ok", "two 5 ok", "two 1 ok", "three 60 ok", "three 20 ok", "three 7 ok", "three 4 ok", "three 1 ok"]
 expect_output_not_contains = ["differs"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.branch_arm_outer_value"
 desc = "A branch whose arms read values computed before it, including the result of a library call whose body a pass expands: the engine gradient agrees with a central difference for a real abs branch and an array branch, and for the scalar functions used as controls."
-kind = "behavior"
 case = "../../../cases/compile/transforms/branch_arm_outer_value_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["abs engine=-3.0", "sort engine=10.0", "sqrt engine=2.5", "exp engine=10.87312731383618", "sq engine=24.0"]
 expect_output_not_contains = ["differs"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.nested_branch_arm_outer_value"
 desc = "Two levels of branches whose arms read the same values computed before both branches: each of the four outer/inner arm combinations agrees with a central difference at both levels."
-kind = "behavior"
 case = "../../../cases/compile/transforms/nested_branch_arm_outer_value_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["nested_tt engine=27.0", "nested_tf engine=-12.0", "nested_ft engine=24.0", "nested_ff engine=14.0"]
 expect_output_not_contains = ["differs"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.batch_axis_product_gradient"
 desc = "Products with a batch axis (batched by batched, batched by matrix, batched by vector, vector by vector): the cotangent of each operand is the product transposed at every batch index, summed over the batch for an operand shared across it, and every number is the dedicated engine's."
-kind = "behavior"
 case = "../../../cases/compile/transforms/batch_axis_product_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["6.61150625", "[[[-1.15, -3.7, 1.55], [-1.0375, -0.675, 1.8875]], [[1.45625, -0.35, 1.5875], [0.6375, 3.1, -1.775]]]", "[[1.5625, -0.71875], [-2.0625, 0.53125], [2.3125, -1.34375]]", "[-0.8795, 1.5725, -0.3995]", "[-0.048, 0.096, -0.144]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.mixed_loop_answer_gradient"
 desc = "A function that answers the value of a loop mixing numbers with and without a tangent space (a counter beside the sums): the call is lifted whole, the exit of the callee reads the members apart, and the caller differentiates one member through the callee's linear half."
-kind = "behavior"
 case = "../../../cases/compile/transforms/mixed_loop_answer_gradient.cml"
-args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_output_contains = ["(12.0, 12.0)", "(18.0, 9.0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.whole_and_member_gradient"
 desc = "A loop's last state tuple read both whole and by member in the same function: after three rounds it is `(acc, j, total)`, passed whole to `sum_states` and also read by its `total` member. The reverse loop must add the whole cotangent and the member use; the library and a central difference both answer 27.0 at w = 2, and the value is 33.0."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_whole_and_member_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["loop_whole_and_member value=33.0", "loop_whole_and_member library=27.0 library_agrees=true"]
 expect_output_not_contains = ["fd_agrees=false", "library_agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.vector_matrix_product_gradient"
 desc = "A vector times a matrix and a matrix times a vector: the transpose puts the outer product on the matrix side; every number is the dedicated engine's."
-kind = "behavior"
 case = "../../../cases/compile/transforms/vector_matrix_product_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["0.75", "[[0.1, 0.2], [-0.2, -0.4], [0.3, 0.6]]", "[[-0.4, -0.5, 0.6], [0.2, 0.25, -0.3]]", "[1.0, 3.0, 0.5]", "[-0.625, 1.5, -1.0]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.with_weights_through_calls"
 desc = "A weight passed with `with` through a call is differentiated, not taken as a constant: (x w)^2 gives 36 and 36 at x = 3, w = 2, and 3 / w gives 1.5 and -0.75 at w = 2."
-kind = "behavior"
 case = "../../../cases/compile/transforms/with_weights_through_calls.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["(36.0, 36.0)", "(1.5, -0.75)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.same_name_callees"
 desc = "Two functions of one name, the unary one calling the binary one and the binary one calling itself past a multiplication: a callee is the graph its id names, so each call finds its own cut and the gradient of x * x^3 at 2 is 32."
-kind = "behavior"
 case = "../../../cases/compile/transforms/same_name_callees.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["(16.0, 32.0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.loop_array_append_gradient"
 desc = "A loop that appends one value per round to an array state, read at one place after the loop: the read of a place of a construction takes only the member it names, so the forward half never reads the tangent beside the value; the gradient of w * w at 2 is 4."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_array_append_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["(4.0, 4.0)", "(1.0, 0.0)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.var_parameter_is_refused_by_name"
 desc = "A function with a `var` parameter is differentiated by neither half silently: the lift refuses with the construct `a var parameter` and names the function and the parameter, where it used to stop at an internal exit-type mismatch."
-kind = "behavior"
 case = "../../../cases/compile/transforms/var_parameter_is_refused_by_name.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["jvp cause=signature"]
 expect_output_contains = ["back to the caller, so its answer is the result and the parameter"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.body_effect_runs_once_per_round"
 desc = "`loop p = x while p < 2.0 do { println(p); p * p }` differentiated by `vjp`, beside the same loop without the print: at 1.2 the loop runs two rounds and prints `1.2` then `1.44` before any later output, and the value and reverse answer are the plain loop's, bit for bit (compared without tolerance)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_with_effect_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "1.2\n1.44\nquiet value=2.07359999999999989 slope=6.91199999999999992\nloud  value=2.07359999999999989 slope=6.91199999999999992\nsame_value=true same_slope=true\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.collect_whole_float_state"
 desc = "A loop with one floating state and a collection, its sequence read at the last entry. The library's reversed loop reads its value whole, and in the reversed half the loop collects nothing: the whole cotangent is the one state's cotangent. Engine, library and the central difference all answer 6 at w = 2."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_collect_whole_float_state.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["loop_collect_float value=12.0", "fd_agrees=true", "loop_collect_float engine=6.0 engine_agrees=true", "loop_collect_float library=6.0 library_agrees=true"]
 expect_output_not_contains = ["agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.collect_whole_int_and_float"
 desc = "A loop carrying an integer counter with no gradient beside a floating state, and a collection: its value is the tuple `(int state, float state, collected array)`. The engine's tape differentiates it and the central difference agrees at 6; the library refuses this shape one step earlier (see collect_whole_int_and_float_library)."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_collect_whole_int_and_float.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_output_contains = ["loop_collect_int_float value=15.0", "fd_agrees=true", "loop_collect_int_float engine=6.0 engine_agrees=true"]
 expect_output_not_contains = ["agrees=false"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.collect_whole_int_and_float_library"
 desc = "The library on the loop with an integer counter beside a floating state and a collection: `split` refuses in its forward half -- the loop is on the chain the exit reads and neither half has a value for it -- so the reversed loop never carries a nondifferentiable state beside a collected array."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_collect_whole_int_and_float_library.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["split cause=forward construct=\"a loop\""]
 expect_output_contains = ["loop_collect_int_float_library value=15.0", "transforms: split does not build this function", "this loop is on the chain the exit reads"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.collect_whole_no_state"
 desc = "A loop with no state at all whose body's value is collected. The plain value and the central difference agree at 3; the first step that blocks a gradient is the engine's pullback, refusing the loop's value `(float[],)` as having no gradient channel."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_collect_whole_no_state.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_output_contains = ["loop_collect_only value=6.0", "fd_agrees=true", "depends on a differentiated parameter, but its value of type '(float[],)' has no gradient channel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.collect_whole_no_state_library"
 desc = "The library on the collect-only loop, read by index: `jvp` refuses the loop that reads the unmade value -- a loop with no state has nothing to carry a tangent -- one step before any transposition, so the reversed loop never has no carried state beside a collected array."
-kind = "behavior"
 case = "../../../cases/compile/transforms/loop_collect_whole_no_state_library.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["jvp cause=body"]
 expect_output_contains = ["loop_collect_only_index value=46.0", "fd_agrees=true", "jvp cannot differentiate through a loop that reads a value the lift could not make"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
