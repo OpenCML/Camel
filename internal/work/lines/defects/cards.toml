@@ -20,11 +20,6 @@ do = "each 转置（库版求导入口前提）：按 skeleton.cn.md EACH 行—
 done = "each 行全部交回（直接/捕获外部值/两层嵌套/内积/空序列/转置后仍 each 图读数/按名拒）；转置遇带捕获闭包且捕获需收余切→点名拒绝+用例钉住（1017 落时撤）；grad_vmap_f 四后端转绿归 1017（vmap_grad_f 归 998/1011）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1009"
-do = "三个造规则函数（__rule/__rule_when/__rule_generic）声明写明：两侧收任意函数值、固定位类型、返回 Rule（写不出哪一位先报）；检查器照普通原生函数选中；删 ruleMakerCall 特例与 ruleMakerValueType（并 P120）；type_checker.cpp 不再出现三名字。"
-done = "三函数原生声明（任意函数值/固定位/返回 Rule）；ruleMakerCall 特例与 ruleMakerValueType 删净；type_checker.cpp 无三名字；527 探针 class1→0（agg+named）、rules/rulesets 四后端、-Changed 对 371 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1017"
 do = "闭包捕获的转置（skeleton 6.1/2.5）：对闭包的调用=调用它的代码、捕获作额外参数从未实现——以『闭包代码+捕获作前参数』建转置成员；Bind 被调直接调扩参成员；by-name 被调带 Bind with 实参（map(f')）同按扩参处理（函数值实参的捕获是本次调用的输入），不靠内联；捕获里线性部分照常转置、其余当值；grad_vmap_f 四后端绿摘 known_fail。"
 done = "grad_vmap_f 四后端绿（对 fd）、摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
