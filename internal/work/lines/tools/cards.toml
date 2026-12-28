@@ -7,8 +7,3 @@ done = "promote 自测加例（满 20h 起、不满不起、起跑失败不影�
 id = "C-1216-1060"
 do = "gate-static static 8/13 五子检查底带红（std includes 2 行、document snippets 为 2a65 新账；document links 11 断链、citations、stdlib declarations 旧账），详见 tools/history 12-28 条；修 2a65 两处、旧账逐条归因。"
 done = "gate-static static 13/13；新账修掉、旧账逐条归因；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1065"
-do = "fsh-dev 未落 4 笔（aceca5afcb docs 重组、60a2686d1a 全仓引用改写、e95e642cb7 comments、a1db112c8f 计划 1 行）cherry-pick 到届时尖，解 graph_facts.plan.toml 冲突（取 1048 收短版+套引用改法）；已落 4 笔不重带。"
-done = "4 笔新落（git cherry 7 笔+ 对比）；冲突取谁/丢什么；规则 29 逐条；guards/AST/doc-links/citations/生成物；-Changed 逐名 NEW；树净/枝尖/底/merge-tree。"
