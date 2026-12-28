@@ -478,8 +478,14 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
         std::vector<Candidate> merged;
         merged.reserve(out.size());
         for (Candidate &candidate : out) {
+            // A native declaration is one candidate with the group rule that implements its URI.
+            // A declaration a record states (the catalogue's operator facts: a declaration the
+            // record names with no declaration node of its own) is such a declaration as well.
+            const bool nativeDeclaration =
+                candidate.node != nullptr ? candidate.node->nativeDeclaration()
+                                          : candidate.native && candidate.declaration != nullptr;
             if (candidate.form != Candidate::Form::OperatorRule && candidate.native &&
-                candidate.node != nullptr && candidate.node->nativeDeclaration()) {
+                nativeDeclaration) {
                 const std::string &uri = candidate.nativeUri;
                 const bool ruleHeld    = [&] {
                     if (!uri.empty()) {
