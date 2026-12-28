@@ -440,3 +440,5 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-28T08:46+08:00 1042 修已提交 f42e20db5f（两笔含 1000；只 graph_encode.cpp +26/−1）→ seat-1 预核 rc=0；等 hessian 验证即起批
 - lane-nvm-residual 交：枝尖 `f42e20db5f`（父 b5f869c500=1000；两笔 1000+f42e20db5f；树净；仅 src/compile/src/gir/graph_encode.cpp +26/−1、净 +25）；根因=编码器只从记录列表建 frozen 引用表、没按提交路径 collectDraftDependencyGraphs 口径从节点派生 live FUNC/BIND 的 callee；不按规则名特判；merge-tree 对 f6fed3ec12 rc=0。**更正在 b5f869c500 上复现到的是 exit 1（FUNC node 1 calls a graph that is not among the graphs this graph calls (its reference table)），不是 rc=134**（报卡时 134/`callee draft kind=0 frozen kind=2` 是旧尖取样）。合尖树构建跑 hessian prl 验证中；读数（四后端、-Changed/点名对 375、规则 29/30、guards/AST/traces、merge-tree、净 +25）随交回补。seat-1 已预核 f42e20db5f 对 f6fed3ec1220 rc=0（两笔、ahead=2、27 文件 +1831/−65 vs cbcafb376d），备批：1042+1000 与 1019+（974/1010/1046 交回者）；**1000 不单落、与 1042 同批**；等 hessian 验证一行即起。
+
+## 2026-12-28T17:09+08:00 关卡 C-1216-1042（2a65ac861f）：the graph encode reads a call target and the EACH round lands with 1000; hessian reads green on four backends; landed 2a65ac861f5c

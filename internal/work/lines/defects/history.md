@@ -1722,3 +1722,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **1052**：枝 `lane/C-1216-1052-docs-030-switch@3b9383863b`（=fsh-dev 尖，基 449274c7a2，2988 文件 +9232/−52406，对 `bc0bb81473` merge-tree rc=0），lane-exec-unify 还在重录/重生成，未交回。
 - **1047 中途读数（lane-frontend-typing）**：impl SIGSEGV 真链 `walkExec→…→nativeUriOf→Builder::implTagOf→tagNamed→resolveTagUse(*module_)` 检查期 `module_` 空；改法 `nativeUriOf(owner)` 在候选源里 `resolveTagUse(*owner, owner->context()->programExports(), use.name)` 取 `nativeOperatorUri`，`implTagOf` 离开检查路径、不 try/catch；小 plan impl 74/74 全过；rebase 到 `bc0bb81473` 后枝尖 `2e04c34ce0`（10 files +115/−82，**src/compile 净 +33**）；-Changed fast 在跑。**净 +33 已接受**（规则 30 不看行数；要求交回写清一处/旧路真没了/快照比，不为行数压注释）。
 - **批 T（seat-1）**：16:27:25 起于 `81fd554217d6`，16:46 在 [452/1087]，仍在编；尖现 `7a7c1171c48f`（基已动，T 推前自重合并）。
+
+## 2026-12-28T17:09+08:00 关卡 C-1216-1046（2a65ac861f）：the unit cache stores the source's content digest; landed 2a65ac861f5c
+
+## 2026-12-28T17:09+08:00 关卡 C-1216-1019（2a65ac861f）：the fast VM's own image is read through invoke, retire and reuse; landed 2a65ac861f5c
