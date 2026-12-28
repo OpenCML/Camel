@@ -773,3 +773,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - 1059 净行（vs 88b5418a42，4 文件 +384/−114）：builder_call.cpp +300/−110、overload.h +4/−0、overload_resolver.cpp +8/−4、type_checker.cpp +72/−0；三笔 183a055fd1 +84/−4、ae01c78ba7 +210/−109、aeb123b68a +169/−80。
 - **次序**：1059 换底届尖后落（批 5）→ lane-rule-engine-b 把 1058 `94a0b55dae8` 换底到 1059 落点之上重读交回再落（不与 1059 同批）；1086 三例记录核 lane-rule-engine-b 先做。
 
+
+## 2026-12-29T01:20+08:00 1063 范围：2a→1089、2b→1090（先只读列牵连面）；1063 落 2c 66 条
+- 同 defects 01:20 段：2a 根因 tensor 原生算子 i8/u* 候选 Undecided（1089）；2b 根因 rule 值实例化 requestInstanceAtUse 把操作数位置参数型落 never（1090，要「操作数型未定」表示替代 never）；1063 落 2c（fillExplicitTypes 代换具体非 never 绑定，66 条），builder 自选不删。

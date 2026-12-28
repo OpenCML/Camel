@@ -39,3 +39,8 @@ done = "grad(vmap(sq)) 每（图,参与位置）需求只求一次、草稿图�
 id = "C-1216-1086"
 do = "带 with 参数的泛型函数作值/作 with 实参：先看三例（rewrite simplify 等）检查器记录写没写对；写对→bindGenericAs 照读记录、删自己那份 with 个数比较；没写对→补检查器（1058 同一段）；排在 1058 交回之后、同一条车道（lane-rule-engine-b）；示例不动。"
 done = "三例记录写对（或补好）；bindGenericAs 个数比较删净照读记录；无 with 参数形态不变；rewrite 三条 @example 编过；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1089"
+do = "tensor 原生算子（neg/multiply/subtract/add）在元素型 i8/i16/u8/u16/u32/u64 的候选判定与结果推断：int/f32 等能选，i8/u* Undecided/NoMatch（array_neg_neg 等 24 条，1063 的 2a）；签名 float[...]|number 是占位；先只读定位再修，不动 1063 参数路径。"
+done = "六元素型数组算术四例选定并推断出结果型；24 条转绿或逐条归既有；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
