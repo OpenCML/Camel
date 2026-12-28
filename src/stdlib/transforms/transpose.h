@@ -222,11 +222,10 @@ enum class TransposeRefusalCause {
     /// sentence names the parameter, because "the answer has no source" describes this walk and not
     /// the language). `param` is the parameter's index, so the sentence can name it.
     CalleeBuiltFromAParameter,
-    /// An `each` whose rounds are keyed, filtered or arrived: the round's cotangent is delivered to
-    /// the round's *position*, and none of the three keeps the positions of the rounds whose
-    /// results it hands out. These are the shapes the compiler writes for `each for ((k, x), (k,
-    /// y)) in (a, b) by k`, `each ... if ...` / `each keep`, and `each arrived`.
-    EachKeyed,
+    /// An `each` whose rounds are filtered or arrived: the round's cotangent is delivered to the
+    /// round's *position*, and neither keeps the positions of the rounds whose results it hands
+    /// out. These are the shapes the compiler writes for `each ... if ...` / `each keep`, and
+    /// `each arrived`.
     EachFiltered,
     EachArrived,
     /// An `each` over a space that is neither one array nor one counted interval: a stream, or a
