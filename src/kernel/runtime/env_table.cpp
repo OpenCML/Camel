@@ -441,8 +441,54 @@ EnvTableSet *EnvTableSetBuilder::build() {
     return new (mem) EnvTableSet(std::move(ordered));
 }
 
+namespace {
+
+/// The content of a graph the program holds: the graph answers for itself. The walk of a
+/// `remapEnvTableGraphs` whose caller passes no content reads every graph this way.
+class GraphSelfContent final : public EnvTableGraphContent {
+  public:
+    void eachReached(
+        const GCGraph *graph, const std::function<void(const GCGraph *)> &visit) const override {
+        if (graph == nullptr) {
+            return;
+        }
+        for (const GCGraph *target : graph->refs()) {
+            visit(target);
+        }
+        for (const GCGraph *target : graph->ruleGraphs()) {
+            visit(target);
+        }
+        if (!graph->hasNodePayload()) {
+            return;
+        }
+        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+            if (graph->calleeNameOf(it.ref()) == camel::core::kEmptySym) {
+                visit(graph->calleeGraphOf(it.ref()));
+            }
+        }
+    }
+
+    void eachCalleeName(
+        const GCGraph *graph, const std::function<void(std::string_view)> &visit) const override {
+        if (graph == nullptr || !graph->hasNodePayload()) {
+            return;
+        }
+        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+            const camel::core::SymId name = graph->calleeNameOf(it.ref());
+            if (name != camel::core::kEmptySym) {
+                visit(camel::core::symbolText(name));
+            }
+        }
+    }
+};
+
+} // namespace
+
 EnvTableSet *remapEnvTableGraphs(
-    const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh) {
+    const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh,
+    const EnvTableGraphContent *content) {
+    const GraphSelfContent self;
+    const EnvTableGraphContent &read = content != nullptr ? *content : self;
     EnvTableSetBuilder builder;
     for (const EnvTable *table : tables.all()) {
         if (table == nullptr) {
@@ -463,22 +509,14 @@ EnvTableSet *remapEnvTableGraphs(
             // A graph a transform rewrote can now call a name its module did not import before
             // (an inlined body from another module). The caller's table has to reach the table
             // that owns the name, exactly as the load's import links do for the calls it read.
-            if (graph == nullptr || !graph->hasNodePayload()) {
-                continue;
-            }
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-                const camel::core::SymId name = graph->calleeNameOf(it.ref());
-                if (name == camel::core::kEmptySym) {
-                    continue;
-                }
-                const std::string_view targetModule =
-                    envEntryKeyModule(camel::core::symbolText(name));
+            read.eachCalleeName(graph, [&](std::string_view callee) {
+                const std::string_view targetModule = envEntryKeyModule(callee);
                 if (targetModule.empty() || targetModule == table->moduleKey() ||
                     tables.table(targetModule) == nullptr) {
-                    continue;
+                    return;
                 }
                 builder.addImport(table->moduleKey(), std::string(targetModule));
-            }
+            });
         }
         for (const auto &[target, targetTable] : table->imports()) {
             (void)targetTable;
@@ -515,29 +553,14 @@ EnvTableSet *remapEnvTableGraphs(
             graphHome.emplace(next, home);
             pending.push_back(next);
         };
-        for (const GCGraph *target : graph->refs()) {
-            push(target);
-        }
-        for (const GCGraph *target : graph->ruleGraphs()) {
-            push(target);
-        }
-        if (!graph->hasNodePayload()) {
-            continue;
-        }
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            const gc_node_ref_t ref = it.ref();
-            if (const camel::core::SymId name = graph->calleeNameOf(ref);
-                name != camel::core::kEmptySym) {
-                const std::string_view targetModule =
-                    envEntryKeyModule(camel::core::symbolText(name));
-                if (!targetModule.empty() && targetModule != home->moduleKey() &&
-                    tables.table(targetModule) != nullptr) {
-                    builder.addImport(home->moduleKey(), std::string(targetModule));
-                }
-            } else {
-                push(graph->calleeGraphOf(ref));
+        read.eachReached(graph, push);
+        read.eachCalleeName(graph, [&](std::string_view callee) {
+            const std::string_view targetModule = envEntryKeyModule(callee);
+            if (!targetModule.empty() && targetModule != home->moduleKey() &&
+                tables.table(targetModule) != nullptr) {
+                builder.addImport(home->moduleKey(), std::string(targetModule));
             }
-        }
+        });
     }
     return builder.build();
 }

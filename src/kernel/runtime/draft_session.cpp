@@ -267,7 +267,8 @@ std::unordered_set<size_t> staticSlotsReadAsValues(const GraphDraft &draft) {
 slot_t cloneStaticSlot(
     const camel::core::context::context_ptr_t &context, slot_t slot, Type *type,
     const Program *program, ObjectCache &objectCache,
-    const std::unordered_map<GCGraph *, GCGraph *> *fresh = nullptr) {
+    const std::unordered_map<GCGraph *, GCGraph *> *fresh   = nullptr,
+    const std::unordered_map<GraphId, GCGraph *> *freshById = nullptr) {
     if (!shouldTraverseStaticSlotType(type) || slot == NullSlot) {
         return slot;
     }
@@ -300,7 +301,7 @@ slot_t cloneStaticSlot(
         }
         const bool cached = objectCache.find(child) != objectCache.end();
         const slot_t cloned =
-            cloneStaticSlot(context, childSlot, childType, program, objectCache, fresh);
+            cloneStaticSlot(context, childSlot, childType, program, objectCache, fresh, freshById);
         if (!cached && cloned != childSlot) {
             if (Object *value = fromSlot<Object *>(cloned)) {
                 adopted.push_back(value);
@@ -329,8 +330,17 @@ slot_t cloneStaticSlot(
             }
             // The graph this commit means is the one the program holds under the number the
             // value names: the value's own graph when the program holds it, and the version
-            // that replaced it otherwise. A graph that has no id yet belongs to a build still
+            // that replaced it otherwise. A value can name a version older than the one the
+            // commit replaces (a pass keeps a function value read as a value on the program it
+            // was made in), and the version the commit made for the id is the copy it is
+            // encoding, which the program does not hold yet: `freshById` answers for it before
+            // the program's own table does. A graph that has no id yet belongs to a build still
             // in progress and stays on the program the value names.
+            if (inProgram == nullptr && freshById != nullptr && isValid(held->id())) {
+                if (const auto encoded = freshById->find(held->id()); encoded != freshById->end()) {
+                    inProgram = encoded->second;
+                }
+            }
             if (inProgram == nullptr && isValid(held->id())) {
                 inProgram = program->graph(held->id());
             }
@@ -764,6 +774,20 @@ GCGraph *encodeDraftGraph(
         }
     }
     TupleType *staticDataType = draftStaticDataType(transaction, identity.sourceGraph);
+    // New versions the draft names resolve to their copies before the program holds them: the
+    // commit encodes every copy before any is bound, and a group's members are all built before
+    // any is bound into the group's program. Built before the static values are copied: a value
+    // that names a graph by id takes the copy the commit made for it (`cloneStaticSlot`).
+    std::unordered_map<GraphId, GCGraph *> freshVersions;
+    const std::unordered_map<GraphId, GCGraph *> *newVersions = freshById;
+    if (newVersions == nullptr && fresh != nullptr) {
+        for (const auto &[oldGraph, copy] : *fresh) {
+            if (oldGraph != nullptr && copy != nullptr) {
+                freshVersions.emplace(oldGraph->id(), copy);
+            }
+        }
+        newVersions = &freshVersions;
+    }
     // The branches this primitive began must be one of the two endings: the close
     // (`finishBranch`) records one and a give-up (`discard`) the other
     // (`camel/runtime/branch_draft.h`), and a branch begun and in neither list -- or given up and
@@ -849,7 +873,8 @@ GCGraph *encodeDraftGraph(
                 tupleType->typeAt(i),
                 program,
                 objectCache,
-                fresh);
+                fresh,
+                newVersions);
             if (cached) {
                 cachedStaticSlots.push_back(i);
             }
@@ -857,19 +882,6 @@ GCGraph *encodeDraftGraph(
     }
 
     const auto payloadShape = describeDraftNativePayload(draft);
-    // New versions the draft names resolve to their copies before the program holds them: the
-    // commit encodes every copy before any is bound, and a group's members are all built before
-    // any is bound into the group's program.
-    std::unordered_map<GraphId, GCGraph *> freshVersions;
-    const std::unordered_map<GraphId, GCGraph *> *newVersions = freshById;
-    if (newVersions == nullptr && fresh != nullptr) {
-        for (const auto &[oldGraph, copy] : *fresh) {
-            if (oldGraph != nullptr && copy != nullptr) {
-                freshVersions.emplace(oldGraph->id(), copy);
-            }
-        }
-        newVersions = &freshVersions;
-    }
     // The node chunks are blocks of their own: the graph space can run out while they are made.
     GCGraph *encoded = nullptr;
     try {
@@ -2759,6 +2771,141 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
     }
 }
 
+/// The content a commit's table rebuild reads: the draft of every graph whose version the commit
+/// is replacing (the walk knows a graph by its old version and by the unencoded copy), and the
+/// graph itself for everything else. The tables are rebuilt before the encode, so a copy has no
+/// graph yet to read; the draft is the content the commit is delivering.
+class RuntimeGraphDraftSession::CommitTableContent final : public EnvTableGraphContent {
+  public:
+    CommitTableContent(
+        const RuntimeGraphDraftSession &session,
+        const std::unordered_map<const GCGraph *, GCGraph *> &fresh)
+        : session_(session) {
+        for (const auto &[oldGraph, copy] : fresh) {
+            if (oldGraph != nullptr && copy != nullptr) {
+                copyOf_.emplace(copy, oldGraph);
+            }
+        }
+    }
+
+    void eachReached(
+        const GCGraph *content, const std::function<void(const GCGraph *)> &visit) const override {
+        if (const GCGraph *source = draftSource(content); source != nullptr) {
+            const GraphDraft &draft =
+                session_.drafts_.at(const_cast<GCGraph *>(source))->transaction->graph();
+            for (const auto &[id, resolved] : session_.draftRefs(const_cast<GCGraph *>(source))) {
+                const GCGraph *target = resolved != nullptr ? resolved : session_.work_->graph(id);
+                if (target != nullptr) {
+                    visit(target);
+                }
+            }
+            for (const GraphId graph : draft.ruleGraphs()) {
+                if (const GCGraph *target = session_.work_->graph(graph)) {
+                    visit(target);
+                }
+            }
+            // The nested graphs the draft keeps: a module root names its declarations, which the
+            // encoded graph carries as its nested references whatever calls them
+            // (`collectDraftSubGraphs`).
+            for (const GraphId graph : draft.subGraphs()) {
+                if (const GCGraph *target = session_.work_->graph(graph)) {
+                    visit(target);
+                }
+            }
+            // A direct call by name names no graph: the name is the import (`eachCalleeName`).
+            // A node that points at its callee by value is the graph the walk goes on to.
+            for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
+                if (!draft.alive(ref)) {
+                    continue;
+                }
+                const DraftNodeHeader *header = draft.header(ref);
+                if (header == nullptr ||
+                    (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
+                    continue;
+                }
+                if (draft.calleeNameOf(ref) != camel::core::kEmptySym) {
+                    continue;
+                }
+                if (const GraphId callee = draft.calleeIdOf(ref); isValid(callee)) {
+                    if (const GCGraph *target = session_.work_->graph(callee)) {
+                        visit(target);
+                    }
+                }
+            }
+            return;
+        }
+        if (content == nullptr) {
+            return;
+        }
+        for (const GCGraph *target : content->refs()) {
+            visit(target);
+        }
+        for (const GCGraph *target : content->ruleGraphs()) {
+            visit(target);
+        }
+        if (!content->hasNodePayload()) {
+            return;
+        }
+        for (auto it = content->nodes().begin(); it != content->nodes().end(); ++it) {
+            if (content->calleeNameOf(it.ref()) == camel::core::kEmptySym) {
+                visit(content->calleeGraphOf(it.ref()));
+            }
+        }
+    }
+
+    void eachCalleeName(
+        const GCGraph *content, const std::function<void(std::string_view)> &visit) const override {
+        if (const GCGraph *source = draftSource(content); source != nullptr) {
+            const GraphDraft &draft =
+                session_.drafts_.at(const_cast<GCGraph *>(source))->transaction->graph();
+            for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
+                if (!draft.alive(ref)) {
+                    continue;
+                }
+                const DraftNodeHeader *header = draft.header(ref);
+                if (header == nullptr ||
+                    (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
+                    continue;
+                }
+                const camel::core::SymId name = draft.calleeNameOf(ref);
+                if (name != camel::core::kEmptySym) {
+                    visit(camel::core::symbolText(name));
+                }
+            }
+            return;
+        }
+        if (content == nullptr || !content->hasNodePayload()) {
+            return;
+        }
+        for (auto it = content->nodes().begin(); it != content->nodes().end(); ++it) {
+            const camel::core::SymId name = content->calleeNameOf(it.ref());
+            if (name != camel::core::kEmptySym) {
+                visit(camel::core::symbolText(name));
+            }
+        }
+    }
+
+  private:
+    /// The graph whose draft holds the content the walk reads for `content`: `content` itself
+    /// when a draft is open over it, the graph the commit is replacing when `content` is a copy,
+    /// and null when the graph the program holds answers for itself.
+    const GCGraph *draftSource(const GCGraph *content) const {
+        if (content == nullptr) {
+            return nullptr;
+        }
+        const GCGraph *source = content;
+        if (const auto copy = copyOf_.find(content); copy != copyOf_.end()) {
+            source = copy->second;
+        }
+        return session_.drafts_.contains(const_cast<GCGraph *>(source)) ? source : nullptr;
+    }
+
+    const RuntimeGraphDraftSession &session_;
+    /// Copy -> the graph it was encoded from: a copy the walk reaches is read as the draft of
+    /// the graph it replaces.
+    std::unordered_map<const GCGraph *, const GCGraph *> copyOf_;
+};
+
 void RuntimeGraphDraftSession::rebuildCommittedEnvTables(
     Program *committed, const Program *base, const CommitEncoding &encoding) {
     const EnvTableSet *oldTables = base != nullptr ? base->envTables() : nullptr;
@@ -2775,7 +2922,8 @@ void RuntimeGraphDraftSession::rebuildCommittedEnvTables(
     // The rebuilt tables are objects of the graph space and the committed program carries the
     // set only after the attach below; no collection may run in between.
     camel::core::mm::NoCollectionScope noCollection;
-    EnvTableSet *tables = remapEnvTableGraphs(*oldTables, fresh);
+    const CommitTableContent content(*this, fresh);
+    EnvTableSet *tables = remapEnvTableGraphs(*oldTables, fresh, &content);
     if (tables == nullptr) {
         throw std::runtime_error(
             "the committed program's environment tables could not be rebuilt from the old ones");

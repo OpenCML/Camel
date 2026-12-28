@@ -22,6 +22,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -238,13 +239,38 @@ class EnvTableSetBuilder {
     std::unique_ptr<Impl> impl_;
 };
 
+/// What the walk behind `remapEnvTableGraphs` reads of one graph: the graphs its content reaches
+/// and the by-name callees its nodes carry. A commit rebuilds the tables before it encodes the
+/// graph versions it made, so the content of a graph it replaces is the draft, not the copy no
+/// encoder has built yet: the session answers for those graphs, and a graph the program holds
+/// answers from itself. `content` is the graph the walk knows the content by (an entry graph, a
+/// reference target or a callee).
+class EnvTableGraphContent {
+  public:
+    virtual ~EnvTableGraphContent() = default;
+
+    /// Visits every graph the content of `content` reaches: its references, its rule graphs and
+    /// the graph each of its nodes points at. A node whose callee is by name is not reached: the
+    /// name is read by `eachCalleeName` and names no graph.
+    virtual void eachReached(
+        const GCGraph *content, const std::function<void(const GCGraph *)> &visit) const = 0;
+
+    /// Visits the by-name callee of every node of `content` that carries one, as the symbol text
+    /// the reference table stores.
+    virtual void eachCalleeName(
+        const GCGraph *content, const std::function<void(std::string_view)> &visit) const = 0;
+};
+
 /// A new table set with the same modules, entries and import links as `tables`, every entry whose
 /// graph is a key of `fresh` naming the mapped graph instead. A commit passes the graphs it
 /// encoded under their old versions; an entry of a graph the commit did not change keeps the
-/// graph `tables` already named. The returned set is independent of `tables`; the old set and the
-/// old program stay as they were. Nullptr when the set cannot be rebuilt.
+/// graph `tables` already named. The walk reads the graphs through `content` when one is given
+/// (a commit's new versions are not encoded yet, see `EnvTableGraphContent`), and from the graph
+/// itself otherwise. The returned set is independent of `tables`; the old set and the old program
+/// stay as they were. Nullptr when the set cannot be rebuilt.
 EnvTableSet *remapEnvTableGraphs(
-    const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh);
+    const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh,
+    const EnvTableGraphContent *content = nullptr);
 
 /// A new table set with the same modules, entries and import links as `tables`, every entry naming
 /// the same graph: one program's set under another program's name (a closure program, a working

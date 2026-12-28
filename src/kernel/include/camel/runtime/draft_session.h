@@ -390,6 +390,11 @@ class RuntimeGraphDraftSession {
     /// value the commit makes is made over the table this set derives for its graph.
     void rebuildCommittedEnvTables(
         Program *committed, const Program *base, const CommitEncoding &encoding);
+    /// The content of the graphs a commit is replacing, read from the drafts that hold it: the
+    /// tables are rebuilt before any graph is encoded, so the walk of the rebuild cannot read a
+    /// copy's graph. A graph with a draft answers from the draft, a graph the program holds from
+    /// itself (`EnvTableGraphContent`).
+    class CommitTableContent;
     /// The revision a copy carries: the one of the graph it was encoded from, or a new one when the
     /// content changed.
     void inheritDeliveredRevisions(const CommitEncoding &encoding) const;
