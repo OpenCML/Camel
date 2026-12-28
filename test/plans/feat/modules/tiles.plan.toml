@@ -74,18 +74,13 @@ kind = "behavior"
 case = "../../../cases/modules/tiles/with_after_norm.cml"
 args = ["--devices", "cpu", "${case}", "std::macro"]
 expect_exit = 0
+expect_stdout_starts_with = "[1.0, 1.0, 1.0, 1.0, 1.0, 1.0]\n0.0\n"
 verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split('\n');
-assert(lines.length === 4, 'expected the value, the error and two plans');
-assert(lines[0] === '[1.0, 1.0, 1.0, 1.0, 1.0, 1.0]', 'the gradient is not the all-ones value');
-assert(lines[1] === '0.0', 'the two spellings give different gradients');
-const angled = JSON.parse(lines[2]);
-const written = JSON.parse(lines[3]);
-assert(JSON.stringify(angled.stages) === JSON.stringify(written.stages), 'the angled call changed the stage plan');
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const [angled, written] = tiles.jsonLines(input)
+assert(JSON.stringify(angled.stages) === JSON.stringify(written.stages), 'the angled call changed the stage plan')
 for (const key of ['values', 'kernels', 'materialized_values', 'allocations', 'logical_bytes', 'allocated_bytes'])
-    assert(angled[key] === written[key], 'the angled call changed ' + key);
-}
+    assert(angled[key] === written[key], 'the angled call changed ' + key)
 """
 timeout_ms = 60000
 
@@ -97,12 +92,11 @@ case = "../../../cases/modules/tiles/extent_only_product.cml"
 args = ["--devices", "cpu", "--arg", "mismatch=false", "${case}", "std::fvm"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-    const [shape, payload, checked] = input.stdout.trim().split(String.fromCharCode(10)).map(line => JSON.parse(line))
-    assert(shape.kernels === 1 && payload.kernels === 2, input.stdout)
-    assert(checked.stages.some(stage => stage.implementation === 'take'), input.stdout)
-    assert(shape.numeric_permissions.every(grant => grant === 0), input.stdout)
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const [shape, payload, checked] = tiles.jsonLines(input)
+assert(shape.kernels === 1 && payload.kernels === 2, input.stdout)
+assert(checked.stages.some((stage) => stage.implementation === 'take'), input.stdout)
+assert(shape.numeric_permissions.every((grant) => grant === 0), input.stdout)
 """
 
 [[tests]]
@@ -120,29 +114,17 @@ kind = "behavior"
 case = "../../../cases/modules/tiles/cast_like.cml"
 args = ["--devices", "cpu", "${case}", "std::macro"]
 expect_exit = 0
+expect_stdout_starts_with = "[1.0, 1.0, 1.0]\n0.0\n"
 verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split('\n');
-assert(lines.length === 4, 'expected the value, the error and two plans');
-// The one print form  writes an array as its own shape in brackets and
-// each element in the shortest text of its own type; it carries no `dtype=` tag, so `dtype=float32`
-// here was reading a vehicle that no longer exists, not a changed element type. Line 0 is the
-// gradient of `sum(f32(x))`, the case's first program. The value itself is pinned
-// exactly, and the element type stays pinned twice: statically by the case's own two lambdas
-// (`(v: f32[...]): f32[...]`, so a gradient of another element type does not compile), and at
-// run time by the plan numbers below -- cast_like/cast to a different element type cannot keep
-// materialized_values, allocations, logical_bytes, allocated_bytes and borrowed_bytes equal to the
-// cast-free derivative (an f64 buffer is twice as wide).
-assert(lines[0] === '[1.0, 1.0, 1.0]', 'the gradient of sum(f32(x)) is not the all-ones f32 value');
-assert(lines[1] === '0.0', 'gradient of sum(x) is not all ones');
-const withCast = JSON.parse(lines[2]);
-const plain = JSON.parse(lines[3]);
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const [withCast, plain] = tiles.jsonLines(input)
+assert(tiles.stdoutLines(input).length === 4, 'expected the value, the error and two plans')
+// the value is pinned by expect_stdout_starts_with; the element type stays pinned statically by the case's two lambdas
 for (const key of ['values', 'kernels', 'materialized_values', 'allocations', 'logical_bytes', 'allocated_bytes', 'borrowed_inputs', 'borrowed_bytes'])
-    assert(withCast[key] === plain[key], 'cast or cast_like materialized a value: ' + key);
-assert(JSON.stringify(withCast.stages) === JSON.stringify(plain.stages), 'cast or cast_like changed the stage plan');
-assert(withCast.operator_contracts.some(c => c.identity === 'std:op/atof'), 'the conversion was not seen (the forward one, and the gradient converts back with the same operator)');
-assert(!plain.operator_contracts.some(c => c.identity === 'std:op/atof'), 'the plain derivative names a conversion');
-}
+    assert(withCast[key] === plain[key], 'cast or cast_like materialized a value: ' + key)
+assert(JSON.stringify(withCast.stages) === JSON.stringify(plain.stages), 'cast or cast_like changed the stage plan')
+assert(withCast.operator_contracts.some((c) => c.identity === 'std:op/atof'), 'the conversion was not seen (the forward one, and the gradient converts back with the same operator)')
+assert(!plain.operator_contracts.some((c) => c.identity === 'std:op/atof'), 'the plain derivative names a conversion')
 """
 timeout_ms = 180000
 
@@ -171,12 +153,11 @@ case = "../../../cases/modules/tiles/plan.cml"
 args = ["--devices", "cpu", "${case}"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const p = JSON.parse(input.stdout)
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const [p] = tiles.jsonLines(input)
 assert(p.schema === 1 && p.kernels === 1, 'expected one fused kernel')
 assert(p.values === 4 && p.materialized_values === 2, 'unexpected fusion boundary')
 assert(p.logical_bytes === 48 && p.allocated_bytes === 24, 'unexpected memory plan')
-}
 """
 timeout_ms = 10000
 
@@ -223,41 +204,38 @@ case = "../../../cases/modules/tiles/nested_closure_placement.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::nop"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-    const prefix = 'TILES_CALL_TARGETS '
-    const lines = input.stdout.split(/\r?\n/)
-    const reports = lines.filter(line => line.startsWith(prefix))
-    assert(reports.length === 1, 'expected one post-compile call report')
-    const report = JSON.parse(reports[0].slice(prefix.length))
-    const start = lines.indexOf('{')
-    assert(start >= 0 && report.schema === 1, 'expected JGIR and schema 1')
-    const { graphs } = JSON.parse(lines.slice(start).join('\n'))
-    const byGraph = new Map(graphs.map(graph => [graph.id, graph]))
-    const expected = new Map(graphs.flatMap(graph => graph.nodes
-        .filter(node => node.kind === 'FUNC' || node.kind === 'CALL')
-        .map(node => [node.id, { graph: graph.id, node }])))
-    let deviceClosure = false
-    let unresolved = false
-    for (const row of report.calls) {
-        const wanted = expected.get(row.call)
-        assert(wanted && row.caller === wanted.graph && row.kind === wanted.node.kind,
-            'invalid or duplicate call ID ' + row.call)
-        expected.delete(row.call)
-        if (row.status === 'unresolved') {
-            assert(row.kind === 'CALL' && row.callee === null && row.callee_exec_blocks === null,
-                'unresolved call carried inferred placement')
-            unresolved = true
-            continue
-        }
-        const callee = byGraph.get(row.callee)
-        assert(row.status === 'singleton' && callee, 'missing singleton target')
-        if (row.kind === 'FUNC') assert(row.callee === wanted.node.callee, 'direct target differs from JGIR')
-        assert(row.callee_exec_blocks === callee.nodes.filter(node => node.label === 'tiles:exec_block').length,
-            'execution block count differs from JGIR')
-        deviceClosure ||= row.kind === 'CALL' && row.callee_exec_blocks > 0
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const reports = tiles.rows(input, 'TILES_CALL_TARGETS ')
+const { start, data } = tiles.jgir(input)
+assert(reports.length === 1, 'expected one post-compile call report')
+const report = reports[0]
+assert(start >= 0 && report.schema === 1, 'expected JGIR and schema 1')
+const { graphs } = data
+const byGraph = new Map(graphs.map((graph) => [graph.id, graph]))
+const expected = new Map(graphs.flatMap((graph) => graph.nodes
+    .filter((node) => node.kind === 'FUNC' || node.kind === 'CALL')
+    .map((node) => [node.id, { graph: graph.id, node }])))
+let deviceClosure = false
+let unresolved = false
+for (const row of report.calls) {
+    const wanted = expected.get(row.call)
+    assert(wanted && row.caller === wanted.graph && row.kind === wanted.node.kind,
+        'invalid or duplicate call ID ' + row.call)
+    expected.delete(row.call)
+    if (row.status === 'unresolved') {
+        assert(row.kind === 'CALL' && row.callee === null && row.callee_exec_blocks === null,
+            'unresolved call carried inferred placement')
+        unresolved = true
+        continue
     }
-    assert(expected.size === 0 && deviceClosure && unresolved, 'incomplete call evidence')
+    const callee = byGraph.get(row.callee)
+    assert(row.status === 'singleton' && callee, 'missing singleton target')
+    if (row.kind === 'FUNC') assert(row.callee === wanted.node.callee, 'direct target differs from JGIR')
+    assert(row.callee_exec_blocks === callee.nodes.filter((node) => node.label === 'tiles:exec_block').length,
+        'execution block count differs from JGIR')
+    deviceClosure ||= row.kind === 'CALL' && row.callee_exec_blocks > 0
 }
+assert(expected.size === 0 && deviceClosure && unresolved, 'incomplete call evidence')
 """
 
 [[tests]]
@@ -276,18 +254,17 @@ case = "../../../cases/modules/tiles/timed_callback_instances.cml"
 args = ["--devices", "cpu", "${case}", "std::jgir", "std::nop"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const { graphs } = JSON.parse(input.stdout)
-const names = graphs.map(graph => graph.name).filter(name => name.startsWith('time::timed<'))
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const { data } = tiles.jgir(input)
+const names = data.graphs.map((graph) => graph.name).filter((name) => name.startsWith('time::timed<'))
 assert(names.length === 2, 'two timer instances: ' + JSON.stringify(names))
 const unique = Array.from(new Set(names))
 assert(unique.length === 2, 'the two timers must have different labels: ' + JSON.stringify(names))
-const pure = unique.find(name => name === 'time::timed<int, int>')
-const written = unique.find(name => name !== pure && name.includes('console'))
+const pure = unique.find((name) => name === 'time::timed<int, int>')
+const written = unique.find((name) => name !== pure && name.includes('console'))
 assert(pure, 'the pure callback must instantiate the timer with no console clause: ' + JSON.stringify(unique))
 assert(written, 'the console-writing callback must name console in its label: ' + JSON.stringify(unique))
 assert(pure && !pure.includes('console'), 'the pure label must not name console: ' + pure)
-}
 """
 timeout_ms = 30000
 
@@ -299,80 +276,60 @@ case = "../../../cases/modules/tiles/resident_opaque_capture.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "report_calls=true", "std::jgir", "std::fvm"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-    const newline = String.fromCharCode(10)
-    const lines = input.stdout.trim().split(newline).map(line => line.trimEnd())
-    assert(lines.pop() === '10.0', 'the callback must return the gathered value doubled')
-    const prefix = 'TILES_CALL_TARGETS '
-    const reports = lines.filter(line => line.startsWith(prefix))
-    const start = lines.indexOf('{')
-    assert(reports.length === 1 && start >= 0, 'expected a call report and JGIR')
-    const { calls } = JSON.parse(reports[0].slice(prefix.length))
-    const { graphs } = JSON.parse(lines.slice(start).join(newline))
-    const named = name => graphs.find(graph => graph.name === name)
-    const node = (graph, id) => graph.nodes.find(node => node.id === id)
-    const operand = (graph, reader, kind, index) => {
-        const edge = graph.edges.find(edge => edge.target === reader.id &&
-            edge.kind === kind && edge.targetIndex === index)
-        assert(edge, 'missing ' + kind + ' operand at ' + reader.id)
-        return node(graph, edge.source)
-    }
-
-    const main = named('main')
-    const gather = named('gather')
-    const twiceGraph = named('twice')
-    assert(main && gather && twiceGraph, 'the program must export the main, gather and twice graphs')
-    const timer = main.nodes.find(
-        node => node.label === 'time::timed<int, f32[...]>')
-    assert(timer, 'the main graph must hold the time::timed call')
-    const callback = operand(main, timer, 'normal', 0)
-    const capture = operand(main, callback, 'context', 0)
-    assert(callback.kind === 'BIND' && capture.callee === gather.id,
-        'the opaque call must receive a closure whose capture is the device result itself')
-    assert(node(gather, gather.exit).label === 'tiles:exec_block',
-        'the gather result must stay resident until the opaque call')
-
-    // The closure reads its capture only with a device call, so the value stays on the device
-    // inside the closure too: the body's device call reads the captured port itself.
-    const callbackGraph = graphs.find(graph => graph.id === callback.callee)
-    assert(callbackGraph, 'the closure the opaque call receives must have a graph of its own')
-    const doubled = node(callbackGraph, callbackGraph.exit)
-    assert(doubled.kind === 'FUNC' && doubled.callee === twiceGraph.id &&
-        node(twiceGraph, twiceGraph.exit).label === 'tiles:exec_block',
-        'the closure must return the device result of its own device call')
-    const captured = operand(callbackGraph, doubled, 'normal', 0)
-    assert(captured.kind === 'PORT' && captured.label === 'data',
-        'the captured device result must reach the device call without a download')
-
-    // The host reads the call's result outside the closure, and that read is where it downloads.
-    const read = main.nodes.find(node => node.label === 'std:op/access' &&
-        main.edges.some(edge => edge.source === timer.id && edge.target === node.id &&
-            edge.kind === 'normal' && edge.targetIndex === 0))
-    assert(read, 'the timer result must be read on the host')
-    assert(main.nodes.some(node => node.label === 'tiles:download_block' &&
-        main.edges.some(edge => edge.source === read.id && edge.target === node.id &&
-            edge.kind === 'normal' && edge.targetIndex === 0)),
-        'the host read of the timer result must be a download')
-
-    const tape = named('make_tape')
-    assert(tape, 'the program must export the make_tape graph')
-    const pair = node(tape, tape.exit)
-    assert(pair, 'the tape graph must have an exit node')
-    assert(pair.label === 'std:op/fill', 'the tape must construct the result tuple')
-    const pullback = operand(tape, pair, 'normal', 2)
-    const saved = operand(tape, pullback, 'context', 0)
-    const twice = named('twice')
-    const dormant = named('dormant')
-    assert(twice && dormant, 'the program must export the twice and dormant graphs')
-    const backwardCall = dormant.nodes.find(node => node.kind === 'CALL')
-    assert(backwardCall, 'the dormant graph must call the tape back')
-    assert(pullback.kind === 'BIND' && saved.callee === twice.id &&
-        node(twice, twice.exit).label === 'tiles:exec_block',
-        'the dormant tape must capture the device result directly')
-    assert(calls.some(row => row.caller === dormant.id && row.call === backwardCall.id &&
-        row.status === 'unresolved' && row.callee === null),
-        'the runtime call report must exclude dormant target proofs')
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const { lines, start, data } = tiles.jgir(input)
+assert(lines.pop() === '10.0', 'the callback must return the gathered value doubled')
+const reports = tiles.rows(input, 'TILES_CALL_TARGETS ')
+assert(reports.length === 1 && start >= 0, 'expected a call report and JGIR')
+const { calls } = reports[0]
+const { graphs } = data
+const main = tiles.named(graphs, 'main')
+const gather = tiles.named(graphs, 'gather')
+const twiceGraph = tiles.named(graphs, 'twice')
+assert(main && gather && twiceGraph, 'the program must export the main, gather and twice graphs')
+const timer = main.nodes.find((item) => item.label === 'time::timed<int, f32[...]>')
+assert(timer, 'the main graph must hold the time::timed call')
+const callback = tiles.operand(assert, main, timer, 'normal', 0)
+const capture = tiles.operand(assert, main, callback, 'context', 0)
+assert(callback.kind === 'BIND' && capture.callee === gather.id,
+    'the opaque call must receive a closure whose capture is the device result itself')
+assert(tiles.node(gather, gather.exit).label === 'tiles:exec_block',
+    'the gather result must stay resident until the opaque call')
+const callbackGraph = graphs.find((graph) => graph.id === callback.callee)
+assert(callbackGraph, 'the closure the opaque call receives must have a graph of its own')
+const doubled = tiles.node(callbackGraph, callbackGraph.exit)
+assert(doubled.kind === 'FUNC' && doubled.callee === twiceGraph.id &&
+    tiles.node(twiceGraph, twiceGraph.exit).label === 'tiles:exec_block',
+    'the closure must return the device result of its own device call')
+const captured = tiles.operand(assert, callbackGraph, doubled, 'normal', 0)
+assert(captured.kind === 'PORT' && captured.label === 'data',
+    'the captured device result must reach the device call without a download')
+const read = main.nodes.find((item) => item.label === 'std:op/access' &&
+    main.edges.some((edge) => edge.source === timer.id && edge.target === item.id &&
+        edge.kind === 'normal' && edge.targetIndex === 0))
+assert(read, 'the timer result must be read on the host')
+assert(main.nodes.some((item) => item.label === 'tiles:download_block' &&
+    main.edges.some((edge) => edge.source === read.id && edge.target === item.id &&
+        edge.kind === 'normal' && edge.targetIndex === 0)),
+    'the host read of the timer result must be a download')
+const tape = tiles.named(graphs, 'make_tape')
+assert(tape, 'the program must export the make_tape graph')
+const pair = tiles.node(tape, tape.exit)
+assert(pair, 'the tape graph must have an exit node')
+assert(pair.label === 'std:op/fill', 'the tape must construct the result tuple')
+const pullback = tiles.operand(assert, tape, pair, 'normal', 2)
+const saved = tiles.operand(assert, tape, pullback, 'context', 0)
+const twice = tiles.named(graphs, 'twice')
+const dormant = tiles.named(graphs, 'dormant')
+assert(twice && dormant, 'the program must export the twice and dormant graphs')
+const backwardCall = dormant.nodes.find((item) => item.kind === 'CALL')
+assert(backwardCall, 'the dormant graph must call the tape back')
+assert(pullback.kind === 'BIND' && saved.callee === twice.id &&
+    tiles.node(twice, twice.exit).label === 'tiles:exec_block',
+    'the dormant tape must capture the device result directly')
+assert(calls.some((row) => row.caller === dormant.id && row.call === backwardCall.id &&
+    row.status === 'unresolved' && row.callee === null),
+    'the runtime call report must exclude dormant target proofs')
 """
 timeout_ms = 30000
 
@@ -384,42 +341,29 @@ case = "../../../cases/modules/tiles/resident_opaque_capture_pair.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::jgir", "std::fvm"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-    const lines = input.stdout.trim().split(String.fromCharCode(10)).map(line => line.trimEnd())
-    assert(lines.pop() === '24.0', 'expected twice the sum of the two gathered values')
-    const { graphs } = JSON.parse(lines.slice(lines.indexOf('{')).join(String.fromCharCode(10)))
-    const main = graphs.find(graph => graph.name === 'main')
-    const gather = graphs.find(graph => graph.name === 'gather')
-    const inputs = (target, kind) => main.edges
-        .filter(edge => edge.target === target.id && edge.kind === kind)
-        .sort((a, b) => a.targetIndex - b.targetIndex)
-        .map(edge => main.nodes.find(node => node.id === edge.source))
-    const timer = main.nodes.find(
-        node => node.label === 'time::timed<int, f32[...]>')
-    assert(timer, 'the main graph must hold the time::timed call')
-    const [callback] = inputs(timer, 'normal')
-    assert(callback.kind === 'BIND', 'the timer must receive a bound callback')
-    // Each capture is the distinct device result its own gather call produced; the closure reads
-    // both of them on the host, so each one is downloaded at the port it enters by.
-    const captures = inputs(callback, 'context')
-    assert(captures.length === 2 && captures[0].id !== captures[1].id &&
-        captures.every(capture => capture.callee === gather.id),
-        'each capture must be its own gather call')
-    const body = graphs.find(graph => graph.id === callback.callee)
-    assert(body, 'the closure the timer receives must have a graph of its own')
-    const downloads = body.nodes.filter(node => node.label === 'tiles:download_block')
-    assert(downloads.length === 2, 'both callback captures must be downloaded at the host reader')
-    const ports = downloads.map(download => {
-        const edge = body.edges.find(edge => edge.target === download.id &&
-            edge.kind === 'normal' && edge.targetIndex === 0)
-        assert(edge, 'a download must read one operand')
-        return body.nodes.find(node => node.id === edge.source)
-    })
-    assert(ports.every(port => port.kind === 'PORT') && ports[0].label !== ports[1].label,
-        'each download must read its own captured port')
-    assert(gather.nodes.find(node => node.id === gather.exit).label === 'tiles:exec_block',
-        'the shared producer must return a device value')
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
+assert(lines.pop() === '24.0', 'expected twice the sum of the two gathered values')
+const { data } = tiles.jgir(input)
+const main = tiles.named(data.graphs, 'main')
+const gather = tiles.named(data.graphs, 'gather')
+const timer = main.nodes.find((item) => item.label === 'time::timed<int, f32[...]>')
+assert(timer, 'the main graph must hold the time::timed call')
+const [callback] = tiles.operands(main, timer, 'normal')
+assert(callback.kind === 'BIND', 'the timer must receive a bound callback')
+const captures = tiles.operands(main, callback, 'context')
+assert(captures.length === 2 && captures[0].id !== captures[1].id &&
+    captures.every((capture) => capture.callee === gather.id),
+    'each capture must be its own gather call')
+const body = data.graphs.find((graph) => graph.id === callback.callee)
+assert(body, 'the closure the timer receives must have a graph of its own')
+const downloads = body.nodes.filter((item) => item.label === 'tiles:download_block')
+assert(downloads.length === 2, 'both callback captures must be downloaded at the host reader')
+const ports = downloads.map((download) => tiles.operand(assert, body, download, 'normal', 0))
+assert(ports.every((port) => port.kind === 'PORT') && ports[0].label !== ports[1].label,
+    'each download must read its own captured port')
+assert(tiles.node(gather, gather.exit).label === 'tiles:exec_block',
+    'the shared producer must return a device value')
 """
 
 [[tests]]
@@ -516,11 +460,7 @@ case = "../../../cases/modules/tiles/reject_effect.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_output_contains = ["unsupported or effectful operator 'std:io/println'"]
-verify_script = """
-({ input, assert }) => {
-assert(!input.stdout.includes('BODY MUST NOT EXECUTE'), 'compilation executed an effect')
-}
-"""
+expect_stdout_not_contains = ["BODY MUST NOT EXECUTE"]
 timeout_ms = 10000
 
 [[tests]]
@@ -530,11 +470,7 @@ case = "../../../cases/modules/tiles/branch_effect.cml"
 args = ["--devices", "cpu", "${case}"]
 expect_exit = 1
 expect_output_contains = ["unsupported or effectful operator 'std:io/println'"]
-verify_script = """
-({ input, assert }) => {
-assert(!input.stdout.includes('effect must not run'), 'specialization executed a selected effect')
-}
-"""
+expect_stdout_not_contains = ["effect must not run"]
 timeout_ms = 10000
 
 [[tests]]
@@ -587,26 +523,25 @@ args = ["--devices", "cpu", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const plans = input.stdout.trim().split(/\r?\n/).map(JSON.parse)
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const plans = tiles.jsonLines(input)
 assert(plans.length === 6, "expected six graph region analyses")
-assert(plans[0].transfers.uploads.length === 1 && plans[0].transfers.downloads.length === 1, "chain needs one upload and one download")
-assert(plans[1].transfers.uploads.length === 0 && plans[1].transfers.downloads.length === 0, "CPU-only graph needs no transfers")
-assert(plans[2].transfers.uploads.length === 2 && plans[2].transfers.downloads.length === 2 && plans[2].transfers.resident.length === 1, "CPU detour must retain its direct resident edge")
-assert(!plans[2].transfers.uploads.includes(plans[2].transfers.resident[0].value), "resident edge must not upload again")
-assert(plans[5].transfers.uploads.length === 1, "embedded axis and keepdims must not upload")
 const [chain, dynamic, detour, ordered, sharedValues, constantAxis] = plans
+assert(chain.transfers.uploads.length === 1 && chain.transfers.downloads.length === 1, "chain needs one upload and one download")
+assert(dynamic.transfers.uploads.length === 0 && dynamic.transfers.downloads.length === 0, "CPU-only graph needs no transfers")
+assert(detour.transfers.uploads.length === 2 && detour.transfers.downloads.length === 2 && detour.transfers.resident.length === 1, "CPU detour must retain its direct resident edge")
+assert(!detour.transfers.uploads.includes(detour.transfers.resident[0].value), "resident edge must not upload again")
+assert(constantAxis.transfers.uploads.length === 1, "embedded axis and keepdims must not upload")
 assert(detour.regions[0].uploads.length === 1 && detour.regions[0].downloads.length === 1 && detour.regions[1].uploads.length === 1 && detour.regions[1].downloads.length === 1 && detour.regions[1].resident.length === 1, "each segment must answer for its own boundary")
 assert(chain.regions.length === 1 && chain.regions[0].members.length === 2, "static pointwise chain must form one region")
 assert(chain.regions[0].inputs.length === 1 && chain.regions[0].outputs.length === 1, "region boundary must deduplicate inputs")
 assert(chain.regions[0].parameters.length === 1, "one external value must become one function parameter")
 assert(sharedValues.regions.length === 1 && sharedValues.regions[0].result_arity === 2 && sharedValues.regions[0].extracted_nodes === 5, "shared external results must be packed into a tuple")
 assert(constantAxis.regions.length === 1 && constantAxis.regions[0].inputs.length === 3 && constantAxis.regions[0].parameters.length === 1, "axis and keepdims must remain constants in extracted graphs")
-assert(dynamic.regions.length === 0 && dynamic.excluded.some(n => n.reason === "unresolved_type"), "unknown shapes must not claim static compilation")
-assert(detour.regions.length === 2 && detour.regions.every(r => r.members.length === 1), "CPU detour must prevent cyclic contraction")
+assert(dynamic.regions.length === 0 && dynamic.excluded.some((n) => n.reason === "unresolved_type"), "unknown shapes must not claim static compilation")
+assert(detour.regions.length === 2 && detour.regions.every((r) => r.members.length === 1), "CPU detour must prevent cyclic contraction")
 assert(detour.regions[1].inputs.length === 2, "second region must retain both CPU and GPU dependencies")
-assert(ordered.excluded.some(n => n.reason === "control_edge") && ordered.regions.every(r => r.members.length === 1), "control endpoints must remain outside GPU regions")
-}
+assert(ordered.excluded.some((n) => n.reason === "control_edge") && ordered.regions.every((r) => r.members.length === 1), "control endpoints must remain outside GPU regions")
 """
 timeout_ms = 10000
 
@@ -619,13 +554,12 @@ args = ["${case}", "tensor::fuse", "std::nvm"]
 envs = ["CAMEL_TILES_DEVICE=invalid"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const plans = input.stdout.trim().split(/\r?\n/).map(JSON.parse)
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const plans = tiles.jsonLines(input)
 assert(plans.length === 1, "expected one graph region analysis")
 const plan = plans[0]
 assert(plan.regions.length === 1, `one region expected, got ${plan.regions.length}: ${JSON.stringify(plan.excluded)}`)
 assert(plan.regions[0].members.length === 3, `matmul, add and relu must be one region, got ${plan.regions[0].members.length}`)
-}
 """
 timeout_ms = 10000
 
@@ -831,10 +765,9 @@ expect_exit = 0
 expect_stdout_exact = "false\n5.0\ncpu effect\n8.0\n10.0\n5.0 6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
-({ input, assert }) => {
-    const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('probe: constructing the CUDA backend'));
-    assert(lines.length === 1, `expected one device probe, saw ${lines.length}`);
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stderrLines(input).filter((line) => line.includes('probe: constructing the CUDA backend'))
+assert(lines.length === 1, `expected one device probe, saw ${lines.length}`)
 """
 timeout_ms = 30000
 
@@ -851,10 +784,9 @@ expect_exit = 0
 expect_stdout_exact = "false\n5.0\ncpu effect\n8.0\n10.0\n5.0 6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
-({ input, assert }) => {
-    const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('probe: constructing the CUDA backend'));
-    assert(lines.length === 0, `the host-only selection probed the driver ${lines.length} time(s)`);
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stderrLines(input).filter((line) => line.includes('probe: constructing the CUDA backend'))
+assert(lines.length === 0, `the host-only selection probed the driver ${lines.length} time(s)`)
 """
 timeout_ms = 10000
 
@@ -908,16 +840,13 @@ args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.trimEnd().split('\n')
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
 assert(lines.at(-1) === '12.0', JSON.stringify(lines))
-const rows = lines.filter((line) => line.startsWith('TILES_PLACEMENT '))
-  .map((line) => JSON.parse(line.slice('TILES_PLACEMENT '.length)))
-const scale = rows.find((row) => row.graph === 'scale')
-const main = rows.find((row) => row.graph === 'main')
-assert(scale && scale.body === 'gpu-required' && scale.body_fact === 'tiles.gpu(0)', JSON.stringify(rows))
-assert(main && main.body === 'host' && main.gpu_required === 0, JSON.stringify(rows))
-}
+const scale = tiles.placement(assert, input, 'scale')
+const main = tiles.placement(assert, input, 'main')
+assert(scale.body === 'gpu-required' && scale.body_fact === 'tiles.gpu(0)', JSON.stringify(scale))
+assert(main.body === 'host' && main.gpu_required === 0, JSON.stringify(main))
 """
 timeout_ms = 30000
 
@@ -992,10 +921,9 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.split('\n')
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
 assert(lines.filter((line) => line === '3').length === 2, JSON.stringify(lines))
-}
 """
 
 [[tests]]
@@ -1006,10 +934,9 @@ case = "../../../cases/modules/tiles/place_without_compile.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.split('\n').filter(Boolean)
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
 assert(lines.slice(-2).join('|') === '4|6', JSON.stringify(lines))
-}
 """
 
 [[tests]]
@@ -1021,18 +948,14 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.split('\n').filter(Boolean)
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
 assert(lines.at(-1) === '[3.0, 5.0, 7.0]', JSON.stringify(lines.slice(-4)))
-const rows = lines.filter((line) => line.startsWith('TILES_PLACEMENT '))
-  .map((line) => JSON.parse(line.slice('TILES_PLACEMENT '.length)))
-const device = rows.find((row) => row.graph === 'device')
-assert(device, JSON.stringify(rows))
+const device = tiles.placement(assert, input, 'device')
 assert(device.body === 'gpu-required' && device.body_fact === 'tiles.gpu(0)', JSON.stringify(device))
 assert(device.gpu_required > 0 && device.host === 0, JSON.stringify(device))
-const helper = rows.find((row) => row.graph === 'helper')
-assert(helper && helper.body === 'host' && helper.body_fact === 'host', JSON.stringify(helper))
-}
+const helper = tiles.placement(assert, input, 'helper')
+assert(helper.body === 'host' && helper.body_fact === 'host', JSON.stringify(helper))
 """
 
 [[tests]]
@@ -1055,15 +978,13 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::jgir", "std::fvm"
 expect_exit = 0
 expect_stdout_contains = ["[4.0, 6.0]", "[8.0, 18.0]"]
 verify_script = """
-({ input, assert }) => {
-    const lines = input.normalized.stdout.split(String.fromCharCode(10))
-    const data = JSON.parse(lines.slice(lines.indexOf('{'), lines.lastIndexOf('}') + 1).join(' '))
-    const ops = name => data.graphs.find(graph => graph.name === name).nodes.map(node => node.label)
-    assert(ops('host_compute').includes('tensor:add') && !ops('host_compute').includes('tiles:exec_block'))
-    assert(ops('device').includes('tensor:add') && ops('device').includes('tiles:exec_block'))
-    const segments = data.graphs.filter(graph => graph.name.includes('/tiles.region/'))
-    assert(segments.length === 1 && ops(segments[0].name).includes('tensor:multiply'))
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const { data } = tiles.jgir(input)
+const ops = (name) => tiles.named(data.graphs, name).nodes.map((node) => node.label)
+assert(ops('host_compute').includes('tensor:add') && !ops('host_compute').includes('tiles:exec_block'))
+assert(ops('device').includes('tensor:add') && ops('device').includes('tiles:exec_block'))
+const segments = data.graphs.filter((graph) => graph.name.includes('/tiles.region/'))
+assert(segments.length === 1 && ops(segments[0].name).includes('tensor:multiply'))
 """
 
 [[tests]]
@@ -1074,17 +995,16 @@ case = "../../../cases/modules/tiles/shared_callee_placement.cml"
 args = ["--devices", "cpu", "--arg", "card=true", "${case}", "tiles::compile", "std::jgir", "std::fvm"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-    const lines = input.normalized.stdout.split(String.fromCharCode(10))
-    assert(lines.filter(line => line === '[4.0, 6.0]').length === 2)
-    const gir = JSON.parse(lines.slice(lines.indexOf('{'), lines.lastIndexOf('}') + 1).join(' '))
-    const ops = name => gir.graphs.find(graph => graph.name === name).nodes.map(node => node.label)
-    assert(ops('shared').includes('inner') && ops('inner').includes('tensor:add'))
-    assert(!ops('inner').includes('tiles:exec_block'))
-    assert(ops('on_card').includes('shared$gpu') && ops('shared$gpu').includes('inner$gpu'))
-    assert(ops('inner$gpu').includes('tiles:exec_block'))
-    assert(gir.graphs.filter(graph => graph.name.includes('/tiles.region/')).length === 1)
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
+assert(lines.filter((line) => line === '[4.0, 6.0]').length === 2)
+const { data: gir } = tiles.jgir(input)
+const ops = (name) => tiles.named(gir.graphs, name).nodes.map((node) => node.label)
+assert(ops('shared').includes('inner') && ops('inner').includes('tensor:add'))
+assert(!ops('inner').includes('tiles:exec_block'))
+assert(ops('on_card').includes('shared$gpu') && ops('shared$gpu').includes('inner$gpu'))
+assert(ops('inner$gpu').includes('tiles:exec_block'))
+assert(gir.graphs.filter((graph) => graph.name.includes('/tiles.region/')).length === 1)
 """
 
 [[tests]]
@@ -1105,51 +1025,32 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const rows = input.normalized.stdout.split('\n')
-  .filter((line) => line.startsWith('TILES_PLACEMENT '))
-  .map((line) => JSON.parse(line.slice('TILES_PLACEMENT '.length)))
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const rows = tiles.placementRows(input)
 assert(rows.length >= 3, `placement lines: ${rows.length}`)
-const byName = new Map(rows.map((row) => [row.graph, row]))
-const graph = (name) => {
-  const found = byName.get(name)
-  assert(found, `no placement line for ${name}: ${rows.map((r) => r.graph)}`)
-  return found
-}
+const graph = (name) => tiles.placement(assert, input, name)
 // The tagged function is a device unit; its `#on(host)` block is the inner scope and wins.
 const onDevice = graph('on_device')
-assert(onDevice.body === 'gpu-required', onDevice.body)
-assert(onDevice.body_fact === 'tiles.gpu(0)', onDevice.body_fact)
-assert(onDevice.gpu_required > 0, JSON.stringify(onDevice))
-assert(onDevice.host > 0, JSON.stringify(onDevice))
+assert(onDevice.body === 'gpu-required' && onDevice.body_fact === 'tiles.gpu(0)' && onDevice.gpu_required > 0 && onDevice.host > 0, JSON.stringify(onDevice))
 const escaped = onDevice.regions.find((region) => region.fact === 'host')
-assert(escaped, JSON.stringify(onDevice.regions))
-assert(escaped.host > 0 && escaped.gpu === 0 && escaped.gpu_required === 0,
-  JSON.stringify(escaped))
+assert(escaped && escaped.host > 0 && escaped.gpu === 0 && escaped.gpu_required === 0, JSON.stringify(onDevice.regions))
 // An untagged function is the host.
 const plain = graph('plain')
-assert(plain.body === 'host', plain.body)
-assert(plain.body_fact === '', plain.body_fact)
-assert(plain.gpu === 0 && plain.gpu_required === 0, JSON.stringify(plain))
-assert(plain.host === plain.nodes, JSON.stringify(plain))
+assert(plain.body === 'host' && plain.body_fact === '', JSON.stringify(plain))
+assert(plain.gpu === 0 && plain.gpu_required === 0 && plain.host === plain.nodes, JSON.stringify(plain))
 // An untagged graph whose body is a `#on(tiles::gpu(0))` block: the block's nodes are on the device, the
 // graph body is not, and the `#on(host)` block inside it is the inner scope.
 const blocks = graph('blocks')
-assert(blocks.body === 'host', blocks.body)
-assert(blocks.gpu > 0, JSON.stringify(blocks))
-assert(blocks.gpu_required === 0, JSON.stringify(blocks))
+assert(blocks.body === 'host' && blocks.gpu > 0 && blocks.gpu_required === 0, JSON.stringify(blocks))
 const outer = blocks.regions.find((region) => region.fact === 'tiles.gpu(0)')
 const inner = blocks.regions.find((region) => region.fact === 'host')
-assert(outer && outer.gpu > 0 && outer.host === 0 && outer.gpu_required === 0,
-  JSON.stringify(blocks.regions))
-assert(inner && inner.host > 0 && inner.gpu === 0 && inner.gpu_required === 0,
-  JSON.stringify(blocks.regions))
+assert(outer && outer.gpu > 0 && outer.host === 0 && outer.gpu_required === 0, JSON.stringify(blocks.regions))
+assert(inner && inner.host > 0 && inner.gpu === 0 && inner.gpu_required === 0, JSON.stringify(blocks.regions))
 assert(inner.parent === outer.id, `inner ${inner.id} parent ${inner.parent}, outer ${outer.id}`)
 // An untagged graph outside any block stays entirely on the host.
 const main = graph('main')
 assert(main.body === 'host' && main.gpu === 0 && main.gpu_required === 0, JSON.stringify(main))
 assert(main.host === main.nodes, JSON.stringify(main))
-}
 """
 timeout_ms = 30000
 
@@ -1175,10 +1076,9 @@ backends = ["nvm", "fvm", "jit", "prl"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.split('\n').filter((l) => l && !l.startsWith('TILES_'))
-assert(lines.join('\n') === '364.0\n84.0\n42.0 364.0\n21.0\n84.0', JSON.stringify(lines))
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.program(input)
+assert(JSON.stringify(lines) === JSON.stringify(['364.0', '84.0', '42.0 364.0', '21.0', '84.0']), JSON.stringify(lines))
 """
 timeout_ms = 180000
 
@@ -1239,9 +1139,10 @@ case = "../../../cases/gpu/nofallback/scalar_literal.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
+expect_stdout_contains = ["12.0", "-3.0"]
 verify_script = """
-({ input, assert }) => {
-const plans = input.stdout.split(/\r?\n/).filter((line) => line.startsWith('{')).map(JSON.parse)
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const plans = tiles.jsonLines(input)
 assert(plans.length === 4, `expected four graph region analyses, got ${plans.length}`)
 const names = ['scale', 'shift', 'divide', 'bf16_scale']
 plans.forEach((plan, i) => {
@@ -1249,7 +1150,6 @@ plans.forEach((plan, i) => {
   assert(!excluded.includes('scalar_tensor_operand'),
     `${names[i]} must not be excluded as a scalar-tensor operand: ${JSON.stringify(plan.excluded)}`)
 })
-// The scale/shift/divide graphs: the literal is a region input, the operator is the one member.
 plans.slice(0, 3).forEach((plan, i) => {
   assert(plan.regions.length === 1, `${names[i]} must form one region: ${JSON.stringify(plan)}`)
   assert(plan.regions[0].members.length === 1, `${names[i]} region members: ${plan.regions[0].members.length}`)
@@ -1257,9 +1157,6 @@ plans.slice(0, 3).forEach((plan, i) => {
   assert(plan.transfers.uploads.length === 1 && plan.transfers.downloads.length === 1,
     `${names[i]} transfers: ${JSON.stringify(plan.transfers)}`)
 })
-assert(input.stdout.includes('12.0'), input.stdout)
-assert(input.stdout.includes('-3.0'), input.stdout)
-}
 """
 timeout_ms = 30000
 
@@ -1272,20 +1169,15 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 expect_output_not_contains = ["has no device program", "cannot run on the device", "GpuScope"]
+expect_stdout_contains = ["12.0", "-3.0"]
 verify_script = """
-({ input, assert }) => {
-const rows = input.stdout.split(/\r?\n/).filter((line) => line.startsWith('TILES_PLACEMENT '))
-  .map((line) => JSON.parse(line.slice('TILES_PLACEMENT '.length)))
-const byName = new Map(rows.map((row) => [row.graph, row]))
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 for (const name of ['scale', 'shift', 'divide', 'bf16_scale']) {
-  const row = byName.get(name)
-  assert(row, `no placement line for ${name}`)
+  const row = tiles.placement(assert, input, name)
   assert(row.body === 'gpu-required' && row.body_fact === 'tiles.gpu(0)' && row.gpu_required === 3,
     `${name} must be a device unit: ${JSON.stringify(row)}`)
 }
-assert(byName.get('main').body === 'host', JSON.stringify(byName.get('main')))
-assert(input.stdout.includes('12.0') && input.stdout.includes('-3.0'), input.stdout)
-}
+assert(tiles.placement(assert, input, 'main').body === 'host', 'main must stay on the host')
 """
 timeout_ms = 30000
 
@@ -1306,21 +1198,18 @@ case = "../../../cases/gpu/nofallback/narrow_element_kernel.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
+expect_stdout_contains = ["2.0 2.0"]
 verify_script = """
-({ input, assert }) => {
-const plans = input.stdout.split(/\r?\n/).filter((line) => line.startsWith('{')).map(JSON.parse)
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const plans = tiles.jsonLines(input)
 assert(plans.length === 2, `expected two graph region analyses, got ${plans.length}`)
 const names = ['double_bf16', 'double_f16']
 plans.forEach((plan, i) => {
   const reasons = plan.excluded.map((e) => e.reason)
   // The gate's own word, which the type gate is what prints when it cannot read a type.
-  assert(!reasons.includes('unresolved_type'),
-    `${names[i]} must be read as a type the device knows: ${JSON.stringify(plan.excluded)}`)
-  assert(reasons.includes('device_element_kernel_missing'),
-    `${names[i]} must say the device has no kernel for the element: ${JSON.stringify(plan.excluded)}`)
+  assert(!reasons.includes('unresolved_type') && reasons.includes('device_element_kernel_missing'),
+    `${names[i]} must be read as a type the device knows, with no kernel for it: ${JSON.stringify(plan.excluded)}`)
 })
-assert(input.stdout.split(/\r?\n/).includes('2.0 2.0'), input.stdout)
-}
 """
 timeout_ms = 30000
 
@@ -1364,24 +1253,20 @@ case = "../../../cases/modules/tiles/gpu_scope_inspect.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
+expect_stdout_contains = ["value 57.0"]
 verify_script = """
-({ input, assert }) => {
-const NL = String.fromCharCode(10)
-const lines = (input.normalized.stdout + input.normalized.stderr).split(NL).filter(Boolean)
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.outputLines(input)
 const plan = (label) => {
   const at = lines.findIndex((line) => line.startsWith(label + ' {'))
   assert(at >= 0, `no ${label} line in ${JSON.stringify(lines.slice(0, 8))}`)
   return JSON.parse(lines[at].slice(label.length + 1))
 }
 const pair = plan('pair'), empty = plan('empty'), loop = plan('accumulated'), host = plan('kept')
-assert(pair.stages.length === 1, `pair: ${JSON.stringify(pair.stages)}`)
-assert(pair.stages[0].members.length === 3, `pair members: ${JSON.stringify(pair.stages)}`)
+assert(pair.stages.length === 1 && pair.stages[0].members.length === 3, `pair: ${JSON.stringify(pair.stages)}`)
 assert(empty.stages.length === 0, `empty: ${JSON.stringify(empty.stages)}`)
-assert(loop.stages.length === 1 && loop.stages[0].members.length >= 1,
-  `accumulated: ${JSON.stringify(loop.stages)}`)
+assert(loop.stages.length === 1 && loop.stages[0].members.length >= 1, `accumulated: ${JSON.stringify(loop.stages)}`)
 assert(host.stages.length === 1, `kept: ${JSON.stringify(host.stages)}`)
-assert(input.stdout.includes('value 57.0'), input.stdout)
-}
 """
 timeout_ms = 30000
 
@@ -1395,29 +1280,20 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const NL = String.fromCharCode(10)
-const lines = (input.normalized.stdout + input.normalized.stderr).split(NL).filter(Boolean)
-const rows = lines.filter((line) => line.startsWith('TILES_PLACEMENT '))
-  .map((line) => JSON.parse(line.slice('TILES_PLACEMENT '.length)))
-const row = (name) => {
-  const found = rows.find((r) => r.graph === name)
-  assert(found, `no placement row for ${name}: ${JSON.stringify(rows.map((r) => r.graph))}`)
-  return found
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.outputLines(input)
 for (const name of ['pair', 'empty', 'accumulated']) {
-  const fact = row(name)
+  const fact = tiles.placement(assert, input, name, { both: true })
   assert(fact.body === 'gpu-required' && fact.body_fact === 'tiles.gpu(0)', `${name}: ${JSON.stringify(fact)}`)
   assert(fact.host === 0 && fact.gpu_required === fact.nodes, `${name}: ${JSON.stringify(fact)}`)
   assert(fact.regions.length === 1 && fact.regions[0].fact === 'tiles.gpu(0)', `${name}: ${JSON.stringify(fact.regions)}`)
 }
-const host = row('kept')
+const host = tiles.placement(assert, input, 'kept', { both: true })
 assert(host.body === 'host' && host.body_fact === 'host' && host.gpu_required === 0,
   `kept: ${JSON.stringify(host)}`)
 assert(input.stdout.includes('value 57.0'), input.stdout)
 assert(!lines.some((line) => line.includes('has no reader')), 'a tag with a reader warned about having none')
 assert(!input.normalized.stdout.includes('error['), input.stdout)
-}
 """
 timeout_ms = 30000
 
@@ -1455,8 +1331,8 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).filter(Boolean)
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
 const both = input.normalized.stdout + input.normalized.stderr
 assert(!both.includes('error['), both)
 assert(!both.includes('cannot run on the device'), both)
@@ -1464,11 +1340,8 @@ const observed = lines.indexOf('12.0')
 const result = lines.findIndex((line) => line.includes('result [3.0, 5.0, 7.0]'))
 assert(observed >= 0, input.stdout)
 assert(result > observed, input.stdout)
-const row = lines.find((line) => line.startsWith('TILES_PLACEMENT ') && line.includes('"graph":"observed"'))
-assert(row, JSON.stringify(lines))
-const report = JSON.parse(row.slice('TILES_PLACEMENT '.length))
-assert(report.body === 'gpu-required' && report.body_fact === 'tiles.gpu(0)' && report.host === 0, row)
-}
+const report = tiles.placement(assert, input, 'observed')
+assert(report.body === 'gpu-required' && report.body_fact === 'tiles.gpu(0)' && report.host === 0, JSON.stringify(report))
 """
 timeout_ms = 30000
 
@@ -1482,10 +1355,10 @@ args = ["--devices", "0", "${case}", 'std::profile json="${test_tmp}/profile.jso
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
 verify_script = """
-async ({ input, assert }) => {
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
 const fs = await import('node:fs')
 const report = JSON.parse(fs.readFileSync(input.test_tmp + '/profile.json', 'utf8'))
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).filter(Boolean)
+const lines = tiles.stdoutLines(input)
 const observed = lines.indexOf('12.0')
 const result = lines.findIndex((line) => line.includes('result [3.0, 5.0, 7.0]'))
 assert(observed >= 0, input.stdout)
@@ -1495,7 +1368,6 @@ assert(report.device_work.syncs === 3, JSON.stringify(report.device_work))
 // sum(y) answers y's element type f32, so the value the host reads where the `println` sits is 4
 // bytes and not the 8 an f64 sum took: the two readings are 16 bytes, not 20.
 assert(report.device_work.to_host_bytes === 16, JSON.stringify(report.device_work))
-}
 """
 timeout_ms = 60000
 # Slow layer: over the 2 s the fast layer allows -- 2.82 s of
@@ -1510,13 +1382,10 @@ kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_scope_unused_effect.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm"]
 expect_exit = 0
+expect_stdout_exact = "never\n12.0\n"
 verify_script = """
-({ input, assert }) => {
-const diags = JSON.parse(input.stderr)
-assert(input.normalized.stdout === 'never' + String.fromCharCode(10) + '12.0' + String.fromCharCode(10), JSON.stringify(input.normalized.stdout))
-const dropped = diags.filter((d) => d.message.includes('is never executed'))
+const dropped = JSON.parse(input.stderr).filter((d) => d.message.includes('is never executed'))
 assert(dropped.length === 0, JSON.stringify(dropped.map((d) => d.message)))
-}
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -1530,19 +1399,14 @@ args = ["--devices", "cpu", "--diag-format", "json", "${case}", "tiles::compile"
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).filter(Boolean)
-const program = lines.filter((line) => !line.startsWith('TILES_'))
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const program = tiles.program(input)
 assert(JSON.stringify(program) === JSON.stringify(['never', '12.0']), input.stdout)
 const raw = input.stderr.trim()
 const diags = raw ? JSON.parse(raw) : []
 const dropped = diags.filter((d) => d.message.includes('is never executed'))
 assert(dropped.length === 0, input.stderr)
-const row = lines.find((line) => line.startsWith('TILES_PLACEMENT ') && line.includes('"graph":"main"'))
-assert(row, JSON.stringify(lines))
-const report = JSON.parse(row.slice('TILES_PLACEMENT '.length))
-assert(report.body === 'host', row)
-}
+assert(tiles.placement(assert, input, 'main').body === 'host', input.stdout)
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -1556,15 +1420,11 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.split(String.fromCharCode(10)).filter(Boolean)
-const program = lines.filter((line) => !line.startsWith('TILES_'))
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const program = tiles.program(input)
 assert(JSON.stringify(program) === JSON.stringify(['taken', '15.0', 'other arm', '15.0']), input.stdout)
-const row = lines.find((line) => line.startsWith('TILES_PLACEMENT ') && line.includes('"graph":"choose"'))
-assert(row, JSON.stringify(lines))
-const report = JSON.parse(row.slice('TILES_PLACEMENT '.length))
-assert(report.body === 'gpu-required' && report.body_fact === 'tiles.gpu(0)', row)
-}
+const report = tiles.placement(assert, input, 'choose')
+assert(report.body === 'gpu-required' && report.body_fact === 'tiles.gpu(0)', JSON.stringify(report))
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -1605,20 +1465,16 @@ envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 expect_output_not_contains = ["is a macro operator no pass has expanded", "GpuScopeUnsupported"]
 verify_script = """
-({ input, assert }) => {
-const NL = String.fromCharCode(10)
-const lines = (input.normalized.stdout + input.normalized.stderr).split(NL).filter(Boolean)
-const row = lines.find((line) => line.startsWith('TILES_PLACEMENT') && line.includes('"graph":"grad(loss)"'))
-assert(row, `no placement row for grad(loss): ${JSON.stringify(lines.filter((l) => l.startsWith('TILES_PLACEMENT')).map((l) => l.slice(0, 80)))}`)
-const report = JSON.parse(row.slice('TILES_PLACEMENT '.length))
-assert(report.body === 'gpu-required' && report.body_fact === 'tiles.gpu(0)', row)
-assert(report.gpu_required === report.nodes, row)
-assert(!lines.some((l) => l.includes('autodiff:with_grad')), 'the scope still holds the runtime operator')
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.outputLines(input)
+const report = tiles.placement(assert, input, 'grad(loss)', { both: true })
+assert(report.body === 'gpu-required' && report.body_fact === 'tiles.gpu(0)', JSON.stringify(report))
+assert(report.gpu_required === report.nodes, JSON.stringify(report))
+assert(!lines.some((line) => line.includes('autodiff:with_grad')), 'the scope still holds the runtime operator')
 const moved = lines.find((line) => line.startsWith('moved '))
 const wrong = lines.find((line) => line.startsWith('wrong '))
 assert(moved === 'moved 0.0', JSON.stringify([moved, wrong]))
 assert(wrong === 'wrong 0.0', JSON.stringify([moved, wrong]))
-}
 """
 timeout_ms = 30000
 
@@ -1631,14 +1487,9 @@ args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const NL = String.fromCharCode(10)
-const lines = input.normalized.stdout.split(NL).filter(Boolean).filter((line) => !line.startsWith('TILES_'))
-assert(lines.length === 3, JSON.stringify(lines))
-assert(lines[0] === '[[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]', lines[0])
-assert(lines[1] === '[[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]', lines[1])
-assert(lines[2] === '[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]', lines[2])
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.program(input)
+assert(JSON.stringify(lines) === JSON.stringify(['[[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]', '[[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]', '[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]']), JSON.stringify(lines))
 """
 timeout_ms = 30000
 
@@ -1651,13 +1502,12 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const NL = String.fromCharCode(10)
-const lines = input.normalized.stdout.split(NL).filter(Boolean).filter((line) => !line.startsWith('TILES_'))
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.program(input)
 const inspect = lines.find((line) => line.startsWith('inspect '))
 const regions = lines.find((line) => line.startsWith('{"schema":1,"segments":'))
 const sourceAt = lines.findIndex((line) => line.startsWith('source // segment'))
-assert(inspect && regions && sourceAt >= 0, JSON.stringify(lines.slice(0, 3).map((l) => l.slice(0, 120))))
+assert(inspect && regions && sourceAt >= 0, JSON.stringify(lines.slice(0, 3).map((line) => line.slice(0, 120))))
 const plans = JSON.parse(inspect.slice('inspect '.length))
 assert(plans.segments && plans.segments.length === 1, inspect)
 assert(plans.segments[0].graph.startsWith('pair/tiles.region/'), plans.segments[0].graph)
@@ -1669,11 +1519,10 @@ assert(analysis.segments[0].graph === plans.segments[0].graph, regions)
 assert(analysis.segments[0].regions.length === 1 && analysis.segments[0].regions[0].members.length === 3, regions)
 assert(analysis.regions.length === 0, regions)
 assert(!analysis.excluded.some((e) => e.node === analysis.segments[0].call), `the exec call is still excluded: ${regions}`)
-const source = lines.slice(sourceAt).join(NL)
+const source = lines.slice(sourceAt).join(String.fromCharCode(10))
 assert(source.includes('extern "C" __global__'), source.slice(0, 200))
 assert(source.includes('__fsub_rn('), 'the segment source is not the segment program')
 assert(lines.includes('value 18.0'), input.normalized.stdout)
-}
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -1687,32 +1536,25 @@ args = ["--devices", "cpu", "${case}"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const NL = String.fromCharCode(10)
-const lines = input.normalized.stdout.split(NL).filter(Boolean).filter((line) => !line.startsWith('TILES_'))
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.program(input)
 const inspect = lines.find((line) => line.startsWith('inspect '))
 const regions = lines.find((line) => line.startsWith('{"schema":1,'))
 const sourceAt = lines.findIndex((line) => line.startsWith('source // Generated by Camel Tiles'))
-assert(inspect && regions && sourceAt >= 0, JSON.stringify(lines.slice(0, 3).map((l) => l.slice(0, 120))))
+assert(inspect && regions && sourceAt >= 0, JSON.stringify(lines.slice(0, 3).map((line) => line.slice(0, 120))))
 const plan = JSON.parse(inspect.slice('inspect '.length))
 assert(plan.segments === undefined, inspect)
 assert(plan.values === 7 && plan.kernels === 1, JSON.stringify(plan))
 const analysis = JSON.parse(regions)
-// The number says when the report's meaning changed, not how many fields it has: a field that is
-// only added leaves it where it is, so the documented keys are all present and none of them had to
-// be paid for with a new number (docs/design/gpu/README.cn.md, section on the residency conclusion).
 assert(analysis.schema === 1, `the regions report says schema ${analysis.schema}`)
-for (const key of ['segments', 'regions', 'transfers']) {
-assert(key in analysis, `the regions report has no ${key}`)
-}
+for (const key of ['segments', 'regions', 'transfers']) assert(key in analysis, `the regions report has no ${key}`)
 assert(analysis.segments.length === 0, regions)
 assert(analysis.regions.length === 1 && analysis.regions[0].members.length === 3, regions)
 assert(analysis.transfers.uploads.length === 1 && analysis.transfers.downloads.length === 1, regions)
-const source = lines.slice(sourceAt).join(NL)
+const source = lines.slice(sourceAt).join(String.fromCharCode(10))
 assert(!source.includes('// segment '), source.slice(0, 200))
 assert(source.includes('extern "C" __global__'), source.slice(0, 200))
 assert(lines.includes('value 18.0'), input.normalized.stdout)
-}
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -1726,8 +1568,8 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const report = input.normalized.stdout.split(String.fromCharCode(10)).filter(Boolean).find((line) => line.startsWith('{"schema":1,"inputs"'))
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const report = tiles.stdoutLines(input).find((line) => line.startsWith('{"schema":1,"inputs"'))
 assert(report, input.normalized.stdout.slice(0, 200))
 const parsed = JSON.parse(report)
 assert(parsed.segments.length === 1, report)
@@ -1735,7 +1577,6 @@ assert(parsed.segments[0].graph.startsWith('pair/tiles.region/'), parsed.segment
 assert(parsed.segments[0].plan.values === 7 && parsed.segments[0].plan.kernels === 1, report)
 assert(parsed.inputs.startsWith('unbound'), report)
 assert(parsed.timing.includes('not measured'), report)
-}
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -1776,15 +1617,13 @@ args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const NL = String.fromCharCode(10)
-const lines = input.normalized.stdout.split(NL).filter(Boolean).filter((line) => !line.startsWith('TILES_'))
-assert(lines.length === 6, `expected six graph region analyses: ${JSON.stringify(lines.map((l) => l.slice(0, 40)))}`)
-const plans = lines.map(JSON.parse)
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.program(input)
+assert(lines.length === 6, `expected six graph region analyses: ${JSON.stringify(lines.map((line) => line.slice(0, 40)))}`)
+const plans = lines.map((line) => JSON.parse(line))
 for (const [at, plan] of plans.entries()) {
-  assert(Array.isArray(plan.segments), `line ${at}: no segments array`)
-  assert(!plan.excluded.some((e) => e.reason === 'context_arguments'),
-    `line ${at}: an exec call is still excluded as context arguments: ${JSON.stringify(plan.excluded)}`)
+  assert(Array.isArray(plan.segments) && !plan.excluded.some((e) => e.reason === 'context_arguments'),
+    `line ${at}: no segments array or an exec call excluded as context arguments: ${JSON.stringify(plan.excluded)}`)
 }
 const [chain, dynamic, detour] = plans
 assert(chain.segments.length === 1 && chain.segments[0].graph.startsWith('chain/tiles.region/'), JSON.stringify(chain.segments))
@@ -1793,7 +1632,6 @@ assert(chain.segments[0].transfers.uploads.length === 1 && chain.segments[0].tra
 assert(dynamic.segments.length === 0, JSON.stringify(dynamic.segments))
 assert(detour.segments.length === 2, JSON.stringify(detour.segments.map((s) => s.graph)))
 assert(detour.segments.every((s) => s.graph.startsWith('detour/tiles.region/') && s.regions.length === 1), JSON.stringify(detour.segments))
-}
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
@@ -1807,9 +1645,9 @@ args = ["--devices", "cpu", "${case}", "std::gir", "std::nop"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const data = (label) => input.stdout.split(/\r?\n/).filter((line) =>
-  line.includes(`[label="${label}", type="DATA"`))
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
+const data = (label) => lines.filter((line) => line.includes(`[label="${label}", type="DATA"`))
 assert(data('2.0').length === 2, `two 2.0 literals expected: ${data('2.0').length}`)
 for (const line of data('2.0')) {
   assert(/value_type="(f32|bf16)"/.test(line), `2.0 must be an element type, not f64: ${line}`)
@@ -1820,7 +1658,6 @@ assert(byElement.join(',') === 'bf16,f32', `one f32 and one bf16 literal expecte
 for (const label of ['1.0', '0.0']) {
   assert(data(label).length === 1, `${label}: ${data(label).length}`)
   assert(/value_type="f32"/.test(data(label)[0]), `${label} must be f32: ${data(label)[0]}`)
-}
 }
 """
 timeout_ms = 30000
@@ -1947,30 +1784,24 @@ case = "../../../cases/modules/tiles/gpu_scope_aggregate.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::gir", "std::nvm"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-  const lines = input.normalized.stdout.split(String.fromCharCode(10))
-  const parameterTypes = (scope) => {
-    const signatures = lines.filter((line) => line.includes('Function(graph=' + scope + '/tiles.region/'))
-    assert(signatures.length === 1, scope + ': ' + JSON.stringify(signatures))
-    const signature = signatures[0].split('value_type="(')[1]
-    assert(signature && signature.includes(') => '), signatures[0])
-    return signature.split(') => ')[0].split(', ').map((parameter) => parameter.split(': ')[1])
-  }
-  for (const [scope, expected] of [
-    ['model_step', ['Model']],
-    ['empty_leaf', ['f32[3]', 'f32[3]']],
-    ['string_leaf', ['f32[3]', 'f32[3]']]]) {
-    const actual = parameterTypes(scope)
-    assert(JSON.stringify(actual) === JSON.stringify(expected), scope + ': ' + JSON.stringify(actual))
-  }
-  const values = lines.filter((line) => ['model ', 'empty leaf ', 'string leaf '].some((prefix) => line.startsWith(prefix)))
-  assert(JSON.stringify(values) === JSON.stringify([
-    'model first [10.0, 21.0, 36.0]',
-    'model second [6.0, 16.0, 30.0]',
-    'model repeated [10.0, 21.0, 36.0]',
-    'empty leaf [2.0, 4.0, 6.0]',
-    'string leaf [5.0, 7.0, 9.0]']), JSON.stringify(values))
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
+const parameterTypes = (scope) => {
+  const signatures = lines.filter((line) => line.includes('Function(graph=' + scope + '/tiles.region/'))
+  assert(signatures.length === 1, scope + ': ' + JSON.stringify(signatures))
+  const signature = signatures[0].split('value_type="(')[1]
+  assert(signature && signature.includes(') => '), signatures[0])
+  return signature.split(') => ')[0].split(', ').map((parameter) => parameter.split(': ')[1])
 }
+for (const [scope, expected] of [
+  ['model_step', ['Model']],
+  ['empty_leaf', ['f32[3]', 'f32[3]']],
+  ['string_leaf', ['f32[3]', 'f32[3]']]]) {
+  const actual = parameterTypes(scope)
+  assert(JSON.stringify(actual) === JSON.stringify(expected), scope + ': ' + JSON.stringify(actual))
+}
+const values = lines.filter((line) => ['model ', 'empty leaf ', 'string leaf '].some((prefix) => line.startsWith(prefix)))
+assert(JSON.stringify(values) === JSON.stringify(['model first [10.0, 21.0, 36.0]', 'model second [6.0, 16.0, 30.0]', 'model repeated [10.0, 21.0, 36.0]', 'empty leaf [2.0, 4.0, 6.0]', 'string leaf [5.0, 7.0, 9.0]']), JSON.stringify(values))
 """
 timeout_ms = 30000
 
@@ -2030,20 +1861,18 @@ args = ["--trace", "plan", "--devices", "cpu", "${case}", "std::macro", "tiles::
 skip_unless = ["node", "-e", "process.exit(process.arch === 'x64' && ['win32','linux'].includes(process.platform) ? 0 : 1)"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-    const lines = input.stdout.trim().split(String.fromCharCode(10)).map(line => line.trim())
-    const values = lines.slice(-5).map(line => JSON.parse(line))
-    const asWords = bytes => Array.from({ length: bytes.length / 4 }, (_, i) =>
-        bytes.slice(i * 4, i * 4 + 4).reduce((word, byte, j) => word + byte * 2 ** (8 * j), 0))
-    const first = asWords(values[0])
-    assert(first[0] === 0x80000000 && first[1] === 2 && first[2] === 0x3f800000, 'signed zero, subnormal or ties-to-even mismatch')
-    assert((first[3] & 0x7f800000) === 0x7f800000 && (first[3] & 0x007fffff) !== 0, 'expected NaN')
-    assert(asWords(values[1]).join() === [0x80000000,2,0x40000000,0x7f800000].join(), 'new inputs did not reach the cached addition')
-    assert(asWords(values[2]).join() === [0,0,0x3f800000,0x7f800000].join(), 'multiply fallback changed')
-    assert(values[3] === 514 && values[4].length === 0, 'broadcast or empty result changed')
-    const stores = Array.from(input.stderr.matchAll(/TILES_HOST_KERNEL implementation=x64_sse_f32_add native_stores=([0-9]+)/g), match => Number(match[1]))
-    assert(stores.join() === [4,4,257,0].join(), 'unexpected native calls or store counts: ' + stores)
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const values = tiles.tailJson(input, 5)
+const asWords = (bytes) => Array.from({ length: bytes.length / 4 }, (_, i) =>
+    bytes.slice(i * 4, i * 4 + 4).reduce((word, byte, j) => word + byte * 2 ** (8 * j), 0))
+const first = asWords(values[0])
+assert(first[0] === 0x80000000 && first[1] === 2 && first[2] === 0x3f800000, 'signed zero, subnormal or ties-to-even mismatch')
+assert((first[3] & 0x7f800000) === 0x7f800000 && (first[3] & 0x007fffff) !== 0, 'expected NaN')
+assert(asWords(values[1]).join() === [0x80000000, 2, 0x40000000, 0x7f800000].join(), 'new inputs did not reach the cached addition')
+assert(asWords(values[2]).join() === [0, 0, 0x3f800000, 0x7f800000].join(), 'multiply fallback changed')
+assert(values[3] === 514 && values[4].length === 0, 'broadcast or empty result changed')
+const stores = Array.from(input.stderr.matchAll(/TILES_HOST_KERNEL implementation=x64_sse_f32_add native_stores=([0-9]+)/g), (match) => Number(match[1]))
+assert(stores.join() === [4, 4, 257, 0].join(), 'unexpected native calls or store counts: ' + stores)
 """
 
 [[tests]]
@@ -2055,17 +1884,12 @@ args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::fvm
 expect_exit = 0
 expect_stdout_contains = ["[4.0, 6.0] [2.0, 4.0]"]
 verify_script = """
-({ input, assert }) => {
-    const prefix = 'TILES_PLACEMENT '
-    const rows = input.normalized.stdout.split('\n')
-        .filter(line => line.startsWith(prefix))
-        .map(line => JSON.parse(line.slice(prefix.length)))
-    const forward = rows.find(row => row.graph === 'split_of_jvp_of_outer_forward')
-    assert(forward?.body === 'host' && forward.host > 0, JSON.stringify(forward))
-    assert(forward.regions.some(region => region.kind === 'inline' && region.fact === 'tiles.gpu(0)' && region.gpu > 0), JSON.stringify(forward))
-    const reverse = rows.find(row => row.graph === 'transpose_of_split_of_jvp_of_double_values_backward')
-    assert(reverse?.body === 'gpu-required' && reverse.gpu_required > 0 && reverse.host === 0, JSON.stringify(reverse))
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const forward = tiles.placement(assert, input, 'split_of_jvp_of_outer_forward')
+assert(forward.body === 'host' && forward.host > 0, JSON.stringify(forward))
+assert(forward.regions.some((region) => region.kind === 'inline' && region.fact === 'tiles.gpu(0)' && region.gpu > 0), JSON.stringify(forward))
+const reverse = tiles.placement(assert, input, 'transpose_of_split_of_jvp_of_double_values_backward')
+assert(reverse.body === 'gpu-required' && reverse.gpu_required > 0 && reverse.host === 0, JSON.stringify(reverse))
 """
 timeout_ms = 20000
 
@@ -2079,29 +1903,19 @@ envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
 expect_stdout_contains = ["\"body\":\"gpu-required\"", "\"blocks\":{\"device\":1,\"host\":0}", "[4.0, 6.0]"]
 verify_script = """
-({ input, assert }) => {
-    const prefix = 'TILES_PLACEMENT '
-    const rows = input.normalized.stdout.split('\n')
-        .filter(line => line.startsWith(prefix))
-        .map(line => JSON.parse(line.slice(prefix.length)))
-    // The closure is the graph the compiler names, not the source: a stamp, whatever its number is
-    // this run. Pinning the number made this entry red every time an unrelated graph was added
-    // before it, which says nothing about the decision the entry is about.
-    const stamped = rows.filter(row => /^__g_[0-9]+__$/.test(row.graph))
-    assert(stamped.length === 1, 'the closure is the only graph the compiler stamps: ' + JSON.stringify(rows.map(row => row.graph)))
-    assert(stamped[0].body === 'host' && stamped[0].nodes > 0, JSON.stringify(stamped[0]))
-    // The `#on(tiles::gpu(0))` body is the one unit: exactly one row is gpu-required, it is not the closure, and
-    // the unit holds every node it needs on the device with nothing left on the host.
-    const device = rows.filter(row => row.body === 'gpu-required')
-    assert(device.length === 1, 'one graph is the device unit: ' + JSON.stringify(rows))
-    assert(device[0].graph !== stamped[0].graph && device[0].host === 0 && device[0].gpu_required > 0, JSON.stringify(device[0]))
-    const residencyPrefix = 'TILES_RESIDENCY '
-    const residency = input.normalized.stdout.split('\n')
-        .filter(line => line.startsWith(residencyPrefix))
-        .map(line => JSON.parse(line.slice(residencyPrefix.length)))
-    const unit = residency.find(row => row.graph === device[0].graph)
-    assert(unit?.blocks?.device === 1 && unit?.blocks?.host === 0, JSON.stringify(unit))
-}
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const rows = tiles.placementRows(input)
+// The closure is the graph the compiler stamps, whatever the number is this run.
+const stamped = rows.filter((row) => /^__g_[0-9]+__$/.test(row.graph))
+assert(stamped.length === 1, 'the closure is the only graph the compiler stamps: ' + JSON.stringify(rows.map((row) => row.graph)))
+assert(stamped[0].body === 'host' && stamped[0].nodes > 0, JSON.stringify(stamped[0]))
+// The `#on(tiles::gpu(0))` body is the one unit: it is not the closure and has nothing left on the host.
+const device = rows.filter((row) => row.body === 'gpu-required')
+assert(device.length === 1, 'one graph is the device unit: ' + JSON.stringify(rows))
+assert(device[0].graph !== stamped[0].graph && device[0].host === 0 && device[0].gpu_required > 0, JSON.stringify(device[0]))
+const residency = tiles.residencyRows(input)
+const unit = residency.find((row) => row.graph === device[0].graph)
+assert(unit?.blocks?.device === 1 && unit?.blocks?.host === 0, JSON.stringify(unit))
 """
 timeout_ms = 180000
 
@@ -2113,16 +1927,14 @@ case = "../../../cases/modules/tiles/host_shape_metadata.cml"
 args = ["--devices", "cpu", "${case}", "std::nvm"]
 expect_exit = 0
 verify_script = """
-({ input, assert }) => {
-const lines = input.stdout.trim().split(/\r?\n/)
-const plan = JSON.parse(lines.filter(line => line.startsWith("{")).pop())
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const plan = tiles.jsonLines(input).pop()
 assert(Array.isArray(plan.host_shape_nodes), `the report must state the host shape list: ${JSON.stringify(plan).slice(0, 400)}`)
 const listed = plan.host_shape_nodes.slice().sort((a, b) => a - b)
-const named = plan.excluded.filter(n => n.reason === "host_shape_metadata").map(n => n.node).sort((a, b) => a - b)
+const named = plan.excluded.filter((n) => n.reason === 'host_shape_metadata').map((n) => n.node).sort((a, b) => a - b)
 assert(JSON.stringify(listed) === JSON.stringify(named), `the list and the exclusions must say the same thing: list ${JSON.stringify(listed)} named ${JSON.stringify(named)}`)
 assert(listed.length === 0, `no device means no host plan list for this program, got ${JSON.stringify(listed)}`)
-assert(plan.host_reason === "runtime_shape_dependency" && typeof plan.shape_node === "number", `the analysis must say why the extents cannot be a plan attribute: ${JSON.stringify(plan).slice(0, 500)}`)
-}
+assert(plan.host_reason === 'runtime_shape_dependency' && typeof plan.shape_node === 'number', `the analysis must say why the extents cannot be a plan attribute: ${JSON.stringify(plan).slice(0, 500)}`)
 """
 timeout_ms = 10000
 
