@@ -64,3 +64,8 @@ done = "只 touch 仍命中、改内容才失效；已有失效表用例中（�
 id = "C-1216-1051"
 do = "fvm `IndirectSite` 缓存 (callee graph, closure program) 的 entryPc：版本入口退掉、区间归还后二次调用命中缓存、不再问 graphEntryPc；区间若被别的编译复用会跳到旧 pc。1019 交回发现，另开卡修。"
 done = "入口退掉/区间复用后二次调用不跳旧 pc（命中缓存前核版本/区间或随释放清缓存）；新用例（含复用区间）四后端；规则 29/30、guards/AST/traces、树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1053"
+do = "modules.definitions kernels_expanded 与 mean_empty_expanded 各四后端新红（376 新红）；375→376 间算法读数变了（误差 5e-08~1.3e-07，用例只承诺 1e-5）；最可能来源 edd8eb0594、534fb5c7f3；照该口径核，不按名字撤销。"
+done = "8 条新红收口：改期望（规则 29 逐条：文件:条目、旧、新、依据）或修回；四后端绿、-Changed 对 376 NEW 0；规则 29/30、guards/AST/traces、树净/merge-tree、src/compile 净增减一行。"
