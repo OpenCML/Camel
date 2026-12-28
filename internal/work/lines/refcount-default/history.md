@@ -769,14 +769,19 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-29T01:05+08:00 1085 半页准写（lane-stream-s3-fuse 四族）；从 47f00d71de 起枝
 - 四族（packed 89/branch-result 10/join-inputs 5/join-terminal 6，≈110 图）收于一条规则：值在哪里满只照 §2/§3 动作（装进持有者/从容器读成员/段末移交）；槽表与 join 捕获问同一张表。packed/join-inputs 系「成员读成自有值＋捕获只问同一表」，join-terminal 补段末写端口来源，branch-result 汇合按值装每臂交出（counted>1 不拒）；不写十六特例。**准从 47f00d71de（AF 落点+文档批）起 `lane/C-1216-1085-*`**；sweep 四族 uncovered→0、failed 0、-ChangedBase 明写；lane-graph-fuse 只收 loop-*/each-* 各族，交回写共享处避免相撞。
 
-## 2026-12-29T01:10+08:00 772 根因（lane-graph-fuse 半页）：值空间地址序空闲链，非 loop-state rows、与 850 无关；裁 ①best-fit 先探针
+## 2026-12-29T01:01+08:00 772 根因（lane-graph-fuse 半页）：值空间地址序空闲链，非 loop-state rows、与 850 无关；裁 ①best-fit 先探针
 - 探针（尖 88b5418a42 安装）：h=2 轮 while 交付流 `(r->last).1`、外层 loop 调 N 次：N=1000→0.34 s、4000→14.19 s（×41）；换 `for round in 0..2` 0.18→0.25 s；结果不用的 while 环 0.24→0.22；写式环 0.17→0.17；单调用 20000 轮 0.09→0.10 → 只在「交付流的 loop 的 ending 每次调用开一次收一次」超线性。每段空闲链块数 1→87(#1000)→418(#5000)→1252(#15000)→3333(#40000)→6911(#80000)，~92% 是 16/40B 残块（从无 ≤40 请求），永不回收；每次调用 ending 33 分配/23 释放（writeRegionRecipe stream_recipe.cpp:274,279、startLoopState 224 数组、fill/deliveredRoundValue/materializeAggregateAt 48、append_arr 80）；Count 下减到零 `Object::release()`（release.cpp:50-75）→ `autoSpace().free`（gen.cpp:93-114）→ `FreeListAllocator::free`→`insertAndCoalesce`（free_list.h:1188-1226,1287-1329）；alloc first-fit 从头扫（free_list.h:99-158）。insert/alloc 每操作线性 × 每调用 56 次 = N²。标记清除下 free 不落链（foreign.cpp:349-365 只在 Count 调 release）→ 只慢计数。**applyRefActionsImpl 只走 plan.refActionsAt（exec_plan.cpp:4336-4733）、行静态：不是 rows**。另有每调用 8×48B+2×56B 一直没释放（N=1000：48 分配/释放 19006/11002，56 为 4004/2002）→ 独立一条另记，不挡 772。
 - **A（分级）否**：分级要连 mark-sweep 一起去（只在 Count 下逐对象 free 落链；标记清除只有 freeBulk 与走堆，gen.cpp:938-1012,1072,1117；iterateAllocated/iterateObjects 在 gc_debug.cpp:228,247、profiler.cpp:51,106,418、gen.cpp:1011）→ = value-repr V7 第 1+2 条、与 518 重叠；next-fit（②）不取（内存涨）。
 - **裁：① best-fit 先探针**（alloc 取最小能装块，残块最小、链回到工作集；插入/scan 短）；不整链换分级、不碰 mark-sweep、不并 518；探针 N=1000/4000 对默认 + 既有 perf/内存计划不回归 + `--gc-check free`/validate 不破才落码交回；不达停手报决策者（再议 518+V7#1+#2）。**次序：974 换底交回 → 1085 loop-*/each-* 半页 → 772**。
 
 ## 2026-12-29T01:01+08:00 不做 C-1216-772：并入 C-1216-518（D-1229-24）：不做 best-fit；根因=值空间地址序空闲链（非 loop-state rows）；判据（N=1000/2000/4000 线性、budget_bound 两例时限内同默认、单线程小节分配不慢于今）并入 518+分级枝；探针数据记 refcount-default history；本枝停。
 
-## 2026-12-29T01:20+08:00 D-1229-24：772 不做 best-fit，关并入 518；518 一条枝三笔（删 mark-sweep→值空间分级→默认计数）
+## 2026-12-29T01:03+08:00 D-1229-24：772 不做 best-fit，关并入 518；518 一条枝三笔（删 mark-sweep→值空间分级→默认计数）
 - **772 关（drop，并入 518）**：链按地址排的单链，best-fit 照样要走、释放找插入点也从头走，残块变少换程序又长起来，且下一步整个换掉。
 - **518 卡改**：一条枝三笔依次——①删 MarkSweep ②值空间换分级分配（`docs/internals/values-memory.cn.md`「分配」：按大小分级、每线程一份缓存、别的线程释放的经延迟队列归还）③默认改计数；**判据并入**：N=1000/2000/4000 随 N 线性、budget_bound 两例时限内同默认、单线程小程序分配不慢于今（给毫秒），**③之前先达**；772 从 518 前置拿掉。探针/数据记本线（上面 01:10 段）+ lane-graph-fuse 补数据/脚本路径。
 - **次序**：291 清零 → 850 → 757 到 768 各卡 → 518 加分级。**lane-graph-fuse 现在做 1085（loop-*/each-* 半页）+ 974 换底**。
+
+## 2026-12-29T01:08+08:00 1085 loop-*/each-* 半页准（lane-graph-fuse）：12 族 115 图一条持有者规则 + loop-nested 66 一条作用域规则
+- 半页（sweep 00:15 尖 88b5418a42，uncovered 291）：这一半 13 族 181 图——loop-nested 66、loop-deliver-spacecap 28、each-position-spacecap 24、loop-deliver-consumed 19、loop-components 13、loop-deliver-state-slots 12、each-position-run 7、loop-plain-run 3、loop-plain-state-init 3、loop-plain-states 2、each-keyed 2、loop-collect-nonfor 1、loop-deliver-filter 1。缺同一条「循环边界上值在哪里满」：按 §2 三动作＋§5 进入/轮头/体末/离开，三个持有者（空间/元素、状态、回合结果/循环的值）；现表只写一节点一槽直通形状，别处整图拒写（slotRowsRefusalOf/各 *Refusal → slotRows.clear()）。
+- **准**：12 族 115 图同一条（状态族 3、loop-components 13（按分量原地写）、loop-deliver-state-slots 12、consumed 19（回合在消费者帧）、空间族 spacecap 52、each-keyed 2、结果族 run 10、collect-nonfor 1、deliver-filter 1）；**loop-nested 66 另一条作用域规则**（最后使用在体里→离开最外层循环之后交还；内循环进出写父回合作用域，scope 链），不塞进持有者形状、不写特例。**从届尖起 `lane/C-1216-1085-loop-each`**，只改 slot_rows.cpp 的 loop/each 行写手+slotRowsRefusalOf loop 臂（必要时行作用域与 slot_check.cpp 调度），不碰 1a5d 四族段；同函数须动先报我；交回列函数；sweep 半边 uncovered→0 failed 0；-ChangedBase、NEW 0、规则 29/30、guards/AST/traces、树净；同卡两枝不同批。**974 已换底 6f7f73f4b0 枝尖 c3b551cec3、-Changed 重读中，先交回**。
+

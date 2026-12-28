@@ -568,6 +568,11 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - 读数：-Changed（`-ChangedBase fb19bfaf24`，run 20261229_005218_41916_fc3o）447 项 302/1/144；`[NEW] 0`；唯一红 `opt.inline_cycle.within_call_no_pass` 在 379 表（非新红）；ast-hashes/plan-fields/doc-links 0、traces report-only、guards 0 above、树净；对届尖 merge-tree e8ac8106a5 rc=0。**进批 5 候选**。遗留空枝 `lane/C-1216-1071-redundant-entries`（0 commit）已令删。
 - **下一活 1072**（测试条目照抄固定字段提 [defaults]）派 lane-moved-witness，先回半页。
 
-## 2026-12-29T01:20+08:00 D-1229-23：1071 留两条删五条；判重复新判据入 line
+## 2026-12-29T01:03+08:00 D-1229-23：1071 留两条删五条；判重复新判据入 line
 - **1071 改**：留下 `rules.extract_keeps_no_unreachable_pure_node`（fast）与 `stream.interval_loop_not_materialised`（feat/compile slow）两条，删其余五条（`inline_cycle.reference`、`inline_cycle.splice_place`、`diffusion_step.seed7.twice`、`map_result_order.prl`、`progen_check`；progen_check 两边都只点名跑，删掉不丢）。理由：覆盖它们的在暂停的 stress 和不自动跑的 perf，等于没有覆盖。已令 lane-moved-witness 从 45ec5d3df6 加一笔恢复两条、重读重交（新 sha）。
 - **判据写入 line.toml done**：判重复多一个条件——留下那条所在的层，自动跑的频率不低于删掉的那条。
+
+## 2026-12-29T01:05+08:00 1072 准（条件）；1071 改后 sha 3ddeaebbbb
+- 1071 改后：`lane/C-1216-1071-test-tidy-dups@3ddeaebbbb`（从 45ec5d3df6 加一笔：恢复两条、对 fb19 5 删 −62 行）；-Changed 在跑（base fb19）。
+- **1072 准**：①496 plans 2,227 计划-字段（毛减 20,428）+ 已有 defaults 照抄 644 行 = 净约 20,394（tie 条目首见值，记）；verify_script/未全写/desc/name/tier 不动；②数组整块按原顺序提（含 `${}`），安全网=改前/改后 `loadPlanEntries` 展开结果深比全等（649 计划），一项不等该计划不提并报我；③先 feat/trans 样张（20 行）+ 等价读数，再按目录分笔；④枝从 1071 新 sha `3ddeaebbbb` 起（叠它上），`lane/C-1216-1072-*`；交回带等价 0 差、plan-fields/normalizers、moved-entries 0/0、-Changed fast、guards/AST/traces、树净；只动 test/plans。
+

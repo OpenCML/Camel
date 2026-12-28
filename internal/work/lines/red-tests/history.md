@@ -1123,3 +1123,7 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 ## 2026-12-29T01:05+08:00 679 进批 5；1082 派 lane-reds-448
 - 679（5e4fa6561b）已交回进批 5；`->last`/`last_or` 带常量 state terminal-lift 限制记待定、不另开卡。
 - **1082**（std::cpp 流构造缺口：带流元组空间 take/first/zip、JOIN 几段接一条、流值进本机算子）派 lane-reds-448，先回半页（点名清单/同类/修法）；自绑 1082、从届时尖（47f00d71de）起枝；留意 1066 的 161775edc4 落没落。
+
+## 2026-12-29T01:08+08:00 1082 半页准（lane-reds-448）：A 译+B 译（先 A 后 B），C 留拒加 negative；从 161775edc4 起
+- 点名（161775edc4，function_emitter.cpp）：A 带流元组空间 openIteration:1648-1660（prelude take:1796、first:1711、zip:1882、多条序列含流的 for/each；纯计数元组不入拒）→ 译：按成员走，流成员开 activity、norm[1] 作轮数上界、每轮 cap→按序 pull→ports=(round,index,stream…)、计数成员区域节点自读、lowerEach/lowerLoop 传 cap、配方内懒开 activity（~150-250 行，只动 function_emitter.cpp；依据 cpp.cn.md §5「停得早就是不再调 next()」+ repetition §2.2）。B JOIN lowerNode:1057-1062 refuseUncarried（followed_by builder_call.cpp:546-760、chunks:1822、segments:1875、merge:1892、带流摊开数组字面量 builder_rest.cpp:478）→ 按段走、段到才跑、每段 rt::Stream、终值进 standalone/stream.h（followed_by 第二段读第一段终值）；~200-350 行+头改，风险中高；**准按设计（流 loop/each 产出的循环值与终值）改 stream.h 终值形状，不造第二套**。C 流进本机算子（lowerOperator:1485-1511 + bridgeCarries:2400-2421 只收数/bool/string/void/never；今天无直接可达点；`println((s,1))` 是 Form 写流说明非此拒）→ **按规格留拒**（无 rule=无译法，§7 登记算子记录旁），**加一条点名拒 negative**。相邻两条（lowerLoop:1950-1962 流值重复、:1927 terminal record）不在卡面，记下另报。
+- **基**：从 `161775edc4`（1066 枝尖，批 5 排队未落）起，便于编译；**交回读数须在 1066 落点后的届尖换底重读**（-ChangedBase 明写），旧底绿不算。
