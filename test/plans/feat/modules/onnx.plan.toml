@@ -1041,8 +1041,8 @@ skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime, psutil, torc
 expect_exit = 0
 expect_stdout_contains = ["onnx.checker ok", "onnx training-step check: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A hang guard, four times the CPU bound the performance copy of this entry states, so the
-# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+# A hang guard: the runner's timeout margin allows a quarter of this as CPU time (199 s); the check
+# measured 121.81 s of CPU in its busiest window, so this fires on a hang, not a slow run.
 timeout_ms = 796000
 
 [[tests]]
