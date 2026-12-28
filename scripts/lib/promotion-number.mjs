@@ -18,6 +18,11 @@
  * last resort: it answers when the checkout carries no tag -- a shallow clone, or a history from before
  * the tags existed -- and counting from zero there would take a number the first promotion already used.
  *
+ * A promotion that has been judged and not published holds its number too. Its tag is written only when
+ * it publishes, so a promotion judged between the two would read the same last tag, take the same
+ * number, and write its records over the other's. The caller passes the highest number its other jobs
+ * hold; a job that never publishes leaves a gap, and a gap names nothing twice.
+ *
  * Nothing here decides whether a promotion may publish; it answers one question -- which number -- and
  * says which reading answered, so the job log names it.
  */
@@ -33,13 +38,13 @@ function highest(numbers) {
 }
 
 /**
- * The number the next promotion takes, and the two readings it was taken from.
+ * The number the next promotion takes, and the readings it was taken from.
  *
  * `read(args)` returns what one git command printed, or an empty string when it could not answer: an
  * unreadable list is not an empty one, but a promotion that cannot read a tag must still be able to
  * count from the reports directory, and the answer says which reading answered.
  */
-export function nextPromotionNumber({ read, remote, develop, tables = 0 }) {
+export function nextPromotionNumber({ read, remote, develop, tables = 0, jobs = 0 }) {
     const listed = (args) => {
         try {
             return String(read(args) ?? '')
@@ -51,8 +56,8 @@ export function nextPromotionNumber({ read, remote, develop, tables = 0 }) {
         .split('\n')
         .map(tagNumber)
         .filter((one) => one !== null)
-    const from = { tags: highest(tagNumbers), tables: Number(tables) || 0 }
-    const number = highest([from.tags, from.tables]) + 1
-    const source = from.tags >= from.tables ? 'tags' : 'tables'
+    const from = { tags: highest(tagNumbers), tables: Number(tables) || 0, jobs: Number(jobs) || 0 }
+    const number = highest([from.tags, from.tables, from.jobs]) + 1
+    const source = from.jobs > Math.max(from.tags, from.tables) ? 'jobs' : from.tags >= from.tables ? 'tags' : 'tables'
     return { number, source, from }
 }

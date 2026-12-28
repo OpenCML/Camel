@@ -2215,17 +2215,24 @@ export async function judgeAndRecord({ config, repo, tree, dir, tip, children, v
     // history -- the `promotion/<n>` tag every publish writes -- is where the last number is.
     // scripts/lib/promotion-number.mjs reads it there, and the reports directory of the measured
     // tip is the last resort for a checkout that carries no tag.
+    // A promotion judged and not yet published has a number no tag shows, so the other jobs are read too.
+    const jobs = path.dirname(dir)
+    const held = listJobs(jobs)
+        .filter((one) => one !== path.basename(dir))
+        .map((one) => Number(readJob(jobDirOf(jobs, one))?.promotion))
+        .filter(Number.isInteger)
     const numbering = nextPromotionNumber({
         read: (args) => git(repo, args, { allowFailure: true }) ?? '',
         remote: config.remote,
         develop: config.develop,
         tables: previous.numbered ?? previous.latest ?? previous.n,
+        jobs: Math.max(0, ...held),
     })
     const promotion = numbering.number
     appendLog(
         dir,
         `[number] promotion ${promotion}: develop's tags ${numbering.from.tags}, ` +
-            `reports of the measured tip ${numbering.from.tables} (taken from ${numbering.source})`,
+            `reports of the measured tip ${numbering.from.tables}, other jobs ${numbering.from.jobs} (taken from ${numbering.source})`,
     )
     updateJob(dir, {
         verdict,
