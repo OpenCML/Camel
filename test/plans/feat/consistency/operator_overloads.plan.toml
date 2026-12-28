@@ -36,7 +36,7 @@ tier = "slow"
 desc = "The same program through std::opt, std::jit."
 case = "../../../cases/consistency/operator_overloads/basic.cml"
 args = ["${case}", "std::opt", "std::jit"]
-expect_stdout = "0 1 1\n4.0 7.0 2.0 -2.0 4.0 2.0 true false\n3 ab 2 -4 false 5.0\n4.0 7.0 3\n"
+expect_stdout_exact = "0 1 1\n4.0 7.0 2.0 -2.0 4.0 2.0 true false\n3 ab 2 -4 false 5.0\n4.0 7.0 3\n"
 
 [[tests]]
 name = "operator_overloads.generic"

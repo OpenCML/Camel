@@ -77,9 +77,9 @@ case = "../../../cases/trans/nested/confusion.cml"
 backends = ["nvm", "fvm"]
 expect_stdout_contains = ["confusion x=1.0 d=1.0"]
 known_fail = ["nvm", "fvm"]
-known_fail_owner = "the jvp lift's refusal of a call through a closure made in the body from a moving value (`src/stdlib/transforms/jvp.cpp#JvpLift::liftCall`)"
+known_fail_owner = "lane-defects (the jvp lift's refusal of a call through a closure made in the body from a moving value: `src/stdlib/transforms/jvp.cpp#JvpLift::liftCall`)"
 known_fail_reason = "the outer `jvp` refuses the call through the inner gradient closure in `outer__first_with_as_param` -- `transforms: jvp cannot differentiate through a call of a function made in the body from a value that moves` (the closure was made in the body and captures a value derived from the differentiated parameter; the reading names `outer__first_with_as_param`, cause `callee`). nested-transforms 2.2/2.4 has a closure made in the body lifted with its captures and their directions; that capture layer is the missing piece, so the lift refuses by name instead of dropping the derivative through the capture."
-known_fail_ends_when = { passes = "nested.confusion" }
+known_fail_ends_when = { prints = "confusion x=1.0 d=1.0" }
 known_fail_note = "criterion ④. The expected answer is 1 and a confused implementation answers 2 (it reads the outer tangent as the inner one), which is what makes this reading worth keeping: the day the wall lifts, this is the entry that tells a correct nest from a plausible one. Today it prints nothing -- the refusal comes before the first number."
 
 [[tests]]
