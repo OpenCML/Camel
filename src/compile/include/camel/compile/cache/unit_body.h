@@ -118,8 +118,10 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// carries that key as a by-name static reference entry, and the block format (3.4) names the entry
 /// rather than a by-value one. A unit's function value may therefore name a graph of another unit,
 /// which the target program resolves through the key; version 14 bodies write every function
-/// constant by value and its block format has no by-name constant.
-inline constexpr std::uint32_t kBodyVersion = 15;
+/// constant by value and its block format has no by-name constant. Version 16 writes the captured
+/// values of a function constant: the block format (3.5) carries the closure type and one value per
+/// closure member after the reference entry; version 15 blocks write no non-empty closure.
+inline constexpr std::uint32_t kBodyVersion = 16;
 
 /// How deep one graph may write graphs inside graphs: a unit whose nesting goes deeper is refused
 /// and compiles from source. The limit bounds the reader's recursion over the record; it is not a

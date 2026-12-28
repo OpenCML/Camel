@@ -66,9 +66,11 @@
  * member, read by the member type); tag 7 a function value (version 3.3): the index of the graph's
  * reference entry that holds the graph the value names, then the local type index of the value's
  * closure tuple (0 for no closure); a non-zero closure index is followed by one value per closure
- * member, read by the member type, and version 3.3 writes no non-empty closure (its encoder does
- * not carry the captured values). A value of an object type nested in another is written the same
- * way, by its member's or element's type. The target of a function value is the graph of the
+ * member, read by the member type (version 3.5; version 3.3 wrote the tag and the closure type
+ * index and no non-empty closure, and version 3.4 kept that). A captured value of a type the static
+ * area does not carry refuses the block, like any other constant. A value of an object type nested
+ * in another is written the same way, by its member's or element's type. The target of a function
+ * value is the graph of the
  * reference entry: a graph the encoder named by value, never by name and never outside the unit,
  * because a value's graph has to be bound when the value is built and the names of a unit's
  * references are resolved only after its bodies are loaded. Version 3.4 lets the entry be a
@@ -84,9 +86,9 @@
  * owner), a graph in the non-executable state (one that has writings), an object constant of a
  * type this format does not encode (anything outside scalars, strings, complex numbers, arrays,
  * tuples, structs and function values), a graph-scoped reference outside the unit and its root, and
- * a function value that captures values, names a graph by name the holding graph has no by-name
- * static reference entry for, or names a graph by value the holding graph does not reference by
- * value. A named function value may name a graph of another unit: its holding graph's reference
+ * a function value that names a graph by name the holding graph has no by-name static reference
+ * entry for, or names a graph by value the holding graph does not reference by value. A named
+ * function value may name a graph of another unit: its holding graph's reference
  * table carries the key, and the target program resolves it at load. A type with no stable
  * description refuses the unit before its static area is reached, like any other type the block's
  * type table cannot name; an open function type is one, because the table names a function type by
@@ -127,18 +129,20 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 3.4 is the current-column block
+/// The block format this build writes and reads. Version 3.5 is the current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
 /// local index in its unit body's type table and captures as text. A block written for a unit body
 /// also names its operators by local index in the body's operator URI table; a bare block keeps
-/// the process-local operator id. Version 3.4 lets a function constant (tag 7) name its graph by a
-/// by-name static reference entry (its environment-table key) instead of a by-value entry; version
-/// 3.3 added the function constant, version 3.2 wrote the static area without function values,
-/// version 3.1 wrote the static area as scalar slots only and refused every object constant,
-/// version 3.0 wrote captures as process-local symbol ids, version 2 wrote the tangent-argument
-/// mask, and version 1 wrote raw process TypeIds.
+/// the process-local operator id. Version 3.5 lets a function constant (tag 7) carry its captured
+/// values: the closure type's local index and one value per closure member follow the reference
+/// entry. Version 3.4 lets a function constant name its graph by a by-name static reference entry
+/// (its environment-table key) instead of a by-value entry; version 3.3 added the function
+/// constant, version 3.2 wrote the static area without function values, version 3.1 wrote the
+/// static area as scalar slots only and refused every object constant, version 3.0 wrote captures
+/// as process-local symbol ids, version 2 wrote the tangent-argument mask, and version 1 wrote raw
+/// process TypeIds.
 inline constexpr std::uint16_t kGraphBlockMajorVersion = 3;
-inline constexpr std::uint16_t kGraphBlockMinorVersion = 4;
+inline constexpr std::uint16_t kGraphBlockMinorVersion = 5;
 
 /// A graph-scoped reference in the block's metadata: a local graph of the unit, the unit root, or
 /// no graph.
@@ -167,8 +171,8 @@ struct GraphBlockEncodeContext {
     /// value made by value), or a reason the value cannot be written. The block encoder looks the
     /// value up among the graph's reference entries by value (a value with no name: an entry that
     /// holds the target graph) or by name (a value with a name: a by-name entry with that name and
-    /// the static role), and a closure with members refuses the encoding (version 3.4 writes no
-    /// capture values). Empty, or false for a value, refuses every non-null function constant of
+    /// the static role). The closure's type and its captured values are what the block writes for
+    /// the value. Empty, or false for a value, refuses every non-null function constant of
     /// the static area; a slot with no value stays an empty slot.
     std::function<bool(
         camel::core::rtdata::Object *value, const camel::core::type::Type *type,

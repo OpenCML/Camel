@@ -896,14 +896,6 @@ void appendStaticConstant(
         if (target == nullptr) {
             fail("a function constant in the static area names no graph");
         }
-        if (closure != nullptr && closure->size() != 0) {
-            fail(
-                std::format(
-                    "a function constant of type '{}' captures {} value(s), and this block format "
-                    "does not carry captured values",
-                    type->toString(),
-                    closure->size()));
-        }
         std::uint32_t refIndex = 0;
         bool found             = false;
         const auto refs        = graph.refs();
@@ -948,7 +940,38 @@ void appendStaticConstant(
         }
         appendU8(out, kStaticConstantFunction);
         appendU32(out, refIndex);
-        appendU32(out, 0); // no closure: a value with captures refuses above
+        // The closure type and the captured values: an empty closure writes type index 0 and
+        // nothing else; a closure type is written as its local type index, then one value per
+        // member, each read by the member type.
+        const ::Function *func = static_cast<::Function *>(value);
+        const bool captured    = closure != nullptr && closure->size() != 0;
+        appendU32(
+            out,
+            captured ? localTypeForEncode(
+                           context,
+                           closure->typeId(),
+                           "the closure type of a function constant")
+                     : 0);
+        if (captured) {
+            const ::Tuple *values = func->tuple();
+            if (values == nullptr || values->size() != closure->size()) {
+                fail(
+                    std::format(
+                        "a function constant of type '{}' states a closure of {} value(s) and "
+                        "carries {} value(s)",
+                        type->toString(),
+                        closure->size(),
+                        values != nullptr ? values->size() : std::size_t{0}));
+            }
+            for (std::size_t i = 0; i < closure->size(); ++i) {
+                appendStaticConstant(
+                    graph,
+                    context,
+                    values->get<slot_t>(i),
+                    closure->typeAt(i),
+                    out);
+            }
+        }
         return;
     }
     default:

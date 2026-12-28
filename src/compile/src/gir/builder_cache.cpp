@@ -8102,9 +8102,10 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // written by value names its graph through the reference entry that holds the graph: the
         // graph has to be one of the unit's graphs the body carries (a declared graph, an instance
         // graph, or a graph written inside one of them), because a hit binds that graph before it
-        // builds the value. A value that captures values, a value of another program (a
-        // transform's graph) and a native function value have no graph a body carries and are
-        // refused with the reason.
+        // builds the value. The value's closure type is written with it, and each captured value is
+        // written by the type the closure member has; a captured value of a type the static area
+        // does not carry refuses the block. A value of another program (a transform's graph) and a
+        // native function value have no graph a body carries and are refused with the reason.
         context.functionConstant = [&](camel::core::rtdata::Object *object,
                                        const camel::core::type::Type *type,
                                        const camel::runtime::GCGraph *&target,
@@ -8126,12 +8127,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             target  = func->graph();
             closure = func->closureType();
             name    = func->nameSym();
-            if (closure != nullptr && closure->size() != 0) {
-                detail = "a function value of type '" + typeText + "' captures " +
-                         std::to_string(closure->size()) +
-                         " value(s), which a cached unit body does not carry";
-                return false;
-            }
             if (target == nullptr) {
                 detail = "a function value of type '" + typeText + "' names no graph";
                 return false;
@@ -8150,11 +8145,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         records.resize(flat.size());
         for (std::size_t i = 0; i < flat.size(); ++i) {
             const camel::runtime::GCGraph *graph = flat[i].graph;
-            if (graph->isMacro()) {
-                why        = graphLabelOf(graph) + " is a macro body, which a hit does not replay";
-                encodedAll = false;
-                break;
-            }
             // A body names a rule by its module and its name and never by a number of the rule
             // table: the number is the table's of the program that built the body, and another
             // program's table answers it with another rule or with none. A maker call that carried
