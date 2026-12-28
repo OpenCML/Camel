@@ -470,3 +470,11 @@
 
 ## 2026-12-29T04:03+08:00 批 8 落 0ab82b0df0：1079① 落地（choices.readback 条目删除；moved-entries 8985→8984）
 - 批 8（1079①+1095）落 **0ab82b0df0010b29b0b46f69a9f1941d2ae91109**（04:02:57 EXIT=0；base bda3c3e7d4；**1079① 合入 91958b86e506**、1095 = 尖；builds 1、106.6 s；total 390.3 s；7 文件 +11/−524）。**moved-entries 8985→8984：removed 1 = `modules.module_cache_interface_rows/choices.readback`**（1079①）。1079 卡 ②③ 余项仍开（不关）。
+
+## 2026-12-29T04:15+08:00 1112 只读进展（lane-nvm-residual）：命中单位 gct/parse/declare/check 各 1、6/10 命中单位退回源码路、perf 被挡改栈采样
+- ① 五程序 off/hot 9 对重测完成（含进程 user+sys CPU；host 负载 78–82，报告带负载与中位）；② **gdb 数调用**：hot p_opt 10 个命中单位 **parse=1、gct=1、declare=1、check=1、gir=0**（与关相同：check 12 次=12 单位）；**命中单位里 6 个（math/array/graph/rewrite/rules/state 带泛型模板）在 builder_cache.cpp:2288-2299 无声退回源码路**，只 4 个（prelude/types/tensor/std）走行路重造树（buildSlices）；③ perf 被 `perf_event_paranoid=4` 挡、无 sudo/valgrind → 已用 LD_PRELOAD SIGPROF 栈采样（40 次热跑×~460 样本）得自平/包含占比与调用者；④ 下限与 std::opt 变换时间随后一表交回（约 20 分钟后交四问）。**bind 1112 之前失败因卡未进 origin——现已在 83de5a710d7，请重绑 dev/C-1216-1112。**
+
+## 2026-12-29T04:19+08:00 关卡 C-1216-974（4ad7e85a0d）：by-name 图引用落地：flat order、by-name write+load、cross-unit tests、instance number、definition-expansion tolerance、key+overload 一处、jit reachability；9 笔原样合入 4ad7e85a0d；点名 77 条 75 pass 0 fail；opt.jit_compile 18 全 PASS（11 旧红转绿）；module_cache 19 全 PASS。
+
+## 2026-12-29T04:19+08:00 批 9 落 4ad7e85a0d：974 关（9 笔原样；点名 77 条 75 pass 0 fail；11 条旧红转绿；module_cache 19 全 PASS）
+- 批 9（974 单枝）落 **4ad7e85a0d181982ed18525a7254873438c4fb1d**（04:19:13，EXIT=0；父 83de5a710d7 + **e32ff9130e35**（974 合于 0ab82b0df0，seat 推前 auto re-merge 到我的文档批 83de5a710d7）；**pin f056383e7a ancestor rc=0**；树 98b52c6ddd；0ab82b0df0..落点 54 文件 +2154/−678（含我的文档批与 974）；builds 1、**603.6 s**；total 880.3 s；moved-entries 8984→8984 0/0/0；974 枝已删）。compile 29/42 文件进构建；run 20261229_040548_60920_uokc（-Build release -Tier fast -Backends all -Jobs 8 -Check ast-hashes,process-traces,check-doc-links；plan 无 summary：`nothing is fixed yet`，reds 未列——合并批只编译不测）。**关 C-1216-974（记 4ad7e85a0d）**。**进批 10 候：1050/1096、1102、1104、1062、1082/1066、1086；1108 现在可起（974 已落）。**
