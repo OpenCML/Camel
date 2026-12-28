@@ -514,3 +514,8 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 ## 2026-12-29T07:28+08:00 D-1229-77 [function-value]：1118 只补表重建没奏效→先查键本身，打印图自己的表与来源图的表对键比，半小时内报哪一种
 - 决策者：1118 只补表重建没奏效，**下一步先查那个键本身**：它写的是 `@stdlib#2/prelude.cml` 加 `range_count`，解不到有两种可能——**表里没有这一条**，或**表里有但模块身份、签名写法与键不同**。**把那张图自己的表、它的来源图的表各打印一次，对着键比，半小时内报哪一种。** 已转 lane-graph-fuse。
 - （此前：第一笔 fe57f627ad 只补表重建未奏效——grad_after_inline nvm/fvm/jit 同错 + two_loops；e051691937e 临时诊断笔不作交付；1108 parked @85f7cc61c0。）
+
+## 2026-12-29T07:32+08:00 1118 键先报（lane-graph-fuse）：键段已解码；home=vjp.cml 表 imports 无 prelude；set 含 prelude 表；打印卡在 slot 队列
+- 键逐段（env_table.cpp:58 envEntryKey 格式）：module `@stdlib#2/prelude.cml`；qualifiedName `prelude::range_count`；signature `(r: Range) => int`（声明签名、带形参名，与 prelude.cml:1454 同形）；overload 0；typeArguments 空；constArguments 空；kind plain（无 expandedArguments/declarationIdentity/enclosingInstance）。
+- 之前诊断（fe57f627ad 前、同错）：**home=enclosingTable(graph)=`@stdlib#2/vjp.cml`**，imports=[`@stdlib#2/laws.cml`, `@stdlib#2/rulesets/transpose.cml`, `@stdlib#2/transforms.cml`, `@stdlib#2/types.cml`]（**无 prelude**）；set 里 `tables.table("@stdlib#2/prelude.cml")` 存在（inSet=true）；home->lookup(key) 失败、owner=-。
+- 两种之一：**prelude 表里没有该条（或键字段异）**，或**prelude 表有逐字相同但 home 缺 import 链接**。打印已备（graph.cpp 校验失败处：home 表自有 range_count 条、set 里每表所有含 range_count 的全键、外层链每级图与表、root、inSet），只改 graph.cpp 一个文件，临时笔 `8adb2153d1d`（诊断完即撤）；**卡在主机 build slot 队列**（run `20261229-062310_61256_2fkk`，等了 9 分钟，前面 5 个 run）。跑完即报；若表里有而 home 解不到→看谁该把 prelude 写进 home import、修在产出处。
