@@ -60,3 +60,8 @@ done = "该 plan 转绿（四后端）；all_stdlib.rows 红消；-Changed NEW 0
 id = "C-1216-1023"
 do = "970 余两步：三 prelude 切并删 buildSlices/presetExports；四 规则单位（等 966 已落）；承接 970（步一已落、步二=1013）。"
 done = "五程序热/关列毫秒每步报；命中单位 parse/gct 零；接口名字表==源码名字表检查过全部标准库；guards/AST/traces；规则 29/30；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1024"
+do = "Match<rule> 形状表按短名：builder_rule.cpp:347 shape.module=moduleName→rule_match.cpp:43 ruleMatchShapesOfModule(短名)，gct/builder_type.cpp:1543 以 module_->name() 调；两同名模块各声明 Match 规则时形状注册表互串（按规则名全局注册+按短名筛）。"
+done = "注册表键改模块身份（同 1016 身份）、两同名模块各声明 Match<rule> 的用例各归各家；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
