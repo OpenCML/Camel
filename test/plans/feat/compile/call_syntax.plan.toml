@@ -2,7 +2,7 @@ id = "compile.call_syntax"
 order = 324
 tier = "fast"
 tags = ["feat", "compile", "calls", "pipelines"]
-desc = "The forms a call is written in: `x->f(a, b)` is `f(x, a, b)` (design principles 4.4)"
+desc = "The forms a call is written in: `x->f(a, b)` is `f(x, a, b)` (design principles 6.4)"
 
 [[tests]]
 name = "call_syntax.pipeline_arguments"

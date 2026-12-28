@@ -267,9 +267,9 @@ void ProfilePass::noteLoopsOf(const Program &program) {
             }
 
             // Is the sequence a tensor's elements? The `for` takes an array's elements along its
-            // first dimension itself (design principles 5.4: a numeric array does not go through the
-            // tensor module's `__iter__`), so no operator in between names it and the
-            // type of the sequence answers: a numeric array is the tensor kind.
+            // first dimension itself (design principles 7.4: a numeric array does not go through
+            // the tensor module's `__iter__`), so no operator in between names it and the type of
+            // the sequence answers: a numeric array is the tensor kind.
             bool tensor = false;
             if (const auto iterable = view.iterable(); iterable.has_value()) {
                 const camel::runtime::GCNode *sequence = graph->node(*iterable);
@@ -307,7 +307,7 @@ void ProfilePass::noteLoopsOf(const Program &program) {
                     "no device region covers this loop: only a region a module extracts (tiles) "
                     "runs on a device, and nothing places this one there. Its body is a pure "
                     "element-wise chain of {} operator(s), the shape one kernel can run for a "
-                    "whole round (device placement is G1/G2 of docs/design/gpu/README.cn.md).",
+                    "whole round (device placement is G1/G2 of docs/design/targets/gpu/README.cn.md).",
                     uris.size());
             } else {
                 hint.reason = std::format(

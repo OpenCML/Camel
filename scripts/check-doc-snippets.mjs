@@ -26,8 +26,8 @@
 // The page itself is the source of truth for what the snippet means:
 //
 //   * A `text` fence directly after the Camel fence, or after a `bash`/`sh` command fence that
-//     runs it, is the output the page declares (the convention of `docs/language/README.md`:
-//     "a `text` code block is its output"). The snippet is run and its stdout must match. A
+//     runs it, is the output the page declares (the convention of the language reference
+//     and the tutorial: a `text` code block is its output). The snippet is run and its stdout must match. A
 //     command fence chooses the passes and `--arg` values, exactly as the page does.
 //
 // Source examples are the exception on purpose: each `/// @example` line is its own snippet, and
@@ -72,7 +72,7 @@
 // own text. A pending snippet that fails is exempted and named in the output; one that starts to
 // compile, and to print its text block when it has one, must be removed from the list.
 //
-// On a `docs/design/` or `docs/technical/` page a fence without an entry point is an excerpt,
+// On a `docs/design/` or `docs/internals/` page a fence without an entry point is an excerpt,
 // not a program: those pages quote fragments, proposed syntax and measurements. Only their
 // fences that contain `func main` are compiled. The rule is in EXCERPTS below, with the reason.
 // The record directories (internal, docs/reviews) are not pages and are not scanned; three
@@ -162,7 +162,7 @@ const ALLOWED_FILES = [
 // are excerpts, with this reason.
 const EXCERPTS = [
     ['docs/design/', 'design note: excerpts and proposed syntax; only a fence with func main is a program'],
-    ['docs/technical/', 'technical record: excerpts and measurements; only a fence with func main is a program'],
+    ['docs/internals/', 'implementation note: excerpts of interfaces and data; only a fence with func main is a program'],
 ]
 
 // ---- The pending list ------------------------------------------------------------------------
@@ -195,18 +195,7 @@ const EXCERPTS = [
 // snippets wait and for what: the list is a debt whose balance is printed, not an exemption that
 // stays in force. `--no-pending` reads the list as empty, which is how the plan pins that line's
 // zero (see below).
-const PENDING_ALL = [
-    {
-        file: 'docs/language/06_expressions.md',
-        key: 'dcab66adddce3ac3',
-        reason: 'the `try { ... }` block expression (a fault in the block becomes an error value) is not parsed yet',
-    },
-    {
-        file: 'docs/language/en/06_expressions.md',
-        key: 'dcab66adddce3ac3',
-        reason: 'the `try { ... }` block expression (a fault in the block becomes an error value) is not parsed yet',
-    },
-]
+const PENDING_ALL = []
 
 // `--no-pending` reads the list as empty. It is the way to run the one case that pins the zero
 // reading, and the only honest way to see what a run says when nothing waits: a screen that shows

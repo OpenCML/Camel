@@ -5,7 +5,7 @@ tags = ["feat", "consistency", "comprehension", "each"]
 
 # A comprehension's rounds are ordered: the front end builds the LOOP that collects them, whatever
 # the rounds touch, and the unordered shape is a pass's answer for the rounds it can show do not
-# meet (design principles 3.6). The LOOP carries the word it was written as
+# meet (design principles 4.2). The LOOP carries the word it was written as
 # (`repetition.ordered="comprehension"`), which `test::region_effects` prints beside the node's
 # kind; a loop the program wrote carries no mark. The values are the ordered lowering's either way,
 # so the shape is what these entries read.

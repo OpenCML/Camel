@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Tags: compile-time facts attached to declarations and to nodes (design principles 6.2).
+ * Tags: compile-time facts attached to declarations and to nodes (design principles 9.2).
  *
  * A tag is a name in the same namespace as functions and types. It is declared once, by a
  * Camel module (`tag vjp::<F>(rule: F) on func when is_function::<F>()`) or by a C++ module
@@ -64,7 +64,7 @@ class Module;
 
 namespace tag {
 
-/// A place a tag may be written (design principles 6.2). A tag lists any of them; a use at a
+/// A place a tag may be written (design principles 9.2). A tag lists any of them; a use at a
 /// place the tag does not list is an error.
 enum Position : uint8_t {
     NoPosition = 0,
@@ -119,7 +119,7 @@ struct Decl {
     /// nodes it is where the facts are stored; on a declaration it names the fact in the set the
     /// module keeps. Grouped facts combine by the key's rules.
     attr::AttrKey key = attr::kNoKey;
-    /// A standard numeric-permission tag (design principles 7.2): the permission it grants, as
+    /// A standard numeric-permission tag (design principles 8.2): the permission it grants, as
     /// a `sem::PermissionMask`; 0 when the tag grants no permission. Writing the tag on a
     /// function or a block grants the permission to the code written there. `finite_math` is a
     /// group of the four assumptions and has 0 here; its members carry their bits.
@@ -172,7 +172,7 @@ std::optional<TagId> find(std::string_view module, std::string_view ident);
 std::vector<TagId> coreParameterTagIds();
 
 /// Declares the tags the language itself names, once per process: the numeric permissions of
-/// design principles 7.2 (`reassociate`, `contract`, `approx_math`, `change_precision`,
+/// design principles 8.2 (`reassociate`, `contract`, `approx_math`, `change_precision`,
 /// `nondeterministic`, the four finite-math assumptions and their group `finite_math`), and the
 /// placement label `on`, which writes the `on` fact `(kind, index)` of a `Place`. They are names
 /// of the core, so a program writes them without importing anything. Idempotent.
@@ -206,7 +206,7 @@ TagId declareNodeTag(std::string_view qualifiedName, Positions positions, NodeTa
 
 // ---- Declaration tags --------------------------------------------------------------------
 
-/// The facts of a declaration or a node, read through one query (design principles 6.2, 7.5):
+/// The facts of a declaration or a node, read through one query (design principles 9.2, 9.8.5):
 /// the tags written on it and the numeric permissions it grants. A pass or a C++ module reads
 /// both here instead of reaching for the attribute set and the permission column separately.
 struct Facts {
@@ -235,13 +235,13 @@ Facts factsOf(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_
 
 /// The numeric permissions the tags written on `node` grant (`sem::PermissionMask`), without
 /// the consumer's policy and without `#strict`: the one place the permission tags of a node are
-/// turned into bits (design principles 7.2). A pass that only reports what a node carries reads
+/// turned into bits (design principles 8.2). A pass that only reports what a node carries reads
 /// this; a pass that decides what it may do reads `effectivePermissions`.
 sem::PermissionMask permissionsOf(const camel::runtime::GraphDraft &draft, camel::runtime::gc_node_ref_t node);
 sem::PermissionMask permissionsOf(const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t node);
 
 /// The permissions in effect on `node`: the tags it carries through `policy`, or none at all
-/// when `#strict` is among them (design principles 7.4: `#strict` revokes every permission,
+/// when `#strict` is among them (design principles 8.4: `#strict` revokes every permission,
 /// including the policy's default grants). Every reader that lets a permission decide what it
 /// may do asks this, so `#strict` has one meaning and one implementation.
 sem::PermissionMask effectivePermissions(
@@ -257,7 +257,7 @@ sem::PermissionMask effectivePermissions(
 sem::PermissionMask permissionsInEffect(
     attr::AttrSetId tags, sem::PermissionMask permissions, const sem::NumericPolicy &policy);
 
-/// Whether the function of `graph` declares its elements independent (design principles 3.6):
+/// Whether the function of `graph` declares its elements independent (design principles 4.2):
 /// the standard tag `independent` on the function declaration. The fact is on the graph's exit
 /// node (markIndependentElements), so it survives into the runtime graph and is read without
 /// the module that declared the function. False for a graph whose exit node is not set.
@@ -270,7 +270,7 @@ bool declaresIndependentElements(const camel::runtime::GCGraph &graph);
 /// per named function after its body is built (Builder::visitFuncNode).
 void markIndependentElements(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration);
 
-/// Whether the declaration facts carry the standard tag `macro` (design principles 8): the
+/// Whether the declaration facts carry the standard tag `macro` (design principles 9.8): the
 /// function may be evaluated ahead of time by `std::macro`.
 bool declaresMacro(attr::AttrSetId declaration);
 
@@ -291,7 +291,7 @@ void markMacro(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration);
 /// calls of that function are the ones `jit::compile` replaces with `jit:exec`. `jit` takes the
 /// shape `macro` does -- the fact lives on the declaration *and*, marked by the compiler, on the
 /// graph's exit node -- so a pass reads it from the graph it is handed, without the module that
-/// declared the function (design principles 6.2). False for a graph whose exit node is not set.
+/// declared the function (design principles 9.2). False for a graph whose exit node is not set.
 bool declaresJit(const camel::runtime::GraphDraft &draft);
 bool declaresJit(const camel::runtime::GCGraph &graph);
 
@@ -303,7 +303,7 @@ void markJit(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration);
 
 /// Whether the graph was built from a declaration that writes `#recompute`: a call of that
 /// function stores no residual across a cut and is computed again on the backward pass from what
-/// the cut already carries (`split`, design principles 9.9). The fact is a declaration fact, so it
+/// the cut already carries (`split`, design principles 12.1). The fact is a declaration fact, so it
 /// is read off the graph the way `#jvp(rule)` is -- no node carries a copy of it, and a graph built
 /// from a primal keeps the primal's declaration facts (`JvpLift`, `first_with_as_param`). False for
 /// a graph whose declaration writes no such tag.

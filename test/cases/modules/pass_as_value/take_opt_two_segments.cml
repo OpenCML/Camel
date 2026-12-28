@@ -27,7 +27,7 @@ func describe(f: (x: int) => int) => string spelling {
 }
 
 // The core's own pass, named by its module and its name (`std::opt`): the declaration is a function
-// value a program may take and call (design principles 9.1/9.3), and calling it applies the pass to
+// value a program may take and call (design principles 10.1), and calling it applies the pass to
 // the function value it is given -- the same kernel the command line's word reaches, so the two
 // routes hand back the same graph. The reading is the program's own: a dump pass has no executor,
 // so a program cannot name one (cse_call.cml says the same).

@@ -165,7 +165,7 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
         return false;
     };
     const auto *withNames = GCT::Tree::of(gct)->argumentNamesOf(gct);
-    // A `with` argument may be written by name (`f<rounds: 8>`, design principles 4.4): the
+    // A `with` argument may be written by name (`f<rounds: 8>`, design principles 6.4): the
     // name chooses the parameter the literal takes its type from, and is kept on the argument
     // for the call to bind (bindArguments). A binding used as a value has no names to
     // resolve them with, and is refused there.
@@ -262,12 +262,12 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
                 containsTypeVar(wanted)) {
                 // Built at the call, where the ordinary arguments are typed and the signature's
                 // variables have their types (visitLinkNode). A lambda's parameters come from
-                // the parameter it is passed to (design principles 5.9). The name goes with it:
+                // the parameter it is passed to (design principles 7.9). The name goes with it:
                 // the binding puts it at its parameter's place before the literal is built.
                 inputs.push_back({nullptr, gct->at(i), name});
                 continue;
             }
-            // A `with` argument stands where an ordinary argument stands (design principles 5.1):
+            // A `with` argument stands where an ordinary argument stands (design principles 7.1):
             // a literal takes its type from the parameter, `[]` its element type, and a `T`
             // enters a `T?`. A value that does not fit is left as it is, for the call to report.
             const bool concrete = wanted != nullptr && !containsTypeVar(wanted) &&
@@ -303,14 +303,14 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
     bound.insert(bound.end(), inputs.begin(), inputs.end());
     boundWithCallee_.try_emplace(targetNode, gct->at(0));
     // The `f<w>` expression the binding was made by: a partial application is located there,
-    // at the callee and the angled arguments together (design principles 5.1), not at the
+    // at the callee and the angled arguments together (design principles 7.1), not at the
     // statement it is written in (1.6). Its span is derived where the binding is used as a
     // value (partialApplicationOf), so an ordinary `f<w>(x)` allocates nothing extra.
     boundWithOrigin_.try_emplace(targetNode, gct);
     if (!calleeContext.outer && isRuleBindingTarget(targetNode)) {
         // `name<value>` where the name is the function a rule with `with` parameters is written
         // as: the values bind the rule's parameters and the value is the `Rule` (design
-        // principles 5.5). What `f<w>` makes of a function -- a function value that has the
+        // principles 7.5). What `f<w>` makes of a function -- a function value that has the
         // parameters left -- is not what a rule's name stands for, so this is a call and not a
         // partial application.
         node_handle_t value = ruleBindingValueOf(targetNode, gct);
@@ -341,7 +341,7 @@ node_handle_t Builder::visitAccsNode(const GCT::node_ptr_t &gct) {
     const bool firstAnswer = names == 0 || gct->accessIndex() == 0;
     if (EnumType *enumType = asEnumType(nodeTypeOf(tgtNode))) {
         // A value of an enum has the fields of the variant it is, and which one that is the
-        // compiler does not know (design principles 3.8, 5.3): they are taken out by matching.
+        // compiler does not know (design principles 3.7, 7.3): they are taken out by matching.
         std::string example;
         for (const EnumVariant &variant : enumType->variants()) {
             if (variant.fieldCount() > 0) {
@@ -375,7 +375,7 @@ node_handle_t Builder::visitAccsNode(const GCT::node_ptr_t &gct) {
     Type *elemType     = nullptr;
     if (asTagged(tgtType) != nullptr) {
         // A `T?` / `T!` has the layout of a tuple and is not one: its parts are reached by
-        // `??`, `!!`, `->` and `match` only (design principles 3.9).
+        // `??`, `!!`, `->` and `match` only (design principles 3.6).
         if (firstAnswer) {
             diags_->of(SemanticDiag::TaggedValueNotOpened)
                 .atOrigin(gct->origin())
@@ -388,7 +388,7 @@ node_handle_t Builder::visitAccsNode(const GCT::node_ptr_t &gct) {
     case TypeCode::Tuple: {
         const auto &tupleType = tt::as_ptr<TupleType>(tgtType);
         // A destructuring declaration binds one name per element: `let (x, y) = t` needs a tuple of
-        // two, whichever way the count is wrong (design principles 3.9). Reported here, at the
+        // two, whichever way the count is wrong (design principles 3.6). Reported here, at the
         // declaration, and not as an element read past the end -- a name too few would drop the
         // remaining elements in silence, and a name too many would report an index the source
         // never wrote.

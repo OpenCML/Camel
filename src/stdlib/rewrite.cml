@@ -19,7 +19,7 @@
  */
 
 // The declarations of the callable operators of the C++ module `lib/rewrite` (design
-// principles 6.4); the C++ side keeps the kernels, the executor and the purity. `Rule` and `Proof`
+// principles 9.4); the C++ side keeps the kernels, the executor and the purity. `Rule` and `Proof`
 // are this module's own types, exported by the C++ side; `Node` and `Op` are the graph module's.
 // No signature is computed from an argument, so the module needs no `signatures/rewrite.cml`.
 
@@ -152,7 +152,7 @@ export type CheckReport = { rows: CheckRow[] }
 /// program's to drop -- one that carries an ordering edge, one something waits on, one whose value
 /// is written in place. Neither decides whether an external access or a final write to a
 /// variable that outlives the call may be dropped: the graph that holds them keeps them
-/// (design principles 9.7), so no choice here removes one, while remaining users and
+/// (design principles 11.1), so no choice here removes one, while remaining users and
 /// synchronization can still demand the input.
 /// These choices do not disable structural validation or prove whole-program equivalence.
 /// @fails error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow
@@ -211,7 +211,7 @@ export native func apply(n: Node) => bool panic uses var n from 'rewrite:apply'
 /// every writing the saturation found; `extract` chooses among them. `protect_faults` selects
 /// candidate admission, and a candidate that would drop an external access or a final write to a
 /// variable that outlives the call is never admitted, whatever `protect_order` says (design
-/// principles 9.7). Extraction cannot restore protection disabled during saturation.
+/// principles 11.1). Extraction cannot restore protection disabled during saturation.
 /// The resulting alternatives are derivations under the rules, not full observational equalities.
 /// `ordered` selects positional pattern binding as in `rewrite`; existing class alternatives
 /// remain searchable, and an explicit commutativity rule may still add exchanged writings.

@@ -44,7 +44,7 @@ Type *enteringArgumentType(
         return param;
     }
     // A literal takes the parameter's type when its value can be one of it (design principles
-    // 5.1); whether the value fits is checked when the CAST is made. The value is read at this
+    // 7.1); whether the value fits is checked when the CAST is made. The value is read at this
     // point, as the builder reads it, and reused for the rank-zero entrance below.
     std::optional<literal::Value> literalValue;
     bool literalRead       = false;
@@ -61,7 +61,7 @@ Type *enteringArgumentType(
         literal != nullptr && literal::kindEnters(*literal, param)) {
         return param;
     }
-    // A literal in a position of `T[..]` is the element (design principles 5.4): the position
+    // A literal in a position of `T[..]` is the element (design principles 7.4): the position
     // states an element type and no dimension, so the value takes the element type it can be.
     if (const literal::Value *literal = readLiteral(); literal != nullptr) {
         if (Type *element = rankZeroElementOf(param);
@@ -69,17 +69,17 @@ Type *enteringArgumentType(
             return param;
         }
     }
-    // An array or struct literal is a position with an expected type too (design principles 5.1).
+    // An array or struct literal is a position with an expected type too (design principles 7.1).
     if (evidence.compositeEnters && evidence.compositeEnters(param, entered)) {
         entered = param;
     }
     // A range where the parameter wants the array of its integers enters through the conversion
-    // the library declares for it (design principles 5.4).
+    // the library declares for it (design principles 7.4).
     if (evidence.rangeEnters && evidence.rangeEnters(param, entered)) {
         entered = evidence.rangeArrayType ? evidence.rangeArrayType() : entered;
     }
     // An array in a stream position enters as the stream the array is read as (design principles
-    // 5.4; design/release streams 3). Only a call's array argument enters this way, never a
+    // 5.4; docs/reference/streams.cn.md 2). Only a call's array argument enters this way, never a
     // `with` argument, and only in the stream pass.
     if (!with && streamsEnter && entered != nullptr && param->code() == TypeCode::Stream &&
         entered->code() == TypeCode::Array) {
@@ -144,7 +144,7 @@ adaptLiteralOperandTypes(const std::vector<LiteralOperand> &operands, bool anyOp
             }
             Type *candidate = valueTypeOf(result.types[j]);
             // The type of the other operand decides, and the operand's type says what it gives a
-            // literal (design principles 5.1): a numeric scalar gives itself, a numeric array its
+            // literal (design principles 7.1): a numeric scalar gives itself, a numeric array its
             // element type (a tensor's element type included).
             if (candidate != nullptr) {
                 other        = candidate->literalOperandType();
@@ -161,7 +161,7 @@ adaptLiteralOperandTypes(const std::vector<LiteralOperand> &operands, bool anyOp
             // A value of a kind the other operand's type has no form of. Beside an array or a
             // tensor, the operator computes in the element type throughout, so a value of
             // another kind would be narrowed into every element without a word: refused at the
-            // expression (design principles 5.1 and 5.5), unless this is a named operator call
+            // expression (design principles 7.1 and 7.5), unless this is a named operator call
             // retried after a first resolution failed.
             if (elementType && !anyOperatorCall) {
                 result.rejected     = i;

@@ -1,10 +1,10 @@
 /**
  * `is`, `of`, `keyof`, `catch` and `finally` are not part of the language and are not
  * keywords any more: they are ordinary names, as `raise` already was (design
- * principles 3.9). A program may bind them, and a construct written with one
+ * principles 3.6). A program may bind them, and a construct written with one
  * is an ordinary syntax error rather than a dedicated diagnostic.
  * `try` is not among them any more: it opens a block whose value is fallible
- * (design principles 3.9), so it is a keyword and a name written `try` is refused
+ * (design principles 3.6), so it is a keyword and a name written `try` is refused
  * (`parse.core/syntax.try_is_not_a_name` in the plan reads that refusal).
  */
 

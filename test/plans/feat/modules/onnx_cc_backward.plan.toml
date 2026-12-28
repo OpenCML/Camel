@@ -11,7 +11,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # The backward half of the CC main case. The forward half is onnx_loop_collect.plan.toml's
 # `loop_collect_forward_main`, which exports the loop and compares the scan output with Camel's
 # arrays; this file is the reading of that array: the reverse of the loop consumes the residuals
-# from the last one back, which is what design principles 9.9 makes of a loop's rounds.
+# from the last one back, which is what design principles 12.1 makes of a loop's rounds.
 [[tests]]
 name = "cc_backward_residuals.nvm"
 desc = "The collected residuals are the tape: a reverse pass written as a loop from the last round to the first, reading `residual[j]` and nothing of the forward state, gives the same gradient as `with_grad` to 1e-12 relative, and a central finite difference of the same loss agrees with both to 1e-4 relative."

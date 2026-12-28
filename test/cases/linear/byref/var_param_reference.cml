@@ -14,7 +14,7 @@
  *   11       ... and both writes land in the caller's variable
  *   9        a struct variable replaced by the callee
  *   [1, 2, 3, 4] 4   an array variable: bound by the callee to it with 4 appended
- *                    (`xs = xs->append<v>`, design principles 11.3), then replaced
+ *                    (`xs = xs->append<v>`, design principles 14.5), then replaced
  *   15       a tuple variable replaced by the callee
  *   2        a var with-parameter
  *   0        a closure written at the call's argument position reads the value the name had when
@@ -124,7 +124,7 @@ func main() sync {
     println(e)
     
     // A `var` position takes the variable itself, so no value conversion can happen there: the
-    // variable must have the parameter's type (design principles 5.2; an unnamed struct value
+    // variable must have the parameter's type (design principles 7.2; an unnamed struct value
     // enters a named type by being copied, which a reference cannot be).
     var p: Point = { x: 1, y: 2 }
     move_to(p, 4)

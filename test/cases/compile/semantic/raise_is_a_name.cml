@@ -1,5 +1,5 @@
 /**
- * `raise` is not part of the language (design principles 3.9): it is an ordinary name. An
+ * `raise` is not part of the language (design principles 3.6): it is an ordinary name. An
  * error value is handed out by a `return` in a function declared `T!`.
  */
 

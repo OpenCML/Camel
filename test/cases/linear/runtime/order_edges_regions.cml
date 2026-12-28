@@ -1,4 +1,4 @@
-// An order edge never enters a control region (docs/design/effects/edges.cn.md 4.6): an arm and a
+// An order edge never enters a control region (docs/design/graph-model/model.cn.md 5.2): an arm and a
 // part of a loop run as a whole with the node that owns the region, so the order such a region has
 // with the code around it hangs on that node -- the `PICK` or the `LOOP` -- and not on a node
 // inside the region. An edge written inside a region would tie the two regions' execution together,
@@ -46,7 +46,7 @@ func main() => int sync {
     let d = z
     // The loop's states are only the ones its head declares: a `var` the body writes is carried
     // inside the loop and is not a component of the loop's value
-    // (`docs/design/release/graph-model/model.cn.md:111`). The head declares only `k`, so the
+    // (`docs/design/graph-model/model.cn.md:111`). The head declares only `k`, so the
     // sequence is of `k` alone and its last entry is the last `k`.
     let states = (loop k = 0 while k < 2 do sync {
         z = 5

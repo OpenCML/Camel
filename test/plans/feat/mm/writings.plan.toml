@@ -3,7 +3,7 @@ order = 374
 tier = "fast"
 tags = ["feat", "mm", "writings"]
 desc = """
-Values with several writings (docs/design/graph-store 3.1, 3.4): a node already is a value, and
+Values with several writings (docs/design/graph-model/storage.cn.md 5): a node already is a value, and
 several writings are nodes declared equivalent. The classes are kept per numeric permission
 context; the root of a class is its smallest node, whatever the order of the merges.
 """
@@ -87,7 +87,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "writings.nop_takes_the_state"
-desc = "`std::nop` is the pass a pipeline ends in when it is to look and not run (design principles 9.1), and it takes a program with several writings: it reads no part of the program, so no writing has to be chosen and nothing is extracted on the way. The program is not executed -- `std::nop` discards it -- so the 42 it prints when it runs is not printed."
+desc = "`std::nop` is the pass a pipeline ends in when it is to look and not run (design principles 10.1), and it takes a program with several writings: it reads no part of the program, so no writing has to be chosen and nothing is extracted on the way. The program is not executed -- `std::nop` discards it -- so the 42 it prints when it runs is not printed."
 kind = "behavior"
 case = "../../../cases/mm/writings/saturate_draw.cml"
 args = ["${case}", "std::cxx::saturate", "std::nop"]
@@ -99,7 +99,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "writings.nop_does_not_widen_the_rule"
-desc = "The refusal still stands for a pass that reads the program: `std::nop` declaring that it takes the state declares nothing for anyone else, so the same saturation followed by `std::opt` is still refused with PassNeedsExtraction, naming the extraction to put before the pass. The pass it names is `std::opt` -- the pass the pipeline wrote, which is the one refused (design principles 9.1, 9.2: the driver runs what the program wrote and inserts no step ahead of it), and the lowering `std::opt` runs inside itself reads the program too. The two readings differ -- this one exits 1, `writings.nop_takes_the_state` exits 0 -- which is what makes the pair evidence and not a run that stopped refusing everything."
+desc = "The refusal still stands for a pass that reads the program: `std::nop` declaring that it takes the state declares nothing for anyone else, so the same saturation followed by `std::opt` is still refused with PassNeedsExtraction, naming the extraction to put before the pass. The pass it names is `std::opt` -- the pass the pipeline wrote, which is the one refused (design principles 10.1, 10.2: the driver runs what the program wrote and inserts no step ahead of it), and the lowering `std::opt` runs inside itself reads the program too. The two readings differ -- this one exits 1, `writings.nop_takes_the_state` exits 0 -- which is what makes the pair evidence and not a run that stopped refusing everything."
 kind = "behavior"
 case = "../../../cases/mm/writings/saturate_draw.cml"
 args = ["${case}", "std::cxx::saturate", "std::opt", "std::nop"]
@@ -328,7 +328,7 @@ timeout_ms = 30000
 # class at all fails, and `draw_classes.guard` shows the same check refusing a dump of the program
 # without the saturation, naming the case file and the dump line of the writing that stands alone.
 # Every one of those pipelines ends in `std::nop`: a dump hands the program on (design principles
-# 9.1), so a pipeline that ended at the dump would fall through to `std::run`, which executes
+# 10.1), so a pipeline that ended at the dump would fall through to `std::run`, which executes
 # and is therefore refused the state with `PassNeedsExtraction` -- and its complaint would land in
 # the dump the case reads.
 

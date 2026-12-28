@@ -2,7 +2,7 @@
  * A `static` call whose argument the build does not know is expanded where it stands: the
  * argument stays the code that computes it, and the part of the body the build does know --
  * `static twice(b)` over the constant `7` -- is computed while the graph is built (design
- * principles 6.5).
+ * principles 9.7).
  */
 
 func twice(a: int) => int {

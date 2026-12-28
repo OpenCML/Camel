@@ -5,7 +5,7 @@ tags = ["feat", "modules", "std", "json", "errors"]
 
 # A Json accessor takes a `Json!` and passes the error of the document on unchanged, as the
 # outer layer of a `Json?!` result; a document nested deeper than the limit is the error kind
-# JsonTooDeep (design principles 11.2). The value of a `Json!` still comes out of the accessors,
+# JsonTooDeep (design principles 14.5). The value of a `Json!` still comes out of the accessors,
 # chainable over the two layers, with `!!` before `??`.
 
 [[tests]]

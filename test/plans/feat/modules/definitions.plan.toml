@@ -2,7 +2,7 @@ id = "modules.definitions"
 order = 374
 tier = "fast"
 tags = ["feat", "modules", "semantics", "definitions", "tensor"]
-desc = "The definition graphs of operators (camel/runtime/definitions.h, docs/design/op-semantics section 9; design principles 7.1: a definition graph is normative): the definitions the tensor module declares from stdlib/tensor_definitions.cml, the checks that refuse a definition, the kernels against their expanded definitions bit for bit on every back end, and gradients through the definitions against the operators' own derivative rules."
+desc = "The definition graphs of operators (camel/runtime/definitions.h, docs/internals/operators.cn.md section 4; design principles 8.1: a definition graph is normative): the definitions the tensor module declares from stdlib/tensor_definitions.cml, the checks that refuse a definition, the kernels against their expanded definitions bit for bit on every back end, and gradients through the definitions against the operators' own derivative rules."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -182,7 +182,7 @@ assert(err.includes('mean_empty.cml:18:13'), `located at the call: ${err}`)
 
 [[tests]]
 name = "mean_empty_expanded"
-desc = "The same program after test::expand_definitions: the definition's own graph refuses an empty tensor instead of dividing it, so the expansion raises InvalidArgument with the kernel's words ('a reduction over no elements') at the definition's fail, and the program prints 0.0 for the [2, 2] mean and stops at the second call. This is what the definition being normative (design principles 7.1) buys: the declaration, the kernel and the expanded graph give one answer, not two."
+desc = "The same program after test::expand_definitions: the definition's own graph refuses an empty tensor instead of dividing it, so the expansion raises InvalidArgument with the kernel's words ('a reduction over no elements') at the definition's fail, and the program prints 0.0 for the [2, 2] mean and stops at the second call. This is what the definition being normative (design principles 8.1) buys: the declaration, the kernel and the expanded graph give one answer, not two."
 kind = "behavior"
 case = "../../../cases/modules/definitions/mean_empty.cml"
 args = ["${case}", "test::expand_definitions", "${backend}"]
@@ -253,7 +253,7 @@ expect_output_contains = ["a reduction over no elements"]
 
 [[tests]]
 name = "gradients_numel_shape"
-desc = "An element count is a shape, not data whose gradient is dropped: differentiating the definition graph of `tensor_definitions::mean` (the sum and the division in f64, one rounding into the element type) uses `numel(x)` as a constant shape count, so the mean is 2.5 and the gradient of the mean is 1/n per element (sum 1.0). This is the definition-level form of the `tensor:numel` exemption (design principles 9.9, 5.4)."
+desc = "An element count is a shape, not data whose gradient is dropped: differentiating the definition graph of `tensor_definitions::mean` (the sum and the division in f64, one rounding into the element type) uses `numel(x)` as a constant shape count, so the mean is 2.5 and the gradient of the mean is 1/n per element (sum 1.0). This is the definition-level form of the `tensor:numel` exemption (design principles 12.1, 7.4)."
 kind = "behavior"
 case = "../../../cases/modules/definitions/numel_shape.cml"
 args = ["${case}", "std::macro"]

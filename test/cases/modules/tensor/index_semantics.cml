@@ -1,6 +1,6 @@
 /**
  * Operator nodes and the index semantics `camel inspect --instances` prints for them
- * (docs/design/op-semantics, section 5): the shapes the types fix give instances, an extent a
+ * (docs/design/operators/properties.cn.md, section 5): the shapes the types fix give instances, an extent a
  * type leaves open stays a parameter without a value, an unknown rank or a broadcast where an
  * extent may or may not be 1 gives none (design Q9). A reduction shows the freedom its law
  * leaves, with the node's permission tags.

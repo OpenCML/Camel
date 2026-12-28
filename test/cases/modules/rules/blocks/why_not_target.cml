@@ -1,6 +1,6 @@
 /**
  * The `put_q` counterexample as a `sync` block, for `why_not`: `state::set(a, 2)` (the `put_p(2)`
- * of principle 9.11) lies between the first statement and the read the second statement takes.
+ * of principle 11.2) lies between the first statement and the read the second statement takes.
  */
 import state
 

@@ -6,7 +6,7 @@
  * declaration was reported against it (`Cannot insert data of type 'float[]' into a(n) array with
  * element type 'float'`) instead of the program being the value it writes.
  *
- * The two divisions are values the language gives them, a NaN each (design principles 7.1: a float
+ * The two divisions are values the language gives them, a NaN each (design principles 8.1: a float
  * division by zero is the IEEE result, not a fault), so there is no report to read: the program
  * prints `[1, nan, nan, 2]` and exits 0, and `agree_with_fvm` compares its output with std::fvm
  * byte for byte.

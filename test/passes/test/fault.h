@@ -12,7 +12,7 @@
  * such a graph in every build mode, as an internal error naming the pass.
  *
  * `test::leak_branch_arm` and `test::share_branch_arm` commit a graph that breaks the branch-arm
- * invariant (docs/technical/17_graph_rewrite_api_contracts.md, 4.1) on purpose, in the first
+ * invariant (docs/design/graph-model/model.cn.md, 5.4) on purpose, in the first
  * branch of `main`: the first adds a node that waits on the PICK and that only the merge waits
  * on (it belongs to no arm), the second makes the second arm wait on the first (the first arm's
  * tail then belongs to two arms). Both graphs are otherwise well formed; before the invariant
@@ -32,7 +32,7 @@ inline constexpr const char *kRecalleeTypePass     = "test:recallee_type";
 
 /// TEST-ONLY: strips every edge an effect stands on except its order edges, so the effect is kept
 /// in the graph by an order edge alone. An order edge orders two nodes that both run; it does not
-/// make either of them run (docs/design/effects/edges.cn.md 1.5), so the commit must refuse the
+/// make either of them run (docs/design/evaluation/evaluation.cn.md 2), so the commit must refuse the
 /// graph with an internal error naming what the effect is missing. The credential read is the one
 /// under test (`effectStandsOnSomething`, src/kernel/execute/pass.cpp).
 class OrderOnlyEffectTestPass : public RuntimeGraphRewritePass {

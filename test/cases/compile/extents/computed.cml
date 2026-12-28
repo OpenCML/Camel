@@ -2,7 +2,7 @@
 /// `constas` parameters of the signature, evaluated at a call when the names are bound: the
 /// dimension of an argument, or the constant a call gives a `constas` parameter. `window` has the
 /// length `n - w + 1`, and `conv_len` the length of the output of a convolution,
-/// `(n + 2 * p - k) / s + 1`, with `n` the dimension of its argument (design principles 5.4). The
+/// `(n + 2 * p - k) / s + 1`, with `n` the dimension of its argument (design principles 7.4). The
 /// dimension of an argument is known where the argument's type states it, as the parameter of
 /// `run` does.
 with <constas w: int>

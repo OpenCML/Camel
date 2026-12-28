@@ -1,5 +1,5 @@
 /**
- * `t[idx]` on a tensor is `take` (design principles 5.4): the rows the indices name, in that
+ * `t[idx]` on a tensor is `take` (design principles 7.4): the rows the indices name, in that
  * order, with a repeated index repeating its row.
  */
 import { reshape, shape, sum } from tensor

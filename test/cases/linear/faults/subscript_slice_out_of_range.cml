@@ -1,6 +1,6 @@
 /**
  * A bound past the length of a subscript slice is SliceOutOfRange at the bracket, with both
- * bounds and the length (design principles 3.9); a bound equal to the length is the end of the
+ * bounds and the length (design principles 3.6); a bound equal to the length is the end of the
  * array and is in range.
  */
 

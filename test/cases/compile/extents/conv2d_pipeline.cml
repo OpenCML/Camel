@@ -1,7 +1,7 @@
 /// A convolution written as a pipeline: the weights are a runtime `with` parameter and the stride
 /// and the padding are `constas` parameters of the same list, so `input->conv2d_pipe<kernel, 2, 1>`
 /// gives all three in the angle brackets and the result has its static shape (design principles
-/// 5.4). A stride and a padding left out take their defaults.
+/// 7.4). A stride and a padding left out take their defaults.
 import { shape } from array
 import { zeros } from tensor
 

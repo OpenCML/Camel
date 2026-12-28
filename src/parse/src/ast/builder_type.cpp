@@ -102,7 +102,7 @@ Builder::typeCasePatternsOf(const std::vector<cst::TypeCasePattern> &written) {
 typeCase
     : CASE typeCasePattern ('|' typeCasePattern)* whenClause? '=>' blockExpr
     ;
-A case may carry the guard a value-level `match` case carries (design principles 5.5):
+A case may carry the guard a value-level `match` case carries (design principles 7.5):
 `case p when c => body`, kept as child [1] after the body so the body stays child
 [0] for the reader that builds it.
 */
@@ -184,7 +184,7 @@ Value Builder::visitTypeExpr(cst::TypeExpr context) {
     node_ptr_t lhsNode = any2node(visitType(context->type(0)));
     // The marks, in the order they were read, innermost first: `T?!` is a fallible nullable,
     // `T?..` is the stream of a nullable `T`, and `T..?` is the possibly absent stream. `...` is
-    // the stream (design principles 5.4), `?`/`!` the nullable and fallible marks. A resource
+    // the stream (design principles 5.1), `?`/`!` the nullable and fallible marks. A resource
     // clause follows the `..` it belongs to and attaches to that stream node; the next mark wraps
     // it like any other stream.
     for (size_t i = 1; i < context->childCount(); ++i) {
@@ -338,7 +338,7 @@ Value Builder::visitSpecType(cst::SpecType context) {
                 // alternative that is data): it is read as a value here so the report is the
                 // semantic one -- a value where a type is required -- and the GCT sees the
                 // argument the literal is rather than a misspelled type name (design principles
-                // 5.6: a value argument is written `const <expression>`).
+                // 7.6: a value argument is written `const <expression>`).
                 const cst::ConstData bare(types[i]);
                 diags_->of(SemanticDiag::ValueWhereTypeRequired)
                     .at(rangeOf(types[i].firstToken(), types[i].lastToken()))
@@ -526,7 +526,7 @@ Value Builder::visitFuncType(cst::FuncType context) {
     funcType->setModifiers(modSet);
 
     // The type parameters a generic function type declares at its head (`<F>(f: F) => F!`,
-    // design principles 5.5). A declaration's head reaches the same field through its own
+    // design principles 7.5). A declaration's head reaches the same field through its own
     // builder; both are the names the signature's type variables are.
     if (const auto typeParams = context->get<cst::TypeParams>()) {
         std::vector<TypeParam> params;
@@ -564,7 +564,7 @@ Value Builder::visitFuncType(cst::FuncType context) {
     }
 
     // The applicability condition of a generic function type follows the function type it
-    // guards (design principles 5.5). It stays after the resource clause so the clause keeps its
+    // guards (design principles 7.5). It stays after the resource clause so the clause keeps its
     // place among the children; the GCT reads this last expression as the condition.
     if (const auto whenClause = context->get<cst::WhenClause>()) {
         *funcTypeNode << any2node(visitExpr(whenClause->expr()));

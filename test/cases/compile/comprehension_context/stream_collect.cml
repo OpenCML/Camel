@@ -4,7 +4,7 @@
  * library function with that body, so `stream([...])->collect` is the same call, and `last` and
  * `last_or` read a stream through it. An `each` takes the delivery its position asks for: an
  * array position collects its rounds and a stream position hands them on as a stream
- * (design principles 3.6).
+ * (design principles 4.2).
  */
 func main() sync {
     let s = stream([1, 2, 3])

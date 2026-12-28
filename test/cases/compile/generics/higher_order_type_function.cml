@@ -1,5 +1,5 @@
 /// A type function may be passed to another type function by name: `Apply<Pair, int>` applies
-/// `Pair` to `int` (design principles 5.6: higher-order types). The parameter is a type function
+/// `Pair` to `int` (design principles 7.6: higher-order types). The parameter is a type function
 /// because the body writes it with arguments.
 import { is_same } from types
 

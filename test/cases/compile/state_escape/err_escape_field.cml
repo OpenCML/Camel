@@ -1,6 +1,6 @@
 /**
  * Escape route two, "written into a place that is not part of this evaluation" (design principles
- * 3.5, 197): the closure made in `fill` captures `acc`, a `var` of `fill`'s call, and stores it
+ * 3.5): the closure made in `fill` captures `acc`, a `var` of `fill`'s call, and stores it
  * into `b.f`, a field of the caller's own variable. Storing it there is not a fault -- a closure
  * holds the value, and a value that outlives the scope that made it is a value nobody has to own
  * (the rule, which withdrew the state rule of 2026-11-14).

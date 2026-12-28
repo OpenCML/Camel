@@ -5,10 +5,10 @@ tags = ["feat", "modules", "pass", "cli", "diagnostics"]
 desc = "A pass the entry program declares: the command line binds its `with` parameters by the same rule as a program call, and a parameter left out takes the default the declaration writes"
 
 # A pass's parameters are its declaration's `with` list, and that is one model for the passes of the
-# standard library and for a pass a program declares (design principles 9.3). The command line and a
+# standard library and for a pass a program declares (design principles 10.3). The command line and a
 # call inside the program are two entries to that one model, so an omitted parameter takes the
 # declaration's default on both -- and the declaration is the module's own `.cml` file, found the way
-# the loader finds it (design principles 10.2: the entry program's own directory, then the module
+# the loader finds it (design principles 14.2: the entry program's own directory, then the module
 # roots, then the standard library).
 #
 # The defect these entries pin: a pass declared in the entry program was read from the kernel's

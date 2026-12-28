@@ -3,7 +3,7 @@
 
 /*
  * TEST-ONLY: `test::impl` expands the semantic bodies of the program's `#impl` functions
- * (the consumption side of kGraphFlagImplBody / Program::implBodies, design principles 10.4)
+ * (the consumption side of kGraphFlagImplBody / Program::implBodies, design principles 8.8)
  * and prints a line per graph and per node, so a test can compare the graph a body expands to
  * with the graph the same body compiles to without the tag. Nothing is inlined or rewritten:
  * the program is returned unchanged.

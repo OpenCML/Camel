@@ -139,7 +139,7 @@ template <class F> slot_t checked(F &&body) {
 
 /// A run that wanted a device and found none runs the `#on(tiles::gpu(0))` scope on the host, and
 /// says so
-/// (design principles 13.4): the first time, once for the process, with the reason the probe gave
+/// (design principles 13.7): the first time, once for the process, with the reason the probe gave
 /// -- no device, or a driver or NVRTC that did not load. A `--devices cpu` run selected the host on
 /// purpose, so nothing fell back and nothing is said; a `--devices <ordinal>` run named a device
 /// that must exist, and start-up refuses it before any graph runs.
@@ -954,7 +954,7 @@ slot_t runPreferredResident(
         // can serve the graph, the host otherwise — and stays.
         auto *fn = with.get<::Function *>(0);
         // The first scope of a run that wanted a device and found none: the host runs it, and the
-        // run says so once (design principles 13.4). Reaching this call is what says the scope is
+        // run says so once (design principles 13.7). Reaching this call is what says the scope is
         // there -- the pass writes it in place of a `#on(tiles::gpu(0))` scope and leaves an
         // untagged program alone. `--devices cpu` chose the host and never needs the warning.
         if (!device && ordinal)
@@ -1018,8 +1018,8 @@ slot_t runBlockKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 slot_t driverInfo(std::string (*read)(), const char *uri) {
     // The declaration is `() => string!`, so what the call answers is a value of the tagged form:
-    // the description goes in the value half of the two-field tuple (docs/technical/
-    // 29_nullable_and_fallible_values.md). A bare string slot would answer a value whose first
+    // the description goes in the value half of the two-field tuple (
+    // docs/design/evaluation/errors.cn.md 2). A bare string slot would answer a value whose first
     // word is read as the tag, which is neither "a value" nor "failed".
     static const TupleType *resultType = TupleType::fallible(Type::String());
     try {
@@ -1203,9 +1203,9 @@ class TilesModule final : public BuiltinModule {
         registerCensusPass();
         registerRegionTestOperators();
         // The internal resident form (`DeviceType`) is not a name a program can write: placement is
-        // a property of a data block, not a type in a signature (design principles 13.3). The
+        // a property of a data block, not a type in a signature (design principles 13.6). The
         // resident form stays internal until the value-representation card removes it.
-        // `#on(tiles::gpu(0))` is a standard tag of the core (design principles 13.4);
+        // `#on(tiles::gpu(0))` is a standard tag of the core (design principles 13.7);
         // `tiles::compile` reads it and refuses a scope the device cannot run (GPU design 6.1).
         // `available` and `device` are declared in stdlib/tiles.cml: their
         // signatures are fixed, so the declaration is their one source and C++ exports no group
@@ -1287,10 +1287,10 @@ class TilesModule final : public BuiltinModule {
         // The operators that initialize a driver or compile code are never constant-folded.
         // Moving a value between the host and the device is different: `upload` and `download`
         // return the same value, since where a data block lives is not observable
-        // (docs/design/release/targets/gpu/values.cn.md 3), so they are pure computations. Their result
+        // (docs/design/targets/gpu/values.cn.md 3), so they are pure computations. Their result
         // is operand 0 (`ResultAlias::Same`), the value identity the folds read: a call over a
         // constant becomes that host constant rather than moving it
-        // (docs/design/release/targets/gpu/values.cn.md 4).
+        // (docs/design/targets/gpu/values.cn.md 4).
         core::OperatorTable::instance().declare(
             "tiles",
             {{"upload", true},
@@ -1328,14 +1328,14 @@ class TilesModule final : public BuiltinModule {
             core::OperatorTable::instance().set(
                 name,
                 {.pure = false, .callsGraphs = true, .readsGraphs = true});
-        // What each touches (docs/design/op-semantics 8, 14.4): device memory is a foreign
+        // What each touches (docs/design/operators/record.cn.md 1): device memory is a foreign
         // resource `tiles:device` for the resident and compiled-scope operators (the compiled-scope
         // runners read the device values among their inputs, the resident ones return new ones
         // that may be inputs again); the driver and the device are ambient state `tiles:driver`.
         // The public `upload` and `download` are pure value identities: moving a data block is an
-        // unobservable allocation (docs/design/release/targets/gpu/values.cn.md 3), so they touch no
+        // unobservable allocation (docs/design/targets/gpu/values.cn.md 3), so they touch no
         // resource and declare no access; their result alias is operand 0, the value identity a
-        // fold replaces a constant call with (docs/design/release/targets/gpu/values.cn.md 4). Every other
+        // fold replaces a constant call with (docs/design/targets/gpu/values.cn.md 4). Every other
         // operator listed here is an effect outside the program, as its traits say; `regions` also
         // touches nothing, and its empty entry says so.
         {
@@ -1353,12 +1353,12 @@ class TilesModule final : public BuiltinModule {
                 {
                     // The public `upload` and `download` are pure value identities: the data block
                     // moves, the value and its type do not, and where a block lives is not
-                    // observable (docs/design/release/targets/gpu/values.cn.md 3). Their entries still
+                    // observable (docs/design/targets/gpu/values.cn.md 3). Their entries still
                     // have to be written: an operator this table says nothing about is the one
                     // `accessList` reads as a write of the global resource. The result is
                     // operand 0 (`same`), so a constant call folds to that host constant instead
                     // of moving the constant (`OperatorTable::valueIdentity`;
-                    // docs/design/release/targets/gpu/values.cn.md 4).
+                    // docs/design/targets/gpu/values.cn.md 4).
                     {"upload",
                      ResourceSpec{
                          .result = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0}}},

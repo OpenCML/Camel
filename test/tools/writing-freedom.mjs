@@ -174,7 +174,7 @@ const GROUPS = {
     // they part in the delivery: this side carries the value as a loop state the read after the loop
     // takes, and the other side reads the last entry of the state's sequence, so its loop hands out
     // one collection slot per declared state and the value is taken through `last` after the
-    // collection (design/release reference `repetition` 2.1). The group reads that difference.
+    // collection (docs/reference/repetition.cn.md 2.1). The group reads that difference.
     loop: {
         phases: [['graph', ['std::jgir', 'canonical=true']]],
         expect: 'differs',
@@ -222,7 +222,7 @@ const GROUPS = {
     chainpure_edges: {
         expect: 'identical',
         // The phase ends in `std::nop`: a translating pass hands the graph on (design principles
-        // 9.1), so a pipeline that stops at one falls through to the default scheduling pass, runs
+        // 10.1), so a pipeline that stops at one falls through to the default scheduling pass, runs
         // the program and appends its own output to the document this reading parses. `std::nop` is
         // the scheduling pass that executes nothing, so the bytes read here are the document alone.
         phases: [['graph', ['std::jgir', 'canonical=true', 'std::nop']]],

@@ -270,7 +270,7 @@ void dumpOperators(const std::vector<module_ptr_t> &modules, std::ostream &os) {
             // The access list and the two facts derived from it and from the fault table: what the
             // operator touches (each item with its read or write mode) and whether that reaches
             // outside the program (design principles 3.3,
-            // docs/design/op-semantics/README.cn.md 4.2).
+            // docs/design/operators/record.cn.md 1).
             const auto id       = traits.lookup(d.uri);
             const auto declared = traits.find(d.uri);
             const std::vector<sem::ResourceAccess> accesses =

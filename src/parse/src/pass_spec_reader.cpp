@@ -371,7 +371,7 @@ std::string typeText(const ast::node_ptr_t &node) {
 
 /// The type of one `with` parameter, read from the type the declaration wrote. A pass parameter
 /// is a bool, an int, a float, a string, an `int[]`, or a function; any of them may carry the `?`
-/// that says `null` is a value of it (design principles 9.3: the declared type decides how the
+/// that says `null` is a value of it (design principles 10.3: the declared type decides how the
 /// value is read). Every other type is refused: the pipeline can only read a value for these.
 DeclaredParamType declaredParamType(const ast::node_ptr_t &typeNode, const std::string &parameter) {
     const ast::node_ptr_t *node = &typeNode;
@@ -576,7 +576,7 @@ std::vector<PassParam> camel::execute::detail::readPassParams(
             }
             if (param.type == PassParamType::RuleArray) {
                 // A rule set is a constant, like the defaults of the other `with` parameters
-                // (design principles 9.11): its value is the rules it lists, and `[]` is the empty
+                // (design principles 11.2): its value is the rules it lists, and `[]` is the empty
                 // set, "no extra rules". The default is read as that value here -- nothing is
                 // called to answer it, and no function of the rules module runs while the pipeline
                 // is read (camel/execute/pass/params.h).
@@ -779,7 +779,7 @@ camel::execute::detail::parseSpec(const std::string &spec, ParsedSpec &out) {
         // The value is a Camel constant expression, read by the language's parser as the value
         // of one named argument. Whether it has to be one is the declaration's business: a bool,
         // int or float parameter takes a constant of its type, while a string parameter takes the
-        // word as written (design principles 9.3). The declaration is not known here, so a value
+        // word as written (design principles 10.3). The declaration is not known here, so a value
         // that does not read as a constant keeps its text and the reason, and `bindArgs` asks for
         // the one the declared type needs.
         WrittenParam param;

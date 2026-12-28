@@ -4,7 +4,7 @@
 /*
  * How the values of a Camel program are written in the C++ that std::cpp generates: the C++
  * type of each Camel type, the C++ text of a constant, and the identifiers the generated code
- * uses (docs/design/cpp-standalone/README.cn.md, section 4).
+ * uses (docs/design/targets/cpp.cn.md, section 3).
  *
  * A type without a translation here
  * makes the pass refuse the program at the construct that has it.
@@ -39,7 +39,7 @@ bool isVoid(const Type *type);
 bool hasSeveralDimensions(const Type *type);
 
 /// Whether a value of `type` is a C++ value at all. `never` is not one: a call whose result is
-/// `never` ends the flow instead of producing anything (design principles 3.9), and cppTypes maps
+/// `never` ends the flow instead of producing anything (design principles 3.6), and cppTypes maps
 /// the type to `void` for that reason, so a `return` of it, an assignment of it or a name bound to
 /// it must be emitted as a statement, never as a value.
 bool isValueType(const Type *type);
@@ -95,7 +95,7 @@ class ProgramValues {
 
     /// The C++ representation of values of `type`: for a struct type, the one struct that all
     /// types of its layout share, whichever declaration or literal wrote it (design principles
-    /// 5.2: a named type is its declaration, but a value of the same layout enters it without
+    /// 7.2: a named type is its declaration, but a value of the same layout enters it without
     /// moving, so a CAST between them is a no-op); otherwise the C++ type itself.
     std::optional<std::string> representation(const Type *type);
 

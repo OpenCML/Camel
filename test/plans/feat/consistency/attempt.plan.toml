@@ -2,7 +2,7 @@ id = "consistency.attempt"
 order = 355
 tier = "fast"
 tags = ["feat", "consistency", "runtime", "faults", "isolation"]
-desc = "Fault isolation (`attempt`) on the four back ends, and the clean-up of external resources when a run ends (design principles 3.9; docs/technical/33_fault_isolation.md) The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
+desc = "Fault isolation (`attempt`) on the four back ends, and the clean-up of external resources when a run ends (design principles 3.6; docs/design/evaluation/evaluation.cn.md 6) The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 
 # A fault raised inside the call `attempt` makes becomes, at the `attempt`, an error value
 # (kind: the name of the fault's diagnostic; message; location). Unless an entry says otherwise
@@ -10,7 +10,7 @@ desc = "Fault isolation (`attempt`) on the four back ends, and the clean-up of e
 # standard output, and the output is the golden file's.
 #
 # Choices the design principles do not make are marked DESIGN-QUESTION(<label>) here, in the
-# cases and in the code; docs/technical/33_fault_isolation.md section 9 lists them.
+# cases and in the code; docs/design/evaluation/evaluation.cn.md section 6 lists them.
 
 [defaults]
 kind = "snapshot"
@@ -133,7 +133,7 @@ name = "attempt.compiled.jit_log"
 tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 # Asserts which graphs std::jit compiles and as which kind of code. What is compiled depends on
-# the collector (see docs/technical/07_jit_architecture.md, 17.4), so the test names the default
+# the collector (see docs/internals/fvm-jit.cn.md), so the test names the default
 # one.
 sweep = false
 desc = "Under std::jit the straight-line callee is compiled as frameless code, and so is the recursive callee, whose branch arms are part of it."
@@ -208,7 +208,7 @@ tier = "slow"
 
 [[tests]]
 name = "attempt.siblings"
-desc = "Design principles 3.6: one element of a map inside a boundary faults. Elements that started run to their end, elements that did not start do not start, and the error value is given only after all that started have ended: every 'start' but the faulting element's has its 'end' before 'isolated'. When every element faults, the error is the fault of element 0 (attempt.lowest_index)."
+desc = "Design principles 4.2: one element of a map inside a boundary faults. Elements that started run to their end, elements that did not start do not start, and the error value is given only after all that started have ended: every 'start' but the faulting element's has its 'end' before 'isolated'. When every element faults, the error is the fault of element 0 (attempt.lowest_index)."
 kind = "behavior"
 case = "../../../cases/consistency/attempt/siblings.cml"
 backends_agree = ["exit_code"]
@@ -243,12 +243,12 @@ timeout_ms = 60000
 
 [[tests]]
 name = "attempt.partial_fault"
-desc = "One element of a parallel map faults at once while the elements below it are still queued (element 40 of 64, the others slow before they end): every element below it starts and runs to its end, whether or not it had started, the fault reported is element 40's, and the four back ends agree -- design principles 3.6 as ruled. What became of the elements above 40 is not asserted: one that had started ends, and which had started is the scheduler's."
+desc = "One element of a parallel map faults at once while the elements below it are still queued (element 40 of 64, the others slow before they end): every element below it starts and runs to its end, whether or not it had started, the fault reported is element 40's, and the four back ends agree -- design principles 4.2 as ruled. What became of the elements above 40 is not asserted: one that had started ends, and which had started is the scheduler's."
 kind = "behavior"
 case = "../../../cases/consistency/attempt/partial_fault.cml"
 # The property below is what the four back ends agree on; the text is not, because an element of a
 # parallel map that had already started ends after the fault is known and which ones had started is
-# the scheduler's business (design principles 3.6).
+# the scheduler's business (design principles 4.2).
 backends_agree = ["exit_code"]
 timeout_ms = 60000
 verify_script = """
@@ -503,7 +503,7 @@ assert(input.normalized.stdout === '-1\n25\n', JSON.stringify(input.normalized.s
 
 [[tests]]
 name = "attempt.macro.marked_call"
-desc = "With std::macro the call is evaluated ahead of time, and the body's call of `attempt` is an ordinary function called from a macro body, which the evaluator runs (design principles 8: a macro body is a body, its callees are what it names), so the failing division answers the `!! -1` arm exactly as it does in the run. The mark `attempt` writes for its call is `:mark/isolate`, an operator with no function of its own: the operator table declares how it calls the function value it receives (`ElementShape::Isolate`) and every back end -- the node VM, the parallel scheduler, the macro evaluator -- runs that declaration, so there is one rule for whether an operator can run and no operator is named for the evaluator to allow. The assertions say what must be printed -- the same `-1` and `25` the program prints when it runs -- and the old refusal `Macro cannot call non-macro function at compile time` is asserted absent, so a return of it is visible. Because the evaluator's activation is a boundary, this entry is red when the evaluator's own boundary call skips that layer (`runAcrossBoundary` at its call in src/stdlib/std/macro/eval.cpp): the answers are then not printed at all."
+desc = "With std::macro the call is evaluated ahead of time, and the body's call of `attempt` is an ordinary function called from a macro body, which the evaluator runs (design principles 9.8: a macro body is a body, its callees are what it names), so the failing division answers the `!! -1` arm exactly as it does in the run. The mark `attempt` writes for its call is `:mark/isolate`, an operator with no function of its own: the operator table declares how it calls the function value it receives (`ElementShape::Isolate`) and every back end -- the node VM, the parallel scheduler, the macro evaluator -- runs that declaration, so there is one rule for whether an operator can run and no operator is named for the evaluator to allow. The assertions say what must be printed -- the same `-1` and `25` the program prints when it runs -- and the old refusal `Macro cannot call non-macro function at compile time` is asserted absent, so a return of it is visible. Because the evaluator's activation is a boundary, this entry is red when the evaluator's own boundary call skips that layer (`runAcrossBoundary` at its call in src/stdlib/std/macro/eval.cpp): the answers are then not printed at all."
 kind = "behavior"
 backends = false
 case = "../../../cases/consistency/attempt/in_macro.cml"

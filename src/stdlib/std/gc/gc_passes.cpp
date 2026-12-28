@@ -209,7 +209,7 @@ class GcViewsEscapePass final : public GraphIRPass {
 } // namespace
 
 // --------------------------------------------------------------------------------------------
-// The kernels. A pass is a function (design principles 9.3): the name each line registers is the
+// The kernels. A pass is a function (design principles 10.1): the name each line registers is the
 // name its declaration in stdlib/std.cml gives it, and what follows it is the implementation.
 // --------------------------------------------------------------------------------------------
 

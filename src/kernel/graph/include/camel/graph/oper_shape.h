@@ -24,7 +24,7 @@
  * the view answers `Data` there, and that word is the view's, not the stored kind's.
  *
  * The header lives in the graph layer with the kinds and records it reads; its namespace stays
- * `camel::runtime` until a later rename (docs/technical/12_namespace_convention.md). The one
+ * `camel::runtime` until a later rename (docs/reference/modules.cn.md 4). The one
  * question that reads the graph's nodes, `shapeOfOperation`, is out of line in
  * `runtime/oper_shape.cpp`, so this header names `GCGraph` without holding its definition.
  */

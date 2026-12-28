@@ -9,7 +9,7 @@
  * half that is assertable -- an identity that can be called, in both readings a value takes.
  *
  * `f_by_x` is the same product with x as the `with` parameter instead of y, because `grad`
- * differentiates the first `with` parameter (design principles 9.9) and two declarations are what
+ * differentiates the first `with` parameter (design principles 12.1) and two declarations are what
  * make both partial derivatives readable at one point.
  */
 

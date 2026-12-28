@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The identity of a graph (docs/design/graph-store, 4.4).
+ * The identity of a graph (docs/design/graph-model/storage.cn.md, 3).
  *
  * A GraphId names a graph for as long as the program lives: every version of a graph, from the
  * one the front end builds to the ones the commits of rewrites produce, carries the GraphId of

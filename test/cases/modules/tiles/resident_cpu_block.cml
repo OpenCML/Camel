@@ -1,5 +1,5 @@
 /**
- * A `#on(host)` block between two device regions (docs/design/gpu/README.cn.md 2.4 and 3.2): the label
+ * A `#on(host)` block between two device regions (docs/design/targets/gpu/placement.cn.md 4): the label
  * says where the statements run, so the value the block reads is written back for it and the value
  * it writes goes back to the device. `TILES_RESIDENCY` names both boundaries -- one download (the
  * block reads the one device value it works on, `y`) and one upload (the value it writes) -- and the

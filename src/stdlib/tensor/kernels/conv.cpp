@@ -7,7 +7,7 @@
  * Each kernel is one source instantiated for the element type its call states: f32 and f64.
  * `computableElementType` reads that one type off the call's tensors (a call whose tensors state
  * two element types has no arm to take -- there is no implicit conversion between numeric types,
- * design principles 5.1), refuses an element type no instance exists for, and `forElementType`
+ * design principles 7.1), refuses an element type no instance exists for, and `forElementType`
  * picks the instance. So an f64 convolution is not a second implementation; it is this one.
  *
  * Forward convolution and the input gradient parallelize over images; each
@@ -89,7 +89,7 @@ ConvGeometry geometry(
 ///
 /// A call whose tensors state two element types has no arm to take: a tensor operator computes in
 /// one element type and there is no implicit conversion between numeric types (design principles
-/// 5.1), so it is refused here rather than read at a type the program did not write. A null tensor
+/// 7.1), so it is refused here rather than read at a type the program did not write. A null tensor
 /// (an absent bias) states nothing.
 TypeCode oneElementType(const char *op, std::initializer_list<const Array *> tensors) {
     std::optional<TypeCode> code;
@@ -113,7 +113,7 @@ TypeCode oneElementType(const char *op, std::initializer_list<const Array *> ten
 /// The element type these kernels compute in, refusing every other one: the kernels are
 /// instantiated for f32 and f64 (`forElementType`), and an integer, bool, bf16 or f16 tensor is
 /// refused with the operator, the argument type and the supported set, never narrowed to f32
-/// (design principles 5.1; 13.1). This is each kernel's declaration of what it computes; it is a
+/// (design principles 7.1; 13.4). This is each kernel's declaration of what it computes; it is a
 /// fault at the call site, not a conversion.
 TypeCode computableElementType(const char *op, std::initializer_list<const Array *> tensors) {
     const TypeCode code = oneElementType(op, tensors);

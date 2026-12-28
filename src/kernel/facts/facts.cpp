@@ -190,7 +190,7 @@ std::uint64_t identityOf(const GraphAccess &graphs, const graph::Graph &graph) {
 /// Whether two anchor lists name the same things, in the same order: the same graph object at the
 /// same node. The object, not the identity, is what an entry is matched by -- two graphs can carry
 /// one identity and be two different graphs (a value transaction hands out a copy of a function
-/// while the original keeps running: design principles 9.1), and a fact taken while running one of
+/// while the original keeps running: design principles 10.1), and a fact taken while running one of
 /// them is not a fact about the other. What carries a fact from one version of a graph to the next
 /// is the version line itself: when a version ends, its entries are re-anchored on the version that
 /// is still there (`graphGone`), and only then is the entry found by the new object.
@@ -738,7 +738,7 @@ Store *storeHolding(const graph::Graph &graph) {
         }
         // The draft's store, made here on the first ask: a draft has no program to announce it
         // (`program.cpp`, `holdGraph`) and its answers belong to the session it is being built in
-        // (core abstractions section 2), so the framework keeps them itself and drops them with
+        // (docs/internals/facts.cn.md 2), so the framework keeps them itself and drops them with
         // the draft (`forgetGraph`, told from `~GraphDraft`).
         const std::shared_ptr<Store> made = Store::create(draftGraphs(), /*persistent=*/false);
         made->noteGraph(graph, runtime::toValue(runtime::graphIdentity(graph)));
@@ -1821,7 +1821,7 @@ Arrangeable andTerms(const Arrangeable &left, const Arrangeable &right) {
 /// clause, `external` is what an access outside the program or an unstated clause amounts to, and
 /// `panic` is the fault fact); the fourth is the node's form -- an operator node computes a value
 /// and hands it on, so whatever it runs is bounded by the call that asked for that value, and a
-/// loop is a LOOP node rather than an operator (design principles 3.10).
+/// loop is a LOOP node rather than an operator (design principles 4.3).
 Arrangeable termsOfOperator(camel::ops::OperId oper) {
     Arrangeable terms;
     if (oper == camel::ops::kNoOper) {
@@ -1987,10 +1987,11 @@ Arrangeable termsOfOperNode(
 /// asks: on `test/cases/tools/facts/two_functions.cml` the node that calls `f` was answered 1111
 /// (the body of `f` is pure, cannot fail and ends) while the predicate a pass asked answered 0,
 /// because a call is an anchor that may be an effect and nothing in this graph says otherwise
-/// (`docs/design/effects/edges.cn.md` 4.6). That is the same reading `graph::is_chain_statement`
-/// takes on purpose -- "a call runs a graph: what it does is not in the operator table, and nothing
-/// says it cannot fail. Naming the callee directly changes neither its effects nor its faults"
-/// (camel/runtime/graph.cpp) -- and the two readers of one question cannot answer differently.
+/// (`docs/design/graph-model/model.cn.md` 5.2). That is the same reading
+/// `graph::is_chain_statement` takes on purpose -- "a call runs a graph: what it does is not in the
+/// operator table, and nothing says it cannot fail. Naming the callee directly changes neither its
+/// effects nor its faults" (camel/runtime/graph.cpp) -- and the two readers of one question cannot
+/// answer differently.
 ///
 /// So this kind declines at a call, in the sense the four terms have for a node they cannot state:
 /// all false, "it does not answer for this node" (`Arrangeable`, arrangedable.h). It is not "the
@@ -2065,7 +2066,7 @@ class ArrangeWalk {
             // nothing, while answering it "yes" would be one answer in one place and a refusal in
             // every other (every reader refuses a gate: a gate is the anchor
             // an order sits on, and a pass that moved it would move the order with it --
-            // edges.cn.md 4.6, 5.3).
+            // docs/design/graph-model/model.cn.md 5.2, 5.3).
             return Arrangeable{};
         }
         case graph::NodeKind::Pick: {
@@ -2140,7 +2141,8 @@ bool operatorHasResourceAccesses(camel::ops::OperId oper) {
     // The answer is "it declares an access", not "the resource is written": that second answer has
     // one place in the model (`Record::accessesWritableResource`) and is not computed here. An
     // `observed` access is not one for order: it enters no resource set and orders nothing
-    // (design release principles 121; evaluation/resources 66-67), so it keeps no place in a chain.
+    // (design principles 3.1; docs/design/evaluation/resources.cn.md 3), so it keeps no place in a
+    // chain.
     if (!table.declaresAccesses(oper)) {
         return false;
     }

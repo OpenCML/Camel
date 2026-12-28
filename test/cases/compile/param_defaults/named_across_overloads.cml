@@ -2,7 +2,7 @@
  * A named argument binds across an overload set when every declaration names each position the
  * same way: `f`'s first parameter is `x` everywhere, its second is `y`, so `f(y: 2, x: 1)` names
  * one parameter per position and reaches the two-parameter declaration, and the names may be
- * written in any order (design principles 4.4).
+ * written in any order (design principles 6.4).
  */
 
 func f(x: int) => int {

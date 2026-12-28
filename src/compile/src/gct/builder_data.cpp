@@ -67,7 +67,7 @@ node_ptr_t Builder::visitLiteral(const AST::node_ptr_t &ast) {
     const Literal &value = literal->value();
     const auto &str      = value.data();
     data_ptr_t data;
-    // The value the literal was written as, exactly (design principles 5.1). The type it
+    // The value the literal was written as, exactly (design principles 7.1). The type it
     // takes is decided by its context; this is what the context converts or folds.
     std::optional<literal::Value> exactValue;
 
@@ -96,7 +96,7 @@ node_ptr_t Builder::visitLiteral(const AST::node_ptr_t &ast) {
                 .at(ast->load()->tokenRange())
                 .commit(escape);
         }
-        // A string is always valid UTF-8 (design principles 11.1); `'\xE4'` alone is not.
+        // A string is always valid UTF-8 (design principles 14.5); `'\xE4'` alone is not.
         // Write the character itself or `\u{4E2D}`; a byte sequence is a `Bytes` value.
         if (!camel::utf8::isValid(decoded)) {
             diags_->of(SemanticDiag::InvalidLiteral)
@@ -108,7 +108,7 @@ node_ptr_t Builder::visitLiteral(const AST::node_ptr_t &ast) {
     } break;
     case LiteralType::FString: {
         // Unreachable: the AST builder lowers every formatted string to the same
-        // `'...'->format<...>` tree (design principles 11.5; AST Builder::visitFStringData),
+        // `'...'->format<...>` tree (design principles 14.5; AST Builder::visitFStringData),
         // and a pattern refuses one instead of producing a formatted-string literal. There is
         // therefore no source text that can put a FString literal in the GCT.
         GUARD(
@@ -160,7 +160,7 @@ node_ptr_t Builder::visitLiteral(const AST::node_ptr_t &ast) {
             break;
         case camel::utils::NumberTextStatus::Underflow:
             // A nonzero number too small to tell from zero is a value the type cannot hold, not
-            // zero (design principles 5.1): the literal is refused with that reason.
+            // zero (design principles 7.1): the literal is refused with that reason.
             diags_->of(SemanticDiag::LiteralNotRepresentable)
                 .at(ast->load()->tokenRange())
                 .commit(str, "float", "too small to be represented (the nearest value is zero)");
@@ -182,7 +182,7 @@ node_ptr_t Builder::visitLiteral(const AST::node_ptr_t &ast) {
     } break;
     case LiteralType::Imaginary: {
         // `4i`: the value is imaginary, the type is the default c128 until the context says
-        // otherwise (design principles 5.1).
+        // otherwise (design principles 7.1).
         exactValue = literal::Value::fromImaginaryText(str);
         if (!exactValue.has_value()) {
             diags_->of(SemanticDiag::InvalidLiteral)
@@ -254,7 +254,7 @@ static std::optional<literal::Kind> writtenNumberKind(const AST::node_ptr_t &ite
 }
 
 /// An element of a composite literal as it was written: the value it was written as, when it
-/// is a numeric literal (design principles 5.1), and the position it was written at, which is
+/// is a numeric literal (design principles 7.1), and the position it was written at, which is
 /// where the element is reported when the type of its position cannot hold it. A nested
 /// composite, a name and a computed element have no value of their own, but they have a
 /// position, and so do the elements inside them.
@@ -305,7 +305,7 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     }
 
     // `[1, null, 3]`: a `null` among other elements makes the array one of `T?` (design
-    // principles 3.8), whose elements are put into that form when the program runs. Which
+    // principles 3.7), whose elements are put into that form when the program runs. Which
     // `T` is known to the GIR builder only, so every element is left to it as a computed one
     // (visitDataNode joins their types and adds the CASTs).
     bool hasNullLiteral = false;
@@ -317,7 +317,7 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     const bool allComputed = hasNullLiteral && items->size() > 1;
 
     // With no context to say which type they have, the number literals of one array take the
-    // widest kind among them (design principles 5.1; as in Go): `[1, 2.0]` is a `float[]`.
+    // widest kind among them (design principles 7.1; as in Go): `[1, 2.0]` is a `float[]`.
     // The order of the kinds is integer < decimal < imaginary: a complex element widens every
     // other number to c128, the default complex type.
     bool hasInteger = false, hasReal = false, hasImaginary = false;
@@ -331,7 +331,7 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     const bool widenToFloat = hasInteger && hasReal && !hasImaginary;
     // The values the elements were written as and their positions, in the order the data holds
     // them: the elements keep their exact values and their places until GIR decides the type
-    // of the array (design principles 5.1).
+    // of the array (design principles 7.1).
     std::vector<Tree::LiteralElement> literalElements;
     literalElements.reserve(items->size());
 
@@ -409,7 +409,7 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     }
 
     // A flat literal's length is static and enters its type: `let xs = [1, 2, 3]` is `int[3]`
-    // (design principles 5.4, expressions 7.2). A nested unannotated literal is `T[][]` and a
+    // (design principles 7.4, expressions 7.2). A nested unannotated literal is `T[][]` and a
     // spread's length is not written here, so neither states an extent.
     if (!arrayLiteralElement_ && !hasSpread && !hasArrayLiteralItem && items->size() > 0) {
         factory.setExtents(std::vector<int64_t>{static_cast<int64_t>(items->size())});
@@ -418,7 +418,7 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     // The value each element was written as is kept even when another element is computed: the
     // position of the whole literal decides the type of the elements it did write, and an element
     // converted from the double it was lowered to instead of from the value written is rounded
-    // twice (design principles 5.1; the rule on
+    // twice (design principles 7.1; the rule on
     // `expected-type-through-literals-and-calls`, item 3). A computed element has no value of
     // its own, but it keeps its position, which is where it is reported.
     tree_->setLiteralElements(arrayData, std::move(literalElements));
@@ -451,7 +451,7 @@ node_ptr_t Builder::visitComprehension(const AST::node_ptr_t &ast) {
         throw BuildAbortException();
     }
     // A dimension name lives only in types: a comprehension binds a runtime variable, which may
-    // not share it (design principles 5.4; types.cn.md 5.2). `_` binds no name.
+    // not share it (design principles 7.4; types.cn.md 5.2). `_` binds no name.
     if (nameRef.ident() != "_" && dimNames_ != nullptr && dimNames_->contains(nameRef.ident())) {
         diags_->of(SemanticDiag::DimensionNameIsVariable)
             .at(nameAst->load()->tokenRange())
@@ -532,7 +532,7 @@ bool Builder::containsTextMismatch(const data_ptr_t &data, Type *type) {
         return false;
     }
     // Either way round (`'1.5'` where a float is expected, `42` where a text is expected): a
-    // value and a text are not converted implicitly (design principles 5.1). The GIR type check
+    // value and a text are not converted implicitly (design principles 7.1). The GIR type check
     // reports the mismatch at the position, as it does for any other value of another type.
     if (data->type()->code() == TypeCode::String || type->code() == TypeCode::String) {
         return true;
@@ -591,7 +591,7 @@ bool Builder::containsTextMismatch(const data_ptr_t &data, Type *type) {
 namespace {
 
 /// Whether a type has a position of an open rank (`T[..]`) anywhere: at that position a value of
-/// the element type is the rank-zero value itself (design principles 5.4), so the literal standing
+/// the element type is the rank-zero value itself (design principles 7.4), so the literal standing
 /// there is the position's to convert and not one the declaration can convert as data.
 bool hasRankZeroPosition(Type *type) {
     if (type == nullptr) {
@@ -642,7 +642,7 @@ node_ptr_t Builder::declaredValue(const node_ptr_t &value, Type *type, const AST
         value->data()->type()->code() == TypeCode::Array;
     if (value->type() == NodeKind::DATA && asTagged(type) == nullptr && !containsTypeVar(type) &&
         !arrayInStreamPosition) {
-        // The value the literal was written as, exactly (design principles 5.1): `let x: f32 =
+        // The value the literal was written as, exactly (design principles 7.1): `let x: f32 =
         // 0.1` is the f32 nearest to one tenth, not the same double rounded twice, and `let x:
         // float = 1` is 1.0 (an integer literal takes the float type its context asks for).
         if (const literal::Value *exact = Tree::of(value)->literalValueOf(value);
@@ -654,7 +654,7 @@ node_ptr_t Builder::declaredValue(const node_ptr_t &value, Type *type, const AST
             }
             if (exact->hasImaginaryPart() && !camel::core::type::isComplex(type->code())) {
                 // A complex literal where a real type is declared: no implicit conversion
-                // (design principles 5.1). `re(z)` and `im(z)` are the explicit operations.
+                // (design principles 7.1). `re(z)` and `im(z)` are the explicit operations.
                 const camel::source::source_context_ptr_t sourceContext =
                     context_ != nullptr ? context_->sourceContext() : nullptr;
                 std::string written = sourceTextAt(sourceContext, value->origin());
@@ -695,9 +695,9 @@ node_ptr_t Builder::declaredValue(const node_ptr_t &value, Type *type, const AST
         // An unresolved literal (`[n, m]`, `{ a: x, b: 2.0 }`: some elements are values) takes
         // the declared type through the annotation CAST below, where its elements are made the
         // element (field) type — they are positions with an expected type too (design
-        // principles 5.1). Converting its data now would keep the type its values give it.
+        // principles 7.1). Converting its data now would keep the type its values give it.
         if (!isUnresolvedLiteral(value->data())) {
-            // `T[..]` includes rank zero, which is the element itself (design principles 5.4): a
+            // `T[..]` includes rank zero, which is the element itself (design principles 7.4): a
             // literal that is that element -- a number, a text, a tuple -- takes the element
             // type, and the declaration's `T[..]` is read by the annotation CAST below, whose
             // reading is the same one (Builder::visitCastNode). `T[]` states one dimension and
@@ -725,7 +725,7 @@ node_ptr_t Builder::declaredValue(const node_ptr_t &value, Type *type, const AST
                 if (converted == nullptr && hasRankZeroPosition(literalType)) {
                     // The type has a position of `T[..]`, and a literal there is converted where
                     // a position converts its literal: the element becomes the rank-zero value
-                    // the position promises (design principles 5.4), through the annotation CAST
+                    // the position promises (design principles 7.4), through the annotation CAST
                     // below (`Builder::coerceTo`), which reports what the literal cannot be.
                     // Converting it here would need the element types the literal is written at,
                     // which are the position's, not the data layer's.
@@ -740,13 +740,13 @@ node_ptr_t Builder::declaredValue(const node_ptr_t &value, Type *type, const AST
                 // A conversion that comes back as another type is not what the declaration says:
                 // an `f32[..]` states less about the value than the value states itself, and the
                 // name takes the declared type through the annotation CAST below, which is the
-                // one place a declaration gives its value a type (design principles 5.1, 5.4).
+                // one place a declaration gives its value a type (design principles 7.1, 7.4).
             }
         }
     }
     // Any other expression: an annotation CAST (see the declaration). An expression of the
     // declared type is not refused as "dynamic type casting" (`var acc: V = p`
-    // with `p: V`); converting a value to its own type does nothing (design principles 5.1).
+    // with `p: V`); converting a value to its own type does nothing (design principles 7.1).
     node_ptr_t castNode = tree_->makeCast(type, true);
     *castNode << value;
     setOriginFromAst(context_, castNode, ast, camel::source::OriginKind::GctNode, "gct.cast");
@@ -757,17 +757,17 @@ namespace {
 
 /// Whether an array position states a rank of its own: a shape whose dimensions are all written
 /// as constants (`f32[2, 2]`, `f32[3]`). Those are the positions a literal is one array of
-/// (design principles 5.1, 5.4); a shape with a dimension left open keeps the ordinary build.
+/// (design principles 7.1, 7.4); a shape with a dimension left open keeps the ordinary build.
 ///
 /// A rank of one is a shape too. Leaving it out would be the whole difference
 /// between `let v: float[3] = [1.0, 2.0, 3.0]` (which builds the literal into the stated shape)
 /// and `[1.0, 2.0, 3.0] as float[3]` (which would not: the ordinary build makes a `float[]`, and
 /// the `as` path then refuses it on `castSafety` with "the value cannot become that type" -- a
-/// value that fits, refused by the one position that could not build it). Nothing about the literal's
-/// own rank decides this: the position's shape does, and `[a, b, c]` in a `f32[3]` position is
-/// that shape however it is spelled. The length it writes is checked here, in the same place a
-/// rank-two literal's is, so a mismatch names the extent instead of falling to a conversion that
-/// could not say why.
+/// value that fits, refused by the one position that could not build it). Nothing about the
+/// literal's own rank decides this: the position's shape does, and `[a, b, c]` in a `f32[3]`
+/// position is that shape however it is spelled. The length it writes is checked here, in the same
+/// place a rank-two literal's is, so a mismatch names the extent instead of falling to a conversion
+/// that could not say why.
 bool statesARank(const ArrayType *type) {
     const std::span<const ExtentForm> extents = type->extents();
     if (extents.empty()) {
@@ -819,7 +819,7 @@ node_ptr_t Builder::visitDataInto(const AST::node_ptr_t &ast, Type *type, bool &
     }
     if (type != nullptr && elemType == nullptr && !containsTypeVar(type) &&
         asTagged(type) == nullptr && ast->type() == AST::LoadType::Data) {
-        // Design principles 5.1: the elements of an array literal and the fields of a struct
+        // Design principles 7.1: the elements of an array literal and the fields of a struct
         // literal are positions with an expected type, like a declaration's. They are built
         // with the type the position gives them (`let xs: float[] = [1, 2.0]`, `let p: P = {
         // a: 1, b: 2.0 }`), so a literal element is converted now, exactly, and an `int`
@@ -860,7 +860,7 @@ node_ptr_t Builder::visitDataInto(const AST::node_ptr_t &ast, Type *type, bool &
                         return visitRankedArrayInto(ast, type, entered);
                     }
                     // `[]` in a position of type `T[]` is the empty array of `T` (design
-                    // principles 5.1, 5.2): the elements it does not have are the only thing
+                    // principles 7.1, 7.2): the elements it does not have are the only thing
                     // its type leaves open, so it takes the type of the position
                     // (`[] as int[]`, a recursive type's array field, a loop state).
                     entered = true;
@@ -872,7 +872,7 @@ node_ptr_t Builder::visitDataInto(const AST::node_ptr_t &ast, Type *type, bool &
                 if (statedType != nullptr && statesARank(statedType)) {
                     // A position that states a rank of its own (`f32[2, 2]`) takes the nested
                     // literal as one array of that shape, and refuses a literal that writes
-                    // another shape (design principles 5.1, 5.4).
+                    // another shape (design principles 7.1, 7.4).
                     return visitRankedArrayInto(ast, type, entered);
                 }
                 return visitArrayInto(ast, type, entered);
@@ -881,7 +881,7 @@ node_ptr_t Builder::visitDataInto(const AST::node_ptr_t &ast, Type *type, bool &
             return visitStructInto(ast, type, entered);
         } else if (load->dataType() == AST::DataType::Tuple && type->code() == TypeCode::Tuple) {
             // A tuple literal is positional like an array, and its elements are positions with an
-            // expected type too (`let t: (f32, f32) = (1.0, 2.0)`; design principles 5.1). Built
+            // expected type too (`let t: (f32, f32) = (1.0, 2.0)`; design principles 7.1). Built
             // as the declared type, each element is converted from the value it was written as;
             // left to declaredValue, the whole tuple was converted from the doubles its elements
             // had been lowered to, and every element was rounded twice (
@@ -894,7 +894,7 @@ node_ptr_t Builder::visitDataInto(const AST::node_ptr_t &ast, Type *type, bool &
         ast->atAs<AST::RepeatedLoad>(0)->size() == 0) {
         return visitData(ast);
     }
-    // Design principles 3.8: the elements of an array literal are a position where a value
+    // Design principles 3.7: the elements of an array literal are a position where a value
     // enters `T?` / `T!` when the element type is known, as it is here. Each element is the
     // value under a CAST to the element type (the conversion an annotated `let` writes), so
     // the array is built from computed elements of exactly that type.
@@ -945,14 +945,14 @@ Builder::literalNodeInType(const node_ptr_t &node, Type *type, const AST::node_p
     if (containsTextMismatch(data, type)) {
         return node;
     }
-    // The value the literal was written as, exactly (design principles 5.1): an integer
+    // The value the literal was written as, exactly (design principles 7.1): an integer
     // literal becomes the float type its position asks for without being rounded twice.
     const literal::Value *exact = Tree::of(node)->literalValueOf(node);
     if (exact == nullptr || !type->isPrimitive()) {
         return node;
     }
     // The element is quoted as it is written (`1e40`, not the canonical `1e+40`), as a literal
-    // in any other position with an expected type is (design principles 5.1).
+    // in any other position with an expected type is (design principles 7.1).
     const std::string written = sourceTextAt(
         context_ != nullptr ? context_->sourceContext() : nullptr,
         at->load()->origin());
@@ -964,7 +964,7 @@ Builder::literalNodeInType(const node_ptr_t &node, Type *type, const AST::node_p
     if (auto converted = exact->toData(type); converted.has_value()) {
         node_ptr_t res = tree_->makeData(*converted);
         // The converted literal is the same value written: later positions round it again from
-        // the exact value, never from the double it became here (design principles 5.1).
+        // the exact value, never from the double it became here (design principles 7.1).
         tree_->setLiteralValue(res, *exact);
         setOriginFromAst(context_, res, at, camel::source::OriginKind::GctNode, "gct.data");
         return res;
@@ -1057,7 +1057,7 @@ Builder::visitRankedArrayInto(const AST::node_ptr_t &ast, Type *arrayType, bool 
     if (!shaped || lengths.size() != extents.size()) {
         // The literal writes a shape of its own — a flat `[1.0, 2.0, 3.0, 4.0]` is one
         // dimension, whatever the position states — and the position takes only the shape it
-        // states (design principles 5.1, 5.4).
+        // states (design principles 7.1, 7.4).
         report(
             ast,
             "The array literal written here",
@@ -1080,7 +1080,7 @@ Builder::visitRankedArrayInto(const AST::node_ptr_t &ast, Type *arrayType, bool 
 
     // The elements of the literal in the order the flattened value holds them, each built in the
     // element type the position gives it, as an array literal's elements are (design principles
-    // 5.1). The shape is the one the literal writes, which is the position's by the checks above.
+    // 7.1). The shape is the one the literal writes, which is the position's by the checks above.
     //
     // An element the program computes is one of those elements like any other, and it is read in
     // this order for the same reason: the brackets write the shape and the leaves are what fills
@@ -1182,7 +1182,7 @@ node_ptr_t Builder::visitArrayInto(const AST::node_ptr_t &ast, Type *arrayType, 
     }
     const data_ptr_t built = factory.build();
     // Each element's value as it was written is kept even when another element of the literal is
-    // computed (design principles 5.1): the position of the whole literal decides the type of
+    // computed (design principles 7.1): the position of the whole literal decides the type of
     // the elements it did write, and an element converted from the double it was lowered to
     // instead of from the value written is rounded twice (the rule on
     // `expected-type-through-literals-and-calls`, item 3). A computed element has no value of
@@ -1207,7 +1207,7 @@ node_ptr_t Builder::visitArrayInto(const AST::node_ptr_t &ast, Type *arrayType, 
 /// the element type exactly, converted from the value it was written as; an element that is
 /// computed has no value of its own and keeps its position as a hole, and an element that is
 /// not a literal keeps its own type, which the GIR builder reports if it does not fit (design
-/// principles 5.1). Only when the literal writes as many elements as the tuple type: any other
+/// principles 7.1). Only when the literal writes as many elements as the tuple type: any other
 /// shape is left to the ordinary build, which reports it.
 node_ptr_t Builder::visitTupleInto(const AST::node_ptr_t &ast, Type *tupleType, bool &entered) {
     ENTER("TupleData");
@@ -1229,7 +1229,7 @@ node_ptr_t Builder::visitTupleInto(const AST::node_ptr_t &ast, Type *tupleType, 
     // no type of its own, and the position's type is what the remaining elements are converted
     // into. Left to the factory, the type would come from the elements — the hole becoming
     // whatever a hole is — and a literal nested in another literal would then fall back to its
-    // ordinary build and lose the position's element types (design principles 5.1).
+    // ordinary build and lose the position's element types (design principles 7.1).
     data_vec_t data;
     bool dangling       = false;
     node_ptr_t execNode = makeExec(false, true);
@@ -1248,7 +1248,7 @@ node_ptr_t Builder::visitTupleInto(const AST::node_ptr_t &ast, Type *tupleType, 
         }
         if (!elementDangling && (element == nullptr || element->type() == nullptr ||
                                  !elemType->assignableFrom(element->type()))) {
-            // An element written as a variable keeps its own type (design principles 5.1): the
+            // An element written as a variable keeps its own type (design principles 7.1): the
             // tuple is of an unnamed tuple type whose element is of another type, and the
             // position it is written in reports it, as it would without this build.
             LEAVE("TupleData");
@@ -1291,7 +1291,7 @@ node_ptr_t Builder::visitStructInto(const AST::node_ptr_t &ast, Type *structType
     node_ptr_t execNode = makeExec(false, true);
     // The fields are built in the type's order (the declaration's order for a named type),
     // not the order they are written in: a literal at a position of a struct type is a value
-    // of that type (design principles 5.2), so `{ y: 1, x: 2 }` at `Point` is a `Point` whose
+    // of that type (design principles 7.2), so `{ y: 1, x: 2 }` at `Point` is a `Point` whose
     // fields are `x, y`. Each field keeps the position it was written at, for diagnostics
     // a field the field type cannot take is reported at the field, not at the
     // literal.
@@ -1312,7 +1312,7 @@ node_ptr_t Builder::visitStructInto(const AST::node_ptr_t &ast, Type *structType
         node_ptr_t fieldNode = visitDataInto(valueAst, fieldType, nested);
         if (asTagged(fieldType) != nullptr) {
             // A field of `T?` / `T!`: the value enters the form, as it does at any position
-            // whose type is written (design principles 3.8).
+            // whose type is written (design principles 3.7).
             node_ptr_t castNode = tree_->makeCast(fieldType, true);
             *castNode << fieldNode;
             setOriginFromAst(
@@ -1332,7 +1332,7 @@ node_ptr_t Builder::visitStructInto(const AST::node_ptr_t &ast, Type *structType
         }
         if (!fieldDangling && (data == nullptr || data->type() == nullptr ||
                                !fieldType->assignableFrom(data->type()))) {
-            // A field written as a variable keeps its own type (design principles 5.1): the
+            // A field written as a variable keeps its own type (design principles 7.1): the
             // literal is of an unnamed struct type whose field is of another type, and the
             // conversion at the position it is written in reports it, as it would without
             // building the literal in the position's type.
@@ -1353,7 +1353,7 @@ node_ptr_t Builder::visitStructInto(const AST::node_ptr_t &ast, Type *structType
         // that order whatever order they were written in; a diagnostic then points at the
         // element that failed, not at the literal. This holds when a field is computed too: the
         // fields the literal did write keep the value they were written as (design principles
-        //  5.1; the rule on `expected-type-through-literals-and-calls`, item 3).
+        //  7.1; the rule on `expected-type-through-literals-and-calls`, item 3).
         const auto object = std::dynamic_pointer_cast<StructData>(built);
         std::vector<Tree::LiteralElement> literalElements;
         if (object != nullptr) {
@@ -1390,7 +1390,7 @@ node_ptr_t Builder::visitStructData(const AST::node_ptr_t &ast) {
     std::unordered_set<string> fieldNames;
     // The value each field was written as and its position, keyed by name: a StructData holds its
     // fields in name order, and the conversion walks the elements by index (design principles
-    // 5.1; see visitArrayData).
+    // 7.1; see visitArrayData).
     std::unordered_map<std::string, Tree::LiteralElement> literalElementsByName;
 
     for (const auto &child : *ast->atAs<AST::RepeatedLoad>(0)) {
@@ -1411,7 +1411,7 @@ node_ptr_t Builder::visitStructData(const AST::node_ptr_t &ast) {
     {
         // The value every field was written as is kept even when another field is computed: the
         // position of the whole literal decides each written field's type, and a field converted
-        // from the double it was lowered to is rounded twice (design principles 5.1).
+        // from the double it was lowered to is rounded twice (design principles 7.1).
         const auto object = std::dynamic_pointer_cast<StructData>(structData);
         std::vector<Tree::LiteralElement> literalElements;
         if (object != nullptr) {
@@ -1458,7 +1458,7 @@ node_ptr_t Builder::visitTupleData(const AST::node_ptr_t &ast) {
 
     auto tupleData = factory.build();
     // As for an array or a struct literal: each element's value as written is kept even when
-    // another element is computed (design principles 5.1; the rule on
+    // another element is computed (design principles 7.1; the rule on
     // `expected-type-through-literals-and-calls`, item 3).
     tree_->setLiteralElements(tupleData, std::move(literalElements));
     node_ptr_t res = tree_->makeData(tupleData);
@@ -1475,7 +1475,7 @@ node_ptr_t Builder::visitTupleData(const AST::node_ptr_t &ast) {
 
 /*
 SpreadArg() : Data data ;
-A rest argument (design principles 5.5): the operand is a compile-time tuple; the arguments it
+A rest argument (design principles 7.5): the operand is a compile-time tuple; the arguments it
 stands for are decided when the call is instantiated.
 */
 node_ptr_t Builder::visitSpreadArg(const AST::node_ptr_t &ast) {

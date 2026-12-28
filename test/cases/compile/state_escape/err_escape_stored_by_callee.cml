@@ -1,5 +1,5 @@
 /**
- * Escape route three, "handed to a function that stores it" (design principles 3.5, 197): `keep`
+ * Escape route three, "handed to a function that stores it" (design principles 3.5): `keep`
  * takes a function value and returns a pair that holds it, so the value handed to it is kept past
  * the call, and `make` hands it a closure over `acc`, a `var` of its own call. A call keeping what
  * it is given is not a fault of its own now (the rule, which withdrew the

@@ -1,5 +1,5 @@
 // A plain function called `iter` is a name like any other, and it does not stand where the operator
-// stands: `for x in c` calls `__iter__` (design principles 4.3), and a function named `iter` is
+// stands: `for x in c` calls `__iter__` (design principles 6.3), and a function named `iter` is
 // called only where a program writes its name. What the operator of the type answers is what the
 // loop reads; the ordinary function beside it changes nothing.
 //
@@ -16,7 +16,7 @@ func iter(r: Range) => int.. {
 
 func main() sync {
     // The range's own operator answers: the rounds are 0, 1, 2. A loop hands the sequence of the
-    // states after its rounds (`docs/design/release/reference/repetition.cn.md:36`), so the number
+    // states after its rounds (`docs/reference/repetition.cn.md:36`), so the number
     // read here is its last entry; the rounds are three, so `->last` never meets an empty sequence.
     // The old claim was that the loop handed that last state as its value.
     println((loop acc = 0 for i in 0 .. 3 do acc * 10 + i)->last)

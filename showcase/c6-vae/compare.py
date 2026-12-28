@@ -191,7 +191,7 @@ def main() -> int:
                  "and the bias adds, hence 1e-05 relative.  Over the run the accumulated "
                  "difference stays under 1e-02 relative on every logged loss, the final loss and "
                  "the reconstruction error.  The two implementations are not bit-identical "
-                 "(design principles 7).")
+                 "(design principles 8).")
     lines.append("")
     lines.append("## Code size (code lines by section)")
     lines.append("")

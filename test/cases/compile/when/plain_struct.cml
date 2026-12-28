@@ -1,7 +1,7 @@
 /**
  * A predicate that recurses over a field's own type is folded: `is_plain::<T>()` walks
  * `fields T` and asks `is_plain::<F>()` about each field, so a struct of plain fields is plain
- * and the declaration guarded by it applies (design principles 5.5, 5.13).
+ * and the declaration guarded by it applies (design principles 7.5, 6.4).
  */
 
 import { is_plain } from types

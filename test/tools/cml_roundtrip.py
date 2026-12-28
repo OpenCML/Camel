@@ -4,7 +4,7 @@
 
 """Compare two canonical JSON GIR documents for graph equivalence.
 
-The definition of equivalence is the one of `docs/design/graph-store/plan.cn.md` section 2.2:
+The definition of equivalence is the one of `docs/design/testing/checking.cn.md` section 9:
 two programs are equivalent when there is a structure-preserving bijection between their
 canonical documents -- graphs, live nodes, control regions, types (every named declaration an
 atom), tag atoms -- that keeps node kinds, inputs by kind and target slot, operator identity,
@@ -15,11 +15,11 @@ The ordering edges are the one exception to "by kind and target slot", and delib
 `control`, `sync` and `order` all say "the predecessor runs first", and the two documents are
 compared by the order they hold, one edge per ordered pair, whatever kind spells it. That is
 what equivalence means here -- the order no data path or other ordering path already implies --
-and the dump writes the `sync` and `order` edges already reduced (docs/technical/
-gir-interchange.md, "Canonical documents").
+and the dump writes the `sync` and `order` edges already reduced (
+docs/design/testing/checking.cn.md 9).
 
 The document itself is produced by `std::jgir canonical=true`
-(`docs/technical/gir-interchange.md`, "Canonical documents"). This checker is independent of
+(`docs/design/testing/checking.cn.md` 9). This checker is independent of
 the dump: it reads only the JSON. Names, origins and node numbers are not in the document, so
 they cannot be compared -- that is the point of the canonical form, not a gap.
 
@@ -40,7 +40,7 @@ from collections import Counter, defaultdict
 
 FORMAT = "camel.gir"
 VERSION = 2
-# The kinds that say "the predecessor runs first" (docs/design/effects/edges.cn.md 1). They are
+# The kinds that say "the predecessor runs first" (docs/design/evaluation/evaluation.cn.md 2). They are
 # compared as one relation, the ordered pairs, because that is what equivalence is defined on.
 ORDERING_KINDS = ("control", "sync", "order")
 DEFAULT_MAX_NODES = 20000
@@ -197,7 +197,7 @@ class Document:
         derived in the other, not when they spell it with the same kinds. A pair that carries
         two of the kinds -- the builder writes a control wait beside the sync link it makes --
         is one ordering, so the label carries no kind and no slot, and a repeated pair is one
-        edge (docs/technical/gir-interchange.md, "Canonical documents").
+        edge (docs/design/testing/checking.cn.md 9).
         """
         if target in seen:
             return
@@ -262,7 +262,7 @@ class Document:
             loop = node["loop"]
             # `iterable` is the form the loop's elements come from: absent for the array every
             # other loop iterates, `"interval"` for the two bounds of `for i in a..b`, which the
-            # compiler fuses (design principles 4.2). A printed program that materialised the
+            # compiler fuses (design principles 6.2). A printed program that materialised the
             # interval instead would be a different graph, and this is where that is caught.
             self.V[vid]["loop"] = [
                 loop.get("kind"),

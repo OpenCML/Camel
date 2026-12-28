@@ -49,7 +49,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 
 # The three trees this generator reads, at the paths this layout has them
-# (`docs/design/architecture/layout-map.cn.md`; `src/stdlib/onnx/CMakeLists.txt` compiles both
+# (`docs/internals/overview.cn.md`; `src/stdlib/onnx/CMakeLists.txt` compiles both
 # tables, so these are the files the exporter itself is built from and not a copy of them). They
 # are constants because a stale spelling in a scan is not a wrong reading, it is no reading at
 # all: `--check` died on the old root before comparing anything.

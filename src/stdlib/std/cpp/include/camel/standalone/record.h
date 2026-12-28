@@ -3,8 +3,8 @@
 
 /*
  * The records of a program written by std::cpp: a struct or a tuple, held as a plain C++
- * aggregate with one member per field (docs/design/cpp-standalone/README.cn.md, section 4).
- * A record is a value, so every change of one field makes another record (design principles 5.2).
+ * aggregate with one member per field (docs/design/targets/cpp.cn.md, section 3).
+ * A record is a value, so every change of one field makes another record (design principles 7.2).
  */
 
 #pragma once
@@ -20,7 +20,7 @@ namespace camel::standalone {
 using namespace camel::rt;
 
 /// The range as the value of its own type (`:range/to_range` and `:struct/range` -- `a..b` and
-/// `range(a, b, s)`, one value; design principles 4.2, 5.4): the record of the standard library's
+/// `range(a, b, s)`, one value; design principles 6.2, 7.4): the record of the standard library's
 /// `Range`, whose two ends are `int?` and whose step is an `int`. An end is null when the program
 /// leaves it out -- `a..`, `..b` and `..` -- so both are taken as the optional they are and put in
 /// the field unchanged. The array of the same integers is `to_array`'s, which is a walk of the

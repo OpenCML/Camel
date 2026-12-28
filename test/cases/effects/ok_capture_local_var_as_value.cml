@@ -4,7 +4,7 @@
  * it writes is its own frame's, and the closure it makes only reads that name.
  *
  * The write used to be made from that closure, and that shape is refused now (design principles
- * 3.5, 197: a closure captures a value, so it cannot assign the name it captured). What this case
+ * 3.5: a closure captures a value, so it cannot assign the name it captured). What this case
  * pins is the effect half, which the shape change does not touch: a closure over one of the body's
  * own names adds no resource to its measurement.
  */

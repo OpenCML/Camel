@@ -1,7 +1,7 @@
 /**
  * The same predicate one field deep: `Q` holds `P`, so the fold asks about `P` while it is
  * already asking about `Q`'s fields -- the field's type is bound for the nested call, not left
- * open (design principles 5.5).
+ * open (design principles 7.5).
  */
 
 import { is_plain } from types

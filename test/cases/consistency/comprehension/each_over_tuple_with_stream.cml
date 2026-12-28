@@ -15,7 +15,7 @@
  * says which round each element belongs to and not just how many rounds ran. The four groups, told
  * apart by the thousands they add, are: four rounds (the sequences have the same length), a stream
  * that ends first, an array that ends first, and a range component of three values read at the
- * round's number with no array of the range built (design principles 4.2).
+ * round's number with no array of the range built (design principles 6.2).
  */
 
 

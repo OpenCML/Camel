@@ -51,7 +51,7 @@ def main() -> int:
     document = json.loads(body)
     assert document["format"] == "camel.gir", document.get("format")
     assert document["version"] == 2 and document["canonical"] is True, (
-        "canonical=true is the version 2 document (docs/technical/gir-interchange.md)"
+        "canonical=true is the version 2 document (docs/design/testing/checking.cn.md 9)"
     )
     assert document["graphs"], "the document names no graph, so nothing was exported"
     print("canonical export after std::opt: PASS")

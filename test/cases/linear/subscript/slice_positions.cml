@@ -1,6 +1,6 @@
 /**
  * The core's slice node -- `:op/slice_sub`, the one node `t[range(a, b, s)]` and `slice(t, axis, a, b, s)`
- * both build (design principles 5.4) -- takes the positions its declaration states. The tensor
+ * both build (design principles 7.4) -- takes the positions its declaration states. The tensor
  * holds its own positions, so what this program prints is the positions each slice took, and
  * slice_declaration.py reads the same program's declaration (`camel inspect --instances`) and
  * checks that the two agree: the length of the domain, the access `start + step*d`, and the

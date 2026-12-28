@@ -3,7 +3,7 @@
 
 /*
  * The signatures are written once, in the declaration module `stdlib/json.cml` (design
- * principles 6.4). What is left here is what only C++ knows: the kernels in operators.cpp, the
+ * principles 9.4). What is left here is what only C++ knows: the kernels in operators.cpp, the
  * executor that runs them, and the operator traits declared at load.
  */
 
@@ -31,8 +31,8 @@ using camel::json::JsonType;
 JsonModule::JsonModule(context_ptr_t ctx) : BuiltinModule("json", ctx) {
     // `Json`: a JSON value whose shape is known only when the program runs (value.h). Its
     // static type is definite; a program looks into it through the operators below (design
-    // principles 11.2: `decode` gives a self-describing `Json`, not an `any`). Text that is
-    // not JSON gives an error value: `decode` returns a `Json!` (design principles 11.2).
+    // principles 14.5: `decode` gives a self-describing `Json`, not an `any`). Text that is
+    // not JSON gives an error value: `decode` returns a `Json!` (design principles 14.5).
     camel::core::type::registerNativeType("json", "Json", JsonType::get());
 }
 

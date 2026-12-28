@@ -27,8 +27,8 @@
 //       the print stands there; the library's `int_mul_zero` would write the constant and leave the
 //       observation without a user, but the observation is passive: its input `5` is already
 //       available and the function runs, so it runs whether or not the product reads its value, and
-//       a rule or pass may not delete it or merge two of them into one (design release principles
-//       121; evaluation/resources 66-67). The rule's deletion guard therefore keeps the product with
+//       a rule or pass may not delete it or merge two of them into one (design principles
+//       3.1; docs/design/evaluation/resources.cn.md 3). The rule's deletion guard therefore keeps the product with
 //       the observation as its operand, and the graph the library answers with is the graph both
 //       sides draw; the observed write enters no resource set and orders nothing (evaluation/
 //       resources 66-67). A rule that wrote the constant and dropped the observation would turn
@@ -110,7 +110,7 @@ for (const name of GRAPHS) {
     // `effect_mul_zero` included: the library keeps the observation and the product because the
     // observation is passive -- its input is available and the function runs, so it runs whether or
     // not the product reads it, and no rule or pass deletes it or merges two of them into one
-    // (design release principles 121; evaluation/resources 66-67). This comparison is what keeps the
+    // (design principles 3.1; docs/design/evaluation/resources.cn.md 3). This comparison is what keeps the
     // agreement, and a rule or a pass that drops the observation again fails here: the graph the
     // two sides draw is one graph, and the value each computes is the same value.
     assert(signature(cpp) === signature(lib), `'${name}' is not one of the two anchored forms and the two sides differ`)

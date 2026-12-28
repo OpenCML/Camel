@@ -54,7 +54,7 @@ bool statesTensorElementType(const type::Type *type) {
 /// tangent type of that value, which is the value's own type for anything a tensor kernel can read
 /// (an array states its element type already), and the element type the value's kind states when
 /// its own type leaves it out. A gradient is made of the element type of the value it is the
-/// gradient of (design principles 9.9), and the undetermined array states none: a node declared
+/// gradient of (design principles 12.1), and the undetermined array states none: a node declared
 /// with it is specialized at an element type no kernel can read -- `tensor:subtract` on one answers
 /// "Unsupported Tensor dtype" at run time. `nullptr` means the value has no tensor tangent, and the
 /// caller falls back to the rule's other inputs.
@@ -71,7 +71,7 @@ type::Type *vjpTensorType(const VjpBuilder &builder, vjp_node_t value) {
 
 /// The type a gradient node takes when the rule does not name the value it is the gradient of: the
 /// type of the first input that states one. A gradient is made of the element type of the value it
-/// is the gradient of (design principles 9.9), and a rule's first input is the output gradient or
+/// is the gradient of (design principles 12.1), and a rule's first input is the output gradient or
 /// an operand of the forward node, which states the same one.
 ///
 /// Two fallbacks follow for a node whose inputs are not tensors. An array whose own type leaves its
@@ -372,7 +372,7 @@ void accumulateMatmulGradients(
 vjp_node_t reluGradient(VjpBuilder &builder, vjp_node_t output, vjp_node_t dy) {
     // relu'(x) is 1 where the output is positive and 0 elsewhere, and the mask that says so is a
     // bool array: a bool array beside a float one is a pair no operator computes in (design
-    // principles 5.1), so the conversion the multiplication needs is written. The element type is
+    // principles 7.1), so the conversion the multiplication needs is written. The element type is
     // not a name this rule can state - it serves f32 and f64 models alike - so the gradient names
     // it and `cast_like` puts the mask at that type: 0 and 1, read as the gradient's numbers.
     const vjp_node_t mask =

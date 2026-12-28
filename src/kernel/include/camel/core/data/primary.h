@@ -122,7 +122,7 @@ using BoolData   = PrimaryData<bool>;
 
 /// The data of a `bf16` or `f16` literal: the two bytes of the format, already rounded. The value
 /// is not held as an f32, because an f32 cannot represent a bf16 exactly in two bytes and a
-/// literal of the type must be an exact member of it (design principles 5.1). `toFloat` gives the
+/// literal of the type must be an exact member of it (design principles 7.1). `toFloat` gives the
 /// f32 it widens to, which is the whole of its value. The slot form is the same 16 bits in the
 /// low half (camel/core/rtdata/half.h).
 class HalfData : public Data {
@@ -259,7 +259,7 @@ class ComplexData : public Data {
         }
         if (!camel::core::type::isComplex(type->code())) {
             // A complex value does not become a real one by itself: `re(z)` and `im(z)` are
-            // the explicit operations (design principles 5.1, no implicit conversion).
+            // the explicit operations (design principles 7.1, no implicit conversion).
             return nullptr;
         }
         if (type->code() == type::TypeCode::Complex64 &&
@@ -277,7 +277,7 @@ class ComplexData : public Data {
 };
 
 /// Whether an integer value fits the integer type `to`: the same range question a conversion asks
-/// at run time, asked of a literal at compile time (design/release/operators/integers, section 3).
+/// at run time, asked of a literal at compile time (docs/design/operators/integers, section 3).
 template <typename T> bool literalIntegerFits(T value, type::TypeCode to) {
     switch (to) {
     case type::TypeCode::Int8:

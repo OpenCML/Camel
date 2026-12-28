@@ -10,7 +10,7 @@
 // `x^w * log(x) * dw`, whose `log(-3.0)` has no real value: the printed tangent is the other term's
 // number, and it is the number the case pins.
 //
-// The criterion is the tangent space's, not this transform's (design principles 9.9: the tangent
+// The criterion is the tangent space's, not this transform's (design principles 12.1: the tangent
 // space is settled type by type): `zeroTangentConstantOf` answers "what is this type's zero, as a
 // constant", and a tangent whose slot is that constant is structurally zero at every width the
 // registry answers for. A case that pinned only the widths written in one `switch` would stay green

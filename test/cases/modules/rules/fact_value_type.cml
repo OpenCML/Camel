@@ -1,5 +1,5 @@
 /**
- * A node's value type is a type a program writes (language reference 9, design principles 5.9): a
+ * A node's value type is a type a program writes (docs/reference/graph.cn.md 3, design principles 7.9): a
  * parameter declared `n: Node<int>` is the node of an `int`, and the fact of it is read without
  * writing a type argument, because the node's own type gives it. A node a pass read out of a graph
  * states no value type, so the query on it writes `depth::<int>(n)`; the two read the same fact.
@@ -42,7 +42,7 @@ export func report::<F>(p: F) => F! spelling sync {
     let counts = view d = p {
         let adds = addsIn(d, 'target')
         // A loop hands the sequence of the states after its rounds
-        // (`docs/design/release/reference/repetition.cn.md:36`), so the two depths read here are the
+        // (`docs/reference/repetition.cn.md:36`), so the two depths read here are the
         // last entries. `target` is `a + (b + 1)`, whose `add_l` nodes are two, so `->last` never
         // meets an empty sequence. The old claim was that the loop handed the last state as its value.
         let written = loop t = 0 for n in adds do t + depthOfWritten(n)

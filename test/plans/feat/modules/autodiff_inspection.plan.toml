@@ -172,7 +172,7 @@ verify_script = '''
 
 [[tests]]
 name = "autodiff.reshape_adjoint.is_shaped_like_its_input"
-desc = "The adjoint of a reshape is shaped like that reshape's input, not like its result (design principles 9.9): two reshapes in a row, `[6] -> [3, 2] -> [2, 3]`, give an outer adjoint of `float[3, 2]` (like `s`) and an inner one of `float[]` (like `w`), read out of `std::jgir`'s `outputType`."
+desc = "The adjoint of a reshape is shaped like that reshape's input, not like its result (design principles 12.1): two reshapes in a row, `[6] -> [3, 2] -> [2, 3]`, give an outer adjoint of `float[3, 2]` (like `s`) and an inner one of `float[]` (like `w`), read out of `std::jgir`'s `outputType`."
 case = "../../../cases/modules/autodiff/reshape_adjoint_shape.cml"
 args = ["${case}","std::macro","std::jgir", "std::nop"]
 verify_script = '''

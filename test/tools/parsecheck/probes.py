@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 """Writes the probe programs of the parser harness: one small file per place where the grammar
-is ambiguous or a decision needs more than one token (docs/technical/34_handwritten_parser.md,
+is ambiguous or a decision needs more than one token (docs/internals/frontend.cn.md,
 section 4).
 
     python3 test/tools/parsecheck/probes.py DIR      # writes DIR/probe_NNN.cml and DIR/list.txt

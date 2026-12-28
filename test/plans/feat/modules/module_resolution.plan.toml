@@ -4,7 +4,7 @@ tier = "fast"
 tags = ["feat", "modules", "import", "resolution", "diagnostics"]
 desc = "One lookup for a module name: only `.cml` and `.cmo` are a module file, a file that was found is what the name stands for (a `.cmo` the loader refuses ends the import instead of the lookup going on to another candidate name), and the entry module is named by its file."
 
-# The lookup of a module name has one order (design principles 10.2): the importing module's own
+# The lookup of a module name has one order (design principles 14.2): the importing module's own
 # directory, then the module roots (`-I` in the order given, `CAMEL_PACKAGES`), then the standard
 # library. What counts as a module file, and what a hit means, is asked once and not again per
 # candidate:
@@ -126,11 +126,11 @@ expect_output_contains = ["Module 'thing' not found", "name=SemanticDiag::Module
 expect_output_not_contains = ["SyntaxDiag::UnexpectedToken", "thing.py"]
 
 # The other half of the pair: `.cmo` and `.cml` of one name, and the `.cmo` is what the name
-# stands for (the `.cml` beside it is its declaration module, design principles 6.4).
+# stands for (the `.cml` beside it is its declaration module, design principles 9.4).
 
 [[tests]]
 name = "cmo_beside_cml_is_the_module"
-desc = "`thing.cmo` (a file the loader refuses) and `thing.cml` (3) beside the program: the name resolves to the `.cmo`, so the import fails with the loader's reason and the `.cml` is not used instead. The `.cml` beside a `.cmo` is its declaration module (design principles 6.4) and never replaces it."
+desc = "`thing.cmo` (a file the loader refuses) and `thing.cml` (3) beside the program: the name resolves to the `.cmo`, so the import fails with the loader's reason and the `.cml` is not used instead. The `.cml` beside a `.cmo` is its declaration module (design principles 9.4) and never replaces it."
 kind = "negative"
 case = "../../../cases/modules/module_resolution/only_cml_and_cmo/cmo_beside_cml/main.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -138,7 +138,7 @@ expect_exit = 1
 expect_output_contains = ["Module 'thing' not found", "Found .cmo but load failed", "thing.cmo"]
 
 # A file is a module and the module's name is the file's name, for the entry file too (design
-# principles 10.2): `counts.cml` is the module `counts`, so `counts::twice` is that module's own
+# principles 14.2): `counts.cml` is the module `counts`, so `counts::twice` is that module's own
 # function. With the placeholder name `main` the qualified reference resolved to nothing.
 
 [[tests]]

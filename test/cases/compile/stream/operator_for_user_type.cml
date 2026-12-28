@@ -1,8 +1,8 @@
-// `for` is an operator (design principles 4.3). A type says how a loop walks it with
+// `for` is an operator (design principles 6.3). A type says how a loop walks it with
 // `func operator for(v: V) => T..`: the operator's group is `__iter__`, as `[]`'s is `__idx__`,
 // and `for x in v` is the call `__iter__(v)` whose answer the loop reads round by round.
 //
-// What it answers is what the loop reads, so the answer is a stream (design principles 5.4): the
+// What it answers is what the loop reads, so the answer is a stream (design principles 5.2): the
 // operator hands the rounds of the walk as a stream, one pull per round.
 
 type Counter = {

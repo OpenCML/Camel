@@ -40,7 +40,7 @@ std::unordered_map<std::string, operator_t> optimizerKernels();
 std::vector<std::string> optimizerUris();
 
 /// The subset of `optimizerUris` whose answer is the tree it is handed, so the memory plan counts
-/// the call as an update of that operand (design principles 10.5).
+/// the call as an update of that operand (design principles 3.5).
 std::vector<std::string> optimizerReusingUris();
 
 } // namespace camel::nn

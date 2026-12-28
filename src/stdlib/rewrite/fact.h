@@ -24,7 +24,7 @@
  * T)`): the compiler writes the types the query's instance was resolved with into the call, they
  * name the functions the fact is made of, and the key carries them with the `with` arguments
  * (`user.fact.range<int>`, `user.fact.range<int, 5>`) -- rewrite design 7.5, design principles
- * 5.9. A query takes nodes, as it always has: what the engine is handed is the node of the value
+ * 7.9. A query takes nodes, as it always has: what the engine is handed is the node of the value
  * the fact is about.
  */
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The rules a ruleset module files, as the kernel keeps them (core abstractions §6, §7).
+ * The rules a ruleset module files, as the kernel keeps them (docs/internals/passes-rewrite.cn.md).
  *
  * A ruleset is a compile-time value. The compiler reads a `rule` declaration once -- when the
  * module's declarations are read, where the rule's two sides are still syntax -- and what it learns
@@ -116,7 +116,7 @@ struct RuleObject {
     ///
     /// This is the other half of a duplicate: two laws of one key whose parameter types are the
     /// same list can answer for the same operands and cannot be told apart, while two whose lists
-    /// differ are two laws of two shapes (design principles 5.4).
+    /// differ are two laws of two shapes (design principles 7.4).
     std::optional<std::vector<const camel::core::type::Type *>> parameterTypes;
     /// The rule's tokens in its module's buffer, for a diagnostic about the rule itself.
     uint32_t tokenStart = 0;

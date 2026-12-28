@@ -19,12 +19,12 @@
  * callee's `with` parameters follow the function on that list (a `with` parameter is how a function
  * is given its weights, so a tagged function that takes one is compiled like one that does not), and
  * the node written in the call's place keeps the call's place in the ordering
- * (docs/design/effects/edges.cn.md 4), so what runs
+ * (docs/design/evaluation/evaluation.cn.md 7), so what runs
  * before and after the call still does.
  *
  * The surface is declared, not exported by the module's C++: the kernel, the executor and the
  * purity live in `src/stdlib/jit/`, and the declaration is the one source of the signature
- * (design principles 6.4).
+ * (design principles 9.4).
  */
 
 // The two names the declarations below are written with: the result type of a call through a

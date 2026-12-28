@@ -1,6 +1,6 @@
 /**
  * Keeping the array a loop's state held, then growing that state again: the value kept is the
- * array as it was, not the array as it ends up (design principles 10.5 and 11.3). A loop state
+ * array as it was, not the array as it ends up (design principles 3.5 and 14.5). A loop state
  * that the round hands to another value -- `seen = seen->append<acc>` stores it in a slot,
  * `seen[i] = acc` writes it into a slot -- has a second holder, so the round's append copies.
  * A state nothing else holds (`seen` itself) still appends in place: the decision is a condition

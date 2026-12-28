@@ -1,6 +1,6 @@
 /**
  * A local variable of the function may not share the name of a dimension its signature binds:
- * the dimension name lives only in the types (design principles 5.4; types.cn.md 5.2).
+ * the dimension name lives only in the types (design principles 7.4; types.cn.md 5.2).
  */
 func f(x: f32[n], y: f32[n]) => int {
     let n = 3

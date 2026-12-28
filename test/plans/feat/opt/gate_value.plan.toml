@@ -91,13 +91,13 @@ verify_script = '''
  // Red as `a gate that waits for nothing remained`.
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.kind==='sync'&&e.target===n.id)),'a gate that waits for nothing remained');
  const node=id=>g.nodes.find(n=>n.id===id);
- // The graph has three kinds of edge: data, sync and order (docs/design/effects/edges.cn.md 1).
+ // The graph has three kinds of edge: data, sync and order (docs/design/evaluation/evaluation.cn.md 2).
  // Red as `a control edge is back`.
  assert(g.edges.every(e=>e.kind!=='control'),'a control edge is back');
  // Red as `RNG ordering lost`: a key is drawn before the seed it comes from.
  assert(g.edges.some(e=>e.kind==='order'&&node(e.source).label==='rand:seed'&&node(e.target).label==='rand:next_key'),'RNG ordering lost');
  // The return completes through the chain's tail: in this model that is the exit gate's `sync`
- // predecessor (docs/design/effects/edges.cn.md:54), not a control edge -- the model dropped those.
+ // predecessor (docs/design/evaluation/evaluation.cn.md), not a control edge -- the model dropped those.
  // Red as `return completion lost`.
  assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label==='std:io/println'&&e.target===g.exit),'return completion lost');
 }
@@ -121,13 +121,13 @@ verify_script = '''
  // Red as `a gate that waits for nothing remained`.
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.kind==='sync'&&e.target===n.id)),'a gate that waits for nothing remained');
  const node=id=>g.nodes.find(n=>n.id===id);
- // The graph has three kinds of edge: data, sync and order (docs/design/effects/edges.cn.md 1).
+ // The graph has three kinds of edge: data, sync and order (docs/design/evaluation/evaluation.cn.md 2).
  // Red as `a control edge is back`.
  assert(g.edges.every(e=>e.kind!=='control'),'a control edge is back');
  // Red as `RNG ordering lost`: a key is drawn before the seed it comes from.
  assert(g.edges.some(e=>e.kind==='order'&&node(e.source).label==='rand:seed'&&node(e.target).label==='rand:next_key'),'RNG ordering lost');
  // The return completes through the chain's tail: in this model that is the exit gate's `sync`
- // predecessor (docs/design/effects/edges.cn.md:54), not a control edge -- the model dropped those.
+ // predecessor (docs/design/evaluation/evaluation.cn.md), not a control edge -- the model dropped those.
  // Red as `return completion lost`.
  assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label==='std:io/println'&&e.target===g.exit),'return completion lost');
 }
@@ -136,7 +136,7 @@ tier = "slow"
 
 [[tests]]
 name = "other_wait.graph"
-desc = "A wait the value's own producer does not carry is moved to the consumer, and the value a consumer reads is the value the producer made: what a print reads, once the forwarding gates it passes through are looked through, is the `dtod` node itself -- a gate orders the value it reads and changes nothing else (docs/design/effects/edges.cn.md 4.6), and the prints still happen in the source's order."
+desc = "A wait the value's own producer does not carry is moved to the consumer, and the value a consumer reads is the value the producer made: what a print reads, once the forwarding gates it passes through are looked through, is the `dtod` node itself -- a gate orders the value it reads and changes nothing else (docs/design/graph-model/model.cn.md 5.2), and the prints still happen in the source's order."
 case = "../../../cases/opt/generic/gate_value_dependency.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jgir", "std::nop"]
 verify_script = '''
@@ -154,7 +154,7 @@ verify_script = '''
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'ordinary consumer gates remained');
  const node=id=>g.nodes.find(n=>n.id===id);
  // The value a print reads, with the forwarding gates it passes through looked through: a GATE
- // orders the value it reads and changes nothing else (docs/design/effects/edges.cn.md 4.6).
+ // orders the value it reads and changes nothing else (docs/design/graph-model/model.cn.md 5.2).
  const printedValue=n=>{
   let cur=n;
   for(let step=0;step<32;++step){

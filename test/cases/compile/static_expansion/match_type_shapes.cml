@@ -1,5 +1,5 @@
 /**
- * `match type` selects by the shape of a type at instantiation (design principles 5.5, R3).
+ * `match type` selects by the shape of a type at instantiation (design principles 7.5, R3).
  * Structures and ordinary tuples are the two inner shapes; `_` takes every other type. Only the
  * selected case is built: the `tuple` case of `selected` contains a type error that must not be
  * reported while the case is not selected.

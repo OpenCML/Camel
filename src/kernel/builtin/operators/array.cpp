@@ -12,8 +12,8 @@
  * Each is here because composing it from the built-in operators would cost more than its size: a
  * sort written with recursion would recurse once per element, and a reduction written with
  * `fold` calls the combining function once per element through the interpreter instead of
- * sweeping the array (design principles 10.4). The sort has an in-place form: the compiler
- * rewrites `xs = xs->sort` to it when nothing else refers to the array (design principles 11.3),
+ * sweeping the array (design principles 8.8). The sort has an in-place form: the compiler
+ * rewrites `xs = xs->sort` to it when nothing else refers to the array (design principles 14.5),
  * so the form changes its operand and its result is that operand.
  */
 
@@ -60,7 +60,7 @@ template <typename T> bool numberLess(T a, T b) {
         if (std::isnan(a))
             return false;
         // -0 is below +0, so that the order of two zeros does not depend on where they stand
-        // (design principles 7.7: the order `min` and `max` use).
+        // (design principles 8.7: the order `min` and `max` use).
         if (a == b)
             return std::signbit(a) && !std::signbit(b);
     }
@@ -183,8 +183,8 @@ ARRAY_ARGSORT_IMPL(f6, Float16)
 constexpr size_t kOutsideRegionMinElements = 4096;
 
 // Sorts `arr` and returns it: a copy of it, as the array a program passes is never changed
-// (design principles 11.3), or, for the in-place form (`inPlace`), the array itself, which the
-// compiler hands over only when no one else refers to it (design principles 11.3;
+// (design principles 14.5), or, for the in-place form (`inPlace`), the array itself, which the
+// compiler hands over only when no one else refers to it (design principles 14.5;
 // Builder::inPlaceRebindingOf). The elements are numbers: the slots hold no references, so
 // reordering them needs no write barrier. The order is the one `argsort` gives, ties in their
 // original order, so `sort(xs)` and `xs[argsort(xs)]` are the same bits (the Camel body of `sort`
@@ -199,7 +199,7 @@ template <typename T> Array *sortedSlots(Array *arr, const ArrayType *arrType, b
     // The in-place form is only taken when the storage is this value's alone; a view or an
     // imported (external) buffer means someone else sees the old order. Where the memory plan
     // could not prove the old value has no other observer, this is the answer of the array
-    // itself (docs/design/arrays-memory/README.cn.md 4.3.1).
+    // itself (docs/design/values/semantics.cn.md 2).
     const bool ownStorage = inPlace && arr->writableInPlace();
     Array *target         = ownStorage ? arr
                                        : static_cast<Array *>(arr->cloneAt(
@@ -395,7 +395,7 @@ std::unordered_map<std::string, operator_t> getArrayOpsMap() {
         // and so does its `dim`.
     };
     // The sorting family, one operator per element type (kSortTypes): `sort_<t>` returns a new
-    // array (design principles 11.3) and `sort_<t>_in_place` is the form the compiler calls for
+    // array (design principles 14.5) and `sort_<t>_in_place` is the form the compiler calls for
     // `xs = xs->sort` (OperatorTable::setInPlaceForm); no program names either. The element type
     // is in the name because the executor takes exactly one, which is what the declaration the
     // call compiled through fixed.
@@ -441,7 +441,7 @@ std::unordered_map<std::string, operator_t> getArrayOpsMap() {
 void declareArrayOperatorFacts() {
     auto &table = camel::core::OperatorTable::instance();
     // Every operator that returns an array returns a new one: none of them changes its argument
-    // (design principles 11.3). Only one name per operation is kept (11.3: `sort`, not `sorted`),
+    // (design principles 14.5). Only one name per operation is kept (11.3: `sort`, not `sorted`),
     // and there is one name per element type, because one executor takes one element type.
     table.declare(
         "array",
@@ -485,13 +485,13 @@ void declareArrayOperatorFacts() {
          {"merge_sorted_f", true},
          {"merge_sorted_d", true}});
     // The sorts: the returning form of every element type, and the in-place form the compiler
-    // introduces for `xs = xs->sort` (design principles 11.3; Builder::inPlaceRebindingOf). The
+    // introduces for `xs = xs->sort` (design principles 14.5; Builder::inPlaceRebindingOf). The
     // in-place form changes the array it is given, so it is not pure; what it changes is the
     // program's own variable, so it has no effect outside the program. It changes the array and
     // returns it, so it is a read-modify-write of its first operand, an object, whole
-    // (docs/design/op-semantics 8), and it reuses its operand — the one fact the temporary-value
-    // analysis needs. Sorting never faults now: an element type the sorts have no executor for
-    // has no declaration either, and the call is refused where it is written.
+    // (docs/design/operators/record.cn.md 1), and it reuses its operand — the one fact the
+    // temporary-value analysis needs. Sorting never faults now: an element type the sorts have no
+    // executor for has no declaration either, and the call is refused where it is written.
     using namespace camel::core::sem;
     for (const SortType &type : kSortTypes) {
         const std::string name = sortFormName(type.suffix, false);

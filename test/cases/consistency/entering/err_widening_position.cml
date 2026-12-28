@@ -1,6 +1,6 @@
 /**
  * A number of one type does not enter a position of another, however safe the widening is
- * (design principles 5.1: "数值类型之间不做隐式转换"). `i32` into `int` is the widening no value can
+ * (design principles 7.1: "数值类型之间不做隐式转换"). `i32` into `int` is the widening no value can
  * lose, and it is still a conversion: the compiler inserts no step for it, so the call is a type
  * error that names both types, and the program has to write `int(x)`.
  *

@@ -3,7 +3,7 @@
 
 /*
  * `reinterp<H>(f)`: the one entry of the program transforms (design 4.1,
- * `docs/design/program-transforms/README.cn.md`).
+ * `docs/design/transforms/README.cn.md`).
  *
  * `H` is a rule set: the value a ruleset module exports as `rules`, whose type is that module's own
  * nominal `RuleSet` (`stdlib/rulesets/jvp.cml`, `vmap.cml`, `transpose.cml`). `reinterp<jvp>(f)` is

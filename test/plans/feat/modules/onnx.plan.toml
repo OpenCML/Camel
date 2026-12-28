@@ -218,7 +218,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "export_each_range"
-desc = "A comprehension over a range exports as the LOOP it is. `[i * 2 for i in 0..n]` has the positions of the interval as its rounds and no array of them ever exists (design principles 4.2), and the collection slot the LOOP carries is what the rounds' values are collected in: the model is one `Loop` whose trip count the model computes (`Sub`, the `n - 0` the interval is) and whose body appends one value a round, with nothing unrolled, no array kernel, and the mark the comprehension wrote (`repetition.ordered=comprehension`) in the node's metadata. The bound comes from the model input, so the interval is not folded away and the model counts its own rounds; the values on the exported model for n = 0, 1 and 7 are `[]`, `[0]` and `[0, 2, 4, 6, 8, 10, 12]`, what the interpreter prints."
+desc = "A comprehension over a range exports as the LOOP it is. `[i * 2 for i in 0..n]` has the positions of the interval as its rounds and no array of them ever exists (design principles 6.2), and the collection slot the LOOP carries is what the rounds' values are collected in: the model is one `Loop` whose trip count the model computes (`Sub`, the `n - 0` the interval is) and whose body appends one value a round, with nothing unrolled, no array kernel, and the mark the comprehension wrote (`repetition.ordered=comprehension`) in the node's metadata. The bound comes from the model input, so the interval is not folded away and the model counts its own rounds; the values on the exported model for n = 0, 1 and 7 are `[]`, `[0]` and `[0, 2, 4, 6, 8, 10, 12]`, what the interpreter prints."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_each_range.cml"
 backends = false
@@ -410,7 +410,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "export_import_order"
-desc = "Importing onnx before tensor keeps a single tensor module (one operator registry), so inference still knows shapes: the export of the layer_norm/matmul graph reaches emission and writes a model. The lowering of `layer_norm` leaves a keeper in the graph, and what it leaves is a `GATE` -- one data port, one sync predecessor (design principles 3.3, edges.cn.md 5.3) -- which the export carries as the plain value it forwards, so the purity check no longer refuses the program. Until the keeper operator `:op/keep` was removed this case was the record of an exporter defect: the purity check read `impure operator 'std:op/keep'` and no model was written. What it pins now is the pair: the program says `exported`, exits 0, and leaves a model on disk that the importer reads back."
+desc = "Importing onnx before tensor keeps a single tensor module (one operator registry), so inference still knows shapes: the export of the layer_norm/matmul graph reaches emission and writes a model. The lowering of `layer_norm` leaves a keeper in the graph, and what it leaves is a `GATE` -- one data port, one sync predecessor (design principles 3.3, docs/design/graph-model/model.cn.md 5.3) -- which the export carries as the plain value it forwards, so the purity check no longer refuses the program. Until the keeper operator `:op/keep` was removed this case was the record of an exporter defect: the purity check read `impure operator 'std:op/keep'` and no model was written. What it pins now is the pair: the program says `exported`, exits 0, and leaves a model on disk that the importer reads back."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_import_order.cml"
 args = ["${case}"]
@@ -1230,7 +1230,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "export_var_outer"
-desc = "A `var` declared in the enclosing function and read by the exported lambda is a value the lambda holds from where it was made (design principles 3.5, 197), so the model has it as a constant: the program's `model`/`save` pair writes the model. The cell lowering refused it, because a cell is state outside the model; there is no cell now."
+desc = "A `var` declared in the enclosing function and read by the exported lambda is a value the lambda holds from where it was made (design principles 3.5), so the model has it as a constant: the program's `model`/`save` pair writes the model. The cell lowering refused it, because a cell is state outside the model; there is no cell now."
 kind = "positive"
 case = "../../../cases/modules/onnx/refusals/var_outer.cml"
 args = ["${case}"]
@@ -1246,7 +1246,7 @@ timeout_ms = 8000
 # translates the same case through the pass and asserts the file it wrote.
 [[tests]]
 name = "export_fused_linear"
-desc = "A linear group marked by tensor::fuse exports as the program's operators: MatMul, Add and Relu, with no fused operator name (design principles 9.6)."
+desc = "A linear group marked by tensor::fuse exports as the program's operators: MatMul, Add and Relu, with no fused operator name (design principles 10.5)."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_fused_linear.cml"
 args = ["${case}", "tensor::fuse", "std::nvm"]
@@ -1271,7 +1271,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "export_fused_linear.nofuse"
-desc = "The same linear layer without tensor::fuse exports the same three operators: the pass only records an attribute (design principles 9.6), so the exporter's view does not depend on it."
+desc = "The same linear layer without tensor::fuse exports the same three operators: the pass only records an attribute (design principles 10.5), so the exporter's view does not depend on it."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_fused_linear.cml"
 args = ["${case}", "std::nvm"]
@@ -1292,7 +1292,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "export_canonical_kernel_refused"
-desc = "tensor::fuse safe_fp=true records tensor.kernel=canonical on the product (design principles 7.4); an ONNX MatMul cannot promise the canonical accumulation order, so onnx.export_model refuses at the recorded attribute, names the attribute and the node, and writes no model. A silent drop would make the exported model compute something the program did not promise. The refusal is the error value of the export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it as an unhandled error at the attribute's node."
+desc = "tensor::fuse safe_fp=true records tensor.kernel=canonical on the product (design principles 8.4); an ONNX MatMul cannot promise the canonical accumulation order, so onnx.export_model refuses at the recorded attribute, names the attribute and the node, and writes no model. A silent drop would make the exported model compute something the program did not promise. The refusal is the error value of the export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it as an unhandled error at the attribute's node."
 kind = "negative"
 case = "../../../cases/modules/onnx/export_canonical_kernel.cml"
 args = ["${case}", "tensor::fuse safe_fp=true", "std::nvm"]
@@ -1310,7 +1310,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "export_strict_refused"
-desc = "#strict (design principles 7.4) promises the canonical algorithm bit for bit, which an ONNX MatMul cannot carry; onnx.export_model refuses at the strict attribute, names it, and writes no model. The refusal is the error value of the export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it as an unhandled error."
+desc = "#strict (design principles 8.4) promises the canonical algorithm bit for bit, which an ONNX MatMul cannot carry; onnx.export_model refuses at the strict attribute, names it, and writes no model. The refusal is the error value of the export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it as an unhandled error."
 kind = "negative"
 case = "../../../cases/modules/onnx/export_strict.cml"
 args = ["${case}", "std::nvm"]
@@ -1318,7 +1318,7 @@ envs = ["ONNX_OUT=${test_tmp}/export_strict.onnx"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
 expect_diagnostic_code = "0x04000051"
-expect_output_contains = ["attribute 'strict'", "cannot be exported", "design principles 7.4"]
+expect_output_contains = ["attribute 'strict'", "cannot be exported", "design principles 8.4"]
 expect_output_not_contains = [":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
@@ -1834,7 +1834,7 @@ tier = "slow"
 
 [[tests]]
 name = "ort_slice_bounds"
-desc = "A slice whose end depends on the model input (x[0 : int(sum(x))]) exported alone and inside a branch on the data: on ONNX Runtime, ends within [0, n] give the NumPy slice and any other end makes the run fail, as Camel faults (design principles 3.9; a bound of the core's slice node is a position from 0 to the length and a negative one is the fault, so the negative ends are outside). The ONNX Slice alone clamps, so each bound the exporter cannot prove in range goes through a Gather guard; it used to return the clamped slice."
+desc = "A slice whose end depends on the model input (x[0 : int(sum(x))]) exported alone and inside a branch on the data: on ONNX Runtime, ends within [0, n] give the NumPy slice and any other end makes the run fail, as Camel faults (design principles 3.6; a bound of the core's slice node is a position from 0 to the length and a negative one is the fault, so the negative ends are outside). The ONNX Slice alone clamps, so each bound the exporter cannot prove in range goes through a Gather guard."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_slice_bounds.py"
@@ -1851,7 +1851,7 @@ tier = "slow"
 
 [[tests]]
 name = "ort_argmax"
-desc = "argmax over axis 1, over axis 1 with keepdims and over axis 0, exported from a float input and from an int64 input: on ONNX Runtime the results follow design principles 7.7 on the cases that separate the rule from what ONNX ArgMax guarantees (a NaN first, all NaN, ties, +0 above -0, negative values, another axis) and on random inputs with NaNs and signed zeros. The exporter composes the rule (the first NaN, then the first maximum with +0 above -0) because ONNX ArgMax orders -0 and +0 the same and does not state its NaN behavior."
+desc = "argmax over axis 1, over axis 1 with keepdims and over axis 0, exported from a float input and from an int64 input: on ONNX Runtime the results follow design principles 8.7 on the cases that separate the rule from what ONNX ArgMax guarantees (a NaN first, all NaN, ties, +0 above -0, negative values, another axis) and on random inputs with NaNs and signed zeros. The exporter composes the rule (the first NaN, then the first maximum with +0 above -0) because ONNX ArgMax orders -0 and +0 the same and does not state its NaN behavior."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/ort_argmax.py"
@@ -2788,7 +2788,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "export_var_append"
-desc = "export_model of a function that grows an array with `acc = acc->append<v>` (design principles 11.3): refused at the append with a message naming it (the exporter lowers the array a collecting loop carries as an ONNX sequence, and no growing array anywhere else); the program's own run before the export still prints the tensor. The refusal is the error value of the export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it as an unhandled error at the append."
+desc = "export_model of a function that grows an array with `acc = acc->append<v>` (design principles 14.5): refused at the append with a message naming it (the exporter lowers the array a collecting loop carries as an ONNX sequence, and no growing array anywhere else); the program's own run before the export still prints the tensor. The refusal is the error value of the export_model call (`ExportUnsupported`), which nothing handles, so the exit reports it as an unhandled error at the append."
 kind = "negative"
 case = "../../../cases/modules/onnx/export_var_append.cml"
 args = ["${case}", "std::macro"]
@@ -2894,7 +2894,7 @@ tier = "slow"
 
 [[tests]]
 name = "export_index_axis"
-desc = "The index forms on a dimension other than the first export as one ONNX Gather each (design principles 5.4): `x[:, 0]` is a Gather along axis 1 with a scalar index, which drops that dimension, and `x[:, idx]` the same Gather with the indices as an i64 tensor, which keeps the axis at the indices' length."
+desc = "The index forms on a dimension other than the first export as one ONNX Gather each (design principles 7.4): `x[:, 0]` is a Gather along axis 1 with a scalar index, which drops that dimension, and `x[:, idx]` the same Gather with the indices as an i64 tensor, which keeps the axis at the indices' length."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_index_axis.cml"
 args = ["${case}"]

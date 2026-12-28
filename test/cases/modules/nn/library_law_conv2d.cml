@@ -24,7 +24,7 @@ import rulesets.jvp
 import { sum } from tensor
 import { jvp } from transforms
 
-/// The engine's spelling: the kernel is the `with` parameter (design principles 9.9).
+/// The engine's spelling: the kernel is the `with` parameter (design principles 12.1).
 with <w: float[1, 1, 2, 2]>
 func loss_engine(x: float[1, 1, 3, 3], b: float[1]) => float {
     return sum(conv2d<1, 0>(x, w, b))

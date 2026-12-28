@@ -2,7 +2,7 @@
 // prints for it, and as the word the code `std::cpp` writes for the same node hands the standalone
 // runtime (`rt::Reuse`, camel/standalone/array.h).
 //
-// This is the check the "one place" rule of docs/design/arrays-memory/README.cn.md 4.3.1 needs
+// This is the check the "one place" rule of docs/design/values/semantics.cn.md 2 needs
 // while the decision is still made in the build: the reading and the generated program must name
 // the same answer for the same node, in the same order. A back end that decided again would show
 // here as a word that is not the reading's, and a reading that stopped reading the plan would show

@@ -261,7 +261,7 @@ expect_output_contains = ["Invalid argument of 'math.shl': the shift count 16 is
 
 [[tests]]
 name = "integers.constant_pow_zero_negative"
-desc = "`0 ^ -1` is left by `opt::fold` with a ConstantExpressionFaults warning at `^`, and the run faults with DivisionByZero at the same place (design principles 3.9, `operators/integers` 2)."
+desc = "`0 ^ -1` is left by `opt::fold` with a ConstantExpressionFaults warning at `^`, and the run faults with DivisionByZero at the same place (design principles 3.6, `operators/integers` 2)."
 kind = "behavior"
 case = "../../../cases/compile/integers/constant_pow_zero_negative.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

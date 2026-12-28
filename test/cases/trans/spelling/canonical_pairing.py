@@ -1,6 +1,6 @@
 """Two writings, one transform, one canonical form -- and a transform that breaks that.
 
-The acceptance of the spelling lane (design principles 9.5, "the graph interface does not see the
+The acceptance of the spelling lane (design principles 10.4, "the graph interface does not see the
 spelling"), made measurable:
 
   1. `greedy::fuse`, a greedy fusion written in Camel (`test/cases/trans/spelling/greedy.cml`),

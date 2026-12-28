@@ -31,7 +31,7 @@ func loss() => float {
 }
 // The axis is a position counted from 0: this read used to write `-2` for the same lane of a rank-3
 // operand, and the two spellings are one axis only while an axis counted from the end is accepted
-// (design principles 5.4).
+// (design principles 7.4).
 with <x: f32[...]>
 func negative_loss() => float {
     return float(sum(mark(sum<1>(x)) * weights))

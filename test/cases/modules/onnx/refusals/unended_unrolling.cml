@@ -1,7 +1,7 @@
 /**
  * A constant typed by a declared struct type that says neither element type nor shape, used
  * inside a recursion, as a **program that runs**. Since a struct type's identity is its
- * declaration (design principles 5.2), the literal `{ w: weights }` is a value of `P`, and `m` is
+ * declaration (design principles 7.2), the literal `{ w: weights }` is a value of `P`, and `m` is
  * a `P` wherever it is seen, including where the recursion is called. The loop is therefore the
  * same at every level, the simplification ends, and the recursion computes an answer.
  *

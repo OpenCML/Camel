@@ -76,7 +76,7 @@ FunctionType *jvpOperatorSignature(FunctionType *function) {
     // parameter of that body a pair of ports, so it takes any number of ordinary parameters (at
     // least one). A `with` parameter is not a reason to refuse: the lift writes that parameter a
     // port of its own and lists it among the lifted graph's `with` ports, so the captured value
-    // enters by a port and the body reads it as it did (design principles 9.9: what `grad`
+    // enters by a port and the body reads it as it did (design principles 12.1: what `grad`
     // differentiates is the first `with` parameter -- the weights -- and `vjp` is
     // `transpose(split(jvp(f)))`, so a `jvp` that refuses every function carrying a weight makes a
     // gradient of the weights impossible to build rather than merely unwritten). Its tangent is the
@@ -129,7 +129,7 @@ class JvpResolver final : public FuncTypeResolver {
                 "`jvp` takes a function of at least one ordinary parameter: a lifted function's "
                 "parameters are the value and its tangent, and there has to be one to lift");
         }
-        // The only question asked of a parameter is the one design principles 9.9 asks of every
+        // The only question asked of a parameter is the one design principles 12.1 asks of every
         // value -- does its type have a tangent space -- and the answer is the type's own
         // (`tangentSpaceOf`, `Tangent<T>`), never this transform's state. The two branches that
         // stood here said more than the law does: one refused every parameter that was not a
@@ -151,7 +151,7 @@ class JvpResolver final : public FuncTypeResolver {
             }
         }
         // The result is a value the caller receives, so its tangent is the one a user's
-        // gradient question gets (`gradientTypeOf`, design principles 9.9): a number or a
+        // gradient question gets (`gradientTypeOf`, design principles 12.1): a number or a
         // boolean is its own tangent, with the value zero, and only a type nothing can
         // differentiate (`string`, a function) has none. The machinery keeps its own
         // narrower answer; that one is the transform's business, not the caller's.
@@ -689,7 +689,7 @@ void printJvpCallReading(std::ostream &os, FunctionType *function, const Functio
 // a step either has a rule or says it has none, and it has no shape without one.
 const std::vector<oper_group_ptr_t> &operatorGroups() {
     static const std::vector<oper_group_ptr_t> groups = {
-        // One rule: `jvp` takes a function and gives its forward transform (design principles 9.9
+        // One rule: `jvp` takes a function and gives its forward transform (design principles 12.1
         // put the seed in the transformed function's parameters, not in a second argument here).
         OperatorGroup::create("jvp", {{"transforms:jvp", std::make_shared<JvpResolver>()}}),
     };

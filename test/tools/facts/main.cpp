@@ -732,10 +732,10 @@ int runSelfCheck() {
     // The owner answers one identity for both versions: the graph was re-encoded around a node
     // nobody touched, and the version the fact was read from ends. The fact is about the graph, so
     // it moves to the version that is still there -- and is revalidated against it, because what it
-    // reported reading did not change (architecture, core abstractions 1).
+    // reported reading did not change (docs/internals/facts.cn.md 2).
     //
     // Two versions that are both alive are *not* one graph: a value transaction hands out a copy
-    // while the original keeps running (design principles 9.1), so an entry is only found again by
+    // while the original keeps running (design principles 10.1), so an entry is only found again by
     // the object it was re-anchored on, never by the identity alone.
     const facts::KindId reportedKind = facts::registerKind<std::uint32_t>(facts::Kind<std::uint32_t>{
         .key        = "check.reported",

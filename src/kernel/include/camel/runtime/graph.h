@@ -8,7 +8,7 @@
  * the reachable compile graph closure is materialized into immutable runtime
  * graph objects. Runtime execution then consumes GCGraph directly.
  *
- * The frozen layout (docs/design/graph-model, section 4.1; migration step 3):
+ * The frozen layout (docs/design/graph-model/storage.cn.md, section 2.1; migration step 3):
  * 1. A node is a fixed 28-byte record (GCNode) in one array; its NodeId (gc_node_ref_t) is its
  *    index in that array, from 0 to nodeCount() - 1. A sentinel record follows the last node.
  * 2. Each edge is stored once, as an entry of the input table: a node's inputs are one run of
@@ -22,9 +22,10 @@
  * 6. The source position of each node is a column parallel to the records (nodeOrigin): one
  *    32-bit origin id per node, 0 when the node has none. Beside it, only in a graph where some
  *    node has any, the numeric permissions the program granted with the standard permission
- *    tags: one mask per node (nodePermissions; design principles 7.5, docs/design/op-semantics
- *    6.3), and the attributes libraries attached to the nodes: one 32-bit interned set per node
- *    (nodeAttrs; camel/core/node_attrs.h, language reference 7.6).
+ *    tags: one mask per node (nodePermissions; design principles 8.5,
+ * docs/design/operators/permissions.cn.md 5), and the attributes libraries attached to the nodes:
+ * one 32-bit interned set per node (nodeAttrs; camel/core/node_attrs.h, docs/reference/tags.cn.md
+ * 1).
  * 7. A graph refers to other graphs only through its reference table (refs(), design 3.7): a
  *    by-value entry holds the graph itself, and a by-name entry names an environment-table entry
  *    by its encoded key. A FUNC node names its callee by an index into it (GCFuncRef), and the
@@ -105,9 +106,10 @@ class Program;
 
 namespace camel::runtime {
 
-/// What a validator may assume of a graph and what it must check (docs/design/graph-store 3.7,
-/// 5.4). The checks that every state shares (references, branch arms, the types of the slots, the
-/// types along the edges, no cycle of inputs) are not listed; this is what differs:
+/// What a validator may assume of a graph and what it must check
+/// (docs/design/graph-model/model.cn.md 9, 5.4). The checks that every state shares (references,
+/// branch arms, the types of the slots, the types along the edges, no cycle of inputs) are not
+/// listed; this is what differs:
 ///  - Executable: every value has one writing and the graph has no cycle of inputs. The state a
 ///    back end runs.
 ///  - Tabled: some value has several writings (an equivalence table on the graph). Not
@@ -137,7 +139,7 @@ enum class GCFillKind : uint8_t {
     Struct          = 2,
 };
 
-/// The role of a data port (docs/design/effects/edges.cn.md 1.5): the ordinary argument of the
+/// The role of a data port (docs/design/graph-model/model.cn.md 5.1): the ordinary argument of the
 /// callee's signature, or the context (`with`) argument. The role is a property of the port, not a
 /// second edge kind: there is one data edge kind, and each of its ports carries one of these.
 enum class PortRole : uint8_t {
@@ -177,7 +179,7 @@ bool shouldTraverseStaticSlotType(camel::core::type::Type *type);
 /// `with` ports and the closure nodes the graph exports, over the norm, `with`, control and sync
 /// inputs, with a loop's region ports and a branch's join. A node outside it can never be run or
 /// read by the program, so a value it reads is read by nobody -- which is what lets a write whose
-/// only reader is such a node be called dead (design principles 3.1, 9.7). Sorted by ref.
+/// only reader is such a node be called dead (design principles 3.1, 11.1). Sorted by ref.
 std::vector<gc_node_ref_t> liveNodesOf(const GCGraph &graph);
 
 /// The aggregate questions of `camel/runtime/draft.h`, asked of a frozen graph: how many members
@@ -206,10 +208,10 @@ namespace graph {
 } // namespace graph
 
 /// Whether a node owns a control region of this graph, and so stands on the outside for what runs
-/// inside it (`docs/design/effects/edges.cn.md` 4.6): a `PICK`, a `LOOP` or an `EACH` that carries
-/// an arm, a part of a loop, or the body (and condition) of a repetition. Such a node computes
-/// nothing itself and still carries an order edge -- an each's rounds have no order among them, and
-/// the region it stands for is still a statement of the graph.
+/// inside it (`docs/design/graph-model/model.cn.md` 5.2): a `PICK`, a `LOOP` or an `EACH` that
+/// carries an arm, a part of a loop, or the body (and condition) of a repetition. Such a node
+/// computes nothing itself and still carries an order edge -- an each's rounds have no order among
+/// them, and the region it stands for is still a statement of the graph.
 bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref);
 
 /// Whether an order edge ending on this node says nothing: the node may be arranged freely and does
@@ -254,7 +256,7 @@ uint64_t graphRevision(const camel::graph::Graph &graph);
 /// rule; 0 for a graph the runtime does not hold.
 uint64_t graphNodeVersion(const camel::graph::Graph &graph, gc_node_ref_t node);
 
-/// What a graph does with a fault that reaches its exit (design principles 3.9): one of three
+/// What a graph does with a fault that reaches its exit (design principles 3.6): one of three
 /// closed values. An ordinary function and an ordinary block hand the fault to what called them;
 /// the root function ends the program at the position the fault carries; a `try` block's graph
 /// turns the faults that arose in it into error values. The value is kept in the graph's flags
@@ -286,7 +288,7 @@ enum GCGraphFlag : uint8_t {
     /// a graph is not in the executable state: it has no execution plan and no back end or
     /// exporter takes it; extraction brings it back.
     kGraphFlagHasWritings = 1 << 2,
-    /// The graph is the semantic body of an `#impl` function (design principles 10.4): an
+    /// The graph is the semantic body of an `#impl` function (design principles 8.8): an
     /// ordinary call of the function runs its kernel operator instead, and a consumer that must
     /// see inside (autodiff, fusion, export, a rule) reads this graph. `Program::implBodies`
     /// lists the graphs that carry it.
@@ -305,8 +307,8 @@ enum GCGraphFlag : uint8_t {
 /// kWritingDerived: congruence closure found the equivalence, it need not be stored.
 inline constexpr uint8_t kWritingDerived = 1 << 0;
 
-/// One equivalence between two nodes of a graph (docs/design/graph-store 3.1): they are writings
-/// of one value. A graph keeps the log of them (writings.h derives the classes from it).
+/// One equivalence between two nodes of a graph (docs/design/graph-model/storage.cn.md 5): they are
+/// writings of one value. A graph keeps the log of them (writings.h derives the classes from it).
 struct WritingUnion {
     gc_node_ref_t a = kInvalidNodeRef;
     gc_node_ref_t b = kInvalidNodeRef;
@@ -330,8 +332,8 @@ inline const std::string kYieldOperatorUriText{camel::core::uri::Yield};
 inline const std::string_view kYieldOperatorUri{kYieldOperatorUriText};
 inline constexpr gc_off_t kNoPayload = static_cast<gc_off_t>(-1);
 
-/// One node of a frozen graph: a fixed 28-byte record (docs/design/graph-model, 4.1). Its inputs
-/// and its payload are found through the graph (GCGraph::normInputsOf, nodeBodyAs).
+/// One node of a frozen graph: a fixed 28-byte record (docs/design/graph-model/storage.cn.md, 2.1).
+/// Its inputs and its payload are found through the graph (GCGraph::normInputsOf, nodeBodyAs).
 struct GCNode {
     GCNodeKind kind = GCNodeKind::Data;
     uint8_t flags   = 0;
@@ -418,7 +420,7 @@ static_assert(std::is_trivially_copyable_v<GCFuncRef>);
 /// arrays (its collection slots; 0 for a loop the source wrote, which has none), and where its
 /// elements come from (camel::core::LoopIterableForm: an array, or the pair of the interval's two
 /// bounds). A loop is its body *region* -- the condition and the body are two control regions of
-/// the same graph, sharing the frame of the computation around them (design principles 3.10) -- so
+/// the same graph, sharing the frame of the computation around them (design principles 4.3) -- so
 /// the node names no graph at all.
 struct GCLoopRef {
     camel::core::LoopKind kind                 = camel::core::LoopKind::While;
@@ -480,7 +482,7 @@ struct GCEachRef {
     /// The form of the iteration space, one byte: 0 when the rounds are the elements of an array,
     /// 1 when the space is a range, iterated by index -- the element of a round is computed from
     /// the range's two bounds and the round's number, and no array of it is ever built (design
-    /// principles 4.2, "范围直接按下标迭代，不先转成数组"). Only 0 and 1 are ever written; the plan
+    /// principles 6.2, "范围直接按下标迭代，不先转成数组"). Only 0 and 1 are ever written; the plan
     /// that runs the EACH is the one that reads it (std/exec/exec_plan.cpp), exactly as it reads a
     /// LOOP's form. The byte was `reserved0`: it carries a meaning now, and a later meaning of this
     /// record does not take this byte again.
@@ -530,7 +532,7 @@ struct GCOperBody {
     /// the instance here -- the declaration's signature with the type variables its arguments
     /// bound. A reader asks the call it already is whether its inputs still fit (`graph_edges`
     /// does, for an OPER node whose inputs an edit re-pointed); it does not choose again, because
-    /// the choice is the compiler's (design principles 6.4: one rule, one place that reads it).
+    /// the choice is the compiler's (design principles 9.4: one rule, one place that reads it).
     camel::core::type::TypeId signature = camel::core::type::kNoTypeId;
 
     /// The URI of the operator. The view is owned by the symbol table and never invalidated;
@@ -568,13 +570,14 @@ constexpr bool isControlRegionKind(GCRegionKind kind) {
 
 /// Whether a control region's result adds its owner to the use relation as an ordinary reader.
 ///
-/// A control region's owner is a reader of the region's result (edges.cn.md 6.1). Where the owner
-/// already reads that value as an input -- a PICK's arm result, a LOOP's or EACH's body result --
-/// the input is that use and the owner is already in the user lists; where it does not, as for a
-/// loop filter's test or a segment of a region JOIN, the plan reads the result and no port states
-/// it. The read is still a use of the value, so both user indexes (the draft's lists and the frozen
-/// graph's `GCUseIndex`) add the owner as a Normal reader when this returns true. One rule, asked
-/// by both, keeps the two readings of "who used this value" the same.
+/// A control region's owner is a reader of the region's result
+/// (docs/design/graph-model/model.cn.md 5.4). Where the owner already reads that value as an input
+/// -- a PICK's arm result, a LOOP's or EACH's body result -- the input is that use and the owner is
+/// already in the user lists; where it does not, as for a loop filter's test or a segment of a
+/// region JOIN, the plan reads the result and no port states it. The read is still a use of the
+/// value, so both user indexes (the draft's lists and the frozen graph's `GCUseIndex`) add the
+/// owner as a Normal reader when this returns true. One rule, asked by both, keeps the two readings
+/// of "who used this value" the same.
 inline bool controlRegionResultAddsNormalReader(
     GCRegionKind kind, gc_node_ref_t result, gc_node_ref_t owner, bool ownerReadsResult) {
     return isControlRegionKind(kind) && result != kInvalidNodeRef && owner != kInvalidNodeRef &&
@@ -602,7 +605,7 @@ constexpr bool isRepetitionRegionKind(GCRegionKind kind) {
 bool ownsControlRegions(GCNodeKind kind);
 
 /// What a region's exit hands out: one value, or the elements of a run (`...` written where the
-/// value of a repetition's body goes; `docs/design/release/structures/join.cn.md` rule 1 and
+/// value of a repetition's body goes; `docs/design/structures/join.cn.md` rule 1 and
 /// section 4). It is one field of the stored record, so an array delivery and a stream delivery
 /// read the same answer and cannot disagree about it.
 enum class GCRegionExit : uint8_t {
@@ -704,8 +707,8 @@ class GCUseIndex {
     std::span<const gc_node_ref_t> norm(gc_node_ref_t ref) const { return group(ref, 0); }
     std::span<const gc_node_ref_t> with(gc_node_ref_t ref) const { return group(ref, 1); }
     /// The users a sync edge names: the statements written after `ref` in its `sync` block
-    /// (docs/design/effects/edges.cn.md 1.5). Kept beside the input runs' groups because a sync
-    /// edge is not a port.
+    /// (docs/design/evaluation/evaluation.cn.md 2). Kept beside the input runs' groups because a
+    /// sync edge is not a port.
     std::span<const gc_node_ref_t> sync(gc_node_ref_t ref) const { return group(ref, 2); }
     /// The users an order edge names: the nodes `ref` must run before when both run, along an edge
     /// that carries no "used". Its own group of the users, beside the port groups.
@@ -878,7 +881,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// The values the edits that made this version moved, in edit order, `(from, to)`: `to` carries
     /// what `from` computed, and a `to` of kInvalidNodeRef says the edit erased the value and
     /// nothing carries it (the rewrite record of
-    /// `docs/design/release/internals/graph-store.cn.md` 2). `from` is the id the old node had in
+    /// `docs/internals/graph-store.cn.md` 2). `from` is the id the old node had in
     /// the draft that made this version -- this graph no longer has that node, so it has no other
     /// name for it -- and `to` is this graph's own reference. Empty for a graph no edit made. Cold
     /// debug data: it is a record of how the version came to be, not a column of the graph.
@@ -901,7 +904,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     bool isMacro() const;
     /// The semantic body of an `#impl` function (kGraphFlagImplBody): an ordinary call of the
     /// function is a call of its kernel operator, and this graph is what an expansion reads
-    /// (design principles 10.4).
+    /// (design principles 8.8).
     bool isImplBody() const { return (flags_ & kGraphFlagImplBody) != 0; }
     /// The part of a rule declaration this graph is (kGraphFlagRuleSideMask); `None` for every
     /// graph a program wrote, whatever its name.
@@ -909,13 +912,13 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
         return static_cast<GraphRuleSide>(
             (flags_ & kGraphFlagRuleSideMask) >> kGraphFlagRuleSideShift);
     }
-    /// The kernel the semantic body of an `#impl` function implements (design principles 10.4):
+    /// The kernel the semantic body of an `#impl` function implements (design principles 8.8):
     /// the operator URI a direct call of the function is compiled to, empty for every other
     /// graph. A consumer that must see inside the function (autodiff, fusion, export, a rule)
     /// finds the body from the OPER at a call site through it, instead of the kernel's own
     /// derivative or lowering rule, which is execution and not meaning.
     const std::string &implKernelUri() const;
-    /// The facts of the declaration this graph is (design principles 6.2): the interned attribute
+    /// The facts of the declaration this graph is (design principles 9.2): the interned attribute
     /// set the module keeps for it (`camel/core/node_attrs.h`), 0 for a graph that is not a
     /// declaration. A declaration fact stays on the declaration (no node carries one: `#vjp(rule)`
     /// names a graph and `attr::fateOf` records that it is not a node attribute), so this is what
@@ -942,7 +945,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     GraphId typeSpecializationRoot() const;
     /// GCGraphFlag bits.
     uint8_t flags() const { return flags_; }
-    /// What the graph does with a fault that reaches its exit (design principles 3.9,
+    /// What the graph does with a fault that reaches its exit (design principles 3.6,
     /// GraphExitBehavior): the two bits of the graph's flags, no second field.
     GraphExitBehavior exitBehavior() const {
         return static_cast<GraphExitBehavior>(
@@ -1117,7 +1120,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// bound first: the pair of integers the front end built for `a..b`, whose components 0 and 1
     /// are the bounds (a construction whose template is the static pair). Nothing when
     /// `ref` is not such a pair. The interval's value in any other position is an `int[]`
-    /// (design principles 4.2), not this pair.
+    /// (design principles 6.2), not this pair.
     std::optional<std::pair<gc_node_ref_t, gc_node_ref_t>>
     intervalBoundsOf(gc_node_ref_t ref) const;
     /// The two integers of the interval pair `intervalBoundsOf` reads, when a pass wrote that pair
@@ -1217,8 +1220,8 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     }
 
     /// The ports of the one data edge kind, in port order: every normal-role port, then the
-    /// context-role ones (docs/design/effects/edges.cn.md 1.5). The run is one piece of the input
-    /// table -- `inBegin .. withBegin` are the normal ports and `withBegin .. syncBegin` the
+    /// context-role ones (docs/design/graph-model/model.cn.md 5.1). The run is one piece of the
+    /// input table -- `inBegin .. withBegin` are the normal ports and `withBegin .. syncBegin` the
     /// context ones -- so the whole list is `inBegin .. syncBegin`.
     std::span<const gc_node_ref_t> dataPortsOf(gc_node_ref_t ref) const {
         const GCNode *n = node(ref);
@@ -1716,7 +1719,7 @@ class GCGraphManager {
         const camel::core::type::Type *type       = nullptr;
     };
     /// The values held outside the graph constant pools, under the one root rule of the graph
-    /// space (docs/design/release/graph-model/storage.cn.md §7): walking from every graph's
+    /// space (docs/design/graph-model/storage.cn.md §7): walking from every graph's
     /// constant pool along the objects' own `updateRefs`, counting each reference edge a pool or a
     /// value the pools reach makes to a value, a candidate -- a value the pools reach, or any live
     /// function value of the counted heap -- is a root when its holders exceed the references the

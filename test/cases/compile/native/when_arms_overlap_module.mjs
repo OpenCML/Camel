@@ -3,7 +3,7 @@
  * The overlap check a body-less declaration gets, and why no case could reach it before this one.
  *
  * Two same-named declarations of one signature that are told apart by their `when` conditions are a
- * pair of overloads (design principles 4.4): each covers the types the other does not, and a type
+ * pair of overloads (design principles 6.4): each covers the types the other does not, and a type
  * both conditions hold for is refused where the second declaration is written
  * (`SemanticDiag::WhenDeclarationOverlap`). For an ordinary function with a body, `when_arms_overlap.cml`
  * exercises that check. A body-less declaration -- the signature of an operator of a C++ module --

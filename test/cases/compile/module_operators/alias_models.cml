@@ -1,7 +1,7 @@
 /**
  * A named type that is an alias of a builtin type: `Count` declares no type of its own (an
  * alias is the same type as `int`), so there is no declaring module to search and `+` stays the
- * builtin one (design principles 5.7).
+ * builtin one (design principles 7.7).
  */
 
 export type Count = int

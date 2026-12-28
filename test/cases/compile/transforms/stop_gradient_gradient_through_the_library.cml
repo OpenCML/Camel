@@ -19,7 +19,7 @@ import rulesets.jvp
 import rulesets.transpose
 import { vjp } from vjp
 
-/// The library's spelling: the differentiated value is an ordinary parameter (design principles 9.9).
+/// The library's spelling: the differentiated value is an ordinary parameter (design principles 12.1).
 func cut(x: float) => float {
     return stop_gradient(x)
 }

@@ -13,7 +13,7 @@
  *   min of the same                                                      ->  [1.0, nan]
  *
  * IEEE 754-2019 maximum carries an element and is exactly associative and commutative (design
- * principles 7.7), so one pass over the flattened row and a fold axis by axis answer the same bits:
+ * principles 8.7), so one pass over the flattened row and a fold axis by axis answer the same bits:
  * -0 stays below +0, a NaN anywhere stays beyond every number, in either shape.
  */
 import { nan } from math

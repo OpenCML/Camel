@@ -2,7 +2,7 @@ id = "modules.graph_function"
 order = 930
 tier = "fast"
 tags = ["feat", "modules", "graph"]
-desc = "The graph module takes and gives functions, not snapshots of a program (design principles 9.1): the graphs of a function, a transaction opened on it and the changed function a commit gives back."
+desc = "The graph module takes and gives functions, not snapshots of a program (design principles 10.1): the graphs of a function, a transaction opened on it and the changed function a commit gives back."
 
 [defaults]
 kind = "behavior"

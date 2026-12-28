@@ -70,8 +70,8 @@ class SideReader {
         }
         // A block whose value is pure and whose statements do not compute it reaches its result
         // through a GATE: the gate forwards the value and waits on the block's chain
-        // (docs/design/effects/edges.cn.md 5.3). The value's own node cannot name that chain, so
-        // the side is read from the gate.
+        // (docs/design/graph-model/model.cn.md 5.3). The value's own node cannot name that chain,
+        // so the side is read from the gate.
         while (graph_.view().kindOf(tail) == camel::graph::NodeKind::Gate &&
                graph_.view().predecessors(tail, camel::graph::EdgeKind::Sync).empty()) {
             const gc_node_ref_t forwarded = camel::runtime::forwardedInputOf(graph_, tail);
@@ -306,7 +306,7 @@ class SideReader {
             // A statement of a `sync` block is written after the one before it, and that is an
             // order the rule layer may not step over: the block's chain is that order, whether it
             // is named by a control edge or by the sync edge it is moving to
-            // (docs/design/effects/edges.cn.md 1, 4.6).
+            // (docs/design/evaluation/evaluation.cn.md 2).
             // An operator that touches a resource is not a constant to fold: a rule side of a
             // statement block writes effects, and computing them at build time would lose the
             // statement.
@@ -528,7 +528,7 @@ bool samePattern(const Pattern &a, const Pattern &b) {
     return false;
 }
 
-/// The effect containment check of principle 9.11: what the right side does is within what the
+/// The effect containment check of principle 11.2: what the right side does is within what the
 /// left side does, resource by resource and mode by mode. A right side may not name a resource the
 /// left side does not name (which would include a resource only the right side touches) and may not
 /// read where the left side only writes or write where the left side only reads.
@@ -653,7 +653,7 @@ Rule compileDirection(
                     std::format(
                         "Rule '{}': its two sides keep the same statements, but the right side "
                         "writes them in a different order (left statement {}); anchors keep their "
-                        "relative order, the statement timeline included (principle 9.11).",
+                        "relative order, the statement timeline included (principle 11.2).",
                         source.name,
                         earlier));
             }

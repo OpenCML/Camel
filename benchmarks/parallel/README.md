@@ -1,8 +1,7 @@
 # Parallel scheduler benchmarks
 
 Programs and scripts for measuring `std::prl` (`std::prl`) against the linear back ends. The
-results and what they mean are in `docs/technical/06_runtime_and_execution.md`, 4.3.2 (cost
-model) and 4.3.3 (serial graphs run as bytecode).
+scheduler they measure is described in `docs/design/execution/scheduling.cn.md`.
 
 ## Cases (`cases/`)
 

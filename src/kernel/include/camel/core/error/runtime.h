@@ -27,7 +27,7 @@ namespace camel::core::error {
 
 /// The message of `diag` with `args` put in place of `{0}`, `{1}`, ... the sentence a
 /// diagnostic reports, without its position or help. For a report nested inside another — the
-/// reason an entry argument was refused says what made it unreadable (design principles 10.6).
+/// reason an entry argument was refused says what made it unreadable (design principles 13.2).
 std::string runtimeDiagMessage(RuntimeDiag diag, const std::vector<std::string> &args);
 
 enum class RuntimeFaultPolicy : uint8_t {
@@ -119,7 +119,7 @@ class FactQueryNoValue : public std::exception {
 ///
 /// A pass that works on a whole function (`grad`) refuses every call of a function value it cannot
 /// differentiate, not only the first: each refused call is collected, so that a reader fixes them
-/// all in one round (design principles 9.9), and the pass that raises the fault is the only one
+/// all in one round (design principles 12.1), and the pass that raises the fault is the only one
 /// that knows how many there are. What a run shows of them is one fault, naming the first in
 /// source order, which is the report a run-time fault records; the others are attached to that
 /// one as its related positions, one entry each with its own place and its own reason, and the
@@ -151,7 +151,7 @@ class RuntimeFault : public std::exception {
     /// The kind of the fault as the program wrote it (`fail('Kind', message)`), or empty for every
     /// fault the compiler, a kernel or a pass raises. A fault that has one is reported and isolated
     /// under that kind instead of the name of the catalogue entry it travels as (design
-    /// principles 3.9: `fail` raises a fault whose kind the program chooses).
+    /// principles 3.6: `fail` raises a fault whose kind the program chooses).
     const std::string &kind() const { return kind_; }
     const std::vector<std::string> &formatArgs() const { return formatArgs_; }
     const std::string &detail() const { return detail_; }
@@ -166,7 +166,7 @@ class RuntimeFault : public std::exception {
     const std::vector<std::string> &notes() const { return notes_; }
     /// The place the error this fault took the place of records: `x!` on a failed value raises the
     /// error as a fault at the `!` and carries the place the error structure holds (design
-    /// principles 3.9), which is text and not a range. A boundary that boxes the fault into an
+    /// principles 3.6), which is text and not a range. A boundary that boxes the fault into an
     /// error value gives the error that place as its location; a report of the fault itself still
     /// stands at the `!` and says the error's place beside it. Empty for a fault that is its own
     /// error.
@@ -234,7 +234,7 @@ ExecutionSite makePcExecutionSite(
 Diagnostic reportRuntimeFault(
     camel::core::context::Context &ctx, const RuntimeFault &fault, const ExecutionSite &site);
 
-// ---- Fault isolation (design principles 3.9; docs/technical/33_fault_isolation.md) ----
+// ---- Fault isolation (design principles 3.6; docs/design/evaluation/evaluation.cn.md 6) ----
 
 /// Whether a fault with this diagnostic may become an error value at a fault-isolation
 /// boundary. An allow-list of the faults of a program's own computation: defects and limits of

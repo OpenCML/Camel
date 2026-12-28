@@ -25,7 +25,7 @@ using namespace camel::core::module;
 using namespace camel::core::type;
 
 // The module exports no operator group of its own: `plot` is declared in `stdlib/pyplot.cml`,
-// which is the one source of its signature (design principles 6.4).
+// which is the one source of its signature (design principles 9.4).
 // The C++ side keeps the kernel, the executor and the operator traits.
 PyplotModule::PyplotModule(context_ptr_t ctx) : BuiltinModule("pyplot", ctx) {}
 

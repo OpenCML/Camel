@@ -1,7 +1,7 @@
 /**
  * Floating-point division by zero, after a line of output: the quotient is the IEEE result of the
  * division (an infinity or a NaN) and the program goes on with the next statement, so the exit code
- * is 0. The tensor divided by zero this way before the scalar path did; design principles 7.1 makes
+ * is 0. The tensor divided by zero this way before the scalar path did; design principles 8.1 makes
  * it one rule, and 7.3 is the reduction that divides.
  *
  * The four lines before `after` are the same rule in the other shapes it has: an array (its

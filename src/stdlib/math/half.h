@@ -10,7 +10,8 @@
  * not name the other's declarations without including it.
  *
  * Each is the exact operation on the value the operand widens to, which is why no accumulator and
- * no accumulation width take part (design principles 7.3). The reasoning is written at the implementations in operators.cpp.
+ * no accumulation width take part (design principles 8.3). The reasoning is written at the
+ * implementations in operators.cpp.
  */
 
 #include "camel/core/operator.h"

@@ -1,7 +1,7 @@
 /**
  * One array in two `var` cells and a `let` name: `a` and `b` both took the array `src` is, so
  * three names can read it. The write to `a[0]` copies, and the other two keep what they were
- * read as (docs/design-principles.cn.md 3.5, 6.11).
+ * read as (docs/design-principles.cn.md 3.5).
  */
 
 func make_array() => int[] {

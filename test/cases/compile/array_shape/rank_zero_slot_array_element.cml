@@ -1,6 +1,6 @@
 // An array whose elements are `f32[...]`: the element slot, both writings. `[1.0, 2.5]` is two
 // elements written where the element type is an open rank, so each element is the rank-zero value
-// of the number (design principles 5.4), and `[one, two]` is the same two elements computed.
+// of the number (design principles 7.4), and `[one, two]` is the same two elements computed.
 //
 // What this case pins: the element type of an array literal is converted per element -- the data
 // side for literal elements, the FILL side for computed ones -- so an array of an open rank's

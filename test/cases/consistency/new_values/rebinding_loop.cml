@@ -6,7 +6,7 @@
  * must be that of an undisturbed run.
  *
  * Every loop here was a `foreach` whose element function wrote the name. A closure holds the value
- * a name had when it was made and not the name (design principles 3.5, 197), so those writes are
+ * a name had when it was made and not the name (design principles 3.5), so those writes are
  * `ClosureAssignsCapturedName` (0x03000213) now. Nothing about the case needed the closure: the
  * writes are written where the names live, and a loop body's assignment to an outer `var` makes
  * that name the loop's carried state (3.5). The subject -- rebinding a name to a grown array, in

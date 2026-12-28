@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Fusion groups a back end may run as one kernel (design principles 9.6, 7.3, 7.4).
+ * Fusion groups a back end may run as one kernel (design principles 10.5, 8.3, 8.4).
  *
  * A group is an attribute of the nodes, not an operator: the graph keeps the program's operators
  * (matmul, add, relu, divide, multiply, ...), and the attribute (camel/core/node_attrs.h) says
@@ -21,7 +21,7 @@
  * A deferred member's operator does not run, so a tool must not report it as one: the node VM
  * never asks the debugger to stop at it (the group's tail is where the execution is), and the
  * group run is recorded in the profile as a group, its members counted once (design principles
- * 7.3: a measurement must not change what it measures, and must not show work that did not
+ * 8.3: a measurement must not change what it measures, and must not show work that did not
  * happen). `FusionGroupRef::tail` and the `members` of a `Ran` result are what those reports
  * read.
  *

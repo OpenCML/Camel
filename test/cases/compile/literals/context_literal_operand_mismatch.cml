@@ -1,6 +1,6 @@
 /**
  * A real literal does not become an `int` because the other operand is one, and an `int` does
- * not become a real one: the two numbers are of different types (design principles 5.1).
+ * not become a real one: the two numbers are of different types (design principles 7.1).
  */
 func main() sync {
     let n: int = 1

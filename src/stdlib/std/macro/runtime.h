@@ -68,7 +68,7 @@ class MacroEvaluator {
     /// Reports the failures of the current round as run-time faults (`RuntimeDiag::
     /// MacroEvaluationFailed`) at the call, with the reason, through the run-time diagnostics
     /// sink: a failed evaluation stops the pipeline like any other fault during the run of a
-    /// pass (design principles 8). An argument that is not a constant is not a failure and is
+    /// pass (design principles 9.8). An argument that is not a constant is not a failure and is
     /// never reported here.
     void reportFailures();
     /// Logs the notes of the round that no longer changes: a call still not constant there is the
@@ -139,7 +139,7 @@ class MacroEvaluator {
     /// Runs one activation of `funcObj`. A callee whose exit is a fault boundary
     /// (GraphExitBehavior::FaultsBecomeErrors) is run inside one, so a fault that arises in it
     /// is the value this activation answers rather than something its callers hear about (design
-    /// principles 2.2, 3.9); `callOrigin` is the position reported for such a fault, when the call
+    /// principles 2.2, 3.6); `callOrigin` is the position reported for such a fault, when the call
     /// site has one. `ownsEntry` says the caller made `funcObj` for this call alone: the count
     /// the value was made with is given back when the call is over, read through the root the
     /// call holds it under (a collection during the macro may have moved the value).

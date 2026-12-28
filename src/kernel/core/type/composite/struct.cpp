@@ -90,7 +90,7 @@ StructType *StructTypeFactory::build() { return StructType::fromFactory(*this); 
 namespace {
 
 /// The intern key of a named instance: its declaration and the **canonical** ids of its type
-/// arguments. The declaration decides which type it is (design principles 5.2), and a named type
+/// arguments. The declaration decides which type it is (design principles 7.2), and a named type
 /// compares its arguments with `equals` (text.cpp: sameType), so the names in them are erased
 /// here exactly as they are there: the declaration's own parameter object and a use's argument
 /// object are one entry, which is how a forward declaration and its definition share it.
@@ -491,7 +491,7 @@ camel::core::type::relateStructs(const StructType *target, const StructType *sou
         return StructRelation::SameLayout;
     }
     // A struct type still holding the `Ref` placeholder of a field is not one a value can have
-    // (design principles 5.1: every value has a determined type, and no type is undetermined
+    // (design principles 7.1: every value has a determined type, and no type is undetermined
     // after compilation). `resolved()` names that state, and the fields are filled from the
     // computed elements of a literal. No field of it can be related to the other type's fields,
     // so there is no relation to state -- and comparing the placeholder with a field type is a
@@ -522,7 +522,7 @@ camel::core::type::relateStructs(const StructType *target, const StructType *sou
             continue;
         }
         // The empty array literal takes the element type of the field it stands in, which is a copy
-        // of the field (design principles 5.1).
+        // of the field (design principles 7.1).
         if (targetField->code() == TypeCode::Array && isUntypedArrayType(sourceField)) {
             sameLayout = false;
             continue;
@@ -555,7 +555,7 @@ bool camel::core::type::structFieldsMatchByName(
 }
 
 // Whether the pair is an entering, by the structure of the two types and not by the conversion
-// table (design principles 5.1, "entering is not a conversion"): a value whose fields are this
+// table (design principles 7.1, "entering is not a conversion"): a value whose fields are this
 // type's, in this type's order, is a value of this type, and the slot keeps its fields (5.2). A
 // copy that has to put the fields in another order moves them, so it is a conversion the program
 // writes (`as`), not the compiler's step.
@@ -576,11 +576,11 @@ bool StructType::castEntersFrom(Type *sourceType) const {
            StructRelation::SameLayout;
 }
 
-// Converting a value to its own type is legal and does nothing (design principles 5.1). An
+// Converting a value to its own type is legal and does nothing (design principles 7.1). An
 // unnamed struct value whose fields are those of a named type in the declaration's order is
 // that type without moving anything, so the conversion is safe too; the CAST keeps the type
 // the value is used as. Between two named types the same holds when the fields are in the
-// same order (the `as` that design principles 5.2 requires is written by the programmer, and
+// same order (the `as` that design principles 7.2 requires is written by the programmer, and
 // changes the type without moving anything); when they are not, the conversion is a copy, and
 // is not safe (it is not castSlotFrom at all).
 CastSafety StructType::castSafetyFrom(Type *sourceType) const {
@@ -607,7 +607,7 @@ StructType::castSlotFrom(slot_t value, Type *sourceType, const std::source_locat
 }
 
 // A named type is its declaration: only the same declaration with the same type arguments is
-// the same type (design principles 5.2). An unnamed value may be used as a named type whose
+// the same type (design principles 7.2). An unnamed value may be used as a named type whose
 // fields are its fields, by name, in the declaration's order; a struct literal at a position
 // of a named type is built there in that order, so its written order is free (the builder
 // converts it before this check). An unnamed type accepts any struct whose fields are its

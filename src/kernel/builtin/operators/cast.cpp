@@ -42,7 +42,7 @@ slot_t __dtoi__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 slot_t __stoi__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    // The whole string must be one number (design principles 5.1).
+    // The whole string must be one number (design principles 7.1).
     String *s = norm.get<String *>(0);
     return toSlot(camel::core::integerFromText<Int32>(s->view(), "i32"));
 }
@@ -65,7 +65,7 @@ slot_t __dtol__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 slot_t __stol__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    // The whole string must be one number (design principles 5.1).
+    // The whole string must be one number (design principles 7.1).
     String *s = norm.get<String *>(0);
     return toSlot(camel::core::integerFromText<Int64>(s->view(), "int"));
 }
@@ -88,7 +88,7 @@ slot_t __dtof__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 slot_t __stof__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    // The whole string must be one number (design principles 5.1).
+    // The whole string must be one number (design principles 7.1).
     String *s = norm.get<String *>(0);
     return toSlot(camel::core::floatFromText<Float32>(s->view(), "f32"));
 }
@@ -111,7 +111,7 @@ slot_t __ftod__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __dtod__(ArgsView &with, ArgsView &norm, Context &ctx) { return norm.slot(0); }
 
 slot_t __stod__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    // The whole string must be one number (design principles 5.1).
+    // The whole string must be one number (design principles 7.1).
     String *s = norm.get<String *>(0);
     return toSlot(camel::core::floatFromText<Float64>(s->view(), "float"));
 }
@@ -271,7 +271,7 @@ slot_t __ztoz__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return value;
 }
 
-// A written conversion into bf16 or f16 (design principles 7.3): the type the program wrote is
+// A written conversion into bf16 or f16 (design principles 8.3): the type the program wrote is
 // the precision it asked for, so there is no permission to check, and the narrowing rounds to
 // nearest with ties to even exactly once (camel/core/rtdata/half.h, the one store rounding of
 // the element type). Every source is brought to f32, the compute precision of the element type,
@@ -301,7 +301,7 @@ slot_t __bftobf__(ArgsView &with, ArgsView &norm, Context &ctx) { return norm.sl
 slot_t __f6tof6__(ArgsView &with, ArgsView &norm, Context &ctx) { return norm.slot(0); }
 
 slot_t __stobf__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    // The whole string must be one number (design principles 5.1); it is read as f32 and rounded
+    // The whole string must be one number (design principles 7.1); it is read as f32 and rounded
     // once into bf16, which is the same value as rounding the decimal text directly.
     (void)with;
     (void)ctx;
@@ -352,7 +352,7 @@ CAMEL_HALF_TO_INT(Int64, __f6tol__, camel::core::rtdata::Float16)
 
 #undef CAMEL_HALF_TO_INT
 
-// ---- The integer widths and the scalar conversions (design/release/operators/integers) ----
+// ---- The integer widths and the scalar conversions (docs/design/operators/integers) ----
 //
 // A conversion function (`i8(x)`, `u64(x)`, `f32(x)`, ...) over the eight integer types answers
 // through one of three kernels, chosen by whether the pair can fail (section 4):
@@ -592,7 +592,7 @@ slot_t __cast_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
 }
 
 // Entering, as an operator of its own (`enter::<T, U>` of `lib/std/prelude.cml`; design principles
-// 5.1, "entering is not a conversion"). It performs the same step the conversion performs and
+// 7.1, "entering is not a conversion"). It performs the same step the conversion performs and
 // differs in the one thing that matters: it does not ask the safety table. A conversion that is not
 // `Safe` is a value check the program asked for, and `__cast_value__` above is where the program
 // asked; this one is the step the *compiler* inserts to make two types meet, which always succeeds

@@ -1,7 +1,7 @@
 /**
  * The full-form tensor reduction returns the element type: `sum(t)` and `mean(t)` over a whole
  * tensor answer `f32` for an `f32` tensor, `f64` for an `f64` one, and `bf16`/`f16` for those,
- * exactly as their by-axis forms already did (design principles 7.3: "浮点数组的归约在 f64 中累加、
+ * exactly as their by-axis forms already did (design principles 8.3: "浮点数组的归约在 f64 中累加、
  * 舍入一次，返回元素类型"). The element type is proved by the declaration, not by the digits: each
  * function below declares the element type it expects, so `return sum(x)` in it compiles only
  * when the call answers that type — a reduction that answered `float` would be a

@@ -1,6 +1,6 @@
 /**
  * A class label outside [0, classes) is a located IndexOutOfRange at the call (design principles
- * 3.9, 5.4): a negative label does not wrap around to the last class.
+ * 3.6, 7.4): a negative label does not wrap around to the last class.
  */
 
 import { one_hot } from tensor

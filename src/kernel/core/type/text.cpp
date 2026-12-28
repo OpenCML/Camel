@@ -74,7 +74,7 @@ bool takesUnwrittenResources(
 }
 
 /// Two signatures that promise different things about resources are still one type: an effect
-/// qualifier is a subtype relation, not part of what the type is (design principles 5.2).
+/// qualifier is a subtype relation, not part of what the type is (design principles 7.2).
 bool ignoresResources(const sem::ResourceSignature &, const sem::ResourceSignature &) {
     return true;
 }
@@ -243,7 +243,7 @@ std::vector<TextItem> structParts(const StructType *record, TextForm form) {
     std::vector<TextItem> parts;
     if (record->named()) {
         // A named struct type is printed by its name, as an enum is: the declaration is the
-        // type (design principles 5.2). A generic instance prints its arguments. The identity
+        // type (design principles 7.2). A generic instance prints its arguments. The identity
         // form names the declaration's module as well: two modules may declare one name.
         const StructDecl *decl = record->decl();
         if (form == TextForm::Mangle) {
@@ -571,7 +571,7 @@ std::vector<TextItem> typeParts(const Type *type, TextForm form) {
         }
         // An array whose element type nobody stated is the empty literal `[]`, printed as the
         // program wrote it: the dimensions it left open are not a shape to print, and `void` is
-        // the "no value" marker rather than the element type (design principles 5.1, 5.2). The
+        // the "no value" marker rather than the element type (design principles 7.1, 7.2). The
         // position the literal stands in is what states an element type, so this spelling is
         // what a reader of a message is given to write.
         if (array->elemType() != nullptr && array->elemType()->code() == TypeCode::Void) {
@@ -781,7 +781,7 @@ bool sameTypeWith(const Type *a, const Type *b, ResourceMatch resources) {
             const auto *rhs = static_cast<const StructType *>(right);
             // A named struct type is its declaration (and type arguments): two declarations
             // are different types even when their fields are alike, and a named type is never
-            // an anonymous one (design principles 5.2).
+            // an anonymous one (design principles 7.2).
             if (lhs->named() != rhs->named()) {
                 return false;
             }
@@ -798,7 +798,7 @@ bool sameTypeWith(const Type *a, const Type *b, ResourceMatch resources) {
                 return false;
             }
             // The order of the fields is part of an anonymous struct type: `{ x, y }` and
-            // `{ y, x }` are different types (design principles 5.2).
+            // `{ y, x }` are different types (design principles 7.2).
             for (size_t i = 0; i < lhs->size(); ++i) {
                 if (lhs->fieldName(i) != rhs->fieldName(i)) {
                     return false;

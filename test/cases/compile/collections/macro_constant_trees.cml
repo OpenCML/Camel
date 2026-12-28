@@ -2,7 +2,7 @@
 // function is stored in the static area of the calling graph, and a map of several hundred
 // entries is carried there as a whole tree, its branches and leaves with it. An operation at
 // run time on such a constant builds new tables that share the unchanged ones of the
-// constant (docs/technical/31_map_and_set.md, section 5.5).
+// constant (docs/internals/values-memory.cn.md, section 4).
 
 // The macro evaluator has a depth limit and no loop, so the collections are put together by
 // halving: the depth is the logarithm of the size.

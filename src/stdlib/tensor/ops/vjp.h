@@ -49,7 +49,7 @@ bool isFloatNode(const VjpBuilder &builder, vjp_node_t node);
 /// the container's shape is not the tensor's shape and its elements are not the gradient's
 /// elements. A container that carries no gradient of its own is skipped (`false`, the rule returns
 /// without building an adjoint for it); one that depends on a differentiated parameter has no
-/// gradient channel at all, and this refuses it by name with `refuseVjp` (design principles 9.9:
+/// gradient channel at all, and this refuses it by name with `refuseVjp` (design principles 12.1:
 /// refused, never dropped) -- which also keeps it out of the kernels that would read it as a
 /// tensor, where it is a crash rather than a diagnostic. `what` names the input in the reason
 /// ("its input", "a part of it").
@@ -78,9 +78,9 @@ addTensorComparison(VjpBuilder &builder, std::string_view uri, vjp_node_t lhs, v
 
 /// The same, for a node that is the gradient *of* `primal`: it takes that value's tangent type. A
 /// gradient has the element type and the shape of the value it is the gradient of (design
-/// principles 9.9), and that type is where its element type is. Without this the rule would have to
-/// declare the gradient with the undetermined array `Tensor`, whose element type no tensor kernel
-/// can read.
+/// principles 12.1), and that type is where its element type is. Without this the rule would have
+/// to declare the gradient with the undetermined array `Tensor`, whose element type no tensor
+/// kernel can read.
 vjp_node_t addTensorOperFor(
     VjpBuilder &builder,
     vjp_node_t primal,
@@ -116,7 +116,7 @@ vjp_node_t sumAcrossWidth(VjpBuilder &builder, vjp_node_t gradient);
 /// `gradient` converted to the float width of `value`: the rules here reduce at float64
 /// (`tensor:sum`), while an `f32` value's tangent is an `f32`. Handing the accumulator another
 /// width would store a float64 number in an f32 slot, and an integral gradient read back at f32's
-/// width is 0.0 -- a derivative that is not the derivative (design principles 9.9). The conversion
+/// width is 0.0 -- a derivative that is not the derivative (design principles 12.1). The conversion
 /// belongs here, in the rule that produced the gradient, and not in the accumulator, which refuses
 /// a gradient of another element type instead of converting it.
 vjp_node_t floatGradientAtWidth(VjpBuilder &builder, vjp_node_t value, vjp_node_t gradient);
@@ -127,7 +127,7 @@ vjp_node_t floatGradientAtWidth(VjpBuilder &builder, vjp_node_t value, vjp_node_
 /// A conversion whose result is at another element type than its input (`cast` answers at the
 /// dtype it was given) is what needs it -- handing the accumulator a gradient of another element
 /// type is refused, and reading a number at another width is not the derivative (design
-/// principles 9.9). The cast is written only when the two widths differ: `cast_like` where the
+/// principles 12.1). The cast is written only when the two widths differ: `cast_like` where the
 /// gradient already states the value's element type copies a tensor to the type it has.
 vjp_node_t tensorCastTo(VjpBuilder &builder, vjp_node_t value, vjp_node_t gradient);
 
@@ -144,7 +144,7 @@ vjp_node_t reluGradient(VjpBuilder &builder, vjp_node_t output, vjp_node_t dy);
 /// Refuses the differentiation of `call`, with a diagnostic located at the operator and naming
 /// it. A rule calls it when its mathematics is known but this module has no operator with which
 /// to express the adjoint of this input: dropping the gradient instead would return a zero the
-/// caller never asked for. `reason` says which input and why (design principles 9.9: a
+/// caller never asked for. `reason` says which input and why (design principles 12.1: a
 /// continuous value that depends on a differentiated parameter is refused, never zeroed).
 [[noreturn]] void refuseVjp(const VjpCall &call, std::string_view reason);
 

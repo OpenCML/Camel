@@ -1,6 +1,6 @@
 // The prelude is the built-in layer, and it is one layer for the whole program: a module compiled
 // as a library -- every module of the standard library -- writes a function of the prelude without
-// an import, just as the entry module does (design principles 10.2). This program imports such a
+// an import, just as the entry module does (design principles 14.2). This program imports such a
 // module and calls what it exports; neither file imports `prelude`.
 
 import { count, gather } from prelude_caller

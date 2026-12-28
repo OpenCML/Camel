@@ -1,4 +1,4 @@
-/// A scalar has no dimensions, so `shape` answers the empty list (design principles 5.4).
+/// A scalar has no dimensions, so `shape` answers the empty list (design principles 7.4).
 import { shape } from tensor
 
 func main() sync {

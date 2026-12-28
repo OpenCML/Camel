@@ -2,7 +2,7 @@ id = "compile.match_type_array"
 order = 928
 tier = "fast"
 tags = ["feat", "compile", "match_type"]
-desc = "`match type`'s `case array` shape word selects every array type, and a dims pack in a pattern takes a stated shape apart (design principles 5.4, 5.5)"
+desc = "`match type`'s `case array` shape word selects every array type, and a dims pack in a pattern takes a stated shape apart (design principles 7.4, 7.5)"
 
 [[tests]]
 name = "match_type.array_dims"

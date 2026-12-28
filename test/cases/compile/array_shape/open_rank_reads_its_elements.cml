@@ -1,5 +1,5 @@
 /**
- * A position on an open-rank value reads the element the value holds (design principles 5.4): the
+ * A position on an open-rank value reads the element the value holds (design principles 7.4): the
  * type states no dimension to walk, so position 3 of a `float[2, 2]` is its fourth element and not a
  * row, and the bound is the four elements rather than the first dimension's two. Reading past the
  * last element is a fault that names what was counted -- `the elements`, not `the first dimension`.

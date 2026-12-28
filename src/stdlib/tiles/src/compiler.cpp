@@ -649,7 +649,7 @@ class Compiler {
 
     /// A conversion's rule, shared by the CAST kind and the operator form the front end writes the
     /// same conversion as (`:op/cast`): a nominal struct annotation accepts an anonymous struct
-    /// whose fields match by name (design principles 5.2) and the fields are reordered to it, an
+    /// whose fields match by name (design principles 7.2) and the fields are reordered to it, an
     /// annotation of the same order is an identity, and a tensor target asserts the operand's
     /// shape -- converting a value to a type it already has is that value. Anything else would
     /// have to compute on elements this back end has no width for, and the two callers report that
@@ -1787,8 +1787,8 @@ class Compiler {
     /// declared type. One kernel, so one semantics: a value a branch, a shape or a length reads
     /// is the value the host computes for the same operands. A kernel that faults is not folded:
     /// the node stays to fault where the run reaches it, as a constant expression does (design
-    /// principles 3.9). No device program sees the node: a computation that only decides shape,
-    /// plan or control stays on the host (docs/design/release/targets/gpu/placement.cn.md 4).
+    /// principles 3.6). No device program sees the node: a computation that only decides shape,
+    /// plan or control stays on the host (docs/design/targets/gpu/placement.cn.md 4).
     std::optional<Value> planValue(
         core::OperId oper, const rt::GCGraph &graph, rt::gc_node_ref_t id,
         const std::vector<Value> &args) {
@@ -2580,7 +2580,7 @@ class Compiler {
                             .dtype      = DType::F64})};
         }
         // The two float widths convert both ways. A whole-tensor `sum` or `mean` answers in its
-        // elements' type (design principles 7.3), so a region that reads it as a float widens,
+        // elements' type (design principles 8.3), so a region that reads it as a float widens,
         // and the narrowing is the conversion the tensor path already carries as `cast_f32`.
         if (kind == Kind::FloatToDouble && args.size() == 1) {
             const Value &arg = args[0];
@@ -2669,7 +2669,7 @@ class Compiler {
                 .tensor = append(std::move(node))};
         }
         // The core's own slice node -- `:op/slice_sub`, the one node `t[a:b:s]` and
-        // `slice(t, axis, a, b, s)` both build (design principles 5.4) -- is a view of one axis
+        // `slice(t, axis, a, b, s)` both build (design principles 7.4) -- is a view of one axis
         // of its input, mapped as the layout operators below are. It is no module's definition:
         // what it is comes from the core's table, where the tensor module publishes its index
         // declaration. The identity write of a concrete core view fixes the
@@ -2809,7 +2809,7 @@ class Compiler {
                         .inputs = {tensorValue(args[0])},
                         .dtype  = DType::I64})};
         }
-        // A whole-tensor reduction answers in its elements' own type (design principles 7.3), so
+        // A whole-tensor reduction answers in its elements' own type (design principles 8.3), so
         // the device accumulates in f64 and rounds into the annotation once: the reduction kernel
         // casts its f64 accumulator to the node's dtype, and `mean_all` divides by the count
         // there, which is the definition's own sum-then-divide. Only the two float widths this

@@ -3234,7 +3234,7 @@
           "new": "compile.stream/interval_value_is_counted",
           "plan": "test/plans/feat/compile/stream.plan.toml",
           "split": false,
-          "why": "The entry says what the walk of a range held in a value is, and that is the counted form: a range is one iteration space however it is spelled (design principles 4.2). The case is the same program, and the name now states the form it reads."
+          "why": "The entry says what the walk of a range held in a value is, and that is the counted form: a range is one iteration space however it is spelled (design principles 6.2). The case is the same program, and the name now states the form it reads."
         },
         {
           "old": "compile.stream/open_range_is_walked_as_a_stream",
@@ -3327,7 +3327,7 @@
           "new": "modules.dpack5/shape5_spread_by_signature",
           "plan": "test/plans/feat/modules/dpack5.plan.toml",
           "added": true,
-          "why": "The other half of the removal: a leading `..` in an argument is the interval that leaves its start out (design principles 4.2), so `f(..x)` passes a `Range` where an `(int, int)` is taken, and what refuses the program is the signature at the call -- `SemanticDiag::NoMatchingFunction` over `<> (Range)` -- while the two-dot spelling earns no `expected '...'`."
+          "why": "The other half of the removal: a leading `..` in an argument is the interval that leaves its start out (design principles 6.2), so `f(..x)` passes a `Range` where an `(int, int)` is taken, and what refuses the program is the signature at the call -- `SemanticDiag::NoMatchingFunction` over `<> (Range)` -- while the two-dot spelling earns no `expected '...'`."
         },
         {
           "old": "tools.inspect_loop_state/inspect.loop_state.agrees_with_the_build",

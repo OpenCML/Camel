@@ -1,6 +1,6 @@
 /**
  * The adjoint of a reshape is shaped like the *input* of that reshape, not like its result
- * (design principles 9.9: a gradient has the element type and the shape of the value it is the
+ * (design principles 12.1: a gradient has the element type and the shape of the value it is the
  * gradient of).
  *
  * Two reshapes in a row, `[6] -> [3, 2] -> [2, 3]`, so the two adjoints cannot both be right by

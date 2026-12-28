@@ -29,7 +29,7 @@ import { grad } from autodiff
 import { abs, min, sum } from tensor
 import { vjp } from vjp
 
-/// The engine's spelling: the differentiated value is the `with` parameter (design principles 9.9).
+/// The engine's spelling: the differentiated value is the `with` parameter (design principles 12.1).
 with <w: float[...]>
 func total() => float {
     return sum(min<1, false>(w))

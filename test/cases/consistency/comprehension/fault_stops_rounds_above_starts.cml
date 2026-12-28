@@ -5,8 +5,8 @@
  * count is sixty-one and the report is round 60's `StopAt60`; rounds 61, 62 and 63 never start,
  * and their `AboveFault` is not reported. On the parallel back end a round above 60 may already
  * have started before the fault is known, so the started count is not pinned there; the report is
- * still the lowest-index fault, round 60's (`docs/design-principles.cn.md:239`;
- * `docs/language/04_execution_model.md:401`).
+ * still the lowest-index fault, round 60's (`docs/design-principles.cn.md 4.2`;
+ * `docs/reference/errors.cn.md 5.2`).
  */
 import state
 

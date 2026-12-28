@@ -168,7 +168,7 @@ class ForeignResourceObject final : public Object {
 
 /// ---- The count a counted value is held by ------------------------------------------------
 //
-// Design principles 10.5: an immutable value is freed by counting alone, the count is the number of
+// Design principles 3.5: an immutable value is freed by counting alone, the count is the number of
 // its holders, and the count comes from one last-use analysis on the execution plan that every back
 // end follows. These two functions are the whole runtime surface for that count -- the compiler
 // emits the duplicate and the drop and the runtime provides nothing else -- and where they are
@@ -298,7 +298,7 @@ void resetCountedCreationAnchorForTests() noexcept;
 
 ForeignResourceStats foreignResourceStats();
 /// Releases every external resource that is still held, newest first, and returns how many were
-/// released. For the end of a run (design principles 3.9: before a program ends, however it
+/// released. For the end of a run (design principles 3.6: before a program ends, however it
 /// ends, its external resources are released): the collector releases a resource when it finds
 /// its wrapper dead, which for the wrappers alive at the end would be never. The wrappers stay
 /// valid objects; using one afterwards is the "disposed" error. Must not run while the program

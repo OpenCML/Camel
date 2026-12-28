@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Rest parameters (design principles 5.5, step 6). A function with a rest parameter has no
+ * Rest parameters (design principles 7.5, step 6). A function with a rest parameter has no
  * runtime arity, so it is not given a graph and is not a value: each direct call expands its
  * body into the caller's graph (inlineRestCall). The fixed parameters are bound to the nodes of
  * the arguments, and the rest parameter is bound to the nodes the call leaves over, whether
@@ -44,7 +44,7 @@ using namespace camel::core::error;
 using namespace camel::core::type;
 
 namespace {
-/// Whether the type still holds an expansion (`..E`, design principles 5.6) that nothing bound.
+/// Whether the type still holds an expansion (`..E`, design principles 7.6) that nothing bound.
 /// An expansion a call bound is expanded away (substituteTypeVars), so a node still here has no
 /// members to write: the result type was written over a pack the call gave nothing.
 bool holdsPackExpansion(Type *type) {
@@ -292,7 +292,7 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
 
     // Whether any spread is a stream: the literal is then a stream itself, its items and spread
     // elements arriving in the written order, and the graph builds it as a JOIN over its pieces
-    // (docs/design/release/structures/join.cn.md). A range with its stop left out is a stream for
+    // (docs/design/structures/join.cn.md). A range with its stop left out is a stream for
     // this purpose; a spread of a value that is not a sequence is refused by name.
     bool hasStreamSpread = false;
     for (size_t i = 0; i < itemCount; ++i) {
@@ -762,7 +762,7 @@ node_handle_t Builder::inlineRestCall(
     const size_t withCount  = signature->withTypesCount();
     const size_t declaredNormCount = signature->normTypesCount();
     // The runtime parameters: the `constas` ones are compile-time values and are dropped from
-    // the arguments below (design principles 5.4); the rest parameter is always last.
+    // the arguments below (design principles 7.4); the rest parameter is always last.
     const size_t normCount  = declaredNormCount - signature->normConstasCount();
     // A pack among the `with` parameters is the pack this expansion binds when the declaration has
     // none among its ordinary parameters (`with <..ws>` on a function with a body). The fixed
@@ -800,7 +800,7 @@ node_handle_t Builder::inlineRestCall(
     }
     // A rest call is expanded instead of bound, so a `constas` parameter the call leaves out is
     // completed here from the declaration's default: the value is the declaration's constant
-    // (design principles 4.4, 5.4), and it is read from the argument at its position like one
+    // (design principles 6.4, 7.4), and it is read from the argument at its position like one
     // the call wrote.
     const std::vector<std::optional<ParameterDefaultValue>> *normDefaults = nullptr;
     if (const auto registered = defaults_.find(tmpl.get()); registered != defaults_.end()) {
@@ -825,7 +825,7 @@ node_handle_t Builder::inlineRestCall(
     // the expansion replaces the ordinary call.
     type_bindings_t bindings = tmpl->outerBindings;
     // A `with`-argument that names a generic function or a set of overloads is a compile-time
-    // callable, not a value: the instance is inlined (design principles 5.5 Q1/Q3), so
+    // callable, not a value: the instance is inlined (design principles 7.5 Q1/Q3), so
     // the name stays a name and every call of the parameter in the body resolves it against
     // that call's argument types, one leaf at a time (`tree_map<twice>`). It has no type of
     // its own to bind the parameter's type variables with.
@@ -1147,7 +1147,7 @@ node_handle_t Builder::inlineRestCall(
     const typecheck::InstanceEntry *entry     = typecheck::currentInstance();
     const typecheck::InstanceRecord *instance = entry != nullptr ? entry->record : nullptr;
     // The declaration's `when`, now that the fixed arguments and the pack have their types: a
-    // false condition makes the function inapplicable (design principles 4.4).
+    // false condition makes the function inapplicable (design principles 6.4).
     if (const auto *when = GCT::Tree::of(tmpl->func)->whenOf(tmpl->func)) {
         std::unordered_map<std::string, data_ptr_t> withValues;
         for (size_t i = 0; i < fixedWith; ++i) {

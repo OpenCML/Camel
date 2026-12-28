@@ -1,6 +1,6 @@
 /**
  * The matmul gradient runs the same implementation choice as the forward node (design
- * principles 9.6): `tensor::fuse` writes `tensor.kernel` on `linear`, and the VJP carries that
+ * principles 10.5): `tensor::fuse` writes `tensor.kernel` on `linear`, and the VJP carries that
  * one key to the `matmul_grad_lhs` / `matmul_grad_rhs` it emits. The default policy therefore
  * lets the gradient of `sum(linear(x, w, b))` use the library GEMM; `#strict` withholds it. The
  * shape is 1024 x 1024 with K = 1024, above the library's measured threshold, so a CBLAS build

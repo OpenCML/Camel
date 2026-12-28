@@ -5,7 +5,7 @@
 // two aggregate cotangents had no arithmetic, because no tangent space registers an `addUri` for a
 // tuple or a struct -- the registry registers one for a float and for an array and for nothing else.
 // The author judged that refusal wrong on 2026-11-04: **an aggregate's addition is derived from its
-// type, not registered** (design principles 9.9 -- an aggregate's tangent is its members' tangents, so
+// type, not registered** (design principles 12.1 -- an aggregate's tangent is its members' tangents, so
 // its sum is the members' sums, one place at a time). The refusal had been measuring the registry's
 // completeness and calling it the type's ability.
 //

@@ -9,7 +9,7 @@
 namespace camel::core::type {
 
 /**
- * Immutable StreamType: `T..` (design principles 5.4), the elements of `T` that arrive one
+ * Immutable StreamType: `T..` (design principles 5.1), the elements of `T` that arrive one
  * after another — a sequence produced on demand, possibly endless.
  *
  * `T..` is a type of its own, not the open-rank array `T[..]`: `T[..]` is an array whose extents
@@ -22,10 +22,10 @@ namespace camel::core::type {
  * the container says so (SemanticDiag::StreamInContainer).
  *
  * The types a stream's consumption reaches are part of its type, the way a function type's clause
- * is (design/release streams 4; design principles 3.3): `T.. uses fs` is the stream of `T` whose
- * producer reads or writes `fs` while a consumer pulls it, and a consumer's footprint includes that
- * resource. The clause is the type's own, not a term the consumer adds at the call: `T..` is an
- * open position and `T.. uses fs` names what pulling it reaches.
+ * is (docs/reference/streams.cn.md 4; design principles 3.3): `T.. uses fs` is the stream of `T`
+ * whose producer reads or writes `fs` while a consumer pulls it, and a consumer's footprint
+ * includes that resource. The clause is the type's own, not a term the consumer adds at the call:
+ * `T..` is an open position and `T.. uses fs` names what pulling it reaches.
  *
  * Interned: one element type and one resource signature give one object, so `T..` is one type
  * however it is reached — written as a suffix, named by a `type` alias, instantiated from a generic
@@ -35,7 +35,7 @@ namespace camel::core::type {
  * A stream is a value, and it is a recipe and nothing else. What a value of `T..` holds is the
  * construct that makes the elements (`RegionStream`) or the elements already made
  * (`SequenceStream`), and a consumption of it is opened from that recipe and belongs to the run
- * that pulls it (design principles 5.4; `camel/core/exec/stream_activity.h`). `T..` is not a
+ * that pulls it (design principles 5.3; `camel/core/exec/stream_activity.h`). `T..` is not a
  * function and holds no function value: a stream is read by a `for` over it, never by calling it.
  *
  * So a stream is written in a signature, passed and returned, and it has a runtime representation

@@ -1,6 +1,6 @@
 /**
  * A type an earlier case already selects cannot be selected again: the second `case int` is
- * dead, and it is reported rather than silently ignored (design principles 5.5).
+ * dead, and it is reported rather than silently ignored (design principles 7.5).
  */
 
 func twice::<T>(t: T) => int {

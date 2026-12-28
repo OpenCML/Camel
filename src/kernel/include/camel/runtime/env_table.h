@@ -3,8 +3,8 @@
 
 /*
  * The module environment table: the name-to-graph binding a function value will carry
- * (`docs/design/module-cache/environment-table.cn.md` §3;
- * `docs/design/release/graph-model/model.cn.md` §2.1-2.2). A table belongs to one module in one
+ * (`docs/design/graph-model/model.cn.md` §2.2;
+ * `docs/design/graph-model/model.cn.md` §2.1-2.2). A table belongs to one module in one
  * program load; its entries are the top-level functions the module declares and the generic
  * instances whose template it declares. The table is immutable within the load. The load attaches
  * one table set to its `Program` in the transitional index, and every function value the load makes
@@ -98,7 +98,7 @@ class Program;
 /// the target and asks that table for its own entry. The table is immutable once the builder hands
 /// out its set.
 ///
-/// A table is an object of the graph space (docs/design/release/graph-model/storage.cn.md §7): the
+/// A table is an object of the graph space (docs/design/graph-model/storage.cn.md §7): the
 /// load builds it there, a function value holds it by reference and marks it through `updateRefs`
 /// (function -> table -> the graphs its entries name and the tables its imports name), and the
 /// graph-space sweep frees it when nothing reaches it. It owns no graph and no other table: an

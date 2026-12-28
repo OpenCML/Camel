@@ -15,13 +15,13 @@
  * What each computes is what stdlib/array.cml says of the function:
  *
  *   - a float element type (f32, f64, bf16, f16) is summed in f64 from +0 in ascending order and
- *     rounded once into the element type (design principles 7.3); an integer element type is
+ *     rounded once into the element type (design principles 8.3); an integer element type is
  *     summed in itself and wraps around on overflow, as `+` does;
  *   - `mean` is the f64 sum divided by the extent in f64, rounded once, for a float element type;
  *   - `min` and `max` are IEEE 754-2019 minimum and maximum (camel/core/math/minmax.h, the one
  *     statement of the comparison): a NaN gives NaN, -0 is below +0;
  *   - `argmax` and `argmin` give the position of the winner: the first NaN if there is one, +0
- *     above -0, the earlier position on a tie (design principles 7.7);
+ *     above -0, the earlier position on a tie (design principles 8.7);
  *   - the extent of an axis that is empty sums to 0; `mean`, `min`, `max`, `argmax` and `argmin`
  *     of it are faults, as is an axis outside the rank (kind `InvalidArgument`).
  */

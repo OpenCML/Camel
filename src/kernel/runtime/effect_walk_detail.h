@@ -400,7 +400,7 @@ EffectSummary ofNode(Reader reader, const GCGraph *graph, gc_node_ref_t ref) {
     case EffectContribution::Callee:
         return ofGraph(reader, reader.calleeOf(*graph, ref));
     case EffectContribution::Loop: {
-        // The node's own running is its rounds (design principles 3.10,
+        // The node's own running is its rounds (design principles 4.3,
         // evaluation/effect-facts): what a round faults and whether a round may not end (a call
         // through a value, a nested `while`) is what its condition, filter and body say, and the
         // form and the space add what ends the rounds and whether a pull may fault

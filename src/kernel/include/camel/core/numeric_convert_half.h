@@ -9,8 +9,8 @@
  * A conversion into one of them rounds to nearest with ties to even exactly once -- from the value
  * the source type holds, brought through f32, which is the compute precision of the element type.
  * Writing the conversion is asking for that precision, so no numeric permission is involved
- * (design principles 7.2-7.3: `change_precision` governs a computation the compiler moves to lower
- * precision). A text is read first as one whole number (design principles 5.1) and then rounded,
+ * (design principles 8.2-8.3: `change_precision` governs a computation the compiler moves to lower
+ * precision). A text is read first as one whole number (design principles 7.1) and then rounded,
  * and a text beyond what the element type can hold is the fault a text beyond the range of f32 is:
  * the range of the type is what the written value is measured against.
  */

@@ -1,5 +1,5 @@
 /**
- * The zero that stays legal (design principles 9.9), beside the zeros that are now refused: an
+ * The zero that stays legal (design principles 12.1), beside the zeros that are now refused: an
  * integer index array takes no gradient by definition, and the operator's own rule is what says
  * so. `take` never accumulates into its indices, so what the accumulator materializes for them is
  * the zero of their own type -- not a gradient of another width converted or dropped on the way.

@@ -3,7 +3,7 @@
  * (design principles 3.1), and the file its function would write never appears.
  *
  * The write lives in a function because a module's top level declares values and constants
- * (design principles 205); a program that does not call the function writes nothing.
+ * (design principles 14.1); a program that does not call the function writes nothing.
  */
 
 import { get_env } from env

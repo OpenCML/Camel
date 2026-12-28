@@ -1,5 +1,5 @@
 /**
- * A `with` argument stands where an ordinary argument stands (design principles 5.1): a literal takes
+ * A `with` argument stands where an ordinary argument stands (design principles 7.1): a literal takes
  * its type from the parameter, `[]` takes its element type from it, and a `T` enters `T?`.
  */
 with <axes: int[]?, extra: int[] = [], scale: f32 = 1.0>

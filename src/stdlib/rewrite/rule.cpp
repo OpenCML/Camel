@@ -85,7 +85,7 @@ bool RuleObject::equals(const rtdata::Object *other, const Type *, bool) const {
     }
     // The values a rule was bound to are part of what it is: two rules of one declaration bound to
     // different values are two rules, since the instance key holds the values (design principles
-    // 5.5).
+    // 7.5).
     for (size_t i = 0; i < withValues_.size(); ++i) {
         const data::data_ptr_t &mine  = withValues_[i];
         const data::data_ptr_t &other = that->withValues_[i];

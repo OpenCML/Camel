@@ -1,5 +1,5 @@
 /**
- * `for x in s` where `s` is a stream (design principles 5.4): the rounds are the positions the
+ * `for x in s` where `s` is a stream (design principles 5.2): the rounds are the positions the
  * repetition hands out, so the loop is the `while` the graph already has -- the driver and every
  * back end see the same LOOP node they always did. The state of the loop is what the program wrote:
  * the body gives the next state, and the repetition the stream is makes one position per round. A
@@ -7,10 +7,10 @@
  * condition, so the round it refuses reads nothing.
  *
  * What the loop leaves is the sequence of the states its rounds leave
- * (`docs/design/release/reference/repetition.cn.md:36`), so a program that wants one state reads
+ * (`docs/reference/repetition.cn.md:36`), so a program that wants one state reads
  * the sequence's last entry. A stream that runs no round leaves the empty sequence, which has no
  * last entry: `last_or` is the reading written for it, and its answer for that case is the state
- * the loop was written with (`docs/design/release/structures/delivery.cn.md:99`).
+ * the loop was written with (`docs/design/structures/delivery.cn.md:99`).
  */
 
 func count(n: int) => int.. {

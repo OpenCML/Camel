@@ -1,6 +1,6 @@
 /**
  * The index of a path handed to a `var` parameter is evaluated once, where the call is written
- * (docs/design-principles.cn.md 3.5, 198, as Swift's `inout` fixes its place). `next` prints the
+ * (docs/design-principles.cn.md 3.5, as Swift's `inout` fixes its place). `next` prints the
  * index it hands out and moves a counter, so a second evaluation would print a second line, move
  * the counter to 2 and write the value back into `xs[1]`: the value goes back into `xs[0]`, the
  * element the call was handed, and the counter stays at 1.

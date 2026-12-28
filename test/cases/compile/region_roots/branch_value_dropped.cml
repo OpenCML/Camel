@@ -1,5 +1,5 @@
 /**
- * A branch whose value nobody reads is still a branch of the execution (design principles 3.1, 3.7):
+ * A branch whose value nobody reads is still a branch of the execution (design principles 3.1, 4.1):
  * `let unused = if ...` gives the branch a name nobody reads, and the branch joins no value -- both
  * arms end in `println`, which gives back nothing -- so the branch is a statement of the region it is
  * written in, and the arm it takes runs with it. The condition `quiet(0) > 0` holds, so the program

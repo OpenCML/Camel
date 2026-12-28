@@ -10,13 +10,13 @@
  * optional axis that defaults to the last one.
  *
  * `max(t)` / `min(t)` / `argmax(t)` / `argmin(t)` are the whole-tensor forms of the four reductions
- * that otherwise have only the axis form (design principles 7.3 names them under one name; 7.7
+ * that otherwise have only the axis form (design principles 8.3 names them under one name; 7.7
  * gives them the readings below). They answer an element (max/min) or the position counted in
  * row-major order (argmax/argmin, an int64), and a tensor with no element is `InvalidArgument` --
  * an extremum has no identity, unlike `sum`, whose identity is 0 (7.7).
  *
  * Where the accumulation happens, per form (reduction and rounding are one rule,
- * design principles 7.3):
+ * design principles 8.3):
  *
  *   - `sum(t)`, `mean(t)`: accumulate exactly as the axis forms do — f64 for a floating
  *     element type (kernels/reduce.h `sumAll`), the exact int64 accumulator for an int64
@@ -71,7 +71,7 @@ namespace k = camel::tensor::kernels;
 /// how the two came to disagree about the mean of an integer. It is the kernel's own rule
 /// (`modules/tensor/kernels/reduce.cpp`), stated once: `argmax` and `argmin` answer the position,
 /// an `int64`; a bool `sum` and a bool `mean` answer the `int64` count, which is the one width a
-/// count has (design principles 5.1, 7.7) -- and no call reaches either, since `is_numeric`
+/// count has (design principles 7.1, 8.7) -- and no call reaches either, since `is_numeric`
 /// excludes `bool`; every other pair keeps the element type, `mean` included: `mean` answers `T`
 /// (design principles), so `mean([1, 2, 4])` is `2`.
 TypeCode reductionDtype(k::ReduceOp op, std::optional<TypeCode> dtype) {
@@ -152,7 +152,7 @@ OpDef reduceAxisDef(
     OpDef def{
         .name = name,
         // The name a program writes: the whole reduction's (`sum`, `mean`, ...). The axis form is
-        // the same name with the axis and the flag in angle brackets (design principles 7.3), so
+        // the same name with the axis and the flag in angle brackets (design principles 8.3), so
         // the algebraic spelling is the only exported name the operator has; `name` stays the URI
         // suffix, which is an identity of the implementation and not a spelling of a call.
         .exports = {exportName},
@@ -174,7 +174,7 @@ OpDef reduceAxisDef(
         //
         // The extents are `reduceAxisInfer`'s answer. They have to be: a declaration cannot state
         // them at all -- they follow from the operand's type *and* from the values of `axis` and
-        // `keepdims` (design principles 5.4).
+        // `keepdims` (design principles 7.4).
         .withAfterNorm = true,
     };
     def.ordinaryParams = 1;
@@ -189,7 +189,7 @@ TypeCode wholeReductionDtype(k::ReduceOp op, std::optional<TypeCode> dtype) {
 }
 
 /// The accumulator converted into the result's element type: the one rounding of the
-/// whole-tensor reduction (design principles 7.3), the same rounding the axis form stores with.
+/// whole-tensor reduction (design principles 8.3), the same rounding the axis form stores with.
 /// A bf16 or f16 result is the f32 the conversion gives brought to that type once.
 slot_t elementTypedSlot(TypeCode result, double value) {
     switch (result) {
@@ -283,7 +283,7 @@ InferFn wholeReductionInfer(k::ReduceOp op) {
 // spreads each lane's mean over the lane. Neither can be built from the operand on the reverse
 // side -- a transpose law reads only **known** operands, and the operand a cotangent comes back
 // through is not one: it has no value there -- and `T[..]`
-// carries no extents in its type (design principles 5.4). So the forward half of a reduction states
+// carries no extents in its type (design principles 7.4). So the forward half of a reduction states
 // them, and the two operators below are what it states them to.
 //
 // Both are second spellings of the operator above them for the reason `tensor:pick_at` is a
@@ -342,7 +342,7 @@ slot_t meanAxisStatedKernel(ArgsView &, ArgsView &norm, context::Context &) {
 ///
 /// When a call states all three, the extents are known and the answer is stated with them: `axis
 /// 0`, no `keepdims`, over a rank-1 operand of four elements answers the element itself (design
-/// principles 5.4), and the graph reads `float` -- not `float[..]` and a conversion. That is the
+/// principles 7.4), and the graph reads `float` -- not `float[..]` and a conversion. That is the
 /// difference between a result somebody stated and a result nobody did: with the declaration this
 /// name had, every call read `float[..]`, and the cotangent the reverse law was handed had no rank
 /// while its type said array (`numel(ct)` in `stdlib/rulesets/transpose.cml#mean_axis_cotangent`
@@ -470,7 +470,7 @@ std::optional<Type *> meanStatedInfer(const InferContext &ctx) {
     return Type::create(wholeReductionDtype(k::ReduceOp::Mean, ctx.facts(0).dtype));
 }
 
-/// The name a whole-tensor extremum reports its fault under: design principles 7.7 gives the
+/// The name a whole-tensor extremum reports its fault under: design principles 8.7 gives the
 /// operator whose identity does not exist the fault, so the reading says which of the four was
 /// asked about a tensor with no element.
 const char *wholeExtremumName(k::ReduceOp op) {
@@ -487,7 +487,7 @@ const char *wholeExtremumName(k::ReduceOp op) {
 }
 
 /// `max(t)`, `min(t)`, `argmax(t)`, `argmin(t)`: the same four reductions the axis forms are, over
-/// every element, and chosen by arity (design principles 7.3 names them under one name). They carry
+/// every element, and chosen by arity (design principles 8.3 names them under one name). They carry
 /// an element and never round (7.7), so no accumulation type is chosen here; and since an extremum
 /// has no identity, a tensor with no element is a fault, not an answer -- `InvalidArgument`, raised
 /// outside `runKernel`, which would turn it into a kernel error (7.1: a kernel agrees with its
@@ -524,7 +524,7 @@ template <k::ReduceOp Op> slot_t extremumAllKernel(ArgsView &, ArgsView &norm, c
 }
 
 /// The axis the call names, or the last one when it names none: an axis is a position counted from
-/// 0 (design principles 5.4), so "the last dimension" is `rank - 1` read off the operand, not a
+/// 0 (design principles 7.4), so "the last dimension" is `rank - 1` read off the operand, not a
 /// negative position the operator would have to resolve.
 int64_t axisOrLast(ArgsView &norm, size_t index) {
     if (hasArg(norm, index)) {
@@ -692,7 +692,7 @@ void meanVjp(VjpBuilder &b, const VjpCall &call) {
     requireVjpInputs(call, 1, 1);
     if (auto dy = b.gradientOf(call.output)) {
         const vjp_node_t x = call.inputs[0];
-        // dy is a scalar of the mean's element type (design principles 7.3): an f32 mean's
+        // dy is a scalar of the mean's element type (design principles 8.3): an f32 mean's
         // pullback shares the gradient out in f32, not in the f64 the count is written in. The
         // count is narrowed to dy's width and the division uses that width's operator, so an f32
         // mean does not divide an f32 gradient by an f64 count as if it were f64.
@@ -777,7 +777,7 @@ void meanAxisStatedVjp(VjpBuilder &b, const VjpCall &call) {
 }
 
 // max / min over an axis: the gradient goes to the elements equal to the extremum. The selection
-// is a bool mask and a mask is not a number (design principles 5.1): the conversion the
+// is a bool mask and a mask is not a number (design principles 7.1): the conversion the
 // multiplication needs is written, and `cast_like` puts the mask at the gradient's element type,
 // which is what the rule can name - it serves f32 and f64 models alike.
 void extremumAxisVjp(VjpBuilder &b, const VjpCall &call) {
@@ -813,7 +813,7 @@ void softmaxVjp(VjpBuilder &b, const VjpCall &call) {
 // The last position of `x`, as a value: `len(shape(x)) - 1`, the way the library words the axis a
 // softmax-family call leaves out (`stdlib/rulesets/jvp.cml#jvp_log_softmax_axis_omitted` writes its
 // tangent with exactly this expression). A reduction is handed the *position*, not the shorthand:
-// an axis is counted from 0 and `sum_axis` refuses a negative one (design principles 5.4, and the
+// an axis is counted from 0 and `sum_axis` refuses a negative one (design principles 7.4, and the
 // refusal in `stdlib/std/builtin/operators/array_axis.cpp`), so `-1` is a fault at run time rather
 // than another way to say "the last lane". The shape is a value, so this folds to a constant
 // wherever the rank is known and is computed where it is not.

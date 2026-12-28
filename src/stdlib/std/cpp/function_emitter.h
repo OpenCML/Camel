@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * One graph of the program as one C++ function (docs/design/cpp-standalone/README.cn.md,
- * section 6).
+ * One graph of the program as one C++ function (docs/design/targets/cpp.cn.md,
+ * section 5).
  *
  * The statements follow the execution order std::fvm compiles the graph in
  * (ExecPlan::topo): only live nodes, every edge (data, `with`, control)
@@ -214,7 +214,7 @@ class FunctionEmitter {
         Frame &frame, gc_node_ref_t ref, Block &out, bool isTailResult, const Tail &tail);
     void lowerCast(Frame &frame, gc_node_ref_t ref, Block &out);
     /// `fail('Kind', message)` (:op/fail): the value of type `never`, under the report the
-    /// program's own kind names (design principles 3.9); false for any other operator.
+    /// program's own kind names (design principles 3.6); false for any other operator.
     bool lowerFail(Frame &frame, gc_node_ref_t ref, const std::string &uri, Block &out);
     /// `map`, `filter`, `fold`, `scan`, `pairwise_fold`, `pairwise_scan`, `foreach`, `attempt`;
     /// false for any other operator.
@@ -233,13 +233,13 @@ class FunctionEmitter {
     std::string callDepth(const GCGraph *graph, gc_node_ref_t ref);
     /// Whether the graph is the program's entry activation. Its calls keep their own activation
     /// and are not tail-replaced: the entry graph's call of `main` is the call the recursion limit
-    /// excuses, and the entry graph itself is not a call of the program (design principles 3.9).
+    /// excuses, and the entry graph itself is not a call of the program (design principles 3.6).
     bool isEntryGraph(const GCGraph *graph) const;
 
     /// Names the value of `ref`: a statement `const T name = expr;` (or `expr;` when nothing
     /// uses it), or the expression itself when it may be moved to its one use. The C++ type is the
     /// one the node's Camel type names: a type has one representation, whichever operator built the
-    /// value (docs/design/cpp-standalone/README.cn.md 4).
+    /// value (docs/design/targets/cpp.cn.md 3).
     void bind(
         Frame &frame, gc_node_ref_t ref, std::string expr, bool inlinable, Block &out,
         const std::string &hint);

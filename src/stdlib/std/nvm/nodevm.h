@@ -150,8 +150,9 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         /// The construct this walk runs, when it runs one: a consumption of a region recipe walks
         /// the segment of the plan its construct occupies (`ExecLoop::begin` to
         /// `ExecLoop::position`), stops where a round ends and hands that round's value out
-        /// (design/release streams 2.3). A walk of a whole graph has none, and there a repetition
-        /// that delivers a stream is skipped rather than run, its recipe handed on (2.4).
+        /// (docs/internals/exec-relation.cn.md 9). A walk of a whole graph has none, and there a
+        /// repetition that delivers a stream is skipped rather than run, its recipe handed on
+        /// (2.4).
         const camel::runtime::ExecLoop *producing = nullptr;
         /// The innermost branch the walk is inside: where its arms start and end, and where a taken
         /// arm's end skips to. `kNoPosition` when the walk is in none.

@@ -5,7 +5,7 @@ tags = ["feat", "linear", "subscript", "slice"]
 
 [[tests]]
 name = "subscript.forms"
-desc = "Every form of a subscript on an array of rank 1 (design principles 5.4): `xs[a:b]`, `xs[a:]`, `xs[:b]`, `xs[:]`, a step of 1, an int-array index (take) and `last(xs)`. The slice shares the block of the source; the element values are the ones of the first dimension, on every back end."
+desc = "Every form of a subscript on an array of rank 1 (design principles 7.4): `xs[a:b]`, `xs[a:]`, `xs[:b]`, `xs[:]`, a step of 1, an int-array index (take) and `last(xs)`. The slice shares the block of the source; the element values are the ones of the first dimension, on every back end."
 kind = "behavior"
 case = "../../../cases/parse/syntax/subscript_forms.cml"
 args = ["${case}", "${backend}"]
@@ -16,7 +16,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "subscript.slice_negative"
-desc = "A negative bound of a subscript slice is SliceOutOfRange at the bracket, not a count from the end (design principles 3.9, 5.4), with both bounds and the length / A negative bound of a subscript slice is SliceOutOfRange at the bracket on the bytecode VM too, at the same position"
+desc = "A negative bound of a subscript slice is SliceOutOfRange at the bracket, not a count from the end (design principles 3.6, 7.4), with both bounds and the length / A negative bound of a subscript slice is SliceOutOfRange at the bracket on the bytecode VM too, at the same position"
 kind = "negative"
 case = "../../../cases/linear/faults/subscript_slice_negative.cml"
 args = ["${case}", "${backend}"]
@@ -50,7 +50,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "subscript.step"
-desc = "A subscript slice with a step other than 1 takes every step-th element, a negative step runs backwards, and an omitted start with a negative step is the last element. The result is a copy, with the same elements on every back end (design principles 5.4)."
+desc = "A subscript slice with a step other than 1 takes every step-th element, a negative step runs backwards, and an omitted start with a negative step is the last element. The result is a copy, with the same elements on every back end (design principles 7.4)."
 kind = "behavior"
 case = "../../../cases/linear/faults/subscript_step.cml"
 args = ["${case}", "${backend}"]
@@ -61,7 +61,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "subscript.step_zero"
-desc = "A step of 0 is InvalidArgument at the bracket (design principles 5.4)."
+desc = "A step of 0 is InvalidArgument at the bracket (design principles 7.4)."
 kind = "negative"
 case = "../../../cases/linear/faults/subscript_step_zero.cml"
 args = ["${case}", "${run_nvm}"]
@@ -77,7 +77,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "subscript.take_rows"
-desc = "An int-array subscript is take: the rows the indices name along the first dimension, in that order, a repeated index repeating its row (design principles 5.4). The result's shape is `[len(idx)] + shape(t)[1:]` -- a function returning `f32[3]` from an `f32[5]` under an `int[3]`, and `f32[3, 3]` from an `f32[2, 3]`, states it at the declaration -- and every back end agrees."
+desc = "An int-array subscript is take: the rows the indices name along the first dimension, in that order, a repeated index repeating its row (design principles 7.4). The result's shape is `[len(idx)] + shape(t)[1:]` -- a function returning `f32[3]` from an `f32[5]` under an `int[3]`, and `f32[3, 3]` from an `f32[2, 3]`, states it at the declaration -- and every back end agrees."
 kind = "behavior"
 case = "../../../cases/linear/subscript/take_rows.cml"
 args = ["${case}", "${backend}"]
@@ -88,7 +88,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "subscript.step_zero_const"
-desc = "A subscript slice whose step is the constant 0 takes no element at all: refused where the step is written (design principles 5.4), as the step of a range is (4.2). A step that is not constant stays a fault of the run (subscript.step_zero)."
+desc = "A subscript slice whose step is the constant 0 takes no element at all: refused where the step is written (design principles 7.4), as the step of a range is (4.2). A step that is not constant stays a fault of the run (subscript.step_zero)."
 kind = "negative"
 case = "../../../cases/linear/faults/subscript_step_zero_const.cml"
 args = ["${case}"]
@@ -154,7 +154,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "subscript.slice_positions"
-desc = "The tensor holds its own positions, so what a slice of it prints is the positions it took: `x[1:7:2]` every second position from 1, `x[6:0:-1]` backwards from 6, and a call whose bounds only the run knows reading the positions those bounds name (design principles 5.4). `SLICE_FAULT=1` asks for a bound the axis cannot hold, which the run faults on."
+desc = "The tensor holds its own positions, so what a slice of it prints is the positions it took: `x[1:7:2]` every second position from 1, `x[6:0:-1]` backwards from 6, and a call whose bounds only the run knows reading the positions those bounds name (design principles 7.4). `SLICE_FAULT=1` asks for a bound the axis cannot hold, which the run faults on."
 kind = "behavior"
 case = "../../../cases/linear/subscript/slice_positions.cml"
 args = ["${case}"]
@@ -165,7 +165,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "subscript.slice_declaration_vs_kernel"
-desc = "The declaration of the core's slice node against what the kernel takes (docs/design/op-semantics section 12): slice_declaration.py reads the instance the table publishes for every `:op/slice_sub` node of the previous case (the tensor module states it, because a slice reads the shape facts of a tensor) and checks the positions it states are the ones the run printed -- the domain `d0 < len parallel` with `len = derived = 3`, the access `start + step*d0` with `start = static(2) = 1` and `step = static(4) = 2`; for a bound only the run knows, the interval `[0, s0_0]` it states, which the negative bound of the fault run leaves and the fault reports with the axis' length. A constant bound with the extent known is required of the parameters (`where 0 <= start, start <= s0_0`), not checked at run time."
+desc = "The declaration of the core's slice node against what the kernel takes (docs/design/testing/checking.cn.md section 4): slice_declaration.py reads the instance the table publishes for every `:op/slice_sub` node of the previous case (the tensor module states it, because a slice reads the shape facts of a tensor) and checks the positions it states are the ones the run printed -- the domain `d0 < len parallel` with `len = derived = 3`, the access `start + step*d0` with `start = static(2) = 1` and `step = static(4) = 2`; for a bound only the run knows, the interval `[0, s0_0]` it states, which the negative bound of the fault run leaves and the fault reports with the axis' length. A constant bound with the extent known is required of the parameters (`where 0 <= start, start <= s0_0`), not checked at run time."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/linear/subscript/slice_declaration.py"
@@ -178,7 +178,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "subscript.string_slice"
-desc = "A string slices like an array of rank 1, over its code points: every bound form, a negative step, a stepped slice, an empty slice, text outside ASCII, and the function form `slice(s, 0, a, b)` (design principles 5.4, 11.1), on every back end."
+desc = "A string slices like an array of rank 1, over its code points: every bound form, a negative step, a stepped slice, an empty slice, text outside ASCII, and the function form `slice(s, 0, a, b)` (design principles 7.4, 14.5), on every back end."
 kind = "behavior"
 case = "../../../cases/linear/subscript/string_slice.cml"
 args = ["${case}", "${backend}"]

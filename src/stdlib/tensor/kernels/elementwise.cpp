@@ -214,7 +214,7 @@ struct TypedBuffer {
 /// The element type two operands are computed in.
 ///
 /// A Camel scalar is a value, not a tensor of some element type: when it meets a tensor it
-/// takes that tensor's element type (design principles 5.1, a literal takes its context), so
+/// takes that tensor's element type (design principles 7.1, a literal takes its context), so
 /// `x * 2.0` keeps an f32 tensor f32 and an f64 tensor f64. A float scalar meeting an integer
 /// tensor computes in f32, the way the operator has always returned a float.
 /// Two data operands are computed in the one element type they state: the operator refuses a pair
@@ -609,7 +609,7 @@ ScalarOperand ScalarOperand::fromSlot(TypeCode code, slot_t slot) {
     default:
         // A scalar operand is read in the element type the operator declares, and no other type
         // has a member here: reading an unknown one as a bool would hand the kernel a value the
-        // program never wrote (design principles 5.1, 7.3).
+        // program never wrote (design principles 7.1, 8.3).
         throw std::invalid_argument("Unsupported scalar type for a tensor operand");
     }
     return scalar;

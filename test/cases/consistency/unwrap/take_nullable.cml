@@ -1,5 +1,5 @@
 /**
- * `x!` on a `T?` whose value is null raises the fault `NullValue` (design principles 3.9): there is
+ * `x!` on a `T?` whose value is null raises the fault `NullValue` (design principles 3.6): there is
  * no error to take the kind from, so the kind says what was missing. A value that is there is
  * taken out as it is.
  */

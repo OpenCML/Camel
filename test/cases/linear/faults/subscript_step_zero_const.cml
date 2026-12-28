@@ -1,6 +1,6 @@
 /**
  * A subscript slice whose step is the constant 0 takes no element at all, so it is refused where
- * the step is written (design principles 5.4), as the step of a range is (4.2).
+ * the step is written (design principles 7.4), as the step of a range is (4.2).
  */
 
 func main() sync {

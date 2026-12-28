@@ -149,7 +149,7 @@ void manyReaders() {
     check(draft.normUsersOf(producer).empty(), "a reader was left behind");
 }
 /// The queries that ask what orders a node read the chain of a `sync` block. Its wait is the sync
-/// edge the block wrote (docs/design/effects/edges.cn.md 1.5), so a gate whose only wait is
+/// edge the block wrote (docs/design/evaluation/evaluation.cn.md 2), so a gate whose only wait is
 /// that edge still carries the program's order, and a walk that follows a node's orderings follows
 /// the chain through a node that carries none. Both are what the generic rewrite pass asks before
 /// it replaces a node (src/stdlib/std/cxx/opt/generic/rewrite.cpp, `carriesOrdering` and `orderedSources`).
@@ -189,7 +189,7 @@ void syncChainOrdering() {
     }
     // The order reduction reads the chain too: two order edges meet in one node and the chain
     // already orders one of the two ends before the other, so the edge that spells it says nothing
-    // (docs/design/effects/edges.cn.md 5.4). Reading order edges alone, the pass finds nothing.
+    // (docs/design/evaluation/evaluation.cn.md 7). Reading order edges alone, the pass finds nothing.
     {
         auto owner = camel::runtime::GraphTransaction::open(static_cast<camel::runtime::GraphId>(1));
         auto &draft = owner->edit();

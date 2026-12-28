@@ -1,7 +1,7 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-# The constructs the transforms refuse by name (design principles 9.9): an `each arrived`, a
+# The constructs the transforms refuse by name (design principles 12.1): an `each arrived`, a
 # `->first` read and an unfused stream. Each is a registered refusal -- the sentence names the
 # construct and the reason and carries `RuntimeDiag::RuntimeError` -- raised at the construct
 # before the walk falls back to an operator, a port or a loop. The `not_contains` fields keep the

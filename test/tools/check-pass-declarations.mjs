@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * A pass is a function of the standard library (design principles 9.3): its name,
+ * A pass is a function of the standard library (design principles 10.1): its name,
  * documentation and parameters are one body-less declaration in the module's `.cml` file, and
  * the pipeline resolves it by module and name. This guard is what keeps the second declaration
  * from coming back:
@@ -45,7 +45,7 @@ const SELF = url.fileURLToPath(import.meta.url)
 const REPO_ROOT = path.resolve(HERE, '..', '..')
 
 // The block directories the layout map files the product's sources under
-// (`docs/design/architecture/layout-map.cn.md`): `src/`, `include/` and `modules/` before the
+// (`docs/internals/overview.cn.md 4`): `src/`, `include/` and `modules/` before the
 // layout move, `src/kernel/`, `src/parse/`, `src/compile/` and `src/stdlib/` after it, and all of
 // them under `src/` since the move. The names of the earlier layouts stay in the list, so
 // a checkout of one is read the same way.
@@ -222,7 +222,7 @@ const implementations = []
     //
     // Most registrations write the name as a literal, and one does not: `std::nop` is named by
     // `NopPass::kName`, because the registration and the question "does this pipeline end without
-    // executing" (design principles 9) must not be two copies of the string that can disagree
+    // executing" (design principles 10) must not be two copies of the string that can disagree
     // (`sched.h`). A scan that only read literals therefore reported `std.cml declares 'nop' and
     // no kernel implements it` -- a declaration with no kernel, when the truth was a kernel this
     // scan did not see. That is the failure this check exists to prevent, stated backwards, so it
@@ -404,7 +404,7 @@ for (const entry of fs.readdirSync(LIBRARY)) {
         if (!compact.includes('whenis_function::<')) {
             continue
         }
-        // A pass is a function transform, `(f: F) => F!` (design principles 9.1): one parameter of
+        // A pass is a function transform, `(f: F) => F!` (design principles 10.1): one parameter of
         // the type variable, the result the same variable, postfix `!`. A declaration of another
         // shape declares an operator of a function value, and one with a body is a pass written in
         // Camel: neither has a registration in C++.

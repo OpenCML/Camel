@@ -54,7 +54,7 @@ func main() sync {
     println(notANumber)
     println<'{:.2f}'>(notANumber)
     
-    // A NaN has no sign in text (language reference 2.5.2): a computed negative NaN, in the
+    // A NaN has no sign in text (docs/design/operators/floating.cn.md 7): a computed negative NaN, in the
     // real part and in the imaginary part, is `nan` with and without a specification.
     let negativeNaN = negate(nan)
     println(c128(negativeNaN) + 4i)
@@ -75,7 +75,7 @@ func main() sync {
     println(xs[1] * 2i)
     
     // Division by the complex zero is the IEEE division of the two parts, not a fault (design
-    // principles 7.1): the parts come out an infinity or a NaN, and the program goes on.
+    // principles 8.1): the parts come out an infinity or a NaN, and the program goes on.
     let zero = a - a
     println(a / zero)
 }

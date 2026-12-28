@@ -1,6 +1,6 @@
 /**
  * `max`, `min`, `argmax` and `argmin` over every element: the same names the axis forms use,
- * chosen by arity (design principles 7.3), and the readings design principles 7.7 pins read from
+ * chosen by arity (design principles 8.3), and the readings design principles 8.7 pins read from
  * the whole tensor rather than from one axis:
  *
  *   - `argmax`/`argmin` answer the position counted in **row-major** order, so a 2x3 grid whose

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Built-in operators over the tagged forms `T?` and `T!` (design principles 3.8;
- * docs/technical/29_nullable_and_fallible_values.md).
+ * Built-in operators over the tagged forms `T?` and `T!` (design principles 3.7;
+ * docs/design/evaluation/errors.cn.md 2).
  *
  * The first group is what `??`, `!!`, `->` and the `match` patterns are lowered
  * to: reading the tag, taking the value or the error out. Their names are reserved

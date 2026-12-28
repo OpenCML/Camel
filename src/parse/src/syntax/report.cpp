@@ -477,7 +477,7 @@ void reportSyntaxErrors(const Tree &tree, Diagnostics &diagnostics) {
             }
         }
 
-        // `x => e`. A lambda starts with `func` (design principles 4.4): where a name stands
+        // `x => e`. A lambda starts with `func` (design principles 6.4): where a name stands
         // directly before an arrow that fits nothing, the writer wrote the one spelling the
         // language does not have. It is reported by name rather than as a token that did not fit,
         // and before the repairs below, because the same mistake reaches them as a missing ','

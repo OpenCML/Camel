@@ -1,6 +1,6 @@
 /**
  * `==` and `!=` on arrays, tuples and structs compare by content, element by element
- * (design principles 4.2): nested values, strings, `T?` / `T!` and maps or sets inside them
+ * (design principles 6.2): nested values, strings, `T?` / `T!` and maps or sets inside them
  * included; float elements as floats (an array that holds a NaN does not equal itself).
  * `contains` on an array uses the same equality, and a string has `contains` too.
  */
@@ -12,7 +12,7 @@ func ints(n: int) => int[] {
     return 0 .. n
 }
 // The infinity is reached at run time: `1.0e308 * 10.0` written with literals only is the
-// exact 1e309, which no float type can hold (design principles 5.1), so it is an error there.
+// exact 1e309, which no float type can hold (design principles 7.1), so it is an error there.
 func nan() => float {
     let big = 1.0e308
     return (big * 10.0) - (big * 10.0)

@@ -17,7 +17,7 @@
  * the machine also has one installed system-wide: a run's GEMM source must not depend on what
  * happens to be on `PATH`. A reading that wants a particular build points the platform loader at
  * it for the process (`PATH`/`LD_LIBRARY_PATH`); there is no `CAMEL_*` variable for the library,
- * because the library's position is not a setting (design principles 9).
+ * because the library's position is not a setting (design principles 10).
  *
  * What was opened is reported, not assumed: `Library::status` is the line a reading meta carries
  * ("openblas@bin/openblas.dll version=0.3.34 sha256=…", or "builtin (openblas not opened: …)" with

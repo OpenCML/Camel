@@ -1,4 +1,4 @@
-// The arrived shape over a map (design principles 3.10, 11.3): the rounds are the `(key, value)` pairs
+// The arrived shape over a map (design principles 4.3, 14.5): the rounds are the `(key, value)` pairs
 // in key order, and the condition keeps the round that hands out a value. A map where exactly one
 // round answers has one answer whatever the timing is -- on every back end, in every run. Which round
 // answers when two of them do is the timing, and no entry here asks that.

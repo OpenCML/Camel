@@ -1,6 +1,6 @@
 // A Hessian read whose inner function has an integer `with` parameter in front of the one a
 // direction is handed to. `grad` differentiates the first `with` parameter (design principles
-// 9.9), so `q` declares `<a: float, n: int, b: float>` -- `a`, the first, is the one the inner
+// 12.1), so `q` declares `<a: float, n: int, b: float>` -- `a`, the first, is the one the inner
 // step differentiates -- and `dq_da_of_b` declares `<b: float, a: float, n: int>` so that the
 // outer step differentiates `b`. Its body calls `grad(q)<a, n, b>()`: `a` and `n` are the
 // enclosing function's own `with` values and `b` is the value the outer step moves.

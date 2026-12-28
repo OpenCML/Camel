@@ -2,7 +2,7 @@ id = "compile.literal_context"
 order = 328
 tier = "fast"
 tags = ["feat", "compile", "literals"]
-desc = "A literal takes its type from the context: the expected type (a declaration, a parameter, a return, an array element, a struct field, a match pattern, a `return` in an arm), the other operand, then the default type (design principles 5.1)."
+desc = "A literal takes its type from the context: the expected type (a declaration, a parameter, a return, an array element, a struct field, a match pattern, a `return` in an arm), the other operand, then the default type (design principles 7.1)."
 
 [[tests]]
 name = "context.order"
@@ -258,7 +258,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.text_declared_int"
-desc = "`let x: int = '42'` is a type mismatch, not text that is not a number: there is no implicit text-to-number conversion (design principles 5.1), so it reports DeclaredTypeMismatch, says a `string` is not an `int`, and points at `int(s)` / `parse_int(s)`."
+desc = "`let x: int = '42'` is a type mismatch, not text that is not a number: there is no implicit text-to-number conversion (design principles 7.1), so it reports DeclaredTypeMismatch, says a `string` is not an `int`, and points at `int(s)` / `parse_int(s)`."
 kind = "negative"
 case = "../../../cases/compile/literals/context_text_declared_int.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -383,7 +383,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.struct_field_variable"
-desc = "A field of a struct literal written as a name is a variable: it is a value of its own type and takes no type from the position, so `let p: Point = { x: n, y: 2.0 }` with `n` an int reports the field at itself as ElementTypeMismatch, naming the field and the type the field states -- a struct field is a position with an expected type like an array or a tuple element (design principles 5.1)."
+desc = "A field of a struct literal written as a name is a variable: it is a value of its own type and takes no type from the position, so `let p: Point = { x: n, y: 2.0 }` with `n` an int reports the field at itself as ElementTypeMismatch, naming the field and the type the field states -- a struct field is a position with an expected type like an array or a tuple element (design principles 7.1)."
 kind = "negative"
 case = "../../../cases/compile/literals/context_struct_field_variable.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -719,7 +719,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.declared_string_int"
-desc = "`let x: string = 42` is DeclaredTypeMismatch saying an `int` is not a `string` (design principles 5.1: no implicit conversion either way), not a literal that cannot be represented; the help names `string(n)`."
+desc = "`let x: string = 42` is DeclaredTypeMismatch saying an `int` is not a `string` (design principles 7.1: no implicit conversion either way), not a literal that cannot be represented; the help names `string(n)`."
 kind = "negative"
 case = "../../../cases/compile/literals/context_declared_string_int.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -806,7 +806,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.tensor_literal_element_kind_in_instance"
-desc = "The element type of a generic body is the instantiation's (design principles 5.5), so the instance `half::<int[4]>` refuses `0.5` at the literal and the refusal names the instance. Before this the instance computed the f32 product and stopped on the return type instead."
+desc = "The element type of a generic body is the instantiation's (design principles 7.5), so the instance `half::<int[4]>` refuses `0.5` at the literal and the refusal names the instance. Before this the instance computed the f32 product and stopped on the return type instead."
 kind = "negative"
 case = "../../../cases/compile/literals/element_literal_not_representable_generic.cml"
 args = ["--diag-format", "short", "${case}"]

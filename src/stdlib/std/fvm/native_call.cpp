@@ -70,7 +70,7 @@ slot_t FastVMSchedPass::invokeNativeOperator(
     ctx::FrameArgsView normalView(frame, normalArgs);
     withView.setResultType(frame.typeAt<type::Type>(bc.result));
     normalView.setResultType(withView.resultType());
-    // What a pass recorded about this node (design principles 9.6); the operator's module reads
+    // What a pass recorded about this node (design principles 10.5); the operator's module reads
     // its own keys, the scheduler knows none.
     withView.setAttrs(*bc.operAttrs());
     normalView.setAttrs(*bc.operAttrs());

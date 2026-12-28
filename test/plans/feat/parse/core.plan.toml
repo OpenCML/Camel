@@ -82,7 +82,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.subscript_forms"
-desc = "The forms of a subscript (design principles 5.4): a slice with both bounds, with one, with neither, with a step, an int-array index and last(xs), parsed, type-checked and lowered for the first dimension of an array."
+desc = "The forms of a subscript (design principles 7.4): a slice with both bounds, with one, with neither, with a step, an int-array index and last(xs), parsed, type-checked and lowered for the first dimension of an array."
 kind = "behavior"
 case = "../../../cases/parse/syntax/subscript_forms.cml"
 args = ["${case}"]
@@ -482,7 +482,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.type_arguments_old_equals"
-desc = "`=` is not the separator of a named type argument (design principles 5.9): `pair::<A = int, B = string>` is refused at the `=`, and the list is read as the positional one up to the `>` there."
+desc = "`=` is not the separator of a named type argument (design principles 7.9): `pair::<A = int, B = string>` is refused at the `=`, and the list is read as the positional one up to the `>` there."
 kind = "negative"
 case = "../../../cases/parse/syntax/type_arguments_old_equals.cml"
 args = ["${case}"]
@@ -517,7 +517,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.try_is_not_a_name"
-desc = "`try` opens a block whose value is fallible (design principles 3.9), so it is a keyword and not a name: `let try = 1` is refused where a name must stand, by the ordinary keyword-as-a-name diagnostic."
+desc = "`try` opens a block whose value is fallible (design principles 3.6), so it is a keyword and not a name: `let try = 1` is refused where a name must stand, by the ordinary keyword-as-a-name diagnostic."
 kind = "negative"
 case = "../../../cases/parse/syntax/try_is_not_a_name.cml"
 args = ["${case}"]
@@ -532,7 +532,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "syntax.error_is_not_a_name"
-desc = "`error` at the start of a pattern is the keyword that opens the error case (design principles 3.8), and the name the error is bound to is written after it: `case error error` writes the keyword where the name must stand and is refused there."
+desc = "`error` at the start of a pattern is the keyword that opens the error case (design principles 3.7), and the name the error is bound to is written after it: `case error error` writes the keyword where the name must stand and is refused there."
 kind = "negative"
 case = "../../../cases/parse/syntax/error_is_not_a_name.cml"
 args = ["${case}"]

@@ -1,4 +1,4 @@
-// Design `docs/design/graph-editing/README.cn.md` section 8, the declaration half: the block states
+// Design `docs/design/graph-editing/edit.cn.md` section 4, the declaration half: the block states
 // a type narrower than the function it opens, and the graph it publishes touches a resource the
 // block's type does not name.
 //
@@ -14,7 +14,7 @@
 // wording says which declaration it answered for, so the reading that once called it unreachable is
 // settled by the text the compiler prints.
 //
-// What the program does with the refused commit is the block's own rule (design principles 9.12): an
+// What the program does with the refused commit is the block's own rule (design principles 11.3): an
 // `edit` block commits at the end of the block, and when a step fails the whole draft is dropped and
 // the block's value is an error. So the value here is that error, `main` prints it, and the run
 // exits 0 -- the words are on stdout because the program answered for them, not because nothing

@@ -16,7 +16,7 @@ Isolation is a property of the run, not a promise made to the subject:
   the runner; no repository path is passed to the subject and no task's answer is ever written
   into the repository;
 - the `bl` solver receives that text inside the request. It is a model endpoint with no file
-  system, so it cannot read `docs/language/**`, `stdlib/**`, `test/**` or this directory even if
+  system, so it cannot read `docs/reference/**`, `stdlib/**`, `test/**` or this directory even if
   it tried;
 - the `cmd` solver is spawned with the sandbox as its working directory;
 - the `provided` solver takes code produced elsewhere. That arm's isolation rests on the

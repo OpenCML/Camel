@@ -1,7 +1,7 @@
 /**
  * `yield` is not a keyword and not a statement: it is an ordinary name, and nothing declares
  * it, so an old generator's `yield` statement is read as an expression and reported at the
- * name (design principles 3.9). A stream is made by a repetition instead.
+ * name (design principles 5.1). A stream is made by a repetition instead.
  */
 
 func gen() => int.. {

@@ -53,7 +53,7 @@ for g in graphs.values():
         assert n["kind"] not in ("ARGS", "EXIT"), "visual boundaries are not real nodes"
         assert "outputType" in n
         if n["kind"] == "LOOP":
-            # A loop is two regions of its graph and names no graph of its own (principles 3.10):
+            # A loop is two regions of its graph and names no graph of its own (principles 4.3):
             # the document carries the regions and no `condition`/`body` graph slot.
             assert n["loop"]["bodyRegion"] != 0
             assert "condition" not in n["loop"] and "body" not in n["loop"]
@@ -76,7 +76,7 @@ for g in graphs.values():
             assert isinstance(n["origin"], str) and n["origin"].isdigit()
     if g["id"] == data["root"]:
         # The root graph is the program's entry graph: it only calls the entry function, and the
-        # body of `main` is the graph that call names (design/release graph-model model.cn.md 2.4,
+        # body of `main` is the graph that call names (docs/design/graph-model/model.cn.md 2.4,
         # modules/graph_pass/entry_body.cml). The loops this program writes are not in the root
         # graph; reading them follows the call to the entry function's own graph.
         entry = [n["callee"] for n in g["nodes"] if n.get("callee") is not None]
@@ -87,7 +87,7 @@ for g in graphs.values():
         assert entry_loops == {"int..", "(int, int[])", "(int, int).."}, f"entry loop output types {entry_loops}"
     for e in g["edges"]:
         assert e["source"] in local and e["target"] in local
-        # The edge kinds the graph IR defines (docs/design/effects/edges.cn.md 1): the data kinds
+        # The edge kinds the graph IR defines (docs/design/evaluation/evaluation.cn.md 2): the data kinds
         # by port role (normal/context), the sync edge that joins a `sync` block's statements, and
         # the order edge that only orders. `control` is what the transition still writes beside a
         # chain link's sync edge, and it goes away with it.

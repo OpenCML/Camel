@@ -1,6 +1,6 @@
 /**
  * the other side of the rule. The position types the literals written in it
- * (design principles 5.1); a value the program computes keeps its own type. A struct field is
+ * (design principles 7.1); a value the program computes keeps its own type. A struct field is
  * a position with an expected type like an array or a tuple element, so a computed field that
  * is not of the type the position gives that field is reported at the field itself, naming the
  * field and the type the field states.

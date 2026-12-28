@@ -27,7 +27,7 @@
 namespace camel::compile::gir {
 
 /// The tag a use written in `module` names: a tag the module declares, a core tag for an
-/// unqualified name, or the tag an import brings (design principles 6.2). This is the
+/// unqualified name, or the tag an import brings (design principles 9.2). This is the
 /// resolution order of the builder's tag reader.
 inline std::optional<camel::core::tag::TagId> resolveTagUse(
     const camel::core::module::Module &module, camel::core::module::ProgramExports &exports,

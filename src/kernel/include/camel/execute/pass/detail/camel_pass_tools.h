@@ -49,7 +49,7 @@ struct CamelParam {
 /// supply. A pass whose declaration is its own `with` list takes a bool, an int, a float, a string
 /// or a function: those are the values the pipeline can put into a `with` argument, and a `with`
 /// parameter has no default in source, so the pipeline has to write each of them (design
-/// principles 4.4, 9.3). A parameter of another type — `int[]`, or a nullable `T?`, which a
+/// principles 6.4, 10.3). A parameter of another type — `int[]`, or a nullable `T?`, which a
 /// default of `null` makes omittable — belongs to a declaration in the module's `.cml`, where the
 /// declaration holds its type and its default together.
 inline std::optional<std::string>
@@ -119,7 +119,7 @@ passParamsOf(const camel::core::type::FunctionType &type, std::vector<CamelParam
 
 /// Whether `type` has the signature of a pass: one ordinary parameter of a type variable `F`, any
 /// number of `with` parameters of a pass parameter type, result `F!`. A pass is a function
-/// transform `(f: F) => F!` (design principles 9.1); `Program`, the snapshot, is the
+/// transform `(f: F) => F!` (design principles 10.1); `Program`, the snapshot, is the
 /// implementation's own and is not on the interface. `params` receives the `with` parameters;
 /// `problem` says what is wrong when it has not.
 inline bool hasGenericPassSignature(

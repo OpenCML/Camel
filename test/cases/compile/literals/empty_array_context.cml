@@ -1,6 +1,6 @@
 /**
  * The empty array literal `[]` takes its type from the position it is written in (design
- * principles 5.1, 5.2): a cast, a declaration, a struct field, a parameter. A loop state is not
+ * principles 7.1, 7.2): a cast, a declaration, a struct field, a parameter. A loop state is not
  * such a position: an empty array has no type of its own, so a state that starts as `[]` writes
  * its type at the head (`loop acc: int[] = []`), and an unannotated state is refused. A loop of
  * one state gives the sequence of its rounds, so the loop's value goes to the declared position

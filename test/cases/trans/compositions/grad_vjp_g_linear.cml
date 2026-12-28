@@ -10,7 +10,7 @@
  * The calls are the surface `src/stdlib/vjp.cml#vjp` declares: the cotangent is the pullback's
  * argument (`vjp(g)(w).1(1.0).0`), and the weight is a `with` parameter, because `grad`
  * differentiates the first `with` parameter of a function that returns a `float` (design
- * principles 9.9) -- a plain `(w: f32[4]) => ...` lambda has none. `grad` is the library's
+ * principles 12.1) -- a plain `(w: f32[4]) => ...` lambda has none. `grad` is the library's
  * (`src/stdlib/vjp.cml#grad`), the one built on `vjp`; the function's code is known at the call, so
  * the transform recurses into it (nested-transforms 2.2).
  */

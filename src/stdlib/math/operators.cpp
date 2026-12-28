@@ -28,7 +28,7 @@ using namespace camel::core::error;
 // ---- min, max and abs over bf16 and f16 ------------------------------------------------------
 //
 // The rule asks for these three (item 2: "`math::min`
-// /`max`/`abs` 等补 bf16/f16"), and design principles 7.3 states how a scalar operation of one of
+// /`max`/`abs` 等补 bf16/f16"), and design principles 8.3 states how a scalar operation of one of
 // the two types is computed: in f32, on operands widened to f32, rounded once into the element
 // type — the same one arithmetic path the tensor kernels use (modules/tensor/dtype.h).
 //
@@ -46,11 +46,11 @@ using namespace camel::core::error;
 //     can differ from an operand's own pattern (-0 becomes +0).
 //
 // So `min`, `max` and `abs` are per-element operations, not accumulations: no accumulator type and
-// no accumulation width take part, and the f64 accumulation rule of design principles 7.3 is about
+// no accumulation width take part, and the f64 accumulation rule of design principles 8.3 is about
 // a reduction (a sum), not about combining two elements with an operation that never rounds.
 //
 // The equality case is settled by the sign of zero as it is for f32: -0 is below +0 (design
-// principles 7.7), so `min(-0.0, 0.0)` is -0 and `max(-0.0, 0.0)` is +0. `minmax.h` is that
+// principles 8.7), so `min(-0.0, 0.0)` is -0 and `max(-0.0, 0.0)` is +0. `minmax.h` is that
 // comparison, shared with the f32 and f64 overloads of numeric.cpp, so it is stated once.
 
 namespace {

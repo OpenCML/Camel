@@ -1,6 +1,6 @@
 /// A value parameter shapes the type the declaration computes. A declaration without a
 /// right-hand side is a type function a module answers; its `constas` parameters are read
-/// where that module is loaded, and a use whose type no loaded module answers is refused there (design principles 5.6).
+/// where that module is loaded, and a use whose type no loaded module answers is refused there (design principles 7.6).
 type Provided<T, constas n: int>
 
 func main() sync {

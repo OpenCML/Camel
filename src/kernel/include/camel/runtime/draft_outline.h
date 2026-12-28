@@ -5,11 +5,11 @@
  * Runtime draft outline helpers.
  *
  * `inline` splices a function value's body into a region; this is its reverse: a group of nodes of
- * a draft becomes a graph of its own, and a call of it takes the place of the value the group handed
- * on. The graph the group becomes is the one the transaction *made* -- it was in no program before
- * the edit -- so it is delivered by the commit through `RuntimeGraphDraftSession::noteMadeGraph`,
- * which is what `docs/design/graph-editing/README.cn.md` 2.5 asks a commit to deliver beside the
- * graphs the edited function reaches.
+ * a draft becomes a graph of its own, and a call of it takes the place of the value the group
+ * handed on. The graph the group becomes is the one the transaction *made* -- it was in no program
+ * before the edit -- so it is delivered by the commit through
+ * `RuntimeGraphDraftSession::noteMadeGraph`, which is what `docs/design/graph-editing/edit.cn.md` 4
+ * asks a commit to deliver beside the graphs the edited function reaches.
  */
 
 #pragma once

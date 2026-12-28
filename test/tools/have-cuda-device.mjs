@@ -26,7 +26,7 @@ const camel = path.join(home, 'bin', process.platform === 'win32' ? 'camel.exe' 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-device-'))
 const source = path.join(dir, 'probe.cml')
 // `main` declares no return type on purpose: a declared one is the ask for the value to be
-// written (design principles 9.8), so standard output would be `true` and then `0`, and the
+// written (design principles 10.6), so standard output would be `true` and then `0`, and the
 // whole-stdout comparison below would answer no on a host that has the device.
 fs.writeFileSync(
     source,

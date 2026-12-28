@@ -1,5 +1,5 @@
 // The premise of "two `var` parameters are two cells": a call that hands one name to both is
-// refused at compile time (`VarArgumentSameRoot`, design principles 3.5, 198).
+// refused at compile time (`VarArgumentSameRoot`, design principles 3.5).
 
 func bump(var t: int) => int sync {
     t += 1

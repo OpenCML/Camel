@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The scalar operations of the two reduced-precision floating types (design principles 7.3):
+ * The scalar operations of the two reduced-precision floating types (design principles 8.3):
  * `bf16` and `f16` are floating types with the arithmetic, the comparisons and the assignments
  * `f32` has, computed in f32 on values widened to f32 and rounded once back into the element
  * type -- the same one arithmetic path the tensor kernels use (modules/tensor/dtype.h). Writing

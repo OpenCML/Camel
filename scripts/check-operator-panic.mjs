@@ -4,7 +4,7 @@
 
 /**
  * `panic` states whether a call of an operator can fail, and a declaration that leaves it out
- * promises that no call fails (design principles 3.9, and line 165 for the rule this check is:
+ * promises that no call fails (design principles 3.6, and line 165 for the rule this check is:
  * within the repository's standard library a check compares that promise with the implementation).
  * This is that check.
  *

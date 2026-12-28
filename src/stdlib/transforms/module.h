@@ -3,7 +3,7 @@
 
 /*
  * transforms module: the general graph operators of program transforms (design:
- * docs/design/program-transforms/README.cn.md). `reinterp`, `split` and `transpose` handle
+ * docs/design/transforms/README.cn.md). `reinterp`, `split` and `transpose` handle
  * calls, branches and loops once each, and differentiation is their composition in the library.
  */
 

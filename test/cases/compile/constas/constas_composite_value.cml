@@ -1,6 +1,6 @@
 /**
- * A value built from values is part of the instance key at every depth (design principles 5.4,
- * 5.6): a tuple, an array and a struct of floats are members of the closed set of compile-time
+ * A value built from values is part of the instance key at every depth (design principles 7.4,
+ * 7.6): a tuple, an array and a struct of floats are members of the closed set of compile-time
  * values, and two of them that differ only below the decimals a print shows are two arguments and
  * two instances. Each of the three functions answers whether the first member of its parameter is
  * above `0.000000015`: 1 for `0.00000002` and 2 for `0.00000001`, so an instance key that cut the

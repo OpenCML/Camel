@@ -2,7 +2,7 @@ id = "compile.static_expansion"
 order = 339
 tier = "fast"
 tags = ["feat", "compile", "generics", "static"]
-desc = "`match type` selects a case by the shape of an instantiated type (design principles 5.5, R3), and generic return-type inference gives every instance a concrete result type."
+desc = "`match type` selects a case by the shape of an instantiated type (design principles 7.5, R3), and generic return-type inference gives every instance a concrete result type."
 
 [[tests]]
 name = "match_type_shapes"
@@ -617,7 +617,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_loop_sequence_range_two"
-desc = "The sequence of a `static loop` follows the interval rules of design principles 4.2: the two-argument `range(a, b)` is deleted (one thing one spelling -- a step of one is `a..b`), so it is refused where it is written, pointing at the name, by the ordinary no-match against the built-in group's one signature, which has three parameters."
+desc = "The sequence of a `static loop` follows the interval rules of design principles 6.2: the two-argument `range(a, b)` is deleted (one thing one spelling -- a step of one is `a..b`), so it is refused where it is written, pointing at the name, by the ordinary no-match against the built-in group's one signature, which has three parameters."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_range_two.cml"
 args = ["${case}"]
@@ -1070,7 +1070,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "same_shape_comprehension_name_mismatch"
-desc = "The shape is the field names, not only their number (design principles 5.5): `A = {a: int}` over `B = {b: int}` agrees on the kind, the count and the member types, and is refused because `b` is not the name `A` states -- the head names the fields."
+desc = "The shape is the field names, not only their number (design principles 7.5): `A = {a: int}` over `B = {b: int}` agrees on the kind, the count and the member types, and is refused because `b` is not the name `A` states -- the head names the fields."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/shape_name_mismatch.cml"
 args = ["${case}"]
@@ -1081,7 +1081,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "same_shape_comprehension_other_types"
-desc = "The same shape is the same field names and count, not the same member types (design principles 5.5): `A = {a: int}` over `B = {a: f32}` is accepted, and the field's type is the round's value type, not the head's -- `y.a` reads as a `float` and holds 1.5, which the head's `int` would have refused, so the head gives the names and the rounds give the types."
+desc = "The same shape is the same field names and count, not the same member types (design principles 7.5): `A = {a: int}` over `B = {a: f32}` is accepted, and the field's type is the round's value type, not the head's -- `y.a` reads as a `float` and holds 1.5, which the head's `int` would have refused, so the head gives the names and the rounds give the types."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/shape_same_fields_other_types.cml"
 args = ["${case}", "std::nvm"]
@@ -1519,7 +1519,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "static_call_not_evaluable"
-desc = "A `static` call with every argument known is done while the graph is built: a computation that fails is a compile-time error where the marked call stands (design principles 6.5), not a run-time call left in the graph."
+desc = "A `static` call with every argument known is done while the graph is built: a computation that fails is a compile-time error where the marked call stands (design principles 9.7), not a run-time call left in the graph."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_call_not_evaluable.cml"
 args = ["${case}"]
@@ -1560,7 +1560,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_call_unknown_division"
-desc = "A `static` call whose argument the build does not know is expanded at the call; the body's `10 / x` over that argument has an input the build does not know, so it stays the run-time operation it is written as. The program gives the value the ordinary call gives, and the division by zero faults when it runs, not where the graph is built (design principles 6.5)."
+desc = "A `static` call whose argument the build does not know is expanded at the call; the body's `10 / x` over that argument has an input the build does not know, so it stays the run-time operation it is written as. The program gives the value the ordinary call gives, and the division by zero faults when it runs, not where the graph is built (design principles 9.7)."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_call_unknown_division.cml"
 args = ["${case}"]
@@ -1580,7 +1580,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_call_unknown_division_graph"
-desc = "The expanded `static` call leaves no call node of `divide` in `atRunTime`, and the operand the build knows is the constant `10`; the division over `x`, which the build does not know, stays the operator it is written as (design principles 6.5)."
+desc = "The expanded `static` call leaves no call node of `divide` in `atRunTime`, and the operand the build knows is the constant `10`; the division over `x`, which the build does not know, stays the operator it is written as (design principles 9.7)."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_unknown_division.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -1620,7 +1620,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_call_reads_constant"
-desc = "A `static` call is settled while the graph is built, and a name its body reads is answered in the module that declared the function: a top-level constant is a value the build knows. `static add_base(7)` and `static add_base(base)` give the value the same function gives at run time (design principles 6.5)."
+desc = "A `static` call is settled while the graph is built, and a name its body reads is answered in the module that declared the function: a top-level constant is a value the build knows. `static add_base(7)` and `static add_base(base)` give the value the same function gives at run time (design principles 9.7)."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_reads_constant.cml"
 args = ["${case}", "${backend}"]
@@ -1633,7 +1633,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "static_call_generic"
-desc = "A `static` call of a generic function whose arguments are all known is settled where the instance is built: the type argument binds the instance's types, and the marked call gives the value the same instance gives at run time. With an argument the build does not know, the call is expanded at the instance's body (design principles 6.5)."
+desc = "A `static` call of a generic function whose arguments are all known is settled where the instance is built: the type argument binds the instance's types, and the marked call gives the value the same instance gives at run time. With an argument the build does not know, the call is expanded at the instance's body (design principles 9.7)."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_generic.cml"
 args = ["${case}", "${backend}"]
@@ -1646,7 +1646,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "static_call_unknown_value"
-desc = "A `static` call is expanded where it stands: the parts the build knows are computed there -- `static twice(a)` over the argument `3`, and `static twice(b)` inside `scaled` -- and the value the program does not know, a top-level value computed when it starts, stays the code that computes it. The program prints the value the ordinary calls print (design principles 6.5)."
+desc = "A `static` call is expanded where it stands: the parts the build knows are computed there -- `static twice(a)` over the argument `3`, and `static twice(b)` inside `scaled` -- and the value the program does not know, a top-level value computed when it starts, stays the code that computes it. The program prints the value the ordinary calls print (design principles 9.7)."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_unknown_value.cml"
 args = ["${case}", "${backend}"]
@@ -1659,7 +1659,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "static_call_known_part"
-desc = "A `static` call with an argument the build does not know is expanded at the call: the argument stays the code the caller passes, and the argument the build does know -- the constant `7` passed for `b` -- is what the body's own `static twice(b)` is computed over while the graph is built. `atRunTime(4)` gives `4 * 10 + 14`, and the same call over constants is done whole (design principles 6.5)."
+desc = "A `static` call with an argument the build does not know is expanded at the call: the argument stays the code the caller passes, and the argument the build does know -- the constant `7` passed for `b` -- is what the body's own `static twice(b)` is computed over while the graph is built. `atRunTime(4)` gives `4 * 10 + 14`, and the same call over constants is done whole (design principles 9.7)."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_known_part.cml"
 args = ["${case}", "${backend}"]
@@ -1699,7 +1699,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "static_call_effectful"
-desc = "A `static` call of a function whose body does something is expanded too: what it does stays the code that does it, where it is written and in that order, and the part the build knows -- `static twice(21)` -- is computed while the graph is built. The label is printed first, then the doubled value, then the value the call hands its caller (design principles 6.5)."
+desc = "A `static` call of a function whose body does something is expanded too: what it does stays the code that does it, where it is written and in that order, and the part the build knows -- `static twice(21)` -- is computed while the graph is built. The label is printed first, then the doubled value, then the value the call hands its caller (design principles 9.7)."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_effectful.cml"
 args = ["${case}", "${backend}"]
@@ -1793,7 +1793,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "static_call_callee_unknown"
-desc = "A `static` call through a function value the build cannot know -- a parameter of the function the call stands in -- has no body to expand at the call: the marked step cannot be done and is a compile-time error where it stands (design principles 6.5)."
+desc = "A `static` call through a function value the build cannot know -- a parameter of the function the call stands in -- has no body to expand at the call: the marked step cannot be done and is a compile-time error where it stands (design principles 9.7)."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_call_callee_unknown.cml"
 args = ["${case}"]
@@ -1806,7 +1806,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_call_bodyless"
-desc = "A `static` call of a body-less declaration has nothing the build can expand the call into: the marked step cannot be done and is a compile-time error where it stands (design principles 6.5)."
+desc = "A `static` call of a body-less declaration has nothing the build can expand the call into: the marked step cannot be done and is a compile-time error where it stands (design principles 9.7)."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_call_bodyless.cml"
 args = ["${case}"]
@@ -1819,7 +1819,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_call_operator_unknown"
-desc = "A `static` call that resolves to an operator (or any declaration with no body) has no body the build could expand around an argument it does not know: the marked step needs the value the operand has, the build does not know `t`, and the step is a compile-time error where it stands (design principles 6.5)."
+desc = "A `static` call that resolves to an operator (or any declaration with no body) has no body the build could expand around an argument it does not know: the marked step needs the value the operand has, the build does not know `t`, and the step is a compile-time error where it stands (design principles 9.7)."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_call_operator_unknown.cml"
 args = ["${case}"]
@@ -1832,7 +1832,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_call_writes_back"
-desc = "A `static` call of a function whose parameter it writes back (`var`) has no return to hand the caller's variable its value through when the call is expanded where it stands: the marked step cannot be done and is a compile-time error where it stands (design principles 6.5)."
+desc = "A `static` call of a function whose parameter it writes back (`var`) has no return to hand the caller's variable its value through when the call is expanded where it stands: the marked step cannot be done and is a compile-time error where it stands (design principles 9.7)."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_call_writes_back.cml"
 args = ["${case}"]
@@ -1845,7 +1845,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_call_recursion"
-desc = "A `static` call inside the body of the function it calls is expanded again where that body is built; for an argument the build never knows the expansions do not end, so the build stops at its depth and says so where the innermost marked call stands -- a compile-time error, not a run-time call left in the graph (design principles 6.5)."
+desc = "A `static` call inside the body of the function it calls is expanded again where that body is built; for an argument the build never knows the expansions do not end, so the build stops at its depth and says so where the innermost marked call stands -- a compile-time error, not a run-time call left in the graph (design principles 9.7)."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_call_recursion.cml"
 args = ["${case}"]
@@ -1880,7 +1880,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "static_call_result_kind"
-desc = "A marked `static` call whose result is not a compile-time constant -- a function value here -- is a compile-time error where it stands: there is no run-time call the marked step could be left as (design principles 6.5)."
+desc = "A marked `static` call whose result is not a compile-time constant -- a function value here -- is a compile-time error where it stands: there is no run-time call the marked step could be left as (design principles 9.7)."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_call_result_kind.cml"
 args = ["${case}"]
@@ -1893,7 +1893,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_array_struct_elements"
-desc = "An array of structs is not a compile-time value this build holds: a marked `static` call whose declared result is such an array is refused where it stands and is not left as a call to run later (design principles 6.5)."
+desc = "An array of structs is not a compile-time value this build holds: a marked `static` call whose declared result is such an array is refused where it stands and is not left as a call to run later (design principles 9.7)."
 kind = "negative"
 case = "../../../cases/compile/static_expansion/static_array_struct_elements.cml"
 args = ["${case}"]

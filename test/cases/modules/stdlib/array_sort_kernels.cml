@@ -8,7 +8,7 @@
  *
  * Every call is bound to the element type of its own declaration (`let r_i: i32[] = sort(s_i)`),
  * so a call answered by another element type's declaration does not typecheck. The rebindings
- * `v = v->sort` are the compiler's in-place forms (design principles 11.3;
+ * `v = v->sort` are the compiler's in-place forms (design principles 14.5;
  * Builder::inPlaceRebindingOf), per element type as well because the form is chosen by name
  * (OperatorTable::inPlaceForm).
  */

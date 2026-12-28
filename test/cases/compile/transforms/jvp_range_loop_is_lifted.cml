@@ -2,7 +2,7 @@
 //
 // `over_a_range(x) = loop s = x for i in 0 .. 3 do s + 1.0` walks a range, and walking one is the
 // `for` operator of `Range` (`stdlib/prelude.cml`), whose answer is a stream. A stream has no tangent
-// space, and nothing about a constant range depends on `x`: design principles 9.9 refuse a loop only
+// space, and nothing about a constant range depends on `x`: design principles 12.1 refuse a loop only
 // when the value it walks depends on the differentiated parameter and has no tangent, so the range
 // loop lifts with the stream carried as it stands and the accumulator paired. Three rounds of
 // `s + 1.0` from `x = 1` read 4.0 with a tangent of 1.0 for a seed of 1, on the range and on the
@@ -12,7 +12,7 @@ import { jvp } from transforms
 
 func over_an_array(x: float) => float {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36). So this state is that sequence's last
+    // (`docs/reference/repetition.cn.md` 36). So this state is that sequence's last
     // entry, and the old claim here was the other one: the loop handed that state itself.
     // The space is written out below and cannot be empty, so `->last` meets no empty sequence.
     return (loop s = x for i in [1, 2, 3] do s + 1.0)->last

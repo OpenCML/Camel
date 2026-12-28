@@ -6,7 +6,7 @@ desc = "An install whose C++ runtime is too old says which version it needs, whi
 
 # The versions a binary requires from libstdc++.so.6 are ELF version requirements, and the loader
 # resolves them before `main`: nothing inside the program can report them, so the install asks
-# the loader once, when it is written (scripts/cxx-runtime-guard.mjs, docs/technical/58_install_cxx_runtime.md). This case holds both ends -- the ordinary start, and
+# the loader once, when it is written (scripts/cxx-runtime-guard.mjs, docs/internals/host-tools.cn.md 6). This case holds both ends -- the ordinary start, and
 # an install whose `libs/libstdc++.so.6` is the distribution's older copy -- and asserts that the
 # second one does not read like a broken toolchain. It builds that install in a temporary
 # directory, so it writes nothing to `out/`, and it skips the second half where no too-old runtime

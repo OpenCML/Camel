@@ -1,5 +1,5 @@
 /**
- * A range is a value of its own type (design principles 5.4), and the array of its integers is
+ * A range is a value of its own type (design principles 7.4), and the array of its integers is
  * what a position that expects one materializes: a typed `let`, a `return` under `int[]`, an
  * argument written for a parameter of `int[]`, and an argument for a parameter of `T[]`, whose
  * variable takes the element the range's array has. Elsewhere the range stays the value it is, so

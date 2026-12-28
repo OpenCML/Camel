@@ -1,7 +1,7 @@
 /**
  * `+=` on a module's type written where the type's module is imported, and outside any generic
  * function: the plain `+` is the declaring module's exported one, so the rebinding works here
- * too (design principles 4.2, 5.7).
+ * too (design principles 6.2, 7.7).
  */
 
 import { Box, mk } from models

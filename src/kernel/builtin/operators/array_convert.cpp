@@ -53,7 +53,7 @@ slot_t __atof6__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return convert<TypeCode::Float16>(with, norm, ctx);
 }
 
-// The elementwise conversion into an integer width added for design/release/operators/integers
+// The elementwise conversion into an integer width added for docs/design/operators/integers
 // (`i8(xs)`, `u64(xs)`, ...): the target element type is the call's result element type, so one
 // kernel answers for all six, as `__convert_checked__` does for the scalar conversions.
 slot_t __array_to_int__(ArgsView &with, ArgsView &norm, Context &ctx) {

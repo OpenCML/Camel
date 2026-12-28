@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The program snapshot (docs/design/graph-store, 4.2): a table from GraphId to the current
- * version of that graph. The pipeline hands a Program from pass to pass, a Context holds the
- * one that is installed, and a function value names the Program it was made in and holds its
+ * The program snapshot (docs/design/graph-model/storage.cn.md, 4): a table from GraphId to the
+ * current version of that graph. The pipeline hands a Program from pass to pass, a Context holds
+ * the one that is installed, and a function value names the Program it was made in and holds its
  * graph directly; the value's `updateRefs` trace keeps that Program (S4: the trace is kept,
  * S5 removes it), it is not a count on the Program.
  *
@@ -180,7 +180,7 @@ class Program final : public camel::core::rtdata::Object {
     }
     /// The graphs a graph refers to, read in this program (graph.h, GCGraph::refs): the graph
     /// of FUNC node `ref`, and the graph a graph is written in. A loop names no graph -- it is its
-    /// regions (design principles 3.10). nullptr where the id names no graph of the program.
+    /// regions (design principles 4.3). nullptr where the id names no graph of the program.
     ///
     /// `graph` is the graph **as a value**: the identity a reader holds (`camel::graph::Graph`,
     /// what a `CalleeRef` names and what a fact is anchored on), not a representation. The program
@@ -369,7 +369,7 @@ class Program final : public camel::core::rtdata::Object {
         return graph.staticGraphRefs();
     }
     /// Calls `visitor` for every graph `graph` reaches: its reference-table entries (a nested entry
-    /// to the body of an `#impl` function skipped, design principles 10.4), then each live node's
+    /// to the body of an `#impl` function skipped, design principles 8.8), then each live node's
     /// callee. A static, callee or named-call entry to the body still reaches it.
     template <typename Visitor> void traceGraphs(const GCGraph &graph, Visitor &&visitor) const {
         for (const GraphEdge &edge : graphEdges(this, graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
@@ -424,7 +424,7 @@ class Program final : public camel::core::rtdata::Object {
     }
     /// Every graph `root` reaches through the walk above. `traceGraphs` is the walk an ordinary
     /// pass takes and it skips the nested entry that leads to the body of an `#impl` function; a
-    /// program that holds such a body holds what the body refers to (design principles 10.4), so
+    /// program that holds such a body holds what the body refers to (design principles 8.8), so
     /// the question "what does this graph hold" is asked with this walk.
     std::vector<GCGraph *> heldGraphs(GCGraph *root) const {
         if (root == nullptr) {
@@ -464,7 +464,7 @@ class Program final : public camel::core::rtdata::Object {
     /// The semantic bodies of the program's `#impl` functions (GCGraph::isImplBody): the graphs
     /// an expansion reads, in the order of their ids. An ordinary call of such a function is a
     /// call of its kernel operator, so these graphs are usually not reachable from the root and
-    /// a dump of the root does not show them (design principles 10.4).
+    /// a dump of the root does not show them (design principles 8.8).
     std::vector<GCGraph *> implBodies() const {
         std::vector<GCGraph *> bodies;
         for (GCGraph *graph : byId_) {
@@ -477,7 +477,7 @@ class Program final : public camel::core::rtdata::Object {
     /// The graphs that hold what this program holds: its root, the graphs the module declares
     /// inside that root, the semantic body of each `#impl` function, the graph of each type
     /// specialization, and the graphs a static entry table names. A graph only one of these reaches
-    /// is still read on demand (design principles 10.4), so this is the one list of holders -- a
+    /// is still read on demand (design principles 8.8), so this is the one list of holders -- a
     /// commit asks each of them whether it reaches a graph before taking it away, and a consumer
     /// that looks inside a graph reads what they hold here.
     ///

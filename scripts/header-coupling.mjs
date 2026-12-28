@@ -4,7 +4,7 @@
 
 // How coupled this tree's headers are: for each header, the number of translation units whose
 // compile reads it. That number is also what one edit to the header rebuilds -- one object per unit
-// -- which is the cost docs/design/architecture/README.cn.md section 9 names (`graph.h` read by 359
+// -- which is the cost docs/internals/overview.cn.md names (`graph.h` read by 359
 // units, six or seven minutes for a real change) and what "header coupling halved" is measured
 // against.
 //

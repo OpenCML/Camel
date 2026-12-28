@@ -229,7 +229,7 @@ RunInvocation makeRunInvocation(const std::string &inputPath) {
     invocation.input = std::move(file);
     CAMEL_LOG_INFO_S("Main", "Reading from file '{}'.", inputPath);
 
-    // The entry module is named by its file, as in the ordinary run (design principles 10.2).
+    // The entry module is named by its file, as in the ordinary run (design principles 14.2).
     const std::string entryModuleName = camel::utils::moduleNameOfFile(inputPath);
     invocation.diagnostics            = make_shared<Diagnostics>(entryModuleName, inputPath);
     invocation.diagnostics->setConfig(
@@ -560,7 +560,7 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat, std::ostream *diagnostic
                         applyPassesDetailed(program, prefixPasses, invocation->ctx, execOs);
                     program = prefixResult.program;
                     if (prefixResult.errored()) {
-                        // A pass ended with an error value (design principles 9.1): it is reported
+                        // A pass ended with an error value (design principles 10.1): it is reported
                         // where the iteration's own output goes, after the redirection is undone,
                         // so the report is not lost with the captured iteration.
                         restoreOutput();

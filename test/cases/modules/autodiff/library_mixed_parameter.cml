@@ -1,6 +1,6 @@
 /**
  * A model with an integer field as the weight a gradient is asked of, under the library against the engine.
- * Its gradient is its own type (`Tangent<Model>` is `Model`, design principles 9.9): the float member
+ * Its gradient is its own type (`Tangent<Model>` is `Model`, design principles 12.1): the float member
  * carries a real gradient, the integer member the zero of its own type, and an integer array member the
  * zeros of its own shape. The model has no tangent space as a whole, so it carried no tangent at all: the
  * float field's gradient was never computed and the transposition found no parameter to answer for ("`transpose`

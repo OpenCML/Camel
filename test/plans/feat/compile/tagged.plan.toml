@@ -2,7 +2,7 @@ id = "compile.tagged"
 order = 324
 tier = "fast"
 tags = ["feat", "compile", "nullable", "fallible", "types"]
-desc = "The tagged forms `T?` and `T!`, the operators `??`, `!!`, `->`, the fixed `match` patterns and the failed form an error value takes in a function declared `T!` (design principles 3.9; docs/technical/29_nullable_and_fallible_values.md)."
+desc = "The tagged forms `T?` and `T!`, the operators `??`, `!!`, `->`, the fixed `match` patterns and the failed form an error value takes in a function declared `T!` (design principles 3.6; docs/design/evaluation/errors.cn.md 2)."
 
 [[tests]]
 name = "nullable"
@@ -721,7 +721,7 @@ const next = lines.find((l) => l.trim().startsWith(thrown + ' -> '))
 assert(next, 'the thrown value is used')
 const cast = next.trim().split(' ')[2]
 // The step that makes the thrown value the exit is the entering the compiler inserts -- `:op/enter`,
-// not `:op/cast`: entering is not a conversion (design principles 5.1). The graph is the same graph:
+// not `:op/cast`: entering is not a conversion (design principles 7.1). The graph is the same graph:
 // the throw's value is the operand of the entering, which is the exit.
 assert(lines.some((l) => l.trim().startsWith(cast + ' [label="std:op/enter"')), 'throw feeds the entering')
 assert(lines.some((l) => l.trim().startsWith(cast + ' -> O') && l.includes('type="EXIT"')), 'the conversion is the exit of the graph')
@@ -785,7 +785,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "pass_over_nullable"
-desc = "`->` hands on a value that is missing as well as one that failed (design principles 3.9): over a `T?` the missing value is passed on unchanged, and the call happens only where there is a value."
+desc = "`->` hands on a value that is missing as well as one that failed (design principles 3.6): over a `T?` the missing value is passed on unchanged, and the call happens only where there is a value."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pass_nullable.cml"
 args = ["${case}", "${run_nvm}"]
@@ -893,7 +893,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "null_then_plain_left"
-desc = "`??` over a plain `int`: allowed, with the warning that its null case is never taken (KnownNotNull), at the operator; design principles 3.8."
+desc = "`??` over a plain `int`: allowed, with the warning that its null case is never taken (KnownNotNull), at the operator; design principles 3.7."
 kind = "behavior"
 case = "../../../cases/compile/tagged/err_plain_left.cml"
 args = ["${case}"]
@@ -990,7 +990,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "argument_enters"
-desc = "A plain value and null enter a `T?` parameter at a call (`f(5)`, `f(null)` with `f(x: int?)`; design principles 3.8). It used to be NoMatchingFunction. The positions are tested in consistency/entering.plan.toml."
+desc = "A plain value and null enter a `T?` parameter at a call (`f(5)`, `f(null)` with `f(x: int?)`; design principles 3.7). The positions are tested in consistency/entering.plan.toml."
 kind = "behavior"
 case = "../../../cases/compile/tagged/err_argument.cml"
 args = ["${case}"]
@@ -1014,7 +1014,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "bind_pattern_plain_scrutinee"
-desc = "`case error e` over an `int`: the patterns that bind are the fixed forms of `T?` / `T!` (design principles 3.8), so there is no mark to take apart here."
+desc = "`case error e` over an `int`: the patterns that bind are the fixed forms of `T?` / `T!` (design principles 3.7), so there is no mark to take apart here."
 kind = "negative"
 case = "../../../cases/compile/tagged/err_bind_plain.cml"
 args = ["${case}"]
@@ -1030,7 +1030,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "error_position_pipeline"
-desc = "The position an error value records is the whole call expression (design principles 3.9, 4.4): a pipeline `x->error(m)` is `error(x, m)` written with its first argument first, so the recorded position is the start of the pipeline, not of the callee."
+desc = "The position an error value records is the whole call expression (design principles 3.6, 6.4): a pipeline `x->error(m)` is `error(x, m)` written with its first argument first, so the recorded position is the start of the pipeline, not of the callee."
 kind = "negative"
 case = "../../../cases/compile/tagged/error_position_pipeline.cml"
 args = ["${case}"]
@@ -1053,7 +1053,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "optional_operand_not_bool"
-desc = "A `bool?` is still not a `bool` in an operand of `||`: the operand position is a `bool` whatever the surrounding position wants, so the value has to be opened with `??` (design principles 4.2)."
+desc = "A `bool?` is still not a `bool` in an operand of `||`: the operand position is a `bool` whatever the surrounding position wants, so the value has to be opened with `??` (design principles 6.2)."
 kind = "negative"
 case = "../../../cases/compile/tagged/err_optional_operand.cml"
 args = ["${case}"]
@@ -1201,7 +1201,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "nullable_argument_not_plain"
-desc = "A `Node?` standing where a declared parameter is written `Node` is refused (`SemanticDiag::NoMatchingFunction`): a `T?` is opened with `??`, `!!`, `match` or `?->`, never by being passed on as its payload (design principles 3.8)."
+desc = "A `Node?` standing where a declared parameter is written `Node` is refused (`SemanticDiag::NoMatchingFunction`): a `T?` is opened with `??`, `!!`, `match` or `?->`, never by being passed on as its payload (design principles 3.7)."
 kind = "negative"
 case = "../../../cases/compile/tagged/err_nullable_argument_shaped.cml"
 args = ["${case}"]
@@ -1231,7 +1231,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "nullable_argument_not_implicit"
-desc = "A `Node?` the program never writes a type for is refused in a `Node` parameter just the same: `maybe` is declared `=> Node?`, so the call's result is nullable and `shaped(maybe(out))` is the calling road read without a single annotation (`SemanticDiag::NoMatchingFunction`). Design principles 3.8: a `T?` is opened with `??`, `!!`, `match` or `?->`, never by being passed on as its payload."
+desc = "A `Node?` the program never writes a type for is refused in a `Node` parameter just the same: `maybe` is declared `=> Node?`, so the call's result is nullable and `shaped(maybe(out))` is the calling road read without a single annotation (`SemanticDiag::NoMatchingFunction`). Design principles 3.7: a `T?` is opened with `??`, `!!`, `match` or `?->`, never by being passed on as its payload."
 kind = "negative"
 case = "../../../cases/compile/tagged/err_nullable_argument_implicit.cml"
 args = ["${case}"]
@@ -1245,7 +1245,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 [[tests]]
 name = "try_block_value"
-desc = "`try { ... }` is a block expression whose value is the block's value with `!` appended (design principles 3.9). The block is its own graph: a fault raised in it becomes the error of the value the expression gives, so the program goes on; a block whose value is already `int!` gives `int!` and not `int!!`, because a boundary adds no second `!`."
+desc = "`try { ... }` is a block expression whose value is the block's value with `!` appended (design principles 3.6). The block is its own graph: a fault raised in it becomes the error of the value the expression gives, so the program goes on; a block whose value is already `int!` gives `int!` and not `int!!`, because a boundary adds no second `!`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/try_block_value.cml"
 args = ["${case}"]
@@ -1257,7 +1257,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "error_case_without_a_name"
-desc = "`error` at the start of a pattern is a keyword (design principles 3.8): `case error` matches the error of a failed `T!` and binds nothing, while `case error e` binds the error under `e`. A case that binds nothing runs a body that reads no name, and it is still the case that takes the side that failed."
+desc = "`error` at the start of a pattern is a keyword (design principles 3.7): `case error` matches the error of a failed `T!` and binds nothing, while `case error e` binds the error under `e`. A case that binds nothing runs a body that reads no name, and it is still the case that takes the side that failed."
 kind = "behavior"
 case = "../../../cases/compile/tagged/error_case_without_a_name.cml"
 args = ["${case}"]

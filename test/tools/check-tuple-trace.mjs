@@ -39,7 +39,7 @@ if (!program) {
 }
 
 function environment() {
-    // The rich (	ext) form is the default, so a report this tool reads is asked for by leaving the switch off: the format is not read out of the environment (design principles 9.3).
+    // The rich (	ext) form is the default, so a report this tool reads is asked for by leaving the switch off: the format is not read out of the environment (design principles 10.3).
     const env = { ...process.env, CAMEL_HOME: home }
     // The test runner tells its children where a newer `libstdc++` lives through this variable
     // rather than through `LD_LIBRARY_PATH`; joining it here is what `check-vjp-ruleset.mjs` does

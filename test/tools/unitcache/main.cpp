@@ -4,7 +4,7 @@
 /*
  * camel-unitcache: the module cache's container, written once and read back once.
  *
- * The container is what a compiled unit is cached in (`docs/design/module-cache/README.cn.md`):
+ * The container is what a compiled unit is cached in (`docs/design/modules/cache.cn.md`):
  * a text header of the keys a unit is valid under, then the unit's record, then the unit's own
  * bytes. A compile in this tree writes the header and the record and, for a unit whose top level
  * holds no values and whose types the stable descriptions can state, the unit's bytes too; the

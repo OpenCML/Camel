@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The resources of the nodes of a frozen graph (docs/design/op-semantics, section 8): what each
- * node reads and writes besides its operands' values, and the questions a scheduler asks about
- * two nodes. The declarations are the operators' (camel/core/resource_semantics.h); this file
+ * The resources of the nodes of a frozen graph (docs/design/operators/record.cn.md, section 1):
+ * what each node reads and writes besides its operands' values, and the questions a scheduler asks
+ * about two nodes. The declarations are the operators' (camel/core/resource_semantics.h); this file
  * resolves them in a graph.
  *
  *   resourcesOf(owner, graph, node)      the accesses of one node, each with the node of the same
@@ -192,9 +192,9 @@ struct GraphFootprint {
     /// It touches resources it cannot name (an undeclared operator on a value of unknown origin,
     /// a call through a value): any resource of the classes listed may be read and written.
     std::vector<sem::ResourceClass> anyOf;
-    /// Where the graph's return value comes from (design effects plan 3.3): Fresh when it makes
-    /// one, Same when it returns one of its norm ports (directly, through a GATE or through a
-    /// call that returns the parameter), Unknown otherwise. A `Same` names the norm port.
+    /// Where the graph's return value comes from (docs/design/evaluation/resources.cn.md 6): Fresh
+    /// when it makes one, Same when it returns one of its norm ports (directly, through a GATE or
+    /// through a call that returns the parameter), Unknown otherwise. A `Same` names the norm port.
     sem::ResultAlias result;
     /// A resource the graph or one of the graphs it calls allocates; a fact the caller counts
     /// when it is the caller's own result or a later access's origin. It is not an access and
@@ -442,7 +442,7 @@ orderStandingPair(const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
 /// graph as a whole. Each pair is `(the smaller node, the larger node)` and the list is sorted, so
 /// two readings of two versions of one graph compare as sets.
 /// A pair the graph does not order is two effects on one resource the program left unordered
-/// (design principles 15, undecided: writes through references outside a sync block).
+/// (design principles 16, undecided: writes through references outside a sync block).
 std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> unorderedOrderPairsIn(
     const ResourceOwner &owner, const GCGraph &graph, std::span<const gc_node_ref_t> scope);
 
@@ -508,10 +508,10 @@ handedBackPlaceOf(const GCGraph &graph, gc_node_ref_t value, const CalleeGraphOf
 
 // ---- Effect containment, the first commit check of the effect analysis --------------------------
 //
-// docs/design/effects/analysis.cn.md 4.1: "at each call site, the footprint of the function value
-// called (by instantiation) must not exceed what the type at the call site declares; when it does,
-// refuse, and the diagnostic names the call node and the accesses that are beyond". Read off the
-// analysis above -- `footprintOf` for what the body does, the graph's function type for what it
+// docs/design/evaluation/effect-facts.cn.md 4: "at each call site, the footprint of the function
+// value called (by instantiation) must not exceed what the type at the call site declares; when it
+// does, refuse, and the diagnostic names the call node and the accesses that are beyond". Read off
+// the analysis above -- `footprintOf` for what the body does, the graph's function type for what it
 // says -- and nothing else.
 //
 // It is a query rather than a check here because what to do with the answer -- which diagnostic,
@@ -555,7 +555,8 @@ struct EffectContainmentReport {
     size_t anyUnknown = 0;
     size_t anyObject  = 0;
     size_t anyHandle  = 0;
-    /// A cell of a variable: not something a `uses` clause can spell (design effects plan 5.1).
+    /// A cell of a variable: not something a `uses` clause can spell
+    /// (docs/design/evaluation/state.cn.md 1).
     size_t variableCell = 0;
     /// A call site the check could not read at all, counted rather than passed: no function value
     /// at its first `with` input, or one whose body the graph does not name -- a `Fill` closure
@@ -588,11 +589,11 @@ struct EffectContainmentReport {
 /// (EffectContainment::body, `unnamed`, `unnamedWhy`).
 ///
 /// Two readings stay counted and passed. A cell of a variable: its mutability is declared where the
-/// variable is (design effects plan 5.1), not in a `uses` clause, so the clause is not the place
-/// that promises about it, and writing variables is what the order check asks about. And a class
-/// the footprint names but a clause cannot spell (`any object`, `any handle`): the analysis knows
-/// the class and the design models "may reach any one of them" deliberately (design principles 3.3,
-/// effect masking), so refusing it is an item of its own and not this one.
+/// variable is (docs/design/evaluation/state.cn.md 1), not in a `uses` clause, so the clause is not
+/// the place that promises about it, and writing variables is what the order check asks about. And
+/// a class the footprint names but a clause cannot spell (`any object`, `any handle`): the analysis
+/// knows the class and the design models "may reach any one of them" deliberately (design
+/// principles 3.3, effect masking), so refusing it is an item of its own and not this one.
 ///
 /// `report`, when given, counts what was judged and what was declined.
 std::optional<EffectContainment> effectContainmentViolation(
@@ -625,7 +626,7 @@ std::string toString(const GraphFootprint &footprint);
 // ---- The commit checks of the effect analysis, asked of one graph as one question
 // ----------------
 //
-// docs/design/effects/analysis.cn.md 4.1 names the two things a commit owes the program it
+// docs/design/evaluation/effect-facts.cn.md 4 names the two things a commit owes the program it
 // publishes. They are one question here because both commit paths (a pass, and the graph module's
 // `commit`) have to ask both, and a second copy of either reading would be a second answer:
 //
@@ -661,12 +662,12 @@ std::string toString(const GraphFootprint &footprint);
 //           build, before the two checks below -- one reading, not a second copy of it here.
 //   Tier    the two checks above (effect, order) are asked by the edit the draft used, not by what
 //           the build is. The table
-//           of `docs/design/graph-editing/README.cn.md` 8.1 is the rule, and it is why the tier has
-//           two halves: the nodes the draft made (`made`) and the nodes it changed in place through
-//           the low-level interface (`GraphDraft::lowLevelEdits`) -- that table's last row, "add an
-//           edge, change an operator", owes all six checks and makes no node. A draft that did
-//           neither owes no answer about either, in any build: the named edits keep both promises,
-//           and `commitAddsAccess` reads the first half alone.
+//           of `docs/design/evaluation/effect-facts.cn.md` 4 is the rule, and it is why the tier
+//           has two halves: the nodes the draft made (`made`) and the nodes it changed in place
+//           through the low-level interface (`GraphDraft::lowLevelEdits`) -- that table's last row,
+//           "add an edge, change an operator", owes all six checks and makes no node. A draft that
+//           did neither owes no answer about either, in any build: the named edits keep both
+//           promises, and `commitAddsAccess` reads the first half alone.
 
 enum class CommitCheck : uint8_t {
     Effect = 0, // the body reaches past the type
@@ -745,7 +746,7 @@ class CommitCheckWalks;
 /// through the low-level interface (an operand or an operator; `GraphDraft::lowLevelEdits`). The
 /// two together are the tier, and they scope both questions twice over:
 ///
-///   * whether they are asked at all -- the table of `docs/design/graph-editing/README.cn.md` 8.1
+///   * whether they are asked at all -- the table of `docs/design/evaluation/effect-facts.cn.md` 4
 ///   is
 ///     the rule, and its last row is why `made` cannot be the whole of it: "add an edge, change an
 ///     operator" owes all six checks and makes no node. A commit whose draft made nothing and
@@ -761,7 +762,7 @@ class CommitCheckWalks;
 ///
 /// The order question is asked of the graph the commit publishes: a program never carries a
 /// conflicting pair of accesses with no path between them (the front end orders every such pair it
-/// builds, and the edit kinds whose cells in `docs/design/graph-editing/README.cn.md` 8.1's table
+/// builds, and the edit kinds whose cells in `docs/design/evaluation/effect-facts.cn.md` 4's table
 /// are empty are theorems that they cannot break that order), so an unordered pair in a commit's
 /// regions is the commit's own doing and no pair a graph started from is passed over.
 ///
@@ -787,7 +788,7 @@ class CommitCheckWalks;
 /// the edit record says this draft owes. Both true is the reading a caller that has no record gets
 /// -- it asks both, as the commit always has; a draft whose record names only the kinds that keep
 /// both promises passes both false and this reading returns nothing, in every build. The record is
-/// the rule (docs/design/graph-editing/README.cn.md 8.1's table), and the two flags are that
+/// the rule (docs/design/evaluation/effect-facts.cn.md 4's table), and the two flags are that
 /// table's right-hand columns.
 ///
 /// The tier is not the whole of the effect question. Containment compares two sides -- what the
@@ -860,11 +861,11 @@ struct EachFamilyPlacement {
 };
 EachFamilyPlacement eachFamilyPlacement(const GCGraph &graph, uint32_t region);
 
-/// The place of an `Atomic` region (design concurrency, layer 4: "`Atomic` 区域只出现在 `EACH` 的
-/// 体里"): the first one that does not stand in the body of an each-family node, naming the region.
-/// `do atomic` is a property of the rounds of such a body, and the region carries the locks those
-/// rounds take, so a region anywhere else carries locks no round takes -- no back end would ever
-/// release them.
+/// The place of an `Atomic` region (docs/design/evaluation/concurrency.cn.md 4: "`Atomic`
+/// 区域只出现在 `EACH` 的 体里"): the first one that does not stand in the body of an each-family
+/// node, naming the region. `do atomic` is a property of the rounds of such a body, and the region
+/// carries the locks those rounds take, so a region anywhere else carries locks no round takes --
+/// no back end would ever release them.
 ///
 /// A reading, not a refusal: the commit does not ask it. A pass that inlines a function whose round
 /// is `each ... do atomic` publishes a copy of the region outside the body it came from (the
@@ -879,7 +880,7 @@ std::optional<CommitViolation> atomicPlacementViolation(const GCGraph &graph);
 /// effect outside the program). This is the first half of the tier; the
 /// second half -- the nodes the commit changed in place -- is `GraphDraft::lowLevelEdits`, and
 /// `commitViolation` is where the two are read together (the table of
-/// `docs/design/graph-editing/README.cn.md` 8.1). It takes no build: what a run asks is decided by
+/// `docs/design/evaluation/effect-facts.cn.md` 4). It takes no build: what a run asks is decided by
 /// what the run did to the graph, and a build that answered differently would be a second answer to
 /// one question.
 bool commitAddsAccess(

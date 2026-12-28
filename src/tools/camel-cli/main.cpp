@@ -375,7 +375,7 @@ int runCommand(int argc, char *argv[]) {
         .total_limit         = -1,
         .per_severity_limits = {{Severity::Error, 0}},
     };
-    // The program is named by its file, as a library module is (design principles 10.2): the name
+    // The program is named by its file, as a library module is (design principles 14.2): the name
     // a diagnostic prints before the position is the entry module's, `counts` for `counts.cml`.
     const std::string entryModuleName = camel::utils::moduleNameOfFile(targetFile);
     diagnostics_ptr_t diagnostics     = make_shared<Diagnostics>(entryModuleName, targetFile);
@@ -532,7 +532,7 @@ int runCommand(int argc, char *argv[]) {
             compileDiagsConfig);
         // However the run ends (main returns, a fault, exit(n)), it ends by returning from here:
         // the external resources the program still holds are released first, before the context
-        // and the modules that own their release code go away (design principles 3.9).
+        // and the modules that own their release code go away (design principles 3.6).
         struct ReleaseExternalResources {
             ~ReleaseExternalResources() {
                 // A value still live when the run ends releases what it holds outside the heap and
@@ -575,7 +575,7 @@ int runCommand(int argc, char *argv[]) {
         ctx->runtimeDiagSink()->setConfig(runtimeDiagsConfig);
 
         parser = std::make_shared<CamelParser>(diagnostics);
-        // The entry module's name is its file's name (design principles 10.2). Nothing is loaded
+        // The entry module's name is its file's name (design principles 14.2). Nothing is loaded
         // under the placeholder `main`: the name is what the entry module's own qualified
         // references
         // (`counts::twice` in `counts.cml`) and the tags it declares are written with.
@@ -729,7 +729,7 @@ int runCommand(int argc, char *argv[]) {
             }
             if (Inspect::dumpTags) {
                 // What the program declares as tags, and the facts written on its declarations
-                // and fields (design principles 6.2). The `on nodes` facts are node attributes,
+                // and fields (design principles 9.2). The `on nodes` facts are node attributes,
                 // shown by the graph dumps (`attrs=`).
                 camel::core::tag::dumpStandard(os);
                 auto modules = ctx->allUserModules();
@@ -908,7 +908,7 @@ int runCommand(int argc, char *argv[]) {
                 }
             }
             if (Inspect::dumpTies) {
-                // The tie groups the canonical numbering met (design principles 9, "the graph
+                // The tie groups the canonical numbering met (design principles 10, "the graph
                 // interface does not see the spelling"). A part too wide to enumerate is ordered by
                 // the graph's own structure -- the node's fragment, then the shape it has among the
                 // nodes it reads and the nodes that read it -- and this is where a part those cuts
@@ -923,7 +923,7 @@ int runCommand(int argc, char *argv[]) {
                 }
             }
             if (Inspect::dumpCopies) {
-                // What the plan decided about every update node (design principles 10.5): whether
+                // What the plan decided about every update node (design principles 3.5): whether
                 // an append, a path assignment or a sort rebinding reuses the storage of the value
                 // it is given or allocates new storage. The decision is the plan's, made once
                 // (camel/runtime/exec_plan.h, StorageReuse); this only prints it. Read with
@@ -1131,7 +1131,8 @@ int runCommand(int argc, char *argv[]) {
                     // What `main` returns goes to the output when its declaration asks for it: the
                     // file given with -o, else standard output for the values that join the
                     // program's output. The value is `main`'s own; the exit code comes only from
-                    // `process::exit(code)` (design principles 9.8), never from the returned value.
+                    // `process::exit(code)` (design principles 10.6), never from the returned
+                    // value.
                     ctx->setEntryResultDeclared(
                         camel::parse::entryDeclaresReturnType(parser->ast().get()).value_or(true));
                     camel::execute::writeEntryResultTo(
@@ -1198,7 +1199,7 @@ int runCommand(int argc, char *argv[]) {
                     if (result.errored()) {
                         // The pass ended with an error value: the pipeline stopped there, and the
                         // error is reported the way an error value nobody handled is (design
-                        // principles 9.1, 3.9) -- standard error, and a non-zero exit code.
+                        // principles 10.1, 3.6) -- standard error, and a non-zero exit code.
                         return camel::execute::reportPassErrorValue(
                             ctx,
                             result.errorValue,

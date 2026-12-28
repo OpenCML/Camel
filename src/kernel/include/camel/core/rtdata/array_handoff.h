@@ -15,7 +15,7 @@ namespace camel::core::rtdata {
 /// field, a call's retain or hand-off is the plan's), so this is for a name that has neither: the
 /// loop's one state value, which sits in the state slot itself and not in a field. The value's own
 /// count is then the number of names that can still see a write, and a write through one name
-/// copies before it writes (`Array::writableInPlace`, design principles 10.5). A declaration that
+/// copies before it writes (`Array::writableInPlace`, design principles 3.5). A declaration that
 /// is not an array keeps its word; a value stored without a count (a static value) takes no count,
 /// and a write through it still finds a count that is not one.
 inline slot_t retainArrayForSecondName(camel::core::type::TypeCode declared, slot_t value) {

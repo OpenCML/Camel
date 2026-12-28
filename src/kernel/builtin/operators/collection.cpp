@@ -59,7 +59,7 @@ slot_t lookup(const Table *table, slot_t key, const MapType *type) {
 }
 
 /// Argument `index` of those that configure an operation (the key, the value). A program
-/// writes them as `with` arguments, `put<k, v>(m)` (design principles 11.4: the one calling
+/// writes them as `with` arguments, `put<k, v>(m)` (design principles 14.5: the one calling
 /// form); the other branch only serves a caller inside the runtime that passes them after
 /// the collection.
 slot_t configArg(ArgsView &with, ArgsView &norm, size_t index) {
@@ -195,7 +195,7 @@ std::vector<oper_group_ptr_t> getCollectionOperatorGroups() {
         return matches ? optional<Type *>(Type::Bool()) : nullopt;
     };
 
-    // `items(m)`: the (key, value) pairs in key order (design principles 11.3). The loop
+    // `items(m)`: the (key, value) pairs in key order (design principles 14.5). The loop
     // builder uses the same operator for the elements a `for` takes from a map.
     const auto mapItems = typed(
         0,
@@ -258,7 +258,7 @@ std::vector<oper_group_ptr_t> getCollectionOperatorGroups() {
         // The rules of `items` are the declarations of stdlib/prelude.cml.
         OperatorGroup::create("items", {}),
         // The elements a `for` takes from a map: its (key, value) pairs in key order
-        // (design principles 11.3). The loop builder converts a map to that array once; a
+        // (design principles 14.5). The loop builder converts a map to that array once; a
         // program does not write `__iter__` itself. A string adds its own overload
         // (globals.cpp); a tensor is a numeric array, which the core iterates itself, so no
         // module adds one for it.

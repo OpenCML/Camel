@@ -2,7 +2,7 @@ id = "compile.effects_syntax"
 order = 342
 tier = "fast"
 tags = ["feat", "compile", "effects", "resources", "syntax"]
-desc = "The surface of the resource model (design effects plan 3.1): `resource` and `unordered`, a named reference type as a handle (`type X& = T`), and `uses`/`pure` on a function declaration or a function type; the signature a declaration publishes is the one a call touches, and a body-less declaration must carry the signature its operator declares"
+desc = "The surface of the resource model (docs/design/evaluation/resources.cn.md 4): `resource` and `unordered`, a named reference type as a handle (`type X& = T`), and `uses`/`pure` on a function declaration or a function type; the signature a declaration publishes is the one a call touches, and a body-less declaration must carry the signature its operator declares"
 
 [defaults]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast"]
@@ -394,7 +394,7 @@ expect_stdout_contains = ["120 true true"]
 
 [[tests]]
 name = "ok.capture_local_var"
-desc = "A function writes a `var` of its own frame and a closure reads it; the function writes nothing its caller can see, so the program compiles and runs and the answer is the sum the name holds. The closure only reads it: an assignment to a captured name is `ClosureAssignsCapturedName` now (design principles 3.5, 197), which is why the write is written where the name lives."
+desc = "A function writes a `var` of its own frame and a closure reads it; the function writes nothing its caller can see, so the program compiles and runs and the answer is the sum the name holds. The closure only reads it: an assignment to a captured name is `ClosureAssignsCapturedName` now (design principles 3.5), which is why the write is written where the name lives."
 kind = "behavior"
 case = "../../../cases/effects/ok_capture_local_var.cml"
 args = ["${case}"]
@@ -633,7 +633,7 @@ expect_stdout_exact = "42\n"
 
 [[tests]]
 name = "readonly.write_refused"
-desc = "The other half: the same program writes what is declared read-only -- `uses var graph` -- and is refused where the entry is written. A `readonly` resource has no write anywhere in the program (design principles 9.12), so no call can declare one, and the diagnostic names the resource and the modifier, which is what makes it a reading of the declaration rather than of the clause."
+desc = "The other half: the same program writes what is declared read-only -- `uses var graph` -- and is refused where the entry is written. A `readonly` resource has no write anywhere in the program (design principles 11.3), so no call can declare one, and the diagnostic names the resource and the modifier, which is what makes it a reading of the declaration rather than of the clause."
 kind = "negative"
 case = "../../../cases/effects/err_write_readonly_resource.cml"
 args = ["${case}"]

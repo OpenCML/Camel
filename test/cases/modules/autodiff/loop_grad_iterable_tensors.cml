@@ -2,7 +2,7 @@
  * Verifies that a `for` over an array of differentiable records differentiates, and that its
  * gradient is bit for bit the one of the same model written as a tuple and walked by `static
  * loop`: an array's tangent is the array of its elements' tangents, and the reverse pass scatters
- * each round's element gradient back into it (design principles 9.9). The elements own tensors,
+ * each round's element gradient back into it (design principles 12.1). The elements own tensors,
  * so this also exercises a tangent type that belongs to a module (`tensor:add`, `tensor:zeros_like`)
  * through the zero tangent and the sum of two array tangents.
  */

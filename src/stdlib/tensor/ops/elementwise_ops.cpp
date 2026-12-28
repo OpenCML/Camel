@@ -75,7 +75,7 @@ bool isTensorArg(const InferContext &ctx, size_t index) {
 /// Whether a scalar argument is a constant whose value inference can see: a literal written in
 /// place, or a local variable the compiler folded to one. It is not a scalar whose type is its
 /// own - a parameter (`a: float`), a conversion (`float(i)`), the result of an arithmetic on
-/// them - which is the scalar design principles 5.1 refuses beside a tensor.
+/// them - which is the scalar design principles 7.1 refuses beside a tensor.
 bool isConstantScalar(const InferContext &ctx, size_t index) {
     return ctx.constNumber(index).has_value() || ctx.constInt(index).has_value() ||
            ctx.constBool(index).has_value();
@@ -94,7 +94,7 @@ TypeCode computedElementType(TypeCode element, TypeCode scalar) {
 
 /// The element type a binary operator's two operands are computed in: one element type, because a
 /// tensor operator computes in its element type and there is no implicit conversion between
-/// numeric types (design principles 5.1). A scalar operand has the tensor's element type, and a
+/// numeric types (design principles 7.1). A scalar operand has the tensor's element type, and a
 /// scalar of another type is refused, not converted: a value whose type is its own (`a: float`) is
 /// an error, the same rule as `f32 * f64` between two scalars, and the report names the conversion
 /// to write. A literal takes the element type before the operator is resolved - `x * 2.0` and
@@ -631,14 +631,14 @@ slot_t mulStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
 /// `add_stated(x, w, ax, aw)`: the sum with **both** operands' extents stated beside it.
 ///
 /// The value is `x + w` -- `binaryKernel` is the wrapper `tensor:add` runs, so the broadcast, the
-/// element type and the one rounding are the definition's own -- and each list is checked against the
-/// shape of the operand it belongs to, exactly as `mul_stated`'s are. Nothing at run time reads the
-/// lists to compute the value: they are there for the reverse law, which reduces each cotangent to the
-/// shape its own operand had (`stdlib/rulesets/transpose.cml#add_stated_t`), and on the reverse side
-/// the position a cotangent is answered for is a **tangent** -- a `float[...]`, which states no
-/// extents (design principles 5.4) -- so the shape has to come from a known operand. The forward half
-/// that computes the two lists is `stdlib/rulesets/jvp.cml#jvp_add_tensor`, where both operands are
-/// values and `shape` of each is a value of the half that has one.
+/// element type and the one rounding are the definition's own -- and each list is checked against
+/// the shape of the operand it belongs to, exactly as `mul_stated`'s are. Nothing at run time reads
+/// the lists to compute the value: they are there for the reverse law, which reduces each cotangent
+/// to the shape its own operand had (`stdlib/rulesets/transpose.cml#add_stated_t`), and on the
+/// reverse side the position a cotangent is answered for is a **tangent** -- a `float[...]`, which
+/// states no extents (design principles 7.4) -- so the shape has to come from a known operand. The
+/// forward half that computes the two lists is `stdlib/rulesets/jvp.cml#jvp_add_tensor`, where both
+/// operands are values and `shape` of each is a value of the half that has one.
 ///
 /// One list per operand and not one list, unlike the stated reductions: a sum broadcasts, so
 /// `[2, 2, 3] + [3]` has two different operand shapes and each cotangent comes back to its own. An
@@ -760,7 +760,7 @@ std::vector<OpDef> elementwiseOps() {
     defs.push_back(binaryDef<k::BinaryOp::Min>("minimum", {"minimum"}));
     // `%` over numeric arrays. It is the element type's own operator, applied elementwise: a
     // bf16 or f16 array computes in f32 and rounds once, the same path as + - * / and pow, so
-    // reduced precision is not a reason to refuse it (design principles 7.3). Two scalars never
+    // reduced precision is not a reason to refuse it (design principles 8.3). Two scalars never
     // reach this definition (binaryInfer), so the scalar `%` is unchanged.
     defs.push_back(binaryDef<k::BinaryOp::Mod>("mod", {"__mod__"}));
 
@@ -769,7 +769,7 @@ std::vector<OpDef> elementwiseOps() {
     defs.push_back(compareDef<k::CompareOp::Greater>("gt", {"__gt__"}));
     defs.push_back(compareDef<k::CompareOp::GreaterEqual>("ge", {"__ge__"}));
     // Equality and inequality of two arrays are elementwise (`===`, `!==`, design principles
-    // 4.2). The whole comparison is `==` and belongs to the core's operator, which reduces this
+    // 6.2). The whole comparison is `==` and belongs to the core's operator, which reduces this
     // one; there is no library operator named `eq` or `ne` beside them.
     defs.push_back(compareDef<k::CompareOp::Equal>("strict_eq", {"__strict_eq__"}));
     defs.push_back(compareDef<k::CompareOp::NotEqual>("strict_neq", {"__strict_neq__"}));

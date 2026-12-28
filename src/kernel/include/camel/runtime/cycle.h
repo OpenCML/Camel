@@ -10,9 +10,9 @@
  * users, a splice moves a body's chain into its caller). Nothing at the rule layer can see that,
  * so the judgement is made on the whole graph -- once for the draft, and again when the graph is
  * frozen. Both sides walk the edge kinds listed here, and only here: a sync edge is a real
- * ordering (docs/design/effects/edges.cn.md, section 1), so a graph that closes a cycle on any of
- * the kinds has no order its back ends could run, and a difference between the two lists would be
- * a graph one side accepts and the other refuses.
+ * ordering (docs/design/evaluation/evaluation.cn.md, section 2), so a graph that closes a cycle on
+ * any of the kinds has no order its back ends could run, and a difference between the two lists
+ * would be a graph one side accepts and the other refuses.
  */
 
 #pragma once

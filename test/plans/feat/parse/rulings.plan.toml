@@ -2,7 +2,7 @@ id = "parse.rulings"
 order = 306
 tier = "fast"
 tags = ["feat", "parse", "syntax"]
-desc = "The syntax rules of design principles 4.2: the precedence of `^`, literals with an exponent, renamed imports, documentation comments, an `if` statement without a block, and the postfix marks of a type (`?`, `!` and the stream's `...`, read left to right). The right side of `as` is a type, a lambda's parameters are written in parentheses, and the head of `static for` is written without parentheses."
+desc = "The syntax rules of design principles 6.2: the precedence of `^`, literals with an exponent, renamed imports, documentation comments, an `if` statement without a block, and the postfix marks of a type (`?`, `!` and the stream's `...`, read left to right). The right side of `as` is a type, a lambda's parameters are written in parentheses, and the head of `static for` is written without parentheses."
 
 [[tests]]
 name = "rulings.power"
@@ -176,7 +176,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rulings.minus_by_precedence"
-desc = "The minus is always an operator (design principles 4.2): looser than `^` and `->`, tighter than the other binary operators, the same before a literal and a name. `-2 ^ 2` and `-x ^ 2` are -4, `-2->inc` and `-x->inc` are -3; the smallest int and i32 can still be written; `2.0 ^ -1.0 ^ 2.0` has a signed exponent."
+desc = "The minus is always an operator (design principles 6.2): looser than `^` and `->`, tighter than the other binary operators, the same before a literal and a name. `-2 ^ 2` and `-x ^ 2` are -4, `-2->inc` and `-x->inc` are -3; the smallest int and i32 can still be written; `2.0 ^ -1.0 ^ 2.0` has a signed exponent."
 kind = "behavior"
 case = "../../../cases/parse/rulings/minus.cml"
 args = ["${case}", "${backend}"]
@@ -236,7 +236,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rulings.not_by_precedence"
-desc = "`!` and `~` are at the level of the unary minus (design principles 4.2): looser than `^` and `->`, tighter than the other binary operators. `!t->always` is `!(t->always)`, `~n->inc` is `~(n->inc)`, `~n * 3` is `(~n) * 3`."
+desc = "`!` and `~` are at the level of the unary minus (design principles 6.2): looser than `^` and `->`, tighter than the other binary operators. `!t->always` is `!(t->always)`, `~n->inc` is `~(n->inc)`, `~n * 3` is `(~n) * 3`."
 kind = "behavior"
 case = "../../../cases/parse/rulings/not_by_precedence.cml"
 args = ["${case}", "${backend}"]

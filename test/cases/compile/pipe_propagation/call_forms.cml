@@ -1,5 +1,5 @@
 /**
- * The forms a pipe's callee is written in, with a tagged receiver (design principles 3.9): a
+ * The forms a pipe's callee is written in, with a tagged receiver (design principles 3.6): a
  * function with an argument written beside the receiver, with a `with` argument, an operator of a
  * module, a lambda in place. The other arguments belong to the call that is taken: `bump()` runs
  * once when the value is there and not at all when it is null.

@@ -1,6 +1,6 @@
 /**
  * `each` over a string walks its code points, each round given the one-character string `s[i]`
- * -- the iteration space `for` gives (design principles 3.10). The rounds are the elements of
+ * -- the iteration space `for` gives (design principles 4.3). The rounds are the elements of
  * the array the string's `__iter__` answers, so the value is a `string[]` by position, as it is
  * for any array, and the four back ends give the same one.
  */

@@ -1,6 +1,6 @@
 /**
  * A subscript that writes its bounds on a dimension other than the first (`m[.., 1..3]`) is the
- * core's one slice with that dimension as its axis (design principles 5.4): the slice operator
+ * core's one slice with that dimension as its axis (design principles 7.4): the slice operator
  * names one axis and keeps every other dimension as it is, so the dimension the bounds are written
  * on is the one that changes, at whatever position it has in the rank. The readings below are the
  * shape, the sum of the elements and the distance to the same elements written out by hand, so a

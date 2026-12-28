@@ -1,7 +1,7 @@
 /**
  * A slice that takes its elements backwards has an adjoint: the core's slice adjoint scatters the
  * gradient back through the same step, so the elements the slice took receive it and no other
- * element does (design principles 9.9, 5.4). The first extent here is open, so nothing about the
+ * element does (design principles 12.1, 7.4). The first extent here is open, so nothing about the
  * step is statically known: the slice runs, and its value and its gradient are the slice's.
  */
 import { grad } from autodiff

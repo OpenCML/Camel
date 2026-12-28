@@ -279,7 +279,6 @@ const DROP_FILE_PATTERNS = [
     /^scripts\/backlog-[^/]*\.mjs$/,
     /^test\/tools\/(diff-gate|module-cache-units)\//,
     /^test\/tools\/(promotion-record\.test\.mjs|run-tests-gate\.test\.mjs)$/,
-    /^docs\/tutorial\/tools\/render-graphs\.mjs$/,
     /^test\/cases\/tools\//,
 ]
 

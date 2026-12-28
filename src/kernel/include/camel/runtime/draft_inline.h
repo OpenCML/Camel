@@ -57,7 +57,7 @@ inline constexpr size_t kTypeSpecializationFixedPointGuard = 4096;
 /// constant argument or refined parameter type is bound. This is what defunctionalization needs
 /// and an optimizer does not: one copy per (callee, function) pair, and no recursion unrolled on
 /// a constant. Off, a GC-managed argument stays dynamic, as every other one does (an object's
-/// identity is observable); a function value has no identity (design principles 5.2), so binding
+/// identity is observable); a function value has no identity (design principles 7.2), so binding
 /// it changes nothing but which calls are known.
 bool specializeDirectFuncInDraft(
     RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,

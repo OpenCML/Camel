@@ -1,6 +1,6 @@
 /**
  * Verifies the refusal of a loop whose rounds are arrays *as values*: `rows` is an array of rank-1
- * tensors, so `for row in rows` takes one of those tensors each round (design principles 5.4), and
+ * tensors, so `for row in rows` takes one of those tensors each round (design principles 7.4), and
  * that round's gradient is itself a tensor. The reverse pass has no scatter for that: the array's
  * tangent is the array of its elements' tangents, and the element's tangent is a tensor whose place
  * in it is not a slot of the value's own dtype. The author's rule refuses a

@@ -676,7 +676,7 @@ const Function *RegionsTestPass::apply(const camel::runtime::Program *program, s
     const Program *last = again.commit();
     os << "REGIONS recommit same=" << (last->graph(largest->id()) == after ? 1 : 0) << "\n";
 
-    // What a move into a region is for, and what it is not (docs/design/effects/edges.cn.md 4.6).
+    // What a move into a region is for, and what it is not (docs/design/graph-model/model.cn.md 5.2).
     // `GraphDraft::inheritRegion` keeps a read legal: a node that reads a value an arm or a part of
     // a loop computes has to run there, so a value edge pulls the reader in (`value_moved=1`). An
     // order edge says when the reader runs, not what it reads, so it leaves the reader where it was

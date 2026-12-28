@@ -72,7 +72,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "unimported_function_is_in_scope"
-desc = "A function of the prelude is written without an import: `to_array` resolves with nothing imported (design principles 10.2, the last layer -- the prelude is the built-in module's declaration file). The body of a generic function is the one place this does not hold yet: its declaration-site name check (`resolveGenericTemplateNames` -> `valueNameExists`) does not ask the prelude layer."
+desc = "A function of the prelude is written without an import: `to_array` resolves with nothing imported (design principles 14.2, the last layer -- the prelude is the built-in module's declaration file). The body of a generic function is the one place this does not hold yet: its declaration-site name check (`resolveGenericTemplateNames` -> `valueNameExists`) does not ask the prelude layer."
 kind = "behavior"
 case = "../../../cases/compile/prelude_signatures/unimported_function.cml"
 args = ["${case}"]

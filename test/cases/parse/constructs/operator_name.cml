@@ -1,5 +1,5 @@
 /**
- * An operator is declared and overloaded with `func operator <token>` (design principles 4.3):
+ * An operator is declared and overloaded with `func operator <token>` (design principles 6.3):
  * `operatorName` is the name `operator` followed by an operator token or by `[ ]`. The
  * declaration is a function of the module, and a call is written with the operator.
  */

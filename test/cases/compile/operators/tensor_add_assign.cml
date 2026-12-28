@@ -1,6 +1,6 @@
 /**
- * A numeric array follows the `+` the tensor module declares for it (design principles 4.2,
- * 4.3): `a += b` is `a = a + b`, a new array computed and the variable rebound, exactly as for
+ * A numeric array follows the `+` the tensor module declares for it (design principles 6.2,
+ * 6.3): `a += b` is `a = a + b`, a new array computed and the variable rebound, exactly as for
  * a number — the type's origin does not enter the rule, only whether `a + b` is defined and
  * gives `a`'s type.
  */

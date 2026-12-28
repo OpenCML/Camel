@@ -5,7 +5,7 @@
 /**
  * Fails when a reader-facing page teaches a pass invocation the command line refuses.
  *
- * A pass parameter is a `key=value` word after the pass name (design principles 9.3). The
+ * A pass parameter is a `key=value` word after the pass name (design principles 10.3). The
  * rule that wrote that down deleted three other spellings at once: `std::opt(safe_fp=true)`,
  * the colon spelling `safe_fp: true`, and positional parameters. A page that still shows one is
  * a defect by the same reasoning: the reader copies a spelling the tool refuses with
@@ -73,7 +73,7 @@
  * is written there in order to be called removed. The exceptions are listed in EXCUSED with their
  * words, and each is checked to still match a line, so none can outlive what it was written for.
  * An exception for a decision and the parser disagreeing is only needed while they disagree: the
- * two that excused design principles 9.3 (`out=model.onnx` as a string value written as it is)
+ * two that excused design principles 10.3 (`out=model.onnx` as a string value written as it is)
  * were deleted when the parser took a `string` parameter as written, and that was found by the
  * check that every exception still matches a line, not by reading the pages.
  * A test plan's `args` and `envs` are pins, not pages: a refusal test must contain the spelling it
@@ -243,7 +243,7 @@ function isPage(rel) {
 // checked to still match a line, so an exception cannot outlive what it was written for.
 //
 // Each shows a removed form while saying it was removed. A decision and the parser no longer
-// disagree about anything this guard reads: design principles 9.3 writes `out=model.onnx` and
+// disagree about anything this guard reads: design principles 10.3 writes `out=model.onnx` and
 // says a string value is taken as written, and the parser now takes a `string` parameter as
 // written (`onnx::export_model out=model.onnx` really writes that file), so the two entries that used
 // to excuse that sentence are gone and the sentence needs no exception.
@@ -472,12 +472,12 @@ const PASS_NAMES = new Set()
 // make one: every generic function of the module is written that way, and reading the head alone
 // put `array::reverse`, `array::sum`, `random::choice`, `optim::init` and `tensor::show` among the
 // passes of their modules. The explicit-generic spelling the design gives a tensor signature
-// (`export func to_bytes::<T>(t: T[...]) when is_numeric::<T>()`, design principles 4.1) joined that
+// (`export func to_bytes::<T>(t: T[...]) when is_numeric::<T>()`, design principles 6.1) joined that
 // set, and `tensor::to_bytes` is then a "pass name followed by `(`" on the page that names the
-// operator (`docs/design/training/bytes.cn.md`), which the command line has never read as a pass:
+// operator (`docs/design/modules/stdlib.cn.md 1`), which the command line has never read as a pass:
 // only the head-plus-shape reading keeps the rule about passes and stops reporting operators.
 //
-// The shape is the compiler's and the runtime's whole classification (design principles 9.1):
+// The shape is the compiler's and the runtime's whole classification (design principles 10.1):
 // `(f: F) => F!` -- one ordinary parameter of the type variable, the result the same type
 // failable, and the `when is_function::<F>()` applicability (`isPassDeclaration` in
 // `src/compile/src/gir/builder.cpp`, `hasGenericPassSignature` in
@@ -485,7 +485,7 @@ const PASS_NAMES = new Set()
 // returning another type is an operator of a function value, not a pass: `graph::name::<F>(f: F)
 // => string`, `graph::size::<F>(f: F) => int`, `hot::is_hot::<F>(f: F) => bool`. Without the
 // result, those names joined the passes, and the page that lists the graph query operators
-// (`docs/design/graph-model/README.cn.md`, `graph::name(g: Graph): string` in its old signature
+// (`docs/design/graph-model/model.cn.md`, `graph::name(g: Graph): string` in its old signature
 // block) was reported as teaching a pass in the removed call form, though the command line has
 // never read a fact query as a pass.
 {
@@ -1002,7 +1002,7 @@ if (!fs.existsSync(CAMEL)) {
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-doc-pass-form-'))
 const program = path.join(tempDir, 'entry.cml')
 // The program every specification is appended to, in the spelling the parser takes: the return type
-// is written `=> int` (design principles 9.1, `examples/hello.cml`). A program the parser refuses
+// is written `=> int` (design principles 10.1, `examples/hello.cml`). A program the parser refuses
 // is refused before the pipeline, so the guard then reports every page as "neither parsed nor
 // reached the probe": it blames the pages for a defect of this one line.
 fs.writeFileSync(program, 'func main() => int sync {\n    return 0\n}\n')

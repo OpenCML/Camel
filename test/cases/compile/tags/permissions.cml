@@ -1,5 +1,5 @@
 /**
- * The numeric permissions of design principles 7.2 and 7.4, written as tags: `#reassociate` and
+ * The numeric permissions of design principles 8.2 and 8.4, written as tags: `#reassociate` and
  * `#contract` are granted by default (7.3) and a tag only widens the set; `#finite_math` is the
  * group of the four assumptions; `#strict` is the tag of 7.4 -- the code it marks uses no
  * permission at all, the default grants included. A permission tag is a fact of the permission

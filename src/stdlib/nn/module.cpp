@@ -76,8 +76,8 @@ bool NnModule::load() {
     // parameter tree shaped like `params`, and `adam(params, g, state, lr, ...)` a parameter tree
     // and the next state: at every leaf the new value is a function of the old one, written over
     // the old leaf when nothing else holds it, so a training loop's step asks the runtime for no
-    // new block per parameter (design principles 10.5; docs/design/arrays-memory/README.cn.md
-    // 4.3.1 names this case -- "a training loop's optimizer, written as a pure function, updates
+    // new block per parameter (design principles 3.5; docs/design/values/semantics.cn.md
+    // 2 names this case -- "a training loop's optimizer, written as a pure function, updates
     // its parameters in place, with no donate_argnums hint"). The declaration is the one fact this
     // module writes about it, and it is what the memory plan reads to count the call as an update:
     // neither optimizer has an in-place form, because the value it updates is a *tree* walked leaf
@@ -95,7 +95,7 @@ bool NnModule::load() {
     }
     // Writes a file.
     camel::core::OperatorTable::instance().declare("nn", {{"save_params", false}});
-    // It writes files (docs/design/op-semantics 8).
+    // It writes files (docs/design/operators/record.cn.md 1).
     camel::core::OperatorTable::instance().declareResources(
         "nn",
         {{"save_params",

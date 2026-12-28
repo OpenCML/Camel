@@ -39,7 +39,7 @@ expect_stdout_exact = "11 61 11\n21 [11, 12] [15]\n"
 
 [[tests]]
 name = "root.diamond"
-desc = "Two modules use a function of a third that reads its top-level value: computed once, before `main` starts, out of what the module declares (design principles 205: the top level holds values and constants, not writes)."
+desc = "Two modules use a function of a third that reads its top-level value: computed once, before `main` starts, out of what the module declares (design principles 14.1: the top level holds values and constants, not writes)."
 kind = "behavior"
 case = "../../../cases/compile/module_root/diamond.cml"
 args = ["${case}"]
@@ -84,7 +84,7 @@ expect_stdout_exact = "16\n"
 
 [[tests]]
 name = "root.values"
-desc = "Exported values imported by name and through the module, used at the top level and in functions; a top-level value is computed once, before `main`, out of what the module declares (design principles 205)."
+desc = "Exported values imported by name and through the module, used at the top level and in functions; a top-level value is computed once, before `main`, out of what the module declares (design principles 14.1)."
 kind = "behavior"
 case = "../../../cases/compile/module_root/values.cml"
 args = ["${case}"]
@@ -186,7 +186,7 @@ expect_output_contains = ["declares values and constants", "belongs in a functio
 
 [[tests]]
 name = "root.top_level_effect_in_function"
-desc = "The same call inside a function compiles and runs: a function's body runs when it is called, and that is where a write outside the program belongs (design principles 205)."
+desc = "The same call inside a function compiles and runs: a function's body runs when it is called, and that is where a write outside the program belongs (design principles 14.1)."
 kind = "behavior"
 case = "../../../cases/compile/module_root/top_level_effect_in_function.cml"
 args = ["${case}"]
@@ -195,7 +195,7 @@ expect_stdout_exact = "making the unit vector\n1.0\n"
 
 [[tests]]
 name = "root.exported_result_refused"
-desc = "An exported function that is not generic writes the type it gives (design principles 4.4): the module that imports it reads the declaration and never the body, so a result type inferred from the body is not a promise an importer can read."
+desc = "An exported function that is not generic writes the type it gives (design principles 6.4): the module that imports it reads the declaration and never the body, so a result type inferred from the body is not a promise an importer can read."
 kind = "negative"
 case = "../../../cases/compile/module_root/exported_result_refused.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -206,7 +206,7 @@ expect_output_contains = ["writes no return type"]
 
 [[tests]]
 name = "root.private_result_omitted"
-desc = "A private function and an exported generic function may leave the return type out: each has its type inferred, from the body or from each instance (design principles 4.4)."
+desc = "A private function and an exported generic function may leave the return type out: each has its type inferred, from the body or from each instance (design principles 6.4)."
 kind = "behavior"
 case = "../../../cases/compile/module_root/private_result_omitted.cml"
 args = ["${case}"]

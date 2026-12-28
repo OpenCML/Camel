@@ -5,7 +5,7 @@
  * signature accepts.
  *
  * The state is a module `var`: a `var` `with` parameter handed to a value would be a cell that
- * value carries, and a closure cannot assign the name it captured (design principles 3.5, 197; the
+ * value carries, and a closure cannot assign the name it captured (design principles 3.5; the
  * the rule). The resource the type spells is the same either way.
  */
 

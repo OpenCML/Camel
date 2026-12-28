@@ -83,7 +83,7 @@ slot_t DeviceType::castSlotFrom(slot_t value, Type *other, const std::source_loc
 bool DeviceType::typeArguments() const { return true; }
 namespace {
 // A resident value over a tree is a tree of leaves that stay on the backend; what a tree and a
-// path are comes from core::type::tree (design principles 13.5).
+// path are comes from core::type::tree (design principles 14.6).
 Type *distributeDevice(Type *host, const std::string &path, std::string &error) {
     return core::type::tree::mapLeaves(
         host,

@@ -1,5 +1,5 @@
 /**
- * The type a position expects reaches a `loop` through its value only (design principles 3.8, 5.1):
+ * The type a position expects reaches a `loop` through its value only (design principles 3.7, 7.1):
  * the `do` result, and the initial states by their own types. The sequence after `for` and the
  * condition after `while` are not the loop's value, so an outer element type does not leak into them.
  */

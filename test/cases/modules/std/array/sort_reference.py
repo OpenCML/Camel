@@ -2,7 +2,7 @@
 """The `sort` of the array module against Python's sorted(), on generated arrays (fixed seed).
 
 Arrays of int and of float; random, with duplicates, already sorted, reversed, constant; lengths 1 to
-257. `sort` (which returns a new array and leaves the input unchanged, design principles 11.3) is
+257. `sort` (which returns a new array and leaves the input unchanged, design principles 14.5) is
 applied to each array, also as the in-place rebinding `v = v->sort` (11.3). A second program sorts
 200000 elements that are already sorted, and reversed.
 
@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[4]
 HOME = Path(os.environ.get("CAMEL_HOME", REPO_ROOT / "out" / "latest"))
 CAMEL = HOME / "bin" / ("camel.exe" if os.name == "nt" else "camel")
-# `sort` returns a new array and leaves its argument unchanged (design principles 11.3). It is
+# `sort` returns a new array and leaves its argument unchanged (design principles 14.5). It is
 # also checked as the rebinding `v = v->sort` of a variable, which the compiler turns into the
 # kernel's in-place form (Builder::inPlaceRebindingOf): on a copy the first time (the variable was
 # made from a value something else refers to), on the variable's own array the second time.

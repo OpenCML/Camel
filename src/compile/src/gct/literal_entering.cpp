@@ -43,7 +43,7 @@ std::optional<int64_t> statedLength(const ArrayType *type) {
 
 /// Whether the `data` array holds the number of elements a constant extent of the position
 /// states. A literal's elements are known where it is written, so this is decided here and not
-/// at runtime: `[1.0, 2.0, 3.0]` does not stand in an `f32[4]` position (design principles 5.4).
+/// at runtime: `[1.0, 2.0, 3.0]` does not stand in an `f32[4]` position (design principles 7.4).
 bool holdsStatedLength(const ArrayType *type, const ArrayData *array) {
     const std::optional<int64_t> length = statedLength(type);
     return !length.has_value() || static_cast<int64_t>(array->raw().size()) == *length;
@@ -52,7 +52,7 @@ bool holdsStatedLength(const ArrayType *type, const ArrayData *array) {
 /// The shape a nested array literal writes, one length per level, and its elements in the order
 /// the flattened value holds them (`[[a, b], [c, d]]` is [2, 2] over a b c d). False when a level
 /// is not one shape — a row beside an element, or rows of different lengths — which is no rank-N
-/// array (design principles 5.1, 5.4).
+/// array (design principles 7.1, 7.4).
 bool flattenLiteral(
     const Tree *tree, const data_ptr_t &data, std::vector<int64_t> &lengths,
     std::vector<LiteralLeaf> &leaves) {
@@ -216,7 +216,7 @@ bool compositeEntersIn(const data_ptr_t &data, Type *type, const node_ptr_t &ori
         }
         if (arrayType->extents().size() >= 2) {
             // The elements of the shape the literal writes, in the order the flattened value
-            // holds them (design principles 5.1, 5.4).
+            // holds them (design principles 7.1, 7.4).
             for (const LiteralLeaf &leaf : leaves) {
                 if (!elementEntersIn(leaf.first, elemType, origin, writtenValueOf(leaf.second))) {
                     return false;
@@ -300,7 +300,7 @@ bool elementEntersIn(
         return compositeEntersIn(data, type, origin);
     }
     if (data->type()->code() == TypeCode::String) {
-        // A text never becomes the type of its position (design principles 5.1), but it is the
+        // A text never becomes the type of its position (design principles 7.1), but it is the
         // element's own type mismatch: the conversion reports it at the element
         // (literalElementInType), instead of the whole literal being a value of another type.
         return true;

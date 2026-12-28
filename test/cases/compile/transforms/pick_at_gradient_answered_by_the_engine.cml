@@ -31,7 +31,7 @@
 import { grad } from autodiff
 import { pick_at } from tensor
 
-/// The differentiated value is the `with` parameter (design principles 9.9).
+/// The differentiated value is the `with` parameter (design principles 12.1).
 with <w: float[]>
 func read() => float {
     return pick_at(w, 1, 3)

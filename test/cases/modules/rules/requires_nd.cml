@@ -1,5 +1,5 @@
 /**
- * `nondeterministic` is a permission like the others (design principles 7.2): a rule may
+ * `nondeterministic` is a permission like the others (design principles 8.2): a rule may
  * require it, and a function may grant it; the rule is applied only where it is granted.
  */
 import { rewrite } from rewrite

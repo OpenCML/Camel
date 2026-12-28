@@ -1,6 +1,6 @@
 /**
  * The integer-label form of softmax_cross_entropy faults on a label outside the class dimension
- * (design principles 3.9); a negative label is not the last class.
+ * (design principles 3.6); a negative label is not the last class.
  */
 
 import { softmax_cross_entropy } from nn

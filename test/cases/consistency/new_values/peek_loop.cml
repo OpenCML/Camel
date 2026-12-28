@@ -3,7 +3,7 @@
  * array, so every append is in place and the loop is linear.
  *
  * The loop was a `foreach` whose element function wrote `out` and `total`. A closure holds the
- * value a name had when it was made, not the name (design principles 3.5, 197), so a closure
+ * value a name had when it was made, not the name (design principles 3.5), so a closure
  * cannot make that write at all -- `ClosureAssignsCapturedName` (0x03000213) refuses it. The
  * rebinding is written where the names live instead: the loop body assigns the two `var`s and
  * they become the loop's carried state (3.5, the rule on a loop body that assigns an outer

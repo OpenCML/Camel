@@ -7,7 +7,7 @@
  * scheduler visible.
  *
  * Their signatures are written once, in the declaration module `stdlib/test_support.cml` (design
- * principles 6.4). What is left here is what only C++ knows: the kernels in operators.cpp, the
+ * principles 9.4). What is left here is what only C++ knows: the kernels in operators.cpp, the
  * executor that runs them, and the operator traits and resources declared at load. Neither
  * operator is pure: one waits for other calls and one reads the process.
  */
@@ -80,8 +80,8 @@ bool TestSupportModule::load() {
             // The C++ add beside a same-named Camel body: reads its two arguments, nothing else.
             {"op/overload_set_add_l", true},
         });
-    // What each touches (docs/design/op-semantics 8): the one meeting point of the process, and
-    // the process itself. The declaration module names the same two resources.
+    // What each touches (docs/design/operators/record.cn.md 1): the one meeting point of the
+    // process, and the process itself. The declaration module names the same two resources.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;

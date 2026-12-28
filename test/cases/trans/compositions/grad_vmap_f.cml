@@ -3,7 +3,7 @@
  *
  * The composition reads under the M6 conventions: `vmap(f)` maps elementwise and `grad` needs a
  * scalar, so it is `grad(batch => sum(vmap(f)(batch)))`; and `grad` differentiates the function's
- * first `with` parameter (design principles 9.9), so the batch is that parameter here. `grad` is
+ * first `with` parameter (design principles 12.1), so the batch is that parameter here. `grad` is
  * the library's (`src/stdlib/vjp.cml#grad`): the function's code is known at the call, so the
  * transform recurses into it (nested-transforms 2.2).
  *

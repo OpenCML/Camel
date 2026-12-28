@@ -1,6 +1,6 @@
 // A constant expression that can only fault, in a program that also holds an operation the fold
 // does replace. The round finds both, `eval` refuses the division by zero and warns
-// (ConstantExpressionFaults), and the division is left as written: design principles 3.9, the
+// (ConstantExpressionFaults), and the division is left as written: design principles 3.6, the
 // program behaves the same with and without the pass. The front end folds the two literals of one
 // expression, so the product reaches the graph as an operation over `let`s.
 

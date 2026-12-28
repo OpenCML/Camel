@@ -3,7 +3,7 @@
 
 /*
  * The faults an activation has met, kept on its frame
- * (design principles 3.9, "a fault travels along dependencies").
+ * (design principles 3.6, "a fault travels along dependencies").
  *
  * A computation that faults hands on a fault instead of a value. The frame keeps every fault its
  * own nodes produced, and the bits of the nodes that have no value: the node that faulted and the

@@ -271,4 +271,4 @@ npm run pypi:rollup
 `CAMEL_PYPI_PYTHON` 必须指一个 setuptools >= 77 的解释器：`pyproject.toml` 的 `license` 是 PEP 639 的 SPDX 字符串，
 65.5.1 会在 `metadata-generation-failed` 上停住，而这一步在原生构建之后——错误看起来像打包坏了。
 
-更通用的构建约定见 [`AGENTS.md`](../AGENTS.md)；CMake 可选开关（如 `CAMEL_ENABLE_PYTHON`、`CAMEL_SKIP_PYTHON`）见 [`build-options.cn.md`](build-options.cn.md)；Python 运行时收集与 `collect-out` 行为见 [`cpp_export_build.md`](cpp_export_build.md) 第 6 节。
+更通用的构建约定见 [`AGENTS.md`](../AGENTS.md)；CMake 可选开关（如 `CAMEL_ENABLE_PYTHON`、`CAMEL_SKIP_PYTHON`）见 [`build-options.cn.md`](build-options.cn.md)。

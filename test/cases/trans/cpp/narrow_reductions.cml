@@ -3,7 +3,7 @@
  * standard library states in Camel and the element type decides:
  *
  *   sum    an f64 accumulator added from +0 in the order the elements lie, rounded once into the
- *          element type (design principles 7.3). Two pairs separate that from the neighbouring
+ *          element type (design principles 8.3). Two pairs separate that from the neighbouring
  *          rules: [2^24, 1, -2^24] is 1 in f64 and 0 with an f32 accumulator, and [1, 2^-8, 2^-8]
  *          is 1 + 2^-7 -- rounded once, it is 1.0078125, while rounding each addition into the
  *          element type gives 1.0 at the first step and keeps it. The sum of no element is +0.

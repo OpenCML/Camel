@@ -114,7 +114,7 @@ const SOURCES = {
         'diagnostics/registry.tsv',
     ],
     stdlibPage: ['docs/stdlib-reference.md'],
-    lexicalDoc: ['docs/language/02_lexical.md'],
+    lexicalDoc: ['docs/reference/lexical.cn.md'],
 }
 
 // The generator of the standard-library page, named where the check can find it under the root it
@@ -207,7 +207,7 @@ function read(root, rel) {
 
 // ---- lexical ---------------------------------------------------------------------------------
 
-// The keyword table of `docs/language/02_lexical.md` §2.4 -- the page the token table's own comment
+// The keyword table of `docs/reference/lexical.cn.md` section 4 -- the page the token table's own comment
 // names as the source of its `Group` field -- plus the operators of `token_kinds.def`.
 //
 // The two files disagree about one word: `enum` is grouped under `Type` by the reference (the
@@ -236,9 +236,9 @@ function generateLexical(root, sources) {
         return { text: null, count: 0, problem: `${sources.tokens} declares no keyword or no punctuation` }
     }
 
-    // §2.4's table, kept in the reference's order.
-    const from = reference.indexOf('## 2.4')
-    const to = reference.indexOf('## 2.5')
+    // Section 4's table, kept in the reference's order.
+    const from = reference.indexOf('\n## 4.')
+    const to = reference.indexOf('\n### 4.1')
     const rows = []
     for (const line of (from < 0 || to < 0 ? '' : reference.slice(from, to)).split('\n')) {
         if (!line.startsWith('|')) continue
@@ -253,7 +253,7 @@ function generateLexical(root, sources) {
         return {
             text: null,
             count: 0,
-            problem: `${sources.lexicalDoc} §2.4 has ${rows.length} of the ${KEYWORD_GROUPS.length} keyword rows`,
+            problem: `${sources.lexicalDoc} section 4 has ${rows.length} of the ${KEYWORD_GROUPS.length} keyword rows`,
         }
     }
 
@@ -287,7 +287,7 @@ function generateLexical(root, sources) {
     const missing = declared.filter((keyword) => !groupOfRow.has(keyword.word)).map((keyword) => keyword.word)
     if (missing.length > 0) {
         out.push('')
-        out.push(`The token table declares ${missing.map((word) => `\`${word}\``).join(' ')}, which §2.4 does not list.`)
+        out.push(`The token table declares ${missing.map((word) => `\`${word}\``).join(' ')}, which section 4 does not list.`)
     }
     return { text: out.join('\n'), count: declared.length }
 }

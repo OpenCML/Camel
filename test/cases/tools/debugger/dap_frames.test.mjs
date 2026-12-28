@@ -1,5 +1,5 @@
-// How the debugger presents a program over the Debug Adapter Protocol (design principles 12.1,
-// 10.2; docs/technical/35_debugger.md 4.2, 5.4, 3.3), on both debuggable back ends:
+// How the debugger presents a program over the Debug Adapter Protocol (design principles 15.1,
+// 14.2; docs/design/tooling/debugger.cn.md 1), on both debuggable back ends:
 //  - the arms of a branch are part of the frame of their function: a line step goes through
 //    an arm as through the rest of the function, the arm's names are the frame's while it
 //    runs and gone when it is over (an arm is a region of the frame);

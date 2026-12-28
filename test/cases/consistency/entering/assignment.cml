@@ -1,6 +1,6 @@
 /**
  * A value enters a `T?` / `T!` position by itself wherever the target type is known (design
- * principles 3.8). An assignment to a `var` of the form is one of those positions: the place's
+ * principles 3.7). An assignment to a `var` of the form is one of those positions: the place's
  * declared type is known, so `best = hi` with `best: float?` and `hi: float` puts `hi` into the
  * form, `slot = x` writes a `T` into a `T!`, a literal takes the place's type, and `gone = null`
  * writes the null slot. On the graph each is the CAST node a program would write with `as`. The

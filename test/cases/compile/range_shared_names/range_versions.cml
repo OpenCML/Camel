@@ -1,7 +1,7 @@
 // A name is one set of candidates: the prelude declares `map` both as the array operator's rule
 // (`:mark/map_arr`, over `T[]`) and as an ordinary function over a `Range`, and this module --
 // which is not the prelude -- reaches the `Range` one by the argument's type (design principles
-// 4.4). The call is written both ways the language has it, as a pipe and as a call.
+// 6.4). The call is written both ways the language has it, as a pipe and as a call.
 func double(x: int) => int {
     return x * 2
 }

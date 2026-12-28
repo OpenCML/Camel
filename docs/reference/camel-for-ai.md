@@ -38,8 +38,7 @@ These properties hold for every program where computation matters more than cont
 and deploying models is the most pressing of them, which is why AI is Camel's primary application,
 though not its only one.
 
-Copied whole from `docs/why.en.md`, which the README, the tutorial and the language reference also
-open with.
+Copied whole from `docs/why.en.md`, which the README also opens with.
 
 ## The mental model
 
@@ -100,8 +99,8 @@ takes its element type from its position too, so `let xs = []` has nothing to ta
 programmer did not write would be a node nobody asked for. Absence and failure are part of the type
 so that "what can go wrong here" is in the signature rather than in a sentinel value.
 
-Sources: `docs/language/en/04_execution_model.md`, `docs/language/en/03_data_model.md`,
-`docs/design-principles.cn.md` §§2–4, 11.3.
+Sources: `docs/reference/evaluation.cn.md`, `docs/reference/types.cn.md`,
+`docs/design-principles.cn.md` §§2, 3, 6, 14.5.
 
 ## Idioms
 
@@ -223,8 +222,8 @@ func main() sync {
 
 The compiler checks that every variant is handled, so a variant added later cannot be forgotten.
 
-Sources: `docs/language/en/06_expressions.md`, `docs/language/en/07_statements.md`,
-`docs/design-principles.cn.md` §11.
+Sources: `docs/reference/expressions.cn.md`, `docs/reference/statements.cn.md`,
+`docs/design-principles.cn.md` §14.5.
 
 ## How to use what the compiler answers
 
@@ -367,7 +366,7 @@ Sources: `diagnostics/registry.tsv`, and the language reference for each rule br
   document of its own, because the registry grows and must not push this page past one read.
 - **Appendix B — the standard library**: [camel-for-ai-stdlib-signatures.md](camel-for-ai-stdlib-signatures.md)
   gives every exported name with its signature, for the same reason.
-- **The language reference**, `docs/language/en/`: the same rules in depth, by topic. This page
+- **The language reference**, `docs/reference/` (Chinese): the same rules in depth, by topic. This page
   distils it; where the two disagree, the reference is right.
 - **The standard library reference**, `docs/stdlib-reference.md`: those signatures with the prose
   around them, generated from the declarations.
@@ -381,7 +380,7 @@ These two come from the sources the compiler itself reads, so they cannot drift 
 
 ### Keywords and operators (generated)
 
-<!-- camel-for-ai region: lexical (generated from docs/language/02_lexical.md §2.4 and parse/include/camel/parse/syntax/token_kinds.def; node scripts/camel-for-ai.mjs --write) -->
+<!-- camel-for-ai region: lexical (generated from docs/reference/lexical.cn.md §4 and parse/include/camel/parse/syntax/token_kinds.def; node scripts/camel-for-ai.mjs --write) -->
 | Group | Words |
 |---|---|
 | Declaration | `let` `var` `func` `type` `with` `import` `export` `from` `namespace` `using` |

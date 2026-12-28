@@ -234,7 +234,7 @@ std::optional<operator_t> ExecutorManager::find(const std::string &uri) const {
         if (itExec != loadedExecutors.end()) {
             // One protocol, one table: a name this executor does not answer is not an operator of
             // its protocol, and there is no second name to ask (a core URI has one spelling, design
-            // principles 5.1).
+            // principles 7.1).
             return traced(itExec->second->find(uri.substr(pos + 1)));
         }
     }

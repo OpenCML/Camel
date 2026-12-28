@@ -172,7 +172,7 @@ std::string debugRunArrayTypeSelfTest() {
         !open3->assignableFrom(ArrayType::create(f32, shapeOf({4, 5}))),
         "f32[3, ..] accepts f32[4, 5]");
     require(!open3->assignableFrom(anyF32), "f32[3, ..] accepts an argument of unknown extents");
-    // Rank zero is the element itself (design principles 5.4): `T[..]` includes it, so a value of
+    // Rank zero is the element itself (design principles 7.4): `T[..]` includes it, so a value of
     // the element type is a value of `T[..]` -- and `T[]`, which states one dimension, is not
     // that type: it takes no value of rank zero. The prefix of `T[3, ..]` is a dimension, so a
     // value of rank zero does not enter it either.
@@ -186,7 +186,7 @@ std::string debugRunArrayTypeSelfTest() {
     require(openF32->castSafetyFrom(f32) == CastSafety::Safe, "f32[..] from f32 is not Safe");
 
     // ---- The rank-zero value in the run ---------------------------------------------------
-    // The type says the element is the value (design principles 5.4), and the run holds it as an
+    // The type says the element is the value (design principles 7.4), and the run holds it as an
     // array with no dimension so that a slot of `T[..]` has a rank to read: `rank()` 0, `numel()`
     // 1 and `size()` 1 -- the 0 an empty extent of a rank-one array would count is not the count
     // of a rank-zero value, which holds its one element. It prints as the element itself and
@@ -214,7 +214,7 @@ std::string debugRunArrayTypeSelfTest() {
 
     // ---- The rank-zero value as data -------------------------------------------------------
     // A literal is a value before the run makes anything of it, so the rank-zero value has to exist
-    // at that level too: the constant side of the same rule (design principles 5.4). It is made of
+    // at that level too: the constant side of the same rule (design principles 7.4). It is made of
     // the element, keeps no dimension, is written as the element and compares by it, and the run
     // makes of it the same array a computed element is made into -- one value, one rule, and the
     // two entrances a value takes (a computed one through the compiler's conversion, a literal
@@ -248,7 +248,7 @@ std::string debugRunArrayTypeSelfTest() {
         "a rank-zero value does not hold the element it was made of");
     // A type nobody wrote an element type in: `Void` is the "no value" marker and `Void[..]` is
     // an open rank whose element type nobody stated, so no type variable takes either (design
-    // principles 5.1, 5.2: `T := Void` is not a type a call can be made at).
+    // principles 7.1, 7.2: `T := Void` is not a type a call can be made at).
     ArrayType *openVoid = ArrayType::openRank(ArrayType::create(nullptr)->elemType());
     require(
         isElementTypeUnstated(openVoid) && isElementTypeUnstated(Type::Void()) &&
@@ -322,7 +322,7 @@ std::string debugRunArrayTypeSelfTest() {
     // call into the constant it returns turns the program's `f32[..] as f32[3, 4]` into a
     // conversion from `f32[2, 3]`, which cannot fit. The conversion refuses the value with the
     // message it has without the pass, instead of treating the pair as one no run can reach
-    // (design principles 3.9, 5.4).
+    // (design principles 3.6, 7.4).
     ArrayType *from23 = ArrayType::create(f32, shapeOf({2, 3}));
     require(
         fromInts->castSafetyFrom(from23) == CastSafety::Forbidden,
@@ -336,7 +336,7 @@ std::string debugRunArrayTypeSelfTest() {
 
     // ---- An array with no element type yet takes nothing, and nothing takes it ---------------
     // The `Ref` placeholder of an array literal whose elements are names the graph has not built
-    // yet (design principles 5.1: no type is undetermined after compilation, so no value has this
+    // yet (design principles 7.1: no type is undetermined after compilation, so no value has this
     // one). `resolved()` names that state; both questions answer `false` and `Forbidden` rather
     // than compare the placeholder with an element type, which the primitive comparison cannot
     // answer (it asserts on it).
@@ -364,7 +364,7 @@ std::string debugRunArrayTypeSelfTest() {
         "equal types do not unify to themselves");
     // Two element types with no common type have no common array either: the element type of a
     // value is in its type, so there is no wider array for the branch to join on (design
-    // principles 5.1). The join is refused rather than answered with an array whose element type
+    // principles 7.1). The join is refused rather than answered with an array whose element type
     // nobody states.
     Type *numericJoin =
         ArrayType::create(i64, shapeOf({3}))->unify(ArrayType::create(f32, shapeOf({3})));

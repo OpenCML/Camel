@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 # The transpose walk's `:op/enter` step where a law hands a value over from `T[..]` to `T`
-# (design principles 5.1 and 5.4). The walk reports the operator it chose on its diagnostic
+# (design principles 7.1 and 7.4). The walk reports the operator it chose on its diagnostic
 # line:
 #
 #     TRANSPOSE function=lane_mean entrance=:op/enter law=mean_axis_from_type_t port=float[...] ct=float

@@ -30,7 +30,7 @@ expect_output_contains = ["'k' is immutable and cannot be passed to a var parame
 
 [[tests]]
 name = "err.a_closure_assigns_a_captured_var"
-desc = "A function written inside a body assigns a `var` of that body. The closure holds the value the name had when it was made, so the write has nowhere to go (design principles 3.5, 197). The report names the closure and the name, and its help gives the three ways out: return the new value, write the state as a loop's carried state or a `fold`, or hold it in a `Ref`."
+desc = "A function written inside a body assigns a `var` of that body. The closure holds the value the name had when it was made, so the write has nowhere to go (design principles 3.5). The report names the closure and the name, and its help gives the three ways out: return the new value, write the state as a loop's carried state or a `fold`, or hold it in a `Ref`."
 kind = "negative"
 case = "../../../cases/compile/var_closure/err_closure_assigns_captured.cml"
 args = ["${case}"]

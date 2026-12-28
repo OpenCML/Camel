@@ -76,7 +76,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.when_after_the_body"
-desc = "A `when` written after the body of a rule is refused by name (design principles 4.4): the condition of a declaration is written before the body it guards, and the diagnostic says where it belongs instead of only that a token did not fit."
+desc = "A `when` written after the body of a rule is refused by name (design principles 6.4): the condition of a declaration is written before the body it guards, and the diagnostic says where it belongs instead of only that a token did not fit."
 kind = "behavior"
 case = "../../../cases/parse/rules/when_after_body.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -100,7 +100,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.format_snapshot"
-desc = "camel-format writes the rule declarations on one line each, the condition between the parameters and the body (design principles 4.4)."
+desc = "camel-format writes the rule declarations on one line each, the condition between the parameters and the body (design principles 6.4)."
 kind = "snapshot"
 tool = "camel-format"
 case = "../../../cases/parse/rules/declared.cml"

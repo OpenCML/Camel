@@ -1,5 +1,5 @@
 /// `T?`, `T!` and error values: `??`, `!!`, `->`, `match` on them, `parse_int`, and
-/// `try`, which makes a fault inside a call an error value (design principles 3.9).
+/// `try`, which makes a fault inside a call an error value (design principles 3.6).
 
 func find(xs: int[], v: int) => int? {
     return if len(xs) == 0 then null

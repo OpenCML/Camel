@@ -1,5 +1,5 @@
 /**
- * A tuple may hold a stream (design principles 5.4): the item is written and passed on like any
+ * A tuple may hold a stream (design principles 5.1): the item is written and passed on like any
  * other, and taking the tuple apart hands the stream out.
  */
 

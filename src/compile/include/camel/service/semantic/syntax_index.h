@@ -3,7 +3,7 @@
 
 /*
  * The syntactic half of the semantic model of a source file
- * (docs/technical/32_semantic_query_layer.md).
+ * (docs/design/tooling/debugger.cn.md 2).
  *
  * One walk over the parse tree collects what the text alone says: every declaration with the
  * exact range of its name, the lexical scopes, every identifier that refers to something, the
@@ -84,7 +84,7 @@ struct Decl {
     std::string doc;              // the comment lines directly above
     std::string importedFrom;     // Import, Module: the module name as written
     /// A member of a namespace block (and a namespace): its name with the namespaces around
-    /// it, `Tools::inc`, as the language server shows it (design principles 10.2); empty for
+    /// it, `Tools::inc`, as the language server shows it (design principles 14.2); empty for
     /// any other declaration, which is shown by `name`.
     std::string qualified;
 

@@ -1,6 +1,6 @@
 /**
  * `sgd(params, g, rate)` is a library operator: it answers a new tree and leaves its argument as
- * it was (design principles 11.3). `nn:sgd` declares that it *may* reuse an operand
+ * it was (design principles 14.5). `nn:sgd` declares that it *may* reuse an operand
  * (`OperatorTable::declareReusesOperand`), and at this call site the argument's binding is a second
  * name for it, so the count is two and the kernel must not write into it. The argument binding is a
  * holder, handed on at the caller's last use and added otherwise, so reuse in place happens only at

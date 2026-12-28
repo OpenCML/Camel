@@ -53,7 +53,7 @@ class CommitIndependentTestPass : public RuntimeGraphRewritePass {
     const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-// The order edge (docs/design/effects/edges.cn.md 1.5, 4.6). The first writes a valid one between
+// The order edge (docs/design/evaluation/evaluation.cn.md 2). The first writes a valid one between
 // two anchor nodes, commits, and prints what the graph the commit made holds; the second writes
 // one whose user is a pure node, which the seal check refuses.
 class EdgesOrderOkTestPass : public RuntimeGraphRewritePass {
@@ -77,7 +77,7 @@ class EdgesOrderScheduleTestPass : public RuntimeGraphRewritePass {
     const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-// The orderings that pass through a node the graph loses (docs/design/effects/edges.cn.md 4):
+// The orderings that pass through a node the graph loses (docs/design/evaluation/evaluation.cn.md 7):
 // removing a node keeps A -> C of A -> B -> C, and replacing one hands A -> B and B -> C to the
 // replacer as A -> D and D -> C. Both passes first write an anchor chain A -> B -> C, then remove
 // or replace B through the same draft calls a pass makes, and print the order edges of the graph
@@ -93,7 +93,7 @@ class EdgesOrderReplaceTestPass : public RuntimeGraphRewritePass {
     const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-// The GATE of a `sync` block (docs/design/effects/edges.cn.md 5.3): one data port reading a value
+// The GATE of a `sync` block (docs/design/graph-model/model.cn.md 5.3): one data port reading a value
 // and one **sync predecessor**, which is the chain's tail, and no control input at all. The pass
 // writes that shape, commits it, and prints what the graph the commit made holds: the commit must
 // accept it, and it must keep the GATE rather than dissolve it into its input.
@@ -103,7 +103,7 @@ class EdgesSyncGateTestPass : public RuntimeGraphRewritePass {
     const Function *apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-// The other half of the same rule (docs/design/effects/edges.cn.md 5.3): a block's statements are
+// The other half of the same rule (docs/design/graph-model/model.cn.md 5.3): a block's statements are
 // one chain, so one statement follows one other at most *and* one statement follows it. An inline
 // splice that cannot put a statement in its place leaves two statements following one -- a chain
 // that forks, which is no chain -- and no such graph may be frozen: the seal check names the

@@ -1,6 +1,6 @@
 /**
  * Functions of one name with different parameter types are overloads: one graph each, and a
- * call is chosen by the argument types (exact matches first, design principles 5.1). The body
+ * call is chosen by the argument types (exact matches first, design principles 7.1). The body
  * of the second used to be built into the graph of the first, and its calls then found no
  * match.
  */

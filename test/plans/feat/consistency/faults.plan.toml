@@ -37,7 +37,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "fault.element_assigned_out_of_range"
-desc = "A path assignment whose index is past the end of the array: a fault, as reading past the end is (design principles 3.9, 6.11). The element store it lowers to reports it, located at the index."
+desc = "A path assignment whose index is past the end of the array: a fault, as reading past the end is (design principles 3.6, 3.5). The element store it lowers to reports it, located at the index."
 kind = "negative"
 case = "../../../cases/consistency/faults/element_assigned_out_of_range.cml"
 args = ["${case}", "${backend}"]
@@ -405,7 +405,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "fault.array_index_constant"
-desc = "A constant index past the end of an array literal is a compile-time rejection by the subscript operator: the literal's length is part of its type, so nothing runs (design principles 3.9, 5.4)."
+desc = "A constant index past the end of an array literal is a compile-time rejection by the subscript operator: the literal's length is part of its type, so nothing runs (design principles 3.6, 7.4)."
 kind = "negative"
 case = "../../../cases/consistency/faults/array_index_static.cml"
 args = ["${case}", "${backend}"]
@@ -422,7 +422,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "fault.array_index_negative_constant"
-desc = "A constant negative index of an array whose length is in its type is a compile-time rejection by the subscript operator: an index takes a position counted from 0, and one below 0 is outside the extent the type states just as one at or past it is, so nothing runs (design principles 3.9, 5.4)."
+desc = "A constant negative index of an array whose length is in its type is a compile-time rejection by the subscript operator: an index takes a position counted from 0, and one below 0 is outside the extent the type states just as one at or past it is, so nothing runs (design principles 3.6, 7.4)."
 kind = "negative"
 case = "../../../cases/consistency/faults/array_index_negative_constant.cml"
 args = ["${case}", "${backend}"]
@@ -439,7 +439,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "fault.slice_out_of_range"
-desc = "A slice whose end is past the end of the array, bounds only known at run time: a fault, as an index out of range is (design principles 3.9). It was cut to the array on all four back ends."
+desc = "A slice whose end is past the end of the array, bounds only known at run time: a fault, as an index out of range is (design principles 3.6). It was cut to the array on all four back ends."
 kind = "negative"
 case = "../../../cases/consistency/faults/slice_out_of_range.cml"
 args = ["${case}", "${backend}"]
@@ -508,7 +508,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "fault.int_text_trailing"
-desc = "int('12abc') is a fault: the whole string must be one number (design principles 5.1). It gave 12."
+desc = "int('12abc') is a fault: the whole string must be one number (design principles 7.1). It gave 12."
 kind = "negative"
 case = "../../../cases/consistency/faults/int_text_trailing.cml"
 args = ["${case}", "${backend}"]
@@ -729,7 +729,7 @@ golden = "golden/fault_in_untaken_arm.txt"
 
 [[tests]]
 name = "end.main_returns_code"
-desc = "`main` returns 7 -- the value of an ordinary function, not the exit code (design principles 9.8): the run prints `done` and ends 0."
+desc = "`main` returns 7 -- the value of an ordinary function, not the exit code (design principles 10.6): the run prints `done` and ends 0."
 kind = "behavior"
 case = "../../../cases/consistency/faults/main_returns_code.cml"
 args = ["${case}", "${backend}"]
@@ -784,7 +784,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "end.error_reaches_main"
-desc = "An error value nobody handled is what main returns: UnhandledError on standard error at the place the error was made, exit code 1 (design principles 3.9; consistency.entry has the other forms)."
+desc = "An error value nobody handled is what main returns: UnhandledError on standard error at the place the error was made, exit code 1 (design principles 3.6; consistency.entry has the other forms)."
 kind = "behavior"
 case = "../../../cases/consistency/faults/error_reaches_main.cml"
 args = ["${case}", "${backend}"]
@@ -877,7 +877,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "opt.fault.element_assigned_out_of_range"
-desc = "A path assignment whose index is past the end of the array: a fault, as reading past the end is (design principles 3.9, 6.11). The element store it lowers to reports it, located at the index."
+desc = "A path assignment whose index is past the end of the array: a fault, as reading past the end is (design principles 3.6, 3.5). The element store it lowers to reports it, located at the index."
 kind = "negative"
 case = "../../../cases/consistency/faults/element_assigned_out_of_range.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -1247,7 +1247,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "opt.fault.array_index_constant"
-desc = "A constant index past the end of an array literal is a compile-time rejection by the subscript operator: the literal's length is part of its type, so nothing runs (design principles 3.9, 5.4)."
+desc = "A constant index past the end of an array literal is a compile-time rejection by the subscript operator: the literal's length is part of its type, so nothing runs (design principles 3.6, 7.4)."
 kind = "negative"
 case = "../../../cases/consistency/faults/array_index_static.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -1264,7 +1264,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "opt.fault.array_index_negative_constant"
-desc = "A constant negative index of an array whose length is in its type is a compile-time rejection by the subscript operator, with or without the optimizing passes: an index takes a position counted from 0, and one below 0 is outside the extent the type states just as one at or past it is (design principles 3.9, 5.4)."
+desc = "A constant negative index of an array whose length is in its type is a compile-time rejection by the subscript operator, with or without the optimizing passes: an index takes a position counted from 0, and one below 0 is outside the extent the type states just as one at or past it is (design principles 3.6, 7.4)."
 kind = "negative"
 case = "../../../cases/consistency/faults/array_index_negative_constant.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -1281,7 +1281,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "opt.fault.slice_out_of_range"
-desc = "A slice whose end is past the end of the array, bounds only known at run time: a fault, as an index out of range is (design principles 3.9). It was cut to the array on all four back ends."
+desc = "A slice whose end is past the end of the array, bounds only known at run time: a fault, as an index out of range is (design principles 3.6). It was cut to the array on all four back ends."
 kind = "negative"
 case = "../../../cases/consistency/faults/slice_out_of_range.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -1350,7 +1350,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "opt.fault.int_text_trailing"
-desc = "int('12abc') is a fault: the whole string must be one number (design principles 5.1). It gave 12."
+desc = "int('12abc') is a fault: the whole string must be one number (design principles 7.1). It gave 12."
 kind = "negative"
 case = "../../../cases/consistency/faults/int_text_trailing.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -1571,7 +1571,7 @@ golden = "golden/fault_in_untaken_arm.txt"
 
 [[tests]]
 name = "opt.end.main_returns_code"
-desc = "`main` returns 7 -- the value of an ordinary function, not the exit code (design principles 9.8): the run prints `done` and ends 0."
+desc = "`main` returns 7 -- the value of an ordinary function, not the exit code (design principles 10.6): the run prints `done` and ends 0."
 kind = "behavior"
 case = "../../../cases/consistency/faults/main_returns_code.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -1626,7 +1626,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "opt.end.error_reaches_main"
-desc = "An error value nobody handled is what main returns: UnhandledError on standard error at the place the error was made, exit code 1 (design principles 3.9; consistency.entry has the other forms)."
+desc = "An error value nobody handled is what main returns: UnhandledError on standard error at the place the error was made, exit code 1 (design principles 3.6; consistency.entry has the other forms)."
 kind = "behavior"
 case = "../../../cases/consistency/faults/error_reaches_main.cml"
 args = ["${case}", "std::opt", "${backend}"]

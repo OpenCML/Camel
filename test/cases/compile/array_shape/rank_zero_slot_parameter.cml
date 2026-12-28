@@ -4,7 +4,7 @@
 // the reason the matrix folds the two.
 //
 // What this case pins: the value a call hands over is the value the callee reads, for a literal and
-// for a computed value alike (design principles 5.4).
+// for a computed value alike (design principles 7.4).
 
 func show(v: f32[...]) {
     println(v)

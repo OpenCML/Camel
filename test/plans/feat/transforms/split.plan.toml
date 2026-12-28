@@ -283,7 +283,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "split_int_parameter_slot"
-desc = "`split` of a lift whose body calls `widen(n: int, x: float)`, so the callee's lifted list is `(int, float, int, float)` and the tangent of the `int` is a zero of that type (design principles 9.9). The cut's numbers are 7.0 for `widen(2, 2) + 1.0` and 3.0 for its tangent, and the backward half's type is `(int, float) => float`."
+desc = "`split` of a lift whose body calls `widen(n: int, x: float)`, so the callee's lifted list is `(int, float, int, float)` and the tangent of the `int` is a zero of that type (design principles 12.1). The cut's numbers are 7.0 for `widen(2, 2) + 1.0` and 3.0 for its tangent, and the backward half's type is `(int, float) => float`."
 kind = "behavior"
 case = "../../../cases/trans/split/split_int_parameter_slot.cml"
 args = ["--trace", "transforms", "${case}", "${backend}"]

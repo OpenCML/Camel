@@ -3,7 +3,7 @@
 
 // The other half of scripts/camel-pass-scan.mjs: it puts `std::nop` at the end of every plan pipeline
 // the scan reports, so a pipeline that only prints does not fall through to the default scheduling
-// pass and execute a program its expectation says nothing about (design principles 9.1/9.2).
+// pass and execute a program its expectation says nothing about (design principles 10.1/10.2).
 //
 //   node scripts/camel-pass-nop-patch.mjs [--root DIR] [--apply]
 //

@@ -1,5 +1,5 @@
 /**
- * Every type position takes a type expression, not only a type name (design principles 5.6).
+ * Every type position takes a type expression, not only a type name (design principles 7.6).
  * One program writes a computed type -- `Tangent<...>` over a tuple, which the type numbers out
  * to `(float, ())` -- in each of them, so that a position later narrowed back to a name alone
  * fails here instead of in the program that needed it.

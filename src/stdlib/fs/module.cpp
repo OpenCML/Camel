@@ -9,7 +9,7 @@
  * executor and the operator traits.
  *
  * The signatures are written once, in the declaration module `stdlib/fs.cml` (design principles
- * 6.4). A declaration carries a signature, not an effect: the effect and
+ * 9.4). A declaration carries a signature, not an effect: the effect and
  * resource facts stay here, where only C++ knows them.
  */
 
@@ -51,7 +51,8 @@ bool FsModule::load() {
             {"remove", false},
             {"remove_dir", false},
         });
-    // What each touches (docs/design/op-semantics 8): the file system, outside the program.
+    // What each touches (docs/design/operators/record.cn.md 1): the file system, outside the
+    // program.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;

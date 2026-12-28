@@ -2,7 +2,7 @@
  * `concat` accepts a container that is not a numeric array where it accepts a tensor, and such a
  * container has no adjoint: the part's gradient is a slice of the output gradient, which is a
  * tensor, while the value the gradient has to return to holds its elements in another shape (design
- * principles 9.9). A part that depends on a differentiated parameter is refused by name at the
+ * principles 12.1). A part that depends on a differentiated parameter is refused by name at the
  * concat call, with the container's type -- the same refusal `refuse_container_reshape` and
  * `refuse_container_new` assert for `reshape` and `new`.
  *

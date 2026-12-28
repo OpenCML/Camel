@@ -1,5 +1,5 @@
 /**
- * Verifies recursion can mutate shared state so each activation contributes to the global call\n * counter. The counter is a Ref handed down the recursion: a module's top level holds no ar\n * (design principles 205), and a handle is a value, so every activation writes the same box.
+ * Verifies recursion can mutate shared state so each activation contributes to the global call\n * counter. The counter is a Ref handed down the recursion: a module's top level holds no ar\n * (design principles 14.1), and a handle is a value, so every activation writes the same box.
  */
 
 import state

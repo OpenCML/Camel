@@ -6,15 +6,15 @@
  *
  * A token is twelve bytes: a byte range of the source text, its kind and two flags that say
  * what stood between it and the token before it. The flags are what the two layout rules of
- * the grammar are decided on (docs/technical/34_handwritten_parser.md):
+ * the grammar are decided on (docs/internals/frontend.cn.md 4):
  *
  *   - SpaceBefore: white space or a comment separates the token from the previous one. A call,
  *     an index, an angle-bracket argument list and the postfix `!` require its absence.
  *   - NewlineBefore: a line break lies between the previous token and this one. It ends a
  *     statement unless the line is visibly unfinished.
  *
- * Comments are tokens too (kinds Command, LineComment, DocComment, BlockComment), kept in the same buffer
- * and skipped by the parser; white space is the text between two tokens. Buffer plus source
+ * Comments are tokens too (kinds Command, LineComment, DocComment, BlockComment), kept in the same
+ * buffer and skipped by the parser; white space is the text between two tokens. Buffer plus source
  * text is therefore lossless: every byte belongs to a token or lies between two of them.
  */
 

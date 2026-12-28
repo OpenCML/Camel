@@ -1,6 +1,6 @@
 /**
  * tensor::fuse records how each matmul runs (`tensor.kernel`) and which nodes form one group
- * (`tensor.fusion`); it never changes an operator (design principles 9.6).
+ * (`tensor.fusion`); it never changes an operator (design principles 10.5).
  *
  * Default mode grants `reassociate` (7.3), so a plain matmul may use the library GEMM; `#strict`
  * withholds the defaults (7.4), so the matmul inside its block runs the canonical algorithm.

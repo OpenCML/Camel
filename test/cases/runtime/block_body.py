@@ -2,7 +2,7 @@
 program it was compiled for keeps its own graphs.
 
 A block is an operator whose implementation is a program: it is compiled by the same compiler and
-run by the same VM, and no pass walks into it (graph-editing design 5, design principles 9.12).
+run by the same VM, and no pass walks into it (graph-editing design 5, design principles 11.3).
 This case measures the arrangement on one program, in four readings:
 
   * `test::block_body` hands the compiler two bodies written as text and compiles each as a program

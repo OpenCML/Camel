@@ -4,7 +4,7 @@
  *
  * A call through a function value that writes a box prints the box with the write in it (`5`). A
  * closure made after that call holds the box, and calling it is a read of the box (design principles
- * 158: the type of a closure says what it holds, and a handle it carries is read in it), so the read
+ * 3.3: the type of a closure says what it holds, and a handle it carries is read in it), so the read
  * is ordered after the write and prints `5` as well.
  */
 import state

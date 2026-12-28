@@ -12,7 +12,7 @@ python examples/python/rules/basket.py
 
 `pip install` 是项目做一次的事，第二条命令是它平时跑的事。没有别的配置：wheel 把运行时与标准库
 一起装在 `camel/.cmlenv/` 下，包自己把 `CAMEL_HOME` 指过去（`camel/_native.py`）。绑定的各个面
-（数组的进出、异常、扩展模块）记在[技术文档 57](../../../docs/technical/57_python_bindings.md)。
+（数组的进出、异常、扩展模块）记在[技术文档 57](../../../docs/internals/host-tools.cn.md)。
 
 ## 运行输出
 

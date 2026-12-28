@@ -3,7 +3,7 @@
  * reduction follows.
  *
  * A floating-point array's reduction accumulates in f64 and rounds into the element type once
- * (design principles 7.3), and the device's whole-tensor `sum`/`mean` is defined by the same rule
+ * (design principles 8.3), and the device's whole-tensor `sum`/`mean` is defined by the same rule
  * (`modules/tiles/src/serial_kernel.cpp`: an f64 accumulator, the count divided in f64, one cast to
  * the node's element type). `exact` is four elements chosen so that this rule and the two ways of
  * getting it wrong are told apart:
@@ -26,7 +26,7 @@ import { with_grad } from autodiff
 import { reshape, sum, mean, abs, zeros } from tensor
 import { inspect, benchmark, run_preferred_resident, download } from tiles
 
-// A whole-tensor reduction answers the operand's element type (design principles 7.3): the f64
+// A whole-tensor reduction answers the operand's element type (design principles 8.3): the f64
 // reading this case compares against is the conversion each call site writes.
 with <x: f32[...]>
 func loss() => float {

@@ -2,7 +2,7 @@ id = "consistency.snapshot_state"
 order = 365
 tier = "fast"
 tags = ["feat", "consistency", "compile", "collections", "loops"]
-desc = "A loop's array state that the round hands to another value keeps the value it held: the append in place is refused for that state only, and the state nothing else holds still appends in place (design principles 10.5, 11.3; docs/design/arrays-memory/README.cn.md 4.3.1, the loop's collecting slot)."
+desc = "A loop's array state that the round hands to another value keeps the value it held: the append in place is refused for that state only, and the state nothing else holds still appends in place (design principles 3.5, 14.5; docs/design/values/semantics.cn.md 2, the loop's collecting slot)."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

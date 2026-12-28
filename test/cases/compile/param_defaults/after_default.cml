@@ -1,6 +1,6 @@
 /**
  * A parameter without a default may not follow one with a default: a call that
- * leaves `a` out could not go on to give `b` by position (design principles 4.4).
+ * leaves `a` out could not go on to give `b` by position (design principles 6.4).
  */
 
 func f(a: int = 1, b: int) => int {

@@ -5,7 +5,7 @@
 /**
  * A parameter written as a `key=value` word after the pass name is the pass's `with` parameter,
  * and it reaches the pass: `std::fvm stats=<file>` writes the bytecode statistics of the run to
- * that file, and the same pipeline without the word writes no file (design principles 9.3).
+ * that file, and the same pipeline without the word writes no file (design principles 10.3).
  *
  * An effect, not a parse: the test would pass if the word were accepted and dropped. It reads
  * the file back, so the parameter's value has to arrive at the pass.

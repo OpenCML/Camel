@@ -1,5 +1,5 @@
 /**
- * Enums (design principles 5.3): a type declared `enum`, its variants without a payload, with a
+ * Enums (design principles 7.3): a type declared `enum`, its variants without a payload, with a
  * tuple and with named fields, and every pattern form in a match: a bare variant, a variant with
  * a tuple pattern and a variant with a struct pattern.
  */

@@ -2,7 +2,7 @@
  * The value bound to a rule's `with` parameter is part of what selects the instance the rule's
  * sides are made at, so it is a value the compiler knows. A binding whose value is not known until
  * the program runs would need one instance for every value it could take, so it is refused where
- * the binding is written (design principles 5.4, 5.5; rewrite design 2 (second version) 1).
+ * the binding is written (design principles 7.4, 7.5; rewrite design 2 (second version) 1).
  */
 
 import { rewrite } from rewrite

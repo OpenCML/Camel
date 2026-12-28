@@ -6,7 +6,7 @@ desc = "The stream surface: the composition `f <> g` and the interval `a..b` (sl
 
 [[tests]]
 name = "stream.interval"
-desc = "`a..b` is the interval [a, b) of integers as the library's value `Range`, on literals and on names alike (design principles 4.2, 5.4): the declaration of that type takes it, and `to_array` is the call that makes the integers it names. The interval builds no array of its own."
+desc = "`a..b` is the interval [a, b) of integers as the library's value `Range`, on literals and on names alike (design principles 6.2, 7.4): the declaration of that type takes it, and `to_array` is the call that makes the integers it names. The interval builds no array of its own."
 kind = "behavior"
 case = "../../../cases/compile/stream/interval.cml"
 args = ["${case}"]
@@ -42,7 +42,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.range_value_from_array"
-desc = "A range is a value of its own type and an array is another value (design principles 5.4): nothing turns an array into a range, so `let r: Range = [1, 2, 3]` is refused where the literal meets the declared type, and the diagnosis names both sides. `to_array` is the one direction between them, and it is a call."
+desc = "A range is a value of its own type and an array is another value (design principles 7.4): nothing turns an array into a range, so `let r: Range = [1, 2, 3]` is refused where the literal meets the declared type, and the diagnosis names both sides. `to_array` is the one direction between them, and it is a call."
 kind = "negative"
 case = "../../../cases/compile/stream/range_value_from_array.cml"
 args = ["${case}"]
@@ -310,7 +310,7 @@ verify_script = """
 
 [[tests]]
 name = "stream.comp_operand_function_integer"
-desc = "The refusal CompOperandMismatch was written for stays where it was written for: `..` takes two integers (design principles 4.2), and a function with an integer is not that. Both operands are named by their types, and a function among them is not a generic-operand case - that refusal needs a name that is generic, which this program has none of."
+desc = "The refusal CompOperandMismatch was written for stays where it was written for: `..` takes two integers (design principles 6.2), and a function with an integer is not that. Both operands are named by their types, and a function among them is not a generic-operand case - that refusal needs a name that is generic, which this program has none of."
 kind = "negative"
 case = "../../../cases/compile/stream/comp_operand_function_integer.cml"
 args = ["${case}"]
@@ -435,7 +435,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.range_step"
-desc = "`range(a, b, step)` names the integers `a`, `a + step`, ... below `b`, and above `b` when the step is negative: the range value of that step, empty when the step carries the start to the side it does not go, and `to_array` is the conversion that reads those integers (design principles 4.2, 5.4). The step may be an expression."
+desc = "`range(a, b, step)` names the integers `a`, `a + step`, ... below `b`, and above `b` when the step is negative: the range value of that step, empty when the step carries the start to the side it does not go, and `to_array` is the conversion that reads those integers (design principles 6.2, 7.4). The step may be an expression."
 kind = "behavior"
 case = "../../../cases/compile/stream/range_step.cml"
 args = ["${case}"]
@@ -447,7 +447,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.range_step_value"
-desc = "`range(a, b, s)` is the value of the type `Range`, the same value `a..b` is with its step written out (design principles 4.2, 5.4): it builds no array, prints as the three numbers it is, binds where `Range` is the declared type, answers the value's own questions, and `to_array` is the one conversion to the integers it names."
+desc = "`range(a, b, s)` is the value of the type `Range`, the same value `a..b` is with its step written out (design principles 6.2, 7.4): it builds no array, prints as the three numbers it is, binds where `Range` is the declared type, answers the value's own questions, and `to_array` is the one conversion to the integers it names."
 kind = "behavior"
 case = "../../../cases/compile/stream/range_step_value.cml"
 args = ["${case}"]
@@ -458,7 +458,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.range_step_value.gir"
-desc = "The type of the call is read off the graph: the node `range(0, 5, 2)` is the operator `:struct/range` and its output type is `Range`, not `int[]` (design principles 4.2, 5.4). A reader of the graph sees the same type the compiler's binder sees."
+desc = "The type of the call is read off the graph: the node `range(0, 5, 2)` is the operator `:struct/range` and its output type is `Range`, not `int[]` (design principles 6.2, 7.4). A reader of the graph sees the same type the compiler's binder sees."
 kind = "behavior"
 case = "../../../cases/compile/stream/range_step_value.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -479,7 +479,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.range_step_consumed"
-desc = "A `range(a, b, s)` call is consumed as a range value (design principles 4.2, 5.4): `for` walks it by index, one round per integer the step names, and `map` and `filter` over it give the array of results -- the same consumptions `a..b` answers, with the step written out."
+desc = "A `range(a, b, s)` call is consumed as a range value (design principles 6.2, 7.4): `for` walks it by index, one round per integer the step names, and `map` and `filter` over it give the array of results -- the same consumptions `a..b` answers, with the step written out."
 kind = "behavior"
 case = "../../../cases/compile/stream/range_step_consumed.cml"
 args = ["${case}"]
@@ -548,7 +548,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.non_null_assertion_is_the_take"
-desc = "The postfix `!` is the take (design principles 3.9): a value of a nullable type is unwrapped with `x!`, and the value that is there is printed. It was pinned as a syntax error while choosing how a yielded element is delivered; `??` stays the form that gives a replacement instead of faulting."
+desc = "The postfix `!` is the take (design principles 3.6): a value of a nullable type is unwrapped with `x!`, and the value that is there is printed. It was pinned as a syntax error while choosing how a yielded element is delivered; `??` stays the form that gives a replacement instead of faulting."
 kind = "behavior"
 case = "../../../cases/compile/stream/probe_unwrap_nullable.cml"
 args = ["${case}"]
@@ -746,7 +746,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.comp_dotdot_spelling"
-desc = "`..` is the interval and has no composition reading (design principles 4.2): `inc..dbl` is two functions where the interval wants two integers, so CompOperandMismatch names both operands and the composition's spelling, `<>`, is the one that composes them."
+desc = "`..` is the interval and has no composition reading (design principles 6.2): `inc..dbl` is two functions where the interval wants two integers, so CompOperandMismatch names both operands and the composition's spelling, `<>`, is the one that composes them."
 kind = "negative"
 case = "../../../cases/compile/stream/comp_dotdot_spelling.cml"
 args = ["${case}"]
@@ -779,7 +779,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.operator_for_needs_a_stream"
-desc = "What a `for` reads round by round is what the operator answers, so the answer is a stream `T..` (design principles 5.4): `func operator for(c: Counter): int` is refused where it is written, and the diagnostic names the operator and the reason rather than leaving a loop to find out."
+desc = "What a `for` reads round by round is what the operator answers, so the answer is a stream `T..` (design principles 5.1): `func operator for(c: Counter): int` is refused where it is written, and the diagnostic names the operator and the reason rather than leaving a loop to find out."
 kind = "negative"
 case = "../../../cases/compile/stream/operator_for_needs_a_stream.cml"
 args = ["${case}"]
@@ -956,7 +956,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.open_range_has_no_rounds"
-desc = "A range with no end names no rounds (design principles 4.2): a `for` over one asks the value how many integers it holds, and `range_count` faults `RangeWithoutEnd` at the end it does not have, so the loop refuses before its first round instead of counting on for ever. The refusal names the fault and the end that is missing, and no round of the loop runs."
+desc = "A range with no end names no rounds (design principles 6.2): a `for` over one asks the value how many integers it holds, and `range_count` faults `RangeWithoutEnd` at the end it does not have, so the loop refuses before its first round instead of counting on for ever. The refusal names the fault and the end that is missing, and no round of the loop runs."
 kind = "behavior"
 case = "../../../cases/compile/stream/open_range_has_no_rounds.cml"
 args = ["${case}", "std::nvm"]

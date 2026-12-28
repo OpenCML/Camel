@@ -1,6 +1,6 @@
 /**
  * A `Json` the program does not hold reaching `encode`: the binding of the value case of a `Json!`
- * that failed, in the arm the tag does not select (design principles 11.2). The arm is written
+ * that failed, in the arm the tag does not select (design principles 14.5). The arm is written
  * both with the default indent and with one written at the call: `opt::fold` never calls
  * `encode` here, because the indent is a with-argument and it always arrives as a value the fold
  * does not hold (the default `null`, or a cast of the written one), so the empty slot never

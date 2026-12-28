@@ -2,7 +2,7 @@ id = "linear.loops"
 order = 348
 tier = "fast"
 tags = ["feat", "linear", "loops"]
-desc = "The structured loop (design principles 3.10): the `do` form compiled to a LOOP node with its condition and body regions, run by every back end (nvm, fvm, jit and prl in the frame of the function, each reading the same regions), the elements a string, a map and a tensor give it (11.1, 11.3), its diagnostics, and the refusals of the consumers that do not handle it yet. The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
+desc = "The structured loop (design principles 4.3): the `do` form compiled to a LOOP node with its condition and body regions, run by every back end (nvm, fvm, jit and prl in the frame of the function, each reading the same regions), the elements a string, a map and a tensor give it (11.1, 11.3), its diagnostics, and the refusals of the consumers that do not handle it yet. The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 
 [[tests]]
 name = "loops.native_callback"
@@ -29,7 +29,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.without_state"
-desc = "A loop whose head has no state (design principles 3.10): `loop for x in xs do println(x)` walks a sequence for its effects and gives void, so it is written where a statement goes; a sequence the expression builds, a body that writes an outer `var` (`total = 6`, the carried state of 3.5) and an empty sequence (no round) are the same form. The same output on the four back ends."
+desc = "A loop whose head has no state (design principles 4.3): `loop for x in xs do println(x)` walks a sequence for its effects and gives void, so it is written where a statement goes; a sequence the expression builds, a body that writes an outer `var` (`total = 6`, the carried state of 3.5) and an empty sequence (no round) are the same form. The same output on the four back ends."
 kind = "behavior"
 case = "../../../cases/linear/loops/without_state.cml"
 args = ["${case}", "${backend}"]
@@ -69,7 +69,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.struct_state"
-desc = "A struct is the loop's state : both fields change every round (6 8), only one does (0 7), and a named state's body may write the fields in another order (3 106) or nest a named field in another order (3 16 3), because an unnamed struct value enters the named type by name with a field-by-field copy (design principles 5.2). Also a `sync` body whose last value is the next struct (round 1, round 2, then 2 3), an `if` body whose arms are structs (12 4), an `if` body with one named arm and one unnamed arm in another order (2 4), and a `sync` function returning a struct in another order (2 1). The four back ends agree on the values and on the (empty) diagnostics."
+desc = "A struct is the loop's state : both fields change every round (6 8), only one does (0 7), and a named state's body may write the fields in another order (3 106) or nest a named field in another order (3 16 3), because an unnamed struct value enters the named type by name with a field-by-field copy (design principles 7.2). Also a `sync` body whose last value is the next struct (round 1, round 2, then 2 3), an `if` body whose arms are structs (12 4), an `if` body with one named arm and one unnamed arm in another order (2 4), and a `sync` function returning a struct in another order (2 1). The four back ends agree on the values and on the (empty) diagnostics."
 kind = "behavior"
 case = "../../../cases/linear/loops/struct_state.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -94,7 +94,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.zero_leaf_state"
-desc = "A loop's state may be a struct with no leaves, the zero-leaf case of the split that makes a struct's fields the state's components (design principles 3.10). The rule allows it — 「(a) 允许空结构体状态：它是「按叶子拆成分量」的零叶子情形，不加规则、不加诊断。」 — so nothing refuses it and nothing diagnoses it: the state carries nothing, the loop runs one round per element (round 7, round 8, which only the body's effects can show), its value is still that zero-leaf struct ({} {}, and equal to a fresh one), and the four back ends agree."
+desc = "A loop's state may be a struct with no leaves, the zero-leaf case of the split that makes a struct's fields the state's components (design principles 4.3). The rule allows it — 「(a) 允许空结构体状态：它是「按叶子拆成分量」的零叶子情形，不加规则、不加诊断。」 — so nothing refuses it and nothing diagnoses it: the state carries nothing, the loop runs one round per element (round 7, round 8, which only the body's effects can show), its value is still that zero-leaf struct ({} {}, and equal to a fresh one), and the four back ends agree."
 kind = "behavior"
 case = "../../../cases/linear/loops/zero_leaf_state.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -194,7 +194,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.constant_is_not_a_capture"
-desc = "A constant is not a capture (design principles 3.10): test::loop_inputs shows with_runtime with one capture (the parameter `n`, which its condition reads) and one constant left out (the body's `k`), and constants_only with no capture and the same one constant. The LOOP node's With inputs stay the results of its regions and the round port, so no constant is bound to the node. The same pipeline runs on std::nvm and prints 21 70: the shape and the values are checked together."
+desc = "A constant is not a capture (design principles 4.3): test::loop_inputs shows with_runtime with one capture (the parameter `n`, which its condition reads) and one constant left out (the body's `k`), and constants_only with no capture and the same one constant. The LOOP node's With inputs stay the results of its regions and the round port, so no constant is bound to the node. The same pipeline runs on std::nvm and prints 21 70: the shape and the values are checked together."
 kind = "behavior"
 case = "../../../cases/linear/loops/captures_constants.cml"
 args = ["${case}", "test::loop_inputs", "std::nvm"]
@@ -270,7 +270,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.open_rank_round_rank1"
-desc = "The round of a `for` over an array whose rank is open hands over a value of the type the round's port declares (design principles 5.4, ArrayType::firstDimensionElement): `f32[...]` is `f32[...]`, so the round is declared as that open-rank array one dimension fewer, and a value whose runtime rank is 1 gives the array of no dimension holding the element (a view sharing the element's data). `sum(v)` reads the element itself — 6.0 for [1.0, 2.0, 3.0] — on every back end; the scalar reading of this round is a compile-time type error (loops.open_rank_round_scalar_read)."
+desc = "The round of a `for` over an array whose rank is open hands over a value of the type the round's port declares (design principles 7.4, ArrayType::firstDimensionElement): `f32[...]` is `f32[...]`, so the round is declared as that open-rank array one dimension fewer, and a value whose runtime rank is 1 gives the array of no dimension holding the element (a view sharing the element's data). `sum(v)` reads the element itself — 6.0 for [1.0, 2.0, 3.0] — on every back end; the scalar reading of this round is a compile-time type error (loops.open_rank_round_scalar_read)."
 kind = "behavior"
 case = "../../../cases/linear/loops/open_rank_round_rank1.cml"
 args = ["${case}", "${backend}"]
@@ -310,7 +310,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loops.open_rank_round_iterate_round"
-desc = "The round of an open-rank array is an array, and the round of a value whose runtime rank is 1 is the array of no dimension holding the element: that value has no first dimension, so iterating it is not a loop of no round -- it is refused where the inner `for` reads it, with the position of that `for`, as `for` over any value with no dimension is (docs/technical/39_loops.md 2a). Before this change the inner loop silently ran no round at all and the program printed 0."
+desc = "The round of an open-rank array is an array, and the round of a value whose runtime rank is 1 is the array of no dimension holding the element: that value has no first dimension, so iterating it is not a loop of no round -- it is refused where the inner `for` reads it, with the position of that `for`, as `for` over any value with no dimension is (docs/internals/exec-relation.cn.md 5a). Before this change the inner loop silently ran no round at all and the program printed 0."
 kind = "negative"
 case = "../../../cases/linear/loops/open_rank_round_iterate_round.cml"
 args = ["--diag-format", "short", "${case}"]
@@ -682,7 +682,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "loops.state_in_place"
-desc = "The old value of a loop state is not visible once the next round begins (design principles 10.5) and a `while` loop delivers its states as a stream: each round's state is handed to the consumer, so a state whose only use in the body is `xs->append<v>` is copied once a round (199 blocks for 200 rounds, `std::mem::blocks()` read between the operations), whether the array starts from a literal or from a parameter it does not own; the `for` shape of the same rewrite collects its rounds before answering and still takes one block for five rounds; the literal is not edited, a second call of the same loop sees its first value again. The decision is per state: with an array and a counter, whichever order they are written in, the array is copied each round (199 blocks each), two appended arrays take 398, an array starting from a parameter takes 199, a body that also reads the state (`len(xs)`) takes 199, and a state whose next value is the constant `0` leaves the appended state's copy per round (199)."
+desc = "The old value of a loop state is not visible once the next round begins (design principles 3.5) and a `while` loop delivers its states as a stream: each round's state is handed to the consumer, so a state whose only use in the body is `xs->append<v>` is copied once a round (199 blocks for 200 rounds, `std::mem::blocks()` read between the operations), whether the array starts from a literal or from a parameter it does not own; the `for` shape of the same rewrite collects its rounds before answering and still takes one block for five rounds; the literal is not edited, a second call of the same loop sees its first value again. The decision is per state: with an array and a counter, whichever order they are written in, the array is copied each round (199 blocks each), two appended arrays take 398, an array starting from a parameter takes 199, a body that also reads the state (`len(xs)`) takes 199, and a state whose next value is the constant `0` leaves the appended state's copy per round (199)."
 kind = "behavior"
 case = "../../../cases/linear/loops/state_in_place.cml"
 args = ["${case}", "${backend}"]
@@ -695,7 +695,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.state_in_place.multi"
-desc = "The per-state decision on these shapes, 200 rounds, values hand-computed, with each round's state handed to the consumer as a stream (so an appended array is copied once a round, 199 blocks for 200 rounds): four states of four types (an appended int array, a counter, a bool, a float) where the appended value is another state's old value (199 blocks); two appended arrays of different element types (398 blocks); a struct state whose array field is appended (the struct's fields are the loop's state components, design principles 10.5 read for a struct, so the array is one state, copied once a round: 199 blocks) and an array of structs (compact aggregate elements, 199 blocks); a state that starts from an array element the loop does not own (199 blocks); a body that reads the previous state's length while writing the next (the read sees the old length, and the copy form runs); the loop's state read after the loop (199 blocks); a constant component between two appended arrays (398 blocks); the appended array as the third state after two constants (199 blocks); and two states from the same literal, each privately copied (398 blocks). `std::mem::blocks()` between the operations shows 199 blocks for each appended array over 200 rounds (398 for two arrays), 3 for the shape that already copied per round, and 199/398 for the rest; the values are unchanged."
+desc = "The per-state decision on these shapes, 200 rounds, values hand-computed, with each round's state handed to the consumer as a stream (so an appended array is copied once a round, 199 blocks for 200 rounds): four states of four types (an appended int array, a counter, a bool, a float) where the appended value is another state's old value (199 blocks); two appended arrays of different element types (398 blocks); a struct state whose array field is appended (the struct's fields are the loop's state components, design principles 3.5 read for a struct, so the array is one state, copied once a round: 199 blocks) and an array of structs (compact aggregate elements, 199 blocks); a state that starts from an array element the loop does not own (199 blocks); a body that reads the previous state's length while writing the next (the read sees the old length, and the copy form runs); the loop's state read after the loop (199 blocks); a constant component between two appended arrays (398 blocks); the appended array as the third state after two constants (199 blocks); and two states from the same literal, each privately copied (398 blocks). `std::mem::blocks()` between the operations shows 199 blocks for each appended array over 200 rounds (398 for two arrays), 3 for the shape that already copied per round, and 199/398 for the rest; the values are unchanged."
 kind = "behavior"
 case = "../../../cases/linear/loops/state_in_place_multi.cml"
 args = ["${case}", "${backend}"]
@@ -708,7 +708,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.state_sequence_struct"
-desc = "A struct state read as a sequence, one position at a time (design/release reference `repetition` 2.1: the value is the state after each round, in round order, with no initial state; design principles 10.5 read for a struct: its fields are the loop's state components). Four rounds from `{ xs: [0], n: 0 }` give four structs whose counter and array length each grow by one, so the positions differ from one another -- a position that showed the loop's one array would not; reading one position's two fields shows them coming from that round rather than from the last, and the last position is the state the loop ended with."
+desc = "A struct state read as a sequence, one position at a time (docs/reference/repetition.cn.md 2.1: the value is the state after each round, in round order, with no initial state; design principles 3.5 read for a struct: its fields are the loop's state components). Four rounds from `{ xs: [0], n: 0 }` give four structs whose counter and array length each grow by one, so the positions differ from one another -- a position that showed the loop's one array would not; reading one position's two fields shows them coming from that round rather than from the last, and the last position is the state the loop ended with."
 kind = "behavior"
 case = "../../../cases/linear/loops/state_sequence_struct.cml"
 args = ["${case}", "${backend}"]
@@ -760,7 +760,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loops.grad_loop_collect"
-desc = "A loop state that starts as `[]` and is only appended to is a collection output (design principles 3.10): the state's array type is written at its head (repetition :38; an empty array has no element type of its own, 5.1), the loop hands the sequence of states (repetition :36), and `->last` reads the final array, which is the program's value. The driver builds the array in one pass, and the state stays the program's value and gradient channel. The gradient reads the appended values back through the state, and 1000 rounds cost 1 block, not one copy per round (`std::mem::blocks()`, 10.5). The one block is the collected array; because the reader takes its last state, the sequence of states itself is not materialized, so the count stays constant in the rounds. The three values are unchanged."
+desc = "A loop state that starts as `[]` and is only appended to is a collection output (design principles 4.3): the state's array type is written at its head (repetition :38; an empty array has no element type of its own, 5.1), the loop hands the sequence of states (repetition :36), and `->last` reads the final array, which is the program's value. The driver builds the array in one pass, and the state stays the program's value and gradient channel. The gradient reads the appended values back through the state, and 1000 rounds cost 1 block, not one copy per round (`std::mem::blocks()`, 10.5). The one block is the collected array; because the reader takes its last state, the sequence of states itself is not materialized, so the count stays constant in the rounds. The three values are unchanged."
 kind = "behavior"
 case = "../../../cases/linear/loops/grad_loop_collect.cml"
 args = ["${case}", "std::macro"]
@@ -771,7 +771,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.discrete_struct_field"
-desc = "A differentiable value read through a struct and turned into data (`float(p.n)`, where `n` is an `int` field computed from the parameter): an integer's derivative is zero by definition (design principles 9.9), so the conversion is a constant of the call and the gradient is 80 at x = 2 (the gradient of `x * x * 20`), not a refusal."
+desc = "A differentiable value read through a struct and turned into data (`float(p.n)`, where `n` is an `int` field computed from the parameter): an integer's derivative is zero by definition (design principles 12.1), so the conversion is a constant of the call and the gradient is 80 at x = 2 (the gradient of `x * x * 20`), not a refusal."
 kind = "behavior"
 case = "../../../cases/linear/loops/discrete_struct_field.cml"
 args = ["${case}", "std::nvm"]
@@ -782,7 +782,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loops.discrete_effectful_value"
-desc = "A value produced by an effectful call whose type is discrete (`side` returns an `int` from the parameter) and read as data: the integer's derivative is zero by definition (design principles 9.9), so `float(n)` is the constant 20 at x = 2 and the printed gradient is 20."
+desc = "A value produced by an effectful call whose type is discrete (`side` returns an `int` from the parameter) and read as data: the integer's derivative is zero by definition (design principles 12.1), so `float(n)` is the constant 20 at x = 2 and the printed gradient is 20."
 kind = "behavior"
 case = "../../../cases/linear/loops/discrete_effectful_value.cml"
 args = ["${case}", "std::nvm"]
@@ -793,7 +793,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loops.discrete_loop_state"
-desc = "A loop state whose elements are discrete (`int[]`) and whose next value is computed from the parameter: the integer state contributes nothing (derivative zero by definition, design principles 9.9), so only the float state's doubling is differentiated and the gradient is 2, not a refusal. The loop's value is the states of the rounds in round order, so the state the last round left is read with `->last`."
+desc = "A loop state whose elements are discrete (`int[]`) and whose next value is computed from the parameter: the integer state contributes nothing (derivative zero by definition, design principles 12.1), so only the float state's doubling is differentiated and the gradient is 2, not a refusal. The loop's value is the states of the rounds in round order, so the state the last round left is read with `->last`."
 kind = "behavior"
 case = "../../../cases/linear/loops/discrete_loop_state.cml"
 args = ["${case}", "std::nvm"]
@@ -804,7 +804,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loops.discrete_loop_iterable"
-desc = "A loop iterating over an `int[]` computed from the parameter: the elements are discrete, so their derivative is zero by definition (design principles 9.9), the sum of the elements is a constant of the call (6 at w = 2) and the gradient is 0."
+desc = "A loop iterating over an `int[]` computed from the parameter: the elements are discrete, so their derivative is zero by definition (design principles 12.1), the sum of the elements is a constant of the call (6 at w = 2) and the gradient is 0."
 kind = "behavior"
 case = "../../../cases/linear/loops/discrete_loop_iterable.cml"
 args = ["${case}", "std::nvm"]
@@ -815,7 +815,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loops.collect_multi_state"
-desc = "A collection output in a loop with several states: the body returns `(next states..., appended element...)`, so the append is part of the result. The loop's value is the states of the rounds in round order -- `(float[], int)[]`, one element per round -- and never a tuple of per-state columns; the program reads the last round's states with `->last` (design/release reference `repetition` 2.1). Before the fix the body result read the states back through an ACCS of the loop value, so the append became dead and C2's training loop stopped at a report that the effect never runs."
+desc = "A collection output in a loop with several states: the body returns `(next states..., appended element...)`, so the append is part of the result. The loop's value is the states of the rounds in round order -- `(float[], int)[]`, one element per round -- and never a tuple of per-state columns; the program reads the last round's states with `->last` (docs/reference/repetition.cn.md 2.1). Before the fix the body result read the states back through an ACCS of the loop value, so the append became dead and C2's training loop stopped at a report that the effect never runs."
 kind = "behavior"
 case = "../../../cases/linear/loops/loop_collect_multi.cml"
 args = ["${case}", "${backend}"]
@@ -891,7 +891,7 @@ timeout_ms = 240000
 
 [[tests]]
 name = "loops.state_in_place.block_body"
-desc = "The in-place append of a loop state does not depend on how the body is written (design principles 10.5), and a `while` loop delivers its states as a stream: the body that is one expression, a block that binds names and ends in `return xs->append<v>`, and a block that returns the tuple of an array and a counter each take 199 allocations for 200 rounds (`std::mem::blocks()` between the operations), the stream handing each round's state to the consumer; the three forms agree. The value those three hand out is the state tuple, which the case destructures. A body that ends in an `if` or a `match` hands the sequence of the states its rounds leave (`docs/design/release/reference/repetition.cn.md` 2.1: the value is the state after each round, in round order, with no initial state, so n rounds are n items), and the case reads that sequence position by position: position k is the state after round k, and the positions' values do not affect each other. How many buffers hold those positions is storage and not a guarantee (repetition/values: the in-place shape is storage alone), so the four bodies of the second half are asked for their values and not for an allocation count."
+desc = "The in-place append of a loop state does not depend on how the body is written (design principles 3.5), and a `while` loop delivers its states as a stream: the body that is one expression, a block that binds names and ends in `return xs->append<v>`, and a block that returns the tuple of an array and a counter each take 199 allocations for 200 rounds (`std::mem::blocks()` between the operations), the stream handing each round's state to the consumer; the three forms agree. The value those three hand out is the state tuple, which the case destructures. A body that ends in an `if` or a `match` hands the sequence of the states its rounds leave (`docs/reference/repetition.cn.md` 2.1: the value is the state after each round, in round order, with no initial state, so n rounds are n items), and the case reads that sequence position by position: position k is the state after round k, and the positions' values do not affect each other. How many buffers hold those positions is storage and not a guarantee (repetition/values: the in-place shape is storage alone), so the four bodies of the second half are asked for their values and not for an allocation count."
 kind = "behavior"
 case = "../../../cases/linear/loops/state_in_place_block.cml"
 args = ["${case}", "${backend}"]
@@ -951,7 +951,7 @@ timeout_ms = 20000
 # The scalar twin of the entry above: a state the loop head carries as a plain value (`var n: int`)
 # has no storage a write could reach, so the name is the value and the keeper gives it a place of
 # its own to be read from (`Builder::secondNameOf`: a GATE of one data port,
-# operator_table.h#kWellKnownCount and docs/design/effects/edges.cn.md 5.3). Before that the name was
+# operator_table.h#kWellKnownCount and docs/design/graph-model/model.cn.md 5.3). Before that the name was
 # the carried port itself and `kept` printed the value the round wrote after it (1, 2, 3) where the
 # round started at 0, 1, 2.
 
@@ -970,7 +970,7 @@ timeout_ms = 20000
 
 # The shape of a repetition's value is the shape of its states, not of what a round writes into
 # them: a tuple with a constant element still leaves the rounds' tuples as one array
-# (docs/design/release/reference/repetition.cn.md 2.1). The decision that builds that array reads
+# (docs/reference/repetition.cn.md 2.1). The decision that builds that array reads
 # the components the round's construction states as values, and a component the body writes as a
 # constant is not one of them: it is the construction's template, at that slot
 # (`Builder::collectLoopAppends`). Reading it from there is the whole of this entry's subject --
@@ -984,7 +984,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.value_with_a_constant_element"
-desc = "The value of a loop of several states is the sequence of the tuples its rounds leave, delivered as an array by a `for` space and as a stream by a `while` form (design/release streams 1.1), and an element a round writes as a constant belongs to a round's tuple like any other: the `while` shapes `(12, c + 1)`, `(s + 1, 7)`, `(10.0, c + 1)`, `(s + 1, c + 1)` and the `match` condition hand out a stream, read here with `->last_or` for the last round's state, while the `for` shapes `(12, c + 1)` and `(s + 1, c + 1)` hand out an array, read with `->last` and `len` counting the rounds. The values are hand-computed: 3 rounds of `(12, c + 1)` leave `(12, 3)`; `(s + 1, 7)` leaves `s` at 1 after one round, because the second state is 7 and 7 is not below 3; `(10.0, c + 1)` leaves `(10.0, 2)`; the shapes whose elements are the states themselves (under `while`, under a `match` condition and under `for`) leave `(3, 3)`. `appended` is the shape whose elements are neither a state reference nor a constant, `(acc->append<float(k) * 0.5>, k + 1)`: it hands out a stream and its final `(float[], int)` state, and must keep doing so -- a judgement that kept the old shape for any element that is not a bare state reference would turn it red."
+desc = "The value of a loop of several states is the sequence of the tuples its rounds leave, delivered as an array by a `for` space and as a stream by a `while` form (docs/reference/repetition.cn.md 5), and an element a round writes as a constant belongs to a round's tuple like any other: the `while` shapes `(12, c + 1)`, `(s + 1, 7)`, `(10.0, c + 1)`, `(s + 1, c + 1)` and the `match` condition hand out a stream, read here with `->last_or` for the last round's state, while the `for` shapes `(12, c + 1)` and `(s + 1, c + 1)` hand out an array, read with `->last` and `len` counting the rounds. The values are hand-computed: 3 rounds of `(12, c + 1)` leave `(12, 3)`; `(s + 1, 7)` leaves `s` at 1 after one round, because the second state is 7 and 7 is not below 3; `(10.0, c + 1)` leaves `(10.0, 2)`; the shapes whose elements are the states themselves (under `while`, under a `match` condition and under `for`) leave `(3, 3)`. `appended` is the shape whose elements are neither a state reference nor a constant, `(acc->append<float(k) * 0.5>, k + 1)`: it hands out a stream and its final `(float[], int)` state, and must keep doing so -- a judgement that kept the old shape for any element that is not a bare state reference would turn it red."
 kind = "behavior"
 case = "../../../cases/linear/loops/loop_value_with_a_constant_element.cml"
 args = ["${case}", "${backend}"]
@@ -1020,7 +1020,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.spread_exit_last"
-desc = "A round that hands out a run (`...` where the body's value goes) puts every element of that run in the collection, so a loop whose value is read nowhere but at its last element reads the last element of the last round's run rather than that round's run: the runs stand one after another in round order. A slot whose rounds hand out runs keeps every element -- the one cell a slot read only at its end would otherwise keep would be the run, not the element it ends with (design/release reference `repetition/values` 2.1)."
+desc = "A round that hands out a run (`...` where the body's value goes) puts every element of that run in the collection, so a loop whose value is read nowhere but at its last element reads the last element of the last round's run rather than that round's run: the runs stand one after another in round order. A slot whose rounds hand out runs keeps every element -- the one cell a slot read only at its end would otherwise keep would be the run, not the element it ends with (docs/reference/repetition.cn.md 2.1)."
 kind = "behavior"
 case = "../../../cases/linear/loops/spread_exit_last.cml"
 args = ["${case}", "${backend}"]

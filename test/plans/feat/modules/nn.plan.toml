@@ -1004,7 +1004,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "softmax_cross_entropy_labels_out_of_range"
-desc = "A label outside the class dimension is a located IndexOutOfRange of the labels form, naming the operator and the length (design principles 3.9)."
+desc = "A label outside the class dimension is a located IndexOutOfRange of the labels form, naming the operator and the length (design principles 3.6)."
 kind = "behavior"
 case = "../../../cases/modules/nn/softmax_labels_oob.cml"
 args = ["${case}", "${backend}"]
@@ -1017,7 +1017,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "adam_update_bits"
-desc = "One Adam update on fixed inputs keeps the exact values of the fused update: the double intermediates and the order of the arithmetic are the ones the element-by-element loop produced. The leaves print by the shortest text that reads back as the same number of their own type (design principles 7.7): the two tensors are f32, so w0, w3 and w5 print in 7 to 8 digits, while b1 and the f64 `scale` keep the digits their type needs. The plan used to hold the f64 digits of the f32 leaves -- the intermediates, not the stored values -- so it failed once the text became the element's own."
+desc = "One Adam update on fixed inputs keeps the exact values of the fused update: the double intermediates and the order of the arithmetic are the ones the element-by-element loop produced. The leaves print by the shortest text that reads back as the same number of their own type (design principles 8.7): the two tensors are f32, so w0, w3 and w5 print in 7 to 8 digits, while b1 and the f64 `scale` keep the digits their type needs."
 kind = "behavior"
 case = "../../../cases/modules/nn/adam_update_bits.cml"
 args = ["${case}", "--arg", "steps=3", "--arg", "lr=0.01", "${backend}"]
@@ -1030,7 +1030,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sgd_leaves_its_argument"
-desc = "`sgd(params, g, rate)` answers a new tree and leaves the tree it was handed as it was (design principles 11.3): the leaf here is a compact array with no view and no block, the one shape for which `Array::writableInPlace` answers true, so a kernel that writes over the leaf instead of allocating one prints the updated value for `p.weight` as well. The case study's own program reads `w0` after training (`loss<w0, y>(X)`), which is the same requirement the call site meets: `OperatorTable::declareReusesOperand` is a claim about an operand, and the call site does not make the count at its last use -- the argument binding is a holder, handed on at the caller's last use and added otherwise, so reuse in place happens only at count one. Alike on the four back ends."
+desc = "`sgd(params, g, rate)` answers a new tree and leaves the tree it was handed as it was (design principles 14.5): the leaf here is a compact array with no view and no block, the one shape for which `Array::writableInPlace` answers true, so a kernel that writes over the leaf instead of allocating one prints the updated value for `p.weight` as well. The case study's own program reads `w0` after training (`loss<w0, y>(X)`), which is the same requirement the call site meets: `OperatorTable::declareReusesOperand` is a claim about an operand, and the call site does not make the count at its last use -- the argument binding is a holder, handed on at the caller's last use and added otherwise, so reuse in place happens only at count one. Alike on the four back ends."
 kind = "behavior"
 case = "../../../cases/modules/nn/sgd_leaves_its_argument.cml"
 args = ["${case}", "${backend}"]

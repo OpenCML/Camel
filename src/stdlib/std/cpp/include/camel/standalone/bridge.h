@@ -3,7 +3,7 @@
 
 /*
  * The boundary between a program std::cpp wrote and the Camel runtime, for the operators that
- * have no standalone translation (docs/design/cpp-standalone/README.cn.md, section 9). Only a
+ * have no standalone translation (docs/design/targets/cpp.cn.md, section 8). Only a
  * program that uses one includes this header, and it links the kernel and the module archives of
  * its link closure; every other program is standalone.
  *
@@ -12,7 +12,7 @@
  * result as Values (numbers, booleans, the bytes of a string, the elements of an array with its
  * shape), a fault as the texts of its diagnostic. A value of a type the program has of its own
  * crosses as that value: a tensor is a `T[..]`, the shaped array `Array` is
- * (docs/design/cpp-standalone/README.cn.md 4), so the bridge converts it at the boundary -- the
+ * (docs/design/targets/cpp.cn.md 3), so the bridge converts it at the boundary -- the
  * elements copied out of the runtime's value, its shape with them -- and the program prints it as
  * it prints any array of that type. Only an object that is opaque in the language itself (a
  * `PyObject`, a value of a type a module defines and the program cannot open) crosses as a counted

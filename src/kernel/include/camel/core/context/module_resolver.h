@@ -4,7 +4,7 @@
 /*
  * What a module name resolves to, and the one order it is looked up in.
  *
- * Design principles 10.2: a module's `import` looks in the importing module's own directory first,
+ * Design principles 14.2: a module's `import` looks in the importing module's own directory first,
  * then in the module roots (`-I` in the order given, `CAMEL_PACKAGES`), then in the standard
  * library, and the entry program follows the same rule. That order, what counts as a module file,
  * and what a hit means live here, once: a lookup and the report a `ModuleNotFound` carries are the
@@ -25,7 +25,7 @@ namespace camel::core::context {
 /// dots) is resolved against the importing module's name before any lookup, so a lookup never
 /// receives a leading dot; if one reached it, reading the name as a path would turn that dot into a
 /// separator and search the filesystem root (`..lib` -> `//lib` -> `/lib`). An import names a
-/// module, not a path (design principles 10.2).
+/// module, not a path (design principles 14.2).
 bool isModuleName(const std::string &name);
 
 /// What one lookup found.
@@ -34,7 +34,7 @@ struct ModuleFile {
     std::string path;
     /// The file is a `.cmo`: a dynamic library, not source. A `.cmo` and a `.cml` of one name in
     /// one directory are one module, and the `.cmo` is what the name stands for (design principles
-    /// 6.4): the `.cml` beside it is its declaration module.
+    /// 9.4): the `.cml` beside it is its declaration module.
     bool isCmo = false;
 
     bool found() const { return !path.empty(); }

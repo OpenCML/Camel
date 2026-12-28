@@ -1,5 +1,5 @@
 /// The value a use gives a `constas` parameter is a compile-time value: a bool the program computes
-/// at run time is refused like a number (design principles 5.4).
+/// at run time is refused like a number (design principles 7.4).
 type Store<T, constas wide: bool> = match type T {
     case f32 when wide => f32[8]
     case _ => T

@@ -1,4 +1,4 @@
-// A `loop` in a function exported to ONNX becomes one ONNX Loop (design principles 3.10). This
+// A `loop` in a function exported to ONNX becomes one ONNX Loop (design principles 4.3). This
 // case used to pin the opposite -- the export refused a `loop` with "a 'loop' expression is not
 // exported to ONNX yet; write the loop as a tail-recursive function", and the two entries in
 // `linear.loops` asserted that refusal. The refusal was a "not implemented yet" diagnostic that

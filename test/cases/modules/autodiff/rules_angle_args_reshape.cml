@@ -2,7 +2,7 @@
  * `reshape`'s target shape is written in angle brackets, and the JVP of it is a rule.
  *
  * `reshape<shape>(x)` states its shape in `<>`, because that is what decides which function this is
- * (design principles 4.4). A rule's left side is the operator written the way a call writes it, so
+ * (design principles 6.4). A rule's left side is the operator written the way a call writes it, so
  * the shape is a value the rule has to carry from its left side to its right -- and the rule
  * protocol makes a rule's parameters the operator's *ports*, in port order: the normal ones first,
  * then the `<>` ones. A `reshape<[2, 2]>(x)` node therefore has two ports and one data operand, and

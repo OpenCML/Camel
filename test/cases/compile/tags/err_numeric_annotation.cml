@@ -1,5 +1,5 @@
 /// The removed `@numeric(...)` spelling: a located diagnostic points at the tag form that
-/// replaced it (design principles 7.2 made numeric permissions tags).
+/// replaced it (design principles 8.2 made numeric permissions tags).
 
 @numeric(contract)
 func main() {

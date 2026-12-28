@@ -6,7 +6,7 @@ tags = ["feat", "trans", "dump", "json", "canonical"]
 [[tests]]
 name = "numbering_is_the_graphs"
 tier = "slow"
-desc = "Default numbering is the canonical order (design principles 9): two programs differing only in capture order, or in two unconnected writes, write one std::jgir document with source positions compared out; a tie takes the smallest numbering table or the node key, and `camel inspect --ties` reports one that stays open. Eight same-type captures in opposite order number the same node by node."
+desc = "Default numbering is the canonical order (design principles 10.4): two programs differing only in capture order, or in two unconnected writes, write one std::jgir document with source positions compared out; a tie takes the smallest numbering table or the node key, and `camel inspect --ties` reports one that stays open. Eight same-type captures in opposite order number the same node by node."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/trans/canon_order.py"

@@ -1,5 +1,5 @@
 /**
- * `#strict` (design principles 7.4) takes every numeric permission away, the default grants of
+ * `#strict` (design principles 8.4) takes every numeric permission away, the default grants of
  * 7.3 included. It does not forbid a rewrite that is exact bit for bit: under `safe_fp=true` the
  * algebra stage may use "provably equivalent coefficient doubling" and may not use a permission
  * to change the rounding path.

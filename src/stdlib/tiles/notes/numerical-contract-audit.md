@@ -2,7 +2,7 @@
 
 This records implementation evidence against the language's numerical contract.
 Neither the CPU implementation nor the CUDA implementation is normative by
-itself. The rule is recorded in design principles 7. Basic arithmetic follows correctly rounded,
+itself. The rule is recorded in design principles 8. Basic arithmetic follows correctly rounded,
 ordered operations without contraction; transcendental functions require a
 declared ULP error bound. Five independent explicit permissions govern relaxation.
 

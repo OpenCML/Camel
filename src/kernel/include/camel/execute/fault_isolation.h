@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Fault isolation (design principles 3.9; docs/technical/33_fault_isolation.md).
+ * Fault isolation (design principles 3.6; docs/design/evaluation/evaluation.cn.md 6).
  *
  * In a program it is a fault boundary: a `try` block is an ordinary call of the block's body
  * graph, and the body graph carries the exit behaviour that turns its faults into error values.
@@ -112,7 +112,7 @@ slot_t faultToExitResult(const core::error::Diagnostic &fault, const core::type:
 ///
 /// A fault the boundary turns (`core::error::isIsolatedFault`, the one list every executor asks)
 /// becomes the error value of the exit type; any other fault is thrown on. A limit of the running
-/// program, a recursion that is too deep, is not a fault a boundary turns (design principles 3.9,
+/// program, a recursion that is too deep, is not a fault a boundary turns (design principles 3.6,
 /// resources exhausted), so a caller that checks its limits before opening the boundary and one
 /// that checks after both keep their reading of who owns the limit.
 ///

@@ -37,7 +37,7 @@ PROBES = HERE / "probes"
 EXPECTED = {
     # The control answers: `grad square at 3 = 6.0` and `at -2 = -4.0`, the two numbers the probe
     # itself names as what it has to answer before any other probe's refusal can be read as the
-    # library's.  `grad` differentiates the first `with` parameter (design principles 9.9), so the
+    # library's.  `grad` differentiates the first `with` parameter (design principles 12.1), so the
     # probe writes its one scalar as that weight and calls `grad(square)<x>()`; a plain parameter is
     # not a weight and `first_with_as_param` refuses it.
     "01_grad_scalar": "ok",

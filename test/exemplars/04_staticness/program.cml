@@ -87,7 +87,7 @@ func export_linear(x: f32[...]) => void! sync {
 
 /// `settle` is refused, and its refusal is this function's result: nothing
 /// handles it, so writing the call as the result of the body carries it to the
-/// exit of `main` (design principles 3.9).
+/// exit of `main` (design principles 3.6).
 func export_nontail(x: f32[...]) => void! sync {
     return model(settle, x)->save<out: get_env('ONNX_OUT') ?? ''>
 }

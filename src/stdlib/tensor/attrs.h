@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The node attributes of the tensor module (design principles 9.6, 7.3).
+ * The node attributes of the tensor module (design principles 10.5, 8.3).
  *
  * Fusion and the choice of a library implementation are implementation choices: they are recorded
  * on the nodes of the graph, and the graph keeps the program's operators (`matmul`, `add`,

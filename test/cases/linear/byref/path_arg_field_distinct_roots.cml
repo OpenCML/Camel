@@ -1,6 +1,6 @@
 /**
  * Two `var` arguments of one call whose paths start at two different names: `p.a` and `q.a` are
- * one write-back each, into `p` and into `q` (docs/design-principles.cn.md 3.5, 198). `x` takes
+ * one write-back each, into `p` and into `q` (docs/design-principles.cn.md 3.5). `x` takes
  * `p.a = 1` and ends at 2, `y` takes `q.a = 2` and ends at 12, and the call returns 14.
  */
 

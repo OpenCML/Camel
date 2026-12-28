@@ -55,7 +55,7 @@
  * one law whose scale comes from the data.
  *
  * A rule that changes values this way asks for the permission that says so, `change_precision`
- * (design principles 7.2-7.3): the function it rewrites has to be written with that permission, so a
+ * (design principles 8.2-8.3): the function it rewrites has to be written with that permission, so a
  * program that did not ask for a precision change is never given one.
  */
 

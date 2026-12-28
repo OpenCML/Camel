@@ -11,10 +11,10 @@
  *   Special values (zeros, infinities, NaN) are exact.
  * - The transcendental functions are computed in f64 and rounded once into the type asked for.
  *   They promise an error of at most 2 ulp (of the type's own precision, for `float`), not the
- *   same bits on every device (design principles 7.1). `sqrt`, the rounding functions, `min` and
+ *   same bits on every device (design principles 8.1). `sqrt`, the rounding functions, `min` and
  *   `max` are exact: the result is the correctly rounded or the selected operand.
  * - `min` and `max` are the IEEE 754-2019 `minimum` and `maximum`: a NaN on either side gives
- *   NaN, and -0 is below +0 (design principles 7.7).
+ *   NaN, and -0 is below +0 (design principles 8.7).
  * - Over an array the elementwise functions are the `tensor` module's for now (`exp(xs)`); the
  *   scalar ones here apply to a number, and `xs->map<exp>` is the same function on every element.
  *   The conversions `f32(xs)`, `float(xs)` are elementwise (core). `sum`, `mean`, `min`, `max` of a
@@ -37,7 +37,7 @@ export let pi: float = 3.141592653589793
 export let e: float = 2.718281828459045
 
 // Values the C++ module provides: declared without a right side, as a function without a body
-// and a type without a right side are (design principles 6.4).
+// and a type without a right side are (design principles 9.4).
 
 /// Positive infinity; negative infinity is -inf.
 /// @example is_inf(-inf)    // true
@@ -49,7 +49,7 @@ export let nan: float
 
 // ---- the kernels ----
 // The elementary functions have a native kernel per float width (`f32` and `float`), as the
-// reductions of `array` have one per hot element type (design principles 10.4): a call of the
+// reductions of `array` have one per hot element type (design principles 8.8): a call of the
 // function at one of those types is the kernel's operator, and an instance at another type (`bf16`,
 // `f16`) runs the body, which computes in f64 and rounds once into the type asked for. The body
 // calls the f64 kernel, so it is also the definition the kernels are checked against.

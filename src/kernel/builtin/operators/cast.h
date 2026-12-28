@@ -51,7 +51,7 @@ slot_t __ctoz__(ArgsView &with, ArgsView &norm, camel::core::context::Context &c
 slot_t __ztoz__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
 // bf16 and f16 are floating types of the language with a written conversion of their own (design
-// principles 7.3): `bf16(x)`, `f16(x)` and `x as bf16` all come here, round to nearest with ties
+// principles 8.3): `bf16(x)`, `f16(x)` and `x as bf16` all come here, round to nearest with ties
 // to even once, and need no numeric permission. `h` in a name is bf16 and `f6` is f16.
 slot_t __itobf__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __ltobf__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
@@ -77,7 +77,7 @@ slot_t __f6tol__(ArgsView &with, ArgsView &norm, camel::core::context::Context &
 slot_t __f6tof__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __f6tod__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
-// The scalar conversions over the eight integer types (design/release/operators/integers,
+// The scalar conversions over the eight integer types (docs/design/operators/integers,
 // section 4): the identity of a same-type conversion, the kernel of a pair that always succeeds,
 // and the one kernel of a pair that may fail (`camel/core/numeric_convert_slot.h`).
 slot_t __same_value__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
@@ -92,6 +92,6 @@ slot_t __cast_value__(ArgsView &with, ArgsView &norm, camel::core::context::Cont
 
 /// Entering as an ordinary operator: `enter::<T, U>` of `lib/std/prelude.cml`. The same step as a
 /// conversion and the same two facts, minus the safety table: this is the step the **compiler**
-/// inserts to make two types meet, so it always succeeds (design principles 5.1, "entering is not a
+/// inserts to make two types meet, so it always succeeds (design principles 7.1, "entering is not a
 /// conversion"). A conversion the program writes is `__cast_value__` above.
 slot_t __enter_value__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

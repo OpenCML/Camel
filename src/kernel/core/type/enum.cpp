@@ -317,7 +317,7 @@ bool EnumType::assignableFrom(Type *sourceType) const {
 }
 
 // Whether the pair is an entering, by the structure of the two types and not by the conversion
-// table (design principles 5.1, "entering is not a conversion"): an instance of the same
+// table (design principles 7.1, "entering is not a conversion"): an instance of the same
 // declaration whose arguments are this instance's, or the holes this one fills, is the same tagged
 // value, and handing it on moves nothing.
 bool EnumType::castEntersFrom(Type *sourceType) const {

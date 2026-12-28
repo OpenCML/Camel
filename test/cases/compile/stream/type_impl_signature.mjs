@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The signature of `#impl` compares types by identity (design principles 10.4), and a stream type
+ * The signature of `#impl` compares types by identity (design principles 8.8), and a stream type
  * is one of the types that identity compares: a kernel declared `(a: int, b: int) => int` and a
  * function written `(a: int, b: int..) => int` are different functions, so the tag is refused with
  * SemanticDiag::ImplSignatureMismatch, printing the stream in the signature it names. That is the

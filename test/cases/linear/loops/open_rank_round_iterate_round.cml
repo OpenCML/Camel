@@ -1,9 +1,9 @@
 // The round of an open-rank array is an array, and the round of a value whose runtime rank is 1
 // is the array of no dimension holding the element (open_rank_round_rank1.cml). Such a value has
 // no first dimension to take elements from, so it is not a sequence: iterating it is refused
-// where the inner `for` reads it and runs no round (docs/technical/39_loops.md 2a; the language
+// where the inner `for` reads it and runs no round (docs/internals/exec-relation.cn.md 5a; the language
 // reference's "a rank-0 array has no first dimension and is not a sequence",
-// docs/language/en/06_expressions.md).
+// docs/reference/repetition.cn.md 2.1).
 import tensor
 
 func rounds(x: f32[...]) => int {

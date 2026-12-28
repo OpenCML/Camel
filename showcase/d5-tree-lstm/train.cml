@@ -142,9 +142,9 @@ func accuracy(words: f32[...], labels: f32[...]) => float {
         let target = slice(labels, 0, index, index + 1)
         let (hidden, state) = forward<p>(tree_at(sample))
         // The mask is the elementwise comparison, so `hits` is a bool array of the ones this
-        // count adds up (design principles 4.2). A mask is not a number, so they are read as the
+        // count adds up (design principles 6.2). A mask is not a number, so they are read as the
         // numbers they stand for once the conversion is written, at the element type of the
-        // count they are added to (design principles 5.1).
+        // count they are added to (design principles 7.1).
         let hits = argmax<1>(hidden @ p.wout + p.bout) === argmax<1>(target)
         let hit: float[...] = float(hits)
         (count + sum(hit), index + 1)
@@ -179,7 +179,7 @@ func main(
     let started = now()
     let loss_with_grad = with_grad(loss)
     // The loop carries three states and this declaration wants two of them: `_` is the third, a
-    // value dropped on purpose (design principles 3.9), which is also what a name too few has to
+    // value dropped on purpose (design principles 3.6), which is also what a name too few has to
     // be written as now.
     let (trained, optimizer, _) = loop p = initial, opt = adam_state(initial), step = 0 while step < steps do sync {
         let index = step % train_n

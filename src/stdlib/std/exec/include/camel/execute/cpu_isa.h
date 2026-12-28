@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The instruction set a run may use (design principles 13.4).
+ * The instruction set a run may use (design principles 13.7).
  *
  * Which unit a kernel calls is run-time configuration, like where computation runs: one binary
  * carries a portable unit and the wider ones, and a run that must not use a wider unit says so on
@@ -19,7 +19,7 @@
  *            AVX2/FMA or AVX-512 whatever the processor has. The bits a kernel gives can differ
  *            between a portable and a wider unit (a fused multiply-add rounds once), so this is
  *            also how a run fixes the portable unit's bits on every machine (design principles
- *            7.1).
+ *            8.1).
  *
  * Without the option there is no selection: the processor decides. With it the selection stays
  * for the rest of the process, because the kernels are chosen from it once.

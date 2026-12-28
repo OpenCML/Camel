@@ -5,7 +5,7 @@
 // touch. What the addition adds is in the tangent either as a zero or not at all, and either way the
 // answer is the derivative of the term that is not constant.
 //
-// `grad` differentiates the first `with` parameter (design principles 9.9), so the operand is a
+// `grad` differentiates the first `with` parameter (design principles 12.1), so the operand is a
 // `with` value here: the three expressions, and the constants beside them, are unchanged.
 import rulesets.jvp
 import rulesets.transpose

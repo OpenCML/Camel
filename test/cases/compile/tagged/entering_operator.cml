@@ -1,6 +1,6 @@
 /**
  * The step the compiler inserts to make two types meet is `:op/enter`, and an entering never
- * fails (design principles 5.1, "entering is not a conversion").
+ * fails (design principles 7.1, "entering is not a conversion").
  *
  * Nothing here is written by the program: `return error('KeyError', ...)` under a declared
  * `int?!` is the failed form of the position, and `return 5` is a literal taking the position's

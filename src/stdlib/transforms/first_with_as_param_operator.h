@@ -12,7 +12,7 @@
  * their kinds, one place earlier.
  *
  * Why the port kind is the whole of it: a `with` value is read by the body through a port like any
- * other value (design principles 9.9 reads a captured weight that way), so a `with` port and an
+ * other value (design principles 12.1 reads a captured weight that way), so a `with` port and an
  * ordinary port differ in one fact -- which list the call site fills. Moving the parameter from the
  * angle brackets into the parentheses changes where its value arrives and nothing about what the
  * body does with it, and it is what lets a transform differentiate a weight: `jvp` and `vjp`

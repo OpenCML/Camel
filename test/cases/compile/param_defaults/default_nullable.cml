@@ -1,6 +1,6 @@
 /**
- * `null` is a compile-time constant of the nullable type it stands in (design principles 4.4,
- * 5.1): a `T?` parameter may take it as its default. The default is evaluated where the
+ * `null` is a compile-time constant of the nullable type it stands in (design principles 6.4,
+ * 7.1): a `T?` parameter may take it as its default. The default is evaluated where the
  * declaration is -- once -- and every call that leaves the parameter out reads that one value.
  */
 

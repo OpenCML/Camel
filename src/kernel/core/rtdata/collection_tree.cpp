@@ -21,7 +21,7 @@ namespace camel::core::rtdata::table {
 
 namespace {
 
-// Measured defaults: docs/technical/31_map_and_set.md, section 9.3.
+// Measured defaults: docs/internals/values-memory.cn.md, section 4.
 constexpr size_t kDefaultLeafCapacity = 64;
 constexpr size_t kDefaultFanout       = 64;
 

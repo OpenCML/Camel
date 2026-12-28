@@ -128,7 +128,7 @@ class TransposeResolver final : public FuncTypeResolver {
     std::string signature() const override {
         // The result is any type that has a cotangent, and the parameter the transposed function
         // takes is that cotangent -- `Tangent<result>`, not a `float` it would have to be read into
-        // (design principles 9.9).
+        // (design principles 12.1).
         return "(f: (params..) => result) => (Tangent<result>) => (cotangents..)";
     }
 

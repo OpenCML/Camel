@@ -27,7 +27,7 @@ timeout_ms = 20000
 # ruler for exactly that question. In-place is the plan's reuse decision and not the front end's
 # -- an in-place call builds as a rebinding of the name, not a second storage: at `sort(v)`,
 # when that is the old `v`'s last use, the plan takes the in-place form (`StorageReuse::Input`, and
-# `ByArrayCount` when it can only count) -- design principles 10.5, "an update at the old value's
+# `ByArrayCount` when it can only count) -- design principles 3.5, "an update at the old value's
 # last use is in place". A `var` is a name for values (design principles 3.5): no cell holds the
 # array for a statement-shape rewrite to take out, so none decides this. `Builder::inPlaceRebindingOf`
 # writes the in-place form for a statement whose `var` is still a cell, and declines where there is

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Types computed from types at compile time (design principles 5.6, 21): a type function is
+ * Types computed from types at compile time (design principles 7.6): a type function is
  * written with `type` and called with `F<...>` in a type position, and its body is a type
  * expression, a `match type` among them.
  *
@@ -55,7 +55,7 @@ class TypeCallType final : public OtherType {
         std::span<const TypeValue> values = {});
     /// A type function application whose function is still a type variable (`type Map<F, T> =
     /// F<T>`): the substitution that binds `F` to the type function evaluates it (design principles
-    /// 5.6, 7.6).
+    /// 7.6).
     static TypeCallType *makeVariableApplication(Type *function, std::span<Type *const> arguments);
 
     /// A type function a module computes: given the concrete argument types it answers the type, or
@@ -107,7 +107,7 @@ class TypeCallType final : public OtherType {
     /// this is not a deferred application, or when the declaration does not accept the arguments.
     Type *evaluateWithValues(std::span<const TypeValue> values) const;
 
-    /// Type packs (design principles 5.6, program transforms): a pack is the application
+    /// Type packs (design principles 7.6, program transforms): a pack is the application
     /// `$pack<T1, T2, ...>` of its members, what `ParamsOf<F>` and `WithOf<F>` compute and what a
     /// pack variable (`A` of `::<..A>`) is bound to; `..E` written in a type is the application
     /// `$expand<E>`, which becomes one member per element of the packs `E` uses when they are
@@ -154,7 +154,7 @@ class TypeCallType final : public OtherType {
 /// type system reads the first two fields only, and answers the predicate through the evaluator
 /// the build installs (`typevar.h`, `typeCaseGuardEvaluator`), because a predicate is an ordinary
 /// Camel function and running one is the compiler's business, not the type layer's (design
-/// principles 5.5).
+/// principles 7.5).
 struct TypeCaseGuard {
     /// Where the condition is written: the module whose names the predicate may call. Part of the
     /// guard's identity, because the same words in two modules may name two different functions.
@@ -193,7 +193,7 @@ struct MatchTypeArm {
     std::vector<std::string> tags;
     /// The patterns the case writes to take a type pack apart, one for each alternative of `|`
     /// (`case (W, ...Rest)`): a tuple type whose members are the pattern's members and whose last
-    /// one is `...Rest` (design principles 5.6, where a type pack takes apart the same way a value
+    /// one is `...Rest` (design principles 7.6, where a type pack takes apart the same way a value
     /// pack does). Such a case selects a pack whose members the pattern fits, and the names it
     /// writes stand for those members. The head of a pack is this pattern in the standard library
     /// and nothing else (`stdlib/types.cml` declares it as a `match type`).
@@ -208,7 +208,7 @@ struct MatchTypeArm {
     /// stands for the dimensions as a dimension pack, and, where an extent is written, for how
     /// many there are -- what `ShapeOf<T>` needs (`int[Dims]` is `int[<the rank>]`). An
     /// *anonymous* pack (`case E[...]`) is the open rank: the value's rank is not stated, so there
-    /// is nothing to bind and nothing to count. Design principles 5.4: `T[...]` is the type of
+    /// is nothing to bind and nothing to count. Design principles 7.4: `T[...]` is the type of
     /// every rank, and a dimension pack is the dimensions a type does not name.
     std::vector<Type *> arrayPatterns;
     /// The guard the case writes, or null. A case is selected when its pattern matches *and* its
@@ -221,7 +221,7 @@ struct MatchTypeArm {
 /// The shapes a concrete type has, as the bits of `MatchTypeArm::shapes`: Struct or Tuple or
 /// Wildcard, and the others it is. A type that is neither a structure nor an ordinary tuple
 /// carries no bit of its own: being a leaf is a tag the declaration states, and a case that names
-/// it asks the build (design principles 6.2).
+/// it asks the build (design principles 9.2).
 uint16_t typeShapeBits(const Type *type);
 
 class MatchTypeType final : public OtherType {
@@ -320,7 +320,7 @@ class MatchTypeType final : public OtherType {
 };
 
 /// The type a type expression gives where its body fails (`static error "…"` in a type position:
-/// design principles 5.6, reference/types.cn.md 8.3): the text the library wrote, and the type
+/// design principles 7.6, reference/types.cn.md 8.3): the text the library wrote, and the type
 /// functions whose evaluation reached the failure, innermost first. It is the type a body or a
 /// case carries while it has not been selected yet; the place a program asks for an application
 /// reports it (`SemanticDiag::StaticError`) with that chain. It is the type of no value and admits

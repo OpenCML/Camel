@@ -1,6 +1,6 @@
 /**
  * The value a graph hands on is a value of the declared type, and a `float[]` is not a `float`
- * (design principles 5.1: no implicit conversion, and a return is a position like any other).
+ * (design principles 7.1: no implicit conversion, and a return is a position like any other).
  *
  * An `edit` block builds the bad graph: it finds the node that computes the result (`n * 1.0`) in
  * the draft and replaces it with the array constant `[1.0, 2.0]`. The array is written into the

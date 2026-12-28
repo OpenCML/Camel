@@ -1,7 +1,7 @@
 /**
  * `!=` on a composite is the negation of the whole `==`.
  *
- * The front end builds `!=` as `!(==)` for every operand type (design principles 4.2): what the
+ * The front end builds `!=` as `!(==)` for every operand type (design principles 6.2): what the
  * graph holds is the whole comparison's own operator -- `:op/eq`, the entry that compares an array,
  * a tuple or a struct by content -- and `:op/not` on the bool it answers. There is no separate
  * not-equal node for a composite: what the group `__neq__` holds is the entry that lets a type

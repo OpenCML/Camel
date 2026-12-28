@@ -4,7 +4,7 @@
 /*
  * Paths, at the one place where Camel's UTF-8 text meets the file system.
  *
- * A Camel `string` is UTF-8 (design principles 11.1), so every path the language hands to the
+ * A Camel `string` is UTF-8 (design principles 14.5), so every path the language hands to the
  * runtime — an `fs` argument, `CAMEL_HOME`, an argument of the command line — is UTF-8 text.
  * The system does not take that text directly: Windows identifies a file by UTF-16, and a
  * `std::filesystem::path` built from a narrow string is decoded in the process code page, which
@@ -54,7 +54,7 @@ inline std::string currentDirectory() {
     return pathToUtf8(std::filesystem::current_path());
 }
 
-/// The module name a module file has: its name without the extension (design principles 10.2: a
+/// The module name a module file has: its name without the extension (design principles 14.2: a
 /// file is a module, and the module is named by the file, with no declaration needed). `counts.cml`
 /// is the module `counts` and `shapes.cmo` is `shapes`; only the last extension is dropped
 /// (`a.b.cml` is the module `a.b`), and a name with no extension is used as it stands. Nothing is

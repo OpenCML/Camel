@@ -27,7 +27,7 @@ func line(rounds: string, numel_w: int, gap_w: float, ok: bool) => string {
 
 func net_zero(x: float[...], w: float[...]) => float[...] {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36). The old claim here was the other one.
+    // (`docs/reference/repetition.cn.md` 36). The old claim here was the other one.
     // `fold` is the shape for a final state and answers the initial one where the space is empty --
     // which the space here can be.
     return ([] as float[])->fold<func (s, e) { tanh(s * e + w) }, x>

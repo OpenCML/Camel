@@ -1,5 +1,5 @@
 /**
- * The bottom type `never` (design principles 3.9): a signature may write it, a value of it may
+ * The bottom type `never` (design principles 3.6): a signature may write it, a value of it may
  * stand where any type is expected, and an arm that gives no value joins with the arm that does,
  * so the branch is that value's type. The failing arm is never taken here.
  */

@@ -46,7 +46,7 @@ using type::TypeCode;
 /// function whose result is the pair `(value, aux)` when `has_aux` is `true`, or the plain
 /// transform written out when it is `false` (see stdlib/signatures/autodiff.cml).
 /// `argnums` is not a parameter: what is differentiated is the first `with` parameter (design
-/// principles 9.9), and that stays the one way to choose it.
+/// principles 12.1), and that stays the one way to choose it.
 class GradResolver final : public type::FuncTypeResolver {
   public:
     explicit GradResolver(bool withValue, bool hasAux, bool requiresNoAux = false)
@@ -65,7 +65,7 @@ class GradResolver final : public type::FuncTypeResolver {
     /// of the name: the plain one (one parameter, `autodiff:grad`), the split one (`has_aux` is
     /// `true`, `autodiff:grad_aux`) and the plain one written out (`has_aux` is `false`,
     /// `autodiff:grad_noaux`, whose kernel is the plain kernel). A name may stand for more than one
-    /// implementation and each has its own URI (design principles 5.1); the value choosing between
+    /// implementation and each has its own URI (design principles 7.1); the value choosing between
     /// them is a compile-time value (`constas`), read where the call is compiled -- so a value the
     /// program computes names no implementation and is refused with the reason below.
     std::optional<FunctionType *> resolveWith(
@@ -305,7 +305,7 @@ const std::vector<oper_group_ptr_t> &operatorGroups() {
         // `grad(f, has_aux: false)` is the plain transform written out -- the value names which
         // implementation the call reaches, and each rule reads it where the call is compiled.
         // `argnums` is deliberately absent: the differentiated value is the first `with` parameter
-        // (design principles 9.9), and a call that names `argnums` is refused as the unknown
+        // (design principles 12.1), and a call that names `argnums` is refused as the unknown
         // parameter it is.
         OperatorGroup::create(
             "grad",

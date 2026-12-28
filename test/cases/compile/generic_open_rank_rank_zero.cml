@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// `T[...]` includes rank 0, and a rank-zero array is that element (design principles 5.4): a value
+// `T[...]` includes rank 0, and a rank-zero array is that element (design principles 7.4): a value
 // of the element type is a value of the open rank -- the same value and the same printing. So a
 // generic function's open-rank parameter takes a number at the position where the number is the
 // *first* thing the element type is read from, binds `T` from it, and the call answers that value.

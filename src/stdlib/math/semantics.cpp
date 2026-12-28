@@ -3,30 +3,29 @@
 
 /*
  * The declared numeric semantics of the `math` module's operators
- * (camel/core/operator_semantics.h, docs/design/op-semantics section 6.2, design principles 7.1),
- * in one table so that every declaration can be read next to the others and checked against the
- * implementations in module.cpp, numeric.cpp and operators.cpp.
+ * (camel/core/operator_semantics.h, docs/design/operators/properties.cn.md section 2, design
+ * principles 8.1), in one table so that every declaration can be read next to the others and
+ * checked against the implementations in module.cpp, numeric.cpp and operators.cpp.
  *
- * Design principles 7.1: every transcendental functions declares its error bound in ulps; the
+ * Design principles 8.1: every transcendental functions declares its error bound in ulps; the
  * square root is correctly rounded; special values are exact. The module does not implement its
  * own algorithms for these: each function forwards to the C++ standard library's `std::` function
  * for the argument's type, so the declared bounds are those of the platform's C library.
  *
  * Where each bound comes from:
  *
- *   exp, log                 2 ulp. Design principles 7.1 sets the standard library target at 2
+ *   exp, log                 2 ulp. Design principles 8.1 sets the standard library target at 2
  *                            ulp for these two; the tensor module declares the same bound
  *                            (modules/tensor/ops/semantics.cpp). The language reference states
- *                            it as well (docs/language/03_data_model.md).
+ *                            it as well (docs/reference/types.cn.md 2.3).
  *   every other Bounded    4 ulp. The C++ standard does not fix the accuracy of the C math
  *   function                functions. Microsoft's UCRT (the implementation on Windows) documents
  *                            "in most cases ... within +/-1 ULP ... though there may be cases
  *                            where there's greater inaccuracy", and results may differ between
  *                            CPUs and Windows versions, so 1 ulp is not a bound. 4 ulp is the
- *                            library target Q4 of docs/design/op-semantics names for the bounded
- *                            functions it discusses (tanh, sigmoid, gelu, erf), and the measured
- *                            worst case of the platform's functions over the inputs this module
- *                            accepts is below it.
+ *                            library target Q4 of docs/design/operators/README.cn.md names for the
+ * bounded functions it discusses (tanh, sigmoid, gelu, erf), and the measured worst case of the
+ * platform's functions over the inputs this module accepts is below it.
  *
  * The float32 declarations describe the `_f` overload (compute = f32); the `_d` overload has its
  * own record with compute = f64. `math:sqrt` is one URI for all four numeric types: its record
@@ -87,7 +86,7 @@ constexpr FloatType kIntegerTypes[] = {
 constexpr FloatType kHalfTypes[] = {{"_bf", TypeCode::BFloat16}, {"_f6", TypeCode::Float16}};
 
 /// approx_math, change_precision and the finite_math assumptions are the permissions that can
-/// change a bounded function (design principles 7.2, docs/design/op-semantics 6.2).
+/// change a bounded function (design principles 8.2, docs/design/operators/properties.cn.md 2).
 constexpr PermissionMask kApprox = kApproxMath | kChangePrecision | kFiniteMath;
 
 /// No rounding, but special values matter: the finite_math assumptions can change the result (a
@@ -335,7 +334,7 @@ void declareElementaryFunctions() {
     });
 
     for (const FloatType &type : kFloatTypes) {
-        // min and max are IEEE 754-2019 minimum and maximum (design principles 7.7).
+        // min and max are IEEE 754-2019 minimum and maximum (design principles 8.7).
         declare(
             std::string("math:min") + type.suffix,
             exactFloat(
@@ -358,7 +357,7 @@ void declareElementaryFunctions() {
     // The two reduced-precision floating types take `abs`, `min` and `max` and nothing else of
     // this module: every one of the three is the exact operation of its value, computed on the f32
     // the operand widens to, so it is Exact in the element type's own width and `compute` is that
-    // type (design principles 7.3; the rule). `abs` clears the sign, so both zeros are
+    // type (design principles 8.3; the rule). `abs` clears the sign, so both zeros are
     // one value: the arithmetic is exact and only the finite_math assumptions about a special
     // value can change what the reader sees.
     for (const FloatType &type : kHalfTypes) {
@@ -536,7 +535,7 @@ void declareIntegerFunctions() {
                 "unsigned x (zeros come in); a count outside 0..width-1 is a fault"),
             RangeTransfer::Shr);
     }
-    // The floor pair (design principles 5.1): the quotient rounded towards negative infinity and
+    // The floor pair (design principles 7.1): the quotient rounded towards negative infinity and
     // the remainder that goes with it, so the two keep `q * b + r == a` with `r` of `b`'s sign --
     // the quotient and remainder `/` and `%` give truncate towards zero instead.
     forIntegerWidths(

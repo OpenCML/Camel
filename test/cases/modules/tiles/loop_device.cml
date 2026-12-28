@@ -4,26 +4,26 @@ import { source, run_preferred_resident, download } from tiles
 
 func scalar(a: float, bias: float) => float {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // (`docs/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // The space is written out here and cannot be empty, so `->last` meets no empty sequence.
     return (loop s = a for k in [2147483649, -2147483649, 9007199254740993, 9007199254740995] do s * 0.5 + float(k) + bias)->last
 }
 func recurrence(a: f32[...], b: f32[...]) => f32[...] {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // (`docs/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // The space is written out here and cannot be empty, so `->last` meets no empty sequence.
     return (loop s = a for k in [1, 2, 3] do s * b + a)->last
 }
 func no_round(a: f32[...], b: f32[...]) => f32[...] {
     let empty: int[] = []
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // (`docs/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // `fold` is the shape for a final state and answers the initial one where the space is empty.
     return empty->fold<func (s, k) { s * b + a }, a>
 }
 func rounding(a: f32[...], b: f32[...]) => f32[...] {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
-    // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
+    // (`docs/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // The space is written out here and cannot be empty, so `->last` meets no empty sequence.
     return (loop s = a for k in [1, 2, 3] do s + b)->last
 }

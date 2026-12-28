@@ -1,4 +1,4 @@
-// Design `docs/design/graph-editing/README.cn.md` section 8, the signature half: the declaration
+// Design `docs/design/graph-editing/edit.cn.md` section 4, the signature half: the declaration
 // the commit answers for is not the function the draft holds.
 //
 // The block's type is the one written outside it -- `let g: ((x: int, y: int) => int)!` -- and that

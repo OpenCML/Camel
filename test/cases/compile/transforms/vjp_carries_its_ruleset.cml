@@ -22,7 +22,7 @@ func f(x: float) => float {
     return x * x * x
 }
 
-// `grad` differentiates the first `with` parameter (design principles 9.9), so its leg is read
+// `grad` differentiates the first `with` parameter (design principles 12.1), so its leg is read
 // through one; the rulesets it needs are the ones above, and this file still imports only `vjp`.
 with <x: float>
 func f_at() => float {

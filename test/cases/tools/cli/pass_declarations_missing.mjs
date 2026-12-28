@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * A core pass exists only as the declaration in `stdlib/std.cml` plus its kernel (design
- * principles 9.3): the declaration is what gives the pass its name, documentation and
+ * principles 10.1): the declaration is what gives the pass its name, documentation and
  * parameters. This case pins what happens when the standard library cannot be read — the
  * pipeline must refuse the pass and say which module and which file it looked at, never fall
  * back to a kernel running with parameters invented somewhere else.

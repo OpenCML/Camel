@@ -2,7 +2,7 @@ id = "compile.generics_rank_zero"
 order = 324
 tier = "fast"
 tags = ["feat", "compile", "generics", "types"]
-desc = "An open-rank parameter `T[...]` binds its element type from a rank-zero argument -- `T[...]` includes rank 0 and a rank-zero array is that element -- while `T[]` and `float[]` keep refusing one (design principles 5.4)."
+desc = "An open-rank parameter `T[...]` binds its element type from a rank-zero argument -- `T[...]` includes rank 0 and a rank-zero array is that element -- while `T[]` and `float[]` keep refusing one (design principles 7.4)."
 
 [[tests]]
 name = "open_rank_takes_rank_zero"
@@ -41,7 +41,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "broadcast_like_spreads_a_rank_zero_operand"
-desc = "A spread is `broadcast_like`'s and not one direction of `sum_to`: a rank-zero operand is an element (design principles 5.4), so it spreads as that value, and a rank-one value spreads along the lanes a rank-two shape states. `sum_to` took both directions until ruling 甲 gave it the extents of a leading-axis reduction only (`stdlib/tensor.cml#sum_to`)."
+desc = "A spread is `broadcast_like`'s and not one direction of `sum_to`: a rank-zero operand is an element (design principles 7.4), so it spreads as that value, and a rank-one value spreads along the lanes a rank-two shape states. `sum_to` took both directions until ruling 甲 gave it the extents of a leading-axis reduction only (`stdlib/tensor.cml#sum_to`)."
 kind = "behavior"
 case = "../../../cases/compile/broadcast_like_spreads_rank_zero.cml"
 args = ["${case}", "std::fvm"]

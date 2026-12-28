@@ -1,6 +1,6 @@
 /**
  * A take is read where any value is read, so a member after it is a member of the value taken out
- * (design principles 3.9: `read(p)!.rows` takes the value and then reads the field).
+ * (design principles 3.6: `read(p)!.rows` takes the value and then reads the field).
  */
 
 type Row = { count: int, name: string }

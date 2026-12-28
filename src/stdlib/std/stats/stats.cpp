@@ -163,5 +163,5 @@ const Function *GraphStatsPass::apply(const camel::runtime::Program *program, st
 using camel::execute::makePass;
 
 /// `std::stats`: the name and the parameters are the declaration in stdlib/std.cml; this is the
-/// kernel and nothing else (design principles 9.3, camel/execute/pass/registration.h).
+/// kernel and nothing else (design principles 10.1, camel/execute/pass/registration.h).
 CAMEL_PASS_KERNEL(statsKernel, "std:stats", makePass<GraphStatsPass>());

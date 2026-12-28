@@ -10,7 +10,7 @@
  * once into the element type: the rule of every float reduction. An array of integers is
  * converted first, `float(xs)`. A statistic that does not exist for the array
  * (the standard deviation of one value) is a fault, as every reduction over too few elements is
- * (design principles 7.7).
+ * (design principles 8.7).
  */
 
 import { sort, sum } from array

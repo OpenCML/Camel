@@ -9,7 +9,7 @@
  *
  * The rank-1 form is what this case pins: the leading axis of a `T[]` is its elements. The tensor
  * form -- a function of a row, applied to an array of rows -- is jax_vmap_tensor.cml; the leading
- * axis is the same element `x[i]` takes at every rank (design principles 5.4).
+ * axis is the same element `x[i]` takes at every rank (design principles 7.4).
  *
  * What is not here: batching a second array, choosing or naming an axis, and batching a `with`
  * parameter. A function of two parameters would batch two parameters at once and is refused

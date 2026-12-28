@@ -27,7 +27,7 @@ namespace camel::transforms {
 
 /// A refusal, said at the node of the source graph that caused it: the construct the plumbing does
 /// not copy, and why. A build that answered with a graph anyway would be a graph that computes
-/// something else (design principles 9.9).
+/// something else (design principles 12.1).
 bool refuseAt(
     SplitGraph &refusal, const camel::graph::GraphView &source, gc_node_ref_t ref,
     std::string construct, std::string why) {
@@ -309,7 +309,7 @@ std::vector<size_t> valuePortsOf(const camel::core::type::FunctionType *liftedTy
             return {};
         }
         // The second half is the value's tangent slot from the one definition (`liftTangentOf`,
-        // principle 9.9): `int` for a discrete parameter, `()` where the user has no gradient. The
+        // principle 12.1): `int` for a discrete parameter, `()` where the user has no gradient. The
         // lift law writes it and this asks that one answer, not the machinery's different space.
         if (tangent != liftTangentOf(const_cast<Type *>(value))) {
             return {};
@@ -368,7 +368,7 @@ parameterOfPort(const camel::core::type::FunctionType *liftedType, size_t port) 
 ///     back into the source member it came from: a **value** member is itself a pair, and gives its
 ///     value leg to the forward half and its tangent leg to the backward half; a **function**
 ///     member gives the lifted function to the forward half and nothing to the backward half, since
-///     a function has no tangent space (design principles 9.9).
+///     a function has no tangent space (design principles 12.1).
 ///
 /// Reading two positions instead of this law is what made a cut of a lifted graph walk into a
 /// tangent its own value half cannot have: in the second form the answer's first member is itself a
@@ -1298,7 +1298,7 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
         if (calleeType != nullptr && i < calleeType->normTypesCount()) {
             const Type *tangentType = calleeType->normTypeAt(i);
             // Whether the slot is handed on is the one `liftTangentOf` answer the callee's
-            // own list was written from (principle 9.9): `Tangent<int>` is `int`, so the zero a
+            // own list was written from (principle 12.1): `Tangent<int>` is `int`, so the zero a
             // discrete value's slot carries is an argument like any other, while a `string` or a
             // function answers `()` and is not an argument anyone takes. Asking the machinery here
             // dropped the discrete slot and left the callee a port short.
@@ -2518,7 +2518,7 @@ static std::vector<Residual> residualsOfWithContext(
                 continue;
             }
             // A branch the tangent side reads: what crosses is one value, the enum the arm that ran
-            // makes (design principles 9.9, the branch's residual), and what the arms read from
+            // makes (design principles 12.1, the branch's residual), and what the arms read from
             // outside themselves is read like any other value the tangent side reads.
             // A pair member of a branch's tuple is read half by half: the member itself is
             // never carried, the branch it is a member of is.
@@ -3201,7 +3201,7 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
     // (`addWithPorts`), so the captured value enters each half the way the lifted body read it. It
     // is not refused with "a captured value has no port to enter them by": the closure has
     // capture ports of its own -- and a `jvp` that lifts a
-    // weight, which is what design principles 9.9's `vjp = transpose(split(jvp(f)))` needs, can
+    // weight, which is what design principles 12.1's `vjp = transpose(split(jvp(f)))` needs, can
     // only be cut if `split` takes such a function.
     const size_t count = function->normTypesCount();
     if (count == 0 || count % 2 != 0) {
@@ -3441,7 +3441,7 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
         // makes the half take an argument nobody passes; the other way makes it answer fewer than
         // it declares.
         Type *tangentOfParameter = function->normTypeAt(i + half);
-        // The slot is the one `liftTangentOf` answer the lift writes (principle 9.9), not the
+        // The slot is the one `liftTangentOf` answer the lift writes (principle 12.1), not the
         // machinery's space of the lifted slot: `Tangent<int>` is `int`, so a discrete parameter's
         // place in the tangent half is that parameter's own type, and the half declares what the
         // declaration declares. A space that exists is not the same statement as a space with a

@@ -1,4 +1,4 @@
-/// A tag and a function of one name in one module: each keeps its own name (design principles 6.2,
+/// A tag and a function of one name in one module: each keeps its own name (design principles 9.2,
 /// the rule). `#label(7)` reads the tag, `label(1)` calls the function.
 
 tag label(x: int) on func

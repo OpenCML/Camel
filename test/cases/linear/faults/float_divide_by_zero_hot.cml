@@ -1,7 +1,7 @@
 /**
  * Float division by zero in a function made of arithmetic and self recursion, already run once with
  * a nonzero divisor (the shape the JIT compiles): 1.0 / 0.0 is the IEEE infinity the definition
- * gives (design principles 7.1), the same value on every back end, and the program goes on to print
+ * gives (design principles 8.1), the same value on every back end, and the program goes on to print
  * `after`. It used to be the located DivisionByZero at the division here.
  */
 

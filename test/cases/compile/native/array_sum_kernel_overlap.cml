@@ -1,6 +1,6 @@
 /**
  * The spelling the array reductions must not be written in, refused where the second declaration is
- * written (design principles 4.3, 4.4, 5.1):
+ * written (design principles 6.3, 6.4, 7.1):
  * two same-named declarations of one signature
  * whose `when` conditions are not mutually exclusive.
  *

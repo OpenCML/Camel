@@ -1,6 +1,6 @@
 /// What a report operator reads when a pass has already cut the scope: the graph each exec call
-/// carries, one plan per segment, instead of the wrapper graph (docs/design/gpu/README.cn.md
-/// 2.1-2.3, 2.5).
+/// carries, one plan per segment, instead of the wrapper graph (docs/design/targets/gpu/placement.cn.md
+/// 2, 3).
 ///
 /// The wrapper is not a program of its own: its statements are the calls that run the segments,
 /// and a call with context arguments has no plan. The plan of a segment is the one the outline

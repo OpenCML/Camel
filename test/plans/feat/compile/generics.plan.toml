@@ -2,7 +2,7 @@ id = "compile.generics"
 order = 323
 tier = "fast"
 tags = ["feat", "compile", "generics", "types"]
-desc = "Generic functions that declare their type parameters at their head (`func first::<T>(...)`, one subgraph per set of argument types) and type functions (`type Pair<T> = ...`), design principles 5.5 and 5.6."
+desc = "Generic functions that declare their type parameters at their head (`func first::<T>(...)`, one subgraph per set of argument types) and type functions (`type Pair<T> = ...`), design principles 7.5 and 7.6."
 
 [[tests]]
 name = "explicit_type_arguments"
@@ -34,7 +34,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "explicit_type_arguments_by_name"
-desc = "Explicit type arguments by position (the order the declaration's head gives them) or by name `A = int`, in any order (design principles 5.9)."
+desc = "Explicit type arguments by position (the order the declaration's head gives them) or by name `A = int`, in any order (design principles 7.9)."
 kind = "behavior"
 case = "../../../cases/compile/generic_explicit_named.cml"
 args = ["${case}", "std::fvm"]
@@ -960,7 +960,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_exported_capture"
-desc = "The body of an imported generic function uses a top-level value of its own module: one instance per set of types in the whole program, under the one root graph (design principles 10.1)."
+desc = "The body of an imported generic function uses a top-level value of its own module: one instance per set of types in the whole program, under the one root graph (design principles 14.1)."
 kind = "behavior"
 case = "../../../cases/compile/generics/err_export_capture.cml"
 args = ["${case}"]
@@ -982,7 +982,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generic_decorated"
-desc = "Decorating a generic function is refused by name: a decorator takes the function as its value, and a function that declares type parameters is instantiated where a call fixes them (design principles 6.1, 5.5)."
+desc = "Decorating a generic function is refused by name: a decorator takes the function as its value, and a function that declares type parameters is instantiated where a call fixes them (design principles 9.1, 7.5)."
 kind = "negative"
 case = "../../../cases/compile/generics/err_decorated.cml"
 args = ["${case}"]
@@ -1093,7 +1093,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generics.higher_order_type_function"
-desc = "A type function can be given to another type function by name: `Apply<Pair, int>` reads `Pair` as the function itself and its body applies it to `int` (design principles 5.6: higher-order types)."
+desc = "A type function can be given to another type function by name: `Apply<Pair, int>` reads `Pair` as the function itself and its body applies it to `int` (design principles 7.6: higher-order types)."
 kind = "behavior"
 case = "../../../cases/compile/generics/higher_order_type_function.cml"
 args = ["${case}", "std::fvm"]
@@ -1104,7 +1104,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "generics.merge_omit_type_functions"
-desc = "`Merge<A, B>` combines the fields of two struct types in order, and `Omit<T, const k>` drops the field at position k (design principles 5.6)."
+desc = "`Merge<A, B>` combines the fields of two struct types in order, and `Omit<T, const k>` drops the field at position k (design principles 7.6)."
 kind = "behavior"
 case = "../../../cases/compile/generics/merge_omit_type_functions.cml"
 args = ["${case}", "std::fvm"]

@@ -1,4 +1,4 @@
-// The other direction of the same principle (design principles 5.2): an effect qualifier is a
+// The other direction of the same principle (design principles 7.2): an effect qualifier is a
 // subtype relation, and it only runs one way. A `pure` function fits a position that writes no
 // effect -- that is the case beside this one -- but a function that touches a resource does not
 // fit a position that promises `pure`. The promise is a promise to the caller, so it is checked

@@ -1,5 +1,5 @@
 /**
- * The str module: length and indices count code points (design principles 11.1); the UTF-8
+ * The str module: length and indices count code points (design principles 14.5); the UTF-8
  * bytes of a string and back are `bytes::encode`/`bytes::decode`, the one conversion.
  * The subject is the ordinary argument, the rest are with-arguments
  * (DESIGN-QUESTION(param-style)).
@@ -85,7 +85,7 @@ func main() sync {
     // the bytes of a character
     println(decode(from_array([228, 184, 173])) !! 'bad', len(decode(from_array([228, 184, 173])) !! 'bad'))
     
-    // indexing: the character at the index, as a string (design principles 11.1)
+    // indexing: the character at the index, as a string (design principles 14.5)
     let s = 'hello'
     println(s[0], s[4], len(s[1]))
     println('中'[0] == '中', '中文'[1], len('中文'), len('😀'), to_array(encode('é'[0])))

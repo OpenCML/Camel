@@ -27,8 +27,8 @@ def run(case, passes, env=ENV, options=()):
 # (`public_pass.cml` states the same rule), so the `#on(tiles::gpu(0))` scopes are checked against a device's
 # operator set and a run that names no device refuses every operator as having no implementation.
 # The CPU device is the one these checks use on purpose -- the four back ends below are the CPU
-# path, and `--devices cpu` is how the design says to run that path (`docs/design/gpu/README.cn.md`
-# 6.1) -- so the case is compiled for it and the rounds still print from the host.
+# path, and `--devices cpu` is how the design says to run that path (`docs/design/targets/gpu/compile.cn.md`
+# 8) -- so the case is compiled for it and the rounds still print from the host.
 CPU_DEVICE = ['--devices', 'cpu']
 
 def program_output(result):

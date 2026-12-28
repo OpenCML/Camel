@@ -224,7 +224,7 @@ def main() -> int:
                  "absolute.  The logged bound is wider because logistic regression at lr 0.05 "
                  "amplifies a per-step difference of order 1e-7 within a few steps; the worst "
                  "logged gap is reported above.  There is no bit-for-bit equality between two "
-                 "implementations (design principles 7).")
+                 "implementations (design principles 8).")
     lines.append("")
     text = "\n".join(lines) + "\n"
     write_results(results, text)

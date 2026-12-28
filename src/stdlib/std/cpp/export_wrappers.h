@@ -4,13 +4,13 @@
 /*
  * The outward face of a module std::cpp::module_file writes: a wrapper for each non-generic
  * `export func`, with a signature of the standard C++ types a host has
- * (docs/design/release/reference/host.cn.md; docs/design/release/targets/cpp.cn.md, 6).
+ * (docs/reference/host.cn.md; docs/design/targets/cpp.cn.md, 6).
  *
  * The wrappers are what a C++ caller calls: `program::host::name(...)`. Each converts its
  * arguments to the internal values of the generated functions and converts the result back, and
  * the failed `T!` and the faults of the Camel code reach the caller as one exception,
  * `program::host::FaultError`, with the diagnostic's kind name, message and location
- * (docs/design/release/reference/host.cn.md, 13; the Python host's FaultError).
+ * (docs/reference/host.cn.md, 13; the Python host's FaultError).
  */
 
 #pragma once
@@ -40,7 +40,7 @@ struct ModuleExport {
 
 /// The non-generic `export func`s of the main module, in the order the source declares them, each
 /// with the graph that implements it. A function with type parameters is left out: its instances
-/// are the ones the export site lists, which are not this feature (docs/design/release/
+/// are the ones the export site lists, which are not this feature (docs/design/
 /// targets/cpp.cn.md). A resource-generic export (an open resource in a parameter, which the
 /// host can fill with a callback) is one of them: its graph is the global instance the module
 /// builds for a host caller, which the source does not name. A decorated export's graph is the

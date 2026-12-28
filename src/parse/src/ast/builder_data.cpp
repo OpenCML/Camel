@@ -50,7 +50,7 @@ Value Builder::visitArrayData(cst::ArrayData context) {
     } else {
         *dataNode << createNodeAs<RepeatedLoad>("Data");
         if (context->tok(TK::KwFor)) {
-            // `[e for x in xs if c]` (design principles 4.2): `filter` then `map`. The parts
+            // `[e for x in xs if c]` (design principles 6.2): `filter` then `map`. The parts
             // are kept as they are written, after the (empty) element list: the element
             // expression, the name, the source and the optional condition. The GCT builder
             // lowers them to the two calls (visitComprehension).

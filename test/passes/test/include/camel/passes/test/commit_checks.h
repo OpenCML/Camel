@@ -3,7 +3,7 @@
 
 /*
  * A test-only pass that writes what the first commit check of the effect analysis refuses
- * (docs/design/effects/analysis.cn.md 4.1, effect containment), in the shape of a defect E9 found
+ * (docs/design/evaluation/effect-facts.cn.md 4, effect containment), in the shape of a defect E9 found
  * in the C++ passes:
  *
  *   `test::fold_function_type` merges two functions the way a fold that decides two bodies are one
@@ -154,7 +154,7 @@ class CommitTierTestPass : public RuntimeGraphRewritePass {
 
 /**
  * Reads the half of the tier that "did the draft make a node" cannot see: an edit that makes **no**
- * node and changes the graph all the same. The table of `docs/design/graph-editing/README.cn.md` 8.1
+ * node and changes the graph all the same. The table of `docs/design/evaluation/effect-facts.cn.md` 4
  * makes the tier a fact about *which edit was used*, and its last row is the low-level interface --
  * "add an edge, change an operator" -- which owes all six checks whatever it made. A commit that
  * read only the nodes a draft made asked nothing of such an edit and published it.
@@ -379,7 +379,7 @@ class CamelCommitChecksTestPass : public RuntimeGraphRewritePass {
  * `add_param`'s three readings: a parameter is two statements about one thing -- the port node the
  * body computes with, and the entry of the function type a caller is told about -- and the graph
  * module's `add_param` writes the first alone (`stdlib/graph.cml`; the block head that writes the
- * second is docs/design/graph-editing/README.cn.md 8.4 and is not in the tree).
+ * second is docs/design/graph-editing/edit.cn.md 1 and is not in the tree).
  *
  * Two drafts over the program's own root graph, and the two answers are the first reading:
  *   * the port node is added and nothing declares it: the commit must **refuse**, and the message

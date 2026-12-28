@@ -4,7 +4,7 @@
  * A continuous value put into a Map has no derivative rule either: the Map has no tangent, so
  * the parameter's contribution would be dropped without a word. The pass still refuses where
  * the map is built, names the collection, and says gradients do not flow through it (design
- * principles 9.9). This is the contrast that keeps the new zero rules honest: they cover a
+ * principles 12.1). This is the contrast that keeps the new zero rules honest: they cover a
  * discrete value's definitional zero, not every value the pass cannot differentiate.
  */
 

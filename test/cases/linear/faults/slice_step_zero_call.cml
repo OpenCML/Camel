@@ -2,7 +2,7 @@
  * The function form of the slice node with a constant step of 0 is the same fault as the
  * subscript's: the two spellings are one node (the core's `:op/slice_sub`), so one fault has one
  * answer -- the catalog's `SemanticDiag::SliceStepZero`, with the caret under the step the program
- * wrote, and the program after it does not run (design principles 5.4, 3.9).
+ * wrote, and the program after it does not run (design principles 7.4, 3.6).
  */
 
 func main() sync {

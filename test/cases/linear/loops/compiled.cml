@@ -1,4 +1,4 @@
-// Loops of regions run by compiled code (docs/technical/39_loops.md, section 4): main calls
+// Loops of regions run by compiled code (docs/internals/exec-relation.cn.md, section 5): main calls
 // these functions through the interpreter's direct call, which compiles each of them at its
 // first call under `std::jit hot_threshold=0`. Their rounds then run in the frame as framed
 // code, and the values are the interpreter's: one state over an array, two states over a
@@ -64,7 +64,7 @@ func ticks(n: int) => int sync {
     return (states->last_or<(n, 0)>).1
 }
 
-// A block whose `return` ends it with the next state (design principles 3.10, 39_loops.md 2.3): the
+// A block whose `return` ends it with the next state (design principles 4.3, docs/internals/exec-relation.cn.md 5): the
 // block gives the round's value, and the loop hands out the sequence of the rounds' values.
 func sum_to(n: int) => int {
     let (i, acc) = (loop i = 0, acc = 0 for step in 0 .. n do {

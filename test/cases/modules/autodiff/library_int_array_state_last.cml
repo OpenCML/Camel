@@ -1,7 +1,7 @@
 /**
  * A loop whose state is an `int[]`, read out with `->last`, under the library's `grad`. An array of
  * integers has no member that moves: the tangent of an integer is not a value of a wider type, so
- * neither the integer nor an array of them has a direction of its own, and design principles 9.9
+ * neither the integer nor an array of them has a direction of its own, and design principles 12.1
  * give the array of them the gradient type it already has and no tangent besides. The lift therefore
  * carries the state as it is, and it must not start pairing the array merely because an array is
  * also the shape a collected value has.

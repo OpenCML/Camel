@@ -51,7 +51,7 @@ namespace camel::autodiff {
 namespace type = camel::core::type;
 
 /// What grad(f) differentiates and returns. The differential form differentiates f's **first
-/// `with` parameter** (the model's weights, design principles 9.9); the other `with` parameters
+/// `with` parameter** (the model's weights, design principles 12.1); the other `with` parameters
 /// are constants and the ordinary parameters are data. The gradient is shaped like that first
 /// `with` parameter.
 struct GradientSignature {

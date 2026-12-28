@@ -1,5 +1,5 @@
 /**
- * The other side of the rule, in the three positions alike (design principles 5.1): the position
+ * The other side of the rule, in the three positions alike (design principles 7.1): the position
  * gives the literal's written elements its element type, and a computed element is checked
  * against that type rather than converted. `float(n)` is a `float`, not an `f32`, so
  * `[1.0, float(n)]` does not stand in an `f32[]` -- as an argument, in a declaration and as the

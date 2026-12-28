@@ -24,7 +24,7 @@ namespace camel::runtime {
 /// compatible with everything, because it is a value nobody reads.
 ///
 /// This is the one spelling of "the types agree". It is the judgement the seal
-/// makes along an edge (docs/technical/17_graph_rewrite_api_contracts.md, 4.2: a call's arguments
+/// makes along an edge (docs/design/graph-model/model.cn.md, 5.2: a call's arguments
 /// and result are compatible with the callee's parameters and result), and it is the judgement a
 /// pass asks when it judges a call before writing it -- the same question, asked once, so the
 /// answer a pass works from and the answer the commit gives cannot drift apart.

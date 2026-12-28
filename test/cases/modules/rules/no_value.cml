@@ -1,6 +1,6 @@
 /**
  * A fact query inside a condition that finds no value whose parts it was given. A rule's condition
- * is the question "does this rule apply here" (design principles 4.4: `when` is the applicability
+ * is the question "does this rule apply here" (design principles 6.4: `when` is the applicability
  * condition, and a case it does not hold for is a case the rule does not apply to), so a query that
  * names parts no value has answers false and leaves the rule out.
  *

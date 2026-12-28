@@ -398,7 +398,7 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
     const auto &module = library.module;
     // The tool program is the library module as a program whose entry is the function: its root
     // graph computes the module-level values and calls the function, so the function's capture
-    // ports are bound from values that were computed (design principles 10.1). The graph the
+    // ports are bound from values that were computed (design principles 14.1). The graph the
     // caller runs is that program's root; its signature is the function's.
     std::shared_ptr<void> rootGraph;
     UserDefinedModule::ProgramStatus status = UserDefinedModule::ProgramStatus::Failed;
@@ -909,7 +909,7 @@ ExpandResult expandDefinition(
     draft.setNodeOrigin(call, origin);
     // The call stands where the node stood, so it is a statement of the same block: the statements
     // written after it follow it, and it follows what the node followed
-    // (docs/design/effects/edges.cn.md 4).
+    // (docs/design/evaluation/evaluation.cn.md 7).
     draft.takeStatementPlace(node, call);
     draft.replaceAllValueUses(node, call);
     draft.replaceCompletionRefs(node, call);

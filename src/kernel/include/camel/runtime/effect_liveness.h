@@ -94,7 +94,7 @@ bool valueIsRead(const GCGraph &graph, gc_node_ref_t ref);
 /// rewrite may leave a variable captured by no escaping closure (say `fst((1, h))` drops the
 /// closure `h` that captured `c`); the write it held is then a write nobody can read, and it may
 /// go. What is checked is that **a deleted write is no root in the result and no port reads it**,
-/// not that the set of final writes is the same before and after (design principles 9.7).
+/// not that the set of final writes is the same before and after (design principles 11.1).
 ///
 /// Asked where a pass decides whether running a node is part of the program
 /// (`kernel/execute/pass.cpp#nodeRunsForItsEffect`, the pass boundary's effect credential check),
@@ -111,7 +111,7 @@ bool deadWrite(const GCGraph &graph, gc_node_ref_t ref);
 /// removing a write's last reader, or a rewrite handing the last use of an effect to a keeper --
 /// because there the "no port reads it" half is the caller's doing and not something left to check.
 ///
-/// Why this is the same judgement and not a second one (design principles 3.1 and 9.7): which uses
+/// Why this is the same judgement and not a second one (design principles 3.1 and 11.1): which uses
 /// an effect has is fixed when the graph is built and a pass may not change it, so a pass may not
 /// drop the running of an effect that still has one. What decides that a write's use is not worth
 /// keeping is that no root of the graph holds it any more -- the variable it writes is one nothing

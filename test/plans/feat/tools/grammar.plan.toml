@@ -12,7 +12,7 @@ desc = "The TextMate grammar of the VS Code extension (editors/vscode): its tabl
 
 [[tests]]
 name = "grammar.tables"
-desc = "Every keyword of the lexer's token table (include/camel/parse/syntax/token_kinds.def) is matched by exactly one keyword pattern of the grammar and the grammar lists no other keyword; every operator and separator of the table is matched by an operator or punctuation pattern; the built-in type names are those of the compiler's root type scope; the contextual keywords of scripts/context-keywords.mjs (the table of the language reference, 02, 2.4.1) are the words of the grammar's contextual-keywords rule, each with a scope. No dependencies."
+desc = "Every keyword of the lexer's token table (include/camel/parse/syntax/token_kinds.def) is matched by exactly one keyword pattern of the grammar and the grammar lists no other keyword; every operator and separator of the table is matched by an operator or punctuation pattern; the built-in type names are those of the compiler's root type scope; the contextual keywords of scripts/context-keywords.mjs (the table in docs/reference/lexical.cn.md, section 4.1) are the words of the grammar's contextual-keywords rule, each with a scope. No dependencies."
 kind = "behavior"
 tool = "node"
 case = "../../../../editors/vscode/scripts/check-grammar.mjs"

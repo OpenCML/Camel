@@ -1,6 +1,6 @@
 /**
  * A tuple literal is positional: a text written as one of its elements is the same type
- * mismatch, reported at that element, not at the whole literal (design principles 5.1).
+ * mismatch, reported at that element, not at the whole literal (design principles 7.1).
  */
 
 func main() sync {

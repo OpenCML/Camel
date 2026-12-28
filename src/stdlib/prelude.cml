@@ -64,7 +64,7 @@ func has_open_rank::<A>() => bool {
 /// makes one, and a `T!` that failed holds one. The module provides the type.
 export type Error
 
-/// Where a computation runs (design principles 5.4 and 13.4): the module-defined place kind and
+/// Where a computation runs (design principles 7.4 and 13.7): the module-defined place kind and
 /// the index of that place in the run. The standard library defines the host place below; a
 /// library that defines a place (`tiles::gpu(i)`) makes a value of this struct.
 export type Place = { kind: string, index: int }
@@ -75,7 +75,7 @@ export let host: Place = { kind: 'std.host', index: 0 }
 
 // ---- memory ----
 //
-// Data blocks (design principles 10.5): the process-wide counters, read between two operations.
+// Data blocks (design principles 3.5): the process-wide counters, read between two operations.
 // The heap they describe and `std::mem::collect()` reclaims is one process-level resource: the
 // counters read it and a collection writes it, so a call that does either is ordered against the
 // other calls by it.
@@ -530,7 +530,7 @@ export native func operator ==(x: Bytes, y: Bytes) => bool pure from 'std:op/eq_
 /// @example true == true    // true
 export native func operator ==(x: bool, y: bool) => bool pure from 'std:op/eq_b'
 
-// Scalar `===` is `==` (design principles 4.2): every rule below is the rule `operator ==` above
+// Scalar `===` is `==` (design principles 6.2): every rule below is the rule `operator ==` above
 // names, by the same native URI, declared here because `__strict_eq__` reads its scalar rules
 // from its own declarations. `!==` has none of its own: an overload of `===` gives it, and
 // `a !== b` is built as `!(a === b)` (`operator_names.cpp#whyNotOverloadable`).
@@ -904,7 +904,7 @@ export native func f32(x: u64) => f32 pure from 'std:op/u64tof32'
 export native func f32(x: bool) => f32 pure from 'std:op/booltof32'
 
 /// x as a bf16: the nearest bf16 of x, rounding to nearest with ties to even, once. A bf16 is a
-/// floating-point type of the language (design principles 7.3), not only a tensor element type,
+/// floating-point type of the language (design principles 8.3), not only a tensor element type,
 /// and writing the conversion asks for that precision, so no numeric permission is involved.
 /// @fails fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of bf16 (overflow or underflow)
 /// @example bf16(0.5)    // 0.5
@@ -924,7 +924,7 @@ export native func bf16(x: bool) => bf16 pure from 'std:op/booltobf16'
 export native func bf16(x: f16) => bf16 pure from 'std:op/f16tobf16'
 
 /// x as an f16: the nearest f16 of x, rounding to nearest with ties to even, once. The same
-/// conversion as bf16, at the other reduced precision (design principles 7.3).
+/// conversion as bf16, at the other reduced precision (design principles 8.3).
 /// @fails fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of f16 (overflow or underflow)
 /// @example f16(0.5)    // 0.5
 export native func f16(x: i32) => f16 pure from 'std:op/itof6'
@@ -1080,11 +1080,11 @@ export native func f64::<A>(x: A) => WithElement<A, float> pure when is_compact_
 /// @example float([1.0, 2.0])
 export native func float::<A>(x: A) => WithElement<A, float> pure when is_compact_array::<A>() from 'std:op/atod'
 
-/// The conversion `bf16` applied to every element of a numeric array: the result has the input's extents and element type `bf16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 7.2-7.3).
+/// The conversion `bf16` applied to every element of a numeric array: the result has the input's extents and element type `bf16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 8.2-8.3).
 /// @example bf16([1.0, 2.0])
 export native func bf16::<A>(x: A) => WithElement<A, bf16> pure when is_compact_array::<A>() from 'std:op/atobf'
 
-/// The conversion `f16` applied to every element of a numeric array: the result has the input's extents and element type `f16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 7.2-7.3).
+/// The conversion `f16` applied to every element of a numeric array: the result has the input's extents and element type `f16`. A scalar converts by the declaration above. A conversion into `bf16` or `f16` rounds (to nearest, ties to even); writing it asks for that precision, so it needs no numeric permission (`change_precision` governs a computation the compiler moves to lower precision, design principles 8.2-8.3).
 /// @example f16([1.0, 2.0])
 export native func f16::<A>(x: A) => WithElement<A, f16> pure when is_compact_array::<A>() from 'std:op/atof6'
 
@@ -1306,7 +1306,7 @@ export native func followed_by::<T, U, E>(s: E..) => U.. pure from 'std:op/follo
 export native func cast::<T, U>(x: T) => U pure panic from 'std:op/cast'
 
 /// Entering is a call of `:op/enter`, the operator the **compiler** writes and a program does not
-/// (design principles 5.1, "entering is not a conversion"): the step that puts a value into a form
+/// (design principles 7.1, "entering is not a conversion"): the step that puts a value into a form
 /// it belongs in -- `T` into `T?` or `T!`, an error value into a type with `!` -- to make two types
 /// meet. It always succeeds: it asks no safety table (`:op/cast` above is the conversion a program
 /// writes, and that one checks the pair), and the record states no fault for it.
@@ -1373,14 +1373,14 @@ export native func access_key::<T, U>(x: T) => U pure from 'std:op/access_key'
 
 // ---- ranges ----
 //
-// A range is a value of its own type, not an array (design principles 5.4): `Range` writes the
+// A range is a value of its own type, not an array (design principles 7.4): `Range` writes the
 // three numbers that name it down, `to_array` is the one conversion from it to the integers it
 // names, and `to_range` is the constructor the interval `a..b` itself is built with (with a step
 // of 1). `range(a, b, s)` is the same value with the step written out: one type, one array.
 //
 // These names are written without an `import`: the prelude is the built-in module's declaration
 // file, and what it exports comes along with the built-in rules it declares (design principles
-// 10.2, the last layer) -- the types with the functions. `to_range` is an operator as well, so the
+// 14.2, the last layer) -- the types with the functions. `to_range` is an operator as well, so the
 // compiler writes its name for `a..b` like any other operator's.
 
 /// The three numbers naming a step of integers: `start`, `start + step`, ... up to, not
@@ -1397,7 +1397,7 @@ export native func to_range(start: int, stop: int, step: int) => Range pure pani
 
 /// The integers of a step as the value of the range type: `start`, `start + step`, ... up to, not
 /// including, `end`. This is the interval `a..b` with its step written out -- the same value
-/// `to_range(a, b, s)` is -- and it builds no array (design principles 4.2, 5.4); the array of
+/// `to_range(a, b, s)` is -- and it builds no array (design principles 6.2, 7.4); the array of
 /// those integers is `to_array`, the one conversion from a range. `step` must move: a step of 0 is
 /// a fault, and a constant call with a step of 0 is refused where it is written. The range is
 /// empty when the step does not carry `start` towards `end`.
@@ -1408,14 +1408,14 @@ export native func range(start: int, end: int, step: int) => Range pure panic fr
 
 /// The integers of r as an array: the conversion from a range to the array it is not, and the only
 /// one -- nothing turns an array into a range. A `for` over a range walks it by index rather than
-/// through this array (design principles 4.2), so only the surfaces that ask for the array build
+/// through this array (design principles 6.2), so only the surfaces that ask for the array build
 /// it; a range whose end is left out names no array (an open end is a bound of the axis the range
 /// is a subscript of), so the call faults instead of inventing one.
 /// @fails fault `RangeWithoutEnd` when stop is null
 /// @example to_range(1, 5, 1)->to_array()    // [1, 2, 3, 4]
 export func to_array(r: Range) => int[] {
     // A range with its start left out counts from zero; a range with its stop left out has no
-    // array to build and faults. This is the end rule design principles 4.2 states for a range
+    // array to build and faults. This is the end rule design principles 6.2 states for a range
     // read as a count, and it is the same here as `range_count` and `range_nth`.
     let start = r.start ?? 0
     let stop = r.stop ?? fail('RangeWithoutEnd', 'an open range has no array form: stop is left out')
@@ -1442,12 +1442,12 @@ export func range_stream(r: Range) => int.. {
 
 /// How many integers r names: the rounds of an `each` over it, which takes them from this and from
 /// `range_nth` instead of an array. A range whose stop is left out names no integers, as in
-/// `to_array`; a range whose start is left out counts from zero (design principles 4.2).
+/// `to_array`; a range whose start is left out counts from zero (design principles 6.2).
 ///
 /// This is the one place a range is counted: `len` and `is_empty` ask this and build no array, and
 /// the record's three fields are read here -- the two ends through `??`, which is what says an end
 /// is left out, and the step as it is written. A range is a value, so how many integers it names is
-/// a fact of the record (design principles 4.2) and every reader of that fact reads it here.
+/// a fact of the record (design principles 6.2) and every reader of that fact reads it here.
 /// @fails fault `RangeWithoutEnd` when stop is null
 /// @fails fault `InvalidArgument` when the step is 0
 /// @example range_count(to_range(1, 8, 3))    // 3
@@ -1483,7 +1483,7 @@ export func is_empty(r: Range) => bool {
 // They are the prelude's exports like the rest, so no `import` is written for them either. That
 // they are functions of this module and not rules of the operator group of the same spelling is
 // no bar to a call from another module: a name is one set of candidates, whichever form a module
-// writes it in (design principles 4.4 -- the operator group's rules, the program's functions of
+// writes it in (design principles 6.4 -- the operator group's rules, the program's functions of
 // the name, the overloads its imports bring and these bodies are gathered into one set, and a
 // candidate whose `when` does not hold is not one of them). So `(0 .. 3)->map<f>` from another
 // module resolves to the function below by its argument's type, and the array's own rule
@@ -1520,7 +1520,7 @@ export func foreach::<R>(r: R) => void when is_same::<R, Range>() {
 with <pred: (item: int) => bool>
 export func count(r: Range) => int {
     // A repetition hands the sequence of the states its rounds leave
-    // (`docs/design/release/reference/repetition.cn.md`): the count is its last entry, and a range
+    // (`docs/reference/repetition.cn.md`): the count is its last entry, and a range
     // that runs no round is the state the loop was written with.
     let counted = loop n = 0 for x in r do if pred(x) then n + 1 else n
     return counted->last_or<0>
@@ -1629,7 +1629,7 @@ export func pairwise_scan::<T>(xs: T[]) => T[] when is_array::<T[]>() {
 }
 
 /// How many integers r names: the rounds of an `each` over it, which is `range_count` -- the one
-/// place a range is counted, read from the record's own three fields (design principles 4.2). The
+/// place a range is counted, read from the record's own three fields (design principles 6.2). The
 /// count is not taken from an array: a range is a value, so measuring it would be a walk of integers
 /// the question did not ask for.
 /// @fails fault `RangeWithoutEnd` when stop is null
@@ -1646,8 +1646,8 @@ export func print(r: Range) => void {
 }
 
 // A range is walked by index and not by a stream: `for i in r` is the counted form, whose rounds
-// are `range_count(r)` and whose element of round `k` is `range_nth(r, k)` (design principles 4.2,
-// 5.4). A range therefore declares no `for` operator -- the group `__iter__` is where a named type
+// are `range_count(r)` and whose element of round `k` is `range_nth(r, k)` (design principles 6.2,
+// 7.4). A range therefore declares no `for` operator -- the group `__iter__` is where a named type
 // says how a repetition walks it, and a range is the one type the core reads itself, as it reads
 // an array's first dimension.
 
@@ -1813,7 +1813,7 @@ export func chunks::<T>(s: T..) => T[].. {
     // hands both on, `filter` keeps the rounds that filled one, and `map` takes it out. The space is
     // a stream, so the repetition hands the stream of its states itself -- the conversion takes an
     // array and has nothing to add here -- and a segment is handed out on the round that fills it
-    // (design/release reference `repetition` 5). The partial segment left when the stream ends is
+    // (docs/reference/repetition.cn.md 5). The partial segment left when the stream ends is
     // the terminal of that stream's loop, so it is handed out by `followed_by`.
     let states = loop st = (no_elements::<T>(), no_elements::<T>()) for x in s do {
         let filled = st.1->append<x>
@@ -1920,7 +1920,7 @@ with <axis: int, start: int? = null, end: int? = null, step: int = 1>
 export native func slice(x: Bytes) => Bytes pure panic from 'std:op/slice_bytes'
 
 // A subscript takes what the value written in that dimension is, not how it is written
-// (design principles 5.4): a Range -- whether written `a..b`, `range(a, b, s)`, or reached
+// (design principles 7.4): a Range -- whether written `a..b`, `range(a, b, s)`, or reached
 // through a name -- slices the axis, while an int takes a position and an int[] takes indices.
 // A range written directly at the brackets is the slice node the parser builds; these
 // overloads give a range value the same slice, so `let r = 2..5; t[r]` is `t[2..5]`. A Range
@@ -2173,10 +2173,10 @@ export func foreach::<T>(s: T..) => void {
 // A fault (a division by zero, an index out of range, a recursion that is too deep, ...) ends
 // the program with a located diagnostic. A `try` block isolates it at the boundary of the block:
 // the block's body is a graph of its own, and a fault that reaches that graph's exit becomes the
-// error value the block gives (design principles 3.9; docs/technical/33_fault_isolation.md).
+// error value the block gives (design principles 3.6; docs/design/evaluation/evaluation.cn.md 6).
 
 /// Raises a fault of the kind the program writes, with the message it gives. The call gives no
-/// value at all: its type is the bottom type `never` (design principles 3.9), so it may stand
+/// value at all: its type is the bottom type `never` (design principles 3.6), so it may stand
 /// where any type is expected, and a branch arm that raises the fault leaves the branch's type
 /// to the other arm. The fault is raised where the call is written, and a `try` block around it
 /// isolates it into an error value whose kind is the first argument. The message may be left out,
@@ -2186,7 +2186,7 @@ export func foreach::<T>(s: T..) => void {
 export native func fail(kind: string, message: string = '') => never pure panic from 'std:op/fail'
 
 // ---- Map<K, V> and Set<T> ---------------------------------------------------------------------
-// Built-in collection types (docs/technical/31_map_and_set.md). Every operator returns a new
+// Built-in collection types (docs/design/modules/stdlib.cn.md 3). Every operator returns a new
 // value. One calling form: the collection is the ordinary argument, the rest are
 // with-arguments, put<k, v>(m) or m->put<k, v>; put(m, k, v) is refused with a hint.
 

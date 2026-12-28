@@ -1,6 +1,6 @@
 /**
  * A conversion into bf16 is the precision the program wrote, not a precision the compiler
- * introduces, so it needs no numeric permission (design principles 7.2-7.3): the call below
+ * introduces, so it needs no numeric permission (design principles 8.2-8.3): the call below
  * carries no tag at all and is accepted, and the value it stores is 0.1 rounded to the nearest
  * bf16, 0x3DCD (bytes [205, 61]). Reading that element back into f32 is exact and shows
  * 0x3DCD0000 ([0, 0, 205, 61]), which is not the f32 0.1.

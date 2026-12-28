@@ -1,5 +1,5 @@
 // item 4: the old value of a loop state is not visible once the next round begins, and a `while`
-// loop delivers its states as a stream (design principles 10.5): each round's state is handed to
+// loop delivers its states as a stream (design principles 3.5): each round's state is handed to
 // the consumer, so the state's array is copied once a round, 199 blocks for 200 rounds
 // (`std::mem::blocks()` reads the block counters between the operations). The `for` shape of the
 // same rewrite collects its rounds before answering, and still appends in place: one block for

@@ -60,7 +60,7 @@ void registerBuiltinTangentSpaces() {
     registry.setTangentSpace(TypeCode::BFloat16, floatTangentSpace<BF16>());
     registry.setTangentSpace(TypeCode::Float16, floatTangentSpace<F16>());
     // Arrays have no entry of their own either: their tangent is the array of their elements'
-    // tangents, and adding two of them is elementwise (design principles 9.9).
+    // tangents, and adding two of them is elementwise (design principles 12.1).
     TangentSpace arraySpace;
     arraySpace.addUri       = "std:tangent/add_arr";
     arraySpace.zerosLikeUri = "std:tangent/zeros_arr";

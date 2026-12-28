@@ -1,7 +1,7 @@
 // A name bound to a state the loop head carries holds the value the round started with, not the
 // value the round goes on to write: the reads after the path write see the array as the round
 // found it. The name is a name of that value of its own, so the write that changes the variable
-// copies instead of changing what the name holds (design principles 10.5; `Builder::valueOf` reads
+// copies instead of changing what the name holds (design principles 3.5; `Builder::valueOf` reads
 // the carried state out without a cell to count, `Builder::secondNameOfCarriedName` is where the
 // name is given its own storage).
 //

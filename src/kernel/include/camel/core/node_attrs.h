@@ -32,7 +32,7 @@
  * The attributes of a node are one interned set (AttrSetId, 0 for none): a node costs one
  * 32-bit id, and a graph where no node has any stores nothing (GCGraph::nodeAttrs).
  *
- * The program grants attributes with a tag (camel/core/tags.h, design principles 6.2): `#tag`
+ * The program grants attributes with a tag (camel/core/tags.h, design principles 9.2): `#tag`
  * before a function, type, field or block writes facts as attributes when the declaration says
  * `on nodes`; a C++ module declares the key with tag::declareNodeTag.
  */

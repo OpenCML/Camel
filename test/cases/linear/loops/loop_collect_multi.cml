@@ -1,9 +1,9 @@
 // A collection output in a loop with several states: the body returns the next values of the
 // states and then the appended element. The loop's value is the states of the rounds in round
 // order -- one array whose element is the round's `(states..., appended element...)`, and never a
-// tuple of per-state columns (design/release reference `repetition` 2.1) -- so the last round's
+// tuple of per-state columns (docs/reference/repetition.cn.md 2.1) -- so the last round's
 // states are the value's `->last`. The append is part of the body's result, so it runs (design
-// principles 3.10).
+// principles 4.3).
 
 func collect_states() => (float[], int)[] {
     return (loop xs = [] as float[], total = 0 while len(xs) < 3 do (xs->append<1.0>, total + 1))->collect

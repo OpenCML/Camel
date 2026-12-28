@@ -1,6 +1,6 @@
 /**
  * A `with` argument written by name is resolved at a call: a binding used as a function value
- * binds what it is given in order, and cannot take a name (design principles 4.4).
+ * binds what it is given in order, and cannot take a name (design principles 6.4).
  */
 
 with <rounds: int = 8>

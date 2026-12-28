@@ -3,11 +3,11 @@
 
 /*
  * The parser: hand-written recursive descent over the token buffer, one function per production
- * of the grammar (docs/language/08_top_level_and_grammar.md), no backtracking.
+ * of the grammar (docs/reference/program.cn.md 5), no backtracking.
  *
  * Every decision is made on the current token and at most four tokens after it; what each
  * decision looks at is written at the function that makes it and collected in
- * docs/technical/34_handwritten_parser.md. The two layout rules (angle brackets are adjacent,
+ * docs/internals/frontend.cn.md 4. The two layout rules (angle brackets are adjacent,
  * a line break ends a statement) are decided on the flags the lexer left on the tokens.
  *
  * A source text always yields a tree. Where the text is wrong the parser records a SyntaxError,

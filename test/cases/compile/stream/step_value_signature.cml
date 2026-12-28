@@ -1,5 +1,5 @@
 /**
- * No function value is a stream (design principles 5.4): `T..` names the sequence a repetition
+ * No function value is a stream (design principles 5.1): `T..` names the sequence a repetition
  * leaves, or a view of a sequence, and a function value is neither -- so a function value where a
  * stream is expected is refused whatever its signature, the step shape a stream once held included.
  */

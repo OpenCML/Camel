@@ -440,7 +440,7 @@ slot_t __join__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // The separator is the declaration's `with <sep: string>` argument, so the compiler writes a
     // string and no program can hand this kernel a null one: a null here is a value the type rule
     // excludes, which is a defect of the compiler and not a fault of the program (design
-    // principles 3.9; the family `NullSlotUnwrapped` belongs to). It is an invariant rather than a
+    // principles 3.6; the family `NullSlotUnwrapped` belongs to). It is an invariant rather than a
     // fault so that a `try` block cannot report a compiler defect as an error value the program
     // made, and the declaration states no `panic` because no call can fail.
     String *sepObj = with.get<String *>(0);

@@ -1,7 +1,7 @@
 /**
  * `debug::print(1)` is a passive observation: its input `1` is available and the function runs, so
- * it observes `1` even when `c` is false and no arm reads it (design release principles 121;
- * evaluation/resources 66-67). `debug::print(3)` after the branch is another passive observation,
+ * it observes `1` even when `c` is false and no arm reads it (design principles 3.1;
+ * docs/design/evaluation/resources.cn.md 3). `debug::print(3)` after the branch is another passive observation,
  * whose value the return uses. Each runs once per call; folding the constant branch must not drop
  * either of them.
  */

@@ -80,7 +80,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "alias.var_argument_same_root"
-desc = "Two `var` arguments of one call that name the same place are two write-backs into one target, and the callee's final value for it would be two values (design principles 3.5, 198). A subscript's element is known only at run time, so the name is what is judged."
+desc = "Two `var` arguments of one call that name the same place are two write-backs into one target, and the callee's final value for it would be two values (design principles 3.5). A subscript's element is known only at run time, so the name is what is judged."
 kind = "negative"
 case = "../../../cases/compile/var_writeback/duplicate_root_refused.cml"
 args = ["${case}", "${backend}"]
@@ -104,7 +104,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 [[tests]]
 name = "alias.var_argument_subscripted_root"
-desc = "The name a `var` argument starts with is the target: two subscripts of one array write back into that array twice, and which element each reads is known only at run time, so the name is what is judged (design principles 3.5, 198)."
+desc = "The name a `var` argument starts with is the target: two subscripts of one array write back into that array twice, and which element each reads is known only at run time, so the name is what is judged (design principles 3.5)."
 kind = "negative"
 case = "../../../cases/compile/var_writeback/subscripted_root_refused.cml"
 args = ["${case}", "${backend}"]

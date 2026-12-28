@@ -30,8 +30,8 @@ namespace camel::transforms {
 inline constexpr std::string_view kTransposeUri = "transforms:transpose";
 
 /// The table's id for `kTransposeUri`, resolved once: what a reader compares instead of URI text
-/// (design section 3.8, R10). `kNoOper` when the table does not know the operator, which matches no
-/// node.
+/// (docs/design/operators/record.cn.md 3). `kNoOper` when the table does not know the operator,
+/// which matches no node.
 camel::core::OperId transposeOperator();
 
 struct TransposeRefusal;

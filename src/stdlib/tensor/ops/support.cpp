@@ -135,7 +135,7 @@ std::vector<int64_t> intListArg(ArgsView &args, size_t index, std::string_view o
         }
         // The type may state no element type at all (its element is `Void`, the "a numeric scalar,
         // which one is not fixed yet" marker of design
-        // principles 5.4) — the reading `isIntegerCode` already takes, which answers "yes" for
+        // principles 7.4) — the reading `isIntegerCode` already takes, which answers "yes" for
         // an unstated dtype and leaves the refusal to the kernel. A type that does fix an
         // element type is the exact one it says, so a concrete `f32[3]` is still refused here;
         // an unstated one is read from the value, which is the only thing that has it.
@@ -291,7 +291,7 @@ type::Type *tensorOf(const TensorFacts &facts) {
             forms.push_back(extent ? ExtentForm::constant(*extent) : ExtentForm::unknown());
         }
     }
-    // Every array a value can have states its element type (design principles 5.1), so a result
+    // Every array a value can have states its element type (design principles 7.1), so a result
     // type built from the facts always has one: the element type is a precondition of this
     // function, not something a program can leave out. A precondition nothing checked is what a
     // release build read: the `ASSERT` that stood here compiled out, the empty optional was
@@ -324,7 +324,7 @@ std::optional<TypeCode> commonElementType(std::optional<TypeCode> lhs, std::opti
         return std::nullopt;
     }
     // One element type, or none: the two operands state the type the operation computes in, and
-    // there is no widening from one to another (design principles 5.1).
+    // there is no widening from one to another (design principles 7.1).
     return *lhs == *rhs ? lhs : std::nullopt;
 }
 

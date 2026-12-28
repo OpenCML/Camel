@@ -1,6 +1,6 @@
 /**
  * A struct literal written as an argument takes the parameter's type field by field (design
- * principles 5.1): a text field is the type mismatch of that field, reported where it is
+ * principles 7.1): a text field is the type mismatch of that field, reported where it is
  * written. The fields are written out of name order, as in the declaration case, so the
  * position follows the field and not its slot in the data.
  */

@@ -167,7 +167,7 @@ staticLoopSequenceOf(const GCT::node_ptr_t &subject, StaticSequenceScope &scope)
     // all: it is left to the call path, which reports the ordinary no-match against the group's
     // one signature (three parameters), as it does for any other call the set has no overload
     // for. A step of zero, which names no sequence at all, is `RangeStepZero` here as it is
-    // there (design principles 4.2).
+    // there (design principles 6.2).
     if (subject->type() == GCT::NodeKind::LINK && subject->size() == 4) {
         Type *operandType = scope.typeOfNode(subject);
         if (operandType != nullptr && typecheck::loop_types::isRangeType(operandType)) {

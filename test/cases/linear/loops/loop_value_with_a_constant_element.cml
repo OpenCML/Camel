@@ -1,7 +1,7 @@
 // The shape of a repetition's value does not depend on what the round's tuple holds: the value is
-// the sequence of the states the rounds leave (design/release reference `repetition` 2.1). A `for`
-// space hands that sequence out as an array and a `while` form as a stream (design/release streams
-// 1.1), and a tuple with an element written as a constant belongs to the round like any other. The
+// the sequence of the states the rounds leave (docs/reference/repetition.cn.md 2.1). A `for`
+// space hands that sequence out as an array and a `while` form as a stream (docs/reference/repetition.cn.md
+// 5), and a tuple with an element written as a constant belongs to the round like any other. The
 // constant only says what the round leaves that state at -- it is not a reason to hand out the
 // final state instead of the sequence.
 //

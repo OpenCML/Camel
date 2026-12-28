@@ -9,7 +9,7 @@ desc = "The `faults` a built-in scalar operator's semantics declare, each checke
 
 [[tests]]
 name = "declared_records"
-desc = "`camel inspect --ops` shows the fault list of every operator whose semantics carry one. `+ - *`, the negation and the four comparisons of i32, int, f32 and float declare the empty list, and so do `+ - *` and the negation of c64 and c128; `div` of the two integer types and `%` of the two integer types declare the fault of a zero divisor, while `div` of f32, float, c64 and c128 declares the empty list (a float division by zero is the IEEE infinity or NaN, design principles 7.1). An operator whose semantics declare no fault list prints no `faults` member at all (`tensor`'s `sum` reads as undeclared), which is what tells an empty list from an undeclared one."
+desc = "`camel inspect --ops` shows the fault list of every operator whose semantics carry one. `+ - *`, the negation and the four comparisons of i32, int, f32 and float declare the empty list, and so do `+ - *` and the negation of c64 and c128; `div` of the two integer types and `%` of the two integer types declare the fault of a zero divisor, while `div` of f32, float, c64 and c128 declares the empty list (a float division by zero is the IEEE infinity or NaN, design principles 8.1). An operator whose semantics declare no fault list prints no `faults` member at all (`tensor`'s `sum` reads as undeclared), which is what tells an empty list from an undeclared one."
 kind = "behavior"
 case = "../../../cases/modules/operator_faults.cml"
 args = ["inspect", "--ops", "${case}"]
@@ -20,7 +20,7 @@ const ops = input.normalized.stdout.split('\n').filter((l) => l.startsWith('OPER
 const byUri = new Map(ops.map((o) => [o.uri, o]))
 // No fault path in the kernel: the arithmetic of the type wraps (integers) or rounds once
 // (floats), a part of a complex value is added or subtracted the same way, a comparison only
-// compares, and a float division by zero is the IEEE division, not a fault (design principles 7.1).
+// compares, and a float division by zero is the IEEE division, not a fault (design principles 8.1).
 const never = []
 for (const t of ['i', 'l', 'f', 'd']) {
   never.push(`std:op/add_${t}`, `std:op/sub_${t}`, `std:op/mul_${t}`, `std:op/neg_${t}`)

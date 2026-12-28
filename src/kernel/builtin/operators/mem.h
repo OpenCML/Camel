@@ -5,7 +5,7 @@
  * The memory operators the language exposes for diagnostics: `std::mem::blocks()` and
  * `std::mem::collect()`. The first reads the block counters and returns them as a struct, so a
  * program can assert between two operations how many buffers an operation allocated (design
- * principles 10.5; the per-operation allocation tests of step 9). A self-test pass could only
+ * principles 3.5; the per-operation allocation tests of step 9). A self-test pass could only
  * report once, at the end; a callable function is read where the question is asked. The second
  * runs one collection where the program asks for it, so a reading of the counters is the one of a
  * collected heap: what is left is what a live object holds, not what the collector has yet to take

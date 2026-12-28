@@ -30,7 +30,7 @@ using FunctionType   = camel::core::type::FunctionType;
 using StreamType     = camel::core::type::StreamType;
 using void_ptr_t     = void *;
 using TypeValueParam = camel::core::type::TypeValueParam;
-// The resource model a function type publishes (design effects plan 2.2).
+// The resource model a function type publishes (docs/design/evaluation/resources.cn.md 4).
 namespace sem = camel::core::sem;
 
 class Builder {
@@ -94,7 +94,7 @@ class Builder {
     // type is reported at all.
     std::unordered_set<std::string> poisonedTypes_;
     bool wholeImportFailed_ = false;
-    // Namespaces (design principles 10.2). The namespace path of the top-level declaration
+    // Namespaces (design principles 14.2). The namespace path of the top-level declaration
     // being lowered (`A::B` for `A::B::f`): a type name written in it is looked up there, then
     // in the enclosing namespaces, then at the top level. The `using namespace` in force, one
     // frame per block (the module's, a namespace block's, a block of a function body). The
@@ -105,7 +105,7 @@ class Builder {
     // text's (presetExports); empty for a build over the source.
     std::vector<std::string> presetExports_;
     /// Whether the block being lowered is written inside an `atomic` block: a second `atomic`
-    /// there is refused (design concurrency, layer 4).
+    /// there is refused (docs/design/evaluation/concurrency.cn.md 4).
     bool insideAtomic_ = false;
     /// Whether the module being lowered is one built from declaration-row slices (buildSlices):
     /// the core tags' parameter types are resolved once, after all of its type declarations,
@@ -122,7 +122,7 @@ class Builder {
     Type *lookupTypeByRows(const Reference &ref, const AST::node_ptr_t &ast);
     /// `ref`, written at `ast`, names the type `remote` of the module `source`, which is
     /// not declared yet. When that declaration is in progress further up, the types form a
-    /// cycle across modules: reported with the cycle (ModuleTypeCycle; design principles 10.1).
+    /// cycle across modules: reported with the cycle (ModuleTypeCycle; design principles 14.1).
     /// When it is on a cycle reported already, the failure follows from that report and is not
     /// reported again. Either way BuildAbortException; otherwise nothing happens.
     void rejectTypeCycle(
@@ -178,10 +178,10 @@ class Builder {
     std::pair<data_ptr_t, bool>
     extractData(const node_ptr_t &node, node_ptr_t &execNode, bool &dangling);
 
-    // Type variables and type functions (design principles 5.6; camel/core/type/typevar.h).
+    // Type variables and type functions (design principles 7.6; camel/core/type/typevar.h).
     // A generic declaration declares its type parameters at its head (`func first::<T>(...)`);
     // the builder puts them in scope before it visits a parameter type, so one of them wins over
-    // a type of the same name (design principles 5.5), and records them in declaredTypeVars_ so
+    // a type of the same name (design principles 7.5), and records them in declaredTypeVars_ so
     // the signature can be checked. A type function may only appear as the base of `Name<...>`
     // (typeFunctionBase_).
     node_ptr_t makeExec(bool synced = false, bool operands = false);
@@ -196,7 +196,7 @@ class Builder {
     bool typeFunctionBase_ = false;
     // The type visited next is a type argument of an application: a type function name there is
     // the function itself, the higher-order type the design allows (`MapLeaves<RowsOf, Params>`,
-    // design principles 5.6).
+    // design principles 7.6).
     bool typeFunctionArgument_ = false;
     // How many type expressions being lowered are bodies whose evaluation waits for an application
     // (a type function's body, a `match type` case's result): a `static error` reached inside one
@@ -217,7 +217,7 @@ class Builder {
     };
     std::vector<std::string> declaredTypeVars_;
     // The head parameters of the declaration being visited that were written with `..`: they are
-    // packs, not one type each (`func zip::<..A>`, design principles 5.6). A pack has no
+    // packs, not one type each (`func zip::<..A>`, design principles 7.6). A pack has no
     // occurrence of its own in the signature: it is written only in a `..` expansion, and GCT
     // works the name of that expansion out from the one pack variable its body names.
     std::vector<std::string> declaredPackVars_;
@@ -243,7 +243,7 @@ class Builder {
     // A literal being built as an element of another array literal. Its bracket length is the
     // level's, not a type of its own: an unannotated nested literal is `T[][]`, whose rows can
     // differ, so only the literal that is not an element of another one states its length
-    // (design principles 5.4: `[[1.0, 2.0], [3.0, 4.0]]` is `f32[][]`).
+    // (design principles 7.4: `[[1.0, 2.0], [3.0, 4.0]]` is `f32[][]`).
     bool arrayLiteralElement_ = false;
     // Head type parameters the signature never wrote, held until the body is built: a body that
     // uses the name (`match type T`) makes it a used parameter, not an unused one.
@@ -254,7 +254,7 @@ class Builder {
     // function whose result the declaration did not write.
     std::vector<Type *> returnTypes_;
 
-    // Named dimensions of type extents (design principles 5.4): a name denotes an extent, not a
+    // Named dimensions of type extents (design principles 7.4): a name denotes an extent, not a
     // type. A name is bound the first time it is written in the parameter types of the function
     // declaration being visited; later occurrences in the same signature use it, and the return
     // type and the body may use the names the parameters bound. `dimNames_` holds the names the
@@ -339,7 +339,7 @@ class Builder {
     node_ptr_t visitStmt(const AST::node_ptr_t &ast);
     node_ptr_t visitDataDecl(const AST::node_ptr_t &ast);
     node_ptr_t visitFuncDecl(const AST::node_ptr_t &ast);
-    /// A `tag` declaration (design principles 6.2): the tag is registered here, before the types
+    /// A `tag` declaration (design principles 9.2): the tag is registered here, before the types
     /// are declared, and lowers to no node.
     void visitTagDecl(const AST::node_ptr_t &ast);
     /// Resolves the parameter types of one tag declaration once, with the ordinary type resolver,
@@ -355,8 +355,8 @@ class Builder {
     camel::core::tag::ParamType resolveTagParamType(
         const AST::node_ptr_t &typeNode, const std::vector<std::string> &typeParams,
         const std::vector<std::string> &functionTypeParams);
-    /// A `resource` declaration (design effects plan 3.2): the resource is registered in the
-    /// module before any declaration is lowered, and lowers to no node.
+    /// A `resource` declaration (docs/design/evaluation/resources.cn.md 1): the resource is
+    /// registered in the module before any declaration is lowered, and lowers to no node.
     node_ptr_t visitResourceDecl(const AST::node_ptr_t &ast);
     /// The declaration each registered resource was written at, for the diagnostics of
     /// checkResourceGroups.
@@ -378,10 +378,10 @@ class Builder {
         /// (builder_modules.cpp#resourceIdentities).
         sem::ResourceModifiers modifiers;
     };
-    /// The resources a function type's `uses`/`pure` clause publishes (design effects plan 3.1),
-    /// in the numbering of `built`: parameters by class (a handle type a Handle, a `var` a
-    /// Variable, any other an Object), ambient resources (a group expanded), or nothing for
-    /// `pure`. Generic when the type writes no clause.
+    /// The resources a function type's `uses`/`pure` clause publishes
+    /// (docs/design/evaluation/resources.cn.md 4), in the numbering of `built`: parameters by class
+    /// (a handle type a Handle, a `var` a Variable, any other an Object), ambient resources (a
+    /// group expanded), or nothing for `pure`. Generic when the type writes no clause.
     sem::ResourceSignature
     resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionType *built);
     /// The resources a stream type's `uses`/`pure` clause publishes (`T.. uses fs`): ambient
@@ -406,7 +406,7 @@ class Builder {
     /// Registers the namespace-tag scopes of the module from the root's
     /// `RepeatedLoad("NamespaceTagUse")` child.
     void attachNamespaceTagScopes(const AST::node_ptr_t &ast);
-    /// `func operator <symbol>(...)` (design principles 4.3): reports, and aborts, an operator
+    /// `func operator <symbol>(...)` (design principles 6.3): reports, and aborts, an operator
     /// that cannot be overloaded (OperatorNotOverloadable) and a declaration that does not fit
     /// its operator: the number of parameters, a with-parameter or a var parameter
     /// (OperatorOverloadInvalid). `funcData` is the declaration's FuncData, `decl` the whole.
@@ -421,7 +421,7 @@ class Builder {
         const AST::TypeDeclLoad *decl, const AST::node_ptr_t &ast, const std::string &name,
         const std::vector<bool> *valueParams = nullptr);
     /// The value parameters of a type declaration, in the order it writes them: the type each one
-    /// declares and the default it may write (design principles 4.4, 5.6). Their names are extents
+    /// declares and the default it may write (design principles 6.4, 7.6). Their names are extents
     /// the right-hand side reads, so they are put where a dimension name goes; one that writes no
     /// type, repeats a name, or leaves a later parameter without a default is reported here.
     /// They are then kept on the type function the declaration creates.
@@ -446,7 +446,7 @@ class Builder {
     camel::core::type::Type *declareEnumType(
         const AST::node_ptr_t &ast, const AST::TypeDeclLoad *decl,
         const std::vector<AST::node_ptr_t> &decorators);
-    /// `type Name<params> = { field: T, ... }`: a named struct type (design principles 5.2).
+    /// `type Name<params> = { field: T, ... }`: a named struct type (design principles 7.2).
     /// Its identity is this declaration (and, for a generic one, the type arguments); its
     /// fields are in the order written here, and every instance keeps that order. A field may
     /// hold the type being declared behind an array (`type Node = { children: Node[] }`): the
@@ -473,7 +473,7 @@ class Builder {
     /// A block; one written with decorators is lowered by visitDecoratedBlock unless
     /// `decorators` is false (it lowers the block itself).
     node_ptr_t visitStmtBlock(const AST::node_ptr_t &ast, bool decorators = true);
-    /// `@d { ... }` (language reference 7.6): LINK(0)[FUNC (decorated block)[TYPE, EXEC,
+    /// `@d { ... }` (docs/reference/tags.cn.md 1): LINK(0)[FUNC (decorated block)[TYPE, EXEC,
     /// ANNO...]], the block as a function of no parameters called where it is written. The
     /// EXEC is the block lowered as without decorators (its scope, its exits, its value).
     node_ptr_t visitDecoratedBlock(const AST::node_ptr_t &ast);
@@ -487,13 +487,13 @@ class Builder {
     /// last statement's, and the binding is the value the head names.
     node_ptr_t visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected = nullptr);
     /// `try { ... }`: LINK(0)[FUNC[TYPE, EXEC]], the block applied where it is written, with its
-    /// own graph as the fault boundary (design principles 3.9). The body's graph
+    /// own graph as the fault boundary (design principles 3.6). The body's graph
     /// is marked as a `try` block's, so what the boundary does at its exit is read from the graph
     /// (its exit behaviour), and the value is the block's with `!` appended.
     node_ptr_t visitTryExpr(const AST::node_ptr_t &ast);
     /// The value at a position that expects `expected`: a block-headed expression takes the type
-    /// the position gives it (`design/graph-editing` 2, 15.1: the block's value is `G!`, the
-    /// expected type, and `f`'s type only when the position gives none), and every other
+    /// the position gives it (`docs/design/graph-editing/edit.cn.md` 1: the block's value is `G!`,
+    /// the expected type, and `f`'s type only when the position gives none), and every other
     /// expression is lowered as it stands. The positions that know a type hand it in here: a
     /// declaration's annotation (through visitDataInto), a `return` (the function's declared
     /// result), and an argument (the parameter it fills).
@@ -506,7 +506,7 @@ class Builder {
     node_ptr_t visitData(const AST::node_ptr_t &ast);
     node_ptr_t visitUnaryExpr(const AST::node_ptr_t &ast);
     node_ptr_t visitBinaryExpr(const AST::node_ptr_t &ast);
-    /// `a && b` / `a || b`: the branch they stand for (design principles 4.2).
+    /// `a && b` / `a || b`: the branch they stand for (design principles 6.2).
     node_ptr_t visitLogicalExpr(const AST::node_ptr_t &ast);
     node_ptr_t visitReservedExpr(const AST::node_ptr_t &ast);
     node_ptr_t visitIfExpr(const AST::node_ptr_t &ast);
@@ -537,25 +537,25 @@ class Builder {
     node_ptr_t visitLiteral(const AST::node_ptr_t &ast);
     node_ptr_t visitArrayData(const AST::node_ptr_t &ast);
     /// `[e for x in xs if c]`: `xs->filter<(x) => c>->map<(x) => e>` (design principles
-    /// 4.2), built as those two calls are. The type of `x` is the element type of `xs`,
+    /// 6.2), built as those two calls are. The type of `x` is the element type of `xs`,
     /// which only the GIR builder knows: each of the two functions is written with a type
     /// variable for it and is instantiated where `map` / `filter` receive it.
     node_ptr_t visitComprehension(const AST::node_ptr_t &ast);
     /// `ast` lowered where a value of type `type` is expected: an array literal whose
     /// elements are to be put into `T?` / `T!` is built with the conversions in place, an
     /// array or struct literal takes the element (field) type its position gives it (design
-    /// principles 5.1), and anything else is visitData(ast). `entered` is set when the value
+    /// principles 7.1), and anything else is visitData(ast). `entered` is set when the value
     /// built is the value of the declared type itself (nothing is left to declaredValue).
     node_ptr_t visitDataInto(const AST::node_ptr_t &ast, Type *type, bool &entered);
     /// The array literal `ast` built with every element in `elemType`, the element type its
-    /// position gives it (`let xs: float[] = [1, 2.0]`, design principles 5.1). A literal
+    /// position gives it (`let xs: float[] = [1, 2.0]`, design principles 7.1). A literal
     /// element becomes the element type exactly; an element that is not a literal keeps its
     /// type (the GIR builder reports it if it does not fit).
     node_ptr_t visitArrayInto(const AST::node_ptr_t &ast, Type *arrayType, bool &entered);
     /// A nested array literal at a position that states a rank of its own (`let b: f32[2, 2] =
     /// [[1.0, 2.0], [3.0, 4.0]]`): the brackets the literal writes are the dimensions of one
     /// array, so the value is a rank-N constant of that shape instead of an array of its rows
-    /// (design principles 5.1, 5.4). A literal whose written shape is not the shape the position
+    /// (design principles 7.1, 7.4). A literal whose written shape is not the shape the position
     /// states — a flat `[1.0, 2.0, 3.0, 4.0]` is an `f32[4]`, not an `f32[2, 2]` — is reported
     /// and refused here: nothing is reshaped to fit.
     node_ptr_t visitRankedArrayInto(const AST::node_ptr_t &ast, Type *arrayType, bool &entered);
@@ -574,7 +574,7 @@ class Builder {
     node_ptr_t literalNodeInType(const node_ptr_t &node, Type *type, const AST::node_ptr_t &at);
     /// Whether a text element of the literal `data` stands where the type of its position
     /// expects something else, or a non-text element stands where a text is expected (design
-    /// principles 5.1). Recurses through nested composites. The GCT leaves such a literal to the
+    /// principles 7.1). Recurses through nested composites. The GCT leaves such a literal to the
     /// annotation or cast node, whose GIR type check reports the mismatch at the same position.
     bool containsTextMismatch(const data_ptr_t &data, Type *type);
     /// The initializer `value` of a declaration written with the type `type` (`let x: T = e`,
@@ -586,7 +586,7 @@ class Builder {
     node_ptr_t declaredValue(const node_ptr_t &value, Type *type, const AST::node_ptr_t &ast);
     node_ptr_t visitStructData(const AST::node_ptr_t &ast);
     node_ptr_t visitTupleData(const AST::node_ptr_t &ast);
-    /// `..e` (design principles 5.5): an SPRD holding the operand of the rest argument.
+    /// `..e` (design principles 7.5): an SPRD holding the operand of the rest argument.
     node_ptr_t visitSpreadArg(const AST::node_ptr_t &ast);
     /// `{ static for... }` / `(static for...)`. an SCOMP holding the generator.
     /// The rounds are packed into a shape of the same fields in the graph builder.
@@ -626,7 +626,7 @@ class Builder {
     Type *visitMatchTypeType(const AST::node_ptr_t &ast);
     Type *visitStaticErrorType(const AST::node_ptr_t &ast);
     /// Whether a `match type` case pattern writes the rest of a pack (`case (W, ...Rest)`), which
-    /// is how a case takes the subject pack apart (design principles 5.6): a tuple type whose last
+    /// is how a case takes the subject pack apart (design principles 7.6): a tuple type whose last
     /// member is `...Name`.
     bool isPackPattern(const AST::node_ptr_t &typeAst) const;
     /// The names such a pattern introduces -- the members it writes out and the rest -- appended to
@@ -636,13 +636,13 @@ class Builder {
     /// The dims group of an array-type case pattern that writes a dims pack and no extent before it
     /// (`case E[...Dims]`, `case E[...]`), or nullptr when the pattern does not have that shape.
     /// Such a pattern takes an array type apart: the element binds the name it writes, and the
-    /// pack is the dimensions after it (design principles 5.4, where `...s` is a dimension pack).
+    /// pack is the dimensions after it (design principles 7.4, where `...s` is a dimension pack).
     static const AST::DimGroup *arrayPatternDimsOf(const AST::node_ptr_t &typeAst);
     /// Whether the name a case pattern writes is a new name the case binds: one it has not written
     /// yet, and one no type here already answers (a name a type here already answers is a
-    /// reference, the rule a dimension name written once too often follows, design principles 5.4).
+    /// reference, the rule a dimension name written once too often follows, design principles 7.4).
     bool patternNameIsNew(const std::string &name, const std::vector<std::string> &bound) const;
-    /// The extents of one `[...]` as linear forms (design principles 5.4). An unknown extent
+    /// The extents of one `[...]` as linear forms (design principles 7.4). An unknown extent
     /// (`?`, or the empty `[]`) is `ExtentForm::unknown()`; nullptr with a diagnostic reported.
     std::shared_ptr<const std::vector<camel::core::type::ExtentForm>>
     visitExtents(const AST::DimGroup &group, const AST::node_ptr_t &ast);

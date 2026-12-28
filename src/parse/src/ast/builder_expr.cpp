@@ -116,7 +116,7 @@ void collectEachLeaves(const EachPattern &pattern, std::vector<Reference> &names
 
 // The end of an interval the program left out (`..b`, `a..`, `..`): the `null` literal, written
 // at the token that leaves it out. An interval's two ends are the `int?` fields of its value, so
-// an end that is not written is a field with no value (design principles 4.2), and the tree holds
+// an end that is not written is a field with no value (design principles 6.2), and the tree holds
 // the same literal a `null` written by the program is.
 inline node_ptr_t openEndOf(syn::Child separator) {
     const syn::TokenRef token = separator.token();
@@ -157,12 +157,12 @@ Value Builder::visitPattern(cst::Pattern context) {
         res = createNodeAs<NullLoad>();
         setNodeTokenRangeByContext(res, context);
     } else if (context->get<cst::IdentRef>()) {
-        // The two fixed patterns over a tagged value (design principles 3.8): `v` binds the
+        // The two fixed patterns over a tagged value (design principles 3.7): `v` binds the
         // value taken out of a `T?` / `T!`, `error e` binds the error of a failed `T!`. Both
         // are a reference node; `error e` carries the bound name as its child. Whether the
         // scrutinee has such a type is known to the graph builder only, which reports an
         // identifier pattern over any other type by the rule itself: only the two marks `T?` and
-        // `T!` can be taken apart (design principles 3.8). The parser reads the second
+        // `T!` can be taken apart (design principles 3.7). The parser reads the second
         // word of a pattern only after `error` (`parsePattern`), so the name here is the error's.
         if (context->get<cst::EnumTuplePattern>() || context->get<cst::EnumStructPattern>() ||
             context->get<cst::EnumVariantKey>() ||
@@ -610,7 +610,7 @@ Value Builder::visitCtrlExpr(syn::Node context) {
 
     default:
         // Every kind `visitExpr` sends here has a case above. `try`/`catch`/`finally` are not
-        // part of the language (design principles 3.9) and are not tokens, so the
+        // part of the language (design principles 3.6) and are not tokens, so the
         // parser never builds a node for them.
         throw std::runtime_error("Invalid control expression");
     }
@@ -1122,7 +1122,7 @@ Value Builder::visitNullableExpr(cst::NullableExpr context) {
         } else {
             throw std::runtime_error("Invalid nullable operator: " + strOp);
         }
-        // `a ?? b` / `a !! b`: a branch on the tag of `a` (design principles 3.9).
+        // `a ?? b` / `a !! b`: a branch on the tag of `a` (design principles 3.6).
         if (context->expr(1)) {
             node_ptr_t dataExprNode = createNodeAs<ReservedExprLoad>(op);
             // Located at the operator: that is where its diagnostics point.
@@ -1281,7 +1281,7 @@ Value Builder::visitLinkExpr(cst::LinkExpr context) {
         if (rhsNode->type() == LoadType::Data &&
             rhsNode->loadAs<DataLoad>()->dataType() == DataType::ReservedExpr &&
             rhsNode->loadAs<ReservedExprLoad>()->op() == ReservedDataOp::Call) {
-            // `x->f(a, b)` is `f(x, a, b)` (design principles 4.4): the receiver is the first
+            // `x->f(a, b)` is `f(x, a, b)` (design principles 6.4): the receiver is the first
             // ordinary argument of the call written on the right, not the value its result is
             // applied to. The call keeps its callee and its named arguments.
             calleeNode    = rhsNode->at(0);
@@ -1349,7 +1349,7 @@ rangeExpr
     : '..' additiveExpr?
     | additiveExpr (('..' | '<>') additiveExpr?)*
     ;
-`..` is the interval and `<>` the composition (design principles 4.2). The two are different node
+`..` is the interval and `<>` the composition (design principles 6.2). The two are different node
 kinds below, so the readings are decided by the token rather than left to the types of the
 operands: an interval and a composition are not one construct in the tree. An interval's end may be
 left out (`a..`, `..b`, `..`): the value's two ends are the `int?` fields of its record, so the
@@ -1508,7 +1508,7 @@ Value Builder::visitAnnoExpr(cst::AnnoExpr context) {
                 node_ptr_t namedDataList = values.named;
                 if (values.positionalAfterNamed != nullptr) {
                     // `f(a: 1, 2)`: the call refuses it, at the argument out of place
-                    // (design principles 4.4).
+                    // (design principles 6.4).
                     exprNode->loadAs<ReservedExprLoad>()->setPositionalAfterNamed(
                         nodeOrigin(values.positionalAfterNamed));
                 }
@@ -1661,7 +1661,7 @@ Value Builder::visitAnnoExpr(cst::AnnoExpr context) {
                 registerAstSemanticBundle(exprNode, std::move(parts));
             } else if (child.node().is(NK::BangExpr)) {
                 // `xs!`: the value out, and the failure it carries is a fault (design principles
-                // 3.9). The mark is the whole node, and it is where a report about the take points.
+                // 3.6). The mark is the whole node, and it is where a report about the take points.
                 exprNode = createNodeAs<ReservedExprLoad>(ReservedDataOp::Unwrap);
                 setNodeTokenRangeByContext(exprNode, cst::BangExpr(child.node()));
                 *exprNode << lhsNode;
@@ -2151,7 +2151,7 @@ Value Builder::visitBlockHeaded(syn::Node context, DataType type) {
     // [2] the block the head stands for: the body, followed by the hand-over an edit block commits.
     if (bodyNode) {
         // The head's name is not a binding written into the body: it is the block closure's
-        // parameter (design `docs/design/graph-editing/README.cn.md` 90: the body runs as a call of
+        // parameter (design `docs/design/graph-editing/edit.cn.md` 1: the body runs as a call of
         // a closure whose argument is the block's root), so the compiler gives the value where that
         // closure is built and `root()` stays on the head to name it. One shape for both kinds of
         // block, and one lowering.

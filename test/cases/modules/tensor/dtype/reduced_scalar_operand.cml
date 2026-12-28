@@ -1,7 +1,7 @@
 /**
  * A scalar operand beside a reduced-precision tensor.
  *
- * Beside a tensor a literal takes the tensor's element type (design principles 5.1), so the scalar
+ * Beside a tensor a literal takes the tensor's element type (design principles 7.1), so the scalar
  * in `b * 2.0` is a bf16 and the product is computed in f32 and rounded once into bf16. The
  * operand is read where it lies, as the two-byte pattern of its own type - the same bytes an
  * element of the type occupies in an array (camel/core/rtdata/half.h) - so the value the operator
@@ -10,7 +10,7 @@
  * answered with the element 9.18e-40, the pattern 0x0001, instead.
  *
  * A value of another type beside the tensor is converted into the element type once, and needs no
- * numeric permission: the program wrote both types (design principles 7.2-7.3).
+ * numeric permission: the program wrote both types (design principles 8.2-8.3).
  *
  *   b = bf16[1, 2, 3, 4]        h = f16[1, 2, 3, 4]
  *   sum(b * 2.0)   20           sum(h * 2.0)   20

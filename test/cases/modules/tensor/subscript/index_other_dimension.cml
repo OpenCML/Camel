@@ -3,7 +3,7 @@
  * written dimension is one node of the core's -- the slice along the dimension written `:` and the
  * position on the dimension written `0` -- and each node names the axis the subscript wrote it on,
  * lowered from the last written dimension back so the axis of a dimension is the one the subscript
- * gave it (design principles 5.4). The position drops its dimension and every other one is kept
+ * gave it (design principles 7.4). The position drops its dimension and every other one is kept
  * whole, so the first column of an `f32[2, 3]` is an `f32[2]`: `column`'s parameter states exactly
  * that and the call needs no conversion, while the same read on the first dimension would be the
  * first row, an `f32[3]`, which `column` refuses.

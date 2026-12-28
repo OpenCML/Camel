@@ -1,5 +1,5 @@
 // The condition and the body of a loop are subgraphs; the debugger folds them into the frame of
-// the function the loop is written in, as it folds the arms of a branch (design principles 12.1).
+// the function the loop is written in, as it folds the arms of a branch (design principles 15.1).
 
 func squares(xs: int[]) => int {
     let total = loop acc = 0 for x in xs do {
@@ -7,7 +7,7 @@ func squares(xs: int[]) => int {
         acc + sq
     }
     // A loop's value is the sequence of the states after its rounds
-    // (`docs/design/release/reference/repetition.cn.md` 36), so the total is its last entry;
+    // (`docs/reference/repetition.cn.md` 36), so the total is its last entry;
     // the empty sequence answers the initial state.
     return if len(total) == 0 then 0 else total->last // mark:ret
 }

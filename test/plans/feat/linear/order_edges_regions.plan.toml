@@ -3,7 +3,7 @@ order = 347
 tier = "fast"
 tags = ["feat", "linear", "runtime", "effects", "gir"]
 
-# An order edge never enters a control region (docs/design/effects/edges.cn.md 4.6): an arm and a
+# An order edge never enters a control region (docs/design/graph-model/model.cn.md 5.2): an arm and a
 # part of a loop run as a whole with the node that owns the region, so the order such a region has
 # with the code around it is written on that node -- the `PICK` or the `LOOP` -- and never on a node
 # inside the region. An edge inside the region would tie the two regions' execution together, which
@@ -112,7 +112,7 @@ assert(value === '56', `the value main returns, read from -o: ${value}`)
 [[tests]]
 name = "order_edges_regions.gir"
 tier = "slow"
-desc = "No order edge crosses the border of a control region: no edge hangs on a PICK (the read before the branch is a value now, not a cell read, so the branch waits on nothing), none hangs on the LOOP (a `var` write is not a resource and orders nothing), and the statements inside an arm are still ordered among themselves by an edge inside that arm (docs/design/effects/edges.cn.md 4.6; design principles 3.1). The edge inside the first arm changed with the rule on a branch written as a statement: that branch joins no value, so its two writes are the value's two versions and the pair that still carries the arm's order is its two prints (design principles 3.5, F3). This is the graph reading of the same case, on `std::jgir` with `std::nop` handing the graph on; the behavior entries read the program's output."
+desc = "No order edge crosses the border of a control region: no edge hangs on a PICK (the read before the branch is a value now, not a cell read, so the branch waits on nothing), none hangs on the LOOP (a `var` write is not a resource and orders nothing), and the statements inside an arm are still ordered among themselves by an edge inside that arm (docs/design/graph-model/model.cn.md 5.2; design principles 3.1). The edge inside the first arm changed with the rule on a branch written as a statement: that branch joins no value, so its two writes are the value's two versions and the pair that still carries the arm's order is its two prints (design principles 3.5, F3). This is the graph reading of the same case, on `std::jgir` with `std::nop` handing the graph on; the behavior entries read the program's output."
 case = "../../../cases/linear/runtime/order_edges_regions.cml"
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "std::jgir", "std::nop"]
 expect_exit = 0
@@ -127,7 +127,7 @@ const nodes = new Map(graph.nodes.map((node) => [node.id, node]))
 const regions = new Map((graph.regions || []).map((region) => [region.id, region]))
 // The control region a node runs with: the innermost region that is an arm or a part of a loop.
 // A region that only records where code came from -- an inlined body, a tagged block -- holds no
-// execution of its own, so the walk goes through it (docs/design/effects/edges.cn.md 5.8).
+// execution of its own, so the walk goes through it (docs/design/graph-model/model.cn.md 6).
 const controlRegionOf = (id) => {
 const node = nodes.get(id)
 let region = node && node.region ? regions.get(node.region) : null
@@ -168,7 +168,7 @@ assert(onPick.length === 0, `expected no order edge on a PICK, got ${onPick.leng
 // What an order edge inside a control region is for: the statements an arm runs keep their order
 // among themselves. The pair of writes in the first arm (`x = 3; x = 4`) is no longer two
 // `:op/assn_l` nodes to hang such an edge on -- the branch there is written as a statement, so it
-// joins no value (design principles 3.7), and the two writes are
+// joins no value (design principles 4.1), and the two writes are
 // the value's two versions with the value `4` handed to the join; a write nothing reads is not kept
 // alive by an order edge either (design principles 3.5, F3). The pair the arm still has is its two
 // prints, and the edge inside the arm is the one they carry. What must not change is that an arm's
@@ -181,9 +181,9 @@ assert(inside[0].from === 'std:io/println' && inside[0].to === 'std:io/println',
 
 # The value side of shape 3: the loop body writes the outer `var`, and the read after the loop is
 # the value the body wrote, not the value the `var` started with. The loop's declared state is
-# only `k`; `z` is carried inside the loop (`docs/design/release/graph-model/model.cn.md:111`) and
+# only `k`; `z` is carried inside the loop (`docs/design/graph-model/model.cn.md:111`) and
 # read after it as its final state (design principles 3.5;
-# `docs/design/release/reference/repetition.cn.md:35-39`).
+# `docs/reference/repetition.cn.md:35-39`).
 [[tests]]
 name = "order_edges_regions.loop_final_var"
 desc = "`var z = 0; loop k = 0 while k < 2 do { z = 7; k + 1 }` then reading `z` after the loop prints `7`. The loop head declares only `k`; `z` is the loop's carried state and is not a component of the loop's value, and the read after the loop is the value the body wrote on its last round, not the `0` the `var` started with."

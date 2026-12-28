@@ -4,14 +4,14 @@
 
 /**
  * The two interpreters of one program: `std::nvm` is the reference semantics, and every other back
- * end is read against it (design principles 9.2). This tool takes the programs the test plans
+ * end is read against it (design principles 10.2). This tool takes the programs the test plans
  * declare, runs each one twice -- once on `std::nvm`, once on `std::fvm` -- and reports, program by
  * program, whether the two produced the same answer, with a summary line of counts at the end.
  *
  * **What one program is.** A `[[tests]]` block of a plan under `test/plans/` declares a command
  * line: the case, the words before it (a subcommand, an option such as `--arg n=3`), the passes
  * written after it, and as the last of those a scheduling pass -- or none, in which case the run
- * falls through to `std::run` (design principles 9.1). That command line, with the scheduling
+ * falls through to `std::run` (design principles 10.1). That command line, with the scheduling
  * pass taken out, is one program here: the same front end, the same rewriting passes, the same
  * arguments, and only the back end replaced. A case whose plans declare two pipelines is two
  * programs, because a rewriting pass in front of the run is part of the program and dropping it
@@ -488,7 +488,7 @@ function killTree(child) {
 function runOnce(command, args, { cwd, env, timeoutMs }) {
     // One line per diagnostic, the format a reading of a side is compared in (see environmentFor):
     // asked for on the command line, because the format changes what a run prints and such a
-    // setting does not come from the environment (design principles 9.3).
+    // setting does not come from the environment (design principles 10.3).
     if (!args.some((word) => word === '--diag-format' || String(word).startsWith('--diag-format='))) {
         args = ['--diag-format', 'short', ...args]
     }

@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The placement query (docs/design/gpu/README.cn.md 2.2): one node in, one answer out.
+// The placement query (docs/design/targets/gpu/placement.cn.md 2): one node in, one answer out.
 //
 // A node's placement is the fact it carries itself; when it carries none, the fact of the
 // nearest region around it (a tagged block, an arm, a loop body); when that carries none, the
@@ -68,10 +68,10 @@ const char *placementScopeName(PlacementScope scope);
 /// place it means; the report and the reader decide how to spell it.
 core::attr::AttrValueId placeFactValue(std::string_view kind, int64_t index);
 
-/// The placement of `node` in `view` (docs/design/gpu/README.cn.md 2.2). The graph is read through
-/// the view: the fact of the node is `attrsOf`, the nearest region's is `region(r).attrs`, the
-/// body's is region 0's, and the region chain is `regionOf`/`region(r).parent`. Nothing here reads
-/// a representation field, so the answer is the same for a frozen graph and for a draft.
+/// The placement of `node` in `view` (docs/design/targets/gpu/placement.cn.md 2). The graph is read
+/// through the view: the fact of the node is `attrsOf`, the nearest region's is `region(r).attrs`,
+/// the body's is region 0's, and the region chain is `regionOf`/`region(r).parent`. Nothing here
+/// reads a representation field, so the answer is the same for a frozen graph and for a draft.
 PlacementDecision placementOf(const camel::graph::GraphView &view, camel::graph::NodeRef node);
 
 /// The placement the graph's body (region 0) carries: what a tag written on the function says.
@@ -107,7 +107,7 @@ std::string placementReport(const runtime::ResourceOwner &graphs);
 const runtime::Program *
 specializePlacementCalls(core::context::Context &context, const runtime::Program &program);
 
-/// Which nodes a `#on(tiles::gpu(0))` scope covers (docs/design/release/targets/gpu/placement.cn.md):
+/// Which nodes a `#on(tiles::gpu(0))` scope covers (docs/design/targets/gpu/placement.cn.md):
 /// the body of a function whose body placement is `GpuRequired`, and, transitively, the bodies
 /// of the functions it calls. A node covered by a scope owes the device an answer: the compiler
 /// never runs it on the host in silence, and code written in an arm or a loop of a covered graph

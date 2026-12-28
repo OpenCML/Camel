@@ -4,7 +4,7 @@
 
 /**
  * Prints are effects. `std::opt` may make a program faster and smaller, but it may not make it
- * print fewer lines: design principles 9.7 (a pass never changes which effects run), 3.1 and 3.4.
+ * print fewer lines: design principles 11.1 (a pass never changes which effects run), 3.1 and 3.4.
  * This sweep is the lock on that, over the whole corpus rather than over the cases someone thought
  * of: every `.cml` file that prints is run twice -- with `std::nvm` alone, and with `std::opt
  * std::nvm` -- and the two stdouts are compared.

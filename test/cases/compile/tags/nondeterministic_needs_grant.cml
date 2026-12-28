@@ -1,6 +1,6 @@
 /**
  * A call of an implementation declared `#nondeterministic`, in code that grants it nothing
- * (design principles 10.5, contract 6; 7.5): the operator
+ * (design principles 8.8, contract 6; 7.5): the operator
  * `test_support:op/nondeterministic_sub_l` has no definite implementation, so the call is refused
  * and the message names the function the call writes (`nondeterministic_sub`), the operator, and
  * the permission it was not granted.

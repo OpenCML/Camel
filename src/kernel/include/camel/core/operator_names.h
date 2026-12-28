@@ -7,7 +7,7 @@
  *
  * `a + b` is the call `__add__(a, b)`: the operator group `__add__` holds the built-in
  * overloads and those of the C++ modules, and a program adds its own with
- * `func operator +(a: V, b: V): V` (design principles 4.3; the notation is provisional).
+ * `func operator +(a: V, b: V): V` (design principles 6.3; the notation is provisional).
  * `for x in c` is the call `__iter__(c)` in the same way, with one parameter: the group
  * answers with the values the loop reads, round by round.
  * This table is the one place that says which symbol is which function, which symbols can be
@@ -149,7 +149,7 @@ inline std::string compilerNamedOperator(std::string_view plain) {
 /// The conversion function of a scalar type: the prelude declares the conversion of each scalar
 /// type under the type's own name (`float(x)`, `f32(x)`, `int(x)`, ...), and a type variable
 /// bound to such a type converts through the same function (`T(x)` in `sum::<T>` is `f32(x)`
-/// where `T = f32`; design principles 5.1). null for a type that has no conversion named after
+/// where `T = f32`; design principles 7.1). null for a type that has no conversion named after
 /// it. The one table both the type checker and the graph builder read, so a conversion the
 /// checker selected and the one the builder builds are named alike.
 inline const char *conversionNameOf(const camel::core::type::Type &type) {
@@ -190,7 +190,7 @@ inline const char *conversionNameOf(const camel::core::type::Type &type) {
 }
 
 /// The one conversion the library writes from a range to the array of its integers (`to_array` in
-/// the prelude). A range is a value of its own type and not an array (design principles 5.4), so a
+/// the prelude). A range is a value of its own type and not an array (design principles 7.4), so a
 /// position that expects `int[]` materializes one by this declaration, whose signature also says
 /// which two types take part in it -- the compiler reads both from there and names neither. It is
 /// a function and not an operator, and its name is stated here for the same reason as the names
@@ -198,20 +198,20 @@ inline const char *conversionNameOf(const camel::core::type::Type &type) {
 /// must not be read in its place.
 inline constexpr std::string_view kRangeToArray = "to_array";
 
-/// The name the compiler writes for `a..b`, the interval (design principles 4.2; the rule on
+/// The name the compiler writes for `a..b`, the interval (design principles 6.2; the rule on
 /// the rule): the integers from `a` to `b - 1`, and nothing else -- the composition is `f <> g`
 /// and has the name of its own below. The graph builder writes the construct as one call of this
 /// name and the GIR builder resolves it. No program writes the name.
 inline constexpr std::string_view kCompositionCall = "$comp::..";
 
-/// The name the compiler writes for `f <> g` (design principles 4.2): the
+/// The name the compiler writes for `f <> g` (design principles 6.2): the
 /// composition of two functions, and nothing else -- an interval is written `a..b` and a `<>`
 /// between two integers has no reading. It has a name of its own so that the GIR builder can
 /// refuse everything but two functions without looking at the spelling of the source. No program
 /// writes the name.
 inline constexpr std::string_view kComposeCall = "$comp::<>";
 
-/// The operator of the shape check a **call site** makes on an extent (design principles 5.4): a
+/// The operator of the shape check a **call site** makes on an extent (design principles 7.4): a
 /// parameter's type may write its extent over the names the call bound (`f32[n - w + 1]`) or leave
 /// one as `?`, and the check that the value really has that shape is made where the call runs, "the
 /// same check `as` makes". It is not a conversion the program wrote, and not a conversion at all --
@@ -227,7 +227,7 @@ inline constexpr std::string_view kComposeCall = "$comp::<>";
 /// can stop the program.
 inline constexpr std::string_view kRefineExtentOperatorUri = "std:op/refine_extent";
 
-/// The operator of `fail('Kind', message)` (design principles 3.9), declared in
+/// The operator of `fail('Kind', message)` (design principles 3.6), declared in
 /// `stdlib/prelude.cml` and built in as the group `fail`: the program's own premise
 /// check, whose call gives the bottom type `never`. A program never writes the URI; the builder
 /// reads the nodes of the calls back by it, for what a `fail` written as a statement of its own

@@ -1,5 +1,5 @@
 /**
- * The adjoint of `concat` on a numeric array (design principles 9.9). `concat` accepts a numeric
+ * The adjoint of `concat` on a numeric array (design principles 12.1). `concat` accepts a numeric
  * array where it accepts a tensor: an array part's adjoint is the part of the upstream gradient
  * that covers its slice of the output, which is what the tensor rule builds (`slice` of the
  * gradient), so nothing array-specific had to be built. Until the flip this program was refused

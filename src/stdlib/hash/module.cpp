@@ -6,7 +6,7 @@
  * Camel in `stdlib/hash.cml`, as the digest of the text's UTF-8 bytes.
  *
  * The signatures are written once, in the declaration module `stdlib/hash.cml` (design principles
- * 6.4). What is left here is what only C++ knows: the kernels in
+ * 9.4). What is left here is what only C++ knows: the kernels in
  * operators.cpp, the executor that runs them, and the purity declared at load. The
  * operator is pure: they read no clock, no file and no generator.
  */
