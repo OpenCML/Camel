@@ -831,3 +831,6 @@
 - seat-2：`node scripts/promote.mjs start --publish --tip 5b17507d845b733598fe16cdf5ad1cd2b00c9cca`（rc=0，3s）；**pin = `5b17507d845b`**；起时尖 `ca593338d02`（我的落点记录文档批，parents 5b17507d845b + 8b4652c0dfa7；`tool diff 5b17507d845b..tip` = 0 → 从尖起不违 stale 守卫，工具自取 pin 成功）；座位树 checkout ca593338d02、净。**job `20261228-191315-5b17507d`（will publish develop）；run `20261229_031319_42012_m4kz`，build slot 0**；03:14:0x phase measure 0m47s；worker log D:\Temp\camel-gate-state\promotion\20261228-191315-5b17507d\worker.log。
 - 补报 381：job `20261228-182854-acbca088` → `verdict: no new red` 已发布（develop = acbca0880099…；done elapsed 29m37s）。
 - 389…（略）。**382 判词出来报；未发布则 publish --job。**座位树 checkout ca593338d02 时 1094 快车道正在合（test-only，动尖不影响 pin）。
+
+## 2026-12-29T03:16+08:00 分支判词（落后>100 的四条无人枝）：物证/存档，不合不删、不挡新车道
+- 面板提醒：1047-delete-two（落后 109）、1047-record-prep（落后 104）、883-template-units-readback（落后 215）、949-uncovered-zero（落后 109）。**判词：四条都是物证/存档枝**——1047-delete-two@214299afba、949-uncovered-zero@281b9e0dab、883 旧枝@5d96e04358（此前已判）；**1047-record-prep@4fcaa2b8ba**（unique 1 笔「compile: an ambiguous call lists the candidates the record names」，2 文件；其 9753fd48b9、47fd0735e0 已在 integration）是 1047 记录工作的旧prep，已被 1059/1058 记录工作接替、1047 第 4 步余下的活在 1097–1100。**不合、不 rebase、不删、不 force；不挡新车道。**（已记 release/defects history；面板会继续报，判词照旧。）
