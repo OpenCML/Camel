@@ -319,27 +319,22 @@ GrowableFreeListAllocator &graphSpace() {
     return *allocator;
 }
 
-// Data blocks: a free-list space, so a block is released as soon as its last owner
-// value is gone. It is not the collected heap: data does not move and a pointer handed out
-// stays valid. Freeing reads the size from the block header, so the space keeps no per-block
-// table: blocks are freed in bulk under memory pressure and the table would only grow.
-GrowableFreeListAllocator &blockSpace() {
-    static auto *allocator = new GrowableFreeListAllocator(([] {
-        // The block space holds data, not program text: one run that builds several models in one
-        // process legitimately needs hundreds of megabytes, and the space gives memory back as soon
-        // as the last owner goes, so its limit only has to catch a runaway allocation. Its default
-        // is therefore of the same order as the collected heap, not the 256 MB of the program
-        // spaces; --spaces block_mb raises it before the space exists.
-        const size_t selected = selectedBlockLimitBytes.load(std::memory_order_acquire);
-        GrowableSpaceConfig config = spaceConfig(
-            "block",
-            "data blocks",
-            8 * MB,
-            selected != 0 ? selected : kDefaultBlockSpaceLimitBytes,
-            {0, "--spaces block_mb="});
-        blockSpaceCreated.store(true, std::memory_order_release);
-        return config;
-    })());
+// Data blocks: a graded space of 64-byte classes on 64 KiB pages, so a block is released as soon
+// as its last owner value is gone and a size class's blocks are reused whole. It is not the
+// collected heap: data does not move and a pointer handed out stays valid.
+BlockSpace &blockSpace() {
+    static auto *allocator = new BlockSpace(
+        ([] {
+            // The block space holds data, not program text: one run that builds several models in
+            // one process legitimately needs hundreds of megabytes, and the space gives memory back
+            // as soon as the last owner goes, so its limit only has to catch a runaway allocation.
+            // Its default is therefore of the same order as the collected heap, not the 256 MB of
+            // the program spaces; --spaces block_mb raises it before the space exists.
+            const size_t selected = selectedBlockLimitBytes.load(std::memory_order_acquire);
+            blockSpaceCreated.store(true, std::memory_order_release);
+            return selected != 0 ? selected : kDefaultBlockSpaceLimitBytes;
+        })(),
+        "--spaces block_mb=");
     return *allocator;
 }
 

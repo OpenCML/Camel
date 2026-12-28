@@ -44,7 +44,11 @@ namespace camel::core::mm {
 
 class LargeObjectAllocator : public IAllocator {
   public:
-    explicit LargeObjectAllocator(const char *debugRegion = nullptr) : debugRegion_(debugRegion) {}
+    /// `alignment` is the alignment of the blocks the space hands out: 8 for values, 64 for the
+    /// data block space, whose payload is the block itself.
+    explicit LargeObjectAllocator(
+        const char *debugRegion = nullptr, size_t alignment = alignof(slot_t))
+        : debugRegion_(debugRegion), alignment_(alignment) {}
 
     ~LargeObjectAllocator() override {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -63,7 +67,9 @@ class LargeObjectAllocator : public IAllocator {
         AllocationDebugScope debugScope;
 #endif
         std::lock_guard<std::mutex> lock(mutex_);
-        GUARD(align == alignof(slot_t), "Alignment other than 8 bytes is not supported");
+        GUARD(
+            align == alignment_ || align == alignof(slot_t),
+            "Alignment other than the space's alignment is not supported");
 
         const size_t capacity = sizeClass(size);
         EXEC_WHEN_DEBUG({
@@ -182,6 +188,14 @@ class LargeObjectAllocator : public IAllocator {
         std::abort();
     }
 
+    /// Hands the cached blocks back to the system: run exit, once nothing is allocated. The
+    /// cached blocks of a large-object space are the reuse pool for the next request, not live
+    /// data, so a run that ends sees the space give its mapping back.
+    void releaseIdle() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        dropCachedBlocks();
+    }
+
   private:
     static constexpr size_t kMaxCachedBytes = 256u << 20;
 
@@ -200,7 +214,7 @@ class LargeObjectAllocator : public IAllocator {
             cachedBytes_ -= capacity;
             return block;
         }
-        return ::operator new(capacity, std::align_val_t(alignof(slot_t)));
+        return ::operator new(capacity, std::align_val_t(alignment_));
     }
 
     /// Returns a dead object's block to the cache, or to the system when the cache is full.
@@ -222,9 +236,7 @@ class LargeObjectAllocator : public IAllocator {
         recycleBlock(payload, sizeClass(sizeForFree(object->kind(), object)));
     }
 
-    static void releaseBlock(void *block) {
-        ::operator delete(block, std::align_val_t(alignof(slot_t)));
-    }
+    void releaseBlock(void *block) const { ::operator delete(block, std::align_val_t(alignment_)); }
 
     void dropCachedBlocks() {
         for (auto &[capacity, blocks] : cachedBlocks_) {
@@ -237,6 +249,7 @@ class LargeObjectAllocator : public IAllocator {
     }
 
     const char *debugRegion_{nullptr}; // Used for debug hooks.
+    size_t alignment_{alignof(slot_t)};
     /// The blocks this space has handed out. The pointer is the whole record: the capacity a
     /// block was taken with is the size class its value's size gives, both at allocation and at
     /// release.

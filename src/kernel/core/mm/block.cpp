@@ -112,12 +112,6 @@ void noteBytesRemoved(size_t bytes) noexcept {
     }
 }
 
-std::byte *alignUp(std::byte *pointer) noexcept {
-    const uintptr_t address = reinterpret_cast<uintptr_t>(pointer);
-    const uintptr_t aligned = (address + (kBlockAlignment - 1)) & ~(kBlockAlignment - 1);
-    return reinterpret_cast<std::byte *>(aligned);
-}
-
 } // namespace
 
 Block::Block(BlockOwner owner, std::byte *data, size_t capacity, size_t bytes, BlockRelease ext)
@@ -126,17 +120,18 @@ Block::Block(BlockOwner owner, std::byte *data, size_t capacity, size_t bytes, B
 Block *Block::create(size_t bytes) {
     // At least one byte, so that data() is a valid pointer even for an empty value: a view or
     // an export of it may still carry the pointer.
-    const size_t usable   = std::max<size_t>(bytes, 1);
-    const size_t blockLen = usable + kBlockAlignment;
+    const size_t usable = std::max<size_t>(bytes, 1);
     // These bytes are live values: let the collector pace them and enforce the heap limit.
     autoSpace().checkBlockBytes(bytes);
     void *block = nullptr;
     {
         const camel::profile::AllocationScope allocation(bytes, true);
-        block = blockSpace().alloc(blockLen, alignof(slot_t));
+        // The block space's classes are 64-byte multiples on 64-KiB pages, so the block is the
+        // data: aligned for the kernels without a rounded-off header in front of it.
+        block = blockSpace().alloc(usable, kBlockAlignment);
     }
     ASSERT(block != nullptr, "The block space never returns null");
-    std::byte *data = alignUp(static_cast<std::byte *>(block));
+    std::byte *data = static_cast<std::byte *>(block);
 
     auto *blockValue = new Block(BlockOwner::Camel, data, bytes, bytes, {});
     blockValue->block_ = block;
@@ -234,16 +229,15 @@ void Block::grow(size_t newBytes) {
         bytes_ = newBytes;
         return;
     }
-    const size_t grown    = std::max({newBytes, capacity_ * 2, size_t{64}});
-    const size_t blockLen = grown + kBlockAlignment;
+    const size_t grown = std::max({newBytes, capacity_ * 2, size_t{64}});
     autoSpace().checkBlockBytes(grown > capacity_ ? grown - capacity_ : 0);
     void *block = nullptr;
     {
         const camel::profile::AllocationScope allocation(grown, true);
-        block = blockSpace().alloc(blockLen, alignof(slot_t));
+        block = blockSpace().alloc(grown, kBlockAlignment);
     }
     ASSERT(block != nullptr, "The block space never returns null");
-    std::byte *data = alignUp(static_cast<std::byte *>(block));
+    std::byte *data = static_cast<std::byte *>(block);
     if (bytes_ > 0 && data_ != nullptr) {
         std::memcpy(data, data_, bytes_);
     }

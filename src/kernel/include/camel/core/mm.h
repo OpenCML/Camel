@@ -50,13 +50,13 @@ GrowableFreeListAllocator &metaSpace();
 GrowableFreeListAllocator &graphSpace();
 GrowableBumpAllocator &permSpace();
 
-/// The data block space (core/mm/block.h). A non-moving free-list space, like the meta space:
-/// a data pointer handed to a kernel, DLPack or Python stays valid until the last reference
-/// drops. Its limit is `--spaces block_mb=<megabytes>` (default 2048 MB), chosen before the space
-/// exists; like the other space limits it only catches a runaway allocation, and a program that
-/// builds several large models in one process legitimately needs it higher.
+/// The data block space (core/mm/block.h). A size-classed space of 64-KiB pages, like the meta
+/// space never moving: a data pointer handed to a kernel, DLPack or Python stays valid until the
+/// last reference drops. Its limit is `--spaces block_mb=<megabytes>` (default 2048 MB), chosen
+/// before the space exists; like the other space limits it only catches a runaway allocation, and
+/// a program that builds several large models in one process legitimately needs it higher.
 constexpr size_t kDefaultBlockSpaceLimitBytes = 2048 * MB;
-GrowableFreeListAllocator &blockSpace();
+BlockSpace &blockSpace();
 
 /// Selects the limit of the block space for this process (`--spaces block_mb`). It has to be called
 /// before the block space is first used; it returns false, and changes nothing, when that has
