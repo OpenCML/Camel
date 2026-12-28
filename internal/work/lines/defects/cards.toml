@@ -25,11 +25,6 @@ do = "std::macro 不认载荷是函数值的可失败常量：projectionInputOf�
 done = "constant_behind_a_projection 旁加一例（载荷是 with 函数值）：宏展开后图里无 tag_error_value 与 with_grad；returned_loss_pullback 转绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1019"
-do = "指令位置表随代码一起释放：807 把 DebugMap pcOrigins_ 从整表替换改成按行累加（同图编进几个程序旧代码仍报对位置）；口子=旧代码释放、地址区间被新代码复用后，新代码无来源指令读到旧行报错位置；反复编译只增不减。行按代码映像分组、映像释放整组删、查询先定映像再查行（src/kernel/core/source/manager.cpp）。"
-done = "同一图编两次、释放第一份、复用区间后查无来源指令答「没有」；长跑反复编译行数不增长；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1029"
 do = "scalar 立方体/梯度真修：运行期 split(V) 的捕获方向项进切线函数，或 transpose 补 call 规则（call_func.cpp not-a-data-node）；对齐 1000-each-transpose 落点后做；摘新拒句。"
 done = "grad_vjp_g_cube_scalar 四后端正确值（12）；新拒句删净（一处）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
@@ -54,11 +49,6 @@ done = "rnn_residual.prl 四后端绿（期望 0）；对 374 表 NEW 0；规则
 id = "C-1216-1034"
 do = "benchmarks/resnetbn/model.cml 与生成器不一致（gen_model_cml.py --check exit 1；main/run_benchmark 体）；最近改 benchmarks/resnetbn 为 0fec1561296 / ee550f53dc8 → 重生成或改回，model-generators 转绿。"
 done = "model-generators 转绿；重生成一次核 0 差；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1046"
-do = "缓存不写源码内容摘要：UnitCacheKeys::sourceDigest 无人赋值、unit_cache.cpp:1263 恒写 \"digest -\" → 重新检出/拷贝/只 touch 都失效（cache.cn.md 4.1 第 1 条）；写侧算摘要（后台线程）、读侧不动（大小时间没变不读源码）；只 touch 命中、内容改失效；入已有失效表用例不另开计划；报摘要占写缓存毫秒。"
-done = "只 touch 仍命中、改内容才失效；已有失效表用例中（不加新计划）；报摘要占写缓存毫秒；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1051"
