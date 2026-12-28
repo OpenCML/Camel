@@ -3029,6 +3029,16 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             const GCT::TypedTree::TypedNode *groupTyped = typedRecordOf(gct);
             const GCT::TypedTree::ResolutionRecord *groupResolution =
                 groupTyped != nullptr ? groupTyped->resolution.get() : nullptr;
+            // `x == null` / `x != null` is the tag test of the value, not a comparison of two
+            // values (design principles 3.7): the checker's record names the test and the side
+            // the written operator negates it on, and the test is built from that. It is built
+            // in a function of its own: this call is the recursive step of a nested expression,
+            // so its frame is kept the size it was. A value whose type is never null has a fixed
+            // answer and the warning instead.
+            if (node_handle_t test = buildNullTest(gct, normInputs, normInputTypes)) {
+                LEAVE("LINK");
+                return test;
+            }
             // Design principles 7.1: a literal operand takes the type of the other operand
             // (`x * 2 + 1` with `x: f32`). Done before the resolvers see the arguments,
             // because a resolver matches types exactly. Only a binary arithmetic or
@@ -3422,18 +3432,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // two files holding one program with the declarations in the two orders report
                 // one and the same diagnostic.
                 rejectAmbiguousCall(reportGroup, argumentTypes(), ambiguousConditions, gct);
-            }
-            if (!res.has_value() && withInputs.empty()) {
-                // `x == null` / `x != null` over a `T?`: the tag of `x`, not a comparison of
-                // two values (design principles 3.7). The group asked about is the one the
-                // program wrote: the DREF's own is `==`'s for the built-in rule, and `x != null`
-                // would lose its negation to it.
-                const std::string nullGroup = writtenGroup.empty() ? ops->name() : writtenGroup;
-                if (node_handle_t test =
-                        nullComparison(nullGroup, gct, normInputs, normInputTypes)) {
-                    LEAVE("LINK");
-                    return test;
-                }
             }
             if (!res.has_value()) {
                 yieldToPipe(gct);

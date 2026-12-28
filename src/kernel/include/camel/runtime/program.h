@@ -696,6 +696,12 @@ class Program final : public camel::core::rtdata::Object {
     /// objects of the graph space; this Program traces the set and the graph index, and the
     /// manager's sweep frees what nothing marks.
     const EnvTableSet *envTables() const { return envTables_; }
+    /// The program that attached the environment table set `table` is in (`setEnvTables`): the
+    /// program a value carrying that table was made in. A table names no program of its own; the
+    /// record is the graph manager's, and this is a reader of it. The answer is nullptr when no
+    /// program attached the set, and the returned program may have been freed since (a table
+    /// outlives its program): compare the pointer, or ask the graph space before reading it.
+    const Program *environmentTableOwner(const EnvTable *table) const;
     void setEnvTables(const EnvTableSet *tables) {
         // A definition library is finished and published before the entry program's tables exist;
         // its one table is attached when they do. Every other write to a published program is
@@ -704,27 +710,15 @@ class Program final : public camel::core::rtdata::Object {
             !queryable_ || envTables_ == nullptr || envTables_ == tables,
             "A published program's table can be attached once; it cannot be replaced.");
         if (tables != nullptr) {
-            // A table set belongs to one program: the program that attaches it owns it, and a
-            // second program that needs the same names builds a set of its own
-            // (`copyEnvTableSet`). Attaching one set to a second program is an internal error.
+            // A table set belongs to one program: the manager records the program that attaches
+            // it (a table names no program of its own), and a second program that needs the same
+            // names builds a set of its own (`copyEnvTableSet`). Attaching one set to a second
+            // program is an internal error.
             GUARD(
-                tables->owner_ == nullptr || tables->owner_ == this,
+                manager_ == nullptr || manager_->envTableSetOwner(tables) == nullptr ||
+                    manager_->envTableSetOwner(tables) == this,
                 "An environment table set belongs to one program; it cannot be attached to a "
                 "second one.");
-            if (tables->owner_ == nullptr) {
-                for (const EnvTable *table : tables->all()) {
-                    GUARD(
-                        table == nullptr || table->owner_ == nullptr || table->owner_ == this,
-                        "An environment table belongs to one program; it cannot be attached to a "
-                        "second one.");
-                }
-                for (const EnvTable *table : tables->all()) {
-                    if (table != nullptr) {
-                        const_cast<EnvTable *>(table)->owner_ = this;
-                    }
-                }
-                const_cast<EnvTableSet *>(tables)->owner_ = this;
-            }
         }
         // A program that is still being built attaches its tables before it becomes readable: the
         // attach is finished when it is published, and that is the moment the bindings its
@@ -735,7 +729,7 @@ class Program final : public camel::core::rtdata::Object {
         }
         envTables_ = tables;
         if (manager_ != nullptr && envTables_ != nullptr) {
-            manager_->noteEnvTableSet(envTables_);
+            manager_->noteEnvTableSet(envTables_, this);
         }
     }
     /// A working copy of another program holds the same graphs and the same names: a session's
@@ -962,8 +956,8 @@ void rebindProgramFunctionValues(
 void rebindProgramFunctionValues(Program &program);
 
 /// Whether `value` is a value of `program`. A value names the program it belongs to through the
-/// environment table it carries (`EnvTable::owner`, env_table.h): a table set belongs to one
-/// program, and a commit gives the versions it makes this program's tables, so the table, not the
+/// environment table it carries: a table set is attached to one program, and the graph manager
+/// records which program attached it (`Program::environmentTableOwner`), so the table, not the
 /// graph, tells two versions apart -- they share the graph values a commit did not replace, and a
 /// pass that hands back a value it was given keeps the value on the program it came from. A value
 /// with no table yet -- a body encoded before its load attached the tables, a value built without

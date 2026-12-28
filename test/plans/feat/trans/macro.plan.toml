@@ -495,6 +495,32 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "function_value_behind_a_projection"
+desc = "The same shape with a constant that is a function value carrying `with` parameters: the projection's declaration only takes its input apart, so the argument is still a constant and std::macro evaluates the call it feeds. After the pass the gradient folds to the constants 1.0 and -4.0 in the root graph, with no projection and no unexpanded macro call left."
+kind = "behavior"
+case = "../../../cases/trans/macro/function_value_behind_a_projection.cml"
+args = ["--log-level", "info", "${case}", "std::macro", "std::opt", "std::jgir", "std::nop"]
+expect_exit = 0
+expect_stderr_contains = ["Execute direct macro 'vjp::with_grad"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const labels = doc.graphs.flatMap((graph) => graph.nodes.map((node) => node.label || ''))
+for (const name of ['tag_error_value', 'with_grad']) {
+  const left = labels.filter((label) => label.includes(name))
+  assert(left.length === 0, `the expanded graph still has ${name}: ${left.join(', ')}`)
+}
+const root = doc.graphs.find((graph) => graph.name === '__root__')
+const rootLabels = root.nodes.map((node) => node.label || '')
+for (const value of ['1.0', '-4.0']) {
+  assert(rootLabels.includes(value), `the folded root graph has no ${value}: ${rootLabels.join(', ')}`)
+}
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
 name = "runtime_argument_stays_a_call"
 desc = "The same shape with a left side that is not a constant: the arrow's input is a call the compiler cannot evaluate, so the argument is not a constant and std::macro leaves the call to the run. The program prints the same number; what it does not write is the evaluation line. Its red condition is a judgement that treats a non-constant input as one."
 kind = "behavior"

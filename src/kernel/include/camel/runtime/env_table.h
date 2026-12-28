@@ -126,11 +126,6 @@ class EnvTable final : public camel::core::rtdata::Object {
     const std::string &moduleKey() const { return moduleKey_; }
     std::span<const EnvEntry> entries() const { return entries_; }
 
-    /// The program this table belongs to, or null until the set it is in is attached to one. A
-    /// table belongs to one program: the value a name resolves through answers the program it was
-    /// made in (`Program::setEnvTables`).
-    const Program *owner() const { return owner_; }
-
     /// The entry this table itself owns for `encodedKey`; nullptr when it has none.
     const EnvEntry *findOwn(std::string_view encodedKey) const;
 
@@ -151,7 +146,6 @@ class EnvTable final : public camel::core::rtdata::Object {
         imports_ = std::move(imports);
     }
 
-    const Program *owner_ = nullptr;
     std::string moduleKey_;
     std::vector<EnvEntry> entries_;
     std::vector<std::string> encodedKeys_; // aligned with entries_, sorted
@@ -164,6 +158,9 @@ class EnvTable final : public camel::core::rtdata::Object {
 ///
 /// The set is an object of the graph space like its tables: a Program keeps it in its transitional
 /// table index (`Program::envTables_`) and marks it through `updateRefs`; the set marks its tables.
+/// The set names no program: the graph manager records the program that attached it
+/// (`GCGraphManager::programOfEnvTable`), and a set is attached to one program only
+/// (`Program::setEnvTables`).
 class EnvTableSet final : public camel::core::rtdata::Object {
   public:
     EnvTableSet(const EnvTableSet &)            = delete;
@@ -187,10 +184,6 @@ class EnvTableSet final : public camel::core::rtdata::Object {
     bool contains(std::string_view moduleKey) const { return table(moduleKey) != nullptr; }
     std::span<const EnvTable *const> all() const { return tables_; }
     std::size_t size() const { return tables_.size(); }
-    /// The program this set belongs to, or null until one takes it. A set belongs to one program,
-    /// and its tables belong with it: attaching it to a second program is an internal error
-    /// (`Program::setEnvTables`).
-    const Program *owner() const { return owner_; }
     /// The entry some module table owns for the encoded key `encodedKey`, or nullptr. The key
     /// already carries its module, so the set finds the declaring table without a module argument.
     const EnvEntry *findEntry(std::string_view encodedKey) const;
@@ -203,7 +196,6 @@ class EnvTableSet final : public camel::core::rtdata::Object {
     friend class Program;
     explicit EnvTableSet(std::vector<const EnvTable *> tables);
 
-    const Program *owner_ = nullptr;
     std::vector<const EnvTable *> tables_; // sorted by module key
 };
 

@@ -187,16 +187,15 @@ class JvpResolver final : public FuncTypeResolver {
     }
 };
 
-/// The program the primal closure is opened on. A source the walk named is held by the value's
-/// own closure, and the group is the value's (its tables and the captures the lift carries). A
-/// source only the program holds is not among the graphs the walk binds: the group is that
-/// program's, which holds the source, and the table the source reads its names in is the one that
-/// program keeps for it.
+/// The draft groups the primal closure is opened on. A source the walk named is held by the
+/// value's own closure, and the group is the value's (its tables and the captures the lift
+/// carries). A source only the program holds is not among the graphs the walk binds: the group is
+/// that program's, which holds the source, and the table the source reads its names in is the one
+/// that program keeps for it.
 struct PrimalClosure {
     std::optional<camel::runtime::GraphDraftGroup> overValue;
     std::optional<camel::runtime::GraphDraftGroup> overProgram;
-    const camel::runtime::Program *program = nullptr;
-    const camel::runtime::EnvTable *table  = nullptr;
+    const camel::runtime::EnvTable *table = nullptr;
 };
 
 void openPrimalClosure(
@@ -204,13 +203,11 @@ void openPrimalClosure(
     const LiftedSource &source, const camel::runtime::Program *owner) {
     if (source.namedTable == nullptr && owner != nullptr) {
         answer.overProgram.emplace(ctx.shared_from_this(), owner);
-        answer.program = answer.overProgram->program();
-        answer.table   = answer.program->tableForGraph(source.code);
+        answer.table = answer.overProgram->program()->tableForGraph(source.code);
         return;
     }
     answer.overValue.emplace(ctx.shared_from_this(), &lifted, owner);
-    answer.program = answer.overValue->program();
-    answer.table   = source.namedTable;
+    answer.table = source.namedTable;
 }
 
 /// jvp(f) at run time: the new graph, as a function value. Nothing of `f`'s graph is changed --
@@ -452,7 +449,6 @@ slot_t liftTransposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         lifted->graph() != nullptr
             ? ctx.programOfRuntimeGraphForFacts(*lifted->graph(), lifted->envTable())
             : nullptr);
-    const camel::runtime::Program *closureProgram = opened.program;
     // The source graph and the table it is read in come from the one walk over the value's
     // closure, or, for a source only the value's program holds, from that program and the table it
     // keeps for the source: a graph a transform made has no module entry of its own, and no

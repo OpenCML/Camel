@@ -415,9 +415,9 @@ namespace {
 struct LiftState : WalkState {
     LiftState(
         const camel::core::context::context_ptr_t &contextOf,
-        const camel::runtime::Program *programOf, camel::runtime::GraphDraftGroup &groupOf,
-        std::ostream &stream, const camel::core::RuleFamily &familyOf)
-        : WalkState{contextOf, programOf, groupOf, stream, {}, {}, {}, {}, familyOf} {}
+        camel::runtime::GraphDraftGroup &groupOf, std::ostream &stream,
+        const camel::core::RuleFamily &familyOf)
+        : WalkState{contextOf, groupOf, stream, {}, {}, {}, {}, familyOf} {}
     /// The stub of each function declared with `#vjp(rule)` this build lifted a call of, keyed by
     /// the original graph's id (`reverseStubOf`).
     std::unordered_map<uint32_t, camel::runtime::GraphId> reverseStubs;
@@ -452,7 +452,7 @@ implBodiesOf(LiftState &state) {
         }
         return false;
     };
-    for (const camel::runtime::GCGraph *body : state.program->implBodies()) {
+    for (const camel::runtime::GCGraph *body : state.program()->implBodies()) {
         const std::string &uri = body->implKernelUri();
         if (!uri.empty() && !callsItsKernel(*body, uri)) {
             state.implByKernel[uri].push_back(body);
@@ -584,7 +584,7 @@ bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal, uint32_t movingWith = 0, bool helpersInlined = false,
-    const ::Function *closure = nullptr, const camel::runtime::Program *graphProgram = nullptr);
+    const ::Function *closure = nullptr, const ::Function *codeValue = nullptr);
 
 bool liftDeclaredReverse(
     LiftState &state, const camel::runtime::GCGraph &function, camel::runtime::GraphId self,
@@ -839,15 +839,13 @@ camel::runtime::GraphId buildClosureLayer(
 } // namespace
 
 /// The build itself, for a caller that has already decided which program the lift's graphs go into:
-/// the draft group's. `program` is the program the callee graphs of a body are looked up in (the
-/// frozen graph's own for a run-time lift, nothing for one of the lift's own), `group` is where the
-/// lifted graphs are written, and `family` is the rule set whose laws the lift asks.
+/// the draft group's. `group` is where the lifted graphs are written and the program its graphs
+/// belong to (`group.program()`), and `family` is the rule set whose laws the lift asks.
 JvpGraph buildJvpGraphInGroup(
-    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GraphDraftGroup &group, const camel::runtime::GCGraph &function,
-    std::string_view name, camel::runtime::GraphId self, std::ostream &os, uint32_t movingWith,
-    const camel::core::RuleFamily &family, const ::Function *closure = nullptr,
-    bool boundary = false) {
+    const camel::core::context::context_ptr_t &context, camel::runtime::GraphDraftGroup &group,
+    const camel::runtime::GCGraph &function, std::string_view name, camel::runtime::GraphId self,
+    std::ostream &os, uint32_t movingWith, const camel::core::RuleFamily &family,
+    const ::Function *closure = nullptr, bool boundary = false) {
     // The shapes the forward transform refuses by name before the walk reaches a primitive it has
     // no rule for: `each arrived`, a `->first` read and a stream (`named_refusals.h`). A stream
     // still delivered by its own construct, or a loop/EACH whose iteration space is a stream, is
@@ -857,7 +855,7 @@ JvpGraph buildJvpGraphInGroup(
     // its rounds reach the cut as the final state, which the lift's loop-value rule reads.
     if (const auto named = firstNamedRefusal(
             function,
-            program,
+            group.program(),
             &context->factsStore(),
             StreamQuestion::Derivative);
         named.has_value()) {
@@ -890,7 +888,7 @@ JvpGraph buildJvpGraphInGroup(
     // body into device blocks.
     const camel::core::attr::AttrSetId bodyTags =
         function.region(0) != nullptr ? function.region(0)->attrs : camel::core::attr::kNoAttrs;
-    LiftState state(context, program, group, os, family);
+    LiftState state(context, group, os, family);
     JvpGraph refusal;
     // The graph being lifted is the one its own calls name: filed under its key before the body is
     // read, so a call of the function inside it is a call of this member and not a second lift.
@@ -914,7 +912,7 @@ JvpGraph buildJvpGraphInGroup(
                                 movingWith,
                                 false,
                                 closure,
-                                program))) {
+                                nullptr))) {
         return refusal;
     }
     // The lift's region 0 exists now that its body is built, so the body tags recorded above are
@@ -944,26 +942,6 @@ JvpGraph buildJvpGraphInGroup(
         WalkStop{}};
 }
 
-/// The build. The name and the identity are the graph's own: a frozen graph has both.
-JvpGraph buildJvpGraph(
-    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
-    bool movingCaptures, uint32_t movingWith) {
-    if (function == nullptr || program == nullptr) {
-        return JvpGraph{};
-    }
-    camel::runtime::GraphDraftGroup group(context, program);
-    return buildJvpGraphInGroup(
-        context,
-        program,
-        group,
-        *function,
-        function->name(),
-        function->id(),
-        os,
-        movingWith | (movingCaptures ? kMovingCaptures : 0U),
-        family);
-}
 namespace {
 
 /// The stub a call of a function declared with `#vjp(rule)` is lifted to: the declaration gives the
@@ -1024,7 +1002,7 @@ std::optional<GraphId> reverseStubOf(
                 "`#vjp` names is given the ordinary parameters only",
                 callee.name()));
     }
-    const camel::runtime::GCGraph *ruleGraph = state.program->graph(*rule);
+    const camel::runtime::GCGraph *ruleGraph = state.program()->graph(*rule);
     if (ruleGraph == nullptr || readsItsScope(*ruleGraph)) {
         return refuseWith(
             std::format(
@@ -1227,11 +1205,26 @@ struct JvpLift {
     FunctionType *const sourceType;
     FunctionType *signature;
     const camel::core::context::context_ptr_t &context;
-    const camel::runtime::Program *program;
-    /// The program this graph belongs to: where its own references resolve. `program` is the
-    /// build one (the rule family); the two differ for the lift of a captured function value
-    /// code, which the run time built in another program.
-    const camel::runtime::Program *graphProgram;
+    /// The function value whose code this graph is, when the lift is of a captured function value's
+    /// code built by the run time in another program: the value names the program this graph's own
+    /// references (a callee graph, a closed-over function value code) resolve in. Null for the
+    /// graph the lift started in.
+    const ::Function *codeValue = nullptr;
+    /// The program this graph's references resolve in: where its own references resolve. The build
+    /// one (the rule family) is the group's program; the two differ for the lift of a captured
+    /// function value code, which the run time built in another program: the value that code
+    /// belongs to names it.
+    const camel::runtime::Program *programOfGraph() const {
+        if (codeValue != nullptr && codeValue->graph() != nullptr && context != nullptr) {
+            if (const camel::runtime::Program *owner = context->programOfRuntimeGraphForFacts(
+                    *codeValue->graph(),
+                    codeValue->envTable());
+                owner != nullptr) {
+                return owner;
+            }
+        }
+        return group.program();
+    }
     camel::runtime::GraphDraftGroup &group;
     camel::runtime::GraphTransaction &transaction;
     WalkStore store;
@@ -2151,6 +2144,7 @@ struct JvpLift {
             return camel::core::OperatorTable::instance().sequenceUseOf(oper->oper);
         }
         if (node->kind == rt::GCNodeKind::Func) {
+            const camel::runtime::Program *const graphProgram = programOfGraph();
             if (graphProgram == nullptr || !sequenceFacts.has_value()) {
                 return camel::core::SequenceUse::None;
             }
@@ -2305,6 +2299,7 @@ struct JvpLift {
     }
     bool terminalLoopLiftable(
         gc_node_ref_t loopRef, Type *valueType, size_t stateCount, size_t collectionCount) {
+        const camel::runtime::Program *const graphProgram = programOfGraph();
         if (!sequenceFacts.has_value() || graphProgram == nullptr || stateCount == 0 ||
             valueType == nullptr) {
             return false;
@@ -2880,10 +2875,15 @@ struct JvpLift {
             return at->second;
         }
         if (const rt::GCNode *node = function.node(ref);
-            node != nullptr && node->kind == rt::GCNodeKind::Func && graphProgram != nullptr) {
-            if (const rt::GCGraph *target =
-                    graphProgram->calleeOf(graphProgram->tableForGraph(function), function, ref)) {
-                return target->id();
+            node != nullptr && node->kind == rt::GCNodeKind::Func) {
+            const camel::runtime::Program *const graphProgram = programOfGraph();
+            if (graphProgram != nullptr) {
+                if (const rt::GCGraph *target = graphProgram->calleeOf(
+                        graphProgram->tableForGraph(function),
+                        function,
+                        ref)) {
+                    return target->id();
+                }
             }
         }
         return function.calleeIdOf(ref);
@@ -2914,7 +2914,7 @@ struct JvpLift {
                 moving,
                 false,
                 nullptr,
-                graphProgram)) {
+                codeValue)) {
             refusal = std::move(sub);
             return std::nullopt;
         }
@@ -2934,7 +2934,10 @@ struct JvpLift {
     }
     bool liftFuncValue(gc_node_ref_t ref) {
         const GraphId calleeId = calleeIdAt(ref);
-        auto *callee           = rt::isValid(calleeId) ? graphProgram->graph(calleeId) : nullptr;
+        const camel::runtime::Program *const graphProgram = programOfGraph();
+        auto *callee = rt::isValid(calleeId) && graphProgram != nullptr
+                           ? graphProgram->graph(calleeId)
+                           : nullptr;
         if (callee == nullptr) {
             // The node names a function whose code this program does not hold: there is no
             // candidate graph to lift and no function value to hand the run-time lift, so the
@@ -3164,21 +3167,19 @@ struct JvpLift {
         std::string_view functionName, camel::runtime::GraphId sourceId,
         camel::runtime::GraphId memberId, std::ostream &stream, JvpGraph &refused, uint32_t moving,
         FunctionType *const typeOfSource, FunctionType *liftedSignature,
-        const ::Function *closureValue                 = nullptr,
-        const camel::runtime::Program *graphProgramArg = nullptr)
+        const ::Function *closureValue = nullptr, const ::Function *codeValueArg = nullptr)
         : state(liftState), function(sourceFunction), name(functionName), source(sourceId),
           member(memberId), os(stream), refusal(refused), movingWith(moving),
           sourceType(typeOfSource), signature(liftedSignature), context(liftState.context),
-          program(liftState.program),
-          graphProgram(graphProgramArg != nullptr ? graphProgramArg : liftState.program),
-          group(liftState.group), transaction(liftState.group.transaction(memberId)),
-          store(sourceFunction.nodeCount()), copyOf(store.chain), copied(store.copied),
-          valueOf(store.half), tangentOf(store.side) {
+          codeValue(codeValueArg), group(liftState.group),
+          transaction(liftState.group.transaction(memberId)), store(sourceFunction.nodeCount()),
+          copyOf(store.chain), copied(store.copied), valueOf(store.half), tangentOf(store.side) {
         if (closureValue != nullptr) {
             closureSlots = closureValue->tuple();
             closureTypes = closureValue->tupleType();
         }
-        if (graphProgram != nullptr && context != nullptr) {
+        if (const camel::runtime::Program *const graphProgram = programOfGraph();
+            graphProgram != nullptr && context != nullptr) {
             sequenceFacts.emplace(&function, graphProgram, &context->factsStore());
         }
     }
@@ -4368,7 +4369,8 @@ std::optional<bool> JvpLift::liftFunc(
         discardBranches();
         return std::optional<bool>(fail(refusal));
     }
-    auto *callee = graphProgram->graph(calleeIdAt(ref));
+    const camel::runtime::Program *const graphProgram = programOfGraph();
+    auto *callee = graphProgram != nullptr ? graphProgram->graph(calleeIdAt(ref)) : nullptr;
     if (callee == nullptr) {
         discardBranches();
         return std::optional<bool>(fail(refusal));
@@ -4722,7 +4724,7 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
                 moving,
                 false,
                 member,
-                codeProgram)) {
+                member)) {
             refusal = std::move(sub);
             return std::nullopt;
         }
@@ -4799,11 +4801,12 @@ std::optional<gc_node_ref_t> JvpLift::liftedBindOf(gc_node_ref_t ref, Type *type
         return std::nullopt;
     }
     const rt::GCGraph *code = nullptr;
-    if (graphProgram != nullptr) {
+    if (const camel::runtime::Program *const graphProgram = programOfGraph();
+        graphProgram != nullptr) {
         code = graphProgram->graph(bound->target);
     }
-    if (code == nullptr && program != nullptr) {
-        code = program->graph(bound->target);
+    if (code == nullptr && state.program() != nullptr) {
+        code = state.program()->graph(bound->target);
     }
     if (code == nullptr || code->funcType() == nullptr) {
         return std::nullopt;
@@ -5196,8 +5199,9 @@ std::optional<bool> JvpLift::liftCall(
         // moving positions by the smallest leading prefix that holds them.
         const auto bound     = bindOf(function, calleeValue);
         const GraphId codeId = bound ? bound->target : calleeIdAt(calleeValue);
-        const rt::GCGraph *codeGraph =
-            rt::isValid(codeId) && program != nullptr ? program->graph(codeId) : nullptr;
+        const rt::GCGraph *codeGraph = rt::isValid(codeId) && state.program() != nullptr
+                                           ? state.program()->graph(codeId)
+                                           : nullptr;
         // A function value the body captured from outside names its code in the closure table
         // (`capturedFunctionOf`), the same reading the call that moves no `with` argument takes;
         // its lifted code is bound over the captures the value carries
@@ -6686,7 +6690,8 @@ std::optional<bool> JvpLift::liftBind(
         // The lifted fill is typed by the lifted code's own signature (`liftSignature` with the
         // captures moving): the value the body holds is the lifted closure, whose type is the
         // lifted signature, not the source closure type it was made from.
-        if (auto *code = program->graph(bound->target);
+        if (auto *code =
+                state.program() != nullptr ? state.program()->graph(bound->target) : nullptr;
             code != nullptr && code->funcType() != nullptr) {
             if (FunctionType *liftedClosure = liftSignature(code->funcType(), kMovingCaptures)) {
                 bindType = liftedClosure;
@@ -6999,7 +7004,9 @@ bool JvpLift::run() {
             if (captured == nullptr || !mayMove[member] || captured->dataType() == nullptr) {
                 continue;
             }
-            const rt::GCGraph *codeGraph = graphProgram->graph(bound->target);
+            const camel::runtime::Program *const graphProgram = programOfGraph();
+            const rt::GCGraph *codeGraph =
+                graphProgram != nullptr ? graphProgram->graph(bound->target) : nullptr;
             if (codeGraph == nullptr) {
                 break;
             }
@@ -7970,13 +7977,20 @@ bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal, uint32_t movingWith, bool helpersInlined, const ::Function *closure,
-    const camel::runtime::Program *graphProgram) {
+    const ::Function *codeValue) {
     // The program the graph being lifted belongs to is the one its references (a callee graph, a
     // closed-over function value code) resolve in: the lift of a graph the run time built for a
-    // captured function value reads that value program, not the one the lift started in. The
-    // rule graph and the family stay the build own (`state.program`).
-    const camel::runtime::Program *ownProgram =
-        graphProgram != nullptr ? graphProgram : state.program;
+    // captured function value reads the program that value names, not the one the lift started
+    // in. The rule graph and the family stay the build own (`state.program()`).
+    const camel::runtime::Program *ownProgram = state.program();
+    if (codeValue != nullptr && codeValue->graph() != nullptr && state.context != nullptr) {
+        if (const camel::runtime::Program *owner = state.context->programOfRuntimeGraphForFacts(
+                *codeValue->graph(),
+                codeValue->envTable());
+            owner != nullptr) {
+            ownProgram = owner;
+        }
+    }
     // A function with a `var` parameter answers its result and then the final value of each such
     // parameter, which the caller rebinds. The lifted signature is the pair of the declared result,
     // so the lift would answer a different shape than the graph, and the type a gradient function
@@ -8018,7 +8032,7 @@ bool liftGraph(
             movingWith,
             false,
             closure,
-            ownProgram);
+            codeValue);
     } else if (!loopForm.why.empty() && function.regionCount() > 1) {
         os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
     }
@@ -8042,7 +8056,7 @@ bool liftGraph(
             movingWith,
             false,
             closure,
-            ownProgram);
+            codeValue);
     } else if (!foldForm.why.empty()) {
         os << "REINTERP jvp function=" << name << " fold=no why=" << foldForm.why << '\n';
     }
@@ -8137,7 +8151,7 @@ bool liftGraph(
             movingWith,
             true,
             closure,
-            ownProgram);
+            codeValue);
     }
     // The one lifted signature: `f`'s `with` list stays its own in every lift, so the graph a
     // callee gets and the type a call site fills in are the same list.
@@ -8187,7 +8201,7 @@ bool liftGraph(
         sourceType,
         signature,
         closure,
-        ownProgram);
+        codeValue);
     return lift.run();
 }
 
@@ -8206,7 +8220,6 @@ JvpGraph buildJvpGraph(
         context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
     return buildJvpGraphInGroup(
         context,
-        group.program(),
         group,
         *function->graph(),
         function->graph()->name(),
@@ -8229,7 +8242,6 @@ JvpGraph buildJvpBoundaryGraph(
         context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
     return buildJvpGraphInGroup(
         context,
-        group.program(),
         group,
         *function->graph(),
         function->graph()->name(),

@@ -80,10 +80,13 @@ inline uint64_t calleeKey(camel::runtime::GraphId callee, uint32_t variant = 0) 
 /// filed in.
 struct WalkState {
     const camel::core::context::context_ptr_t &context;
-    const camel::runtime::Program *program;
     camel::runtime::GraphDraftGroup &group;
     std::ostream &os;
     WalkStop stop;
+    /// The program the walk's graphs are written in and resolve their names in: the group's own
+    /// program. It is asked for, not kept: the base the group was made over is the function
+    /// value's, and the program the graphs belong to is the group's.
+    const camel::runtime::Program *program() const { return group.program(); }
     std::unordered_map<uint64_t, camel::runtime::GraphId> callees;
     std::unordered_map<uint64_t, camel::core::type::FunctionType *> calleeTypes;
     /// The helper variant graphs this build made, keyed by `(helper, F, T)`: a rule's right side
@@ -343,7 +346,7 @@ class WalkHost {
 /// `program` is the program the body's callees and function values are read from; a body a
 /// transform made at run time names its graphs in the program that transform built, not in the
 /// program the walk started in, so a walk of its code carries that program. Null is the build's
-/// own (`state.program`).
+/// own (`WalkState::program()`).
 class ReinterpWalk {
   public:
     ReinterpWalk(

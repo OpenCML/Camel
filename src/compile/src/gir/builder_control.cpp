@@ -1455,48 +1455,56 @@ bool mentionsName(const GCT::node_ptr_t &node, const std::string &name) {
 
 } // namespace
 
-node_handle_t Builder::nullComparison(
-    const std::string &group, const GCT::node_ptr_t &gct, const std::vector<Argument> &operands,
-    const type_vec_t &types) {
-    if ((!camel::core::isEqualityOperatorGroup(group) &&
-         !camel::core::isInequalityOperatorGroup(group)) ||
-        operands.size() != 2) {
+node_handle_t Builder::buildNullTest(
+    const GCT::node_ptr_t &gct, const std::vector<Argument> &normInputs,
+    const type_vec_t &normInputTypes) {
+    if (gct == nullptr || normInputs.size() != 2 || normInputTypes.size() != normInputs.size()) {
         return nullptr;
     }
-    const bool nullFirst = isNullLiteral(operands[0].expr);
-    if (nullFirst == isNullLiteral(operands[1].expr)) {
+    // The checker's record names the tag test and the side the written operator negates it on
+    // (design principles 3.7); a call whose record is another selection is not this test.
+    const GCT::TypedTree::TypedNode *groupTyped = typedRecordOf(gct);
+    if (groupTyped == nullptr || groupTyped->resolution == nullptr ||
+        groupTyped->resolution->status != GCT::TypedTree::ResolutionRecord::Status::Selected ||
+        groupTyped->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Rule ||
+        groupTyped->selected.resolvedOperator.oper != camel::core::oper::TagIsNull ||
+        groupTyped->selected.resolvedOperator.group != nullptr) {
+        return nullptr;
+    }
+    const bool nullFirst = isNullLiteral(normInputs[0].expr);
+    if (nullFirst == isNullLiteral(normInputs[1].expr)) {
         return nullptr; // no `null` written, or two
     }
-    // Only a `T?` has the tag asked about. Two `T?` values are not compared (no `null` is
-    // written then).
     const size_t subject = nullFirst ? 1 : 0;
-    Type *subjectType    = valueTypeOf(types[subject]);
+    Type *subjectType    = valueTypeOf(normInputTypes[subject]);
+    if (subjectType == nullptr || subjectType->code() == TypeCode::Void) {
+        return nullptr;
+    }
+    const bool negated = groupTyped->selected.resolvedOperator.negated;
     if (asNullable(subjectType) == nullptr) {
         // A value whose type is never null (`5`, an `int`, a name already narrowed to a `T`):
         // the test is allowed and its result is fixed, which is worth a warning (design
         // principles 3.7). The value itself is not needed, so nothing evaluates it. `null`
         // itself (type `void`) is left to the comparison of two `null`s, which is refused.
-        if (subjectType == nullptr || subjectType->code() == TypeCode::Void) {
-            return nullptr;
-        }
-        const bool fixed      = camel::core::isInequalityOperatorGroup(group);
-        const auto &written   = operands[subject].expr;
+        const auto &written   = normInputs[subject].expr;
         const std::string who = written->type() == GCT::NodeKind::DREF
                                     ? std::format("'{}'", written->name())
                                     : std::string("This value");
         diags_->of(SemanticDiag::NullTestNeverNull)
             .atOrigin(gct->origin())
-            .commit(who, subjectType->toString(), fixed ? "true" : "false");
+            .commit(who, subjectType->toString(), negated ? "true" : "false");
         const GCT::node_ptr_t literal =
-            tree_->makeData(tt::as_shared<Data>(std::make_shared<BoolData>(fixed)));
+            tree_->makeData(tt::as_shared<Data>(std::make_shared<BoolData>(negated)));
         literal->setOrigin(gct->origin());
         return visitDataNode(literal);
     }
-    node_handle_t isNull =
-        applyTagOperator(camel::core::oper::TagIsNull, bindTemporary(operands[subject].node), gct);
-    return camel::core::isEqualityOperatorGroup(group)
-               ? isNull
-               : applyTagOperator(camel::core::negationOperatorGroup(), bindTemporary(isNull), gct);
+    node_handle_t isNull = applyTagOperator(
+        camel::core::oper::TagIsNull,
+        bindTemporary(normInputs[subject].node),
+        gct);
+    return negated
+               ? applyTagOperator(camel::core::negationOperatorGroup(), bindTemporary(isNull), gct)
+               : isNull;
 }
 
 bool Builder::isNarrowedName(const GCT::node_ptr_t &expr) {

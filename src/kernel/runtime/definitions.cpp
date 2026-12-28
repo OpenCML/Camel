@@ -187,8 +187,9 @@ void attachModuleTable(
     if (target.envTables() == nullptr && target.graphEnvTables().empty()) {
         // A table set belongs to one program: the target takes a set of its own with the same
         // modules, entries and import links, and its graphs resolve in this module's table of
-        // that set. No collection may run between the rebuild and the attach.
-        const Program *source = table->owner();
+        // that set. No collection may run between the rebuild and the attach. The table names no
+        // program of its own; the program that attached its set is the source of the copy.
+        const Program *source = context.programOfEnvTable(table);
         if (source == nullptr || source->envTables() == nullptr) {
             throw std::runtime_error(
                 "the environment table a rule instance was built with has no program");
@@ -897,7 +898,6 @@ ExpandResult expandDefinition(
         // module's names resolve in are the whole program the adoption takes in.
         camel::core::mm::NoCollectionScope noCollection;
         session.adoptProgram(
-            *definition->program,
             definition->graph,
             definition->program->tableForGraph(definition->graph));
     }

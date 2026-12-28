@@ -558,17 +558,17 @@ const Program *makeProgram(
 bool valueBelongsToProgram(const Program &program, const Function &value) {
     const EnvTable *table              = value.envTable();
     const GCStaticFunctionTarget named = staticFunctionTargetOf(value);
-    // A value carrying a table names its program by the table's owner (or, for a table not
-    // attached yet, by the graph version the program holds). A value with no table yet names
-    // only its graph: it is this program's own when the program holds a version of that graph
-    // under the number the value names -- a module function's value made before the tables were
-    // attached, a closure value over a graph that is no module entry, or a value made while a
-    // cached body was still a placeholder. A transform's value names a graph number this program
-    // does not hold and keeps belonging to the program its graph was made in, even while this
-    // program adopts a graph of the same identity.
+    // A value carrying a table names its program by the program that attached the table's set
+    // (or, for a table not attached yet, by the graph version the program holds). A value with no
+    // table yet names only its graph: it is this program's own when the program holds a version
+    // of that graph under the number the value names -- a module function's value made before the
+    // tables were attached, a closure value over a graph that is no module entry, or a value made
+    // while a cached body was still a placeholder. A transform's value names a graph number this
+    // program does not hold and keeps belonging to the program its graph was made in, even while
+    // this program adopts a graph of the same identity.
     const bool programHasVersion = named.graph != nullptr && program.graph(named.id) != nullptr;
-    const bool own = table != nullptr ? (table->owner() != nullptr ? table->owner() == &program
-                                                                   : programHasVersion)
+    const Program *owner         = program.environmentTableOwner(table);
+    const bool own = table != nullptr ? (owner != nullptr ? owner == &program : programHasVersion)
                                       : programHasVersion;
     return own;
 }
@@ -650,13 +650,13 @@ void rebindFunctionValuesInSlot(
         // only where the graph holding it already names its graph in its reference table: the
         // commit keeps that reference alive, and a value the graph never referred to (a
         // transform's value made over another program) is not turned into a reference of it.
-        // The value's table says which program made it: a table belongs to one program, so its
-        // owner is that program. An unattached table names this program's own graph when the
-        // program holds that version. A value with no table yet names only its graph: it is
-        // this program's own when the program holds a version under its number, and takes its
-        // table from the graph holding it when the program's tables name none for it (a
-        // closure graph); a transform's value names a graph number this program does not hold
-        // and keeps the program its graph was made in.
+        // The value's table says which program made it: its table set is attached to one program,
+        // and the manager records which one attached it, so that program is the maker. An
+        // unattached table names this program's own graph when the program holds that version. A
+        // value with no table yet names only its graph: it is this program's own when the program
+        // holds a version under its number, and takes its table from the graph holding it when the
+        // program's tables name none for it (a closure graph); a transform's value names a graph
+        // number this program does not hold and keeps the program its graph was made in.
         // The root graph holds the program's entry value; it is the root's own value, not a
         // transform's, and it follows the program the commit produced by the root graph that
         // holds it, even when the root names its graph only at the entry call. The root walked
@@ -665,7 +665,7 @@ void rebindFunctionValuesInSlot(
         const GCGraph *rootGraph   = previous != nullptr ? previous->root() : program.root();
         const bool rootEntry       = holder != nullptr && holder == rootGraph;
         const EnvTable *valueTable = function->envTable();
-        const Program *valueOwner  = valueTable != nullptr ? valueTable->owner() : nullptr;
+        const Program *valueOwner  = program.environmentTableOwner(valueTable);
         const bool heldByProgram = named.graph != nullptr && program.graph(named.id) == named.graph;
         const bool clonedByCommit = freshFunctions != nullptr && freshFunctions->contains(function);
         // A value follows the program's graph under the number it names: the version this
@@ -1192,15 +1192,17 @@ const Program *GCGraphManager::programForFacts(
     };
     if (valueTable != nullptr) {
         // Two program versions can hold the same graph value. The table the value carries says
-        // which table set it was made in, and a table belongs to one program
-        // (`Program::setEnvTables`), so its owner is the program the value was made in -- a closure
-        // program for the values made over it, the program a pass runs on while the pass runs --
-        // while a newer program that copied the tables is only another holder of the graph. An
-        // owner that is a facts-visible program and holds the graph answers; otherwise the
-        // graph-only answer below stands. A table can outlive the program that attached it (a
-        // value is no longer a root of its program), so the owner is asked only while the space
-        // still holds it: a freed program's fields are no answer.
-        const Program *owner = valueTable->owner();
+        // which table set it was made in, and a table set is attached to one program
+        // (`Program::setEnvTables`); the manager records the program that attached it, and that is
+        // the program the value was made in -- a closure program for the values made over it, the
+        // program a pass runs on while the pass runs -- while a newer program that copied the
+        // tables is only another holder of the graph. An owner that is a facts-visible program and
+        // holds the graph answers; otherwise the graph-only answer below stands. A table can
+        // outlive the program that attached it (a value is no longer a root of its program), so
+        // the owner is asked only while the space still holds it: a freed program's fields are no
+        // answer.
+        const auto recorded  = envTableOwners_.find(valueTable);
+        const Program *owner = recorded != envTableOwners_.end() ? recorded->second : nullptr;
         if (owner != nullptr &&
             camel::core::mm::graphSpace().isAllocated(const_cast<Program *>(owner)) &&
             visible(owner) && owner->holds(graph)) {
@@ -1568,17 +1570,41 @@ bool isValueObject(const Object *object) {
 
 } // namespace
 
-void GCGraphManager::noteEnvTableSet(const EnvTableSet *tables) {
+void GCGraphManager::noteEnvTableSet(const EnvTableSet *tables, const Program *program) {
     if (tables == nullptr) {
         return;
     }
     std::lock_guard lock(mutex_);
     envTableSets_.insert(tables);
+    envTableSetOwners_[tables] = program;
     for (const EnvTable *table : tables->all()) {
         if (table != nullptr) {
             envTables_.insert(table);
+            envTableOwners_[table] = program;
         }
     }
+}
+
+const Program *GCGraphManager::envTableSetOwner(const EnvTableSet *tables) const {
+    if (tables == nullptr) {
+        return nullptr;
+    }
+    std::lock_guard lock(mutex_);
+    const auto owner = envTableSetOwners_.find(tables);
+    return owner != envTableSetOwners_.end() ? owner->second : nullptr;
+}
+
+const Program *GCGraphManager::programOfEnvTable(const EnvTable *table) const {
+    if (table == nullptr) {
+        return nullptr;
+    }
+    std::lock_guard lock(mutex_);
+    const auto owner = envTableOwners_.find(table);
+    return owner != envTableOwners_.end() ? owner->second : nullptr;
+}
+
+const Program *Program::environmentTableOwner(const EnvTable *table) const {
+    return manager_ != nullptr ? manager_->programOfEnvTable(table) : nullptr;
 }
 
 std::vector<GCGraphManager::ExternalRoot> GCGraphManager::collectExternalValueRoots() const {
@@ -1923,9 +1949,11 @@ void GCGraphManager::sweepMarked() {
         }
         for (const EnvTableSet *tables : deadTableSets) {
             envTableSets_.erase(tables);
+            envTableSetOwners_.erase(tables);
         }
         for (const EnvTable *table : deadTables) {
             envTables_.erase(table);
+            envTableOwners_.erase(table);
         }
     }
     // Everything this sweep found dead goes back to the graph space in one batch: the destructors
@@ -2011,6 +2039,8 @@ GCGraphManager::~GCGraphManager() {
         tables.assign(envTables_.begin(), envTables_.end());
         envTableSets_.clear();
         envTables_.clear();
+        envTableSetOwners_.clear();
+        envTableOwners_.clear();
     }
     for (const DetachedGraph &graph : detached) {
         freeDetachedGraph(graph);

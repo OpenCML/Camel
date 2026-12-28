@@ -1558,27 +1558,24 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
 // GraphId at two versions would tell them apart; when autodiff's retarget makes that shape
 // reachable, the reading that separates the two rules belongs here, beside this line.
 void RuntimeGraphDraftSession::adoptProgram(const Function &function) const {
-    // The whole program a function value names is the closure its graph and its environment table
-    // reach; the value is the base the adoption takes in from, and the program is asked for that
-    // closure through the graph and table the value carries. A graph another program's pass made
-    // carries that record on itself (`GCGraph::madeByPass`), so the graph the pass's own edit made
-    // is handed on as made and an inherited graph is not; the work table binds it either way.
-    const Program *owner =
-        function.graph() != nullptr
-            ? context()->programOfRuntimeGraphForFacts(*function.graph(), function.envTable())
-            : nullptr;
-    if (owner == nullptr) {
-        return;
-    }
-    adoptProgram(*owner, function.graph(), function.envTable());
+    adoptProgram(function.graph(), function.envTable());
 }
 
-void RuntimeGraphDraftSession::adoptProgram(
-    const Program &program, GCGraph *graph, const EnvTable *table) const {
+void RuntimeGraphDraftSession::adoptProgram(GCGraph *graph, const EnvTable *table) const {
+    // The whole program a function value names is the closure its graph and its environment table
+    // reach; the pair is the base the adoption takes in from, and the program is asked for that
+    // closure through the graph and table a value carries. A graph another program's pass made
+    // carries that record on itself (`GCGraph::madeByPass`), so the graph the pass's own edit made
+    // is handed on as made and an inherited graph is not; the work table binds it either way.
+    const Program *program =
+        graph != nullptr ? context()->programOfRuntimeGraphForFacts(*graph, table) : nullptr;
+    if (program == nullptr) {
+        return;
+    }
     // The work table takes every graph the value reaches together with the table it reads its
     // names in: the reference brings its own table into the draft, and the record made here is
     // the one the commit hands on.
-    for (const auto &[reached, home] : reachableGraphTables(program, graph, table)) {
+    for (const auto &[reached, home] : reachableGraphTables(*program, graph, table)) {
         if (reached == nullptr) {
             continue;
         }
@@ -1588,7 +1585,7 @@ void RuntimeGraphDraftSession::adoptProgram(
             // The graph keeps the table its creator recorded in the program it comes from; the
             // adoption only moves that record into the work program. The walk still supplies the
             // table here, so a disagreement between the walk and that record is reported.
-            if (const EnvTable *recorded = program.recordedTable(reached);
+            if (const EnvTable *recorded = program->recordedTable(reached);
                 recorded != nullptr && recorded->moduleKey() != home->moduleKey()) {
                 GUARD(
                     false,
@@ -1597,7 +1594,8 @@ void RuntimeGraphDraftSession::adoptProgram(
                         "adoptProgram: recorded '{}', walk reached '{}'.",
                         reached->name(),
                         toValue(reached->id()),
-                        program.root() != nullptr ? program.root()->name() : std::string("<none>"),
+                        program->root() != nullptr ? program->root()->name()
+                                                   : std::string("<none>"),
                         recorded->moduleKey(),
                         home->moduleKey()));
             }

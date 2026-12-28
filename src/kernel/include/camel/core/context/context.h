@@ -475,6 +475,13 @@ class Context : public std::enable_shared_from_this<Context> {
     const camel::runtime::Program *programOfRuntimeGraphForFacts(
         const camel::graph::Graph &graph, const camel::runtime::EnvTable *valueTable = nullptr,
         bool buildClosure = true) const;
+    /// The program that attached the environment table set `valueTable` is in
+    /// (`Program::setEnvTables`), or nullptr when no program did or it has been freed. A table
+    /// names no program of its own: the graph manager records the program that attached its set,
+    /// and this is the reader for a caller holding the table only (the table a definition library
+    /// was built with, a value's table).
+    const camel::runtime::Program *
+    programOfEnvTable(const camel::runtime::EnvTable *valueTable) const;
     /// Marks a finished, read-only program (an encoded transform group's or a closure's) readable
     /// to the facts store (see GCGraphManager::noteFactsProgram); it is not published.
     void noteFactsRuntimeProgram(const camel::runtime::Program *program);

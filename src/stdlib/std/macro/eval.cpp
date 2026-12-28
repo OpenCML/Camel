@@ -173,7 +173,7 @@ const TupleType *projectionInputOf(const camel::runtime::GCOperBody &body) {
     }
     const auto *tagged = asTagged(signature->normTypeAt(0));
     if (tagged == nullptr || !tagged->isTagged() ||
-        tagged->payloadType() != signature->exitType()) {
+        !tagged->payloadType()->equals(signature->exitType())) {
         return nullptr;
     }
     return tagged;

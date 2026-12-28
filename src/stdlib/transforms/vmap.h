@@ -92,7 +92,7 @@ struct VmapGraph {
 /// port the lift gives it takes rows, and its lifted answer's members take rows of their own.
 camel::core::type::FunctionType *vmapSignature(camel::core::type::FunctionType *function);
 
-/// Builds the batched graph of `function` and prints what it built.
+/// Builds the batched graph of the function value `function` and prints what it built.
 ///
 /// `captured` is the closure tuple of the function *value* being transformed: the values the
 /// function captured where it was written. They are not the graph's to know -- a graph the front
@@ -103,18 +103,9 @@ camel::core::type::FunctionType *vmapSignature(camel::core::type::FunctionType *
 /// `family` is the rule set whose laws every primitive of the body is replaced by
 /// (`reinterp_operator.h#ruleFamilyOfCall`): the walk asks it and nothing else.
 ///
-/// `signature` is the batch signature the caller decided `function` batches to (`vmapSignature`
-/// for its type, the batch of the lifted signature for a function value a forward transform
-/// lifted -- a lift of a declaration keeps an open signature, which cannot carry the `Jvp` label,
-/// so the type layer cannot name it and the record the lift left on the graph can); null refuses
-/// by name.
-VmapGraph buildVmapGraph(
-    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, const ::Tuple *captured, std::ostream &os,
-    const camel::core::RuleFamily &family, camel::core::type::FunctionType *signature);
-/// Builds the batched graph for the function value `function`: its graph is batched and its
-/// Program and table are the base the result is made over. The batch signature is chosen here,
-/// once: `vmapSignature` on the graph's type, or, for a graph whose signature is a lift of an open
+/// Its graph is batched and its program and table are the base the result is made over. The batch
+/// signature `signature` the caller decided `function` batches to is read from `answerSignature`
+/// (`vmapSignature` on the graph's type, or, for a graph whose signature is a lift of an open
 /// declaration (no label can stand on it; the record `liftedSourceOf` reads names it), the batch of
 /// that lifted signature (`vmapMemberSignature`).
 ///

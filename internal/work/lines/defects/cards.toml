@@ -54,3 +54,13 @@ done = "rnn_residual.prl 四后端绿（期望 0）；对 374 表 NEW 0；规则
 id = "C-1216-1034"
 do = "benchmarks/resnetbn/model.cml 与生成器不一致（gen_model_cml.py --check exit 1；main/run_benchmark 体）；最近改 benchmarks/resnetbn 为 0fec1561296 / ee550f53dc8 → 重生成或改回，model-generators 转绿。"
 done = "model-generators 转绿；重生成一次核 0 差；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1046"
+do = "缓存不写源码内容摘要：UnitCacheKeys::sourceDigest 无人赋值、unit_cache.cpp:1263 恒写 \"digest -\" → 重新检出/拷贝/只 touch 都失效（cache.cn.md 4.1 第 1 条）；写侧算摘要（后台线程）、读侧不动（大小时间没变不读源码）；只 touch 命中、内容改失效；入已有失效表用例不另开计划；报摘要占写缓存毫秒。"
+done = "只 touch 仍命中、改内容才失效；已有失效表用例中（不加新计划）；报摘要占写缓存毫秒；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1051"
+do = "fvm `IndirectSite` 缓存 (callee graph, closure program) 的 entryPc：版本入口退掉、区间归还后二次调用命中缓存、不再问 graphEntryPc；区间若被别的编译复用会跳到旧 pc。1019 交回发现，另开卡修。"
+done = "入口退掉/区间复用后二次调用不跳旧 pc（命中缓存前核版本/区间或随释放清缓存）；新用例（含复用区间）四后端；规则 29/30、guards/AST/traces、树净/枝尖/merge-tree。"

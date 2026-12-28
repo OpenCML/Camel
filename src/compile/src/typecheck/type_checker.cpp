@@ -1302,6 +1302,36 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// A null test the compiler reads out of a comparison with `null`: `x == null` is the tag
+    /// test of the value, not a comparison of two values (design principles 3.7), and `x != null`
+    /// the negation of that test. The record names the tag test and the side the written operator
+    /// negates it on; the graph builder builds the test from the record and chooses no comparison
+    /// of its own. A value whose type is never null is still the tag test here: the builder gives
+    /// its fixed answer and the warning.
+    void recordNullTest(const gct::node_ptr_t &node, bool negated) {
+        gct::TypedTree::SelectedDecl selected;
+        selected.kind                     = gct::TypedTree::SelectedDecl::Kind::Rule;
+        selected.resolvedOperator.uri     = std::string(camel::core::uri::TagIsNull);
+        selected.resolvedOperator.oper    = camel::core::oper::TagIsNull;
+        selected.resolvedOperator.negated = negated;
+        recordSelected(node, selected);
+        auto facts            = std::make_shared<gct::TypedTree::ResolutionRecord>();
+        facts->status         = gct::TypedTree::ResolutionRecord::Status::Selected;
+        facts->candidateCount = 1;
+        if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+            record->resolution    = facts;
+            gct::Tree *recordTree = gct::Tree::of(node);
+            if (overlayDepth_ > 0 && (captureIdentitiesToTree_ || publishConditionRecords_) &&
+                recordTree != nullptr && (recordTree == &tree || publishConditionRecords_)) {
+                gct::TypedTree &target = recordTree == &tree ? *typed : recordTree->typed();
+                gct::TypedTree::TypedNode &published = target.entry(recordTree->idOf(node));
+                published.resolution                 = facts;
+                published.selected                   = record->selected;
+            }
+        }
+        recordType(node, Type::Bool());
+    }
+
     /// D5: a use that captures its declaration marks the declaration's binding entry. The normal
     /// walk writes the tree record; a rest/with-rest body walk keeps its types in the private
     /// overlay, so it also marks the original node's tree record (the copy a GIR lazy fallback
@@ -8831,6 +8861,25 @@ struct TypeChecker::Impl {
                     }
                     peeledResolution.resultType = result;
                     resolution                  = std::move(peeledResolution);
+                }
+            }
+        }
+        // `x == null` / `x != null` (an equality or inequality group written with two operands,
+        // one of them the `null` literal) is the tag test of the value, not a comparison of two
+        // values (design principles 3.7): the record names that test, and whether the written
+        // operator negates it. `null == null` and a subject type that takes no value are not a
+        // test of anything and keep the reading they had.
+        if (site.kind == UseSiteKind::Operator && tapp == nullptr && withNode == nullptr &&
+            site.withArgs.empty() && site.normArgs.size() == 2 && node->size() == 3 &&
+            (camel::core::isEqualityOperatorGroup(name) ||
+             camel::core::isInequalityOperatorGroup(name))) {
+            const bool nullFirst  = isNullLiteral(node->at(1));
+            const bool nullSecond = isNullLiteral(node->at(2));
+            if (nullFirst != nullSecond) {
+                Type *subjectType = site.normArgs[nullFirst ? 1 : 0].type;
+                if (!takesNoValue(subjectType)) {
+                    recordNullTest(node, camel::core::isInequalityOperatorGroup(name));
+                    return;
                 }
             }
         }

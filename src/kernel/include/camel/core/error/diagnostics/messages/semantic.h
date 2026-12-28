@@ -121,7 +121,8 @@ enum class SemanticDiag : uint32_t {
     // more than one overload takes: several candidates in the pass being used, never
     // settled by declaration order (design principles 7.1). Renamed from
     // AmbiguousOperatorCall when it became the report for every call; the code is unchanged.
-    AmbiguousCall = 0x0000F4,
+    AmbiguousCall          = 0x0000F4,
+    ModuleCacheBodyMissing = 0x0000F5,
     // Design principles log 2.13 and the defects found with it: 0x110
     // and up.
     DeclaredTypeMismatch = 0x000110,

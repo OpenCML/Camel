@@ -534,6 +534,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::ModuleCacheBodyMissing,
+            {
+                "ModuleCacheBodyMissing",
+                "Module '{0}' was declared from the facts in its cache record, and its body could not be read from the cache.",
+                "A record whose declarations are read as facts gives the unit's body too: a record that states the declarations and not the body leaves the module no declaration text to build its bodies from. Removing the cache entry lets the module be compiled from its source.",
+            },
+        },
+        {
             SemanticDiag::DeclaredTypeMismatch,
             {
                 "DeclaredTypeMismatch",
