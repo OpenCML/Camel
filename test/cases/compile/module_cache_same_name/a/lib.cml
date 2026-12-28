@@ -6,6 +6,9 @@ export type P = { n: int }
 
 export type E = enum { A(int), B }
 
+/** The top-level value its `one` unit reads as `lib::bias`. */
+export let bias = 3
+
 export func make_p() => P {
     return { n: 7 }
 }
