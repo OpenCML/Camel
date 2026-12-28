@@ -2037,3 +2037,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 974（lane-graph-fuse）：r10 全量已起后按 D-1229-50 停了自己的 run 27008-20261229034129（state=cancelled、exit 10、lock 已放、host pid 266377 结束、checkout free）；改点名跑（未换底，尖 f056383e7a / 底 7d5ccafd06）：-Plan 23 个计划 = opt/jit_compile（含 11 条）+ feat/compile 15 个 module_cache_* + feat/modules 4 个 module_cache_* + feat/tools/envtable + unitcache + feat/mm/writings（974 改过期望/工具的），-Build release -Tier fast -Backends all -Jobs 8 -Check ast-hashes,process-traces,check-doc-links。
 - 1107（lane-moved-witness）：只读审计已交（plans/accepted/wrapsInto/wraps/wrappers/wrapEdges 等容器；方案按程序序 + accepted 拓扑约束 + wraps 按 wrapEdges 首现序；**wrapper 图写序不做全局首边序**；不含 TypeId/指针序）；等落点后切 `lane/C-1216-1107-emit-order`（今 1091 已落 572c → 切枝可用）。
 - 卡：**1110（defects）nested.confusion known-fail**；1108（module-cache，Q2 界线计数）；1109（language，数字数组运算语言自带）。**下一可用号 1111。**
+
+## 2026-12-29T03:54+08:00 关卡 C-1216-1091（572c49a50a）：族报告取记录拒绝的声明成员；4 点名 PASS；-Changed 4125/4111/5/9 [NEW] 0 对 380；枝 d80755da9b 合入 572c49a50a。

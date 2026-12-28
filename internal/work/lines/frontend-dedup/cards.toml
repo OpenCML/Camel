@@ -24,11 +24,6 @@ do = "1063 重做（D-1229-43）：match type 挑臂三态（匹配/不匹配/�
 done = "66 条 is_* 变 Selected（-Changed 对 380 表 NEW 0）；新小例绿；与 1050 同段对齐不重复；答「rules 已定时 Match<rules> 为何算不出、缺哪条记录」；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1058"
-do = "1047 第 4 步反馈 D：显式 with 实参应用位置记录不选声明——partial_application.overload_choice:39/42/45（scale<2>、at<[7.0,8.0]>、half<3>）、values:68（scale<0.5>）resolution==nullptr，旧 builder 靠图自选；检查器在此写出已选声明与绑定或 Undecided。"
-done = "四例记录有已选声明/绑定或明确 Undecided；-Changed 无新红；附 D-1229-39 五口子只读计数+各一例（已给、五口子都>0）；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1097"
 do = "1047 第 4 步收尾 A（D-1229-45）：五口子命中按甲（最终编过）/乙（最终被拒）在日志复分（只跑命中文件）；②同签名多声明：when 检查器判完、记录存选中声明的稳定身份（模块+声明序号），构建器按身份取图，writtenMatches 整段删；⑤无记录三处（装饰器块/枚举/部分应用）补检查器走查，与 1058 一并。"
 done = "② writtenMatches 整段删、构建器按身份取图；⑤三处检查器走查补上、命中转记录；甲/乙分类表交回；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

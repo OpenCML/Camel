@@ -21,11 +21,6 @@ do = "带 with 参数的泛型函数作值/作 with 实参：只做规则已允�
 done = "全写明 with 的泛型函数作值/作 with 实参成立且记录写对；bindGenericAs 个数比较删净照读记录；无 with 形态不变；三条示例不动；另回一句普通函数默认 with 同位置接受/拒绝+一例；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1091"
-do = "1091：defun 报 family 类型取了同族纯端口（members.front() 按 TypeId 先到），冷热 TypeId 序不同→输出不同。修：族类型取各变体效应并集（原则 7.2，用文件里分派处已有那份；无变体族按声明）；报告与诊断共用小函数，members.front()->type->toString() 几处换掉；不改期望；另列 TypeId/指针次序影响输出图处。"
-done = "冷热同形、family_shape 转绿；效应并集只由程序决定；报告/诊断同一小函数；TypeId/指针次序影响输出图的处清单；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1101"
 do = "974 同类隐患：src/stdlib/tiles/src/shape_metadata.cpp:34 everyDirectCall 用 graph->staticGraphRefs()（by-value 视图）判「是否被当函数值持有」，by-name 静态引用会漏；需 program-aware 的 static 视图（或复用 reachable 按名解析）。先只读确认漏判例再修。"
 done = "tiles everyDirectCall 对 by-name 静态引用不漏判（program-aware 静态视图或复用 reachable）；一例钉住；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
