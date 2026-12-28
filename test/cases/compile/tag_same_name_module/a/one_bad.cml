@@ -1,0 +1,15 @@
+/**
+ * Writes the tag `t` of the `lib` beside it with two arguments, while that module's `t` declares
+ * one: the use is refused, naming the tag `lib::t` and the one parameter the tag takes. The `lib`
+ * of the other directory declares a `t` with two parameters; the two declarations are two tags.
+ */
+import lib
+
+#lib::t(1, 2)
+func marked() => int {
+    return lib::mark()
+}
+
+export func go() => int sync {
+    return marked()
+}

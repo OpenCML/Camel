@@ -1486,6 +1486,9 @@ bool restoreTagDecls(
         one.exported                = row.exported;
         one.decl.module             = module.name();
         one.decl.ident              = row.ident;
+        // The key the registry files the declaration under: the unit's module identity and the
+        // name, the same key the source declaration got (the display name stays `module::ident`).
+        one.decl.machineKey         = camel::core::tag::machineKey(module, row.ident);
         one.decl.on                 = static_cast<camel::core::tag::Positions>(row.on);
         one.decl.typeParams         = row.typeParams;
         one.decl.functionTypeParams = row.functionTypeParams;

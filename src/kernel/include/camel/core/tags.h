@@ -91,6 +91,12 @@ struct Decl {
     std::string module;
     /// The name alone, as the module writes it.
     std::string ident;
+    /// The key the registry files this declaration under when it is not the display name: the
+    /// declaring module's identity, a colon, and the name alone (`@entry/a/lib.cml:t`). Two
+    /// modules of one name are two keys. Empty for a tag the core or a C++ module declares:
+    /// those are filed under `name`. The display name (`name`, `module`, `ident`) stays what a
+    /// reader sees, in a dump, an error or the facts' key name.
+    std::string machineKey;
     Positions on = NoPosition;
     std::vector<TagParam> params;
     /// The type parameters the tag declares (`::<F>`), as written. A tag carries no instance of
@@ -142,13 +148,23 @@ struct Decl {
 using TagId = uint32_t;
 inline constexpr TagId kNoTag = 0;
 
-/// Registers `decl` (or replaces the tag of the same qualified name) and returns its id.
+/// The key the registry files the tag `ident` declared by `module` under: the module's identity,
+/// a colon, and the name alone (`@entry/a/lib.cml:t`). Empty when the module has no identity or
+/// the name is empty: the declaration is then filed under its display name. The one place this
+/// key is made; a tag's display name (`module::ident`) is not this key.
+std::string machineKey(const module::Module &module, const std::string &ident);
+/// Registers `decl` (or replaces the tag filed under the same machine key, else the same name)
+/// and returns its id. A declaration with a machine key is filed under it, so two same-named
+/// modules each keep their own tag; the display name is unchanged.
 TagId declare(Decl decl);
 /// The declaration of `id`; nullptr for kNoTag.
 const Decl *get(TagId id);
-/// The tag whose qualified name is `name`, when one is declared.
+/// The tag whose display name is `name`, when one is declared. The first declaration under the
+/// name answers; a tag of a module is reached there only when it is the only one with that name
+/// (a program reaches a module's tag through its import, or its module's declared tags).
 std::optional<TagId> find(std::string_view name);
-/// The tag `ident` of the module `module` (empty for the core's own), when one is declared.
+/// The tag `ident` of the module `module` by display name (empty for the core's own), when one
+/// is declared: the display lookup, as `find(name)`.
 std::optional<TagId> find(std::string_view module, std::string_view ident);
 /// The tags the core declares whose parameters carry written types (`from`, `impl`, `on`). The
 /// compiler resolves their written types once, while the prelude is built; the tags of a module

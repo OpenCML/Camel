@@ -1,0 +1,12 @@
+/**
+ * Loads both `lib` modules (through `a.one_bad` and `b.one`) and imports the bad unit: the tag
+ * use in `a.one_bad` is refused even though the other `lib`'s tag has the two parameters it
+ * writes, because the use names the tag of the module beside it.
+ */
+import a.one_bad as one_bad
+import b.one as one_b
+
+func main() sync {
+    println(one_b::go())
+    one_bad::go()
+}
