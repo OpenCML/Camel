@@ -71,7 +71,7 @@ TransposeGraph buildTransposeGraph(
     //
     // Only the operator's own call site is compared: `promisedToTheOperator` is what the kernel
     // says, and it is false for a member the walk builds for a *call inside a body*, whose caller
-    // writes its type with the captures in hand (`calleeNeeds`) and therefore fills them. Comparing
+    // writes its type with the captures in hand (the requirements table) and fills them. Comparing
     // there would refuse the honest `index_into` over an array whose extent only the caller knows
     // -- the value is carried, the adjoint is built from `ct` and a known value, and the rule
     // allows exactly that.
@@ -88,7 +88,7 @@ TransposeGraph buildTransposeGraph(
             // so), or a capture of the body's own (a value nobody can pass).
             TransposeRefusal refusal;
             refusal.graph = function->name();
-            const std::vector<size_t> &values = state.calleeNeeds[{function, {}}];
+            const std::vector<size_t> &values = needsOf(state, state.program, function, {});
             // The parameters past the first one whose value the body reads: each is a port of the
             // member too, and naming only the first would leave a reader with a count that does not
             // add up. Printed after the parameter the sentence names.

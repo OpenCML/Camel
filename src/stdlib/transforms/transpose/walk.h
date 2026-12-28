@@ -17,6 +17,7 @@
 #include "camel/runtime/node_operator_view.h"
 #include "lift.h"
 #include "rule_expand.h"
+#include "split.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/forward.h"
@@ -59,6 +60,21 @@ uint32_t executingRegionOf(const rt::GCGraph &graph, gc_node_ref_t ref);
 /// it, exactly as `jvp` lifts one graph per callee) and the callees already transposed, so that
 /// two calls of one function call one graph.
 struct ExpansionCache;
+struct TransposeState;
+
+/// What one transposition knows about its members (`TransposeShared`, `walk.cpp`): the needs, one
+/// answer per graph and place set, and the cuts, one per graph.
+struct TransposeShared;
+
+/// What the transposition has found `graph` (held by `program`) needs with `participates`; `half`
+/// is 0 for the graph itself, 1/2 for the forward/backward half of the cut that made it.
+std::vector<size_t> &needsOf(
+    TransposeState &state, const camel::runtime::Program *program,
+    const camel::runtime::GCGraph *graph, const std::vector<bool> &participates,
+    std::uint8_t half = 0);
+
+/// The cut of `callee`, built once per graph into the table's own draft group.
+SplitGraph &cutOf(TransposeState &state, camel::runtime::GCGraph *callee, std::ostream &os);
 
 struct TransposeState {
     camel::runtime::GraphDraftGroup &group;
@@ -84,12 +100,9 @@ struct TransposeState {
     /// ask one.
     const camel::core::RuleFamily family;
     /// True inside a *probe*: the scratch build that discovers what a member needs, whose answer is
-    /// thrown away with its draft (see `buildTransposeMember`). A probe never probes.
+    /// thrown away with its draft (see `buildTransposeMember`); its walk asks a callee only for
+    /// needs.
     bool inProbe = false;
-    /// What each member needs, keyed by the graph whose member it is. A call site reads this before
-    /// it computes the type it calls with: the capture ports are part of that type, so the set has
-    /// to be known before the signature is written, not after the build that uses it.
-    std::map<MemberKey, std::vector<size_t>> calleeNeeds;
     /// Why the walk stopped, recorded at the site that stopped it. A probe carries a state of its
     /// own, so a probe's refusal never becomes the answer of the build that made it.
     TransposeRefusal refusal;
@@ -118,8 +131,11 @@ struct TransposeState {
     const ::Function *origin = nullptr;
     /// The closure-call expansions this transposition made (`transpose/closure_expand.h`), shared
     /// with every probe it runs: the graph a probe expands and the graph the build after it expands
-    /// are then one graph, so the `calleeNeeds` entry naming it is one entry.
+    /// are then one graph, so the requirements entry naming it is one entry.
     std::shared_ptr<ExpansionCache> expansions;
+    /// The members' requirements and the cuts, shared by every probe and the build after it
+    /// (`TransposeShared`), so the table outlives the probe state that asked first.
+    std::shared_ptr<TransposeShared> shared;
 };
 
 /// One call of a closure, as skeleton 6.1 reads it: the callee is its **code with the captures as
@@ -317,12 +333,13 @@ struct WalkContext {
     const std::vector<bool> *participates = nullptr;
     const LiftedParameters *places        = nullptr;
     /// Whether this member is built for a call inside a body: its caller holds the source call's
-    /// argument for every parameter and fills the value ports the body asks for
-    /// (`calleeNeeds`), so a value the body cannot forward from the member's own ports is asked
-    /// for and becomes a port of the member (design principles 9.9). The operator's own
-    /// transposition has its shape promised by its type and no caller to fill a value port, so
-    /// there a value is refused where it stands (`transpose_many_parameters.cml`: the pullback of
-    /// the whole rule with respect to the tangents themselves).
+    /// argument for every parameter and fills the value ports the body asks for (the table), so a
+    /// value the body cannot forward from the member's own ports is asked for and becomes a port
+    /// of the member (design principles 9.9). The operator's own transposition has its shape
+    /// promised by its type and no caller to fill a value port, so there a value is refused where
+    /// it stands
+    /// (`transpose_many_parameters.cml`: the pullback of the whole rule with respect to the
+    /// tangents themselves).
     bool builtForACallSite = false;
     /// The tables the walk keeps about the member it is building. Borrowed: the walk sizes them.
     WalkBookkeeping book;
@@ -733,11 +750,13 @@ LengthlessReadAnswer transposeLengthlessElementRead(
 /// Builds the transposed member of one function into state's group and answers whether it did.
 /// `builtForACallSite` says whether a call site inside a body asked for this member and holds its
 /// arguments (and so fills the value ports its body asks for); the operator's own transposition
-/// (`buildTransposeGraph`) passes nothing.
+/// (`buildTransposeGraph`) passes nothing. `cutSource`: the member is the backward half of that
+/// graph's cut, so its needs are filed under the source graph and half 2.
 bool buildTransposeMember(
     TransposeState &state, camel::runtime::GCGraph *function, const GraphId member,
     std::ostream &os, const std::vector<bool> &participates = {},
-    std::vector<size_t> *needs = nullptr, bool builtForACallSite = false);
+    std::vector<size_t> *needs = nullptr, bool builtForACallSite = false,
+    camel::runtime::GCGraph *cutSource = nullptr);
 
 /// Builds the transposed member of a function that declares `#vjp(rule)` and is called with
 /// tangents: the member is the rule, called with the call's values and the cotangent, and it
