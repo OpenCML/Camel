@@ -1,0 +1,18 @@
+/**
+ * A generic function's guarded `match type` case is found in the module that wrote it: `is_plain`
+ * (types.cml) walks `fields T` with `case _ when is_plain::<F>() => 0` and `case _ => ''`, and a
+ * program that asks it about a struct gets the answer its fields give -- `true` for a struct of
+ * pure data, `false` for one holding a string -- though the instance of the walk is built while
+ * this module is being compiled (design principles 7.5, 6.4).
+ */
+
+import { is_plain } from types
+
+type Point = { x: int, y: f32 }
+type Named = { name: string, n: int }
+
+func main() sync {
+    println(is_plain::<Point>())
+    println(is_plain::<Named>())
+    println(is_plain::<int>())
+}

@@ -48,8 +48,9 @@ bool isValueType(const Type *type);
 bool endsFlow(const Type *type);
 /// What the refusals say std::cpp translates.
 inline constexpr const char *kTranslatedTypes =
-    "std::cpp translates numbers (real and complex), bool, string, enums, arrays, tuples, structs, T?, T!, "
-    "functions and var variables of these, and void";
+    "std::cpp translates numbers (real and complex), bool, string, enums, arrays, tuples, structs, "
+    "T?, T!, "
+    "functions, streams and var variables of these, and void";
 
 /// A C++ string literal of `bytes`: printable ASCII as it is, everything else as an octal
 /// escape (an octal escape takes at most three digits, so a digit after it stays a digit).
@@ -131,6 +132,11 @@ class ProgramValues {
     /// Whether `type` is one of the scalars whose C++ value is the whole slot.
     bool slotScalar(const Type *type) const;
 
+    /// Whether the program spells a stream type (`T..`): the generated file then includes
+    /// camel/standalone/stream.h, the header that holds the value. A program that spells none
+    /// is written as before.
+    bool usesStream() const noexcept { return usesStream_; }
+
   private:
     std::string hoist(const std::string &type, const std::string &expr, const std::string &hint);
 
@@ -143,6 +149,7 @@ class ProgramValues {
     std::string constants_;
     NameScope names_;         // the declared types
     NameScope constantNames_; // the constants, in namespace lit
+    bool usesStream_ = false; // a stream type was spelled (type() answered rt::Stream<...>)
 };
 
 } // namespace camel::passes::cpp

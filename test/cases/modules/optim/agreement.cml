@@ -113,7 +113,7 @@ func decayed(w: f32[?]) => f32[?] {
 // bit; a NaN makes it NaN, which is a mismatch too.
 func difference::<A, B>(a: A, b: B) => (float, int) {
     return match type A {
-        case struct | tuple => static loop t = (0.0, 0) for n, _ in fields A do plus(t, difference(a.[n], b.[n]))
+        case struct | tuple => (static loop t = (0.0, 0) for n, _ in fields A do plus(t, difference(a.[n], b.[n])))->last_or<(0.0, 0)>
         case float => (math::abs(a - b), 1)
         case f32 => (float(math::abs(a - b)), 1)
         case _ => (float(sum(abs(a - b))), 1)

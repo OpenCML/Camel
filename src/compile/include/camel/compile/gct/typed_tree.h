@@ -150,6 +150,16 @@ class TypedTree {
         /// The selected generic's type variables, by name, and the ordered list of its bindings.
         camel::core::type::type_bindings_t bindings;
         std::vector<Type *> typeBindings;
+        /// A parameter the call left out and the selected declaration's own written default filled:
+        /// which list (`with`, else ordinary), the parameter's position, and the default's
+        /// expression -- its value, with its source: the declaration's written default. The graph
+        /// builder completes the call from these slots and never looks a default up by name or URI.
+        struct FilledDefault {
+            bool isWith         = false;
+            std::uint32_t index = 0;
+            const Node *value   = nullptr;
+        };
+        std::vector<FilledDefault> filledDefaults;
         /// The selected answer for each round of a static expansion, by the round path the
         /// checker walked: the type bindings the round checked with and the checked copy the
         /// round selected. A body is walked once per round on the same node, so `bindings` and
@@ -373,6 +383,12 @@ class TypedTree {
         /// from round to round (`for n in fields T do t.[n]`), by the round path the checker
         /// walked. An empty value is a key the checker reported as not constant in that round.
         std::map<TypeOfRoundPath, std::optional<std::string>> staticAccessRoundKeys;
+        /// The case a value-level `match type` selects, by the static round the selection was made
+        /// in: the arm whose pattern selected the subject and whose guard, when it has one, held.
+        /// The graph builder builds that arm and decides nothing about the guard itself. A round
+        /// with no entry was left open by this stage (an open subject, a guard it cannot read),
+        /// and the builder makes the selection there as it does for a case no round records.
+        std::map<TypeOfRoundPath, Node *> typeMatchRoundCases;
         /// The completion of a lambda's signature from the function type of its position; see
         /// `LambdaCompletion`. Absent where the lambda needed none, or where the position is
         /// not settled yet (a template body's type variable; a call argument whose call has not

@@ -900,17 +900,23 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     // (design principles 6.4): the declaration is where they are written, and the
     // rule the call resolves to is what names them. Evaluated here, once, so that a call that
     // leaves a parameter out takes the one value. The owner is the declared signature: a call to
-    // a native operator recovers it from the operator group, which is all a `from` clause leaves.
+    // a native operator reads the declaration's rules from the operator group, and each rule's
+    // signature is the declaration's own -- the one key its defaults are kept under.
     if (GCT::Tree::of(gct)->parameterDefaultsOf(gct) != nullptr) {
         evaluateDefaults(gct, funcType, funcType, false);
-        if (const auto found = defaults_.find(funcType); found != defaults_.end()) {
-            // The declaration keeps its defaults under its signature; a call to a native operator
-            // reaches them through the group entry's URI, which is the one name the call and the
-            // declaration share.
-            nativeDefaults_[uri] = found->second;
-        }
     }
     auto resolver = camel::core::type::DeclaredFuncTypeResolver::create(funcType);
+    // The resolver keeps its own closed copy of the declaration's signature, and that copy is the
+    // signature a rule's calls read (declaredSignature; fixedSignature for a declaration without
+    // type variables): the same defaults answer under it too, so a rule finds its declaration's
+    // defaults by the signature it names, never by a URI or a name.
+    if (const auto written = defaults_.find(funcType); written != defaults_.end()) {
+        if (FunctionType *closed = resolver->declaredSignature();
+            closed != nullptr && closed != funcType) {
+            const DeclarationDefaults carried = written->second;
+            defaults_.emplace(closed, carried);
+        }
+    }
     // A declaration stands for an operator of this module (design principles 14.1): the prefix
     // of its URI is the module's own name, or one of the protocols the module answers on (a module
     // whose operators are not named after it, like `random`, answers on `rand:`). The protocols are

@@ -1224,35 +1224,29 @@ Builder::defaultsOfCallee(node_handle_t callee, bool isWith) const {
     }
     const auto &target = nodeGraphOf(callee)->drefTarget(callee);
     if (!std::holds_alternative<graph_vec_ptr_t>(target)) {
-        // A native operator: its declaration's defaults are kept under the URI of the group's
-        // entry, and each entry is one declaration. A group whose fixed entries are not one
-        // signature says nothing about which declaration a call means, and gets none.
+        // A native operator: each rule is one declaration, and a declaration keeps its defaults
+        // under its own signature -- the one statement of what its calls may leave out. The
+        // first rule whose declaration writes a default answers; a rule that declares none says
+        // nothing about the others.
         if (!std::holds_alternative<oper_group_ptr_t>(target)) {
             return nullptr;
         }
-        FunctionType *same     = nullptr;
-        const std::string *uri = nullptr;
         for (const auto &[entryUri, resolver] : std::get<oper_group_ptr_t>(target)->resolvers()) {
-            FunctionType *fixed = resolver ? resolver->fixedSignature() : nullptr;
-            if (fixed == nullptr && resolver) {
-                fixed = resolver->declaredSignature(); // a generic declaration is one too
-            }
-            if (fixed == nullptr) {
+            (void)entryUri;
+            if (resolver == nullptr) {
                 continue;
             }
-            if (same != nullptr && same != fixed) {
-                return nullptr;
+            FunctionType *declared = resolver->fixedSignature() != nullptr
+                                         ? resolver->fixedSignature()
+                                         : resolver->declaredSignature();
+            if (declared == nullptr) {
+                continue;
             }
-            same = fixed;
-            if (uri == nullptr && nativeDefaults_.contains(entryUri)) {
-                uri = &entryUri;
+            if (const auto *values = defaultsOf(declared); values != nullptr) {
+                return values;
             }
         }
-        if (uri == nullptr) {
-            return nullptr;
-        }
-        const auto &values = isWith ? nativeDefaults_.at(*uri).with : nativeDefaults_.at(*uri).norm;
-        return values.empty() ? nullptr : &values;
+        return nullptr;
     }
     const auto graphs = std::get<graph_vec_ptr_t>(target);
     // One declaration: an overload set has one signature per declaration, and a name is not
@@ -1311,7 +1305,15 @@ std::optional<Builder::CalleeSet> Builder::declarationsOfCallee(node_handle_t ca
                 CalleeDeclaration declaration;
                 declaration.uri = uri;
                 if (resolver != nullptr) {
-                    declaration.owner = resolver.get();
+                    // The declaration's defaults are kept under its signature (the published one,
+                    // which fixedSignature/declaredSignature name); that signature is the owner a
+                    // named call reads the default from.
+                    FunctionType *declared = resolver->fixedSignature() != nullptr
+                                                 ? resolver->fixedSignature()
+                                                 : resolver->declaredSignature();
+                    declaration.owner      = declared != nullptr
+                                                 ? static_cast<const void *>(declared)
+                                                 : static_cast<const void *>(resolver.get());
                     // A rule that fixes its signature answers from it; one whose result follows
                     // its arguments answers from the signature it writes, which is the text
                     // `inspect --ops` prints for it.
@@ -1367,14 +1369,6 @@ bool Builder::anyDeclarationDefaults(const CalleeSet &set, size_t position, bool
             if (const auto defaults = defaults_.find(declaration.owner);
                 defaults != defaults_.end()) {
                 values = &defaults->second;
-            }
-        }
-        if (values == nullptr && !declaration.uri.empty()) {
-            // A body-less declaration keeps its defaults under its URI (a call to a native
-            // operator reaches no graph of the declaration).
-            if (const auto native = nativeDefaults_.find(declaration.uri);
-                native != nativeDefaults_.end()) {
-                values = &native->second;
             }
         }
         if (values == nullptr) {
@@ -1537,8 +1531,8 @@ void Builder::bindNamedArgumentsToDeclarations(
 }
 
 bool Builder::completeWithFor(
-    const void *owner, const std::string &uri, FunctionType *signature,
-    std::vector<Argument> &inputs, camel::core::type::type_vec_t &types) {
+    const void *owner, FunctionType *signature, std::vector<Argument> &inputs,
+    camel::core::type::type_vec_t &types) {
     // A pack among the `with` parameters (`with <..ws>`) is not a parameter a call names or a
     // default fills: it stands for the `with` arguments a call writes beyond the fixed ones
     // (design principles 6.4, 7.6), so the parameters to complete end before its `void` slot.
@@ -1549,8 +1543,6 @@ bool Builder::completeWithFor(
     const std::vector<std::optional<ParameterDefaultValue>> *defaults = nullptr;
     if (const auto found = defaults_.find(owner); found != defaults_.end()) {
         defaults = &found->second.with;
-    } else if (const auto native = nativeDefaults_.find(uri); native != nativeDefaults_.end()) {
-        defaults = &native->second.with;
     }
     std::vector<Argument> completed(inputs);
     completed.resize(arity);

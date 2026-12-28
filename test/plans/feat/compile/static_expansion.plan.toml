@@ -457,6 +457,19 @@ assert(input.normalized.stdout.trim() === want, `static loop over a sequence cha
 timeout_ms = 8000
 
 [[tests]]
+name = "static_loop_value_matches_loop"
+desc = "A `static loop` hands out the same sequence as the `loop` that runs the same rounds: the state after each round, the initial value not among them, no round an empty sequence, and a tuple per round when there are several states. Four rounds of one state, no round at all and three rounds of two states all compare equal, the sequence has one item per round, and a two-state round is a tuple."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_loop_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true true true\n4 0 3\n6 15\n(3, 2)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "static_loop_sequence_graph_matches_unrolled"
 desc = "The graph of `static loop acc = 0 for i in 0..3 do acc + t.[i]` is the graph of the hand-written `((0 + t.0) + t.1) + t.2`: nothing of the interval is left in the graph (no array of its elements is made), and no SLOOP, LOOP, SFOR, SACC or PICK node stands where the loop was written."
 case = "../../../cases/compile/static_expansion/static_loop_sequence_graph.cml"

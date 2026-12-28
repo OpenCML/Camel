@@ -25,7 +25,7 @@ func halves() => bool {
 }
 
 func sum_positions(t: (int, int, int)) => int {
-    return static loop acc: int = 0 for j in indices t do acc + t.[j]
+    return (static loop acc: int = 0 for j in indices t do acc + t.[j])->last_or<0>
 }
 
 func main() sync {

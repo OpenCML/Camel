@@ -1,12 +1,13 @@
 /**
- * The graph of a `static loop` over a sequence is the hand-written expansion of the same rounds:
- * `for i in 0..3 do acc + t.[i]` is `((0 + t.0) + t.1) + t.2`, one ACCS per round in order, and
- * nothing of the interval is left in the graph -- no array of the elements is made, and no SLOOP,
+ * The graph of a `static loop` over a sequence, with `->last_or<0>` taking the sequence's last
+ * state, is the hand-written expansion of the same rounds: `for i in 0..3 do acc + t.[i]` is
+ * `((0 + t.0) + t.1) + t.2`, one ACCS per round in order, and nothing of the interval is left in
+ * the graph -- no array of the elements is made, no sequence of the states is left, and no SLOOP,
  * LOOP, SFOR, SACC or PICK node stands where the loop was written.
  */
 
 func loopSum(t: (int, int, int)) => int {
-    return static loop acc = 0 for i in 0 .. 3 do acc + t.[i]
+    return (static loop acc = 0 for i in 0 .. 3 do acc + t.[i])->last_or<0>
 }
 
 func unrolled(t: (int, int, int)) => int {

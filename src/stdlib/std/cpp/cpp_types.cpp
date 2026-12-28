@@ -1204,18 +1204,17 @@ std::optional<std::string> ProgramValues::type(const Type *t, std::string_view p
         declarations_ += decl;
         out = name;
     } else if (t->code() == TypeCode::Stream) {
-        // `T..` is a recipe and has no C++ spelling here: the function-value spelling it used to
-        // have (`() => (T, T..)?`) was the second encoding, which `T..` no longer is
-        // (docs/internals/exec-relation.cn.md 9). A stream is a value no source this pass writes
-        // can hold, so the program is refused where the construct that holds one is written, and
-        // the refusal says which type it was about: leaving the type unspelled would refuse the
-        // program far from the construct that asked for it.
-        throw Refusal{
-            nullptr,
-            camel::runtime::kInvalidNodeRef,
-            "a stream type (a recipe, `T..`) is a value this pass has no source for: std::cpp has "
-            "no spelling for a stream type, so a program that holds one cannot be translated",
-            true};
+        // `T..` is a value, a recipe: a counted handle to the code of one round and the values it
+        // captured (docs/design/targets/cpp.cn.md 3). The generated file holds it as a stream of
+        // the stream header (camel/standalone/stream.h): constructing one runs no round, and each
+        // consumption opens an activity that runs the recipe from its start (section 5). The
+        // header joins the generated file only when a stream type is spelled: a program that
+        // holds none is written as before (ProgramValues::usesStream).
+        const auto *stream = static_cast<const StreamType *>(t);
+        if (auto e = payload(stream->elemType(), prefix)) {
+            out         = std::format("rt::Stream<{}>", *e);
+            usesStream_ = true;
+        }
     } else if (t->code() == TypeCode::Function) {
         const auto *fn = static_cast<const FunctionType *>(t);
         auto result    = type(fn->loweredExitType(), prefix);

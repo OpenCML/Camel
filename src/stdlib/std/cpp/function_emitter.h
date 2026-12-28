@@ -187,20 +187,64 @@ class FunctionEmitter {
     /// what the rounds give, or the first round's result that is a value.
     void lowerEach(
         Frame &frame, gc_node_ref_t each, const std::vector<gc_node_ref_t> &order, Block &out);
-    /// What walking an array or an interval opens: the array the rounds read and the index of the
-    /// next one.
+    /// A JOIN (`followed_by`, an array literal with a spread): its segments in the order they
+    /// run, each spreading its own result -- a stream through an activity, an array by its first
+    /// dimension, a single value once -- with the terminal a segment ended with handed to the next
+    /// through the port gate the builder put in it, and the stream's own terminal left where its
+    /// recipe ends (`stream.h`; docs/reference/streams.cn.md 3.7).
+    void lowerJoin(
+        Frame &frame, gc_node_ref_t join, const std::vector<gc_node_ref_t> &order, Block &out);
+    /// What walking a space opens: the array the rounds read (an interval is written out as the
+    /// array of its integers) or the stream value they open, the index of the next round, and --
+    /// when the space is a stream -- the activity that pulls it. A space written as a tuple holding
+    /// a stream is walked by members: the tuple value, the rounds' upper bound when a counted
+    /// component gives one, and the stream value and activity of every stream component, in the
+    /// order the space states them.
     struct Iteration {
         std::string array;
         std::string index;
+        std::string activity; // empty unless the space is one stream
+        bool tuple = false;
+        std::string cap; // the rounds' upper bound; empty when every component is a stream
+        struct Component {
+            std::string elemCpp;
+            std::string stream;
+            std::string activity;
+        };
+        std::vector<Component> components; // the stream components, in the space's order
     };
+    /// How many stream components a space written as a tuple holds; 0 when the space is not one.
+    static size_t tupleSpacePulls(const Type *space);
+    /// Whether a space written as a tuple has a counted component, i.e. its rounds have an upper
+    /// bound.
+    static bool tupleSpaceCounts(const Type *space);
+    /// A stream space opens an activity of its stream; a lazy activity is opened on the first
+    /// pull, which is the loop state a stream recipe carries. A pulled tuple space opens one
+    /// activity per stream component the same way. A tuple or struct space no stream is pulled
+    /// from is refused here, named as one.
     Iteration openIteration(
         Frame &frame, gc_node_ref_t owner, gc_node_ref_t iterable, bool interval,
-        const std::vector<gc_node_ref_t> &bounds, gc_node_ref_t element, Block &out);
+        const std::vector<gc_node_ref_t> &bounds, gc_node_ref_t element, Block &out,
+        bool lazy = false, gc_node_ref_t cap = camel::runtime::kInvalidNodeRef);
     /// The start of a round: it ends the repetition when the array is spent, else binds the
     /// element.
     void bindRoundElement(
         Frame &frame, gc_node_ref_t iterable, const std::string &array, const std::string &index,
         gc_node_ref_t element, Block &round);
+    /// The start of a round of a stream space: the next element of the activity, or `stop` when
+    /// the stream is spent (a consumer leaves its loop, a recipe answers an empty element); the
+    /// index moves on. A lazy activity is opened at this pull.
+    void bindStreamElement(
+        Frame &frame, const std::string &stream, const std::string &activity,
+        const std::string &index, bool lazy, gc_node_ref_t element, const std::string &stop,
+        Block &round);
+    /// The start of a round of a space written as a tuple holding a stream: the rounds' upper bound
+    /// ends the repetition before any stream is pulled, and every stream component is pulled in the
+    /// space's order -- a lazy activity opened at its first pull -- or `stop` when one has nothing
+    /// left; the index moves on. Answers the element each stream component handed out, in that
+    /// order.
+    std::vector<std::string> bindTupleRound(
+        Frame &frame, const Iteration &iteration, bool lazy, const std::string &stop, Block &round);
 
     void lowerCall(
         Frame &frame, gc_node_ref_t ref, Block &out, bool isTailResult, const Tail &tail,

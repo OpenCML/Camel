@@ -34,6 +34,7 @@
 #include "const_eval_sequence.h"
 #include "gct/const_value.h"
 #include "typecheck/generics.h"
+#include "typecheck/type_oracle.h"
 
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/composite.h"
@@ -831,11 +832,17 @@ class ConstantEvaluator {
                 {},
                 "it asks a 'match type' about a type that is not known yet");
         }
-        // A type that still holds a type variable can often be read by its outside: `T[]` is an
-        // array whatever `T` becomes, and a case that names `Range` cannot match it. An arm is
-        // taken only when it matches for every type its variables can still become; an arm that
-        // may match some of them and not others stops the fold as Unknown, never as the `_` arm.
-        const bool subjectIsVariable = subject->code() == TypeCode::TypeVar;
+        // A type can often be read by its outside even when a part inside it is not settled:
+        // `T[]` is an array whatever `T` becomes, `Match<rules>[]` is an array whose element the
+        // build computes, and a case that names a shape reads only the outside. A case that
+        // names a type reads the whole type. An arm is taken only when it matches for every
+        // type the open parts can still become; an arm that may match some of them stops the
+        // fold as Unknown, never at the `_` arm after it.
+        const bool outsideStated = typecheck::typeOutsideStated(subject);
+        const auto settled       = [](Type *type) {
+            return type != nullptr && !containsTypeVar(type) && !containsTypeCall(type) &&
+                   !GCT::hasTypeOfPlaceholder(type);
+        };
         uint16_t shape = 0;
         if (subject->code() == TypeCode::Struct) {
             shape = GCT::typeCaseBit(GCT::TypeCaseKind::Struct);
@@ -867,11 +874,11 @@ class ConstantEvaluator {
             bool definitely            = (patterns & wildcard) != 0;
             bool maybe                 = false;
             if (!definitely) {
-                if (subjectIsVariable) {
-                    // A variable may turn into any type a shape pattern names.
-                    maybe = patterns != 0;
-                } else {
-                    definitely = (patterns & (shape | extra)) != 0;
+                definitely = (patterns & (shape | extra)) != 0;
+                if (!definitely && patterns != 0 && !outsideStated) {
+                    // The arm names a shape and the subject's outside is not settled yet: the
+                    // arm may still match what the open subject becomes.
+                    maybe = true;
                 }
             }
             for (size_t k = 0; !definitely && k < arm->typeCaseTypeCount(); ++k) {
@@ -882,16 +889,22 @@ class ConstantEvaluator {
                 }
                 if (typeEquals(subject, pattern)) {
                     definitely = true;
-                } else if (subjectIsVariable || containsTypeVar(pattern)) {
-                    // The two may still become one type; nothing here says which.
+                } else if (
+                    !outsideStated || !typecheck::typeOutsideStated(pattern) ||
+                    containsTypeVar(pattern)) {
+                    // The subject, the pattern or a part of either is not settled: the two may
+                    // still become one type, and nothing here says which.
                     maybe = true;
-                } else if (subject->code() == pattern->code() && containsTypeVar(subject)) {
-                    // Same outside shape, open inside (`T[]` against `int[]`): whether the
-                    // variables make them the same is not decided by the outside.
+                } else if (settled(subject) && settled(pattern)) {
+                    // Both types are settled and they are not equal: this pattern cannot match.
+                } else if (subject->code() != pattern->code()) {
+                    // The stated outsides differ: this pattern cannot match, whatever the open
+                    // parts become.
+                } else {
+                    // Same outside, open inside (`T[]` against `int[]`): whether the open parts
+                    // make them the same is not decided by the outside.
                     maybe = true;
                 }
-                // Otherwise the outside shapes differ: this pattern cannot match, whatever the
-                // variables are.
             }
             if (definitely) {
                 RoundGuard round(*this, node, armRound);
@@ -902,7 +915,7 @@ class ConstantEvaluator {
                     EvalProblem::TypeNotConcrete,
                     {},
                     "it asks a 'match type' about " + subject->toString() +
-                        ", which still has a type variable and a case that may match it");
+                        ", which is not settled yet and a case may match it");
             }
         }
         fail(
@@ -1077,49 +1090,121 @@ class ConstantEvaluator {
     }
 
     data_ptr_t evalStaticLoop(const GCT::node_ptr_t &node) {
-        if (node->staticLoopStateCount() != 1) {
-            fail(
-                EvalProblem::Construct,
-                {},
-                "a 'static loop' with several states is not evaluated here");
-        }
+        const size_t stateCount     = node->staticLoopStateCount();
         const std::string valueName = node->staticLoopValueName();
         const std::string typeName  = node->staticLoopTypeName();
         const bool byIndices        = node->staticLoopIndices();
         const bool bySequence       = node->staticLoopSequence();
         const auto saved            = env_;
         const auto savedTypes       = typeEnv_;
-        data_ptr_t state            = eval(node->staticLoopInitial(0));
-        if (const GCT::node_ptr_t stateTypeNode = node->staticLoopStateType(0);
-            stateTypeNode != nullptr && state != nullptr && state->type() != nullptr) {
-            // The head states the type the state has in each round; an empty literal's value is
-            // given that element type here, as a run-time store into the state would give it.
-            Type *stateType = bound(stateTypeNode->dataType());
-            if (stateType != nullptr && !containsTypeVar(stateType) &&
-                stateType->code() == TypeCode::Array && state->type()->code() == TypeCode::Array &&
-                !stateType->equals(state->type())) {
-                if (data_ptr_t converted = convertDataTo(state, stateType)) {
-                    state = converted;
+        std::vector<data_ptr_t> state(stateCount, nullptr);
+        for (size_t j = 0; j < stateCount; ++j) {
+            state[j] = eval(node->staticLoopInitial(j));
+            if (const GCT::node_ptr_t stateTypeNode = node->staticLoopStateType(j);
+                stateTypeNode != nullptr && state[j] != nullptr && state[j]->type() != nullptr) {
+                // The head states the type the state has in each round; an empty literal's value
+                // is given that element type here, as a run-time store into the state would give
+                // it.
+                Type *stateType = bound(stateTypeNode->dataType());
+                if (stateType != nullptr && !containsTypeVar(stateType) &&
+                    stateType->code() == TypeCode::Array &&
+                    state[j]->type()->code() == TypeCode::Array &&
+                    !stateType->equals(state[j]->type())) {
+                    if (data_ptr_t converted = convertDataTo(state[j], stateType)) {
+                        state[j] = converted;
+                    }
                 }
             }
         }
+        // The value is the sequence of the states after the rounds: each round's states, the
+        // state itself for one state and the states as a tuple for several. The initial value is
+        // not among them and no round is the empty sequence.
+        std::vector<data_ptr_t> values;
         walkRounds(
             node->staticLoopOperand(),
             byIndices,
             bySequence,
             [&](const std::string &name, size_t index, Type *type, const int64_t *element) {
-                env_                               = saved;
-                env_[node->staticLoopStateName(0)] = state;
+                env_ = saved;
+                for (size_t j = 0; j < stateCount; ++j) {
+                    env_[node->staticLoopStateName(j)] = state[j];
+                }
                 bindRoundValue(valueName, name, index, byIndices, element);
                 if (!typeName.empty() && type != nullptr) {
                     typeEnv_[typeName] = type;
                 }
                 RoundGuard round(*this, node, index);
-                state = eval(node->staticLoopBody());
+                const data_ptr_t value = eval(node->staticLoopBody());
+                if (stateCount == 1) {
+                    state[0] = value;
+                    values.push_back(value);
+                    return;
+                }
+                const auto tuple = std::dynamic_pointer_cast<TupleData>(value);
+                if (tuple == nullptr || tuple->raw().size() != stateCount) {
+                    fail(
+                        EvalProblem::Construct,
+                        {},
+                        "the body of a 'static loop' with several states is not a tuple of them");
+                }
+                TupleDataFactory factory;
+                for (size_t j = 0; j < stateCount; ++j) {
+                    state[j] = tuple->raw()[j];
+                    if (state[j] == nullptr) {
+                        fail(
+                            EvalProblem::Construct,
+                            {},
+                            "a state of a 'static loop' with several states has no value");
+                    }
+                    factory.add(state[j]);
+                }
+                values.push_back(factory.build());
             });
         env_     = saved;
         typeEnv_ = savedTypes;
-        return state;
+        // The recorded type says the sequence's element type; a fold the checker has not recorded
+        // (a node the build made for itself) takes the values' own.
+        Type *written = nullptr;
+        if (const GCT::Tree *tree = GCT::Tree::of(node); tree != nullptr) {
+            const GCT::Tree::NodeId id = tree->idOf(node);
+            if (id != GCT::Tree::kInvalidNodeId) {
+                if (const auto *instance =
+                        camel::compile::typecheck::currentInstanceRecordOf(tree, id);
+                    instance != nullptr) {
+                    const auto *record =
+                        camel::compile::typecheck::instanceTyped(*instance, tree, id, round());
+                    written = record != nullptr ? record->type : nullptr;
+                } else {
+                    written = tree->typed().typeOf(id);
+                }
+            }
+        }
+        const auto *arrayType = written != nullptr ? asArrayType(bound(written)) : nullptr;
+        if (arrayType == nullptr) {
+            Type *elementType = nullptr;
+            if (stateCount == 1) {
+                elementType = state[0] != nullptr ? state[0]->type() : nullptr;
+            } else {
+                std::vector<Type *> parts;
+                bool complete = true;
+                for (size_t j = 0; j < stateCount; ++j) {
+                    Type *part = state[j] != nullptr ? state[j]->type() : nullptr;
+                    complete   = complete && part != nullptr;
+                    parts.push_back(part);
+                }
+                elementType = complete ? TupleType::create(parts) : nullptr;
+            }
+            if (elementType != nullptr) {
+                arrayType = ArrayType::create(elementType);
+            }
+        }
+        if (arrayType == nullptr) {
+            if (values.empty()) {
+                return nullptr;
+            }
+            fail(EvalProblem::Construct, {}, "the sequence of a 'static loop' has no element type");
+        }
+        return arrayFromValues(arrayType, values);
     }
 
     data_ptr_t evalBranch(const GCT::node_ptr_t &node) {

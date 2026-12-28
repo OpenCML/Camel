@@ -2071,8 +2071,11 @@ class Builder {
     // Keyed by the declaration's graph (an instance for a generic declaration) or by the
     // template of a generic declaration.
     /// A native operator's declaration has no graph of its own: a call reaches it through the
-    /// operator group, which carries the URI of each of its entries. The defaults of such a
-    /// declaration (a `from` clause with `with <p: int = 8>`) are kept under that URI.
+    /// operator group, whose rules name the declaration by its signature. The defaults of such a
+    /// declaration (`from` with `with <p: int = 8>`) are kept under the published declaration's
+    /// signature and, as the same value, under the closed copy its rule resolver hands out
+    /// (`builder_modules.cpp`), so a rule finds its declaration's defaults by the signature it
+    /// names and never by a URI or a name.
     /// A function value made by explicit type arguments (`f::<int>`) is instantiated where it is
     /// written, so the call cannot reach the declaration's graph: the defaults are kept under
     /// the value here. A value that is then bound to a name carries no defaults, as any function
@@ -2116,21 +2119,20 @@ class Builder {
     defaultsOfCallee(node_handle_t callee, bool isWith) const;
     /// The static node one declaration default is carried by (shared by every call in the graph).
     node_handle_t defaultArgumentNode(const ParameterDefaultValue &value);
-    /// Append the native rule's ordinary (norm) defaults to a call that leaves them out. A
+    /// Append the declaration's ordinary (norm) defaults to a call that leaves them out. A
     /// heterogeneous operator group has no single declaration for `defaultsOfCallee` to read;
-    /// once the rule's URI is known (a selected record or the fallback's own choice) its
-    /// defaults are under that URI. Types and (empty) static slots are appended; the caller
-    /// appends the argument nodes once the chosen URI is known.
-    bool completeNormDefaultsForUri(
-        const std::string &uri, FunctionType *signature, camel::core::type::type_vec_t &normTypes,
+    /// once the rule is known (a selected record or the fallback's own choice) its declaration
+    /// signature is the one key its defaults are under. Types and (empty) static slots are
+    /// appended; the caller appends the argument nodes once the chosen rule is known.
+    bool completeNormDefaultsFor(
+        FunctionType *declaration, camel::core::type::type_vec_t &normTypes,
         std::vector<camel::core::type::StaticArg> &statics) const;
     /// One declaration a name stands for: the names of its parameters -- `with` ones first, then
     /// the ordinary ones -- and the owner its parameter defaults are kept under (a graph, a
-    /// generic template, or the URI of a native rule).
+    /// generic template, or a native declaration's signature).
     struct CalleeDeclaration {
         const void *owner = nullptr;
-        /// A native rule's URI: a default of a body-less declaration is kept under it
-        /// (`nativeDefaults_`), the one name the call and the declaration share.
+        /// A native rule's URI, for a report that names its rule.
         std::string uri;
         std::vector<std::string> withNames;
         std::vector<std::string> normNames;
@@ -2172,10 +2174,10 @@ class Builder {
     /// than the call writes, or has no default for a position the call leaves out: the declaration
     /// is then not one the call can mean (design principles 6.4: a parameter with a default may be
     /// left out). `types` is rebuilt from the completed arguments. `owner` is the declaration's
-    /// graph or template, `uri` the name of a native one.
+    /// graph, template, or signature (a native declaration's rule is keyed by its signature).
     bool completeWithFor(
-        const void *owner, const std::string &uri, FunctionType *signature,
-        std::vector<Argument> &inputs, camel::core::type::type_vec_t &types);
+        const void *owner, FunctionType *signature, std::vector<Argument> &inputs,
+        camel::core::type::type_vec_t &types);
     /// The rule names a `with` value gives when it is known at compile time: a literal rule set,
     /// a top-level constant array of rules, or `concat` of two such values. False when the value
     /// is computed at run time (a variable, a call whose result is not a constant); the call then
@@ -3238,6 +3240,23 @@ class Builder {
     /// the type the step stands for, and nothing reads its value: its application raises the
     /// fault, which the rewrite engine takes as the application being void.
     node_handle_t staticRefusalNode(const GCT::node_ptr_t &at, const std::string &message);
+    /// `(static loop …)->last_or<init>`: the fold's sequence is consumed for its last state alone,
+    /// so its rounds expand for the states they hand on and the last one stands where the call
+    /// is. No sequence is built and the call runs nowhere (design principles 4.3; the reference,
+    /// types 8.2: the states no one takes stay off the graph). `init` is the call's `with`
+    /// argument, the expression of the value a fold with no round hands out; `loop` is the one
+    /// static fold this fusion belongs to, so a fold built inside it for another call keeps its
+    /// own answer.
+    struct StaticLoopLastOnly {
+        const GCT::Node *loop         = nullptr;
+        const GCT::node_ptr_t *init   = nullptr;
+        camel::core::type::Type *type = nullptr;
+    };
+    StaticLoopLastOnly staticLoopLastOnly_{};
+    /// The value `(static loop …)->last_or<init>` has where its sequence is not built: the last
+    /// round's state, or the call's `init` when the fold runs no round. Nothing when the call is
+    /// not the prelude's `last_or` over a static fold.
+    std::optional<node_handle_t> foldStaticLoopLastOr(const GCT::node_ptr_t &gct);
     /// The marked call whose body is being expanded where it stands (`expandStaticCall`), or
     /// nothing. While it is set, a call the evaluator can compute from values this build knows is
     /// computed where the graph is built: these are the known parts of the expanded body
@@ -3533,11 +3552,12 @@ class Builder {
         std::vector<std::string> *ambiguous, const std::vector<Argument> *withInputs,
         const GCT::node_ptr_t &origin);
     /// The `with` types of a call as one declared rule reads them: the ones written, and the type
-    /// of the default the rule registers for every parameter the call leaves out. Nothing when the
-    /// rule has no default for such a parameter (completeWithFor says the same of the arguments).
+    /// of the default the declaration registers for every parameter the call leaves out. Nothing
+    /// when the declaration has no default for such a parameter (completeWithFor says the same of
+    /// the arguments). `declaration` is the rule's declaration signature, the key its defaults are
+    /// kept under.
     std::optional<camel::core::type::type_vec_t> withTypesCompletedFor(
-        const std::string &uri, FunctionType *signature,
-        const camel::core::type::type_vec_t &withTypes,
+        FunctionType *declaration, const camel::core::type::type_vec_t &withTypes,
         const std::vector<Argument> *withInputs) const;
     /// The type variable `ops` leaves without a type for these arguments, or an empty string when
     /// none is: an argument that states no element type (`[]`) cannot fix the variable of the
@@ -4774,7 +4794,10 @@ class Builder {
     std::any visitStaticComprehensionNode(const GCT::node_ptr_t &gct);
     /// `static loop s1 = a1, ..., sk = ak for n, F in fields T do body`: the body is built
     /// once per field, in the current graph, with the state names bound to the previous round's
-    /// values; the value is the last state (a tuple FILL when there are several).
+    /// values; the value is the sequence of the states after the rounds (a tuple FILL per round
+    /// when there are several), the initial value not among them and no round an empty sequence.
+    /// Under `staticLoopLastOnly_` the sequence is not built: the last round's state is the value,
+    /// or the call's `init` when no round ran.
     node_handle_t visitStaticLoopNode(const GCT::node_ptr_t &gct);
     /// The pack a `static for` over a struct or tuple makes: a static value of `values.size()`
     /// slots and a FILL whose type has the fields of `shape` (a tuple of the values' types when
@@ -6582,7 +6605,6 @@ class Builder {
         std::unordered_map<node_handle_t, GCT::node_ptr_t> boundWithCallee_;
         std::unordered_map<node_handle_t, GCT::node_ptr_t> boundWithOrigin_;
         std::unordered_map<const void *, DeclarationDefaults> defaults_;
-        std::unordered_map<std::string, DeclarationDefaults> nativeDefaults_;
         std::unordered_map<node_handle_t, DeclarationDefaults> defaultsOfValue_;
         std::unordered_map<const void *, std::unordered_map<const void *, node_handle_t>>
             defaultNodes_;
@@ -6729,8 +6751,6 @@ class Builder {
     std::unordered_map<node_handle_t, GCT::node_ptr_t> &boundWithOrigin_ =
         program_->boundWithOrigin_;
     std::unordered_map<const void *, DeclarationDefaults> &defaults_ = program_->defaults_;
-    std::unordered_map<std::string, DeclarationDefaults> &nativeDefaults_ =
-        program_->nativeDefaults_;
     std::unordered_map<node_handle_t, DeclarationDefaults> &defaultsOfValue_ =
         program_->defaultsOfValue_;
     std::unordered_map<const void *, std::unordered_map<const void *, node_handle_t>>

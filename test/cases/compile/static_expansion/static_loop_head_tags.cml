@@ -23,41 +23,41 @@ type Marked = { #leaf marked: int }
 
 /// The tag's value, read where the round's `tags` has that field: 8 for `low`, nothing for `high`.
 func width_of(b: Box) => int {
-    return static loop acc = 0 for n, F, tags in fields Box do acc + (match type typeof (tags) {
+    return (static loop acc = 0 for n, F, tags in fields Box do acc + (match type typeof (tags) {
         case {width:{w:int}} => tags.width.w
         case _ => 0
-    })
+    }))->last_or<0>
 }
 
 /// Each round's `tags` is its own type: how many fields it has is how many tags that field has.
 func tag_count(b: Box) => int {
-    return static loop acc = 0 for n, F, tags in fields Box do acc + (static loop c = 0 for k, _ in fields typeof (tags) do c + 1)
+    return (static loop acc = 0 for n, F, tags in fields Box do acc + (static loop c = 0 for k, _ in fields typeof (tags) do c + 1)->last_or<0>)->last_or<0>
 }
 
 /// A tag with no arguments is the empty record `{}`.
 func leaf_is_empty(m: Marked) => int {
-    return static loop acc = 0 for n, F, tags in fields Marked do acc + (match type typeof (tags.leaf) {
+    return (static loop acc = 0 for n, F, tags in fields Marked do acc + (match type typeof (tags.leaf) {
         case {} => 1
         case _ => 0
-    })
+    }))->last_or<0>
 }
 
 /// The value is a compile-time constant, not a constant object read at run time: it chooses a
 /// field where only a compile-time constant may (`t.[…]`), the ninth of these.
 func width_key(b: Box) => int {
-    return static loop acc = 0 for n, F, tags in fields Box do acc + (match type typeof (tags) {
+    return (static loop acc = 0 for n, F, tags in fields Box do acc + (match type typeof (tags) {
         case {width:{w:int}} => (1, 2, 3, 4, 5, 6, 7, 8, 9).[tags.width.w]
         case _ => 0
-    })
+    }))->last_or<0>
 }
 
 /// Fewer names than the element has parts is legal: the field's name alone, then name and type.
 func named(b: Box) => int {
-    return static loop acc = 0 for n in fields Box do acc + 1
+    return (static loop acc = 0 for n in fields Box do acc + 1)->last_or<0>
 }
 
 func named_and_typed(b: Box) => int {
-    return static loop acc = 0 for n, F in fields Box do acc + b.[n]
+    return (static loop acc = 0 for n, F in fields Box do acc + b.[n])->last_or<0>
 }
 
 func main() sync {

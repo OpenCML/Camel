@@ -23,10 +23,10 @@ func comprehension_total::<P>(p: P) => int {
 }
 
 func loop_total::<P>(p: P) => int {
-    return static loop acc = 0 for n, F, tags in fields P do acc + p.[n] + (match type typeof (tags) {
+    return (static loop acc = 0 for n, F, tags in fields P do acc + p.[n] + (match type typeof (tags) {
         case {width:{w:int}} => tags.width.w
         case _ => 0
-    })
+    }))->last_or<0>
 }
 
 func main() sync {

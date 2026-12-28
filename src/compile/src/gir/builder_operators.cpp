@@ -1204,9 +1204,10 @@ std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
         const std::string &uri               = ops->resolvers()[i].first;
         const type::resolver_ptr_t &resolver = ops->resolvers()[i].second;
         type_vec_t ruleWith                  = withTypes;
-        FunctionType *declared               = resolver->fixedSignature() != nullptr
+        FunctionType *declaration            = resolver->fixedSignature() != nullptr
                                                    ? resolver->fixedSignature()
                                                    : resolver->declaredSignature();
+        FunctionType *declared               = declaration;
         type::resolver_ptr_t active          = resolver;
         if (declared != nullptr && withInputs != nullptr &&
             dynamic_cast<const camel::core::type::DeclaredFuncTypeResolver *>(resolver.get()) !=
@@ -1223,7 +1224,7 @@ std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
             }
         }
         if (declared != nullptr) {
-            const auto completed = withTypesCompletedFor(uri, declared, withTypes, withInputs);
+            const auto completed = withTypesCompletedFor(declaration, withTypes, withInputs);
             // As on the selected path: a rule that does not need the missing `with` still answers
             // the call as written (`debug::print` without `<fmt>`).
             if (completed.has_value()) {
@@ -1231,14 +1232,15 @@ std::optional<oper_idx_ptr_t> Builder::resolveUnrecordedGroupedCall(
             }
         }
         // A heterogeneous group (`slice_sub`/`slice_str`/`slice_bytes`, `debug::print`'s two
-        // forms, `error`) has no single declaration for `defaultsOfCallee` to read; its rule
-        // URI does name the declaration whose ordinary defaults the call leaves out.
+        // forms, `error`) has no single declaration for `defaultsOfCallee` to read; the rule's
+        // declaration signature does name the declaration whose ordinary defaults the call leaves
+        // out.
         type_vec_t ruleNorm = normTypes;
         std::vector<camel::core::type::StaticArg> ruleStatics(
             normStatics.begin(),
             normStatics.end());
         if (declared != nullptr) {
-            completeNormDefaultsForUri(uri, declared, ruleNorm, ruleStatics);
+            completeNormDefaultsFor(declaration, ruleNorm, ruleStatics);
         }
         auto result =
             active->resolveForCall(explicitTypes, expectedResult, ruleWith, ruleNorm, ruleStatics);
@@ -1375,9 +1377,10 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
                 continue;
             }
             type_vec_t ruleWith         = withTypes;
-            FunctionType *declared      = resolver->fixedSignature() != nullptr
+            FunctionType *declaration   = resolver->fixedSignature() != nullptr
                                               ? resolver->fixedSignature()
                                               : resolver->declaredSignature();
+            FunctionType *declared      = declaration;
             type::resolver_ptr_t active = resolver;
             if (declared != nullptr && withInputs != nullptr &&
                 dynamic_cast<const camel::core::type::DeclaredFuncTypeResolver *>(resolver.get()) !=
@@ -1394,7 +1397,7 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
                 }
             }
             if (declared != nullptr) {
-                const auto completed = withTypesCompletedFor(uri, declared, withTypes, withInputs);
+                const auto completed = withTypesCompletedFor(declaration, withTypes, withInputs);
                 // A missing `with` the module gives no default for is still asked of the rule as
                 // written: `debug::print`'s `<fmt>` selects the formatted form, and the call
                 // without it is the plain form the same rule answers (`debugPrinting` takes no
@@ -1408,7 +1411,7 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
                 normStatics.begin(),
                 normStatics.end());
             if (declared != nullptr) {
-                completeNormDefaultsForUri(uri, declared, ruleNorm, ruleStatics);
+                completeNormDefaultsFor(declaration, ruleNorm, ruleStatics);
             }
             auto result = active->resolveForCall(
                 explicitTypes,
@@ -1469,29 +1472,29 @@ std::optional<oper_idx_ptr_t> Builder::resolveSelectedOperatorRule(
             selected.uri));
 }
 
-bool Builder::completeNormDefaultsForUri(
-    const std::string &uri, FunctionType *signature, type_vec_t &normTypes,
+bool Builder::completeNormDefaultsFor(
+    FunctionType *declaration, type_vec_t &normTypes,
     std::vector<camel::core::type::StaticArg> &statics) const {
-    if (signature == nullptr) {
+    if (declaration == nullptr) {
         return false;
     }
-    const size_t count = signature->normTypesCount();
-    const size_t fixed = signature->hasRest() && count > 0 ? count - 1 : count;
+    const size_t count = declaration->normTypesCount();
+    const size_t fixed = declaration->hasRest() && count > 0 ? count - 1 : count;
     if (normTypes.size() >= fixed) {
         return false;
     }
-    const auto native = nativeDefaults_.find(uri);
-    if (native == nativeDefaults_.end()) {
+    const auto defaults = defaults_.find(declaration);
+    if (defaults == defaults_.end()) {
         return false;
     }
     for (size_t i = normTypes.size(); i < fixed; ++i) {
-        if (i >= native->second.norm.size() || !native->second.norm[i].has_value() ||
-            native->second.norm[i]->data == nullptr) {
+        if (i >= defaults->second.norm.size() || !defaults->second.norm[i].has_value() ||
+            defaults->second.norm[i]->data == nullptr) {
             return false;
         }
     }
     for (size_t i = normTypes.size(); i < fixed; ++i) {
-        const auto &value = *native->second.norm[i];
+        const auto &value = *defaults->second.norm[i];
         normTypes.push_back(value.data->type());
         statics.emplace_back();
     }
@@ -1499,15 +1502,15 @@ bool Builder::completeNormDefaultsForUri(
 }
 
 std::optional<type_vec_t> Builder::withTypesCompletedFor(
-    const std::string &uri, FunctionType *signature, const type_vec_t &withTypes,
+    FunctionType *declaration, const type_vec_t &withTypes,
     const std::vector<Argument> *withInputs) const {
     // A pack among the `with` parameters takes whatever is written beyond the fixed ones, and
     // is not a parameter a default could fill.
-    const size_t arity = signature->withTypesCount() - (signature->hasWithRest() ? 1 : 0);
+    const size_t arity = declaration->withTypesCount() - (declaration->hasWithRest() ? 1 : 0);
     if (withTypes.size() > arity) {
         return withTypes; // too many: the rule says so itself
     }
-    const auto native    = nativeDefaults_.find(uri);
+    const auto defaults  = defaults_.find(declaration);
     type_vec_t completed = withTypes;
     completed.resize(arity, nullptr);
     for (size_t i = 0; i < arity; ++i) {
@@ -1517,11 +1520,11 @@ std::optional<type_vec_t> Builder::withTypesCompletedFor(
         if (written) {
             continue;
         }
-        if (native == nativeDefaults_.end() || i >= native->second.with.size() ||
-            !native->second.with[i].has_value()) {
+        if (defaults == defaults_.end() || i >= defaults->second.with.size() ||
+            !defaults->second.with[i].has_value()) {
             return std::nullopt;
         }
-        completed[i] = native->second.with[i]->data->type();
+        completed[i] = defaults->second.with[i]->data->type();
     }
     return completed;
 }

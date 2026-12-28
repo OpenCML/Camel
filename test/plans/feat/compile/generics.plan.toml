@@ -1033,3 +1033,16 @@ assert(add(floatInstance)[0].outputType === 'float', 'doubled<float> adds to ' +
 }
 """
 timeout_ms = 20000
+
+[[tests]]
+name = "generics.typeof_instance_operand"
+desc = "A `typeof` written in a generic body asks about its operand in that body's bindings: `show<T>` asks about its parameter and `row<T>` about its local, at `int` and at `string`, in both orders; no instance answers with the first instance's type."
+kind = "behavior"
+case = "../../../cases/compile/generics/typeof_instance_operand.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "true true\ntrue true\ntrue\ntrue\ntrue\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

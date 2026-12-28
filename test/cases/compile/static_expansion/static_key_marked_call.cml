@@ -8,7 +8,7 @@ func idx(i: int) => int {
 }
 
 func sum(t: (int, int, int)) => int {
-    return static loop acc = 0 for i in 0 .. 3 do acc + t.[static idx(i)]
+    return (static loop acc = 0 for i in 0 .. 3 do acc + t.[static idx(i)])->last_or<0>
 }
 
 func main() sync {

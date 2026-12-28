@@ -17,7 +17,7 @@
  * by `??` for a missing part.
  */
 
-import { is_string, ElementOf, PayloadOf, KeyOf, ValueOf } from types
+import { is_string, ElementOf, is_same, PayloadOf, KeyOf, ValueOf } from types
 
 /// A JSON value whose shape is known only when the program runs; the module provides the type.
 export type Json
@@ -39,9 +39,19 @@ func has_json_form::<T>() => bool {
 }
 
 // Every member of a struct or tuple has a JSON form. The walk is static, like every walk over a
-// known shape: the answer is a constant of the instantiation.
+// known shape: the answer is a constant of the instantiation. It is a comprehension marking each
+// member with the type of its answer -- an `int` when the member has the form, a `string` when it
+// does not -- and the tuple of marks has the all-`int` shape of the members exactly when every
+// member has the form; a struct or tuple without members gives the empty tuple on both sides.
 func every_member_json::<T>() => bool {
-    return static loop every = true for n, F in fields T do every && has_json_form::<F>()
+    let marks = (static for n, F in fields T do
+        match type F {
+            case _ when has_json_form::<F>() => 0
+            case _ => ''
+        }
+    )
+    let all_json = (static for n, _ in fields T do 0)
+    return is_same::<typeof marks, typeof all_json>()
 }
 
 /// The value a JSON text describes, as a `Json`: a value of a definite type whose content is

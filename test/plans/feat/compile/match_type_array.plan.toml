@@ -36,3 +36,11 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::StaticMatchPatternCannotMatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "match_type.array_shape_through_open_element"
+desc = "`match type T[]` reads `case array` while `T` is open, waits at `case int[]` for the element rather than passing to the case after it, and a `when` over `is_array::<T[]>()` is answered from the outside as well."
+case = "../../../cases/compile/match_type/array_through_open_element.cml"
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_stdout_exact = "ints array\nints other\narray of arrays\n"

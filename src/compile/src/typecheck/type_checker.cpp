@@ -2060,7 +2060,7 @@ struct TypeChecker::Impl {
         // candidates or none does not choose the operator: the site keeps the literal layer's
         // reading of the conditions (the build below) and the builder's operator selection
         // decides, as before.
-        conditionOracle.operatorSite  = site.kind == UseSiteKind::Operator;
+        conditionOracle.operatorSite  = site.kind == UseSiteKind::Operator || site.operatorSite;
         const bool typeLayerCondition = site.kind == UseSiteKind::Call ||
                                         site.kind == UseSiteKind::ExplicitTypeApplication ||
                                         site.kind == UseSiteKind::Operator;
@@ -2203,7 +2203,10 @@ struct TypeChecker::Impl {
                                            : identity();
                 break;
             }
-            if (kind == UseSiteKind::Operator) {
+            // A call that reaches an operator group by its name (`print`, `slice`, `len`) keeps
+            // the group identity the graph builder and the shared evaluator read (the selected
+            // rule, its kernel, the null test); the site's kind says it is an ordinary call.
+            if (kind == UseSiteKind::Operator || site.operatorSite) {
                 selected.resolvedOperator = resolution.resolvedOperator;
             }
             selected.signature = resolution.selectedSignature;
@@ -2237,6 +2240,11 @@ struct TypeChecker::Impl {
         // generic instance's bindings from this record instead of resolving the site again.
         if (kind != UseSiteKind::Predicate || publishConditionRecords_) {
             auto facts = std::make_shared<gct::TypedTree::ResolutionRecord>();
+            // The parameter slots the selected declaration's written defaults filled for this
+            // call: the record states the selected declaration and each default's value and
+            // source (the declaration's written default), so the graph builder fills the call
+            // from the record and never looks a default up by name or URI.
+            facts->filledDefaults = resolution.filledDefaults;
             switch (resolution.status) {
             case Resolution::Status::NoMatch:
                 facts->status = gct::TypedTree::ResolutionRecord::Status::NoMatch;
@@ -2347,7 +2355,8 @@ struct TypeChecker::Impl {
                 }
             }
         }
-        if (kind == UseSiteKind::Operator && resolution.selectedCandidate() != nullptr) {
+        if ((kind == UseSiteKind::Operator || site.operatorSite) &&
+            resolution.selectedCandidate() != nullptr) {
             operatorIdentities_[node] = resolution.resolvedOperator;
         }
     }
@@ -4014,6 +4023,12 @@ struct TypeChecker::Impl {
     /// The type of an expression a written type asks about (`typeof e`). A recorded type answers
     /// first; an expression of the current tree the normal pass has not recorded is walked into
     /// the overlay. An operand of another tree is never walked here.
+    ///
+    /// The record that answers must be the current unit's. A node the unit does not cover is a
+    /// node of another body -- the declaration an instance copy was made from, or an earlier
+    /// instance of it -- and its record was written while that body was walked: the operand is
+    /// asked in the bindings of the body the `typeof` is written in, so it is walked again here
+    /// instead of answering from the other body's value.
     Type *typeOfExpression(const gct::node_ptr_t &expression, bool refresh = false) {
         if (expression == nullptr) {
             return nullptr;
@@ -4022,9 +4037,18 @@ struct TypeChecker::Impl {
         if (owner == nullptr) {
             return nullptr;
         }
-        if (!refresh || staticTypeWalk_ == 0) {
+        const InstanceRecord *unit = currentRecord();
+        const bool ownRecord = unit == nullptr || unit->covers(owner, owner->idOf(expression));
+        if ((!refresh || staticTypeWalk_ == 0) && ownRecord) {
             if (Type *known = recordedTypeOf(expression); isConcrete(known)) {
                 return known;
+            }
+        }
+        if (owner == &tree && !ownRecord) {
+            // A private walk of another body's node leaves its answer in the overlay; this body
+            // does not read it, and a walk that settles nothing here must not fall back on it.
+            if (const auto found = overlay_.find(owner); found != overlay_.end()) {
+                found->second.erase(owner->idOf(expression));
             }
         }
         if (owner != &tree || owner->idOf(expression) == gct::Tree::kInvalidNodeId) {
@@ -8439,15 +8463,24 @@ struct TypeChecker::Impl {
         }
         const bool operatorCallee = isOperatorUse(named);
         const bool predicate      = conditionOwner_ != nullptr;
+        // A call written as an operator (its symbol, its subscript, a compound write) is the
+        // Operator use site. A call that writes by name a name an operator group is reached
+        // through (`debug::print`, `slice`, `len`, `f32`, a module's own native group) is an
+        // ordinary call of that name: its kind is Call so the name layers decide it (design
+        // principles 14.2: the module's own declaration wins over the prelude's), while
+        // `operatorSite` still gathers the group's rules for the fit.
+        const bool operatorWritten =
+            tree.operRefOf(named).has_value() || camel::core::isOverloadableOperatorGroup(name) ||
+            camel::core::isInequalityOperatorGroup(name) || name == "__slice__";
         // A `when` condition's operator call is the operator path's; a type test written with its
         // types (`is_plain::<T>()`) is a predicate site; a call of an ordinary function is the
         // call it names and is resolved like any other, so the record the shared evaluator reads
         // in the condition is the one this walk publishes (the condition's own answer stays the
         // builder's until the condition's records are republished for a candidate).
         UseSite site;
-        site.kind        = operatorCallee ? UseSiteKind::Operator
-                                          : (predicate && tapp != nullptr ? UseSiteKind::Predicate
-                                                                          : UseSiteKind::Call);
+        site.kind        = operatorWritten ? UseSiteKind::Operator
+                                           : (predicate && tapp != nullptr ? UseSiteKind::Predicate
+                                                                           : UseSiteKind::Call);
         site.node        = node;
         site.callee      = target;
         site.operatorRef = tree.operRefOf(named);
@@ -8539,7 +8572,10 @@ struct TypeChecker::Impl {
                     converted.localCandidates.clear();
                     converted.row              = rowForName(conversion, converted.localCandidates);
                     const bool convertedCallee = isOperatorUseName(conversion, false);
-                    converted.kind = convertedCallee ? UseSiteKind::Operator : UseSiteKind::Call;
+                    // A conversion is written by name (`T(x)`, `f32(x)`): the same ordinary call
+                    // a written `f32(0)` is, with the group's rules gathered through
+                    // `operatorSite`; the kind is Call, not Operator.
+                    converted.kind          = UseSiteKind::Call;
                     converted.operatorSite  = convertedCallee;
                     converted.subscriptRead = camel::core::isSubscriptOperatorGroup(conversion);
                     Resolution convertedResolution = resolveSite(converted);
@@ -11695,54 +11731,167 @@ struct TypeChecker::Impl {
         return false;
     }
 
-    /// The case a value-level `match type` selects for a concrete subject. Returns null when the
-    /// subject is still open or a case this reading cannot answer (a value guard, a tag whose
-    /// answer is absent) leaves the selection open: an open selection records no type rather
-    /// than guessing one. Shape and identity patterns are the type layer's; pack and array
-    /// patterns this reading does not spell and leave no case selected.
+    /// The three answers a `match type` case gives about a subject: it selects it, it does not,
+    /// or a part of the subject the case reads has not been settled yet -- and then this case
+    /// and every case after it wait. A shape pattern reads only the type's outside, a tag reads
+    /// the declaration the subject names, an identity reads the whole type; a part the case does
+    /// not name is never read, so a wildcard answers even for a subject nothing is known of.
+    enum class CaseAnswer { No, Yes, Wait };
+
+    /// The answer one case gives for a subject whose outside and inside may still hold
+    /// unevaluated parts (`Match<rules>[]` is an array whose element the type layer does not
+    /// compute here). A wildcard, or a shape the outside states, selects the case; a shape the
+    /// outside rules out does not; a shape with no stated outside waits. A tag is answered from
+    /// the subject's declaration, a subject that names none waits; an identity selects on an
+    /// equal type, does not when both types are settled and differ or when their stated outsides
+    /// differ, and waits when the subject may still become the pattern. An identity pattern whose
+    /// array rank or length is left open is read by the same spelling `Builder::typeCaseMatches`
+    /// uses (`T[..]` and `T[?]`).
+    CaseAnswer caseAnswerFor(const gct::node_ptr_t &caseNode, Type *subject) {
+        const uint16_t shapes    = camel::core::type::typeShapeBits(subject);
+        const uint16_t patterns  = caseNode->typeCasePatterns();
+        const bool outsideStated = typeOutsideStated(subject);
+        if ((patterns & shapes) != 0) {
+            return CaseAnswer::Yes;
+        }
+        bool wait = patterns != 0 && !outsideStated;
+        for (size_t tag = 0; tag < caseNode->typeCaseTagCount(); ++tag) {
+            const std::optional<bool> answer =
+                tagAnswerForType(caseNode->typeCaseTagAt(tag), subject);
+            if (!answer.has_value() || !outsideStated) {
+                wait = true;
+                continue;
+            }
+            if (*answer) {
+                return CaseAnswer::Yes;
+            }
+        }
+        for (size_t identity = 0; identity < caseNode->typeCaseTypeCount(); ++identity) {
+            Type *pattern = substituteTypeVars(caseNode->typeCaseTypeAt(identity), typeBindings_);
+            if (pattern == nullptr || containsTypeVar(pattern)) {
+                // A pattern that still names a type this instance does not bind is not read
+                // here: the selection stays open rather than skipping the arm, which would read
+                // as "this case does not select the subject".
+                return CaseAnswer::Wait;
+            }
+            // An identity pattern is exact (`case f32` does not select `f64`), except for an
+            // array whose rank or length the pattern leaves open: `T[..]` selects an array of
+            // any rank of that element type, the zero rank (the element itself) included, and
+            // `T[?]` a rank-one array of that element type whatever its length. This is the
+            // spelling `Builder::typeCaseMatches` reads.
+            if (pattern->openRank()) {
+                auto *want = static_cast<ArrayType *>(pattern);
+                if (subject->equals(want->elemType())) {
+                    return CaseAnswer::Yes;
+                }
+                if (subject->code() == TypeCode::Array) {
+                    auto *have = static_cast<ArrayType *>(subject);
+                    if (have->elemType()->equals(want->elemType())) {
+                        return CaseAnswer::Yes;
+                    }
+                    if (isConcrete(have->elemType())) {
+                        // The element is settled and differs: no rank makes it the pattern.
+                        continue;
+                    }
+                    wait = true;
+                    continue;
+                }
+                if (isConcrete(subject)) {
+                    continue;
+                }
+                wait = true;
+                continue;
+            }
+            if (pattern->code() == TypeCode::Array) {
+                auto *want = static_cast<ArrayType *>(pattern);
+                if (!want->anyRank() && want->rank() == 1 && want->extents()[0].isUnknown() &&
+                    subject->code() == TypeCode::Array) {
+                    auto *have = static_cast<ArrayType *>(subject);
+                    if (!have->anyRank() && have->rank() == 1 &&
+                        have->elemType()->equals(want->elemType())) {
+                        return CaseAnswer::Yes;
+                    }
+                }
+            }
+            if (subject->equals(pattern)) {
+                return CaseAnswer::Yes;
+            }
+            if (!outsideStated || !typeOutsideStated(pattern)) {
+                wait = true;
+                continue;
+            }
+            if (isConcrete(subject) && isConcrete(pattern)) {
+                // Both types are settled and they are not equal: this pattern cannot match.
+                continue;
+            }
+            if (subject->code() != pattern->code()) {
+                // The stated outsides differ, so the pattern cannot match whichever way the
+                // open parts fall.
+                continue;
+            }
+            wait = true;
+        }
+        return wait ? CaseAnswer::Wait : CaseAnswer::No;
+    }
+
+    /// The case a value-level `match type` selects. Returns null when the selection is still
+    /// open -- a case whose answer waits, or one this reading cannot answer (a guard that needs
+    /// a value, a tag whose answer is absent) -- so an open selection records no type rather
+    /// than guessing one. A subject whose type layer evaluation stops at an unevaluated part
+    /// (`Match<rules>[]` whose element is the build's) is read by what its outside states. A
+    /// guard that is a predicate of type constants is answered here the way a declaration's
+    /// `when` condition is, so the arm it selects has a type like any other. Shape and identity
+    /// patterns are the type layer's; pack and array patterns this reading does not spell and
+    /// leave no case selected.
     const gct::Node *selectedTypeMatchCase(const gct::node_ptr_t &node) {
         if (node == nullptr || node->size() < 2 || node->at(0) == nullptr) {
             return nullptr;
         }
         Type *subject = resolveTypeOf(node->at(0)->dataType(), node->at(0));
-        if (subject == nullptr || containsTypeVar(subject) || !isConcrete(subject)) {
-            return nullptr;
+        if (subject == nullptr) {
+            // The type layer states none of it: what is written here, with this walk's bindings
+            // applied, is what the cases are read against when it holds no `typeof` the walk
+            // could not name. A `typeof` placeholder left open is a type this stage does not
+            // state, not an unevaluated one.
+            Type *written = substituteTypeVars(node->at(0)->dataType(), typeBindings_);
+            if (written == nullptr || gct::hasTypeOfPlaceholder(written)) {
+                return nullptr;
+            }
+            subject = written;
         }
-        const uint16_t shapes = camel::core::type::typeShapeBits(subject);
         for (size_t i = 1; i < node->size(); ++i) {
             const gct::node_ptr_t &caseNode = node->at(i);
             if (caseNode == nullptr || caseNode->type() != gct::NodeKind::TCASE) {
                 continue;
             }
-            bool selected = (caseNode->typeCasePatterns() & shapes) != 0;
-            if (!selected) {
-                for (size_t tag = 0; tag < caseNode->typeCaseTagCount(); ++tag) {
-                    const std::optional<bool> answer =
-                        tagAnswerForType(caseNode->typeCaseTagAt(tag), subject);
-                    if (!answer.has_value()) {
-                        return nullptr;
-                    }
-                    if (*answer) {
-                        selected = true;
-                        break;
-                    }
-                }
+            const CaseAnswer answer = caseAnswerFor(caseNode, subject);
+            if (answer == CaseAnswer::Wait) {
+                return nullptr;
             }
-            if (!selected) {
-                for (size_t identity = 0; identity < caseNode->typeCaseTypeCount(); ++identity) {
-                    Type *pattern =
-                        substituteTypeVars(caseNode->typeCaseTypeAt(identity), typeBindings_);
-                    if (pattern != nullptr && !containsTypeVar(pattern) &&
-                        subject->equals(pattern)) {
-                        selected = true;
-                        break;
-                    }
-                }
-            }
-            if (!selected) {
+            if (answer == CaseAnswer::No) {
                 continue;
             }
-            if (tree.caseGuardOf(caseNode) != nullptr) {
+            if (const gct::node_ptr_t caseGuard = tree.caseGuardOf(caseNode);
+                caseGuard != nullptr) {
+                // A guarded case selects the subject only when its guard holds (design principles
+                // 7.5). The guard is read as a declaration's `when` condition is: the checker walks
+                // it with this instance's type variables bound and publishes what its predicate
+                // calls answer, so the shared evaluator can decide it from those records. The
+                // answer selects the arm (true) or sends the subject on to the case written after
+                // it (false); a guard the evaluator cannot read leaves the selection open, as
+                // before, so nothing is recorded on a guess.
+                ConstantBindings known;
+                known.types             = typeBindings_;
+                const bool outerPublish = publishConditionRecords_;
+                const OracleAnswer answer =
+                    TypeConditionOracle(*this).condition(caseGuard, nullptr, &known);
+                publishConditionRecords_ = outerPublish;
+                if (answer == OracleAnswer::Holds) {
+                    return caseNode;
+                }
+                if (answer == OracleAnswer::Fails) {
+                    continue;
+                }
                 return nullptr;
             }
             return caseNode;
@@ -11771,6 +11920,13 @@ struct TypeChecker::Impl {
         const gct::Node *selected = selectedTypeMatchCase(node);
         Type *selectedResult      = nullptr;
         uint32_t caseIndex        = 0;
+        // The arm this stage selected, by the round the match stands in: the graph builder builds
+        // that arm and decides nothing about a guard itself (`TypedNode::typeMatchRoundCases`).
+        if (selected != nullptr) {
+            if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+                record->typeMatchRoundCases[typeOfRounds_] = const_cast<gct::Node *>(selected);
+            }
+        }
         for (size_t i = 1; i < node->size(); ++i) {
             const gct::node_ptr_t &caseNode = node->at(i);
             if (caseNode == nullptr || caseNode->type() != gct::NodeKind::TCASE) {
@@ -12319,9 +12475,10 @@ struct TypeChecker::Impl {
         }
         // A static fold's facts: its declared states and its round types, in round order. A
         // `for n, F in fields T` round's value is the field's name; a `for j in indices` round's
-        // value is its index. A static fold hands out its states, not a sequence of rounds, so
-        // `stream` is false. The facts go into the overlay with the rest of this static form's
-        // records; the counters read the record once.
+        // value is its index. A static fold hands out the sequence of its states after the
+        // rounds, as a run-time fold does, so its delivery is not a stream. The facts go into
+        // the overlay with the rest of this static form's records; the counters read the record
+        // once.
         std::vector<Type *> elements;
         if (byFields) {
             elements.assign(fieldTypes.size(), Type::String());
@@ -12336,9 +12493,11 @@ struct TypeChecker::Impl {
             facts.states.push_back(gct::TypedTree::LoopStateFact{node, stateTypes[j], false});
         }
         recordLoopFacts(node, std::move(facts));
-        // A fold's value is its last state, or the states as a tuple when there are several. The
-        // body stays private, but the value's type is what an enclosing expression reads as an
-        // operand, so it is published where the builder looks -- as the sequence type is above.
+        // A fold's value is the sequence of the states after its rounds, as a run-time fold's is:
+        // one item per round, the state itself or the states as a tuple when there are several,
+        // the initial value not among them and no round an empty sequence. The body stays
+        // private, but the value's type is what an enclosing expression reads as an operand, so
+        // it is published where the builder looks -- as the sequence type is above.
         if (stateCount > 0) {
             bool statedValue = true;
             for (size_t j = 0; j < stateCount; ++j) {
@@ -12348,9 +12507,8 @@ struct TypeChecker::Impl {
                 }
             }
             if (statedValue) {
-                Type *valueType = stateCount == 1
-                                      ? stateTypes.front()
-                                      : camel::core::type::TupleType::create(stateTypes);
+                Type *elementType = loops::singleOrTuple(stateTypes);
+                Type *valueType   = elementType != nullptr ? loops::arrayOf(elementType) : nullptr;
                 if (valueType != nullptr) {
                     recordType(node, valueType);
                     publishType(node, valueType);

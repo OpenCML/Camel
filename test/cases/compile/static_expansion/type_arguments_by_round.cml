@@ -22,7 +22,7 @@ type Mix = {
 }
 
 func total() => int {
-    return static loop acc = 0 for n, F in fields Mix do acc + static tier::<F>(1)
+    return (static loop acc = 0 for n, F in fields Mix do acc + static tier::<F>(1))->last_or<0>
 }
 
 func main() sync {

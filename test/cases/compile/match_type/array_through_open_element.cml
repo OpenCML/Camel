@@ -1,0 +1,34 @@
+/**
+ * A match type case is read by what its pattern names. `T[]` is an array whatever `T` becomes,
+ * so `case array` selects it while the element is still open, and a case that names the element
+ * (`case int[]`) waits for it rather than deciding it cannot match: the case before `case array`
+ * is passed over, not defeated, until the instance states the element. A `when` over such a
+ * type (`is_array::<T[]>()`) is answered by the same reading.
+ */
+
+import { is_array } from types
+
+func shape_of::<T>() => string {
+    return match type T[] {
+        case int[] => 'ints'
+        case array => 'array'
+        case _ => 'other'
+    }
+}
+
+func element_of::<T>() => string {
+    return match type T[] {
+        case int[] => 'ints'
+        case _ => 'other'
+    }
+}
+
+func picked::<T>() => string when is_array::<T[]>() {
+    return 'array of arrays'
+}
+
+func main() sync {
+    println(shape_of::<int>(), shape_of::<string>())
+    println(element_of::<int>(), element_of::<string>())
+    println(picked::<int>())
+}

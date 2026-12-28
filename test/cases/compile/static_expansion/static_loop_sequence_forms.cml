@@ -8,30 +8,30 @@
  */
 
 func inRange() => int {
-    return static loop acc = 0 for i in range(0, 10, 3) do acc + i
+    return (static loop acc = 0 for i in range(0, 10, 3) do acc + i)->last_or<0>
 }
 
 /* A negative step walks downwards, as it does everywhere `range` is written. */
 func backwards() => int {
-    return static loop acc = 0 for i in range(5, 0, -2) do acc + i
+    return (static loop acc = 0 for i in range(5, 0, -2) do acc + i)->last_or<0>
 }
 
 /* An array literal is a sequence of its elements. */
 func inLiteral() => int {
-    return static loop acc = 0 for x in [1, 2, 3] do acc + x
+    return (static loop acc = 0 for x in [1, 2, 3] do acc + x)->last_or<0>
 }
 
 /* A `let` bound once to an array is a sequence the compiler knows (a `var` is not: it can be
  * assigned another array before the loop). */
 func inBoundArray() => int {
     let xs = [4, 5, 6]
-    return static loop acc = 0 for x in xs do acc + x
+    return (static loop acc = 0 for x in xs do acc + x)->last_or<0>
 }
 
 /* The elements need not be integers: each round is a compile-time constant of the array's
  * element type, and `t.[s]` reads it back by its own text. */
 func byName(t: { a: int, b: int }) => int {
-    return static loop acc = 0 for s in ['a', 'b'] do acc + t.[s]
+    return (static loop acc = 0 for s in ['a', 'b'] do acc + t.[s])->last_or<0>
 }
 
 func main() sync {

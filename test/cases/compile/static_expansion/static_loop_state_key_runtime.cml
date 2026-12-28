@@ -4,7 +4,7 @@
  */
 
 func pick(n: int, t: (int, int, int)) => int {
-    return static loop acc = n for _ in 0 .. 3 do acc + t.[acc]
+    return (static loop acc = n for _ in 0 .. 3 do acc + t.[acc])->last_or<n>
 }
 
 func main() sync {

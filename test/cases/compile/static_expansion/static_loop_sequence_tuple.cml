@@ -17,7 +17,7 @@ func tag::<T>() => int {
 }
 
 func tags(...ts) => int {
-    return static loop acc = 0 for x in ts do acc + tag::<typeof (x)>()
+    return (static loop acc = 0 for x in ts do acc + tag::<typeof (x)>())->last_or<0>
 }
 
 func main() sync {

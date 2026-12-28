@@ -6,11 +6,11 @@
  */
 
 func total(...ts) => int {
-    return static loop acc = 0 for j in indices ts do acc + ts.[j]
+    return (static loop acc = 0 for j in indices ts do acc + ts.[j])->last_or<0>
 }
 
 func weighted(...ts) => int {
-    return static loop acc = 0 for j in indices ts do acc + ts.[j] * (j + 1)
+    return (static loop acc = 0 for j in indices ts do acc + ts.[j] * (j + 1))->last_or<0>
 }
 
 func positions(...ts) => (int, int) {
@@ -22,7 +22,7 @@ func firstTwo(...ts) => (int, int) {
 }
 
 func nested(t: (int, int)) => int {
-    return static loop acc = 0 for j in indices (static for k in indices t do t.[k]) do acc + 1
+    return (static loop acc = 0 for j in indices (static for k in indices t do t.[k]) do acc + 1)->last_or<0>
 }
 
 func main() sync {

@@ -10,7 +10,7 @@ type Root = { blocks: (Block, Block) }
 func save_at::<T>(here: string, t: T) => string {
     return match type T {
         case struct | tuple =>
-            static loop acc = here for n in fields T do save_at(acc, t.[n])
+            (static loop acc = here for n in fields T do save_at(acc, t.[n]))->last_or<here>
         case _ => static error "checkpoint leaves are numbers and arrays of numbers"
     }
 }

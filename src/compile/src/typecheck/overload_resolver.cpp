@@ -677,6 +677,9 @@ struct Fit {
     /// A partial application's resulting function type: the remaining `with` parameters then the
     /// ordinary ones, built by the same factory the builder uses.
     FunctionType *partialResult = nullptr;
+    /// The parameter slots the declaration's written defaults filled for the call that left them
+    /// out (the `with` list, else the ordinary one; the position and the default's expression).
+    std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> defaultFills;
 };
 
 enum class ConditionAnswer : std::uint8_t { Holds, Fails, Unknown };
@@ -815,6 +818,20 @@ ConditionAnswer checkWhen(
     return ConditionAnswer::Unknown;
 }
 
+/// The type a written type argument states, resolved as far as this stage can. A part that
+/// needs a compile-time value the checker does not hold (`Match<rules>` whose rule set is a
+/// value) leaves the type as it was written: what the type is outside that part is still stated
+/// (`Match<rules>[]` is an array), so the application is decided on it. A type whose outside is
+/// a type variable or an unevaluated application is not stated at all and leaves the candidate
+/// undecided.
+Type *statedTypeArgument(const ResolveEnv &env, Type *written, const gct::Node *writtenAt) {
+    Type *resolved = env.types != nullptr ? env.types->resolveType(written, writtenAt) : nullptr;
+    if (resolved == nullptr) {
+        resolved = written;
+    }
+    return typeOutsideStated(resolved) ? resolved : nullptr;
+}
+
 bool explicitTypeArguments(
     const UseSite &site, const Candidate &candidate, const ResolveEnv &env, Fit &fit,
     bool requireExplicit) {
@@ -842,11 +859,9 @@ bool explicitTypeArguments(
         return false;
     }
     for (size_t i = 0; i < site.explicitTypes.types.size(); ++i) {
-        Type *written = site.explicitTypes.types[i];
-        Type *resolved = env.types != nullptr
-                             ? env.types->resolveType(written, explicitTypeWrittenAt(site, i))
-                             : written;
-        if (!isConcrete(resolved)) {
+        Type *resolved =
+            statedTypeArgument(env, site.explicitTypes.types[i], explicitTypeWrittenAt(site, i));
+        if (resolved == nullptr) {
             fit.state = Fit::State::Undecided;
             return false;
         }
@@ -1162,7 +1177,7 @@ Fit fitCall(
     // argument the call leaves out of an optional position (`__slice__`'s `end`), and the graph
     // builder asks the rule with the same `void` actual, so the rule reads it here as it reads
     // it there.
-    if (site.kind == UseSiteKind::Operator) {
+    if (site.kind == UseSiteKind::Operator || site.operatorSite) {
         const auto untyped = [](Type *type) { return type == nullptr; };
         for (const ArgView &arg : site.normArgs) {
             if (!arg.fromDefault && untyped(arg.type)) {
@@ -1181,28 +1196,44 @@ Fit fitCall(
         (candidate.form == Candidate::Form::OperatorRule && site.kind != UseSiteKind::Operator &&
          !site.operatorSite)) {
         // A group reached by an ordinary call may take parameters the call leaves to a default
-        // the builder completes (`debug::print(5)`'s `place`, `error(kind)`'s `message`,
-        // `slice(...)`'s `step`). A native rule's defaults are known only to the builder's rule
-        // table, not to `candidate.defaults`; leave a short native call undecided instead of
-        // refusing it here. A program rule's defaults are in the tree. A group with no default
-        // to fill is still not a candidate of an ordinary call.
-        if (candidate.form == Candidate::Form::OperatorRule &&
-            (candidate.defaults != nullptr || candidate.nativeRule != nullptr ||
-             candidate.native)) {
-            if (const FunctionType *asked = signatureOf(candidate); asked != nullptr) {
-                const size_t normCount = asked->normTypesCount();
-                const size_t fixedNorm =
-                    asked->hasRest() && normCount > 0 ? normCount - 1 : normCount;
-                const size_t withCount = asked->withTypesCount();
-                const size_t fixedWith =
-                    asked->hasWithRest() && withCount > 0 ? withCount - 1 : withCount;
-                if (site.normArgs.size() < fixedNorm || site.withArgs.size() < fixedWith) {
-                    fit.state = Fit::State::Undecided;
-                    return fit;
-                }
+        // its declaration writes (`debug::print(5)`'s `place`, `error(kind)`'s `message`,
+        // `slice(...)`'s `step`). A rule whose missing slots are all declared defaults is the
+        // candidate the fit below completes; a short call whose missing slot has no declared
+        // default, and a group with no default to fill, are not candidates of an ordinary call.
+        // No candidate here stays undecided: the declaration states the defaults the call may
+        // omit, and the fit below judges the call with them.
+        if (candidate.form != Candidate::Form::OperatorRule) {
+            return fit;
+        }
+        const FunctionType *asked = signatureOf(candidate);
+        if (asked == nullptr) {
+            return fit;
+        }
+        const size_t normCount = asked->normTypesCount();
+        const size_t fixedNorm = asked->hasRest() && normCount > 0 ? normCount - 1 : normCount;
+        const size_t withCount = asked->withTypesCount();
+        const size_t fixedWith = asked->hasWithRest() && withCount > 0 ? withCount - 1 : withCount;
+        const bool shortWith   = site.withArgs.size() < fixedWith;
+        const bool shortNorm   = site.normArgs.size() < fixedNorm;
+        if (!shortWith && !shortNorm) {
+            return fit;
+        }
+        if (candidate.defaults == nullptr) {
+            return fit;
+        }
+        for (size_t i = site.withArgs.size(); shortWith && i < fixedWith; ++i) {
+            if (i >= candidate.defaults->with.size() ||
+                candidate.defaults->with[i].expr == nullptr) {
+                return fit;
             }
         }
-        return fit;
+        for (size_t i = site.normArgs.size(); shortNorm && i < fixedNorm; ++i) {
+            if (i >= candidate.defaults->norm.size() ||
+                candidate.defaults->norm[i].expr == nullptr) {
+                return fit;
+            }
+        }
+        // Every missing slot is a declared default: the fit below completes and judges the call.
     }
     FunctionType *signature = signatureOf(candidate);
     if (signature == nullptr) {
@@ -1289,12 +1320,10 @@ Fit fitCall(
     // default its declaration writes, the declaration's own value taking its parameter's type;
     // the position is skipped in binding and is checked as the argument the default gives. A
     // position the declaration gives no default refuses the candidate: the argument list does
-    // not take this overload. Only a native form the compiler itself fills (`place` at
-    // `debug::print`, and the form a native declaration selects) stays open for a missing slot it
-    // fills itself; an open candidate would make every call with one such sibling undecided and
-    // hide the conditions the other candidates failed (`array::sum` on a `string[]`). Such a
-    // candidate reads its own `when` again only after the arguments bind its variables, which is
-    // what the fit below does.
+    // not take this overload. The same rule holds for a native declaration: the declaration is
+    // the one statement of which slots a call may leave out, so a missing slot with no declared
+    // default is a NoMatch, not an open candidate. Such a candidate reads its own `when` again
+    // only after the arguments bind its variables, which is what the fit below does.
     std::vector<ArgView> completedWith;
     if (withMissing) {
         bool allDefaulted =
@@ -1306,9 +1335,6 @@ Fit fitCall(
             }
         }
         if (!allDefaulted) {
-            if (candidate.native || candidate.nativeRule != nullptr) {
-                fit.state = Fit::State::Undecided;
-            }
             return fit;
         }
         completedWith.reserve(fixedWith);
@@ -1328,25 +1354,68 @@ Fit fitCall(
             completed.fromDefault = true;
             completedWith.push_back(completed);
             orderedWith[i] = &completedWith.back();
+            fit.defaultFills.push_back({true, static_cast<std::uint32_t>(i), value.expr});
         }
         withMissing = false;
     }
-    if (!hasRest && !withPack) {
-        if (site.normArgs.size() != normCount) {
-            if (site.normArgs.size() < normCount &&
-                ((candidate.defaults != nullptr && !candidate.defaults->norm.empty()) ||
-                 candidate.nativeRule != nullptr || candidate.native)) {
+    // Rule ④ at an ordinary parameter: the default rule ② states for `with` holds for the
+    // ordinary parameters as well (design principles 6.4: one rule for both lists). A native
+    // declaration fills each missing ordinary slot it writes a default for; a missing slot it
+    // writes no default for refuses the candidate (NoMatch, not undecided: the declaration is
+    // the one statement of what a call may omit). A program rule's short call stays undecided
+    // here, as it always was: a name whose program declarations the builder fits itself leaves
+    // the ordinary default to the builder.
+    const auto completeNormDefaults = [&]() -> bool {
+        const bool nativeForm = candidate.native || candidate.nativeRule != nullptr;
+        if (!nativeForm) {
+            if (candidate.defaults != nullptr && !candidate.defaults->norm.empty()) {
                 fit.state = Fit::State::Undecided;
             }
+            return false;
+        }
+        if (candidate.defaults == nullptr || candidate.defaults->norm.size() < fixedNorm) {
+            return false;
+        }
+        for (size_t i = site.normArgs.size(); i < fixedNorm; ++i) {
+            if (candidate.defaults->norm[i].expr == nullptr) {
+                return false;
+            }
+        }
+        for (size_t i = site.normArgs.size(); i < fixedNorm; ++i) {
+            const gct::Tree::ParameterDefault &value = candidate.defaults->norm[i];
+            ArgView completed;
+            completed.node = value.expr;
+            completed.type = signature->normTypeAt(i);
+            completed.literalData =
+                value.expr != nullptr && value.expr->type() == gct::NodeKind::DATA;
+            completed.value.known = completed.literalData;
+            completed.value.data  = completed.literalData ? value.expr : nullptr;
+            completed.value.value = completed.literalData ? value.expr->data() : nullptr;
+            completed.fromDefault = true;
+            site.normArgs.push_back(completed);
+            fit.defaultFills.push_back({false, static_cast<std::uint32_t>(i), value.expr});
+        }
+        return true;
+    };
+    if (!hasRest && !withPack) {
+        if (site.normArgs.size() < normCount) {
+            if (!completeNormDefaults()) {
+                return fit;
+            }
+        } else if (site.normArgs.size() > normCount) {
             return fit;
         }
     } else {
         if (site.normArgs.size() < fixedNorm) {
-            if ((candidate.defaults != nullptr && !candidate.defaults->norm.empty()) ||
-                candidate.nativeRule != nullptr || candidate.native) {
+            if (!(candidate.native || candidate.nativeRule != nullptr)) {
+                // A program rule's rest call is the builder's to expand; a missing fixed slot
+                // leaves it undecided, as it always was.
                 fit.state = Fit::State::Undecided;
+                return fit;
             }
-            return fit;
+            if (!completeNormDefaults()) {
+                return fit;
+            }
         }
         if (site.normArgs.size() > fixedNorm && withPack && !hasRest) {
             // With only a `with` rest the variable tail is the `with` pack; no extra ordinary
@@ -1842,9 +1911,13 @@ Fit fitCall(
             // an ordinary argument here would select a rule the builder then cannot build for it
             // (`f32(0)` choosing `itof` for the int literal); program operator overloads keep the
             // entering pass their own path has.
-            const bool operatorRuleSite = site.kind == UseSiteKind::Operator &&
-                                          (candidate.form == Candidate::Form::OperatorRule ||
-                                           candidate.form == Candidate::Form::OperatorGroup);
+            // The group's rules are matched as written, whatever name the call reached them by
+            // (`f32(0)`, `slice<...>(xs)`, a written operator): the rule's own argument reading,
+            // not the entering pass, decides them here.
+            const bool operatorRuleSite =
+                (site.kind == UseSiteKind::Operator || site.operatorSite) &&
+                (candidate.form == Candidate::Form::OperatorRule ||
+                 candidate.form == Candidate::Form::OperatorGroup);
             for (size_t i = 0; i < normCount && entered; ++i) {
                 Type *parameter = resolved->normTypeAt(i);
                 if (deferredLambdaArgument(site.normArgs[i], env)) {
@@ -2041,15 +2114,19 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
     // arguments are not concrete enough to ask, or a rule with no written signature has no answer
     // at a position that states no type and names no refusal. `std::nullopt` is "not askable",
     // false "refused".
-    const auto askRuleResolver = [&](Fit &target,
-                                     const Fit *written  = nullptr,
-                                     bool enterArguments = true) -> std::optional<bool> {
-        // A call whose written arguments omit a default is completed by the builder before its
-        // rules see it (`debug::print(5)`'s `place`, `error(kind)`'s `message`, `slice`'s
-        // `end`/`step`): a rule asked with the written arguments alone refuses, and a refusal
-        // recorded here would stop the builder from making the call the default completes. Leave
-        // such a candidate undecided; the builder's own reading answers it.
-        if (candidate.defaults != nullptr || candidate.native) {
+    const auto askRuleResolver =
+        [&](Fit &target,
+            const Fit *written  = nullptr,
+            bool enterArguments = true,
+            std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> *fillsOut =
+                nullptr) -> std::optional<bool> {
+        // The declaration's written defaults complete the call before its rule is asked (the
+        // same rule ② and ④ the fit above applies): a native declaration fills each missing slot
+        // it writes a default for, and refuses the candidate where it writes none -- the
+        // declaration is the one statement of what a call may omit. A program rule's short call
+        // is still the builder's to answer here, so it stays undecided.
+        UseSite askedSite = site;
+        if (candidate.native || candidate.nativeRule != nullptr || candidate.defaults != nullptr) {
             const FunctionType *asked =
                 candidate.signature != nullptr ? candidate.signature : signatureOf(candidate);
             if (asked != nullptr) {
@@ -2059,13 +2136,71 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
                     asked->hasWithRest() && withCount > 0 ? withCount - 1 : withCount;
                 const size_t fixedNorm =
                     asked->hasRest() && normCount > 0 ? normCount - 1 : normCount;
-                if (site.withArgs.size() < fixedWith || site.normArgs.size() < fixedNorm) {
-                    return std::nullopt;
+                const bool shortWith = askedSite.withArgs.size() < fixedWith;
+                const bool shortNorm = askedSite.normArgs.size() < fixedNorm;
+                if (shortWith || shortNorm) {
+                    if (!(candidate.native || candidate.nativeRule != nullptr)) {
+                        return std::nullopt;
+                    }
+                    if (candidate.defaults == nullptr) {
+                        return false;
+                    }
+                    if (candidate.defaults->with.size() != asked->withTypesCount() ||
+                        candidate.defaults->norm.size() != asked->normTypesCount()) {
+                        // A rule's signature can fold its declaration's `with` parameters into its
+                        // ordinary list (`slice`'s rules: `slice<0, 1, 3>(xs)` is asked as
+                        // `(xs, 0, 1, 3)`), so the written default table names other slots than
+                        // this signature's. The declaration's defaults cannot fill a slot this
+                        // signature asks for: leave the short call to the builder, which reads
+                        // the rule's own arguments and defaults, as it did before.
+                        return std::nullopt;
+                    }
+                    for (size_t i = askedSite.withArgs.size(); shortWith && i < fixedWith; ++i) {
+                        if (i >= candidate.defaults->with.size() ||
+                            candidate.defaults->with[i].expr == nullptr) {
+                            return false;
+                        }
+                    }
+                    for (size_t i = askedSite.normArgs.size(); shortNorm && i < fixedNorm; ++i) {
+                        if (i >= candidate.defaults->norm.size() ||
+                            candidate.defaults->norm[i].expr == nullptr) {
+                            return false;
+                        }
+                    }
+                    // The default's value is asked at its parameter's declared type, the type
+                    // the fit above gave the completed argument.
+                    for (size_t i = askedSite.normArgs.size(); i < fixedNorm; ++i) {
+                        ArgView completed;
+                        completed.node        = candidate.defaults->norm[i].expr;
+                        completed.type        = asked->normTypeAt(i);
+                        completed.fromDefault = true;
+                        askedSite.normArgs.push_back(completed);
+                        if (fillsOut != nullptr) {
+                            fillsOut->push_back(
+                                {false,
+                                 static_cast<std::uint32_t>(i),
+                                 candidate.defaults->norm[i].expr});
+                        }
+                    }
+                    for (size_t i = askedSite.withArgs.size(); i < fixedWith; ++i) {
+                        ArgView completed;
+                        completed.node        = candidate.defaults->with[i].expr;
+                        completed.type        = asked->withTypeAt(i);
+                        completed.fromDefault = true;
+                        askedSite.withArgs.push_back(completed);
+                        if (fillsOut != nullptr) {
+                            fillsOut->push_back(
+                                {true,
+                                 static_cast<std::uint32_t>(i),
+                                 candidate.defaults->with[i].expr});
+                        }
+                    }
                 }
             } else if (candidate.defaults != nullptr) {
                 // A native resolver that computes its signature has no written parameter list
                 // here, so the declaration's own default table is the only statement of which
-                // arguments the call may leave out (`error(kind)`'s message).
+                // arguments the call may leave out (`error(kind)`'s message). The rule is still
+                // asked with the written call; a slot the rule would fill stays its question.
                 for (size_t i = site.withArgs.size(); i < candidate.defaults->with.size(); ++i) {
                     if (candidate.defaults->with[i].expr != nullptr) {
                         return std::nullopt;
@@ -2082,12 +2217,12 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
         // out of an optional position (`__slice__`'s `end`): the graph builder asks the same rule
         // with the same `void` actual (`Builder`'s operator group path passes the call's argument
         // types straight to `resolve`), so the rule reads it here as it reads it there.
-        for (const ArgView &arg : site.normArgs) {
+        for (const ArgView &arg : askedSite.normArgs) {
             if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type)) {
                 return std::nullopt;
             }
         }
-        for (const ArgView &arg : site.withArgs) {
+        for (const ArgView &arg : askedSite.withArgs) {
             if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type)) {
                 return std::nullopt;
             }
@@ -2118,25 +2253,25 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
             return arg.type;
         };
         type_vec_t withActual;
-        withActual.reserve(site.withArgs.size());
-        for (size_t i = 0; i < site.withArgs.size(); ++i) {
+        withActual.reserve(askedSite.withArgs.size());
+        for (size_t i = 0; i < askedSite.withArgs.size(); ++i) {
             Type *parameter = writtenResolved != nullptr && i < writtenResolved->withTypesCount()
                                   ? writtenResolved->withTypeAt(i)
                                   : nullptr;
-            withActual.push_back(enteredType(site.withArgs[i], parameter));
+            withActual.push_back(enteredType(askedSite.withArgs[i], parameter));
         }
         type_vec_t normActual;
-        normActual.reserve(site.normArgs.size());
-        for (size_t i = 0; i < site.normArgs.size(); ++i) {
+        normActual.reserve(askedSite.normArgs.size());
+        for (size_t i = 0; i < askedSite.normArgs.size(); ++i) {
             Type *parameter = writtenResolved != nullptr && i < writtenResolved->normTypesCount()
                                   ? writtenResolved->normTypeAt(i)
                                   : nullptr;
-            normActual.push_back(enteredType(site.normArgs[i], parameter));
+            normActual.push_back(enteredType(askedSite.normArgs[i], parameter));
         }
         type_vec_t explicitTypes;
-        for (Type *written : site.explicitTypes.types) {
+        for (Type *written : askedSite.explicitTypes.types) {
             Type *resolved =
-                env.types != nullptr ? env.types->resolveType(written, site.callee) : written;
+                env.types != nullptr ? env.types->resolveType(written, askedSite.callee) : written;
             if (!isConcrete(resolved)) {
                 return std::nullopt;
             }
@@ -2148,20 +2283,24 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
         // (a literal that entered an `f32` position has an `f32` slot, as the builder's literal
         // retry makes it).
         std::vector<camel::core::type::StaticArg> statics;
-        statics.reserve(site.normArgs.size());
-        for (size_t i = 0; i < site.normArgs.size(); ++i) {
-            Type *asked = i < normActual.size() ? normActual[i] : site.normArgs[i].type;
-            statics.push_back(staticArgOf(site.normArgs[i].value, asked));
+        statics.reserve(askedSite.normArgs.size());
+        for (size_t i = 0; i < askedSite.normArgs.size(); ++i) {
+            Type *asked = i < normActual.size() ? normActual[i] : askedSite.normArgs[i].type;
+            statics.push_back(staticArgOf(askedSite.normArgs[i].value, asked));
         }
         // The `with` arguments' compile-time values follow the ordinary ones, the order the
         // builder's call statics use: a native operator's result inference reads its axis and
         // `keepdims` there (`sum<axis, true>` keeps the operand's extents).
-        for (size_t i = 0; i < site.withArgs.size(); ++i) {
-            Type *asked = i < withActual.size() ? withActual[i] : site.withArgs[i].type;
-            statics.push_back(staticArgOf(site.withArgs[i].value, asked));
+        for (size_t i = 0; i < askedSite.withArgs.size(); ++i) {
+            Type *asked = i < withActual.size() ? withActual[i] : askedSite.withArgs[i].type;
+            statics.push_back(staticArgOf(askedSite.withArgs[i].value, asked));
         }
-        const auto resolved =
-            resolver->resolveForCall(explicitTypes, site.expected, withActual, normActual, statics);
+        const auto resolved = resolver->resolveForCall(
+            explicitTypes,
+            askedSite.expected,
+            withActual,
+            normActual,
+            statics);
         if (!resolved.has_value() || *resolved == nullptr) {
             // A rule with no written signature that does not answer the call here and names no
             // refusal for these arguments has not refused it: its result can depend on what the
@@ -2169,11 +2308,11 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
             // checker holds only where the position states a type. At a position that states
             // none, that call is undecided, not a no-match; the builder asks the rule again with
             // the position type it has there.
-            if (candidate.signature == nullptr && site.expected == nullptr &&
+            if (candidate.signature == nullptr && askedSite.expected == nullptr &&
                 !resolver
                      ->explainCallRejection(
                          explicitTypes,
-                         site.expected,
+                         askedSite.expected,
                          withActual,
                          normActual,
                          statics)
@@ -2230,16 +2369,13 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
         }
     }
     for (size_t i = 0; i < site.explicitTypes.types.size(); ++i) {
-        Type *written  = site.explicitTypes.types[i];
-        Type *resolved = env.types != nullptr
-                             ? env.types->resolveType(written, explicitTypeWrittenAt(site, i))
-                             : written;
-        if (!isConcrete(resolved)) {
+        if (statedTypeArgument(env, site.explicitTypes.types[i], explicitTypeWrittenAt(site, i)) ==
+            nullptr) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
     }
-    const std::optional<bool> accepted = askRuleResolver(fit);
+    const std::optional<bool> accepted = askRuleResolver(fit, nullptr, true, &fit.defaultFills);
     if (!accepted.has_value()) {
         fit.state = Fit::State::Undecided;
         return fit;
@@ -2599,11 +2735,9 @@ Fit fitPredicate(const UseSite &site, const Candidate &candidate, const ResolveE
         return fit;
     }
     for (size_t i = 0; i < site.explicitTypes.types.size(); ++i) {
-        Type *resolved = env.types != nullptr ? env.types->resolveType(
-                                                    site.explicitTypes.types[i],
-                                                    explicitTypeWrittenAt(site, i))
-                                              : site.explicitTypes.types[i];
-        if (!isConcrete(resolved)) {
+        Type *resolved =
+            statedTypeArgument(env, site.explicitTypes.types[i], explicitTypeWrittenAt(site, i));
+        if (resolved == nullptr) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
@@ -3168,7 +3302,7 @@ Resolution resolveStage(
             } else {
                 candidateText = name + ": " + signature;
             }
-            if (effectiveSite.kind == UseSiteKind::Operator) {
+            if (effectiveSite.kind == UseSiteKind::Operator || effectiveSite.operatorSite) {
                 // The graph builder names a failed operator condition by the declaration that
                 // wrote it: the rule's signature and its condition, or a generic candidate's name,
                 // signature and condition. The program path carries the latter; the group path
@@ -3337,11 +3471,14 @@ Resolution resolveStage(
         // A function whose written parameter types are exactly the arguments is more specific
         // than a generic or rest form of the same name (`print(r: Range)` beside
         // `print::<T>(x: T, ...rest)`); the exact one is called, as the language's overload rule
-        // says. Group rules keep their own order-based rule above.
+        // says. A name that reaches its operator group by name (`with_probe<1>([5, 6])` beside
+        // `with_probe::<T>(x: T)`) is an ordinary call (design principles 14.2), so its fixed
+        // declarations are preferred the same way. A written operator keeps the group's own
+        // order-based rule above, as before.
         const bool hasGroupRule = std::ranges::any_of(logical, [&](size_t index) {
             return resolution.candidates[index].form == Candidate::Form::OperatorRule;
         });
-        if (!hasGroupRule) {
+        if (!hasGroupRule || effectiveSite.kind != UseSiteKind::Operator) {
             std::vector<size_t> exact;
             for (size_t index : logical) {
                 const Candidate &candidate = resolution.candidates[index];
@@ -3351,6 +3488,20 @@ Resolution resolveStage(
             }
             if (exact.size() == 1) {
                 logical = std::move(exact);
+            } else if (hasGroupRule && effectiveSite.kind != UseSiteKind::Operator) {
+                // A fixed declaration is more specific than a generic one, and a call that both
+                // accept reaches the fixed one (`with_probe<1>([5, 6])` reaches the `xs: int[]`
+                // declaration beside `with_probe::<T>(x: T)`): the declarations a name gathers
+                // from its operator group are declarations like any other.
+                std::vector<size_t> fixed;
+                for (size_t index : logical) {
+                    if (!resolution.candidates[index].isGeneric()) {
+                        fixed.push_back(index);
+                    }
+                }
+                if (fixed.size() == 1 && fixed.size() < logical.size()) {
+                    logical = std::move(fixed);
+                }
             }
         }
     }
@@ -3646,7 +3797,11 @@ Resolution resolveStage(
             }
         }
         resolution.selectedSignature = selectedSignature;
-        if (effectiveSite.kind == UseSiteKind::Operator) {
+        resolution.filledDefaults    = fit.defaultFills;
+        // A call that reaches an operator group by its name (`print`, `slice`, `len`) records the
+        // same group identity as an operator written as one: the graph builder's group path and
+        // the shared evaluator read the selected rule through it. The site kind stays Call.
+        if (effectiveSite.kind == UseSiteKind::Operator || effectiveSite.operatorSite) {
             gct::TypedTree::ResolvedOperator identity;
             identity.group     = candidate.operGroup;
             identity.ruleIndex = candidate.ruleIndex;
@@ -3838,6 +3993,34 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
             if (withRange.status != Resolution::Status::NoMatch &&
                 withRange.status != Resolution::Status::UnmetCondition) {
                 resolution = std::move(withRange);
+            }
+        }
+        // A name that reaches an operator group by name (`(0 .. 10)->stream`, `range->len`) is an
+        // ordinary call (design principles 14.2) whose group rules are asked by their own
+        // resolvers, and those rules are not asked with a Range in an array position (`fitCall`
+        // is not the path that answers them). The operator's own retry -- a Range in a position
+        // the rule writes as an array enters the array it answers with -- is made here, as the
+        // operator-written call makes it, after the literal and form retries that call gets
+        // later in this function.
+        if (site.operatorSite &&
+            (resolution.status == Resolution::Status::NoMatch ||
+             resolution.status == Resolution::Status::UnmetCondition) &&
+            env.candidates != nullptr) {
+            type_vec_t rangeTypes = operatorRangeRetryTypes(
+                resolution,
+                site.normArgs,
+                env.candidates->rangeValueType(),
+                env.candidates->rangeArrayType());
+            if (!rangeTypes.empty()) {
+                UseSite rangeSite = site;
+                for (size_t i = 0; i < rangeTypes.size(); ++i) {
+                    rangeSite.normArgs[i].type = rangeTypes[i];
+                }
+                Resolution retried = resolveStage(rangeSite, env, 0, &candidates, &plan);
+                if (retried.status != Resolution::Status::NoMatch &&
+                    retried.status != Resolution::Status::UnmetCondition) {
+                    resolution = std::move(retried);
+                }
             }
         }
     }
