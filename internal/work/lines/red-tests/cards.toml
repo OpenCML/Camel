@@ -22,3 +22,13 @@ done = "21 条逐条归因并记账（既有/新红、来源提交）；能修�
 id = "C-1216-1038"
 do = "376 gpu-plans 时 gpu.transformer/one_sgd_update 往检出根写了 1 个 6 字节乱码名文件（hex b0ad8cb05d59，527 B cuBLAS 12.2 debug 日志；subprocess cwd=树根、CUBLAS_LOGINFO_DBG/LOGDEST_DBG=work/vendor.log）；复现、钉打开点、一处修因；只报告不挡发布。"
 done = "点名打开点与根因；一处修；原始字节与复现记录；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1066"
+do = "std::cpp 流类型拼写缺口（922 余红 5 例）：linear/loops/{arm_loops,captures,effects,shapes}、trans/cpp/narrow_argmax 因 std::cpp has no spelling for a stream type refused；给拼写或按规格证明不该如此，使 5 例 agree_with_fvm 转 same。"
+done = "5 例 agree_with_fvm same；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1067"
+do = "std::cpp try 块故障边界（922 余红 2 例）：trans/cpp/exec/tagged（fvm 0 有输出、cpp 1 空）与 fail_program（fvm 1 带 BadLimit、cpp 1 空）；C++ try/异常路径只对 elementCalls 走 lowerHigherOrder；修或按规格给依据，使 2 例 agree_with_fvm 转 same。"
+done = "2 例 agree_with_fvm same；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
