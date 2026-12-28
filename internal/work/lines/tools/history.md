@@ -541,3 +541,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 副本（只列不搬）：D:\Temp 无同名（有相关工作集 c791probe、c624-diag、c624-final、c633-tool-f917、c633-tsan30、promo13-safe(空)、promo132-fail-raw(空)、c608_snapshot、h183-jgir(空)）；fetched（Camel-wt 深 4）0；归档仓库 5 处 0；宿主 .readings（2317 个 runid 目录）按名 0。未做内容比对。
 - 在跑任务无因它坏：1052 批在本地阶段；1028 run8 完成（8007/7911/41/53/skipped 35/known 2、NEW 0 vs 377、16 SIGSEGV PASS，ENOENT 是 fn-values 工作树自己的 377 表旧红）；1013 诊断 run exit 1 属预期；晋级无在跑。三残目录不动。
 - 新规矩（D-185 四）：宿主不再用临时脚本按模式删；只按写死的名单文件逐条删，空/通配/相对路径/.slots/.readings/etained/他人路径拒绝；默认只列不删。**卡 C-1216-1075（tools）** 派 lane-p6-audit 写脚本（默认只列 + 空名单/通配拒绝自测）；写好前 /tmp 不动。
+
+## 2026-12-28T22:46+08:00 关卡 C-1216-1069（8c60021806）：cleanup audit: list, classify, copies; the rule: only a hard-coded list, item by item; three residual dirs untouched
+
+## 2026-12-28T22:50+08:00 D-1228-189：1075 挪 scripts/（internal 零新增）
+- 1075 的 2 个新文件（internal/tools/host-cleanup-list.sh、自测）致 internal 300/300 超 2；不抬上限、reports 未满 14 天、晋级记录留最近 2 次、旧 work 目录退役要核引用 → **挪 scripts/host-cleanup-list.sh（+ .test.ps1 或内嵌 --self-test），撤回 internal/tools/README.md 改动**；仿 scripts/host-slots-guard.sh（规则 10 把 scripts/host-* 与 host 工具并列为运行链路）；自测 88 项照跑；核不进 build（仍快车道）。1069 关（8c60021806）。

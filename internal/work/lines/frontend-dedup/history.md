@@ -701,3 +701,11 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - **已令（D-178）**：不在 0182 底交回/入批；等 1052 落点 → 再换底一次到落点尖 → 新底重录 → 交回（点名 29bb 为 0182 底物证）→ 下一批（1052 第一、A 其后）→ A 落地后起 D（1058）→ E（1059）→ 第 4 步（含 D-168 `recordUnpackFacts` 双报）。
 
 ## 2026-12-28T22:12+08:00 关卡 C-1216-1014（0182b71327）：0182 批合入（兜底收尾）；交回见 frontend-dedup history。
+
+## 2026-12-28T22:50+08:00 D-1228-189：1063 缩范围；debug::print 归 1062；441/name 新开 1076；1075 挪 scripts/
+- **1063**（lane-fmt）按默认缩范围：只做 (a)/(b)/(c) 能收的族——502→(b) 按实例再选（int 实例 Selected）；351 探针分清 Void/null 后归（Void 查哪步没拒；null 按 (a) 已绑定 void 算无值）；270–272 探针回捞文件:行后归 (a)/(b)；**先加只读探针层**（临时、提交前撤；记录字段与语料按 lane-fmt 22:44 预判清单；期望状态：441→Selected(range(Node<Range>))、name→Selected、502→按实例再选/int Selected、351→NoMatch、debug::print→按 1062）；**441/name 与 debug::print 留旧**并在交回写明。
+- **1062**（lane-loop-delivery；D-189）：debug::print 族归 1062——native 候选缺参取声明里写的默认；声明没写默认的候选不适用→**NoMatch**（不是 Undecided）；**place 由编译器填、等同声明写了默认；builder 仍要补 place（判据）**。卡 do/done 已改。
+- **1076 新卡（frontend-dedup）**：441 ange(r)/
+ame 谓词条件——is_same/is_function 等由检查器按已定类型求值：走查时类型已定必须答得出、未定才答未定；**先只读查清为何那些站点收到 0 候选（刷新时表没带上，还是名字没解析到），写明代码行再动手；不在 builder 补第二处判断**。lines.mjs add 落卡。
+- **1075**（D-189）：挪 scripts/（scripts/host-cleanup-list.sh + 自测 .test.ps1 或内嵌 --self-test），撤回 internal/tools/README.md 改动；internal 零新增；自测 88 项照跑；核不进 build（仍快车道）。
+- **1069 关**（integration 8c60021806；lines.mjs close）；1053/1014/1038 此前已闭；1052 批 build exit 0（BUILD_CCACHE hits=903 misses=20 97.8%、349.9 s、plan 空跑 exit 0、槽 0、regenerate 中，落点估 22:52–23:00）。
