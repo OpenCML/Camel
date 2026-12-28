@@ -75,8 +75,8 @@ for (const line of gapLines) {
 }
 // The tag and resource rows the same cold build checks: the same units as interface-rows, the same
 // row total per unit, every one of their rows compared and none left unstated. The units a cold
-// build does not cache (the ambient prelude and random included) write no record and print no
-// line; their tag and resource declarations are not counted here.
+// build does not cache (the ambient prelude included) write no record and print no line; their
+// tag and resource declarations are not counted here.
 const auxLines = input.normalized.stderr.split('\n').filter((text) => text.startsWith('interface-aux-rows: '))
 const auxGaps = input.normalized.stderr.split('\n').filter((text) => text.startsWith('interface-aux-rows-gap: '))
 const auxUnits = new Map()
@@ -109,8 +109,10 @@ for (const [name, one] of auxUnits) {
     assert(units.has(name), 'the aux check covers unit ' + name + ', which the interface-rows check does not')
     assert(one.rows === units.get(name).rows, name + ' states ' + one.rows + ' row(s) in its aux line and ' + units.get(name).rows + ' in its interface-rows line')
 }
-// The eleven cached units that declare a tag or resource state the counts the sources declare; every
-// row of theirs is compared and none is left unstated; the other cached units state none.
+// The twelve cached units that declare a tag or resource state the counts the sources declare; every
+// row of theirs is compared and none is left unstated; the other cached units state none. random is
+// one of them now: the retired-region batch added it to the cached list above and its `rng` is a
+// resource (`export resource rng`), so it states 0 tag and 1 resource row.
 const auxCounts = {
     columns: [1, 0],
     rewrite: [2, 0],
@@ -120,6 +122,7 @@ const auxCounts = {
     debug: [0, 1],
     graph: [0, 2],
     process: [0, 1],
+    random: [0, 1],
     tensor: [0, 1],
     test_support: [0, 1],
     tiles: [0, 1]
@@ -131,8 +134,8 @@ for (const [name, one] of auxUnits) {
     assert(one.unstated === 0, name + ' leaves ' + one.unstated + ' tag or resource row(s) unstated')
 }
 assert(auxTag === 9, 'the build checked ' + auxTag + ' tag row(s), not the 9 the cached units declare')
-assert(auxResource === 7, 'the build checked ' + auxResource + ' resource row(s), not the 7 the cached units declare')
-assert(auxCompared === 16 && auxUnstated === 0, 'the aux check compared ' + auxCompared + ' and left ' + auxUnstated + ' of 16 tag and resource row(s) unstated')
+assert(auxResource === 8, 'the build checked ' + auxResource + ' resource row(s), not the 8 the cached units declare')
+assert(auxCompared === 17 && auxUnstated === 0, 'the aux check compared ' + auxCompared + ' and left ' + auxUnstated + ' of 17 tag and resource row(s) unstated')
 assert(auxGaps.length === auxUnstated, 'the build printed ' + auxGaps.length + ' aux gap line(s) for ' + auxUnstated + ' unstated row(s)')
 for (const line of auxGaps) {
     assert(/^interface-aux-rows-gap: unit=\S+ (declaration|row) \[/.test(line), 'an aux gap line does not have the shape this test reads: ' + line)
