@@ -120,3 +120,15 @@ test('a directory that is not there is nothing to drop, not an error', (t) => {
     const dir = scratch(t)
     assert.deepEqual(dropOldPromotionRecords(path.join(dir, 'no-such-reports'), 6), { dropped: [], kept: [] })
 })
+test('the newest promotion that read every back end stays under narrower ones published after it', (t) => {
+    const dir = scratch(t)
+    const read = { 1: 'all', 2: 'all', 3: 'fvm', 4: 'fvm', 5: 'fvm' }
+    for (const number of [1, 2, 3, 4, 5]) {
+        writeSet(dir, number)
+        fs.writeFileSync(path.join(dir, `2026-12-05-promotion-${number}.record.json`), JSON.stringify({ backends: { read: read[number] } }))
+    }
+    const result = dropOldPromotionRecords(dir, 5)
+    assert.deepEqual(result.dropped, [1, 3, 4])
+    assert.deepEqual(result.kept, [5, 2])
+    assert.deepEqual(numbersIn(dir), [2, 5])
+})

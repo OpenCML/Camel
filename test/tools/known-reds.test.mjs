@@ -26,8 +26,10 @@ import {
     cardsTable,
     environmentWindows,
     environmentWindowsAt,
+    newestPromotionTable,
     parseCardsTable,
     parseEnvironmentWindows,
+    parseRedTable,
     planPathOf,
     splitReds,
     unmeasuredSection,
@@ -456,6 +458,26 @@ delete process.env.CAMEL_READING_MODE
     check('a red that stands on integration already is said with its card and not counted as brought', /^\[HELD\] nowhere\.plan there_before\.jit .*C-3/.test(lines[0]) && /1 more on integration already/.test(lines[3]), lines.join('\n'))
     const table = parseCardTable(tables.HEAD)
     check('a promotion reads no card in the row of a red that blocks it', table.rows.length === 2 && table.blocks.length === 1 && table.refused.length === 0, JSON.stringify(table))
+}
+{
+    // The newest promotion read one back end; the one before it read them all.
+    const tree = fs.mkdtempSync(path.join(os.tmpdir(), 'known-reds-backends-'))
+    const reports = path.join(tree, 'internal', 'reports')
+    fs.mkdirSync(reports, { recursive: true })
+    const publish = (n, read, reds) => {
+        const names = ['fvm', 'jit', 'nvm']
+        fs.writeFileSync(path.join(reports, `2026-01-01-promotion-${n}.record.json`), JSON.stringify({ pushed_develop_sha: 'a'.repeat(40), backends: { read, names } }))
+        fs.writeFileSync(path.join(reports, `2026-01-01-promotion-${n}-reds.tsv`), ['# plan\ttest', ...reds.map((one) => `p\t${one}\tfail\t`)].join('\n') + '\n')
+    }
+    publish(1, 'all', ['kept.jit', 'fixed.fvm', 'single'])
+    publish(2, 'fvm', ['stands.fvm'])
+    const known = [...parseRedTable(newestPromotionTable(tree).text)].sort()
+    check(
+        'a table that read one back end takes the others from the newest that read them all, and nothing it read itself',
+        JSON.stringify(known) === JSON.stringify(['p\tkept.jit', 'p\tstands.fvm']),
+        known.join('\n'),
+    )
+    fs.rmSync(tree, { recursive: true, force: true })
 }
 fs.rmSync(fixtureTree, { recursive: true, force: true })
 
