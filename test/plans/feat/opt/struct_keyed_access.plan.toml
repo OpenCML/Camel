@@ -24,21 +24,19 @@ first -- and this case shows it is not reached.
 kind = "behavior"
 timeout_ms = 30000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+case = "../../../cases/opt/struct_keyed_access/field_read.cml"
+expect_exit = 0
 
 [[tests]]
 name = "struct_keyed_access.refused"
 desc = "The by-place read of a struct is refused at the commit and the message names the graph, the node and the member; the program is unedited, so it still prints 7 and 9."
-case = "../../../cases/opt/struct_keyed_access/field_read.cml"
 args = ["${case}", "test::struct_keyed_access", "std::nvm"]
-expect_exit = 0
 expect_output_contains = ["STRUCT_KEYED_ACCESS refused", "graph 'fieldOf' node 4", "reads member 'x' of a Point by place, and a struct's member is read by key", "7\n9"]
 expect_output_not_contains = ["STRUCT_KEYED_ACCESS accepted"]
 
 [[tests]]
 name = "struct_keyed_access.refused.fvm"
 desc = "The same graph on the bytecode compiler: refused at the commit, so the compiler's own invariant on a struct read is never reached and the two back ends agree on the program."
-case = "../../../cases/opt/struct_keyed_access/field_read.cml"
 args = ["${case}", "test::struct_keyed_access", "std::fvm"]
-expect_exit = 0
 expect_output_contains = ["STRUCT_KEYED_ACCESS refused", "reads member 'x' of a Point by place, and a struct's member is read by key", "7\n9"]
 expect_output_not_contains = ["STRUCT_KEYED_ACCESS accepted", "must be keyed"]

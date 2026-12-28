@@ -146,7 +146,6 @@ desc = "The same graph through the pass twice: the second round finds nothing le
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code"]
 args = ["${case}", "std::opt", "std::opt", "${backend}"]
-timeout_ms = 20000
 expect_exit = "script"
 verify_script = """
 ({ input, assert }) => {
@@ -274,4 +273,3 @@ verify_script = """
     }
 }
 """
-timeout_ms = 20000

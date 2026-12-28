@@ -3,14 +3,16 @@ order = 485
 tier = "fast"
 tags = ["feat", "opt", "cxx", "differential", "fold", "cse", "algebra"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "cxx_isolation.fold.by_cpp"
 desc = "The C++ constant folding (`std::cxx::fold`) on the corpus whose literals form a chain: the canonical document of the graph it leaves, with no operation over two constants remaining, and the reading the Camel pass is put to."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
 args = ["${case}", "std::cxx::fold", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 if (doc.format !== "camel.gir" || doc.canonical !== true) {
@@ -36,11 +38,8 @@ for (const g of graphs) {
 [[tests]]
 name = "cxx_isolation.fold.by_camel"
 desc = "The Camel constant folding (`opt::fold`, stdlib/opt.cml) on the same graph, read the same way as the C++ one: the canonical document of the same five graphs with no operation over two constants remaining."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
 args = ["${case}", "opt::fold", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const fail = (why) => {
@@ -70,11 +69,9 @@ for (const g of graphs) {
 name = "cxx_isolation.fold.by_old_name"
 tier = "slow"
 desc = "The name the C++ fold had before the isolation, `std::opt::fold`, is not accepted: the isolation keeps no alias (author's rework, 2026-11-18), so the pipeline is refused as an unknown pass and the refusal names the name. The same program under the same dump pass, one word changed -- the reading differs from `by_cpp` in the only way a retired name can differ: it never runs."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
 args = ["${case}", "std::opt::fold", "std::jgir canonical=true", "std::nop"]
 expect_exit = 1
-timeout_ms = 20000
 expect_output_contains = ["Pass <std::opt::fold> not found, available passes are:"]
 expect_output_not_contains = ["std::opt::fold ->"]
 verify_script = """
@@ -88,11 +85,8 @@ if (/camel\.gir|"graphs"\s*:/.test(input.normalized.stdout)) {
 name = "cxx_isolation.cse.by_cpp"
 tier = "slow"
 desc = "The C++ common-subexpression elimination (`std::cxx::cse`) on the corpus whose expression is written twice over one value: the canonical document of the graph it leaves, the sweep reached its fixpoint, and the C++ and the Camel readings compared as documents."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
 args = ["${case}", "std::cxx::cse", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const fail = (why) => {
@@ -124,11 +118,8 @@ for (const g of graphs) {
 name = "cxx_isolation.cse.by_camel"
 tier = "slow"
 desc = "The Camel common-subexpression elimination (`opt::cse`, stdlib/opt.cml) on the same graph, read the same way: the same graphs, nodes, operators and operands, the sweep reached its fixpoint."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
 args = ["${case}", "opt::cse", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const fail = (why) => {
@@ -159,11 +150,8 @@ for (const g of graphs) {
 [[tests]]
 name = "cxx_isolation.algebra_single_x.by_cpp"
 desc = "The C++ algebraic simplification (`std::cxx::algebra`) on `x * 3 + x * 4`, one name written twice: the egraph document of the graph set it leaves, with no addition, one multiplication over the constant 7 and neither coefficient, which is the document `opt::algebra` is compared against."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/algebra_single_x.cml"
 args = ["${case}", "std::cxx::algebra", "std::jgir canonical=true egraph=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const fail = (why) => {
@@ -201,19 +189,14 @@ desc = "The Camel algebraic simplification (`opt::algebra`, stdlib/opt.cml) on t
 kind = "differential"
 case = "../../../cases/opt/cxx_isolation/algebra_single_x.cml"
 args = ["${case}", "opt::algebra", "std::jgir canonical=true egraph=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.algebra_single_x.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.algebra_two_writes.by_cpp"
 desc = "`std::cxx::cse` then `std::cxx::algebra` on `(x + 1) * 3 + (x + 1) * 4`: the egraph document leaves one addition, one multiplication over 7 and neither coefficient."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/algebra_two_writes.cml"
 args = ["${case}", "std::cxx::cse", "std::cxx::algebra", "std::jgir canonical=true egraph=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const fail = (why) => {
@@ -253,19 +236,14 @@ desc = "The Camel pair of the same two steps (`opt::cse`, `opt::algebra`) on the
 kind = "differential"
 case = "../../../cases/opt/cxx_isolation/algebra_two_writes.cml"
 args = ["${case}", "opt::cse", "opt::algebra", "std::jgir canonical=true egraph=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.algebra_two_writes.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.algebra_bound.by_cpp"
 desc = "`std::cxx::algebra` on a corpus whose repeated value is bound to a `let`: the egraph document leaves the two products of one value merged, the doubling folded into one coefficient, the neutral elements gone, with the root class of each of the five graphs."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/algebra_bound.cml"
 args = ["${case}", "std::cxx::algebra", "std::jgir canonical=true egraph=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const fail = (why) => {
@@ -301,8 +279,6 @@ desc = "The Camel algebraic simplification (`opt::algebra`) on the corpus whose 
 kind = "differential"
 case = "../../../cases/opt/cxx_isolation/algebra_bound.cml"
 args = ["${case}", "opt::algebra", "std::jgir canonical=true egraph=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.algebra_bound.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 
@@ -310,11 +286,8 @@ compare_fields = ["exit_code", "stdout_normalized"]
 name = "cxx_isolation.algebra_display.by_cpp"
 tier = "slow"
 desc = "The same `single_x` run in the display document: the canonical document of the three graphs with the shape the entries above read -- no addition, one multiplication, neither coefficient."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/algebra_single_x.cml"
 args = ["${case}", "std::cxx::algebra", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const fail = (why) => {
@@ -357,19 +330,14 @@ desc = "The same Camel run in the display document, compared with the C++ one by
 kind = "differential"
 case = "../../../cases/opt/cxx_isolation/algebra_single_x.cml"
 args = ["${case}", "opt::algebra", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.algebra_display.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "cxx_isolation.default_pipeline.by_default_name"
 tier = "slow"
 desc = "The default pipeline run by the program's own name (`std::opt`) prints a canonical document of the whole graph set with no operation over constants left: a canonical, non-empty document of five graphs."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
 args = ["${case}", "std::opt", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const fail = (why) => {
@@ -403,19 +371,14 @@ desc = "The same pipeline under the name the isolation registered, `std::opt`: t
 kind = "differential"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
 args = ["${case}", "std::opt", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.default_pipeline.by_default_name"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.inline_figure1.by_cpp"
 desc = "The C++ inlining on the paper's figure `inc(x) * 3 + (x + 1) * 4` with the call one level down: both call sites are expanded and the document root reads one call site; the corpus with no pass reads three."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/inline_figure1.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 if (doc.format !== "camel.gir" || doc.canonical !== true) {
@@ -439,20 +402,15 @@ desc = "`opt::inline` on the same figure: the run that produced the C++ reading,
 kind = "differential"
 case = "../../../cases/opt/cxx_isolation/inline_figure1.cml"
 args = ["${case}", "opt::inline", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.inline_figure1.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.inline_closure.by_cpp"
 desc = "The C++ inlining on a call of a closure that captures a local: the callee is a value, not a graph the call names, so nothing is expanded and the reading is the corpus's own -- six call sites, unchanged. The entry asserts the non-change, so a pass that started expanding calls it cannot see is caught."
-kind = "behavior"
 case = "../../../cases/compile/closure/bound_closures.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"canonical\": true", "\"format\": \"camel.gir\"", "\"op\": \"std:str/format\"", "\"op\": \"std:io/println@1.0\"", "\"op\": \"std:op/mul_d@1.0\""]
-timeout_ms = 20000
 
 [[tests]]
 name = "cxx_isolation.inline_closure.by_camel"
@@ -460,19 +418,14 @@ desc = "`opt::inline` on the same closure calls: the documents are compared byte
 kind = "differential"
 case = "../../../cases/compile/closure/bound_closures.cml"
 args = ["${case}", "opt::inline", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.inline_closure.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.inline_budget_zero.by_cpp"
 desc = "The C++ inlining with the growth budget at 0 on a two-level call it would otherwise expand: nothing is copied, so the reading is the corpus's own four call sites."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/two_level_call.cml"
 args = ["${case}", "std::cxx::inline growth_budget=0", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const rows = (doc.graphs || []).map((g) => (g.nodes || []).filter((n) => n.kind === "CALL" || n.kind === "FUNC").length)
@@ -488,19 +441,14 @@ desc = "`opt::inline growth_budget=0` on the same corpus: the documents are comp
 kind = "differential"
 case = "../../../cases/opt/camel_inline/two_level_call.cml"
 args = ["${case}", "opt::inline growth_budget=0", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.inline_budget_zero.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.inline_recursion.by_cpp"
 desc = "The C++ inlining on a function that calls itself: the callee is the graph being edited in the recursive call and it recurses in the one `main` makes, so nothing is expanded and the reading is the corpus's own three call sites."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/self_recursion.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const rows = (doc.graphs || []).map((g) => (g.nodes || []).filter((n) => n.kind === "CALL" || n.kind === "FUNC").length)
@@ -516,20 +464,15 @@ desc = "`opt::inline` on the same recursive corpus: the documents are compared b
 kind = "differential"
 case = "../../../cases/opt/camel_inline/self_recursion.cml"
 args = ["${case}", "opt::inline", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.inline_recursion.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.inline_closure_corpus.by_cpp"
 desc = "`std::cxx::inline` on the isolated closure corpus: the reading is a reference document for the byte comparison that follows, not a count."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/inline_closure.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"op\": \"std:op/add_l@1.0\"", "\"op\": \"std:op/mul_l@1.0\"", "\"kind\": \"CALL\""]
-timeout_ms = 20000
 
 [[tests]]
 name = "cxx_isolation.inline_closure_corpus.by_camel"
@@ -537,20 +480,15 @@ desc = "`opt::inline` on the same corpus, compared byte for byte with the C++ re
 kind = "differential"
 case = "../../../cases/opt/cxx_isolation/inline_closure.cml"
 args = ["${case}", "opt::inline", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.inline_closure_corpus.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.paper_figure1.by_cpp"
 desc = "`std::cxx::inline` on the Figure 1 corpus from the paper: a reference document for the byte comparison that follows."
-kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/paper_figure1.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"op\": \"std:op/mul_l@1.0\"", "\"op\": \"std:io/println@1.0\"", "\"kind\": \"GATE\""]
-timeout_ms = 20000
 
 [[tests]]
 name = "cxx_isolation.paper_figure1.by_camel"
@@ -558,7 +496,5 @@ desc = "`opt::inline` on the Figure 1 corpus, compared byte for byte with the C+
 kind = "differential"
 case = "../../../cases/opt/cxx_isolation/paper_figure1.cml"
 args = ["${case}", "opt::inline", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 compare_to = "cxx_isolation.paper_figure1.by_cpp"
 compare_fields = ["exit_code", "stdout_normalized"]

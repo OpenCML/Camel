@@ -3,29 +3,28 @@ order = 341
 tier = "fast"
 tags = ["feat", "opt", "diagnostics"]
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/opt/generic/rounds_exhausted.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
 [[tests]]
 name = "rounds.default"
 build = ["release"]
 desc = "The program with no pass: 820, exit 0, nothing on stderr. The bound and its message belong to std::opt, not to the program."
-kind = "behavior"
-case = "../../../cases/opt/generic/rounds_exhausted.cml"
 args = ["${case}"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout.trim() === '820', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 assert(input.normalized.stderr === '', 'no warning without the pass: ' + input.normalized.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "rounds.opt"
 build = ["release"]
 desc = "std::opt on that program: the run is not affected (820, exit 0) and the warning is printed at the default log level, once, naming the round count and the graph the last round was still changing ('main'), with the code and the name of the diagnostic. Before this change the same program printed nothing at all."
-kind = "behavior"
-case = "../../../cases/opt/generic/rounds_exhausted.cml"
 args = ["${case}", "std::opt", "std::fvm"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout.trim() === '820', 'the program is unaffected: ' + JSON.stringify(input.normalized.stdout))
 const lines = input.normalized.stderr.trim().split('\n')
@@ -34,31 +33,22 @@ assert(lines[0].includes("[Warn]: `std::opt` stopped short of a fixed point: all
 assert(!lines[0].includes('__root__'), 'the entry wrapper is not a function of the program: ' + lines[0])
 assert(lines[0].endsWith('(name=RuntimeDiag::OptimizationStoppedShort, code=0x04100019)'), lines[0])
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "rounds.silenced"
 build = ["release"]
 tier = "slow"
 desc = "The diagnostic is a warning and is switchable like every other: -Wno-optimization-stopped-short prints nothing, and the program still prints 820."
-kind = "behavior"
-case = "../../../cases/opt/generic/rounds_exhausted.cml"
 args = ["-Wno-optimization-stopped-short", "${case}", "std::opt", "std::fvm"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout.trim() === '820', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 assert(input.normalized.stderr === '', 'silenced: ' + input.normalized.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "rounds.promoted_by_werror"
 tier = "slow"
 desc = "`-Werror` makes the rounds warning the error the user asked for: the pipeline stops before the program runs (no 820 on stdout) and the same sentence is reported as an error on stdout and stderr."
-kind = "behavior"
-case = "../../../cases/opt/generic/rounds_exhausted.cml"
 args = ["-Werror", "${case}", "std::opt", "std::fvm"]
 expect_exit = 1
 verify_script = """
@@ -68,36 +58,26 @@ const err = input.normalized.stderr
 assert(err.includes("[Error]: `std::opt` stopped short of a fixed point: all 16 round(s) changed the program, the last changed 'main'."), err)
 assert(err.includes('name=RuntimeDiag::OptimizationStoppedShort, code=0x04100019'), err)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "rounds.fold_only"
 build = ["release"]
 tier = "slow"
 desc = "One pass of the loop is not the loop: std::cxx::fold alone runs no rounds, so it says nothing about a bound it never reached, and the program prints 820."
-kind = "behavior"
-case = "../../../cases/opt/generic/rounds_exhausted.cml"
 args = ["${case}", "std::cxx::fold", "std::fvm"]
-expect_exit = 0
 verify_script = """
 assert(input.normalized.stdout.trim() === '820', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 assert(input.normalized.stderr === '', 'no bound was reached: ' + input.normalized.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "budget.spent_is_not_a_fixpoint"
 tier = "slow"
 desc = "A program the growth budget stops (`perf_fib_smoke` under `std::opt` twice): the round that copies nothing further is the budget, not a fixpoint, so the run reports `RuntimeDiag::OptimizationStoppedShort` naming the budget and prints no `fixpoint after N round(s)`. The program still runs and prints what it prints."
-kind = "behavior"
 case = "../../../cases/linear/jit/perf_fib_smoke.cml"
 args = ["-vv", "--log-include", "Opt", "${case}", "std::opt", "std::opt", "std::fvm"]
-expect_exit = 0
 expect_stderr_contains = ["stopped short of a fixed point", "the growth_budget of 4096 node(s) is reached"]
 expect_output_not_contains = ["fixpoint after"]
-normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
 verify_script = """
 assert(input.normalized.stdout.trim() !== '', 'the program still runs: ' + JSON.stringify(input.normalized.stdout))

@@ -3,12 +3,17 @@ order = 340
 tier = "fast"
 tags = ["feat", "opt", "devirtualize", "typecheck"]
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/opt/devirtualize/recallee_arity.cml"
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 20000
+
 [[tests]]
 name = "callee_fits.arity"
 build = ["release"]
 desc = "A call through a static function value, both calls devirtualized: `std::stats` before the pass reads 3 calls through a value and no direct call, the same line after it reads 0 and 3, and the program prints 7 + 10 = 17. This is the reverse proof: the two calls the cases below build do get rewritten when the callee fits."
-kind = "behavior"
-case = "../../../cases/opt/devirtualize/recallee_arity.cml"
 args = ["${case}", "std::stats", "std::cxx::devirtualize", "std::stats", "std::fvm"]
 expect_exit = 0
 verify_script = """
@@ -20,14 +25,11 @@ assert(stats[0].indirect_calls === 3 && stats[0].direct_calls === 0, 'before: ' 
 assert(stats[1].indirect_calls === 0 && stats[1].direct_calls === 3, 'after: ' + JSON.stringify(stats[1]))
 assert(input.normalized.stderr === '', 'nothing to report: ' + input.normalized.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 20000
 
 [[tests]]
 name = "callee_fits.type"
 build = ["release"]
 desc = "The same for the type half: 3 calls through a value become 3 direct calls, and the program prints `3 2`."
-kind = "behavior"
 case = "../../../cases/opt/devirtualize/recallee_type.cml"
 args = ["${case}", "std::stats", "std::cxx::devirtualize", "std::stats", "std::fvm"]
 expect_exit = 0
@@ -40,49 +42,35 @@ assert(stats[0].indirect_calls === 3 && stats[0].direct_calls === 0, 'before: ' 
 assert(stats[1].indirect_calls === 0 && stats[1].direct_calls === 3, 'after: ' + JSON.stringify(stats[1]))
 assert(input.normalized.stderr === '', 'nothing to report: ' + input.normalized.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 20000
 
 [[tests]]
 name = "callee_arity.commit_accepts_the_call"
 desc = "The retarget alone: the commit of the pass that wrote the call says nothing about it (the stats line is printed with the call still in the graph), and the run refuses the program at the call with a norm-arity mismatch (2 args against 1 norm port)."
-kind = "behavior"
-case = "../../../cases/opt/devirtualize/recallee_arity.cml"
 args = ["${case}", "test::recallee_arity", "std::stats"]
-expect_exit = 1
 verify_script = """
 const stats = input.normalized.stdout.split('\n').find((l) => l.startsWith('GRAPH_STATS '))
 assert(stats !== undefined, 'the graph is committed and read: ' + input.normalized.stdout)
 assert(JSON.parse(stats.slice('GRAPH_STATS '.length)).indirect_calls === 3, 'the call is still a call: ' + stats)
 assert(input.normalized.stderr.includes("Runtime indirect call norm-arity mismatch: caller graph 'main' node 4 has 2 args, target graph 'shift1' has 1 norm ports."), input.normalized.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 20000
 
 [[tests]]
 name = "callee_arity.devirtualize_refused"
 tier = "slow"
 desc = "The retarget and then std::cxx::devirtualize: the pass rewrites the CALL into a direct call of the function the value is, and the commit refuses it -- 17_graph_rewrite_api_contracts 4 rule 7 (a FUNC's arguments equal the callee's ports) -- naming the callee and both counts. Refused, which is the reading this case pins; the reason is the commit's, not a diagnostic of the pass."
-kind = "behavior"
-case = "../../../cases/opt/devirtualize/recallee_arity.cml"
 args = ["${case}", "test::recallee_arity", "std::cxx::devirtualize", "std::stats"]
-expect_exit = 1
 verify_script = """
 const err = input.normalized.stderr
 assert(err.includes("Pass 'std::cxx::devirtualize' failed with an internal error"), err)
 assert(err.includes("Runtime graph 'main' has FUNC node 4 passing 2 arguments and 0 'with' arguments to 'shift1', which takes 1 and 0."), err)
 assert(err.includes('name=RuntimeDiag::PassInternalError, code=0x0400000C'), err)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 20000
 
 [[tests]]
 name = "callee_type.devirtualize_refused"
 desc = "The type half: the retarget and then std::cxx::devirtualize, and the commit refuses the direct call it wrote -- 17_graph_rewrite_api_contracts 4.2, the arguments compatible with the callee's parameters -- saying which argument lands in which parameter of which function."
-kind = "behavior"
 case = "../../../cases/opt/devirtualize/recallee_type.cml"
 args = ["${case}", "test::recallee_type", "std::cxx::devirtualize", "std::stats"]
-expect_exit = 1
 verify_script = """
 const err = input.normalized.stderr
 assert(err.includes("Pass 'std::cxx::devirtualize' failed with an internal error"), err)
@@ -90,5 +78,3 @@ assert(err.includes("Runtime graph 'main' breaks its edge invariants (1 violatio
 assert(err.includes("graph 'main' node 3 (10): passes a int as ordinary argument 0 of 'takes_text', which takes a string."), err)
 assert(err.includes('name=RuntimeDiag::PassInternalError, code=0x0400000C'), err)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 20000

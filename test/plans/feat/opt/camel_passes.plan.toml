@@ -19,10 +19,8 @@ verify_script_path = "../../../cases/opt/camel_passes/cse_subject.mjs"
 [[tests]]
 name = "camel_passes.cse.by_cpp"
 desc = "The C++ reference: std::cxx::cse checked by the sweep's properties."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_subject.cml"
 args = ["${case}", "std::cxx::cse", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script_path = "../../../cases/opt/camel_passes/cse_property.mjs"
 
 [[tests]]
@@ -75,7 +73,6 @@ tier = "slow"
 desc = "After opt::cse the program has one writing per value on the graphs the function value reaches: std::stats, a pass that refuses several writings, takes the program and prints its counts, and std::nvm computes the one writing left (9)."
 case = "../../../cases/opt/camel_passes/cse_function_value.cml"
 args = ["${case}", "opt::cse", "std::stats", "std::nvm"]
-expect_exit = 0
 expect_output_contains = ["GRAPH_STATS "]
 verify_script = """
 ({ input, assert }) => {
@@ -88,7 +85,6 @@ assert(lines[lines.length - 1] === '9', `std::nvm printed ${JSON.stringify(lines
 [[tests]]
 name = "camel_passes.cse_written_variable.by_cpp"
 desc = "The C++ reference: std::cxx::cse on the var corpus keeps the two sums over the one constant of 1 across the write."
-kind = "behavior"
 case = "../../../cases/opt/generic/written_variable.cml"
 args = ["${case}", "std::cxx::cse", "std::jgir", "std::nop"]
 verify_script = """
@@ -153,10 +149,8 @@ verify_script_path = "../../../cases/opt/camel_passes/dce_subject.mjs"
 [[tests]]
 name = "camel_passes.dce.by_cpp"
 desc = "The C++ reference: std::cxx::inline then std::cxx::dce restricted to values, checked by the sweep's properties."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/dce_subject.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script_path = "../../../cases/opt/camel_passes/dce_property.mjs"
 
 [[tests]]
@@ -198,10 +192,8 @@ expect_stdout_exact = "5\n11\n"
 name = "camel_passes.dce.port_reader"
 tier = "slow"
 desc = "A dead product whose operand is a parameter PORT (the entry graph takes `x` as a parameter): `opt::dce` removes the product and leaves the port and the program's result (5)."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/dce_port_reader.cml"
 args = ["${case}", "--arg", "x=3", "std::cxx::inline", "opt::dce", "std::jgir", "std::nvm"]
-expect_exit = 0
 timeout_ms = 60000
 verify_script = """
 const nl = String.fromCharCode(10)
@@ -223,10 +215,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 name = "camel_passes.dce.loop_reader"
 tier = "slow"
 desc = "A dead product reading the result of a loop that prints: `opt::dce` removes the reader but the loop stays in the graph (its chain place keeps its running), and the program prints `tick` three times and then 5."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/dce_loop_reader.cml"
 args = ["${case}", "std::cxx::inline", "opt::dce", "std::jgir", "std::nvm"]
-expect_exit = 0
 timeout_ms = 60000
 verify_script = """
 const nl = String.fromCharCode(10)
@@ -258,7 +248,6 @@ verify_script_path = "../../../cases/opt/camel_passes/fold_subject.mjs"
 [[tests]]
 name = "camel_passes.fold.by_cpp"
 desc = "The C++ reference: std::cxx::fold folds the chains over constants to 20 and true and leaves the live operations."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
 args = ["${case}", "std::cxx::fold", "std::gir", "std::nop"]
 verify_script = """
@@ -292,7 +281,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 name = "camel_passes.fold.by_cpp_jgir"
 tier = "slow"
 desc = "The reference as one document: `std::cxx::fold`, then `std::jgir canonical=true`, prints the graph the C++ pass leaves and nothing else, so the whole document is what the pair below is compared against."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
 args = ["${case}", "std::cxx::fold", "std::jgir canonical=true", "std::nop"]
 expect_stdout_contains = ["\"canonical\": true", "\"v\": 20", "\"v\": 6", "\"op\": \"std:io/println@1.0\""]
@@ -345,7 +333,6 @@ verify_script_path = "../../../cases/opt/camel_passes/fold_fault_subject.mjs"
 [[tests]]
 name = "camel_passes.fold_fault.by_cpp"
 desc = "The reference: std::cxx::fold leaves the faulting division in place and folds the product beside it."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
 args = ["${case}", "std::cxx::fold", "std::jgir", "std::nop"]
 expect_stdout_contains = ["\"label\": \"std:op/div_l\"", "\"label\": \"6\""]
@@ -364,7 +351,6 @@ compare_fields = ["exit_code", "stdout_normalized", "stderr_normalized"]
 name = "camel_passes.fold_fault.by_cpp_jgir"
 tier = "slow"
 desc = "The reference as one document: `std::cxx::fold` on the corpus that can only fault, printed through `std::jgir canonical=true`; the exit and the diagnostic are what the pair below compares."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
 args = ["${case}", "std::cxx::fold", "std::jgir canonical=true", "std::nop"]
 expect_stdout_contains = ["\"canonical\": true", "\"op\": \"std:op/div_l@1.0\"", "\"op\": \"std:io/println@1.0\""]
@@ -423,12 +409,10 @@ assert(input.stderr.includes('RuntimeDiag::ConstantExpressionFaults'), 'the fold
 assert(input.stderr.includes('8:15'), 'the run points at the expression: ' + input.stderr)
 assert(input.stderr.includes('8:15'), 'the warning points at the expression: ' + input.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 
 [[tests]]
 name = "camel_passes.fold.constant_budget.by_camel"
 desc = "The one-byte budget leaves the eight-element array as the computation that builds it: `std:struct/len_arr` stays and the length is not folded to 8."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_constant_budget.cml"
 args = ["${case}", "opt::fold", "constant_budget=1", "std::gir", "std::nop"]
 expect_stdout_contains = ["label=\"std:struct/len_arr\"", "label=\"[1, 2, 3, 4, 5, 6, 7, 8]\""]
@@ -436,7 +420,6 @@ expect_stdout_contains = ["label=\"std:struct/len_arr\"", "label=\"[1, 2, 3, 4, 
 [[tests]]
 name = "camel_passes.fold.constant_budget.by_cpp"
 desc = "The same one-byte budget through std::cxx::fold leaves the eight-element array and its `std:struct/len_arr`."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_constant_budget.cml"
 args = ["${case}", "std::cxx::fold", "constant_budget=1", "std::gir", "std::nop"]
 expect_stdout_contains = ["label=\"std:struct/len_arr\"", "label=\"[1, 2, 3, 4, 5, 6, 7, 8]\""]
@@ -444,7 +427,6 @@ expect_stdout_contains = ["label=\"std:struct/len_arr\"", "label=\"[1, 2, 3, 4, 
 [[tests]]
 name = "camel_passes.cse.after_inline.by_cpp"
 desc = "The reference: std::cxx::inline leaves two nodes of `f` computing x + 1 -- one it copied from `inc`, one the program wrote -- and std::cxx::cse makes them one. The reading is the node count after the sweep."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::cse", "std::stats", "std::nop"]
 expect_stdout_contains = ["\"nodes\":11"]
@@ -462,7 +444,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 name = "camel_passes.cse.after_inline.by_cpp_jgir"
 tier = "slow"
 desc = "The reference as one document: `std::cxx::inline` then `std::cxx::cse`, printed through `std::jgir canonical=true`."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::cse", "std::jgir canonical=true", "std::nop"]
 expect_stdout_contains = ["\"canonical\": true", "\"op\": \"std:op/add_l@1.0\"", "\"op\": \"std:op/mul_l@1.0\"", "\"op\": \"std:io/println@1.0\""]
@@ -481,7 +462,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 name = "camel_passes.cse.after_inline.reaches_the_shape"
 tier = "slow"
 desc = "The sweep and the algebra together leave one addition and one multiplication of the body's own value: `x -> (+1) -> (*7)`, the shape the C++ pair gives."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "opt::cse", "opt::algebra", "std::stats", "std::nop"]
 expect_stdout_contains = ["\"nodes\":8"]
@@ -490,7 +470,6 @@ expect_stdout_contains = ["\"nodes\":8"]
 name = "camel_passes.cse.after_inline.still_runs"
 tier = "slow"
 desc = "The program after the inlining and the sweep prints 21, the number the source computes."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
 args = ["${case}", "std::cxx::inline", "opt::cse", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
@@ -500,7 +479,6 @@ expect_stdout_exact = "21\n"
 name = "camel_passes.nested_declaration_not_printed"
 tier = "slow"
 desc = "A nested function declared inside `outer` and never used is kept by the program but used by no live node: `std::stats` counts the root, `main` and `outer` (3 graphs), and `std::gir` prints no `nested_unused` cluster. This is the criterion applied to an ordinary function, not only to the module root."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/nested_declaration.cml"
 args = ["${case}", "std::stats", "std::gir", "std::nop"]
 expect_stdout_contains = ["\"graphs\":3", "label=\"outer\""]
@@ -510,11 +488,8 @@ expect_output_not_contains = ["nested_unused"]
 name = "camel_passes.float_signed_zero"
 tier = "slow"
 desc = "`opt::cse` must leave the four constants of `float_signed_zero.cml` apart (`+0.0`, `-0.0`, `+1.0`, `-1.0` by their bit patterns): only constants whose spelling is identical merge."
-kind = "behavior"
 case = "../../../cases/opt/camel_passes/float_signed_zero.cml"
 args = ["${case}", "opt::cse", "std::jgir canonical=true", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 const fail = (why) => {

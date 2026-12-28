@@ -3,14 +3,16 @@ order = 488
 tier = "fast"
 tags = ["feat", "opt", "inline", "recursion", "camel"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "camel_inline.self_recursion.by_cpp"
 desc = "The C++ inlining on a function that calls itself: nothing is inlined, so `main` keeps its call to `down` and `down` keeps its own, and the graphs are the ones the corpus wrote."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/self_recursion.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 ({ input }) => {
     const doc = JSON.parse(input.normalized.stdout)
@@ -31,11 +33,8 @@ verify_script = """
 [[tests]]
 name = "camel_inline.self_recursion.by_camel"
 desc = "The Camel inlining (`opt::inline`) on the same file, read the same way: the same graphs, node for node -- the recursive call is left as written (`callee_is_self`) and the call `main` makes is left too, because `down` recurses (`recurses`)."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/self_recursion.cml"
 args = ["${case}", "opt::inline", "std::jgir", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 ({ input }) => {
     const doc = JSON.parse(input.normalized.stdout)
@@ -56,11 +55,8 @@ verify_script = """
 [[tests]]
 name = "camel_inline.mutual_recursion.by_cpp"
 desc = "The C++ inlining on a pair that calls each other: `main` keeps its call (`is_even` reaches a recursion), and the pair's own call is expanded once -- `is_even` grows from 9 nodes to 16, the C++ engine inlining inside the cycle."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/mutual_recursion.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 ({ input }) => {
     const doc = JSON.parse(input.normalized.stdout)
@@ -82,11 +78,8 @@ verify_script = """
 [[tests]]
 name = "camel_inline.mutual_recursion.by_camel"
 desc = "The Camel inlining on the same pair: `main` keeps its call and both directions of the pair keep theirs -- 9 nodes each, where the C++ engine inlines inside the cycle. The one difference between the two implementations on these four corpora, written down rather than hidden."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/mutual_recursion.cml"
 args = ["${case}", "opt::inline", "std::jgir", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 ({ input }) => {
     const doc = JSON.parse(input.normalized.stdout)
@@ -107,11 +100,8 @@ verify_script = """
 [[tests]]
 name = "camel_inline.two_level_call.by_cpp"
 desc = "The C++ inlining where nothing recurses: `twice` inlines `inc` and `main` inlines `twice`, so no call is left -- the reading the recursion rule must not take away."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/two_level_call.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 ({ input }) => {
     const doc = JSON.parse(input.normalized.stdout)
@@ -133,11 +123,8 @@ verify_script = """
 [[tests]]
 name = "camel_inline.two_level_call.by_camel"
 desc = "The Camel inlining on the same file: the same graphs, node for node -- both calls are expanded, so the recursion rule leaves the pass's ordinary work alone."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/two_level_call.cml"
 args = ["${case}", "opt::inline", "std::jgir", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 ({ input }) => {
     const doc = JSON.parse(input.normalized.stdout)
@@ -159,11 +146,8 @@ verify_script = """
 [[tests]]
 name = "camel_inline.mixed_call_sites.by_cpp"
 desc = "The C++ inlining on one callee called at three places, one of them its own: `main` keeps both of its calls, because `down` reaches a recursion."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/mixed_call_sites.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 ({ input }) => {
     const doc = JSON.parse(input.normalized.stdout)
@@ -184,11 +168,8 @@ verify_script = """
 [[tests]]
 name = "camel_inline.mixed_call_sites.by_camel"
 desc = "The Camel inlining on the same file, read the same way: the same graphs, node for node -- the two calls `main` makes are left as well, because `down` recurses; only the call inside `down` would ever be a candidate, and `callee_is_self` leaves it."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/mixed_call_sites.cml"
 args = ["${case}", "opt::inline", "std::jgir", "std::nop"]
-expect_exit = 0
-timeout_ms = 20000
 verify_script = """
 ({ input }) => {
     const doc = JSON.parse(input.normalized.stdout)
@@ -209,7 +190,6 @@ verify_script = """
 [[tests]]
 name = "camel_inline.capture_write.by_cpp"
 desc = "C++ inlining on a callee that writes a captured variable: the call hands on the tuple of its result and the new versions of what it wrote, the splice refuses it, and both calls `main` makes stay with `bump` unchanged."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/capture_write.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
 expect_exit = 1
@@ -217,12 +197,10 @@ expect_diagnostic_name = "SemanticDiag::TopLevelVarMutable"
 expect_diagnostic_line = 15
 expect_output_contains = ["has nothing to rebind: write `let`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "camel_inline.capture_write.by_camel"
 desc = "The Camel inlining (`opt::inline`) on the same file gives the same graphs node for node: the pass asks `writes_captures` before `inline_call`, so the call whose callee writes a captured variable is left as it is."
-kind = "behavior"
 case = "../../../cases/opt/camel_inline/capture_write.cml"
 args = ["${case}", "opt::inline", "std::jgir", "std::nop"]
 expect_exit = 1
@@ -230,4 +208,3 @@ expect_diagnostic_name = "SemanticDiag::TopLevelVarMutable"
 expect_diagnostic_line = 15
 expect_output_contains = ["has nothing to rebind: write `let`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

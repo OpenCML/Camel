@@ -10,13 +10,13 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+expect_exit = 0
 
 [[tests]]
 name = "dce_effect_under_pure_arithmetic.reference"
 desc = "No pass: the statement of the `sync` block prints `5`, and the function returns 7."
 case = "../../../cases/opt/effects/dce_effect_under_pure_arithmetic.cml"
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 5"]
 
@@ -25,7 +25,6 @@ name = "dce_effect_under_pure_arithmetic.dce"
 desc = "`std::cxx::dce` drops the unread subtraction: the print it holds stays."
 case = "../../../cases/opt/effects/dce_effect_under_pure_arithmetic.cml"
 args = ["${case}", "std::cxx::dce", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 5"]
 
@@ -35,7 +34,6 @@ tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/dce_effect_under_pure_arithmetic.cml"
 args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 5"]
 
@@ -96,7 +94,6 @@ name = "fold_keeps_arm_effect.reference"
 desc = "No pass: the passive observation before the branch and the one in the taken else arm both run."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect.cml"
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "1\n"
 expect_stderr_contains = ["] 1", "] 2"]
 
@@ -105,7 +102,6 @@ name = "fold_keeps_arm_effect.fold_after_inline"
 desc = "Inlining makes the condition constant and the fold takes the else arm; the passive observation before the branch and the one in the taken arm stay."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "1\n"
 expect_stderr_contains = ["] 1", "] 2"]
 
@@ -115,7 +111,6 @@ tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "1\n"
 expect_stderr_contains = ["] 1", "] 2"]
 
@@ -124,7 +119,6 @@ name = "branch_keeps_outer_effect.reference"
 desc = "No pass: both calls run the passive observation `1` before the branch and the passive observation `3` after it."
 case = "../../../cases/opt/effects/branch_keeps_outer_effect.cml"
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "4\n3\n"
 expect_stderr_contains = ["] 1", "] 3"]
 
@@ -133,7 +127,6 @@ name = "branch_keeps_outer_effect.fold_after_inline"
 desc = "The second call's condition is constant after inlining; the passive observation outside the branch and the one after it still run."
 case = "../../../cases/opt/effects/branch_keeps_outer_effect.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "4\n3\n"
 expect_stderr_contains = ["] 1", "] 3"]
 
@@ -143,22 +136,18 @@ tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/branch_keeps_outer_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "4\n3\n"
 expect_stderr_contains = ["] 1", "] 3"]
 
 [[tests]]
 name = "opt_matches_interpreter.mnist"
 desc = "`std::opt` prints what the interpreter prints, byte for byte, on `nn.mnist` -- the program where a dissolved branch left its `:io/println` in no chain and the pass silently lost output."
-kind = "behavior"
 tool = "node"
 backends = ["nvm"]
 case = "../../../cases/opt/effects/opt_matches_interpreter/check.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["[EFFECTS] ok std::opt std::nvm", "[EFFECTS] ok the optimizer prints what the interpreter prints"]
 expect_output_not_contains = ["[EFFECTS] RED", "[EFFECTS]   lost:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
 tier = "slow"
@@ -195,7 +184,6 @@ name = "fold_leaves_no_control_edge.reference"
 desc = "No pass: the taken arms' two observations run, the untaken arm's passive observation does not, and the program returns the taken arm's value."
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 8"]
 verify_script = """
@@ -213,7 +201,6 @@ name = "fold_leaves_no_control_edge.fold"
 desc = "`std::cxx::fold` keeps the taken arms' two observations on every back end; the untaken arm's passive observation stays out."
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "std::cxx::fold", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 8"]
 verify_script = """
@@ -232,7 +219,6 @@ tier = "slow"
 desc = "The same program through the whole optimizer: the taken arms' two observations run and the untaken arm's does not."
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 8"]
 verify_script = """
@@ -248,12 +234,10 @@ verify_script = """
 [[tests]]
 name = "pass_written.inventory"
 desc = "The operators the passes write, counted by case and pinned by name: `std:enum/tag` pinned to zero, and `std:enum/field` and `std:enum/make` held by `effect_place_after_inline` (two nodes and one node)."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/opt/pass_written/check.mjs"
 args = ["${case}", "--camel", "${camel}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[FAMILY] std:enum/tag cases=0 nodes=0", "[FAMILY] std:enum/field cases=1 nodes=2", "[FAMILY] std:enum/make cases=1 nodes=1", "[FAMILY] ok"]
 expect_output_not_contains = ["[FAMILY] RED"]
 timeout_ms = 300000
@@ -264,7 +248,6 @@ name = "inline_reduce_in_folded_arm.reference"
 desc = "No pass: the `fold` in the taken arm runs, and `main` returns 0 without reading it."
 case = "../../../cases/opt/effects/inline_reduce_in_folded_arm.cml"
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = ""
 
 [[tests]]
@@ -272,7 +255,6 @@ name = "inline_reduce_in_folded_arm.inline_fold"
 desc = "`std::cxx::fold` prunes the branch the inlined body's chain was entered from; the `fold` keeps the place the gate it read held."
 case = "../../../cases/opt/effects/inline_reduce_in_folded_arm.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = ""
 
 [[tests]]
@@ -281,7 +263,6 @@ tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/inline_reduce_in_folded_arm.cml"
 args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = ""
 
 [[tests]]
@@ -290,7 +271,6 @@ desc = "No pass: the write stands after the closure `h` was made; the closure ho
 case = "../../../cases/opt/effects/dead_write_dropped_closure.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n"
 
 [[tests]]
@@ -299,7 +279,6 @@ desc = "The same program through `std::opt`: the write of `c` after the closure 
 case = "../../../cases/opt/effects/dead_write_dropped_closure.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n"
 
 [[tests]]
@@ -307,7 +286,6 @@ name = "dead_write_rooted_closure.reference"
 desc = "No pass: the closure is called in the same `sync` block and reads the 41 the write left. The write is written before the closure: written after it, it would be `CapturedVarWrittenAfterTheClosure` (0x03000214), because a closure holds the value the name had when it was made (design principles 3.5, item 198). The reading is the one this entry had."
 case = "../../../cases/opt/effects/dead_write_rooted_closure.cml"
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "41\n41\n"
 
 [[tests]]
@@ -315,7 +293,6 @@ name = "dead_write_rooted_closure.opt"
 desc = "The write is read by the call of the closure: it is no dead write, it must run, and the same 41 is printed. Its write stands before the closure since 2026-11-16 (design principles 3.5, item 198; written after it the program is `CapturedVarWrittenAfterTheClosure`), so what keeps it alive here is the cell the call reads, not a write that reaches a closure made earlier."
 case = "../../../cases/opt/effects/dead_write_rooted_closure.cml"
 args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "41\n41\n"
 
 [[tests]]
@@ -323,7 +300,6 @@ name = "fold_keeps_arm_effect_chain.reference"
 desc = "No pass: the taken arm prints `1` then `2`, and the arm's value prints `3`."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect_chain.cml"
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n3\n"
 
 [[tests]]
@@ -331,7 +307,6 @@ name = "fold_keeps_arm_effect_chain.inline_fold"
 desc = "Inlining makes the condition constant; both prints of the taken arm stay, in order."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect_chain.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n3\n"
 
 [[tests]]
@@ -340,7 +315,6 @@ tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect_chain.cml"
 args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n3\n"
 
 [[tests]]
@@ -348,7 +322,6 @@ name = "fold_keeps_nested_arm_effect.reference"
 desc = "No pass: the outer arm prints `11`, the inner taken arm `12`, then `13`, and 3 is printed."
 case = "../../../cases/opt/effects/fold_keeps_nested_arm_effect.cml"
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "11\n12\n13\n3\n11\n13\n0\n"
 
 [[tests]]
@@ -356,7 +329,6 @@ name = "fold_keeps_nested_arm_effect.fold"
 desc = "Two constant branches dissolved around an effect: the inner arm's line stays between the outer arm's two."
 case = "../../../cases/opt/effects/fold_keeps_nested_arm_effect.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "11\n12\n13\n3\n11\n13\n0\n"
 
 [[tests]]
@@ -365,7 +337,6 @@ tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_nested_arm_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "11\n12\n13\n3\n11\n13\n0\n"
 
 [[tests]]
@@ -373,7 +344,6 @@ name = "fold_keeps_taken_arm_only.reference"
 desc = "No pass: each call prints the line of the arm its constant condition takes."
 case = "../../../cases/opt/effects/fold_keeps_taken_arm_only.cml"
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "21\n1\n22\n2\n"
 
 [[tests]]
@@ -381,7 +351,6 @@ name = "fold_keeps_taken_arm_only.fold"
 desc = "Both branches dissolved, one to each arm: the arm that is dropped contributes no line, and the taken one still prints."
 case = "../../../cases/opt/effects/fold_keeps_taken_arm_only.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "21\n1\n22\n2\n"
 
 [[tests]]
@@ -390,7 +359,6 @@ tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_taken_arm_only.cml"
 args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "21\n1\n22\n2\n"
 
 [[tests]]
@@ -398,7 +366,6 @@ name = "fold_keeps_recursion_arm_effect.reference"
 desc = "No pass: each visit prints twice, then the total."
 case = "../../../cases/opt/effects/fold_keeps_recursion_arm_effect.cml"
 args = ["${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "visit 1\ntwice 1\nvisit 2\ntwice 2\ntotal 30\n"
 
 [[tests]]
@@ -406,7 +373,6 @@ name = "fold_keeps_recursion_arm_effect.opt"
 desc = "The whole optimizer unrolls the recursion and dissolves the branches it unrolls into; both prints of every visit stay, in order."
 case = "../../../cases/opt/effects/fold_keeps_recursion_arm_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "visit 1\ntwice 1\nvisit 2\ntwice 2\ntotal 30\n"
 
 [[tests]]
@@ -414,9 +380,6 @@ name = "dropped_value_statement.keeps_its_prints.without_the_pass"
 desc = "No pass: the two dropped-value statements and the two prints after them, all four lines."
 case = "../../../cases/compile/surface/dropped_value_statement.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "stmt_name\nstmt_bound_name\n3\ndone\n"
 
 [[tests]]
@@ -424,19 +387,14 @@ name = "dropped_value_statement.keeps_its_prints.opt"
 desc = "The whole optimizer: the same four lines. Without the place a chain gate holds, `std::opt` answers only the last two."
 case = "../../../cases/compile/surface/dropped_value_statement.cml"
 args = ["${case}", "std::opt", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "stmt_name\nstmt_bound_name\n3\ndone\n"
 
 [[tests]]
 name = "a_statement_before_a_branch_is_ordered_with_its_arm"
 desc = "No pass: the `println` written before `pick`'s branch and the arm's `println` are joined by an edge (sync, order or the value's data edge); `println` writes the output and orders, while `debug::print` enters no resource set."
-kind = "behavior"
 case = "../../../cases/opt/effects/statement_before_branch_is_ordered.cml"
 args = ["${case}", "std::jgir", "std::nop"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["\"format\": \"camel.gir\""]
 verify_script = '''
 ({ input, assert }) => {
@@ -467,7 +425,6 @@ desc = "No pass: the written `each` prints its three rounds; the array it collec
 case = "../../../cases/opt/effects/each_round_effect_kept.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "note 1\nnote 2\nnote 3\n"
 
 [[tests]]
@@ -476,7 +433,6 @@ desc = "The whole optimizer: the EACH is a statement and its three prints stay -
 case = "../../../cases/opt/effects/each_round_effect_kept.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "note 1\nnote 2\nnote 3\n"
 
 [[tests]]
@@ -485,7 +441,6 @@ desc = "The graph of the written repetition is an `EACH[collect]` -- the word's 
 case = "../../../cases/opt/effects/each_round_effect_kept.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["EACH[collect]"]
 expect_output_not_contains = ["LOOP for", "LOOP while"]
 
@@ -495,7 +450,6 @@ desc = "No pass: the blank line of the first write, then the repetition's two ro
 case = "../../../cases/opt/effects/each_after_a_folded_block.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "\nr 1\nr 2\n"
 
 [[tests]]
@@ -504,7 +458,6 @@ desc = "The whole optimizer: the folded block takes the first write's place in t
 case = "../../../cases/opt/effects/each_after_a_folded_block.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "\nr 1\nr 2\n"
 
 [[tests]]
@@ -513,5 +466,4 @@ desc = "The graph the fold leaves: the repetition is an `EACH[collect]` with a b
 case = "../../../cases/opt/effects/each_after_a_folded_block.cml"
 args = ["${case}", "std::cxx::fold", "std::jgir", "canonical=true", "std::nop"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["\"join\": \"collect\"", "\"kind\": \"EACH\"", "\"kind\": \"each_body\""]

@@ -7,24 +7,22 @@ desc = "The tag `#jit` is a standard tag of `on func`; which pass reads it is th
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+kind = "behavior"
+expect_exit = 0
 
 [[tests]]
 name = "tag_without_reader"
 desc = "A program writes `#jit` on a function and the pipeline holds no `jit::compile`: the run succeeds, prints the value the program prints, and reports nothing about the tag -- a tag that declares no reader has nothing to be warned about."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["49"]
 expect_output_not_contains = ["TagHasNoReader", "none of the passes it names"]
 
 [[tests]]
 name = "rewrite.jgir"
 desc = "`jit::compile` replaces the call of the `#jit` function with `jit:exec`: the graph holds the operator where the call stood, the function value as its `with` input and the call's argument as its ordinary one, and no call of the function is left. The pipeline is a reading only (`std::jgir`, `std::nop`)."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"label\": \"jit:exec\"", "\"kind\": \"context\"", "\"function\": {", "\"tupleSlots\": 0", "\"source\": \"g1n0\""]
 expect_stdout_not_contains = ["\"kind\": \"FUNC\""]
 timeout_ms = 60000
@@ -32,10 +30,8 @@ timeout_ms = 60000
 [[tests]]
 name = "run.exec"
 desc = "The operator hands back the callee's value on the pass that has machine code: `jit::compile std::jit hot_threshold=0` prints what the program printed before the rewrite (49), so the value the operator hands back is the callee's. The number is a value reading -- it says the call reached the callee's graph -- and the reading that says machine code ran is the `<JIT>` dump in `run.exec.jit`."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::jit hot_threshold=0"]
-expect_exit = 0
 expect_stdout_contains = ["49"]
 
 [[tests]]
@@ -54,10 +50,8 @@ expect_output_contains = ["has no machine code for the function 'square'", "'(th
 [[tests]]
 name = "run.exec.reuses"
 desc = "The second call of a `#jit` function finds the graph version's prepared state instead of compiling it again: the fast VM's own count for the entry the operator calls (`invoke`, `invokeReuseCount`) says the graph version's prepared state was read rather than made again -- one compilation, two calls, and no second execution path opened by this module."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/twice_jit.cml"
 args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=0"]
-expect_exit = 0
 expect_stdout_contains = ["49", "81"]
 expect_output_contains = ["reused its prepared version"]
 timeout_ms = 60000
@@ -65,10 +59,8 @@ timeout_ms = 60000
 [[tests]]
 name = "run.exec.jit"
 desc = "The same program on `std::jit` (`hot_threshold=0`): the value is 49, and the run carries the code generator's `<JIT>` dump, so the callee was compiled to machine code rather than interpreted."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=0"]
-expect_exit = 0
 expect_stdout_contains = ["49"]
 expect_output_contains = ["<JIT>"]
 timeout_ms = 60000
@@ -76,20 +68,16 @@ timeout_ms = 60000
 [[tests]]
 name = "run.exec.under.prl"
 desc = "`jit:exec` through `jit::compile` on `std::fvm` and `std::prl`: `std::prl` compiles no call sites of its own (jit is off in this entry) and the operator still reaches the code generator and runs the callee's machine code; `std::fvm`, which has no code generator, runs the graph as it is. Both print 49, the value the program printed before the rewrite: the machine code is that graph made faster and never a different meaning, so a program that went through `jit::compile` gives the same answer where there is no machine code. The entry's own program is `scalar_jit.cml`."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "${backend}"]
 backends = ["fvm", "prl"]
-expect_exit = 0
 expect_stdout_exact = "49\n"
 
 [[tests]]
 name = "run.exec.under.prl.jit"
 desc = "The same on `std::prl jit=true`: the value is 49 and the run carries the code generator's own dump under `<JIT>` for the callee the operator compiled."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["-vv", "${case}", "jit::compile", "std::prl jit=true"]
-expect_exit = 0
 expect_stdout_contains = ["49"]
 expect_output_contains = ["<JIT>", "compiled & cached graph 'square'"]
 timeout_ms = 60000
@@ -97,7 +85,6 @@ timeout_ms = 60000
 [[tests]]
 name = "run.no.fastvm.refuses"
 desc = "A back end that is not the fast VM has no machine code for the function, so the call is refused and not replayed: the operator is the machine code `#jit` promises (`src/stdlib/jit.cml`), and `jit::compile std::nvm` reports the function instead of printing 49 through the interpreter."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}", "jit::compile", "std::nvm"]
 expect_exit = 1
@@ -106,10 +93,8 @@ expect_output_contains = ["has no machine code for the function"]
 [[tests]]
 name = "rewrite.with.jgir"
 desc = "A call binding its callee's `with` parameter (a weighted function) is compiled like any other: the operator stands where the call stood, the function value is its `with` 0 and the bound value its `with` 1, and no FUNC node is left; read as JSON (`std::jgir`), the second `with` input comes from the value the call bound."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scale_with.cml"
 args = ["${case}", "jit::compile", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["\"label\": \"jit:exec\"", "\"kind\": \"context\"", "\"targetIndex\": 1"]
 expect_stdout_not_contains = ["\"kind\": \"FUNC\""]
 timeout_ms = 60000
@@ -150,19 +135,15 @@ verify_script = """
 [[tests]]
 name = "run.exec.with"
 desc = "The operator hands back the callee's value with the `with` value the call bound: 21 and 35 are `scale<3>(7)` and `scale<5>(7)`."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scale_with.cml"
 args = ["${case}", "jit::compile", "std::jit hot_threshold=0"]
-expect_exit = 0
 expect_stdout_contains = ["21", "35"]
 
 [[tests]]
 name = "run.exec.with.reuses"
 desc = "Two calls of the same tagged function, both binding a `with` port, are one graph version: the second call finds the prepared state instead of compiling it again, the same reading `run.exec.reuses` takes for a call that binds nothing. A with-binding call that compiled but never reused would be a call running a second time through the compiler."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scale_with.cml"
 args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=0"]
-expect_exit = 0
 expect_stdout_contains = ["21", "35"]
 expect_output_contains = ["reused its prepared version"]
 timeout_ms = 60000
@@ -170,19 +151,15 @@ timeout_ms = 60000
 [[tests]]
 name = "run.exec.under.fvm.with"
 desc = "The operator keeps the `with` values of the call on the pass that compiles no call site: `jit::compile std::fvm` prints 21 and 35, the values of `scale<3>(7)` and `scale<5>(7)`, as the program printed before the rewrite -- the call is the callee's machine code with the arguments the call bound, not a replay and not a default."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/scale_with.cml"
 args = ["${case}", "jit::compile", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["21", "35"]
 
 [[tests]]
 name = "run.exec.under.fvm"
 desc = "The tag promises the function's machine code, not a faster interpreter: under `std::fvm` a `#jit` call is `jit:exec`, the code generator's dump of `hot` is in the log, the value matches, and `hot_sync` is the same body declared `sync`. The entry's own program is `hot_call.cml`."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/hot_call.cml"
 args = ["-vv", "${case}", "jit::compile", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["228028"]
 expect_output_contains = ["JIT executed code for graph 'hot'", "JIT executed code for graph 'hot_sync'"]
 timeout_ms = 60000
@@ -190,7 +167,6 @@ timeout_ms = 60000
 [[tests]]
 name = "run.exec.under.node.vm.refuses"
 desc = "The operator is the function's machine code and nothing else: `std::nvm` refuses the call (`JitExecHasNoKernel`), naming the function whose call reached it first (`hot`; `hot_sync` is never reached), saying the back end named no operator, and reporting from the call's position (`22:13`)."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/hot_call.cml"
 args = ["${case}", "jit::compile", "std::nvm"]
 expect_exit = 1
@@ -200,7 +176,6 @@ timeout_ms = 60000
 [[tests]]
 name = "run.exec.under.node.vm.refuses.sync"
 desc = "The `sync` declaration is not what the tag asks about: `hot_sync` is tagged `#jit`, the call is replaced by `jit:exec` like any other, and `std::nvm` refuses it naming `hot_sync` at the call's position (`13:13`)."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/hot_sync_call.cml"
 args = ["${case}", "jit::compile", "std::nvm"]
 expect_exit = 1
@@ -210,10 +185,8 @@ timeout_ms = 60000
 [[tests]]
 name = "run.compiles.before.main"
 desc = "The machine code of a `#jit` function exists before `main` runs, with no call to make it: `square` is called in a branch that is not taken, and `hot_threshold=1000` would leave it to the interpreter anyway, yet the code generator's dump of `square` is in the log. The tag is the programmer's explicit choice, so the pass that starts the run compiles the function then and not at its first call."
-kind = "behavior"
 case = "../../../cases/opt/jit_compile/eager_before_main.cml"
 args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=1000"]
-expect_exit = 0
 expect_stdout_contains = ["3"]
 expect_output_contains = ["JIT executed code for graph 'square'"]
 timeout_ms = 60000

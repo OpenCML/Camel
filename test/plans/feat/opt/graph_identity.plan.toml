@@ -22,26 +22,23 @@ same graph asked two ways (the program's identity lookup, the view's record look
 as resolver) names one value.
 """
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/opt/generic/graph_identity.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "graph_identity.types"
 desc = "One node, one type: per graph the static nodes (the count, nodes with no type on either side, nodes with a type at all), and a draft of the same graph answers the same type node by node (`draft-differ=0`)."
-kind = "behavior"
-case = "../../../cases/opt/generic/graph_identity.cml"
 args = ["${case}", "test::view_types", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_matches = ["^\\[VT\\] graph 0( nodes=\\d+)? static=1 static-untyped=0 typed=2$", "^\\[VT\\] graph 11( nodes=\\d+)? static=1 static-untyped=0 typed=5$", "^\\[VT\\] draft graph=11( nodes=\\d+)? differ=0$", "^\\[VT\\] agree=1 graphs=12( nodes=\\d+)? static=2 untyped=0 typed=20( draft-nodes=\\d+)? draft-differ=0$"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "graph_identity.program"
 desc = "A Program answers by the graph's identity: `Program::calleeOf` and `GraphView::calleeOf` agree per call site, no other graph is answered for a call ref (`crossed=0`), two source sites naming one graph group as `shared=2`, a foreign draft is held by no program (`holds=0`), and a session's answer is the committed program, also from another thread."
-kind = "behavior"
-case = "../../../cases/opt/generic/graph_identity.cml"
 args = ["${case}", "test::program_identity", "std::nvm"]
 
-expect_exit = 0
 expect_output_contains = ["[PI] graph 11 holds=1 program=1", "[PI] call graph=11 ref=2 answer=1 routes=1", "[PI] cross graph=11 ref=2 other=0 answer=none", "[PI] foreign draft=1 holds=0 program=0", "[PI] shared draft=1 program=1", "[PI] shared-thread draft=1 program=1", "[PI] sameness callees=2 sites=3 shared=2", "[PI] agree=1 graphs=12 calls=3 crossed=0 routes=3 retained=2 foreign=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

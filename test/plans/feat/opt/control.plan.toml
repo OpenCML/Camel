@@ -3,25 +3,26 @@ order = 324
 tier = "fast"
 tags = ["feat", "opt", "control"]
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/opt/generic/control_chain.cml"
+args = ["${case}"]
+expect_exit = 0
+timeout_ms = 10000
+
 [[tests]]
 name = "control.topology"
 desc = "Bounded wait proofs, zero/exhausted budgets, predecessor frontiers, branch anchors, the waits of a gate, and the two readings of the order reduction: a document drops an ordering edge a data path already covers while the pass keeps it."
-kind = "behavior"
-case = "../../../cases/opt/generic/control_chain.cml"
 args = ["${case}", "test::control", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["CONTROL topology, budgets, branches, gate waits: PASS"]
 timeout_ms = 8000
 
 [[tests]]
 name = "control.pipeline_contract"
 desc = "Compiler and built-in rewrites write no control edge; integrated cleanup retains the effect chain and all branch/value edges on the four back ends."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/opt/control_contract.py"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["Wait construction, rewrites, branch protection and linear chain: PASS"]
 timeout_ms = 30000
 tier = "slow"
@@ -29,21 +30,12 @@ tier = "slow"
 [[tests]]
 name = "control.test_pass_not_in_default_pipeline"
 desc = "A test pass is not part of any default pipeline: the program runs its own passes and the topology pass does not run."
-kind = "behavior"
-case = "../../../cases/opt/generic/control_chain.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_matches = ["^1$", "^2$"]
 expect_stdout_not_contains = ["CONTROL topology"]
-timeout_ms = 10000
 
 [[tests]]
 name = "control.test_pass_runs_when_named"
 tier = "slow"
 desc = "Writing a test pass's name on the command line is what runs it; no environment variable decides which passes exist."
-kind = "behavior"
-case = "../../../cases/opt/generic/control_chain.cml"
 args = ["${case}", "test::control"]
-expect_exit = 0
 expect_stdout_contains = ["CONTROL topology"]
-timeout_ms = 10000

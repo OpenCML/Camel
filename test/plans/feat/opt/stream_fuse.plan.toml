@@ -3,10 +3,12 @@ order = 486
 tier = "fast"
 tags = ["feat", "opt", "stream", "fuse"]
 
+[defaults]
+kind = "behavior"
+
 [[tests]]
 name = "stream_fuse.effects.nvm"
 desc = "The effect-only for loop over a stateful stream loop, with no optimization: the producer's effect and then the consumer's run once per round, the consumer seeing the state after the producer's update."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_effects.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
@@ -25,7 +27,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_fuse.effects.graph"
 desc = "`opt::fuse` on the effect-only consumer leaves one loop: the consumer and the producer are the fused loop, read as the canonical JSON GIR document."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_effects.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
@@ -41,7 +42,6 @@ if (loops !== 1) throw new Error("opt::fuse: expected 1 LOOP, got " + loops)
 [[tests]]
 name = "stream_fuse.fanout.nvm"
 desc = "One producer read by two effect-only for loops, with no optimization: each consumer runs its own producer rounds, and the producer's effect happens for each copy."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_fanout.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
@@ -60,7 +60,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_fuse.fanout.graph"
 desc = "`opt::fuse` on the fan-out program leaves two loops, one fused copy per consumer; the producer is not left beside them."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_fanout.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
@@ -76,7 +75,6 @@ if (loops !== 2) throw new Error("opt::fuse fan-out: expected 2 LOOPs, got " + l
 [[tests]]
 name = "stream_fuse.valued.nvm"
 desc = "A stateful stream producer with a stateful consumer whose value is read: the unoptimized run keeps both loops and answers the consumer's value."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_valued.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
@@ -95,7 +93,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_fuse.valued.graph"
 desc = "`opt::fuse` on the stateful valued consumer leaves one loop and one EACH over it that projects the consumer's state out; the producer and consumer loops are both gone."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_valued.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
@@ -132,7 +129,6 @@ if (projections !== 1) throw new Error("opt::fuse valued: expected 1 EACH projec
 [[tests]]
 name = "stream_fuse.valued_empty.nvm"
 desc = "A producer that runs no round and a stateful consumer that reads its value: the unoptimized value is empty, and the consumer's initial state is not handed on as a round."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_valued_empty.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
@@ -151,7 +147,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_fuse.valued_empty.graph"
 desc = "`opt::fuse` on the zero-round and valued shapes leaves two loops and one projection EACH per loop."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_valued_empty.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
@@ -188,7 +183,6 @@ if (projections !== 2) throw new Error("opt::fuse valued_empty: expected 2 EACH 
 [[tests]]
 name = "stream_fuse.not_applied.nvm"
 desc = "An EACH that delivers a stream and a for consumer over it, with no optimization: the EACH's rounds make the value and the loop sums it; the EACH is not a loop producer."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
@@ -207,7 +201,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_fuse.not_applied.graph"
 desc = "`opt::fuse` on an EACH producer and its for consumer leaves the EACH and the loop in place: no loop is fused over another loop. The main graph holds one EACH (the producer) and one LOOP (the consumer), with no cast EACH between them."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
@@ -249,7 +242,6 @@ if (loopOverLoop !== 0) throw new Error("opt::fuse not applied: a loop still rea
 [[tests]]
 name = "stream_fuse.not_applied_prelude.nvm"
 desc = "The prelude stream chain `xs->stream->map<dbl>->filter<divisible_by_four>->collect`, with no optimization: the sequence is doubled, filtered and collected in order."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied_prelude.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
@@ -268,7 +260,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_fuse.not_applied_prelude.graph"
 desc = "`opt::fuse` on the prelude chain leaves the chain as it was: `map` and `filter` remain EACHs, `collect` is a collecting LOOP (its comprehension), and no loop reads another loop."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied_prelude.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
@@ -295,7 +286,6 @@ if (loopOverLoop !== 0) throw new Error("opt::fuse prelude chain: a loop reads a
 [[tests]]
 name = "stream_fuse.chain.nvm"
 desc = "A stream-delivering loop read by an effect-only for loop, with no optimization: the consumer prints each producer state after its update."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
@@ -314,7 +304,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_fuse.chain.backends"
 desc = "The fused stream-delivering loop and its effect-only consumer through `std::opt` on the four execution back ends: the exit and printed states agree on nvm, fvm, jit and prl."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -325,7 +314,6 @@ expect_stdout_exact = "v1\nv2\nv3\nv4\n0\n"
 [[tests]]
 name = "stream_fuse.chain.graph"
 desc = "`opt::fuse` on the stream-delivering loop and its effect-only consumer leaves one loop and no EACH; the `std::gir` text has no T.. stream type and no edge carrying one."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
 args = ["${case}", "opt::fuse", "std::gir", "std::nop"]
 expect_exit = 0
@@ -344,7 +332,6 @@ if (dottedEdges.length) throw new Error("opt::fuse chain: a T.. stream-typed edg
 [[tests]]
 name = "stream_fuse.take_effects.nvm"
 desc = "A stateful stream loop feeds a stateful for loop whose body prints, then `take<3>` and `collect`, with no optimization: the body runs and prints three times and the collected state sums are [2, 5, 9]."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
@@ -363,7 +350,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_fuse.take_effects.backends"
 desc = "The fused loop pair and `take<3>` through `std::opt` on the four execution back ends: each prints three marks and answers [2, 5, 9], and nvm, fvm, jit and prl agree on exit and output."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -374,7 +360,6 @@ expect_stdout_exact = "m2\nm3\nm4\n[2, 5, 9]\n0\n"
 [[tests]]
 name = "stream_fuse.take_effects.backends_threads"
 desc = "The fused effect pair on the four execution back ends at `-t 16`: the consumer's prints and `take<3>` stay the node VM's bytes while the pure producer segment is allowed to run ahead on idle threads, and nvm, fvm, jit and prl agree on exit and output."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
 args = ["-t", "16", "${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -385,7 +370,6 @@ expect_stdout_exact = "m2\nm3\nm4\n[2, 5, 9]\n0\n"
 [[tests]]
 name = "stream_fuse.take_effects.graph"
 desc = "`opt::fuse` on the stateful loop pair leaves one fused loop and one EACH projecting the consumer's state; the producer and consumer loops are both gone."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
@@ -422,7 +406,6 @@ if (projections !== 1) throw new Error("opt::fuse take effects: expected 1 EACH 
 [[tests]]
 name = "stream_fuse.through_call.nvm"
 desc = "A function hands out a stream-delivering loop, with no optimization: the call runs the producer and the for consumer as separate loops whose effects interleave in round order."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_through_call.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
@@ -441,7 +424,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_fuse.through_call.backends"
 desc = "The fused function-through-call program through `std::opt` on the four execution back ends: each prints the producer and consumer effects in round order and exits 0, and nvm, fvm, jit and prl agree."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_through_call.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -452,7 +434,6 @@ expect_stdout_exact = "p0\nc1\np1\nc2\np2\nc3\n0\n"
 [[tests]]
 name = "stream_fuse.through_call.graph"
 desc = "`opt::inline` then `opt::fuse` on the function that hands out a stream: main has one loop, no call and no EACH projection, so the producer and the consumer are the fused loop."
-kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_through_call.cml"
 args = ["${case}", "opt::inline", "opt::fuse", "std::jgir canonical=true", "std::nop"]
 expect_exit = 0
@@ -487,7 +468,6 @@ if (eaches !== 0) throw new Error("opt::fuse through call: expected no EACH proj
 [[tests]]
 name = "stream_diff.composition.base"
 desc = "The unoptimized reading of the compile/stream case `stream.composition` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/composition.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -508,7 +488,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.composition_uses.base"
 desc = "The unoptimized reading of the compile/stream case `stream.composition_uses` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/composition_uses.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -529,7 +508,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.range_value.base"
 desc = "The unoptimized reading of the compile/stream case `stream.range_value` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/range_value.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -550,7 +528,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.range_count_find.base"
 desc = "The unoptimized reading of the compile/stream case `stream.range_count_find` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/range_count_find.cml"
 args = ["${case}","std::nvm"]
 expect_exit = 0
@@ -569,7 +546,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.range_value_map.base"
 desc = "The unoptimized reading of the compile/stream case `stream.range_value_map` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/range_value_map_no_instance.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -589,7 +565,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.interval_loop.base"
 desc = "The unoptimized reading of the compile/stream case `stream.interval_loop` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/interval_loop.cml"
 args = ["${case}","std::nvm"]
 expect_exit = 0
@@ -610,7 +585,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.interval_own_range.base"
 desc = "The unoptimized reading of the compile/stream case `stream.interval_own_range` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/interval_own_range.cml"
 args = ["${case}","std::nvm"]
 expect_exit = 0
@@ -631,7 +605,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.for_loop.base"
 desc = "The unoptimized reading of the compile/stream case `stream.for_loop` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/for_loop.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -652,7 +625,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.tuple_stream.base"
 desc = "The unoptimized reading of the compile/stream case `stream.tuple_stream` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/tuple_stream.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -673,7 +645,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.unfold.base"
 desc = "The unoptimized reading of the compile/stream case `stream.unfold` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/unfold.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -694,7 +665,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.generic_stream.base"
 desc = "The unoptimized reading of the compile/stream case `stream.generic_stream` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/generic_stream.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -715,7 +685,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.while_effects.base"
 desc = "The unoptimized reading of the compile/stream case `stream.while_effects` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/while_effects.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -735,7 +704,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.pull_order.base"
 desc = "The unoptimized reading of the compile/stream case `stream.pull_order` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/pull_order.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -755,7 +723,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.consumed_twice.base"
 desc = "The unoptimized reading of the compile/stream case `stream.consumed_twice` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/consumed_twice.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -775,7 +742,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.two_loops_consume.base"
 desc = "The unoptimized reading of the compile/stream case `stream.two_loops_consume` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/two_loops_consume.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -795,7 +761,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.arms_consume_once.base"
 desc = "The unoptimized reading of the compile/stream case `stream.arms_consume_once` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/arms_consume_once.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -815,7 +780,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.consumed_in_loop.base"
 desc = "The unoptimized reading of the compile/stream case `stream.consumed_in_loop` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/consumed_in_loop.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -835,7 +799,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.for_consumes.base"
 desc = "The unoptimized reading of the compile/stream case `stream.for_consumes` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/for_consumes.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -855,7 +818,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.fanout_effects.base"
 desc = "The unoptimized reading of the compile/stream case `stream.fanout_effects` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/fanout_effects.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -875,7 +837,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.prelude_in_module.base"
 desc = "The unoptimized reading of the compile/stream case `stream.prelude_in_module` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/prelude_in_module.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -896,7 +857,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.stream_of_sequence.base"
 desc = "The unoptimized reading of the compile/stream case `stream.stream_of_sequence` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/stream_of_sequence.cml"
 args = ["${case}","std::nvm"]
 expect_exit = 0
@@ -915,7 +875,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.delivering_loop_not_run.base"
 desc = "The unoptimized reading of the compile/stream case `stream.delivering_loop_not_run` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/delivering_loop_not_run.cml"
 args = ["${case}","std::nvm"]
 expect_exit = 0
@@ -936,7 +895,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.delivering_loop_positions.base"
 desc = "The unoptimized reading of the compile/stream case `stream.delivering_loop_positions` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/delivering_loop_positions.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -957,7 +915,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.chunks_shapes.base"
 desc = "The unoptimized reading of the compile/stream case `stream.chunks_shapes` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/chunks_shapes.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -978,7 +935,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.loop_value_stream_nvm.base"
 desc = "The unoptimized reading of the compile/stream case `stream.loop_value_stream.nvm` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
-kind = "behavior"
 case = "../../../cases/compile/stream/loop_value_stream.cml"
 args = ["${case}","std::nvm"]
 expect_exit = 0
@@ -999,7 +955,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.collect_a_stream_nvm.base"
 desc = "The unoptimized reading of the compile/stream case `stream.collect_a_stream.nvm` on the back end the compile/stream plan runs it on; its expected output is the one that plan pins."
-kind = "behavior"
 case = "../../../cases/compile/stream/collect_a_stream.cml"
 args = ["${case}","std::nvm"]
 expect_exit = 0
@@ -1020,7 +975,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.each_filter_over_a_stream.base"
 desc = "The unoptimized reading of the compile/stream case `stream.each_filter_over_a_stream` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -1041,7 +995,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.each_filter_keeps_nothing.base"
 desc = "The unoptimized reading of the compile/stream case `stream.each_filter_keeps_nothing` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/each_filter_keeps_nothing.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -1062,7 +1015,6 @@ compare_fields = ["exit_code", "stdout_normalized"]
 [[tests]]
 name = "stream_diff.resource_join_arms_result.base"
 desc = "The unoptimized reading of the compile/stream case `stream.resource_join_arms_result` on the back end the compile/stream plan ran it on; its expected output is pinned here."
-kind = "behavior"
 case = "../../../cases/compile/stream/resource_join_arms.cml"
 args = ["${case}"]
 expect_exit = 0

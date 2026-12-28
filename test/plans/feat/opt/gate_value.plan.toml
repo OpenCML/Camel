@@ -8,6 +8,7 @@ kind = "behavior"
 expect_exit = 0
 timeout_ms = 10000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+case = "../../../cases/opt/generic/gate_branch_wait.cml"
 
 [[tests]]
 name = "ordering.reference"
@@ -194,7 +195,6 @@ tier = "slow"
 
 [[tests]]
 name = "branch.42.reference"
-case = "../../../cases/opt/generic/gate_branch_wait.cml"
 args = ["${case}","--arg","k=42","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -204,7 +204,6 @@ verify_script = '''
 
 [[tests]]
 name = "branch.42.opt"
-case = "../../../cases/opt/generic/gate_branch_wait.cml"
 args = ["${case}","--arg","k=42","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -215,7 +214,6 @@ tier = "slow"
 
 [[tests]]
 name = "branch.42.inline_dce"
-case = "../../../cases/opt/generic/gate_branch_wait.cml"
 args = ["${case}","--arg","k=42","std::cxx::inline","std::cxx::dce","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -226,7 +224,6 @@ verify_script = '''
 [[tests]]
 name = "branch.42.opt_dce"
 tier = "slow"
-case = "../../../cases/opt/generic/gate_branch_wait.cml"
 args = ["${case}","--arg","k=42","std::opt","std::cxx::dce","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -237,7 +234,6 @@ verify_script = '''
 [[tests]]
 name = "branch.1.reference"
 tier = "slow"
-case = "../../../cases/opt/generic/gate_branch_wait.cml"
 args = ["${case}","--arg","k=1","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -248,7 +244,6 @@ verify_script = '''
 [[tests]]
 name = "branch.1.opt"
 tier = "slow"
-case = "../../../cases/opt/generic/gate_branch_wait.cml"
 args = ["${case}","--arg","k=1","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -259,7 +254,6 @@ verify_script = '''
 [[tests]]
 name = "branch.1.inline_dce"
 tier = "slow"
-case = "../../../cases/opt/generic/gate_branch_wait.cml"
 args = ["${case}","--arg","k=1","std::cxx::inline","std::cxx::dce","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -270,7 +264,6 @@ verify_script = '''
 [[tests]]
 name = "branch.1.opt_dce"
 tier = "slow"
-case = "../../../cases/opt/generic/gate_branch_wait.cml"
 args = ["${case}","--arg","k=1","std::opt","std::cxx::dce","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["stdout_normalized"]
@@ -281,7 +274,6 @@ verify_script = '''
 [[tests]]
 name = "branch.graph"
 tier = "slow"
-case = "../../../cases/opt/generic/gate_branch_wait.cml"
 args = ["${case}", "std::opt", "std::jgir", "std::nop"]
 verify_script = '''
 ({input,assert})=>{

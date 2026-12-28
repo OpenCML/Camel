@@ -34,7 +34,6 @@ expect_stdout_contains = ["EDGES refused", "copies a f32 as a i32"]
 name = "order_edge_survives_the_commit"
 tier = "slow"
 desc = "An order edge is not a port and not a control input: it is written once, it is kept out of the node's input runs, and the graph the commit makes holds it in its own array, from which it is read back by the user's predecessors (docs/design/evaluation/evaluation.cn.md 2, 5)."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_order_ok"]
 expect_stdout_contains = ["ORDER wrote=1 twice=0", "ORDER preds=1 users=1", "ORDER wrote_reversed=11", "EDGES accepted", "ORDER frozen_agrees=1 some_node_ordered=1 frozen_sorted=1"]
 
@@ -42,7 +41,6 @@ expect_stdout_contains = ["ORDER wrote=1 twice=0", "ORDER preds=1 users=1", "ORD
 name = "order_edge_on_a_pure_node_is_refused"
 tier = "slow"
 desc = "Nothing orders a pure node: an order edge on it is a graph the builder must not have produced, and the seal check names it. The negative case is written straight into the frozen records the check reads."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_order_pure"]
 expect_stdout_contains = ["ORDER wrote=1", "ORDER frozen_edges=0", "EDGES refused", "is on a pure node"]
 
@@ -50,7 +48,6 @@ expect_stdout_contains = ["ORDER wrote=1", "ORDER frozen_edges=0", "EDGES refuse
 name = "order_edge_orders_the_nodes_that_run"
 tier = "slow"
 desc = "An order edge is what a scheduler lays out by: of two nodes the exit waits for, the one the order edge names second comes first in the execution plan, and a node the order edge only names as a predecessor, which nothing else reaches, does not enter the plan at all (docs/design/evaluation/evaluation.cn.md 2, 2: order orders, it does not execute)."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_order_schedule"]
 expect_stdout_contains = ["ORDER wrote=11", "EDGES accepted", "ORDER ordered_pairs=1 obeyed=1", "ORDER unexecuted_pred_absent=1"]
 
@@ -58,7 +55,6 @@ expect_stdout_contains = ["ORDER wrote=11", "EDGES accepted", "ORDER ordered_pai
 name = "order_edges_survive_a_removed_node"
 tier = "slow"
 desc = "Removing a node keeps the ordering that passed through it: of the chain A -> B -> C the graph loses B and keeps A -> C, through the same eraseNode call a dead-code pass makes (docs/design/evaluation/evaluation.cn.md 7). B is an anchor no pass may arrange freely, so the graph may carry an order edge on it at all (4.6)."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_order_splice"]
 verify_script = '''
 ({ input, assert }) => {
@@ -77,7 +73,6 @@ verify_script = '''
 name = "order_edges_follow_a_replacement"
 tier = "slow"
 desc = "A replacement takes the replaced node's order edges in both directions: of A -> B -> C the replacer D takes B's place and the graph holds A -> D and D -> C, not A -> C (docs/design/evaluation/evaluation.cn.md 7)."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_order_replace"]
 verify_script = '''
 ({ input, assert }) => {
@@ -97,7 +92,6 @@ verify_script = '''
 [[tests]]
 name = "gate_waits_on_the_sync_chain"
 desc = "A GATE is one data port reading a value and one sync predecessor. A chain statement replaced by a shared pure value produces A -> GATE(value) -> C with the order edge on the GATE (exactly one added, the value's COPY reader stays direct); a second replacement with no old sync edges invents no chain place or GATE."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_sync_gate"]
 expect_stdout_contains = ["SYNCGATE wrote=1", "EDGES accepted", "SYNCGATE frozen_sync_edges=1 gates=1 gates_waiting_on_the_chain=1", "SYNCPLACE middle_gate=1 predecessor=1 successor=1 gate_delta=1 shared_value_direct=1 order_on_gate=1 order_on_value=0"]
 expect_output_not_contains = ["refused"]
@@ -106,7 +100,6 @@ expect_output_not_contains = ["refused"]
 name = "sync_chain_fork_is_refused"
 tier = "slow"
 desc = "A statement two statements of its block follow is a chain that forks, which is no chain: the seal refuses the graph naming the statement the two follow, rather than freezing a chain the layout may walk one way and drop the other."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_sync_fork"]
 expect_stdout_contains = ["SYNCFORK fork=", "EDGES refused", "sync chain forks at node", "block's statements are one chain"]
 
@@ -114,7 +107,6 @@ expect_stdout_contains = ["SYNCFORK fork=", "EDGES refused", "sync chain forks a
 name = "a_chain_end_hands_its_value_on_to_two_blocks"
 tier = "slow"
 desc = "What 5.3 allows and the fork check must not report: the one chain end hands its value on, and a GATE does that for a block that ends on it, so two GATEs may follow one statement. An end of the chain is not a continuation of it."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_sync_fork_gate"]
 expect_stdout_contains = ["SYNCFORKGATE tail=", "EDGES accepted"]
 expect_output_not_contains = ["refused"]
@@ -122,7 +114,6 @@ expect_output_not_contains = ["refused"]
 [[tests]]
 name = "a_chain_end_waits_for_several_nodes"
 desc = "A GATE that ends its chain is where a block or a region hands its value on, and it waits for as many nodes as the block or region owes: the draft takes two sync predecessors on it and the commit freezes both. A statement of the chain follows one other statement, and the draft refuses a second."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_sync_gate_many"]
 expect_stdout_contains = ["SYNCMANY statement_two_preds_refused=1", "SYNCMANY gate_preds=2", "EDGES accepted", "SYNCMANY frozen_widest_gate=2"]
 expect_output_not_contains = ["refused:"]
@@ -138,7 +129,6 @@ expect_stdout_contains = ["INDEPENDENT distinct=1 one_nodes=1 two_nodes=2 start_
 name = "a_sync_cycle_is_refused"
 tier = "slow"
 desc = "A cycle on sync edges: two statements that each follow the other. The draft's check and the freeze's walk are one function, so the pass prints the cycle the draft reports and the freeze then refuses the same graph naming it."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_sync_cycle"]
 expect_stdout_contains = ["SYNCCYCLE a=", "found=1 on_cycle_a=1 on_cycle_b=1", "EDGES refused", "lies on a cycle of inputs"]
 
@@ -146,7 +136,6 @@ expect_stdout_contains = ["SYNCCYCLE a=", "found=1 on_cycle_a=1 on_cycle_b=1", "
 name = "the_four_user_sets_read_the_same_on_both_sides_of_the_freeze"
 tier = "slow"
 desc = "The users of a node in the four kinds a pass asks about -- a value port, a context port, a place on a `sync` chain, and an order edge leaving it -- compared between the draft and the graph a commit makes, node for node: `disagree=0` is the assertion, and the four sets and counts are printed."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edge_users"]
 expect_stdout_contains = ["EDGES accepted", "EDGE_USERS norm=2 with=1 sync=2 order=2", "disagree=0"]
 
@@ -154,7 +143,6 @@ expect_stdout_contains = ["EDGES accepted", "EDGE_USERS norm=2 with=1 sync=2 ord
 name = "an_edit_that_writes_only_an_edge_reaches_the_graph"
 tier = "slow"
 desc = "An edit that writes only one sync edge between two existing statements reaches the committed graph: no node changes and `sameContent` compares the order and sync arrays too, so `after` is one more than `before` with `reused=0`; a second session changing nothing keeps the graph (`reused=1`)."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_edit_only"]
 verify_script = '''
 ({ input, assert }) => {
@@ -178,7 +166,6 @@ verify_script = '''
 name = "the_same_edit_commits_the_same_with_and_without_an_unrelated_write"
 tier = "slow"
 desc = "One edit committed twice from one program, alone and beside a write nothing reads: both committed graphs hold the same edges, the four kinds compared edge for edge; the `DIFF a`/`DIFF b` lines are the full edge lists."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_commit_differential"]
 verify_script = '''
 ({ input, assert }) => {
@@ -205,7 +192,6 @@ verify_script = '''
 name = "the_commit_reads_its_graph_back_and_names_a_lost_edge"
 tier = "slow"
 desc = "The commit's delivery check (`verifyDraftDelivery`): the graph a commit made is read back against the draft edge by edge both ways, and a draft holding one sync edge the graph does not makes the refusal name the graph, the edge kind and the two nodes."
-case = "../../../cases/opt/generic/generic_passes.cml"
 args = ["${case}", "test::edges_delivery_check"]
 verify_script = '''
 ({ input, assert }) => {

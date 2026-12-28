@@ -9,31 +9,26 @@ kind = "behavior"
 backends = ["nvm"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+case = "../../../cases/opt/effects/inline_keeps_stdout.cml"
+expect_exit = 0
+expect_output_not_contains = ["PassBoundaryResources", "changed the ambient resources"]
 
 [[tests]]
 name = "inline_keeps_stdout.write"
 desc = "No pass: `noisy` and `main` each write `console` once, and the program prints `noisy` then `2`."
-case = "../../../cases/opt/effects/inline_keeps_stdout.cml"
 args = ["${case}", "test::inline_use", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=4"]
-expect_output_not_contains = ["PassBoundaryResources", "changed the ambient resources"]
 
 [[tests]]
 name = "inline_keeps_stdout.inline"
 desc = "`std::cxx::inline` folds `noisy` into its caller: the print moved graphs, the program still writes `console` twice, and the output is unchanged."
-case = "../../../cases/opt/effects/inline_keeps_stdout.cml"
 args = ["${case}", "std::cxx::inline", "test::inline_use", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=3", "noisy", "2"]
-expect_output_not_contains = ["PassBoundaryResources", "changed the ambient resources"]
 
 [[tests]]
 name = "inline_keeps_stdout.drop"
 desc = "The generic route permits an intentional deletion without an explicit support-preserving check."
-case = "../../../cases/opt/effects/inline_keeps_stdout.cml"
 args = ["${case}", "std::cxx::inline", "test::inline_use_drop", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["INLINE_USE_DROP erased=2"]
 expect_output_not_contains = ["PassBoundaryNodes", "PassBoundaryPorts"]
 
@@ -42,7 +37,6 @@ name = "inline_keeps_stdout.twice_write"
 desc = "Two call sites of the same print: six nodes name `console`, one per print the source wrote plus the ones the calls bring."
 case = "../../../cases/opt/effects/inline_keeps_stdout_twice.cml"
 args = ["${case}", "test::inline_use", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=6"]
 expect_output_not_contains = ["PassBoundaryResources"]
 
@@ -51,6 +45,4 @@ name = "inline_keeps_stdout.twice_inline"
 desc = "Both calls inlined: the output is the same and the count is five (it was six with the callee's own write, which is no graph of the program once both calls are gone), and the per-node lines show the copies replacing the nodes they came from -- a copy is not a new resource, and it is not a new use either when the node it copies is gone."
 case = "../../../cases/opt/effects/inline_keeps_stdout_twice.cml"
 args = ["${case}", "std::cxx::inline", "test::inline_use", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=5", "noisy", "3"]
-expect_output_not_contains = ["PassBoundaryResources", "changed the ambient resources"]

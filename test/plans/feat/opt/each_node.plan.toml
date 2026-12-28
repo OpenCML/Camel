@@ -10,11 +10,11 @@ case = "../../../cases/para/prl_scheduler.cml"
 timeout_ms = 20000
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+args = ["${case}", "test::each_node", "std::nop"]
 
 [[tests]]
 name = "node_body_and_documents"
 desc = "The EACH node commits and survives into the published graph: the three documents name it by kind and by its regions' kinds, the DOT label carries only the join word (`EACH[collect]`, `EACH[keep]`), and an `arrived` EACH survives a second commit. The commit also takes a body that writes the shared console, the line carrying the write's position."
-args = ["${case}", "test::each_node", "std::nop"]
 expect_stdout_contains = ["EACH_COMMIT accepted", "EACH_JGIR", "EACH_CANONICAL", "EACH_DOT", "each_body", "each_cond", "EACH[collect]", "EACH[keep]", "EACH_FIELDS", "\"join\": \"keep\"", "EACH_ROUNDTRIP join=4 space=0 ok=yes", "EACH_ACCEPTED", "EACH_CALLEE_ACCEPTED", "EACH_RESULT documents=ok refused=no position=no"]
 expect_output_not_contains = ["EACH_REFUSED", "EACH_CALLEE_REFUSED", "documents=missing"]
 
@@ -29,6 +29,5 @@ expect_output_not_contains = ["EACH_COMMIT refused"]
 name = "callee_write_is_taken"
 desc = "A round that calls a function whose body writes is taken too: the call node's own access list is empty -- the callee publishes its accesses on its own graph -- so a table read node by node cannot see the write, and the commit has no order to ask for: the rounds of an EACH have no order against each other, so every round runs the call."
 case = "../../../cases/compile/each_callee_write.cml"
-args = ["${case}", "test::each_node", "std::nop"]
 expect_stdout_contains = ["EACH_CALLEE_ACCEPTED"]
 expect_output_not_contains = ["EACH_CALLEE_REFUSED"]

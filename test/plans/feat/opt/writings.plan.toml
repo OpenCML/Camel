@@ -4,27 +4,24 @@ order = 484
 tier = "slow"
 tags = ["feat", "opt", "graph", "effects", "writings"]
 
-[[tests]]
-name = "opt.writings.greedy_fusion_reads_no_writing"
-desc = "A greedy fusion transform written in Camel, pairing adjacent multiplications in `nodes` order, on `x*2 + y*3 + x*y` written two ways (two adjacent statements swapped, every local renamed): both fused outputs must be one canonical form, with byte count and sha256 printed; the unfused pair is one form already, the fusion is not a no-op, and a different constant fuses to a different graph."
+[defaults]
 kind = "behavior"
 tool = "python"
-case = "../../../cases/opt/writings/greedy_fusion_writings.py"
-args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
-expect_stdout_contains = ["the transform asks no writing-visible query (id/name/origin/show): PASS", "control (torch.fx, run on the ECOOP side; this host has no torch): test/cases/opt/writings/fx_greedy_fusion.py present", "the two writings differ by exactly this swap of two adjacent lines (2 <-> 3):", "reading: raw_one_form", "reading: changes_the_graph", "reading: renamed", "reading: swapped", "reading: swapped_and_renamed", "reading: different_constant", "sha256=", "the greedy fusion is not a no-op, a rename fuses to the same graph, and a different constant does not: PASS"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
+name = "opt.writings.greedy_fusion_reads_no_writing"
+desc = "A greedy fusion transform written in Camel, pairing adjacent multiplications in `nodes` order, on `x*2 + y*3 + x*y` written two ways (two adjacent statements swapped, every local renamed): both fused outputs must be one canonical form, with byte count and sha256 printed; the unfused pair is one form already, the fusion is not a no-op, and a different constant fuses to a different graph."
+case = "../../../cases/opt/writings/greedy_fusion_writings.py"
+args = ["${case}", "--camel", "${camel}"]
+expect_stdout_contains = ["the transform asks no writing-visible query (id/name/origin/show): PASS", "control (torch.fx, run on the ECOOP side; this host has no torch): test/cases/opt/writings/fx_greedy_fusion.py present", "the two writings differ by exactly this swap of two adjacent lines (2 <-> 3):", "reading: raw_one_form", "reading: changes_the_graph", "reading: renamed", "reading: swapped", "reading: swapped_and_renamed", "reading: different_constant", "sha256=", "the greedy fusion is not a no-op, a rename fuses to the same graph, and a different constant does not: PASS"]
+
+[[tests]]
 name = "opt.writings.two_effects_wall_clock"
 desc = "One 200 ms effect on `clock` (`sleep`) and one on `rendezvous_point` (`rendezvous(2, t)`, declared `unordered`) in a non-`sync` `main`, on `std::nvm` and `std::prl` with four workers: the median and range of three runs each and the control are printed; the entry asserts the measurement ran and the control held, not a wall-clock bound."
-kind = "behavior"
-tool = "python"
 case = "../../../cases/opt/writings/effect_parallel_clock.py"
 build = ["profile"]
 args = ["${case}", "--camel", "${camel}", "--runs", "3"]
-expect_exit = 0
 expect_stdout_contains = ["two resources: `clock` (sleep, stdlib/time.cml:44) and `rendezvous_point` (stdlib/test_support.cml:17, unordered)", "wall clock", "serial    n=3", "parallel  n=3", "median serial / median parallel =", "reading: the two effects", "sync  serial 1001   parallel 1001", "free  serial 1001", "the same `free` pair with a 2000 ms window (10x DELAY_MS):", "free  serial 1001   parallel 2002", "two calls free of `sync` met on the parallel back end", "the parallel back end's reading for the program (std::prl stats=true):", "[prl] grain"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000

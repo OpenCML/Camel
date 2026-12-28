@@ -16,109 +16,84 @@ arm across two branches -- a shape a region may not have (the commit refuses it)
 stays in the tree; the graph it builds cannot host the blocks the pass puts down.
 """
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/opt/generic/arm_tail_gate.cml"
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "regions.inline_origin"
 desc = "std::cxx::inline puts the body of each function it inlines in a region of kind inline, inside the region of the call, which names the function it came from (std::jgir shows them); the program still runs."
-kind = "behavior"
-case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_output_contains = ["\"regions\"", "\"kind\": \"inline\"", "\"inlined\": \"forward\"", "\"region\": \"g1r1\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "regions.inline_runs"
 desc = "A program inlined by std::cxx::inline, with its inline regions, runs on every back end as before."
-kind = "behavior"
-case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "std::cxx::inline", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["[8.0, 8.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "regions.dot_clusters"
 tier = "slow"
 desc = "std::gir_regions and std::rgir_regions draw the regions of a graph as clusters inside the cluster of its function; std::gir and std::rgir draw the same graph without them."
-kind = "behavior"
-case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "std::cxx::inline", "std::gir_regions", "std::nop"]
-expect_exit = 0
 expect_output_contains = ["label=\"inlined forward\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "regions.dot_default_unchanged"
 tier = "slow"
 desc = "Without the regions option the dump has no region cluster."
-kind = "behavior"
-case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "std::cxx::inline", "std::rgir", "std::nop"]
-expect_exit = 0
 expect_output_not_contains = ["inlined forward"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "regions.exec_plan"
 tier = "slow"
 desc = "test::exec_plan prints the order the back ends run a graph in, with the region of each node and the entry and tail of each arm of its branches: the program has a PICK with both arms."
-kind = "behavior"
-case = "../../../cases/opt/generic/arm_tail_gate.cml"
 args = ["${case}", "test::exec_plan"]
 
-expect_exit = 0
 expect_output_contains = ["PLAN run ", " arm0=", " arm1="]
-timeout_ms = 20000
 
 [[tests]]
 name = "regions.survive_commit_body"
 desc = "The region rules `validateRuntimeRegions` makes, each read as `rule=1` when the refusal carries that rule's own words: nested Block regions, a node of one arm reading a port the graph gives the other arm, an order edge reaching into an ownerless region kept by `rehomeOrderEdges` and refused at the commit, a node left in a retired region, and five shapes in the frozen record. A region retired with a port node erased with it publishes no form ports, and the frozen graph encodes."
-kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate_regions.cml"
 args = ["${case}", "test::regions", "std::nvm"]
 
-expect_exit = 0
 expect_output_contains = ["REGIONS count=5 in_inner=2 in_outer=1 result=ok ports=1 within=1", "REGIONS recommit same=1", "[8.0, 8.0]", "REGIONS sibling_refused=1 port=0 reader=7 arm=2 sibling=1 rule=1 named_port=1 named_reader=1", "REGIONS orphan_member_refused=1 region=3 rule=1", "REGIONS order_moved=0 value_moved=1 rehome_kept=1 refused=1 rule=1", "REGIONS bad_body_kind_refused=1", "REGIONS parent_out_of_range_refused=1", "REGIONS root_outside_body_refused=1", "REGIONS parent_cycle_refused=1", "REGIONS ports_outside_table_refused=1", "REGIONS control_port_missing_refused=1", "REGIONS node_region_out_of_range_refused=1", "REGIONS result_ref_missing_refused=1", "REGIONS callsite_ref_missing_refused=1", "REGIONS control_result_missing_refused=1", "REGIONS retired_ports=1 encodes=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "regions.survive_optimization_body"
 desc = "std::opt after test::regions on the body-work graph leaves the answer unchanged, with the regions still there."
-kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate_regions.cml"
 args = ["${case}", "test::regions", "std::opt", "std::nvm"]
 
-expect_exit = 0
 expect_output_contains = ["REGIONS count=5", "[8.0, 8.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "regions.owner_refused"
 desc = "The owner's exception is the port, not the reader: a region's owner may read only that region's exit. `test::regions` builds the two refused shapes -- a node of one arm reading a port the graph gives the other arm, and the owner read with the exit taken away -- and the commit refuses them naming the node and the port; a control region whose owner the draft erases is refused naming the region."
-kind = "behavior"
 case = "../../../cases/opt/generic/owner_refused.cml"
 args = ["${case}", "test::regions", "std::nvm"]
 
-expect_exit = 0
 expect_output_contains = ["REGIONS sibling_refused=1 port=8 reader=7 arm=1 sibling=4 rule=1 named_port=1 named_reader=1", "REGIONS owner_refused=1 port=6 owner=7 region=3 rule=1 named_port=1 named_reader=1 violations=1", "REGIONS count=7 in_inner=2 in_outer=1 result=ok ports=1 within=1", "REGIONS orphan_owner_refused=1 region=1 gone=1 rule=1 named_region=1", "REGIONS orphan_member_refused=1 region=5 rule=1"]
 expect_output_not_contains = ["REGIONS owner_refused=none"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "regions.branch_pruned"
 desc = "A branch whose condition is statically known is replaced by the arm it takes, and the graph published holds no control region of that branch: `test::exec_plan`'s REGION lines read none left, while the program still prints what it printed before the branch was folded."
-kind = "behavior"
 case = "../../../cases/opt/generic/pruned_branch_keeps_condition_effect.cml"
 args = ["${case}", "std::opt", "test::exec_plan"]
 
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -129,4 +104,3 @@ const printed = lines.filter((line) => line.trim() !== '').slice(-3).join(' | ')
 assert(printed === 'side 2 | side 2 | bd 1 1', `unexpected output: ${printed}`)
 }
 """
-timeout_ms = 20000

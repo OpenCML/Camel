@@ -269,7 +269,6 @@ for (const line of lines) {
     assert(line.includes('declared=5'), 'the declaration keeps its five parameters: ' + line)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "error.missing_required"
@@ -420,7 +419,6 @@ expect_output_not_contains = ["camel-ran-marker"]
 [[tests]]
 name = "declaration.parameter_changes_behaviour"
 desc = "A parameter written as a key=value word after the pass name reaches the pass: `std::fvm stats=<file>` writes the run's statistics there, and the same pipeline without the word writes nothing. An effect, not a parse."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/cases/tools/cli/pass_param_effect.mjs"
 args = ["${case}"]
@@ -431,7 +429,6 @@ timeout_ms = 120000
 [[tests]]
 name = "declaration.same_machinery_as_a_call"
 desc = "A pass's `with` parameters are checked by the call machinery: the same SemanticDiag codes and the same message text as a function's named arguments (unknown, duplicate, missing), located at the call."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/cases/tools/cli/pass_params_family.mjs"
 args = ["${case}"]
@@ -458,7 +455,6 @@ expect_output_contains = ["std::opt", "growth_budget: int = 4096"]
 name = "declaration.guard_script"
 tier = "fast"
 desc = "The pass declarations are the only registry: the guard refuses `registerPass`, a parameter string in C++, a pass that exists on one side only, a module pass with no declaration, and an alias that names no declaration; it asserts the declarations and kernels are a bijection and lists every alias as resolved. The population is a lower bound here, not a count."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-pass-declarations.mjs"
 args = ["${case}"]
@@ -500,7 +496,6 @@ for (const name of names) {
 [[tests]]
 name = "declaration.missing_is_named"
 desc = "A core pass's parameters come from its declaration in stdlib/std.cml: when that file cannot be read the pipeline refuses the pass, naming module 'std' and the file it read, instead of running the kernel on defaults the declaration never gave."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/cases/tools/cli/pass_declarations_missing.mjs"
 args = ["${case}"]
@@ -511,7 +506,6 @@ timeout_ms = 60000
 [[tests]]
 name = "docs.walk_recipe"
 desc = "The guard's walk is a property, not a list of names: the recipe plants one page inside a tree a run writes and the same page outside it, and requires the walk to count only the second. The planted tree is a temporary directory, so nothing of this checkout is written, and a skip narrower or wider than the runner's own answer (`isRunnerOutput`) fails here by name."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-doc-pass-forms.mjs"
 args = ["${case}", "--selftest", "--camel", "${camel}"]
@@ -523,7 +517,6 @@ timeout_ms = 60000
 name = "docs.planted_page_is_red"
 tier = "slow"
 desc = "The guard is not vacuous: a page the guard itself plants, carrying a spelling the command line refuses, turns it red and the red names the page. The plant is asked for by `CAMEL_DOC_FORM_PLANT_PAGE` and happens in the guard's own process, so the page is read by the ordinary page rule; it is removed however the run ends."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-doc-pass-forms.mjs"
 args = ["${case}", "--camel", "${camel}"]
@@ -537,7 +530,6 @@ timeout_ms = 60000
 name = "docs.planted_page_passes_the_page_rule"
 tier = "slow"
 desc = "The other side of the same mechanism: the same plant carrying a spelling the parser takes is read as an ordinary page and moves no verdict. It is the control for `docs.planted_page_is_red` — the plant is a page, not a special case, so a guard that excused everything planted would fail there."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-doc-pass-forms.mjs"
 args = ["${case}", "--camel", "${camel}"]
@@ -550,7 +542,6 @@ timeout_ms = 60000
 [[tests]]
 name = "docs.word_form_only"
 desc = "The property, not a count: every pass invocation the documentation shows is accepted by the command line. The guard runs each distinct specification through the real parser followed by a pass name no build registers and requires none to be rejected before it runs; `CHANGELOG.md`, the notes tree, generated pages and a plan's own `desc` are not scanned, and the bound is 30 s."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/check-doc-pass-forms.mjs"
 args = ["${case}", "--camel", "${camel}"]
@@ -569,7 +560,6 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::PassBoundaryNodes"
 expect_output_contains = ["Pass 'test::break_exit' returned a program whose graph has no exit node whose value it returns."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "pass_guard.boundary_ports"
@@ -581,7 +571,6 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::PassBoundaryPorts"
 expect_output_contains = ["no longer matches its declaration: an ordinary port points at a node that is gone or has no type."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 [[tests]]
 name = "pass_guard.nested_break"
 tier = "slow"
@@ -593,19 +582,16 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::PassBoundaryNodes"
 expect_output_contains = ["Pass 'test::break_exit' returned a program whose graph has no exit node whose value it returns."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "pass_guard.plain_pipeline_unaffected"
 tier = "slow"
 desc = "The same program without the two broken passes runs to its value, so the guard refuses the graph and not the program: what it checks is what a pass hands back, and the default pipeline is still green."
-kind = "behavior"
 case = "../../../cases/compile/pass_guard/plain.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_matches = ["^3$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "pass_guard.dangling_port_refused"
@@ -618,7 +604,6 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::PassInternalError"
 expect_output_contains = ["Pass 'test::dangle_port' failed with an internal error: an ordinary port of operator node", "reads port 0 of a node the graph does not have"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "pass_guard.maker_failure_reported"
@@ -632,32 +617,27 @@ expect_diagnostic_name = "RuntimeDiag::PassInternalError"
 expect_output_contains = ["Pass 'test::broken_maker' failed with an internal error: this test pass refuses to be built, and says so"]
 expect_output_not_contains = ["terminate called", "DiagnosticsLimitExceededException"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "pass_guard.error_value_from_a_pass_is_reported"
 tier = "slow"
 desc = "A pass is `(f: F) => F!`: one that cannot produce the program ends with an error value, and the driver reads the pipeline's status and reports it as an error nobody handled, with the pass that made it, exiting non-zero."
-kind = "behavior"
 case = "../../../cases/compile/pass_guard/plain.cml"
 args = ["${case}", "test::fails_with_value"]
 expect_exit = 1
 expect_output_contains = ["RuntimeDiag::UnhandledError", "An error value reached the exit of 'main' without being handled: TestFailure: this test pass ended with an error value", "the error was made by <test::fails_with_value>"]
 expect_output_not_contains = ["terminate called"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "pass_guard.encoded_graph_cross_references"
 desc = "A draft is allowed to be inconsistent while it is written: a branch may name more arms than it reads values for. The encoder is not: encodeDraftGraph refuses a branch whose arm count and inputs disagree, naming the graph, the branch and the counts."
-kind = "behavior"
 case = "../../../cases/compile/pass_guard/branch.cml"
 args = ["${case}", "test::break_join"]
 expect_exit = 1
 expect_output_contains = ["RuntimeDiag::PassInternalError", "test::break_join", "has PICK node", "norm inputs for"]
 expect_output_not_contains = ["terminate called"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
 
 [[tests]]
 name = "pass_guard.boundary_ports_names_the_place"
@@ -669,4 +649,3 @@ expect_exit = 1
 expect_output_contains = ["no longer matches its declaration: an ordinary port points at a node that is gone or has no type.", "node 2, port 0", "operator node 2 port 0 now reads untyped node 5"]
 expect_output_not_contains = ["Segmentation fault", "terminate called"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
