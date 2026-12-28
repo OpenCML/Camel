@@ -5074,13 +5074,15 @@ class Builder {
     /// The branch of `a && b`, `a || b`, or of an `if` whose condition compares names with
     /// `null`. nullptr (nothing built) for any other branch, which visitPickNode builds.
     node_handle_t visitConditionPickNode(const GCT::node_ptr_t &gct);
-    /// `x == null` / `x != null` (either order) where `x` is a `T?`: the test of its tag, a
-    /// `bool`. Where `x` has a type that is never null, the constant result of the test, with
-    /// a warning (NullTestNeverNull; design principles 3.8). nullptr when the call `gct` of
-    /// the operator group `group` is not that.
-    node_handle_t nullComparison(
-        const std::string &group, const GCT::node_ptr_t &gct, const std::vector<Argument> &operands,
-        const camel::core::type::type_vec_t &types);
+    /// `x == null` / `x != null` (either order) whose record the checker wrote as the tag test:
+    /// the test of the value's tag, a `bool`, negated when the written operator is `!=`. Where
+    /// `x` has a type that is never null, the fixed result of the test, with a warning
+    /// (NullTestNeverNull; design principles 3.8). nullptr when `gct` is not that call or its
+    /// record does not name the tag test. A function of its own because the call it is asked
+    /// from is the recursive step of a nested expression, whose frame must not grow.
+    node_handle_t buildNullTest(
+        const GCT::node_ptr_t &gct, const std::vector<Argument> &normInputs,
+        const camel::core::type::type_vec_t &normInputTypes);
     /// The values a narrowing `if` binds its names to in the arm that excludes null: the name
     /// `x` in the then arm of `if x != null then ...` stands for one of these (design
     /// principles 3.8). A lookup that finds one of these nodes found a narrowed name;
