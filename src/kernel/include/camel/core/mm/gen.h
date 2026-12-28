@@ -219,8 +219,14 @@ class GenerationalAllocatorWithGC : public IAllocator {
     void registerGraphSweeper(const void *owner, std::string name, std::function<void()> sweeper);
     void unregisterGraphSweeper(const void *owner);
     /// Asks for a major collection at the next safepoint, for a space the collector does not
-    /// budget itself (the graph space: Programs and graph versions).
+    /// budget itself (the graph space: Programs and graph versions). This is a request the
+    /// program made, not a budget the collector enforces, so a scheduler's safepoint poll lets it
+    /// through its pacing: the next safepoint that can collect runs it, as `std::mem::collect()`
+    /// promises for the counters the program reads after it.
     void requestMajorCollection(std::string_view reason);
+    /// True while a collection asked for by `requestMajorCollection` waits for its safepoint (see
+    /// `explicitCollectionPending_`). A scheduler reads it at its safepoint polls.
+    bool explicitCollectionPending() const noexcept;
     /// Marks everything the roots, the frames and the handles reach, without sweeping
     /// anything, and gives the graph space to the sweeper: the Programs and graph versions
     /// nothing reaches are freed. For a caller that is not at a safepoint (a pass installing a
@@ -458,6 +464,12 @@ class GenerationalAllocatorWithGC : public IAllocator {
     DebugConfig debugConfig_{};
     RuntimeStats stats_{};
     CollectionKind pendingSafepointCollection_ = CollectionKind::None;
+    // A request from `requestMajorCollection` is among what is pending: one that the program made
+    // itself, which a scheduler's safepoint poll does not hold back by its pacing. It is set under
+    // the mutex with the request and cleared when the request is taken; a poll reads it without the
+    // lock (relaxed is enough: the poll got here through `autoSpaceSafepointSlowPath`, stored with
+    // release after the flag, so it sees the flag as it was when the request was published).
+    std::atomic<bool> explicitCollectionPending_{false};
     // Why the pending collection was first asked for. Always a string literal.
     std::string_view pendingCause_{};
     int statsLevel_ = 0;

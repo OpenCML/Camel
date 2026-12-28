@@ -26,6 +26,7 @@ void GenerationalAllocatorWithGC::configureDebug(DebugConfig config) {
     debugConfig_                = config;
     recordLayouts_              = recordLayouts_ || config.verifyBeforeGC || config.verifyAfterGC;
     pendingSafepointCollection_ = CollectionKind::None;
+    explicitCollectionPending_.store(false, std::memory_order_relaxed);
     // GC stress deliberately turns normal safepoints into collection opportunities. Keep the
     // runtime-visible slow-path flag in sync so schedulers can stay cheap when diagnostics are off.
     publishSafepointSlowPathUnlocked();

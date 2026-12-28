@@ -275,10 +275,15 @@ void GcGate::collect(ThreadState &ts, std::string_view reason) {
     // polls of the `_prl` arms of test/plans/stress/mm/gc_collections.plan.toml and left them with
     // 12 collections against the 3,538 the same case made on std::fvm. The give-up backoff below
     // applies either way: it is what keeps a blocked operator from deadlocking the collector.
+    // A collection the program asked for itself (`std::mem::collect()`, `requestMajorCollection`)
+    // is not the collector's own budget: the caller reads the counters after its next safepoint,
+    // so the cap does not hold that request back -- it runs at the first safepoint that can
+    // collect, as the operator's documentation promises. The backoff above still applies.
     const bool paced   = collectionsPaced();
     const auto tooSoon = [this, paced]() {
         const int64_t now = steadyNowNs();
-        if (paced && now < capUntilNs_.load(std::memory_order_relaxed)) {
+        if (paced && now < capUntilNs_.load(std::memory_order_relaxed) &&
+            !camel::core::mm::autoSpace().explicitCollectionPending()) {
             stats_.cappedPolls.fetch_add(1, std::memory_order_relaxed);
             return true;
         }
