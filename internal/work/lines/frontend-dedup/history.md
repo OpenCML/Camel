@@ -618,3 +618,6 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 
 ## 2026-12-28T08:12+08:00 1044 对现尖 merge-tree rc=1（unit_cache.cpp、builder_cache.cpp 两处文本冲突；未交回，仅记录）
 - seat-1 重核：1044 `2073eb98b5` 对尖 205923a5c26a rc=1（`src/compile/src/cache/unit_cache.cpp`、`src/compile/src/gir/builder_cache.cpp` 两处文本冲突，Q 批 1025/1013 改到）；1044 在 moved-witness 上、未交回；交回前须换底解冲突并重读。已告 lane-moved-witness。
+
+## 2026-12-28T08:36+08:00 S 批落 12046da99df6：C-1216-1005 关（x==null 记录；429 归零）
+- 1005 (`lane/C-1216-1005-null-comparison-record@302c13eebd`，4 文件 +99/−42，src/compile 净 +57) 随 S 批落 `12046da99df6`（16:02:11，合并提交 34b508d9c08a）；is-ancestor rc=0 已验；**卡 C-1216-1005 关**（result "x==null 记录落 12046da99df6；429 归零；兜底关闭"）；枝已删；未用枝 `lane/C-1216-1005-fallback-last@705af3beac` 未碰。S 批另含 1018（c5256346aa）与 1033（14ae80b223）。1014 的 do 首句“1005 后另批”已满足、在办；1047 第 1 步在 lane-frontend-typing 上。
