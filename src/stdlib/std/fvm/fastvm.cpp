@@ -852,7 +852,7 @@ void FastVMSchedPass::leaseCode(camel::runtime::GCGraph *graph, size_t start, si
         return;
     }
     camel::runtime::FastVmCodeEntry &entry = state.active();
-    entry.codeLease                        = std::make_shared<CodeLease>(codeSpace_, start, length);
+    auto lease                             = std::make_shared<CodeLease>(codeSpace_, start, length);
     // The range's rows go with the range: while the version holds the range its pcs are answered
     // from this image's rows, and when the version is freed the rows are dropped so a reuse of
     // the range by another version of the graph does not read them. The image is kept by id and
@@ -862,12 +862,13 @@ void FastVMSchedPass::leaseCode(camel::runtime::GCGraph *graph, size_t start, si
         const camel::source::code_image_id_t image               = pcOriginsImage_;
         const camel::runtime::GraphId graphId                    = graph->id();
         const std::weak_ptr<camel::source::SourceContext> source = pcOriginsSource_;
-        entry.codeLease->onRelease.push_back([source, image, graphId, start] {
+        lease->onRelease.push_back([source, image, graphId, start] {
             if (auto liveSource = source.lock()) {
                 liveSource->debugMap().releasePcOrigins(image, graphId, start);
             }
         });
     }
+    entry.codeLease = std::move(lease);
 #if ENABLE_FASTVM_JIT
     // An entry that already has its JIT code (a second lease of the same graph and program) keeps
     // the entry cleared with the new lease.
