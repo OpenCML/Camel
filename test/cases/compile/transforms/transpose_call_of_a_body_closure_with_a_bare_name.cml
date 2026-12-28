@@ -1,47 +1,38 @@
-// The control for `transpose_call_first_argument_is_a_function_value.cml`: **one word different** in the
-// program, and the refusal is already the right one.
+// A call of a closure the body assembled, by its **bare name**: `f(x) = h(triple, x)` with
+// `h = (a, b) => a(b) + x`. A bare local name stands for no graph a reader could take for the
+// callee: the callee is the closure's code `__g_<id>____closure`, and the closure-call rule
+// (`skeleton.cn.md` 6.1) expands it with the capture `x` as the leading parameter. The walk reaches
+// the call inside that code, where the callee is a **Port**: `a` is handed `triple`, and
+// `transpose(a)(ct)` is the call that transposes it -- neither the bare name nor the first argument
+// is transposed as a callee.
 //
-//     f(x) = h(twice, 2.0)     here: a bare function name in the first argument position
-//     f(x) = h(mk(x), 2.0)     the sibling case: a call, whose value is a function
+// `a(b) + x` reads no operand value: `add_t` wants none. The transpose therefore takes only the
+// cotangent (`type=(float) => (float,)` for `f`) and answers `4x`: `triple(x) + x` at `x = 3` is
+// 12.0 forward and `4.0` under `transpose(f)(1.0)`.
 //
-// with `h = (a, b) => a(b) * x` and `twice(y) = 2y`. On paper both are `2 * 2 * x = 4x`: `f(3) = 12`
-// and the derivative at 3 is `4`.
+// The trace is where the two readings are seen: `TRANSPOSE function=__g_<id>____closure` is the code
+// the closure-call rule reached, with `a` a value port of its member (`type=((y: float) => float,
+// float) => (float, float)`). `triple`'s own member is built beside it, when the `transpose` over
+// the closure's `a` port is applied to the value `triple` (`TRANSPOSE function=triple ...`): the
+// value's transpose, not this call's callee -- no reading here takes `triple` for the callee.
 //
-// A bare function name in an argument position is a DATA node holding a static function
-// (`transpose_function_value_no_capture.cml`), and `GCGraph::calleeIdOf` does not answer for a DATA
-// node -- so the walk has nothing to misread: the callee is the closure the body assembled. Under the
-// closure-call rule (`skeleton.cn.md` 6.1) the call reaches the closure's code `__g_568____closure`
-// with the capture `x` as its leading parameter, the member of the expanded code is built, and what
-// refuses is its rule reading a value the caller does not carry -- `a(b)` is a call through the
-// parameter `a`:
-//
-//     TRANSPOSE function=__g_568____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry
-//     TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_568____closure
-//
-// The sibling case reads the same pair -- the difference between the two programs is only the node the
-// argument stands for, a DATA holding a function or a FUNC holding a call, and neither is taken for
-// the callee. Before the closure-call rule both were refused one layer earlier as
-// `reason=function-closure`, the transform's old word for "a closure names no graph here".
-//
-// The node numbers are not pinned in the plan: they are positional, and the shape is what this case is
-// about. Measured on `nvm`: exit 1, the two lines above, and the diagnostic
-// `transpose has no transpose for this function`.
+// The node numbers are not pinned in the plan: they are positional, and the shape is what this case
+// is about. Measured on `nvm`: exit 0, the forward line `12.0`, the answer `(4.0)`.
 import rulesets.transpose
 import { transpose } from transforms
 
-func twice(y: float) => float {
-    return y * 2.0
+func triple(y: float) => float {
+    return y * 3.0
 }
 
 func f(x: float) => float {
     let h = func (a: (y: float) => float, b: float) {
-        a(b) * x
+        a(b) + x
     }
-    return h(twice, 2.0)
+    return h(triple, x)
 }
 
 func main() sync {
     println(f(3.0))
-    // The paper answer is (4.0,); today the program is refused, and this case pins the refusal.
     println(transpose(f)(1.0))
 }

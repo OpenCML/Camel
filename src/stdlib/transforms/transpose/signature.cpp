@@ -266,7 +266,13 @@ FunctionType *transposeSignature(
             Type *const parameter = function->normTypeAt(at);
             const bool answeredHere =
                 participates.empty() ? places.answers(at) : participates[at];
-            if (answeredHere) {
+            // A discrete parameter that asked for its own value: the answer holds its zero and
+            // the parameter list above gave it no value port (`participates` empty), so its value
+            // is a parameter of its own here. A parameter that stands among the value parameters
+            // above is reused; one the answer is about takes the port it never had.
+            const bool discreteValue =
+                participates.empty() && camel::core::isTypedZeroSlot(parameter);
+            if (answeredHere || discreteValue) {
                 params.emplace_back(parameter, false);
             }
         }

@@ -51,7 +51,11 @@ bool MemberWalk::nodeAccess(gc_node_ref_t ref, const camel::runtime::GCNode *nod
     // lives: this is the only node that says which member was read, so it is the only
     // place that can turn a name into the place the answer has for it.
     const std::optional<MemberRead> read = memberReadOf(*function, ref);
-    if (!read.has_value() || executingRegionOf(*function, read->value) != 0) {
+    // The read is the walk's when the value it reads belongs to the region this walk reads (the
+    // top of the graph, or an arm's own region): a holder of an enclosing region is answered by
+    // the arm's own delivery (`buildTransposeMember`'s `Access` arm), so the member walk at the
+    // top of the graph leaves it alone as it leaves a read inside an arm alone.
+    if (!read.has_value() || executingRegionOf(*function, read->value) != walkCtx.region) {
         return true;
     }
     const gc_node_ref_t holder        = read->value;

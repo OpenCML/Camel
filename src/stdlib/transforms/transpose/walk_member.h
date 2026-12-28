@@ -153,6 +153,11 @@ struct MemberWalk {
         uint32_t, const std::vector<ArmSeed> &, const ArmLevel &)> &runSeeded;
     const std::function<std::optional<size_t>(gc_node_ref_t)> &parameterOwnValue;
     const std::function<bool(gc_node_ref_t)> &askForParameterValue;
+    /// The parameters whose own values a value the call site stands on is computed from
+    /// (`askForParametersBehind` in `transpose/walk.cpp`): asking for each of them lets the probe
+    /// hand the member a capture port, so a call site whose argument is a value computed from
+    /// parameters asks for the same ports the straight-line body asks for.
+    std::function<bool(gc_node_ref_t)> askBehind;
     const std::function<gc_node_ref_t(size_t)> &shapeWitnessOfParameter;
     std::function<gc_node_ref_t(gc_node_ref_t)> &knownValue;
     /// A branch met inside a region, reversed by the one place that reverses a branch.
@@ -163,6 +168,10 @@ struct MemberWalk {
     /// loop answers for -- the values its states start from and the values it read outside its
     /// body -- take the path any other cotangent of that arm takes.
     std::function<void(gc_node_ref_t, gc_node_ref_t)> answerCotangent;
+    /// Where an arm's cotangents go: the arm's own delivery, so a cotangent that lands outside the
+    /// arm's region takes the stop and escape channels. Empty at the top of the graph, where the
+    /// table `addCotangentTo` fills is the delivery.
+    std::function<void(gc_node_ref_t, gc_node_ref_t)> addCotangentInto;
 
     // ---- the spellings every arm already called, one line each ----
     // Each is the body the prologue writes for the same name (`transpose/walk.cpp`), kept here so a
@@ -222,7 +231,17 @@ struct MemberWalk {
 
     bool wantsCotangent(gc_node_ref_t target) { return wantsCotangentAt(walkCtx, target); }
 
-    void addCotangent(gc_node_ref_t ref, gc_node_ref_t node) { addCotangentTo(walkCtx, ref, node); }
+    void addCotangent(gc_node_ref_t ref, gc_node_ref_t node) {
+        if (addCotangentInto) {
+            addCotangentInto(ref, node);
+            return;
+        }
+        addCotangentTo(walkCtx, ref, node);
+    }
+
+    bool askForParametersBehind(gc_node_ref_t value) {
+        return askBehind ? askBehind(value) : askForParameterValue(value);
+    }
 
     void addAnswer(gc_node_ref_t ref, gc_node_ref_t node) {
         if (answerCotangent) {
