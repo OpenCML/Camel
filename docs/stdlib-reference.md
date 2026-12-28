@@ -6748,7 +6748,7 @@ of one row, which every rule broadcasts over the batch it meets.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `lift(3.0)` gives `[3.0]`
-- Example: `is_same::<lift::<f32[3]>, f32[?, 3]>()` gives `true`
+- Example: `is_same::<RowsOf<f32[3]>, f32[?, 3]>()` gives `true`
 
 <a id="array"></a>
 
@@ -8821,7 +8821,7 @@ accessors below.
 
 - Pure.
 - Failure: error value `JsonParseError` when the text is not JSON (the message gives the position in the text and its beginning); error value `JsonTooDeep` when the document nests deeper than the limit (10000 levels; the message gives the line and column of the bracket that goes too deep).
-- Example: `(decode('{"port": 80}')->get<key: 'port'>->as_int ?? 0) !! -1` gives `80`
+- Example: `((decode('{"port": 80}')->get<key: 'port'>->as_int) !! -1) ?? 0` gives `80`
 
 #### `kind`
 
@@ -8858,7 +8858,7 @@ The member key of an object; null when j is not an object, has no such member, o
 itself (so that calls chain: `j->get<key: 'a'>->get<key: 'b'>`).
 
 - Pure.
-- Example: `(decode('{"a": 1}')->get<key: 'a'>->as_int ?? 0) !! -1` gives `1`
+- Example: `((decode('{"a": 1}')->get<key: 'a'>->as_int) !! -1) ?? 0` gives `1`
 
 #### `get`
 
@@ -8874,7 +8874,7 @@ null itself. The with-parameter is called `key` as in the member form above: whi
 the Json to take is written as a string or as an integer, and the argument's type says which.
 
 - Pure.
-- Example: `(decode('[5, 6]')->get<key: 1>->as_int ?? 0) !! -1` gives `6`
+- Example: `((decode('[5, 6]')->get<key: 1>->as_int) !! -1) ?? 0` gives `6`
 
 #### `as_bool`
 
@@ -8888,7 +8888,7 @@ as_bool: (j: Json?!) => bool?! pure
 The bool a Json holds; null for any other kind.
 
 - Pure.
-- Example: `(decode('true')->as_bool ?? false) !! false` gives `true`
+- Example: `((decode('true')->as_bool) !! false) ?? false` gives `true`
 
 #### `as_int`
 
@@ -8902,7 +8902,7 @@ as_int: (j: Json?!) => int?! pure
 The integer a Json holds; null for any other kind (a number with a fraction is not an int).
 
 - Pure.
-- Example: `(decode('42')->as_int ?? 0) !! 0` gives `42`
+- Example: `((decode('42')->as_int) !! 0) ?? 0` gives `42`
 
 #### `as_float`
 
@@ -8916,7 +8916,7 @@ as_float: (j: Json?!) => float?! pure
 The number a Json holds, an integer included; null for any other kind.
 
 - Pure.
-- Example: `(decode('2')->as_float ?? 0.0) !! 0.0` gives `2.0`
+- Example: `((decode('2')->as_float) !! 0.0) ?? 0.0` gives `2.0`
 
 #### `as_string`
 
@@ -8930,7 +8930,7 @@ as_string: (j: Json?!) => string?! pure
 The string a Json holds; null for any other kind.
 
 - Pure.
-- Example: `(decode('"hi"')->as_string ?? '') !! ''` gives `'hi'`
+- Example: `((decode('"hi"')->as_string) !! '') ?? ''` gives `'hi'`
 
 #### `as_array`
 
@@ -8944,7 +8944,7 @@ as_array: (j: Json?!) => Json[]?! pure
 The elements of a JSON array; null for any other kind.
 
 - Pure.
-- Example: `len((decode('[1, "a"]')->as_array ?? []) !! [])` gives `2`
+- Example: `len(((decode('[1, "a"]')->as_array) !! []) ?? [])` gives `2`
 
 #### `as_object`
 
@@ -8958,7 +8958,7 @@ as_object: (j: Json?!) => Map<string, Json>?! pure
 The members of a JSON object, by name; null for any other kind.
 
 - Pure.
-- Example: `len((decode('{"b": 1, "a": 2}')->as_object ?? ([] as Map<string, Json>)) !! ([] as Map<string, Json>))` gives `2`
+- Example: `len(((decode('{"b": 1, "a": 2}')->as_object) !! ([] as Map<string, Json>)) ?? ([] as Map<string, Json>))` gives `2`
 
 #### `encode`
 

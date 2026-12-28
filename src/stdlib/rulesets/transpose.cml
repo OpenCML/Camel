@@ -1402,7 +1402,7 @@ export rule scatter_into_t::<T>(base: T[], i: int, delta: T) when is_float::<T>(
 /// The transpose of `scatter_into_axis(base, i, delta, at)`: the base's cotangent is `ct` and the
 /// delta's is `index_into_axis(ct, i, at)`, the read along the same dimension; the index and axis
 /// slots repeat the index and axis, which are discrete and carry no cotangent.
-/// @example scatter_into_axis([[1.0, 2.0], [3.0, 4.0]], 0, [10.0, 20.0], 1)    // [[11.0, 2.0], [23.0, 4.0]]
+/// @example scatter_into_axis([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], 0, [10.0, 20.0], 1)    // [[11.0, 2.0], [23.0, 4.0]]
 export rule scatter_into_axis_t::<T>(base: T[...], i: int, delta: T[...], at: int) when is_float::<T>() { scatter_into_axis(base, i, delta, at) => func (ct: T[...]) {
     (ct, i, index_into_axis(ct, i, at), at)
 } }

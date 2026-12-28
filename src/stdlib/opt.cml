@@ -186,6 +186,7 @@ func evaluated(n: Node) => bool {
 /// every element type's operator (`constant_budget` is the same measure as `std::cxx::fold`). An
 /// operation the rules may not replace is still evaluated for the warning a constant expression
 /// that can only fault states, and is left as written.
+/// @example-context import { fold } from opt
 /// @example (func (x: int) { 1 + 2 + x })->fold
 rule fold_unary::<A, R>(op: (a: A) => R, const x: A) when foldable(op) {
     op(x) => static op(x)

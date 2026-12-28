@@ -48,7 +48,7 @@ func every_member_json::<T>() => bool {
 /// known only when the program runs. Look into it with `get`, `as_int`, `as_array` and the other
 /// accessors below.
 /// @fails error value `JsonParseError` when the text is not JSON (the message gives the position in the text and its beginning); error value `JsonTooDeep` when the document nests deeper than the limit (10000 levels; the message gives the line and column of the bracket that goes too deep)
-/// @example (decode('{"port": 80}')->get<key: 'port'>->as_int ?? 0) !! -1    // 80
+/// @example ((decode('{"port": 80}')->get<key: 'port'>->as_int) !! -1) ?? 0    // 80
 export native func decode(text: string) => Json! pure from 'json:decode'
 
 /// The kind of a Json: 'null', 'bool', 'int', 'float', 'string', 'array' or 'object'.
@@ -64,7 +64,7 @@ export func is_null(j: Json) => bool {
 
 /// The member key of an object; null when j is not an object, has no such member, or is null
 /// itself (so that calls chain: `j->get<key: 'a'>->get<key: 'b'>`).
-/// @example (decode('{"a": 1}')->get<key: 'a'>->as_int ?? 0) !! -1    // 1
+/// @example ((decode('{"a": 1}')->get<key: 'a'>->as_int) !! -1) ?? 0    // 1
 with <key: string>
 export native func get(j: Json) => Json? pure from 'json:get'
 with <key: string>
@@ -77,7 +77,7 @@ export native func get(j: Json?!) => Json?! pure from 'json:get'
 /// The element key of an array; null when j is not an array, the index is out of range, or j is
 /// null itself. The with-parameter is called `key` as in the member form above: which member of
 /// the Json to take is written as a string or as an integer, and the argument's type says which.
-/// @example (decode('[5, 6]')->get<key: 1>->as_int ?? 0) !! -1    // 6
+/// @example ((decode('[5, 6]')->get<key: 1>->as_int) !! -1) ?? 0    // 6
 with <key: int>
 export native func get(j: Json) => Json? pure from 'json:get'
 with <key: int>
@@ -88,42 +88,42 @@ with <key: int>
 export native func get(j: Json?!) => Json?! pure from 'json:get'
 
 /// The bool a Json holds; null for any other kind.
-/// @example (decode('true')->as_bool ?? false) !! false    // true
+/// @example ((decode('true')->as_bool) !! false) ?? false    // true
 export native func as_bool(j: Json) => bool? pure from 'json:as_bool'
 export native func as_bool(j: Json?) => bool? pure from 'json:as_bool'
 export native func as_bool(j: Json!) => bool?! pure from 'json:as_bool'
 export native func as_bool(j: Json?!) => bool?! pure from 'json:as_bool'
 
 /// The integer a Json holds; null for any other kind (a number with a fraction is not an int).
-/// @example (decode('42')->as_int ?? 0) !! 0    // 42
+/// @example ((decode('42')->as_int) !! 0) ?? 0    // 42
 export native func as_int(j: Json) => int? pure from 'json:as_int'
 export native func as_int(j: Json?) => int? pure from 'json:as_int'
 export native func as_int(j: Json!) => int?! pure from 'json:as_int'
 export native func as_int(j: Json?!) => int?! pure from 'json:as_int'
 
 /// The number a Json holds, an integer included; null for any other kind.
-/// @example (decode('2')->as_float ?? 0.0) !! 0.0    // 2.0
+/// @example ((decode('2')->as_float) !! 0.0) ?? 0.0    // 2.0
 export native func as_float(j: Json) => float? pure from 'json:as_float'
 export native func as_float(j: Json?) => float? pure from 'json:as_float'
 export native func as_float(j: Json!) => float?! pure from 'json:as_float'
 export native func as_float(j: Json?!) => float?! pure from 'json:as_float'
 
 /// The string a Json holds; null for any other kind.
-/// @example (decode('"hi"')->as_string ?? '') !! ''    // 'hi'
+/// @example ((decode('"hi"')->as_string) !! '') ?? ''    // 'hi'
 export native func as_string(j: Json) => string? pure from 'json:as_string'
 export native func as_string(j: Json?) => string? pure from 'json:as_string'
 export native func as_string(j: Json!) => string?! pure from 'json:as_string'
 export native func as_string(j: Json?!) => string?! pure from 'json:as_string'
 
 /// The elements of a JSON array; null for any other kind.
-/// @example len((decode('[1, "a"]')->as_array ?? []) !! [])    // 2
+/// @example len(((decode('[1, "a"]')->as_array) !! []) ?? [])    // 2
 export native func as_array(j: Json) => Json[]? pure from 'json:as_array'
 export native func as_array(j: Json?) => Json[]? pure from 'json:as_array'
 export native func as_array(j: Json!) => Json[]?! pure from 'json:as_array'
 export native func as_array(j: Json?!) => Json[]?! pure from 'json:as_array'
 
 /// The members of a JSON object, by name; null for any other kind.
-/// @example len((decode('{"b": 1, "a": 2}')->as_object ?? ([] as Map<string, Json>)) !! ([] as Map<string, Json>))    // 2
+/// @example len(((decode('{"b": 1, "a": 2}')->as_object) !! ([] as Map<string, Json>)) ?? ([] as Map<string, Json>))    // 2
 export native func as_object(j: Json) => Map<string, Json>? pure from 'json:as_object'
 export native func as_object(j: Json?) => Map<string, Json>? pure from 'json:as_object'
 export native func as_object(j: Json!) => Map<string, Json>?! pure from 'json:as_object'
