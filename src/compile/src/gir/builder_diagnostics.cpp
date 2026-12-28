@@ -1838,9 +1838,9 @@ void Builder::reportUnusedFallibleValues() {
 
 void Builder::reportUnusedWaits() {
     // Design principles 3.3 and the timing section of the execution model
-    // (docs/reference/evaluation.cn.md 10.2): a wait is used by the moment it gives -- a value reads
-    // it -- or by standing in a `sync` block, whose statements run after it. A wait that is neither
-    // is not executed, and this report is the compiler's warning about it.
+    // (docs/reference/evaluation.cn.md 10.2): a wait is used by the moment it gives -- a value
+    // reads it -- or by standing in a `sync` block, whose statements run after it. A wait that is
+    // neither is not executed, and this report is the compiler's warning about it.
     //
     // The primitive a wait is written with is an operator whose record says its result arrives
     // later (`sem::OperatorSemantics::arrivesLater`): `time:until` is it today, and the `time`
@@ -2046,9 +2046,9 @@ void Builder::rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t 
     }
     // A passive observation is a statement on purpose: its result is the observed value and the
     // write is the debug channel, which the semantic layer reads as nothing (design
-    // principles 3.1; docs/design/evaluation/resources.cn.md 3). There is no variable to bind and no computation
-    // to use, so the unused-result advice would be wrong. The observation still runs where the
-    // program stands when its inputs are already computed.
+    // principles 3.1; docs/design/evaluation/resources.cn.md 3). There is no variable to bind and
+    // no computation to use, so the unused-result advice would be wrong. The observation still runs
+    // where the program stands when its inputs are already computed.
     if (camel::core::OperatorTable::instance().isPassiveObservation((*op)->uri())) {
         return;
     }

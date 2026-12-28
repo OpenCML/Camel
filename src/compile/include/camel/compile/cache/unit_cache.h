@@ -364,8 +364,8 @@ struct UnitCacheReading {
 
 /// The recorded warnings a read must replay, each the document its compile wrote for the
 /// diagnostic, in the order it produced them, so that a load from the cache says exactly what the
-/// compile that filled it said (`docs/design-principles.cn.md` §14.3, "命中缓存时输出与诊断与不用缓存
-/// 完全一样"). Empty for every answer that carries no record.
+/// compile that filled it said (`docs/design-principles.cn.md` §14.3,
+/// "命中缓存时输出与诊断与不用缓存 完全一样"). Empty for every answer that carries no record.
 std::vector<std::string> warningsToReplay(const UnitCacheReading &reading);
 
 /// Decodes one recorded warning's document back into the diagnostic it was: its type and code,

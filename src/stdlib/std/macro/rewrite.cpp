@@ -31,8 +31,8 @@ gc_node_ref_t bridgeMacroRewriteControl(
     auto &draft = transaction.edit();
     // The node a macro rewrote may be a statement of a `sync` block: the gate then takes its place
     // in the chain (takeStatementPlace, called by the caller), so a gate is needed even when
-    // nothing ordered the node (docs/design/evaluation/evaluation.cn.md 2). The chain itself answers
-    // whether the node has a place to hand over.
+    // nothing ordered the node (docs/design/evaluation/evaluation.cn.md 2). The chain itself
+    // answers whether the node has a place to hand over.
     const bool wasStatement = !draft.syncUsersOf(replacedNodeId).empty() ||
                               camel::runtime::isBlockValue(draft, replacedNodeId);
     // Something may also have ordered the replaced node: an effect written between two others on

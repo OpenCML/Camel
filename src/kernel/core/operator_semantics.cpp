@@ -254,8 +254,8 @@ bool OperatorSemantics::external() const {
     for (const ResourceAccess &access : resources->accesses) {
         if (access.modifiers.observed) {
             // The observation's write to the debug channel is nothing at the semantic layer (design
-            // principles 3.1; docs/design/evaluation/resources.cn.md 3); it does not say the program
-            // reaches outside itself.
+            // principles 3.1; docs/design/evaluation/resources.cn.md 3); it does not say the
+            // program reaches outside itself.
             continue;
         }
         if (reachesOutside(access.resource.cls)) {

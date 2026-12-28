@@ -170,11 +170,12 @@ ArrayType *npyTensorType(TypeCode dtype) {
 
 /**
  * The element type of a `load_npy` call's result: the explicit type argument the call writes
- * (`load_npy::<f32>(p)`) or the element type of the position the call stands in (`f32[3]`, `f32[..]`). The result is the concrete element type as an array (`f32[..]`), the concrete element type, so every position
- * that takes a tensor takes the load; the kernel checks the file's own element type against it
- * and a mismatch is a fault at the call (design principles 7.5). One resolver per
- * element type a `.npy` file can hold, and none of them accepts a call that names no element type
- * and stands where none is expected.
+ * (`load_npy::<f32>(p)`) or the element type of the position the call stands in (`f32[3]`,
+ * `f32[..]`). The result is the concrete element type as an array (`f32[..]`), the concrete element
+ * type, so every position that takes a tensor takes the load; the kernel checks the file's own
+ * element type against it and a mismatch is a fault at the call (design principles 7.5). One
+ * resolver per element type a `.npy` file can hold, and none of them accepts a call that names no
+ * element type and stands where none is expected.
  */
 class LoadNpyResolver final : public FuncTypeResolver {
   public:
@@ -221,7 +222,7 @@ class LoadNpyResolver final : public FuncTypeResolver {
 
 slot_t loadNpyKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("load_npy", [&] {
-// The element type the call declares (`load_npy::<f32>(p)`, or the element type of the
+        // The element type the call declares (`load_npy::<f32>(p)`, or the element type of the
         // position the call stands in): the file's dtype must be that one. The scheduler puts the
         // call's own type here, so a load inside a generic function checks the instance's type,
         // not the declaration's `T` (design principles 7.5). The value carries the
@@ -354,7 +355,7 @@ std::vector<OpDef> utilityOps() {
             .infer     = voidResult,
             .kernel    = &showKernel,
             .traits    = impure});
-// One operator per element type a `.npy` file can hold. `load_npy`'s element type is the one
+    // One operator per element type a `.npy` file can hold. `load_npy`'s element type is the one
     // the call declares, and no parameter can mention a type variable that is the *result's*
     // element type, so the signature is computed rather than declared: the entry in
     // `stdlib/signatures/tensor.cml` is the reference, `LoadNpyResolver` is the source, and the

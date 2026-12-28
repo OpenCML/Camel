@@ -2007,8 +2007,9 @@ bool bindTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
             // wrong form either: whether it is accepted where the arguments are wanted is the
             // assignment rule's business (`Node` is a node whose value type the program did not
             // state, so it is taken where a node of a stated value type is and leaves that type
-            // open -- docs/reference/graph.cn.md 3, design principles 7.9). A parameter whose variables
-            // no argument fixes is then refused by name, with the type arguments to write.
+            // open -- docs/reference/graph.cn.md 3, design principles 7.9). A parameter whose
+            // variables no argument fixes is then refused by name, with the type arguments to
+            // write.
             return true;
         }
         if (have->paramCount() != want->paramCount()) {

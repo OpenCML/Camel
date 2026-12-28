@@ -36,8 +36,8 @@ using camel::runtime::gc_node_ref_t;
 /// granted. The permissions are part of the key: two otherwise identical operations granted
 /// different permissions (design principles 8.5) may compute different bits, and merging them
 /// would give one of them permissions it was not granted, or take some away. They are not merged
-/// (docs/design/operators/permissions.cn.md 5). The node attributes are not part of the key: each attribute's
-/// key says whether two nodes that differ in it may become one and what the one keeps
+/// (docs/design/operators/permissions.cn.md 5). The node attributes are not part of the key: each
+/// attribute's key says whether two nodes that differ in it may become one and what the one keeps
 /// (attr::merge).
 using MergeKey = std::tuple<
     std::string, camel::core::type::Type *, std::vector<camel::runtime::gc_node_ref_t>,

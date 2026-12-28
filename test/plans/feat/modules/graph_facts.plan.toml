@@ -2,7 +2,7 @@ id = "modules.graph_facts"
 order = 372
 tier = "fast"
 tags = ["feat", "modules", "facts", "semantics"]
-desc = "Graph facts (camel/facts/facts.h, docs/design/op-semantics section 10, docs/technical/40_graph_facts.md): the one store, its registry of kinds and stamps checked on every read, the core's kinds as `camel inspect --facts` prints them, how rewrites make facts stale and nothing stale is reused, and the closure that carries a callee's change to its caller's facts."
+desc = "Graph facts (camel/facts/facts.h, docs/internals/facts.cn.md section 4, docs/internals/facts.cn.md): the one store, its registry of kinds and stamps checked on every read, the core's kinds as `camel inspect --facts` prints them, how rewrites make facts stale and nothing stale is reused, and the closure that carries a callee's change to its caller's facts."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

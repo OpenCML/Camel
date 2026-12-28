@@ -68,10 +68,10 @@ const char *placementScopeName(PlacementScope scope);
 /// place it means; the report and the reader decide how to spell it.
 core::attr::AttrValueId placeFactValue(std::string_view kind, int64_t index);
 
-/// The placement of `node` in `view` (docs/design/targets/gpu/placement.cn.md 2). The graph is read through
-/// the view: the fact of the node is `attrsOf`, the nearest region's is `region(r).attrs`, the
-/// body's is region 0's, and the region chain is `regionOf`/`region(r).parent`. Nothing here reads
-/// a representation field, so the answer is the same for a frozen graph and for a draft.
+/// The placement of `node` in `view` (docs/design/targets/gpu/placement.cn.md 2). The graph is read
+/// through the view: the fact of the node is `attrsOf`, the nearest region's is `region(r).attrs`,
+/// the body's is region 0's, and the region chain is `regionOf`/`region(r).parent`. Nothing here
+/// reads a representation field, so the answer is the same for a frozen graph and for a draft.
 PlacementDecision placementOf(const camel::graph::GraphView &view, camel::graph::NodeRef node);
 
 /// The placement the graph's body (region 0) carries: what a tag written on the function says.

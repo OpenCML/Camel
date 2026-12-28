@@ -1132,7 +1132,8 @@ std::string CanonicalProgram::tiesText() const {
                    "it binds that a captured value is passed to)\n";
     }
     if (unresolved != 0) {
-        summary << "  " << unresolved << " group(s) hold a part no criterion of the graph "
+        summary << "  " << unresolved
+                << " group(s) hold a part no criterion of the graph "
                    "separated, wider than the enumeration limit allows: those nodes are not a "
                    "compared minimum either, and they are placed in the order the walk met them -- "
                    "the order the graph was built in, which the numbering is not supposed to read "

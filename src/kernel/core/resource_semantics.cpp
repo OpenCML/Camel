@@ -389,7 +389,8 @@ ResourceEqualities equalitiesOf(const ResourceModifiers &modifiers, AccessMode m
     }
     // A write is an effect: by default it satisfies none of the four, and each word of the
     // declaration grants one. `observed` is the exception that erases the access in the semantics
-    // (the implementation keeps the node: that is the other layer, docs/design/evaluation/resources.cn.md).
+    // (the implementation keeps the node: that is the other layer,
+    // docs/design/evaluation/resources.cn.md).
     equalities.erase   = modifiers.observed;
     equalities.discard = modifiers.observed;
     equalities.copy    = modifiers.idempotent || modifiers.overwriting;

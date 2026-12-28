@@ -78,9 +78,9 @@ addTensorComparison(VjpBuilder &builder, std::string_view uri, vjp_node_t lhs, v
 
 /// The same, for a node that is the gradient *of* `primal`: it takes that value's tangent type. A
 /// gradient has the element type and the shape of the value it is the gradient of (design
-/// principles 12.1), and that type is where its element type is. Without this the rule would have to
-/// declare the gradient with the undetermined array `Tensor`, whose element type no tensor kernel
-/// can read.
+/// principles 12.1), and that type is where its element type is. Without this the rule would have
+/// to declare the gradient with the undetermined array `Tensor`, whose element type no tensor
+/// kernel can read.
 vjp_node_t addTensorOperFor(
     VjpBuilder &builder,
     vjp_node_t primal,

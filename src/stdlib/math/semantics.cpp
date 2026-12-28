@@ -3,9 +3,9 @@
 
 /*
  * The declared numeric semantics of the `math` module's operators
- * (camel/core/operator_semantics.h, docs/design/operators/properties.cn.md section 2, design principles 8.1),
- * in one table so that every declaration can be read next to the others and checked against the
- * implementations in module.cpp, numeric.cpp and operators.cpp.
+ * (camel/core/operator_semantics.h, docs/design/operators/properties.cn.md section 2, design
+ * principles 8.1), in one table so that every declaration can be read next to the others and
+ * checked against the implementations in module.cpp, numeric.cpp and operators.cpp.
  *
  * Design principles 8.1: every transcendental functions declares its error bound in ulps; the
  * square root is correctly rounded; special values are exact. The module does not implement its
@@ -23,10 +23,9 @@
  *                            "in most cases ... within +/-1 ULP ... though there may be cases
  *                            where there's greater inaccuracy", and results may differ between
  *                            CPUs and Windows versions, so 1 ulp is not a bound. 4 ulp is the
- *                            library target Q4 of docs/design/operators/README.cn.md names for the bounded
- *                            functions it discusses (tanh, sigmoid, gelu, erf), and the measured
- *                            worst case of the platform's functions over the inputs this module
- *                            accepts is below it.
+ *                            library target Q4 of docs/design/operators/README.cn.md names for the
+ * bounded functions it discusses (tanh, sigmoid, gelu, erf), and the measured worst case of the
+ * platform's functions over the inputs this module accepts is below it.
  *
  * The float32 declarations describe the `_f` overload (compute = f32); the `_d` overload has its
  * own record with compute = f64. `math:sqrt` is one URI for all four numeric types: its record

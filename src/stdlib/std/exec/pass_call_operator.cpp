@@ -130,10 +130,10 @@ std::string passSpecOfCall(
 ///
 /// Then the word the command line would have written is what runs: `applyRegisteredPass` resolves
 /// the pass, builds it with the declaration's parameters, runs it, and asks the boundary checks it
-/// asks a pipeline word (docs/design/evaluation/effect-facts.cn.md 4). That is what makes a program's
-/// call and a pipeline's word one entry rather than two implementations that agree today -- the
-/// call's `with` arguments are written into that word (`passSpecOfCall`), so a parameter means the
-/// same thing on both sides.
+/// asks a pipeline word (docs/design/evaluation/effect-facts.cn.md 4). That is what makes a
+/// program's call and a pipeline's word one entry rather than two implementations that agree today
+/// -- the call's `with` arguments are written into that word (`passSpecOfCall`), so a parameter
+/// means the same thing on both sides.
 slot_t
 applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
     const camel::core::OperId oper = norm.oper();

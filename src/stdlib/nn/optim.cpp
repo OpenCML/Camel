@@ -239,9 +239,9 @@ void walk(
 /// whose type states an element type and its value always agree (the slot refuses a value of
 /// another type), and a leaf whose type states none has its element type written in its value
 /// alone -- `full([3, 2], 0.1)` is an f64 tensor, and "unstated" means the type does not say it,
-/// not that the value is f32. A written element type is kept exactly and is never narrowed either (design
-/// principles 8.4: the element type is exact; computing at a lower precision than the program
-/// wrote would need the `change_precision` permission of 7.2-7.3).
+/// not that the value is f32. A written element type is kept exactly and is never narrowed either
+/// (design principles 8.4: the element type is exact; computing at a lower precision than the
+/// program wrote would need the `change_precision` permission of 7.2-7.3).
 TypeCode leafElementType(const Array *t) {
     const TypeCode dtype = t->dtype();
     if (dtype != TypeCode::Float32 && dtype != TypeCode::Float64) {

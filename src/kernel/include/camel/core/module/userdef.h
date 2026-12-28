@@ -128,8 +128,8 @@ class UserDefinedModule : public Module {
         Failed          ///< The module does not compile; its diagnostics say why.
     };
     /**
-     * Compiles the module as a library (docs/internals/operators.cn.md, section 4): parsed, declared
-     * and built without a call of an entry function, so that it can be compiled after the
+     * Compiles the module as a library (docs/internals/operators.cn.md, section 4): parsed,
+     * declared and built without a call of an entry function, so that it can be compiled after the
      * program that uses it was built (the definition libraries of operators, and the functions
      * the graph module calls). It is built by the graph builder of its program: the modules
      * written in Camel it imports were declared there when its construction tree was built, and

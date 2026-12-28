@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The locks of an `atomic` block (docs/design/evaluation/concurrency.cn.md 4), taken at the block's entry and
- * given back at its exit.
+ * The locks of an `atomic` block (docs/design/evaluation/concurrency.cn.md 4), taken at the block's
+ * entry and given back at its exit.
  *
  * A resource is locked by its identity: an ambient resource by its name, a handle by the object it
  * names -- a `ValueKind::Ref` handle by the address of its kernel `RefBox` (what a `state::Ref`

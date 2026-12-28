@@ -417,11 +417,11 @@ std::optional<std::vector<std::vector<gc_node_ref_t>>> branchArmNodes(
  * the merge's users read the taken arm's result, and the taken arm runs after what the PICK ran
  * after. Returns false (and changes nothing) for shapes it does not handle.
  */
-/// The statements of one block are one chain (docs/design/graph-model/model.cn.md 5.3), but they do not
-/// always arrive as one: a splice lays the body it moved in inside the arm of a branch, and a prune
-/// moves that arm's code back out, so a block collects the code of several bodies with one head and
-/// one tail of its own each. The fragments are joined here in dependency order: a fragment that
-/// waits on another follows it, since the join writes a sync edge to the head of the fragment
+/// The statements of one block are one chain (docs/design/graph-model/model.cn.md 5.3), but they do
+/// not always arrive as one: a splice lays the body it moved in inside the arm of a branch, and a
+/// prune moves that arm's code back out, so a block collects the code of several bodies with one
+/// head and one tail of its own each. The fragments are joined here in dependency order: a fragment
+/// that waits on another follows it, since the join writes a sync edge to the head of the fragment
 /// placed after, and a fragment placed before what it waits on would leave the two in no order that
 /// runs. Node order is not that order -- a statement's argument can be computed by a fragment whose
 /// node ids are lower than the statement's, and the argument's fragment is the one that has to come
@@ -628,9 +628,9 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
     // With the branch gone the taken arm's code is code of this block, so the statements written
     // after the branch wait on this node and the arm's code stands in the chain in the branch's
     // place. The chain is what says which statements are reached from the graph's result and run
-    // (docs/design/evaluation/evaluation.cn.md 1): waiting on the arm's value alone instead steps over the
-    // arm's code whenever that value is not a statement of it. `opt_lambda_effect_lost` is the
-    // counterexample -- a `null` arm value with a lambda call in the arm, whose effect stopped
+    // (docs/design/evaluation/evaluation.cn.md 1): waiting on the arm's value alone instead steps
+    // over the arm's code whenever that value is not a statement of it. `opt_lambda_effect_lost` is
+    // the counterexample -- a `null` arm value with a lambda call in the arm, whose effect stopped
     // running -- and it is why both ends are written and not just the one at the value.
     const std::vector<gc_node_ref_t> armNodes(regions[*arm]);
     const auto inArm = [&](gc_node_ref_t n) {
@@ -671,9 +671,9 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
                controlRegionOf(draft.nodeRegion(n)) == armControl;
     };
     // The statements of the taken arm are the statements of this block once the branch is gone, and
-    // a block's statements are one chain (docs/design/graph-model/model.cn.md 5.3). They do not always
-    // arrive as one, so the fragments the arm brings are joined before the branch's place is handed
-    // over: only one of them would take the place, and the statements of the others would be
+    // a block's statements are one chain (docs/design/graph-model/model.cn.md 5.3). They do not
+    // always arrive as one, so the fragments the arm brings are joined before the branch's place is
+    // handed over: only one of them would take the place, and the statements of the others would be
     // reached by nothing and would stop running (2).
     gc_node_ref_t armBlockNode = kInvalidNodeRef;
     if (armRegion != 0) {
@@ -1310,15 +1310,16 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
             draft.eraseNode(n);
         }
     }
-    // What the branch ordered is ordered by what stands in its place (`docs/design/evaluation/evaluation.cn.md` 7: an ordering
-    // is not lost when the node that carried it goes). The branch held one place in its block's
-    // source order -- what was written before it, then the arm it took, then what was written after
-    // it -- and the edge that said so is the join's ORDER edge. The arm's code can be a value
-    // computed outside the region (the effect a `let` before the branch produced), which no data
-    // edge orders against the statements written after the branch, so dissolving the branch left
-    // two effects of one block free to run in either order (`test/cases/opt/e9/rc02_seed9.cml`,
-    // `rc09_seed15.cml`). The place goes to what stands in it: `stood` when it is a statement the
-    // branch's place keeps alive, and the effects below that only the dropped arm used.
+    // What the branch ordered is ordered by what stands in its place
+    // (`docs/design/evaluation/evaluation.cn.md` 7: an ordering is not lost when the node that
+    // carried it goes). The branch held one place in its block's source order -- what was written
+    // before it, then the arm it took, then what was written after it -- and the edge that said so
+    // is the join's ORDER edge. The arm's code can be a value computed outside the region (the
+    // effect a `let` before the branch produced), which no data edge orders against the statements
+    // written after the branch, so dissolving the branch left two effects of one block free to run
+    // in either order (`test/cases/opt/e9/rc02_seed9.cml`, `rc09_seed15.cml`). The place goes to
+    // what stands in it: `stood` when it is a statement the branch's place keeps alive, and the
+    // effects below that only the dropped arm used.
     //
     // The edge is written after the erases above: by then the arm's region is no longer an arm, and
     // an ordering between two statements of one block is what 4.6 allows (one that entered a live

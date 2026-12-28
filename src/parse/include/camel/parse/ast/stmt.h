@@ -255,8 +255,8 @@ class StmtBlockLoad : public StmtLoad {
     void sync() { synced_ = true; }
     bool synced() const { return synced_; }
 
-    /// An `atomic` block (docs/design/evaluation/concurrency.cn.md 4). Its list of resources, when it wrote one,
-    /// is the child "AtomicLock" below.
+    /// An `atomic` block (docs/design/evaluation/concurrency.cn.md 4). Its list of resources, when
+    /// it wrote one, is the child "AtomicLock" below.
     void setAtomic() { atomic_ = true; }
     bool atomic() const { return atomic_; }
 

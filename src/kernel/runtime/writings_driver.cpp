@@ -532,8 +532,8 @@ RewriteStats DraftWritings::rewrite(
         };
         // The gate through which a pure block value reaches the block end, when the block's
         // statements are a chain: it forwards the value and waits on the chain's tail
-        // (docs/design/graph-model/model.cn.md 5.3). A value with more than one such gate is not one
-        // block's own value, and the caller treats it as having no gate.
+        // (docs/design/graph-model/model.cn.md 5.3). A value with more than one such gate is not
+        // one block's own value, and the caller treats it as having no gate.
         const auto valueGateOf = [&](gc_node_ref_t value) -> gc_node_ref_t {
             gc_node_ref_t gate = kInvalidNodeRef;
             for (gc_node_ref_t user : draft_.normUsersOf(value)) {
@@ -827,8 +827,8 @@ RewriteStats DraftWritings::rewrite(
             // block's chain with it (below, before the place is handed over).
             std::vector<gc_node_ref_t> matchedTerms;
             // A statement of a `sync` block is ordered by the statement written before it, and
-            // that edge is a sync edge (docs/design/evaluation/evaluation.cn.md 2); that is the wait
-            // such a statement carries, and each one taken from the node already sits in
+            // that edge is a sync edge (docs/design/evaluation/evaluation.cn.md 2); that is the
+            // wait such a statement carries, and each one taken from the node already sits in
             // `matchedWaits`. It is "everything the match read that ordered it" (below): a law over
             // data inputs is sound whatever the node is ordered after, and the writing that
             // replaces it must not be moved across an effect.

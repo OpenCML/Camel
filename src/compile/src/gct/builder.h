@@ -355,8 +355,8 @@ class Builder {
     camel::core::tag::ParamType resolveTagParamType(
         const AST::node_ptr_t &typeNode, const std::vector<std::string> &typeParams,
         const std::vector<std::string> &functionTypeParams);
-    /// A `resource` declaration (docs/design/evaluation/resources.cn.md 1): the resource is registered in the
-    /// module before any declaration is lowered, and lowers to no node.
+    /// A `resource` declaration (docs/design/evaluation/resources.cn.md 1): the resource is
+    /// registered in the module before any declaration is lowered, and lowers to no node.
     node_ptr_t visitResourceDecl(const AST::node_ptr_t &ast);
     /// The declaration each registered resource was written at, for the diagnostics of
     /// checkResourceGroups.
@@ -378,10 +378,10 @@ class Builder {
         /// (builder_modules.cpp#resourceIdentities).
         sem::ResourceModifiers modifiers;
     };
-    /// The resources a function type's `uses`/`pure` clause publishes (docs/design/evaluation/resources.cn.md 4),
-    /// in the numbering of `built`: parameters by class (a handle type a Handle, a `var` a
-    /// Variable, any other an Object), ambient resources (a group expanded), or nothing for
-    /// `pure`. Generic when the type writes no clause.
+    /// The resources a function type's `uses`/`pure` clause publishes
+    /// (docs/design/evaluation/resources.cn.md 4), in the numbering of `built`: parameters by class
+    /// (a handle type a Handle, a `var` a Variable, any other an Object), ambient resources (a
+    /// group expanded), or nothing for `pure`. Generic when the type writes no clause.
     sem::ResourceSignature
     resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionType *built);
     /// The resources a stream type's `uses`/`pure` clause publishes (`T.. uses fs`): ambient
@@ -492,8 +492,8 @@ class Builder {
     /// (its exit behaviour), and the value is the block's with `!` appended.
     node_ptr_t visitTryExpr(const AST::node_ptr_t &ast);
     /// The value at a position that expects `expected`: a block-headed expression takes the type
-    /// the position gives it (`docs/design/graph-editing/edit.cn.md` 1: the block's value is `G!`, the
-    /// expected type, and `f`'s type only when the position gives none), and every other
+    /// the position gives it (`docs/design/graph-editing/edit.cn.md` 1: the block's value is `G!`,
+    /// the expected type, and `f`'s type only when the position gives none), and every other
     /// expression is lowered as it stands. The positions that know a type hand it in here: a
     /// declaration's annotation (through visitDataInto), a `return` (the function's declared
     /// result), and an argument (the parameter it fills).

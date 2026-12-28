@@ -1987,10 +1987,11 @@ Arrangeable termsOfOperNode(
 /// asks: on `test/cases/tools/facts/two_functions.cml` the node that calls `f` was answered 1111
 /// (the body of `f` is pure, cannot fail and ends) while the predicate a pass asked answered 0,
 /// because a call is an anchor that may be an effect and nothing in this graph says otherwise
-/// (`docs/design/graph-model/model.cn.md` 5.2). That is the same reading `graph::is_chain_statement`
-/// takes on purpose -- "a call runs a graph: what it does is not in the operator table, and nothing
-/// says it cannot fail. Naming the callee directly changes neither its effects nor its faults"
-/// (camel/runtime/graph.cpp) -- and the two readers of one question cannot answer differently.
+/// (`docs/design/graph-model/model.cn.md` 5.2). That is the same reading
+/// `graph::is_chain_statement` takes on purpose -- "a call runs a graph: what it does is not in the
+/// operator table, and nothing says it cannot fail. Naming the callee directly changes neither its
+/// effects nor its faults" (camel/runtime/graph.cpp) -- and the two readers of one question cannot
+/// answer differently.
 ///
 /// So this kind declines at a call, in the sense the four terms have for a node they cannot state:
 /// all false, "it does not answer for this node" (`Arrangeable`, arrangedable.h). It is not "the
@@ -2140,7 +2141,8 @@ bool operatorHasResourceAccesses(camel::ops::OperId oper) {
     // The answer is "it declares an access", not "the resource is written": that second answer has
     // one place in the model (`Record::accessesWritableResource`) and is not computed here. An
     // `observed` access is not one for order: it enters no resource set and orders nothing
-    // (design principles 3.1; docs/design/evaluation/resources.cn.md 3), so it keeps no place in a chain.
+    // (design principles 3.1; docs/design/evaluation/resources.cn.md 3), so it keeps no place in a
+    // chain.
     if (!table.declaresAccesses(oper)) {
         return false;
     }

@@ -84,12 +84,12 @@ std::string sourceLocationOf(core::context::Context &context, camel::source::ori
 // `declareResources`). Two accesses to one resource in one region must have a path between them
 // (Analysis 4.1), and the statements a program writes get theirs from the chain the front end
 // wrote. A node this pass inserts has no such place unless the pass gives it one, and the resource
-// it writes is what orders it (`docs/design/targets/gpu/README.cn.md`: a transfer is an ordinary node and
-// the order comes from the resource edge). So the effects of one control region are chained here,
-// in the order this rewrite writes them: the uploads of a segment, the segment's exec call, and
-// the downloads of its outputs. Nothing else orders them -- they are siblings of one rewrite and
-// neither reads what the other writes -- which is why a rewrite that wrote two of them and no edge
-// left a pair the commit must refuse (`RuntimeDiag::PassEffectOrder`).
+// it writes is what orders it (`docs/design/targets/gpu/README.cn.md`: a transfer is an ordinary
+// node and the order comes from the resource edge). So the effects of one control region are
+// chained here, in the order this rewrite writes them: the uploads of a segment, the segment's exec
+// call, and the downloads of its outputs. Nothing else orders them -- they are siblings of one
+// rewrite and neither reads what the other writes -- which is why a rewrite that wrote two of them
+// and no edge left a pair the commit must refuse (`RuntimeDiag::PassEffectOrder`).
 //
 // The edges are written once the graph is finished (`finish`), not as each node is made: whether
 // two effects are already ordered is a question about the graph the commit judges, and a node
@@ -1028,16 +1028,17 @@ static const runtime::Program *outlineRegionsAttempt(
                 const auto *target = callTargets.at(*graph, id);
                 if (!target)
                     target = calleeGraphOf(owner, *graph, id);
-                // The refusal that survives is the design's own (docs/design/targets/gpu/placement.cn.md 4:
-                // a node whose placement cannot be determined), and it is the call whose callee the
-                // flow could not name at all. A proven call is not that node: with one graph it is
-                // a unit -- a device one, or the boundary an explicitly host body is -- and a
-                // finite set of them is a call the run resolves, which the call-target report
-                // writes as `unresolved` and the segment selection leaves as the glue between
-                // segments (a CALL node is never a segment member: `graph_regions.cpp` answers
-                // `node_kind` for it, and `passesOrdinaryArgument` already reads a callee only the
-                // run knows as a host boundary). "Not proven" is not "proven to be the device", so
-                // a call the flow left unnamed is refused rather than guessed onto either side.
+                // The refusal that survives is the design's own
+                // (docs/design/targets/gpu/placement.cn.md 4: a node whose placement cannot be
+                // determined), and it is the call whose callee the flow could not name at all. A
+                // proven call is not that node: with one graph it is a unit -- a device one, or the
+                // boundary an explicitly host body is -- and a finite set of them is a call the run
+                // resolves, which the call-target report writes as `unresolved` and the segment
+                // selection leaves as the glue between segments (a CALL node is never a segment
+                // member: `graph_regions.cpp` answers `node_kind` for it, and
+                // `passesOrdinaryArgument` already reads a callee only the run knows as a host
+                // boundary). "Not proven" is not "proven to be the device", so a call the flow left
+                // unnamed is refused rather than guessed onto either side.
                 const bool proven = target != nullptr || callTargets.proven(*graph, id);
                 if (!proven)
                     groupOf(*graph).noProgram.push_back(
@@ -1094,7 +1095,8 @@ static const runtime::Program *outlineRegionsAttempt(
                     continue;
                 // A host effect (`print`, `save_npy`, a file write) is the boundary of a device
                 // scope, not an operator the device must run: the pass leaves it on the host and
-                // the value it observes is downloaded there (docs/design/targets/gpu/placement.cn.md 4).
+                // the value it observes is downloaded there
+                // (docs/design/targets/gpu/placement.cn.md 4).
                 if (!touchesNothing(oper))
                     continue;
                 // A conversion or a member read computes nothing the device would have to run: its
@@ -1256,9 +1258,9 @@ static const runtime::Program *outlineRegionsAttempt(
         EffectOrder &effects = orders[graph];
         const rt::ControlRegions control(*graph);
         // Where a segment runs: the control region of its members
-        // (docs/design/targets/gpu/compile.cn.md 2). An operator written in an arm runs only when that arm
-        // is taken, so its call, its uploads and its downloads are written there too; writing them
-        // in the body would run the untaken arm.
+        // (docs/design/targets/gpu/compile.cn.md 2). An operator written in an arm runs only when
+        // that arm is taken, so its call, its uploads and its downloads are written there too;
+        // writing them in the body would run the untaken arm.
         const auto whereOf = [&](const Segment &region) {
             return region.members.empty()
                        ? 0u
@@ -1498,13 +1500,14 @@ static const runtime::Program *outlineRegionsAttempt(
             // That context argument is the segment's own function constant, so this call is the
             // segment's exec node and the template published above is its plan: a segment is an
             // exec call carrying its graph, and the report operators read the graph, not the
-            // wrapper (the target form of the GPU design, docs/design/targets/gpu/placement.cn.md 2, 3).
-            // The members were statements of a chain (an operator written in an arm, a loop
+            // wrapper (the target form of the GPU design, docs/design/targets/gpu/placement.cn.md
+            // 2, 3). The members were statements of a chain (an operator written in an arm, a loop
             // written in the body). The call takes their place in it, so the host statements
             // written around the segment keep their order against it; erasing the members then
             // closes the chains over the call. The rules are the graph-edit layer's, not this
-            // pass's: `moveStatementPlaceOnto` is the one implementation of docs/design/evaluation/evaluation.cn.md 7 that
-            // `jit::compile` uses too, and it hands the sync and order edges to the call.
+            // pass's: `moveStatementPlaceOnto` is the one implementation of
+            // docs/design/evaluation/evaluation.cn.md 7 that `jit::compile` uses too, and it hands
+            // the sync and order edges to the call.
             std::vector<rt::gc_node_ref_t> members;
             members.reserve(region.members.size());
             for (auto member : region.members)
@@ -1838,8 +1841,8 @@ const runtime::Program *settleDeclarations(
                     continue;
                 auto &draft = session.edit(graph).edit();
                 // The edit record's high-side entry: whatever this block writes is one outline edit
-                // of the graph (docs/design/evaluation/effect-facts.cn.md 4), recorded once with the
-                // union of the regions it touched and one notification, rather than once per
+                // of the graph (docs/design/evaluation/effect-facts.cn.md 4), recorded once with
+                // the union of the regions it touched and one notification, rather than once per
                 // primitive it calls.
                 runtime::GraphDraft::NamedEdit edit(draft, runtime::EditKind::Outline);
                 // The graph keeps its static value; the replacement slot takes a count of its own.

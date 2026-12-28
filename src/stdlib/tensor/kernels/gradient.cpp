@@ -45,9 +45,9 @@ Tensor asFloat(const Array *t, mm::IAllocator &allocator) {
 /// The element type of `asFloat`'s argument (f32 or f64): what the gradient is written at, what
 /// its additions are done at and what one rounding stores back. The accumulator is the input's
 /// element type, so an f32 sum keeps every bit it has today (f32 additions, f32 answer) and an
-/// f64 sum adds f64s and rounds once into f64 (design principles 8.3: a float reduction returns its input's element
-/// type and accumulates in f64). A bf16 or f16 arm would accumulate in f64 and would need the
-/// half types' own store, so it is not added here.
+/// f64 sum adds f64s and rounds once into f64 (design principles 8.3: a float reduction returns its
+/// input's element type and accumulates in f64). A bf16 or f16 arm would accumulate in f64 and
+/// would need the half types' own store, so it is not added here.
 template <TypeCode Code>
 using SumElement = std::conditional_t<Code == TypeCode::Float64, double, float>;
 
@@ -275,10 +275,10 @@ Array *sumToArm(const Array *src, std::span<const int64_t> shape, mm::IAllocator
 /// This is the one thing that is testable, so it is checked and named here rather than left to
 /// the stride walk: a target that is *longer* than the tensor, or that asks for an extent the
 /// tensor does not have at that position, is a fault and not a number. An axis the target states as
-/// 1 against a longer one is still a reduction -- the adjoint of a broadcast that handed one element
-/// along that lane (design principles 7.4: the extent-1 lane is a broadcast axis) -- so it is
-/// admitted; what is refused is the *other* direction, spreading `t` over lanes it never had, which
-/// is `broadcast_like`'s job and is not a reduction at all.
+/// 1 against a longer one is still a reduction -- the adjoint of a broadcast that handed one
+/// element along that lane (design principles 7.4: the extent-1 lane is a broadcast axis) -- so it
+/// is admitted; what is refused is the *other* direction, spreading `t` over lanes it never had,
+/// which is `broadcast_like`'s job and is not a reduction at all.
 ///
 /// The sentence names both sides and the position, because a reader who wrote the target has to
 /// know whether the tensor or the target is the one to change.
@@ -331,10 +331,11 @@ void requireSuffixTarget(
 /// Accumulation type: the input's element type, and one arm per admitted type (f32 and f64). An
 /// f32 gradient is added as f32 from +0 and answers f32, exactly as before; an f64 gradient is
 /// added as f64 from +0 and answers f64 in one rounding. The accumulator is never narrower than
-/// the values it adds (design principles 8.3; the rule states the one-rounding rule for the reductions that return their input's element type, and
-/// this is one of them), and the width is named by the declaration rather than read at run time:
-/// `sumToArm<Float32>` is instantiated as the f32 arm and `sumToArm<Float64>` as the f64 arm, and
-/// no code inside either one asks what the element type is.
+/// the values it adds (design principles 8.3; the rule states the one-rounding rule for the
+/// reductions that return their input's element type, and this is one of them), and the width is
+/// named by the declaration rather than read at run time: `sumToArm<Float32>` is instantiated as
+/// the f32 arm and `sumToArm<Float64>` as the f64 arm, and no code inside either one asks what the
+/// element type is.
 Tensor sumTo(const Array *g, std::span<const int64_t> shape, mm::IAllocator &allocator) {
     const auto big = g->shapeSpan();
     if (big.size() == shape.size() && std::equal(shape.begin(), shape.end(), big.begin())) {

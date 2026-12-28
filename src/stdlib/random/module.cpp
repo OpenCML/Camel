@@ -48,7 +48,8 @@ bool RandomModule::load() {
             {"shuffle_f", true},
             {"shuffle_d", true},
         });
-    // What each touches (docs/design/operators/record.cn.md 1): the global stream, the resource `rng`.
+    // What each touches (docs/design/operators/record.cn.md 1): the global stream, the resource
+    // `rng`.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;

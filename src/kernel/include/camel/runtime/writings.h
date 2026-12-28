@@ -895,9 +895,9 @@ class DraftWritings : private WritingObserver {
     /// order produced no accepted match, so a law sees its operands where it wrote them, and the
     /// replacement (which is built from the law's right side) keeps the written order when one
     /// exists. The fact is read per operator and per element type from
-    /// `sem::OperatorSemantics::binary` (docs/design/operators/properties.cn.md 3); a term whose operator does
-    /// not declare it is never commuted, since a law is about values and the matcher may not
-    /// guess (design principles 10.4).
+    /// `sem::OperatorSemantics::binary` (docs/design/operators/properties.cn.md 3); a term whose
+    /// operator does not declare it is never commuted, since a law is about values and the matcher
+    /// may not guess (design principles 10.4).
     ///
     /// `commuted` says whether that fallback may run for this rule. A `<=>` rule already states
     /// both directions, and a saturation applies its reverse as a rule of its own; the fallback is

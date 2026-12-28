@@ -51,8 +51,8 @@ struct RegionNode {
     // The control region the node runs in (`ControlRegions::controlOf`): 0 for the body, the Arm
     // of a PICK or a part of a LOOP otherwise. A region never spans two of them, because the code
     // in an arm runs only when that arm is taken: each one is a segment of its own
-    // (docs/design/targets/gpu/compile.cn.md 2), and the node that owns it (PICK, its merge, LOOP) stays
-    // on the host.
+    // (docs/design/targets/gpu/compile.cn.md 2), and the node that owns it (PICK, its merge, LOOP)
+    // stays on the host.
     uint32_t control = 0;
     std::optional<RegionFaultDomain> faultDomain;
     bool fixedProjection = false; // A statically typed tuple field read with no ordering edges.

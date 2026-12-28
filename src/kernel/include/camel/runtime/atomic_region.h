@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The region of an `atomic` block and the resources it locks (docs/design/evaluation/concurrency.cn.md 4).
+ * The region of an `atomic` block and the resources it locks
+ * (docs/design/evaluation/concurrency.cn.md 4).
  *
  * An Atomic region is an annotation region: it changes no order and is looked through wherever a
  * region only says where code came from, like a Block. What it adds is the lock set, which is
@@ -65,10 +66,10 @@ std::string atomicLocksText(std::span<const AtomicLock> locks);
 
 /// The first Atomic region of `graph` that does not stand inside the body of an each-family node,
 /// with the region around it. `do atomic` is a property of the rounds of an `each` or `each
-/// arrived` body (docs/design/evaluation/concurrency.cn.md 4): the region carries the locks those rounds take, and
-/// a region anywhere else carries locks no round takes, so no back end would ever release them. The
-/// reading looks out through the regions that only say where code came from (`Block`, `Inline`):
-/// what decides the place is the first control region around the block.
+/// arrived` body (docs/design/evaluation/concurrency.cn.md 4): the region carries the locks those
+/// rounds take, and a region anywhere else carries locks no round takes, so no back end would ever
+/// release them. The reading looks out through the regions that only say where code came from
+/// (`Block`, `Inline`): what decides the place is the first control region around the block.
 struct AtomicPlacement {
     uint32_t region = 0; // the Atomic region
     uint32_t around = 0; // the region it stands in; 0 is the graph's body

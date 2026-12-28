@@ -3,8 +3,8 @@
 
 /*
  * The declared semantics of the tensor operators (camel/core/operator_semantics.h,
- * docs/design/operators/properties.cn.md sections 2 and 12, design principles 8.1), in one table so that
- * every declaration can be read next to the others and checked against the kernels.
+ * docs/design/operators/properties.cn.md sections 2 and 12, design principles 8.1), in one table so
+ * that every declaration can be read next to the others and checked against the kernels.
  *
  * Phase 1 declares the numeric part of the operators a compiler of tensor graphs (Tiles) meets
  * first: elementwise arithmetic, the unary maps exp, log, sqrt, rsqrt, abs, neg, relu, the
@@ -161,8 +161,8 @@ const std::unordered_map<std::string_view, OperatorSemantics> &declarations() {
             "log",
             bounded(2.0f, {}, "ln x per element, within 2 ulp; NaN, +-inf, +-0 and x < 0 exact"));
         // The rest of the transcendentals are the C library's, declared at the library target of
-        // 4 ulp for the family (docs/design/operators/README.cn.md, the bound `math:` states for the same
-        // functions), with the special values exact.
+        // 4 ulp for the family (docs/design/operators/README.cn.md, the bound `math:` states for
+        // the same functions), with the special values exact.
         t.emplace(
             "tanh",
             bounded(4.0f, {}, "tanh(x) per element, within 4 ulp; NaN, +-inf and +-0 exact"));

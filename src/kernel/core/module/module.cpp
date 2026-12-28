@@ -850,7 +850,8 @@ entity_ns_ptr_t Module::nativeEntityNS() const { return nativeEntityNS_; }
 
 entity_ns_ptr_t Module::privateEntityNS() const { return privateEntityNS_; }
 
-// ---- Resources (docs/design/evaluation/resources.cn.md 1) --------------------------------------------------
+// ---- Resources (docs/design/evaluation/resources.cn.md 1)
+// --------------------------------------------------
 
 void Module::declareResource(const Reference &name, ResourceDecl decl) {
     resources_[name.toString()] = std::move(decl);

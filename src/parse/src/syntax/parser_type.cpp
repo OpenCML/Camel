@@ -533,17 +533,17 @@ void ParserImpl::parseFuncType() {
 ///   (',' usesEntry)* ']' | 'uses' 'only' '[' onlySelector (',' onlySelector)* ']' | 'pure')*
 /// onlySelector : 'var'? (identRef | '*' | 'handle')
 ///
-/// What a function type says about the resources a call touches (docs/design/evaluation/resources.cn.md 4):
-/// `pure` says none; `uses` names parameters (the values a call touches) and resources
-/// (ambient state, a module's resource, or a group of them). A bare `uses` names one resource;
-/// two or more are one bracket list. A comma after a bare `uses` is therefore not a second entry:
-/// it belongs to the enclosing parameter or field list, as the comma in
-/// `g(f: () => int uses fs, n: int)` does. `spelling` is the clause's leading
-/// word and says something of the same kind (design principles 10.4): the body may read the
-/// spelling of the program -- a name, a source position, creation order and creation numbers, the
-/// text a node shows -- which is a capability rather than an effect, so it is written in this
-/// clause and carried by the same type. It is leading for the same reason `pure` is: the AST
-/// reads both as the clause's own text, and a resource may legitimately be named `spelling`
+/// What a function type says about the resources a call touches
+/// (docs/design/evaluation/resources.cn.md 4): `pure` says none; `uses` names parameters (the
+/// values a call touches) and resources (ambient state, a module's resource, or a group of them). A
+/// bare `uses` names one resource; two or more are one bracket list. A comma after a bare `uses` is
+/// therefore not a second entry: it belongs to the enclosing parameter or field list, as the comma
+/// in `g(f: () => int uses fs, n: int)` does. `spelling` is the clause's leading word and says
+/// something of the same kind (design principles 10.4): the body may read the spelling of the
+/// program -- a name, a source position, creation order and creation numbers, the text a node shows
+/// -- which is a capability rather than an effect, so it is written in this clause and carried by
+/// the same type. It is leading for the same reason `pure` is: the AST reads both as the clause's
+/// own text, and a resource may legitimately be named `spelling`
 /// (`uses spelling` names one). `uses`, `pure` and `spelling` are contextual. A `pure` followed by
 /// a `uses` is read here and refused when the clause is compiled (PureAndUses), so the error names
 /// the two words rather than the token after them.

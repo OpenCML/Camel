@@ -633,8 +633,8 @@ std::string dumpJsonRuntimeGraph(
                 capturedSlots);
             // An order edge and a sync edge are not ports: they live in the graph's own arrays,
             // which is what `std::gir` draws them from too, so neither has an input slot and
-            // neither is addressed by one (docs/design/evaluation/evaluation.cn.md 2, 5). A dump that
-            // left them out showed a `sync` block's statements joined by nothing.
+            // neither is addressed by one (docs/design/evaluation/evaluation.cn.md 2, 5). A dump
+            // that left them out showed a `sync` block's statements joined by nothing.
             const auto chainEdges = [&](const char *edgeKind, auto preds) {
                 std::vector<gc_node_ref_t> sources;
                 for (const gc_node_ref_t pred : preds) {

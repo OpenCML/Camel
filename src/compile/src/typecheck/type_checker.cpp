@@ -1248,7 +1248,7 @@ struct TypeChecker::Impl {
     }
 
     /// A null test the compiler reads out of a comparison with `null`: `x == null` is the tag
-    /// test of the value, not a comparison of two values (design principles 3.7), and `x != null`
+    /// test of the value, not a comparison of two values (design principles 3.8), and `x != null`
     /// the negation of that test. The record names the tag test and the side the written operator
     /// negates it on; the graph builder builds the test from the record and chooses no comparison
     /// of its own. A value whose type is never null is still the tag test here: the builder gives
@@ -8547,7 +8547,7 @@ struct TypeChecker::Impl {
         }
         // `x == null` / `x != null` (an equality or inequality group written with two operands,
         // one of them the `null` literal) is the tag test of the value, not a comparison of two
-        // values (design principles 3.7): the record names that test, and whether the written
+        // values (design principles 3.8): the record names that test, and whether the written
         // operator negates it. `null == null` and a subject type that takes no value are not a
         // test of anything and keep the reading they had.
         if (site.kind == UseSiteKind::Operator && tapp == nullptr && withNode == nullptr &&
@@ -9369,14 +9369,14 @@ struct TypeChecker::Impl {
         const bool hasBodyValue =
             stateCount > 0 || (bodyType != nullptr && bodyType->code() != TypeCode::Void);
         // What the loop hands out is the shape its position asks for (
-        // docs/reference/repetition.cn.md 5): an array position collects the rounds whatever the space -- a stream
-        // space, a `while`-only head and a spread stream included -- and a stream position hands
-        // them out one at a time; with no array or stream position the space decides. The `each`
-        // reads its delivery the same way (`deliversStream` there), so the two repetitions state
-        // one rule. The builder reads the delivery from this one answer (`LoopFacts.stream`): a
-        // loop whose delivery is a stream hands its rounds out one at a time, so a round runs
-        // when the consumer asks for its position and a round's fault ends the stream at that
-        // position.
+        // docs/reference/repetition.cn.md 5): an array position collects the rounds whatever the
+        // space -- a stream space, a `while`-only head and a spread stream included -- and a stream
+        // position hands them out one at a time; with no array or stream position the space
+        // decides. The `each` reads its delivery the same way (`deliversStream` there), so the two
+        // repetitions state one rule. The builder reads the delivery from this one answer
+        // (`LoopFacts.stream`): a loop whose delivery is a stream hands its rounds out one at a
+        // time, so a round runs when the consumer asks for its position and a round's fault ends
+        // the stream at that position.
         const bool expectedArray =
             place.expected != nullptr && place.expected->code() == TypeCode::Array;
         const bool expectedStream =
@@ -10034,10 +10034,10 @@ struct TypeChecker::Impl {
         // COMPREHENSION node kind written with the form `each` -- answers the shape its position
         // asks for, an array or a stream, and without one follows the space it walks, or the run
         // its round spreads: a run that is a stream is handed out as one (
-        // docs/reference/repetition.cn.md 5). The rounds' delivery is that same shape beside the body: a body that
-        // gives a value, no bracket comprehension and no array position, a stream-shaped space or
-        // a stream run -- the builder reads this one answer (`EachFacts.stream`), whether or not
-        // the body's type is known yet.
+        // docs/reference/repetition.cn.md 5). The rounds' delivery is that same shape beside the
+        // body: a body that gives a value, no bracket comprehension and no array position, a
+        // stream-shaped space or a stream run -- the builder reads this one answer
+        // (`EachFacts.stream`), whether or not the body's type is known yet.
         const bool expectedArray =
             place.expected != nullptr && place.expected->code() == TypeCode::Array;
         const bool expectedStream =

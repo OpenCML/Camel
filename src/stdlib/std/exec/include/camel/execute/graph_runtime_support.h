@@ -157,9 +157,9 @@ struct RuntimeBranchArmRegion {
     std::vector<uint32_t> positions;
 };
 
-/// One node another must run after, with the edge kind that says so (docs/design/evaluation/resources.cn.md
-/// docs/design/evaluation/evaluation.cn.md 2: a data edge, a sync edge, an order edge; a control input is the chain wait a
-/// GATE carries).
+/// One node another must run after, with the edge kind that says so
+/// (docs/design/evaluation/resources.cn.md docs/design/evaluation/evaluation.cn.md 2: a data edge,
+/// a sync edge, an order edge; a control input is the chain wait a GATE carries).
 struct ExecutionPredecessor {
     camel::runtime::gc_node_ref_t node = camel::runtime::kInvalidNodeRef;
     enum class Kind : uint8_t {
@@ -172,10 +172,10 @@ struct ExecutionPredecessor {
 };
 
 /// The nodes `ref` must run after, and nothing else: the one answer to "what does this node wait
-/// for" (docs/design/evaluation/evaluation.cn.md 1: the order obeys all three edge kinds). In this order --
-/// control inputs, normal-role data ports, context (`with`) ports, sync predecessors, order
-/// predecessors -- which is the order `computeExecutionOrder` walks them in, so a back end that
-/// reads this list lays a graph out exactly as that walk does.
+/// for" (docs/design/evaluation/evaluation.cn.md 1: the order obeys all three edge kinds). In this
+/// order -- control inputs, normal-role data ports, context (`with`) ports, sync predecessors,
+/// order predecessors -- which is the order `computeExecutionOrder` walks them in, so a back end
+/// that reads this list lays a graph out exactly as that walk does.
 ///
 /// A node is named once for every edge that reaches `ref` (a value read by two ports is named
 /// twice); nothing is filtered. The refs are the stored ones, so a caller laying out only the

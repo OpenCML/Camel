@@ -387,9 +387,9 @@ slot_t avgPoolStatedKernel(ArgsView &, ArgsView &norm, context::Context &) {
 }
 
 /**
- * The index semantics of max_pool2d and avg_pool2d (docs/design/operators/properties.cn.md 5, example 4:
- * the window): x: [N, C, H, W] (f32), a square window of `kernel`, `stride` and `pad`, all
- * three written by the call:
+ * The index semantics of max_pool2d and avg_pool2d (docs/design/operators/properties.cn.md 5,
+ * example 4: the window): x: [N, C, H, W] (f32), a square window of `kernel`, `stride` and `pad`,
+ * all three written by the call:
  *
  *   params   oh = derived((H + 2*pad - kernel) floordiv stride + 1), ow likewise
  *   domain   d0 < N, d1 < C, d2 < oh, d3 < ow parallel; d4 < kernel, d5 < kernel reduction

@@ -60,7 +60,8 @@ struct InstructionSite {
 /// A fusion group the back end is about to run at the node it is reporting (camel/execute/
 /// fusion_group.h). The group runs at its tail, which is the node being reported and the last of
 /// `members`; the members before it were deferred and do not execute, so they are never reported
-/// on their own: a debugger must not stop at a node that does not run (docs/design/tooling/debugger.cn.md, 1).
+/// on their own: a debugger must not stop at a node that does not run
+/// (docs/design/tooling/debugger.cn.md, 1).
 struct FusionGroupSite {
     std::string_view name;
     std::span<const runtime::gc_node_ref_t> members;

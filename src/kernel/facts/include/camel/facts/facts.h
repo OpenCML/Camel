@@ -1168,8 +1168,8 @@ GraphAccess frozenGraphs(
  *
  * A store over a draft is not persistent: `Store::create(access, false)`. The answers die with the
  * draft
- * (`forgetGraph`, told from `~GraphDraft`), which is the lifetime docs/internals/facts.cn.md 2 gives
- * them -- a draft's results are dropped with the session.
+ * (`forgetGraph`, told from `~GraphDraft`), which is the lifetime docs/internals/facts.cn.md 2
+ * gives them -- a draft's results are dropped with the session.
  */
 GraphAccess draftGraphs();
 

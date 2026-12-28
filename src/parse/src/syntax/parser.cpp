@@ -586,14 +586,14 @@ void ParserImpl::parseStmtBlock() {
 }
 
 /// eachAtomicBody : 'atomic' ('(' dataList ')')? blockBody
-/// The body of an `each` whose rounds are indivisible (docs/design/evaluation/concurrency.cn.md 4). `atomic` is
-/// written here and nowhere else: it belongs to the rounds and not to a piece of a body, so a
-/// program that writes `atomic { ... }` as a statement has written something the language does not
-/// have, and the parser refuses it there (the statement dispatcher and `parseBlockExpr` do not name
-/// the word). The list names the resources the rounds lock; each entry is an expression, read where
-/// the block is built. It is one production and one function: the `each` expression's `do` branch
-/// asks whether the word is `atomic` and hands the whole body to this function, which is where the
-/// production is parsed.
+/// The body of an `each` whose rounds are indivisible (docs/design/evaluation/concurrency.cn.md 4).
+/// `atomic` is written here and nowhere else: it belongs to the rounds and not to a piece of a
+/// body, so a program that writes `atomic { ... }` as a statement has written something the
+/// language does not have, and the parser refuses it there (the statement dispatcher and
+/// `parseBlockExpr` do not name the word). The list names the resources the rounds lock; each entry
+/// is an expression, read where the block is built. It is one production and one function: the
+/// `each` expression's `do` branch asks whether the word is `atomic` and hands the whole body to
+/// this function, which is where the production is parsed.
 void ParserImpl::parseEachAtomicBody() {
     const size_t m = mark();
     eat(TK::KwAtomic);
@@ -1097,7 +1097,6 @@ void ParserImpl::parseTagPositionName() {
     close(m, NK::IdentDef);
 }
 
-
 /// tagUse : '#' (tagRef | '[' (tagRef (',' tagRef)* ','?)? ']')
 /// The `#` forms of design principles 9.2: `#name`, `#name(args)` and the group
 /// `#[a, b(v)]`. `#` is always a tag, never the start of a comment (2.1).
@@ -1536,12 +1535,12 @@ void ParserImpl::parseTypeParam() {
 /// resourceDecl : 'export'? 'resource' identDef ('=' bracketIdents
 ///   | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
 ///
-/// A resource declaration (docs/design/evaluation/resources.cn.md 4, design principles 3.3): `resource fs` names
-/// an ambient resource of the module, `resource io = [console, fs]` a group of resources and other
-/// groups, and the words after a single name are the modifiers of the resource -- the table
-/// `kResourceModifierWords` (`parse/ast/resource_modifiers.h`) is the list of them, written out in
-/// this production because a production is a specification and has to name what it accepts -- which
-/// say which equalities an access to it satisfies (design principles 3.3,
+/// A resource declaration (docs/design/evaluation/resources.cn.md 4, design principles 3.3):
+/// `resource fs` names an ambient resource of the module, `resource io = [console, fs]` a group of
+/// resources and other groups, and the words after a single name are the modifiers of the resource
+/// -- the table `kResourceModifierWords` (`parse/ast/resource_modifiers.h`) is the list of them,
+/// written out in this production because a production is a specification and has to name what it
+/// accepts -- which say which equalities an access to it satisfies (design principles 3.3,
 /// "资源修饰词说明写满足哪些等式"). They are written in any order and may be combined; a
 /// combination that cannot hold of one resource is reported by the semantic layer at the
 /// declaration, not here, so the parser accepts the words and nothing more. `resource` and those

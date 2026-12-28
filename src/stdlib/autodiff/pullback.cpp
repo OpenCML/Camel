@@ -640,10 +640,10 @@ bool hasOrdering(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
         const gc_node_ref_t current = work.back();
         work.pop_back();
         // The order is written in two kinds while the move onto the sync edge is in progress, and
-        // both are the wait a statement carries (docs/design/evaluation/evaluation.cn.md 2). Reading
-        // only the control kind would answer "no order" for a statement its block's chain holds,
-        // and the GATE that keeps a gradient behind the function's own effects would not be built
-        // at all (below, where the gradient's result is waited on).
+        // both are the wait a statement carries (docs/design/evaluation/evaluation.cn.md 2).
+        // Reading only the control kind would answer "no order" for a statement its block's chain
+        // holds, and the GATE that keeps a gradient behind the function's own effects would not be
+        // built at all (below, where the gradient's result is waited on).
         if (draft.hasWaits(current)) {
             return true;
         }
@@ -1636,7 +1636,8 @@ class Backward final : public VjpBuilder {
     void mergeInto(
         Tangent &tangent, Type *primalType, Tangent &&other, gc_node_ref_t at = kInvalidNodeRef);
     /// Refuses a gradient whose element type is not the differentiated value's (design principles
-    /// 12.1). `at` is the forward node whose gradient it is, for a location when no rule is running.
+    /// 12.1). `at` is the forward node whose gradient it is, for a location when no rule is
+    /// running.
     void checkGradientType(Type *primalType, gc_node_ref_t gradient, gc_node_ref_t at);
     /// What produced `gradient` (an operator of the derivative rule, a constant, a rule call), for
     /// the message of checkGradientType.
@@ -5938,8 +5939,8 @@ void Backward::visitOper(gc_node_ref_t node) {
         // A device block is the lowering's node: no rule will ever answer for one, and the reader
         // needs the pass that was missing instead of the rule that was not registered. The design
         // says the transform is expanded by `std::macro` before `tiles::compile` lowers the body
-        // (`docs/design/targets/gpu/compile.cn.md` 1), so a differentiated value that reaches one of these
-        // blocks came from a transform the pipeline had not expanded yet.
+        // (`docs/design/targets/gpu/compile.cn.md` 1), so a differentiated value that reaches one
+        // of these blocks came from a transform the pipeline had not expanded yet.
         if (isDeviceBlockOfTilesCompile(uri)) {
             failAt(
                 forward().nodeOrigin(node),
@@ -7406,12 +7407,13 @@ gradientSignature(FunctionType *function, bool withValue, bool hasAux) {
     signature.functionType = rewrittenFunctionType(withParams, normParams, result, function);
     // The gradient runs the transformed function, so what a call through the gradient touches is
     // what the transformed function's own clause says -- and the parameters are the same, in the
-    // same order, because the two loops above copy them one for one (docs/design/evaluation/resources.cn.md 4: a
-    // call site reads the clause of the callee's type, and a call through a function value has no
-    // other place to read it). Without this, a gradient's type said nothing, every call through one
-    // was recorded as touching anything unknown, and a graph holding one read as already beyond its
-    // own type -- `modules/transforms/jvp.cpp#liftSignature` carries the clause for the same
-    // reason, and two transforms answering this question differently is the defect, not a choice.
+    // same order, because the two loops above copy them one for one
+    // (docs/design/evaluation/resources.cn.md 4: a call site reads the clause of the callee's type,
+    // and a call through a function value has no other place to read it). Without this, a
+    // gradient's type said nothing, every call through one was recorded as touching anything
+    // unknown, and a graph holding one read as already beyond its own type --
+    // `modules/transforms/jvp.cpp#liftSignature` carries the clause for the same reason, and two
+    // transforms answering this question differently is the defect, not a choice.
     //
     // Where the gradient's result comes from and whether it allocates are facts of the gradient's
     // graph, not of this type, so the carried signature has only the clause's resource accesses. A

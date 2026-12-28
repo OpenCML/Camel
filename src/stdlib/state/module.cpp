@@ -168,10 +168,10 @@ class StateModule final : public BuiltinModule {
         // the write to the optimizer: `ref.one_box_two_names` then reads the value before the
         // write and `refwrite.shapes` / `ref.array_element` read the wrong one. The declaration is
         // made again the moment a declaration lays the edge (design principles 3.3,
-        // `docs/design/evaluation/effect-facts.cn.md` 4: 顺序边按冲突生成); until then stating it would
-        // claim an order that nothing keeps. The others make the box a resource: `ref` allocates
-        // it, and `set` and the three atomic operations write it, so their traits say they have
-        // an effect.
+        // `docs/design/evaluation/effect-facts.cn.md` 4: 顺序边按冲突生成); until then stating it
+        // would claim an order that nothing keeps. The others make the box a resource: `ref`
+        // allocates it, and `set` and the three atomic operations write it, so their traits say
+        // they have an effect.
         table.declare(
             "state",
             {{"ref", false},

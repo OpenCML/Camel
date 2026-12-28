@@ -22,8 +22,8 @@
 
 namespace camel::runtime {
 
-// The kinds of node. The numeric values are part of the graph model (docs/design/graph-model/model.cn.md,
-// section 4.1) and must not be renumbered.
+// The kinds of node. The numeric values are part of the graph model
+// (docs/design/graph-model/model.cn.md, section 4.1) and must not be renumbered.
 enum class GCNodeKind : uint8_t {
     Data = 0,
     Port = 1,
@@ -92,8 +92,8 @@ enum class GCNodeKind : uint8_t {
     Dead = 255,
 };
 
-/// What a region is (docs/design/graph-model/model.cn.md 6). A control region is executed, or not, as a
-/// whole, with the node that owns it; an annotation region only records where nodes came from.
+/// What a region is (docs/design/graph-model/model.cn.md 6). A control region is executed, or not,
+/// as a whole, with the node that owns it; an annotation region only records where nodes came from.
 /// Region 0 is the function body; the table of a graph that has no other region is empty. An Atomic
 /// region is an annotation like Block and Inline -- it changes no order and its nodes run with the
 /// region around it -- that also says which resources the block takes as one step

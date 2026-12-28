@@ -1086,10 +1086,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 opperf::ScopeTimer _timer(bc->opcode);
 
                 // A construct that delivers its product as a stream is not run where it stands: its
-                // value is the recipe of its rounds, not the rounds (docs/internals/exec-relation.cn.md 9
-                // and 2.4). The recipe goes into the construct's own slot and the run leaves the
-                // whole construct for the instruction after its End -- the rounds keep their
-                // instructions, and a consumption of the stream enters them in a frame of its own
+                // value is the recipe of its rounds, not the rounds
+                // (docs/internals/exec-relation.cn.md 9 and 2.4). The recipe goes into the
+                // construct's own slot and the run leaves the whole construct for the instruction
+                // after its End -- the rounds keep their instructions, and a consumption of the
+                // stream enters them in a frame of its own
                 // (`openRegion`). The one construct a producer's run does start is the one it
                 // produces, and `producing` names that construct rather than "some producer is
                 // running": another delivering construct met in the same run still hands on its
@@ -1229,8 +1230,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     currFrame == rootActiveFrame) {
                     // A producer's run is over at the event that ends its round: the round that ran
                     // hands its element out, and the run keeps the pc the next pull begins the
-                    // round after it at (docs/internals/exec-relation.cn.md 9). Nothing after the construct
-                    // is this run's to do.
+                    // round after it at (docs/internals/exec-relation.cn.md 9). Nothing after the
+                    // construct is this run's to do.
                     if (camel::execute::loopEnd(
                             *currFrame,
                             *producing,

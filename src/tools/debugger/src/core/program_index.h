@@ -205,7 +205,8 @@ struct LineResolution {
 };
 
 /// A line whose code the graph builder left out of the graph because nothing uses its result
-/// (design principles 3.1): what a line step that goes past it says (docs/design/tooling/debugger.cn.md, 1).
+/// (design principles 3.1): what a line step that goes past it says
+/// (docs/design/tooling/debugger.cn.md, 1).
 struct DroppedLine {
     int file     = -1;
     int line     = 0;

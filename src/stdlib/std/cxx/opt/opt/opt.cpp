@@ -34,8 +34,9 @@ OptimizeRewritePass::apply(const camel::runtime::Program *program, std::ostream 
 const Function *
 OptimizeSaturatePass::apply(const camel::runtime::Program *program, std::ostream &os) {
     // The laws live once, in stdlib/rules.cml (as they do for std::cxx::algebra): this pass is
-    // `opt::saturate`, the library's saturation without its extraction, so a caller sees the state with several
-    // writings. The two parameters are the library pass's own (design principles 10.3).
+    // `opt::saturate`, the library's saturation without its extraction, so a caller sees the state
+    // with several writings. The two parameters are the library pass's own (design
+    // principles 10.3).
     const PassRunResult result = applyRegisteredPass(
         program,
         std::format(

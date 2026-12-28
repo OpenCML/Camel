@@ -794,7 +794,8 @@ class GraphDraft : public camel::graph::Graph {
     std::span<const gc_node_ref_t> normInputsOf(const DraftNode *node) const;
     std::span<const gc_node_ref_t> contextPortsOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> contextPortsOf(const DraftNode *node) const;
-    /// The ports of the one data edge kind, in port order (docs/design/evaluation/evaluation.cn.md 2).
+    /// The ports of the one data edge kind, in port order (docs/design/evaluation/evaluation.cn.md
+    /// 2).
     std::span<const gc_node_ref_t> dataPortsOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> dataPortsOf(const DraftNode *node) const;
     /// The role of the port at `port` of the node's data port list.
@@ -811,8 +812,8 @@ class GraphDraft : public camel::graph::Graph {
     std::span<const gc_node_ref_t> syncInputsOf(gc_node_ref_t id) const;
     std::span<const gc_node_ref_t> syncInputsOf(const DraftNode *node) const;
     /// What `id` waits for and is therefore used with: its sync inputs, as a list. An order edge
-    /// orders and uses nothing, so it is not a wait in this sense (docs/design/evaluation/evaluation.cn.md
-    /// 2).
+    /// orders and uses nothing, so it is not a wait in this sense
+    /// (docs/design/evaluation/evaluation.cn.md 2).
     std::vector<gc_node_ref_t> waitInputsOf(gc_node_ref_t id) const;
     /// Whether `id` waits for a statement of its block: something stands before it in its chain.
     bool hasWaits(gc_node_ref_t id) const;
@@ -1232,21 +1233,21 @@ class GraphDraft : public camel::graph::Graph {
     /// published graph then holds that entry as "none" (src/kernel/runtime/graph.cpp, the encoder).
     bool namesNode(gc_node_ref_t id) const;
     /// The statements written directly after `id` follow what `id` followed: the block's chain
-    /// closes over a node the graph loses (docs/design/evaluation/evaluation.cn.md 7, removing a node
-    /// splices the orderings that pass through it). The control edge names the same pair beside the
-    /// sync edge, so a consumer that reads only that kind keeps reading the chain
+    /// closes over a node the graph loses (docs/design/evaluation/evaluation.cn.md 7, removing a
+    /// node splices the orderings that pass through it). The control edge names the same pair
+    /// beside the sync edge, so a consumer that reads only that kind keeps reading the chain
     /// (src/kernel/runtime/graph_edges.cpp, `checkSyncEdges` is what reads the sync edge back). A
     /// successor whose predecessor belongs to another block heads its own block's chain instead: a
-    /// sync edge never leaves the block it joins (docs/design/graph-model/model.cn.md 5.2). eraseNode
-    /// calls this itself, so no erasure leaves a hole; a rewrite that erases the node through its
-    /// own path calls it before the edges go.
+    /// sync edge never leaves the block it joins (docs/design/graph-model/model.cn.md 5.2).
+    /// eraseNode calls this itself, so no erasure leaves a hole; a rewrite that erases the node
+    /// through its own path calls it before the edges go.
     void closeChainOver(gc_node_ref_t id);
     /// Hands the chain place `id` had in its block to `tail`: the statements written after `id` are
     /// written after `tail`, and `tail` is written after what `id` followed when it stands in no
-    /// chain of its own (docs/design/evaluation/evaluation.cn.md 7, 4). The node that takes the place
-    /// is the last statement of the code that replaces `id` -- the tail of a taken branch arm or of
-    /// an inlined body: what the block's value reads, or, when that value carries no chain of its
-    /// own (a void block, a constant), the last statement of that block's chain
+    /// chain of its own (docs/design/evaluation/evaluation.cn.md 7, 4). The node that takes the
+    /// place is the last statement of the code that replaces `id` -- the tail of a taken branch arm
+    /// or of an inlined body: what the block's value reads, or, when that value carries no chain of
+    /// its own (a void block, a constant), the last statement of that block's chain
     /// (docs/design/graph-model/model.cn.md 5.3).
     ///
     /// A rewrite that replaces a statement by a node of the same region can call takeStatementPlace
@@ -1254,7 +1255,8 @@ class GraphDraft : public camel::graph::Graph {
     /// the body of an inlined call), and a sync edge never leaves the region of its block (4.6), so
     /// the place is handed over rather than closed over `id`. Handing it over is what keeps the
     /// replacing code reachable from the graph's result: the chain is what says a statement runs
-    /// (docs/design/evaluation/evaluation.cn.md 1), and closing the chain over `id` steps over that code.
+    /// (docs/design/evaluation/evaluation.cn.md 1), and closing the chain over `id` steps over that
+    /// code.
     ///
     /// `how` says whether that block survives the rewrite. A caller splicing code it keeps -- an
     /// inlined body -- keeps it, and then a statement of *another* block cannot follow `tail`: it
@@ -1270,31 +1272,33 @@ class GraphDraft : public camel::graph::Graph {
         gc_node_ref_t id, gc_node_ref_t tail, PlaceHandover how = PlaceHandover::KeepsItsBlock);
     /// The node `newId` takes the place `oldId` had in its block's chain: the statements written
     /// after `oldId` are written after `newId`, and `newId` is written after what `oldId` followed
-    /// (docs/design/evaluation/evaluation.cn.md 7: a replacement transfers the replaced node's orderings to
-    /// its replacer). A non-statement value between a predecessor and a successor is wrapped in a
-    /// GATE that takes the chain place. A rewrite that puts a node it built where a statement stood
-    /// calls this before erasing the statement; a node already in a chain keeps that place.
+    /// (docs/design/evaluation/evaluation.cn.md 7: a replacement transfers the replaced node's
+    /// orderings to its replacer). A non-statement value between a predecessor and a successor is
+    /// wrapped in a GATE that takes the chain place. A rewrite that puts a node it built where a
+    /// statement stood calls this before erasing the statement; a node already in a chain keeps
+    /// that place.
     ///
     /// The same clause covers the order edges that met at `oldId`: they meet at `newId` instead,
     /// in both directions (replaceOrderEdgesAt). A node that stood in no chain still hands its
     /// order edges over -- the clause is about replacing a node, not about sync blocks.
     void takeStatementPlace(gc_node_ref_t oldId, gc_node_ref_t newId);
     /// The order edges that met at `oldId` meet at `newId`: what ordered `oldId` orders `newId`,
-    /// and what `oldId` ordered is ordered by `newId` (docs/design/evaluation/evaluation.cn.md 7). An edge
-    /// whose other end lies outside `newId`'s region is dropped rather than moved: an ordering
-    /// never leaves the region that holds it. Called by takeStatementPlace; a rewrite that
+    /// and what `oldId` ordered is ordered by `newId` (docs/design/evaluation/evaluation.cn.md 7).
+    /// An edge whose other end lies outside `newId`'s region is dropped rather than moved: an
+    /// ordering never leaves the region that holds it. Called by takeStatementPlace; a rewrite that
     /// replaces a node without giving it the replaced node's place calls it itself.
     void replaceOrderEdgesAt(gc_node_ref_t oldId, gc_node_ref_t newId);
     /// The order edges that passed through `id` survive it: a node ordered after `id` is ordered
-    /// after what `id` was ordered after (A -> B -> C becomes A -> C; docs/design/evaluation/resources.cn.md
-    /// docs/design/evaluation/evaluation.cn.md 7). eraseNode calls this itself, before the node's own runs go, so no erasure
-    /// leaves the ordering around the node expressed by nothing.
+    /// after what `id` was ordered after (A -> B -> C becomes A -> C;
+    /// docs/design/evaluation/resources.cn.md docs/design/evaluation/evaluation.cn.md 7). eraseNode
+    /// calls this itself, before the node's own runs go, so no erasure leaves the ordering around
+    /// the node expressed by nothing.
     void spliceOrderEdgesOver(gc_node_ref_t id);
     void setNormInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs);
     void setWithInputs(gc_node_ref_t id, std::span<const gc_node_ref_t> inputs);
-    /// The edit surface of a node's port list (docs/design/graph-model/model.cn.md 5.1): the ports of
-    /// a node are one ordered list whose `withStart` first port has the context role, so the only
-    /// edit that can express "insert or replace port 2" is the whole list. Value-based edits
+    /// The edit surface of a node's port list (docs/design/graph-model/model.cn.md 5.1): the ports
+    /// of a node are one ordered list whose `withStart` first port has the context role, so the
+    /// only edit that can express "insert or replace port 2" is the whole list. Value-based edits
     /// (replaceInput, unlinkInput) stay for a rewrite that only swaps or drops one producer.
     void setPorts(
         gc_node_ref_t id, std::span<const gc_node_ref_t> ports,
@@ -2000,9 +2004,9 @@ uint32_t controlRegionOf(const GraphDraft &draft, gc_node_ref_t id);
 uint32_t controlRegionOfRegion(const GraphDraft &draft, uint32_t region);
 
 /// True when two nodes are statements of one `sync` block: the chain of a block joins its own
-/// statements (docs/design/graph-model/model.cn.md 5.2), and the code a splice moved into a block is a
-/// statement of it (section 5.7), so the region that annotates the moved code (Inline) is looked
-/// through. Every other region separates blocks.
+/// statements (docs/design/graph-model/model.cn.md 5.2), and the code a splice moved into a block
+/// is a statement of it (section 5.7), so the region that annotates the moved code (Inline) is
+/// looked through. Every other region separates blocks.
 bool sameSyncBlock(const GraphDraft &draft, gc_node_ref_t a, gc_node_ref_t b);
 
 /// The runtime node id every live node of the transaction's draft takes when the draft is encoded,
@@ -2039,8 +2043,8 @@ bool nodeMayFault(const GraphDraft &draft, gc_node_ref_t id, bool byShape = fals
 
 /// Whether a node carries the program's order instead of being a value a pass may compute for
 /// itself: a branch, join, sync or loop runs (or orders) what it holds, a gate waits -- for the
-/// sync edge the chain of a `sync` block is written as (docs/design/graph-model/model.cn.md 5.3) -- a
-/// direct call carries the order where its callee's declaration names an effect or the callee's
+/// sync edge the chain of a `sync` block is written as (docs/design/graph-model/model.cn.md 5.3) --
+/// a direct call carries the order where its callee's declaration names an effect or the callee's
 /// body holds a chain statement (`CarriesOrder::Callee`; a call of a freely arrangeable callee
 /// carries none), and every other node that is not freely schedulable (an operator with an effect,
 /// one that may fault, one that must run where the program writes it, a conversion that can fail).
@@ -2193,9 +2197,9 @@ struct DraftGateReader {
 
 /// The value a chain of gates passes on, over a draft: the walk is `valueBehindGates`'s
 /// (camel/runtime/graph.h), and this is that walk with a draft as its reader. A gate orders the
-/// value it reads after other nodes and changes nothing else (docs/design/graph-model/model.cn.md 5.2
-/// and 5.3), so a question about that value is a question about what the first ordinary input
-/// carries; the gate keeps its place and its wait either way.
+/// value it reads after other nodes and changes nothing else
+/// (docs/design/graph-model/model.cn.md 5.2 and 5.3), so a question about that value is a question
+/// about what the first ordinary input carries; the gate keeps its place and its wait either way.
 inline gc_node_ref_t ungated(const GraphDraft &draft, gc_node_ref_t node) {
     return valueBehindGates(DraftGateReader{&draft}, node);
 }

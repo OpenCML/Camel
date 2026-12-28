@@ -1765,10 +1765,10 @@ class Builder {
     // ask whether the program wrote that block or the compiler made it for a body of its own.
     // Whether this graph is a block the program decorated rather than a closure it wrote: a
     // decorated block is the block as a function of no parameters, passed to its decorators and
-    // called where it is written (docs/reference/tags.cn.md 1), so the write inside it is the block's
-    // own write and not a write to a value the closure took. Which of the two a decorator makes it
-    // is a question the design does not answer, and this rule does not answer it either: it leaves
-    // the shape unreported.
+    // called where it is written (docs/reference/tags.cn.md 1), so the write inside it is the
+    // block's own write and not a write to a value the closure took. Which of the two a decorator
+    // makes it is a question the design does not answer, and this rule does not answer it either:
+    // it leaves the shape unreported.
     bool decoratedBlockGraph(const compile_graph_ptr_t &graph) const;
     // The cell of each `var` at the top level of a module, and the resource it is (the module and
     // the name, `counter::cnt`): a body that reads or writes the cell through a capture touches
@@ -2259,8 +2259,8 @@ class Builder {
     std::string withArgumentsHint(
         const std::string &name, const std::vector<Argument> &arguments, size_t normCount) const;
 
-    /// A branch arm: a region of the graph that has the branch (docs/design/graph-model/model.cn.md 6),
-    /// built where it is written.
+    /// A branch arm: a region of the graph that has the branch (docs/design/graph-model/model.cn.md
+    /// 6), built where it is written.
     struct ArmBuild {
         DraftGraphBuilder *graph = nullptr;
         uint32_t region          = 0;
@@ -4159,14 +4159,14 @@ class Builder {
         // signature names a capture (`ResourceSignature::captures`), so that a caller can read it
         // back through the value it holds.
         std::unordered_map<draft_node_ref_t, uint8_t> capturePositions;
-        // The resources this reach names by value rather than by parameter (docs/design/evaluation/resources.cn.md
-        // 1): a handle access is an access of the value that names the handle, so two operations
-        // on one reference reach one resource. A value the body received is keyed by its handle
-        // type rather than by its position (`handleKeyOf`): two same-typed names may name one box
-        // and nothing in the body tells them apart, so they are one resource; two handle types,
-        // and a value the body made itself, are provably different. The keys are read by
-        // orderEffectsOnOneResourceIn alone; a signature names its resources by parameter, and that
-        // is what `reach` above holds.
+        // The resources this reach names by value rather than by parameter
+        // (docs/design/evaluation/resources.cn.md 1): a handle access is an access of the value
+        // that names the handle, so two operations on one reference reach one resource. A value the
+        // body received is keyed by its handle type rather than by its position (`handleKeyOf`):
+        // two same-typed names may name one box and nothing in the body tells them apart, so they
+        // are one resource; two handle types, and a value the body made itself, are provably
+        // different. The keys are read by orderEffectsOnOneResourceIn alone; a signature names its
+        // resources by parameter, and that is what `reach` above holds.
         std::vector<std::string> valueKeys;
         /// The access each key was named by, in step with `valueKeys`.
         std::vector<camel::core::sem::AccessMode> valueModes;
@@ -4217,10 +4217,10 @@ class Builder {
     // Finishes a LOOP, EACH or JOIN's result type: writes it, then settles that node's stream
     // resources so a consumer written after it reads them; the body-end walk fills what is left.
     void writeRepetitionResultType(node_handle_t node, Type *type);
-    // An `atomic` block built in some body (docs/design/evaluation/concurrency.cn.md 4): the region it is, the
-    // list it wrote and the value built for each entry of it. What the block locks is settled once
-    // the bodies it calls are measured (`checkAtomicBlocks`), because a call reaches what its
-    // callee settled at.
+    // An `atomic` block built in some body (docs/design/evaluation/concurrency.cn.md 4): the region
+    // it is, the list it wrote and the value built for each entry of it. What the block locks is
+    // settled once the bodies it calls are measured (`checkAtomicBlocks`), because a call reaches
+    // what its callee settled at.
     struct AtomicBlock {
         compile_graph_ptr_t graph;
         uint32_t region  = 0;
@@ -4308,10 +4308,10 @@ class Builder {
     // returns, and the values a closure captured -- and the report is a RefContentHoldsRef at the
     // place the box is made or the value is written (builder_refs.cpp).
     void checkRefContents();
-    // What a block's handles may do (docs/design/graph-editing/edit.cn.md 2 and 4): the scope each body graph
-    // is written in decides it. `View` and `Edit` are the bodies of blocks, and a lambda written in
-    // one is in the same scope. `Helper` is a function whose signature mentions a handle type: it
-    // is a graph operator, run only where a block calls it. `Plain` is any other function.
+    // What a block's handles may do (docs/design/graph-editing/edit.cn.md 2 and 4): the scope each
+    // body graph is written in decides it. `View` and `Edit` are the bodies of blocks, and a lambda
+    // written in one is in the same scope. `Helper` is a function whose signature mentions a handle
+    // type: it is a graph operator, run only where a block calls it. `Plain` is any other function.
     enum class HandleScope : uint8_t { Plain, Helper, View, Edit };
     std::vector<HandleScope> handleScopeStack_;
     // Reports a handle that leaves its block, a handle held outside every block, and an edit
@@ -5639,7 +5639,8 @@ class Builder {
     /// runs. `callee` is the `WITH` node that names `followed_by` and holds `f`.
     node_handle_t visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::node_ptr_t &callee);
     /// An array `node` as the stream a position of `T..` accepts (design principles 5.1;
-    /// docs/reference/streams.cn.md 2): the array is first read in the element type the position states
+    /// docs/reference/streams.cn.md 2): the array is first read in the element type the position
+    /// states
     /// (`T[]`), then wrapped by the prelude's `stream` declaration (`std:op/stream`), the node an
     /// explicit `stream(xs)` builds. An array enters a stream position by this insertion, not by
     /// a conversion of the stream type (`StreamType` accepts streams only). nullptr when the
@@ -5801,7 +5802,8 @@ class Builder {
     /// position expects (the branch's expected type; nullptr when nothing expects one, and
     /// then the other arms decide through the join). The declared return type of the function
     /// is not the expected type of an arm's `return`: the value of an arm is the branch's, and
-    /// the declared type is checked where the function itself returns (docs/reference/statements.cn.md
+    /// the declared type is checked where the function itself returns
+    /// (docs/reference/statements.cn.md
     ///  5).
     camel::core::type::Type *expectedExitTypeHere() const;
     /// What `return value` / `throw value` hands back: the value put into the declared
@@ -5926,16 +5928,16 @@ class Builder {
         void recordNodeResources(
             BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
             draft_node_ref_t id, const runtime::NodeResources &read);
-        // The key of the resource a handle value names (docs/design/evaluation/resources.cn.md 1): the value itself,
-        // read through the nodes that only name the same value again (a GATE, a COPY, and a result
-        // the operator says is the operand it was handed). Two uses with one key reach one
-        // resource; two uses with two keys do not, which is what makes two references two resources
-        // and keeps two operations on one reference in the order they are written. False when the
-        // value cannot be pinned to one handle, which the caller records as reaching any resource.
-        // The key of a `kDraft` access is the draft the handle belongs to,
-        // not the handle's value. A read or a write on a handle taken from a draft is an access to
-        // that draft, so `erase(n)` inside a callback and `commit(d)` beside it name one resource
-        // and are ordered by it. The draft is not a value this body can point at -- the handle a
+        // The key of the resource a handle value names (docs/design/evaluation/resources.cn.md 1):
+        // the value itself, read through the nodes that only name the same value again (a GATE, a
+        // COPY, and a result the operator says is the operand it was handed). Two uses with one key
+        // reach one resource; two uses with two keys do not, which is what makes two references two
+        // resources and keeps two operations on one reference in the order they are written. False
+        // when the value cannot be pinned to one handle, which the caller records as reaching any
+        // resource. The key of a `kDraft` access is the draft the handle belongs to, not the
+        // handle's value. A read or a write on a handle taken from a draft is an access to that
+        // draft, so `erase(n)` inside a callback and `commit(d)` beside it name one resource and
+        // are ordered by it. The draft is not a value this body can point at -- the handle a
         // statement took from it is a node handle, and the walk cannot prove which draft a node
         // handle came from once it has been through a callback's parameter -- so every `kDraft`
         // access in one body is read as that body's draft: one key, which can add an order edge
@@ -5981,14 +5983,14 @@ class Builder {
             std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
             std::optional<draft_node_ref_t> regionOwner           = std::nullopt,
             bool withoutOpenCallback                              = false);
-        // A function or generic instance whose exit type is an open stream (docs/reference/streams.cn.md
-        // 4): its resource variable is resolved from the value it returns, not from what defining
-        // the function reaches. A returned stream parameter or already concrete stream carries its
-        // own resources; a returned `each`/`loop` stream is measured at that node and in the
-        // regions it owns, because pulling it runs those operations. A returned branch joins the
-        // resources of every arm, recursively through nested joins, because the selector does not
-        // narrow what the chosen arm may reach. A value whose own type is still open keeps the open
-        // signature.
+        // A function or generic instance whose exit type is an open stream
+        // (docs/reference/streams.cn.md 4): its resource variable is resolved from the value it
+        // returns, not from what defining the function reaches. A returned stream parameter or
+        // already concrete stream carries its own resources; a returned `each`/`loop` stream is
+        // measured at that node and in the regions it owns, because pulling it runs those
+        // operations. A returned branch joins the resources of every arm, recursively through
+        // nested joins, because the selector does not narrow what the chosen arm may reach. A value
+        // whose own type is still open keeps the open signature.
         void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
         // A repetition's delivered stream has the resources its space, body and condition reach:
         // pulling it runs all three. Its type is filled from that union once the body is built,

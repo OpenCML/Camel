@@ -482,8 +482,8 @@ struct Record {
 
     // ---- The readings every reader shares ---------------------------------------------------
 
-    /// The effect, read from `uses` and from nothing else (docs/design/operators/record.cn.md 1): the
-    /// empty clause is pure, a clause of the program's own variables and objects is state-only,
+    /// The effect, read from `uses` and from nothing else (docs/design/operators/record.cn.md 1):
+    /// the empty clause is pure, a clause of the program's own variables and objects is state-only,
     /// and anything else -- an access to a resource outside the program, a declared external
     /// effect, an operator nobody stated a clause for -- is effectful. Written once, in the
     /// record's implementation.

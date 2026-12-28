@@ -655,8 +655,8 @@ void takeVjp(VjpBuilder &b, const VjpCall &call) {
 // pick_at(t, position, length): the element at `position` of a rank-1 tensor whose length `length`
 // states (`elementAtKernel` below). A read moves no element, so its adjoint is the read's own: the
 // cotangent of the element goes back to the position that was read, and every other position keeps
-// a zero (design principles 12.1: the reverse of a gather is a scatter-add). That is the adjoint the
-// core files for the same read under its own spelling
+// a zero (design principles 12.1: the reverse of a gather is a scatter-add). That is the adjoint
+// the core files for the same read under its own spelling
 // (`src/stdlib/autodiff/builtin_rules.cpp#idxArrayVjp`), and the position is the node's own
 // operand.
 //

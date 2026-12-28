@@ -394,12 +394,13 @@ void Builder::EffectAnalysis::noteValueTouch(
 void Builder::EffectAnalysis::handleAccessKey(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
     draft_node_ref_t value, std::string_view resourceName, camel::core::sem::AccessMode mode) {
-    // A handle access names a value, not a parameter of this body (docs/design/evaluation/resources.cn.md 1): the
-    // key is the container that value belongs to, read off it (handleKeyOf), and it is read before
-    // any port test, because a handle this body made itself is no port of the caller and still has
-    // to meet the other operations on the one box it names. A value the walk cannot pin to one
-    // handle pushes an empty key, which the record reads as reaching any resource of its class
-    // (design principles 3.3) rather than as reaching nothing.
+    // A handle access names a value, not a parameter of this body
+    // (docs/design/evaluation/resources.cn.md 1): the key is the container that value belongs to,
+    // read off it (handleKeyOf), and it is read before any port test, because a handle this body
+    // made itself is no port of the caller and still has to meet the other operations on the one
+    // box it names. A value the walk cannot pin to one handle pushes an empty key, which the record
+    // reads as reaching any resource of its class (design principles 3.3) rather than as reaching
+    // nothing.
     //
     // a handle taken from a draft is an access to the draft, not to its value, so the
     // draft's one key stands here instead of the handle's (draftKeyOf). `erase(n)` inside a
@@ -441,11 +442,11 @@ bool Builder::EffectAnalysis::placeOfHandedBack(
 bool Builder::EffectAnalysis::handleKeyOf(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
     draft_node_ref_t value, std::string &key, draft_node_ref_t *root) {
-    // The resource a handle value names (docs/design/evaluation/resources.cn.md 1: the key is the handle's value).
-    // The value is followed through the nodes that only name the same handle again -- a gate, a
-    // copy, and a result the operator says is the operand it was handed -- until it lands on a
-    // parameter of this body, on one of its captures, or on a node that made the handle itself.
-    // Two uses with one key reach one box; two uses with two keys are two references, whose
+    // The resource a handle value names (docs/design/evaluation/resources.cn.md 1: the key is the
+    // handle's value). The value is followed through the nodes that only name the same handle again
+    // -- a gate, a copy, and a result the operator says is the operand it was handed -- until it
+    // lands on a parameter of this body, on one of its captures, or on a node that made the handle
+    // itself. Two uses with one key reach one box; two uses with two keys are two references, whose
     // operations keep no order between them. A key a body received is the handle's type rather
     // than its position (handleOrderKeyOf): two same-typed names may name one box, and the body
     // cannot prove they do not.
@@ -734,9 +735,9 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::node
         return std::nullopt; // see addParamUse: nothing here is measured, rather than too little
     }
     if (valueKeys != nullptr) {
-        // The resources this walk named by value (docs/design/evaluation/resources.cn.md 1). They are not part of
-        // the signature -- a signature names its resources by parameter -- and only the ordering of
-        // the effects on one resource reads them.
+        // The resources this walk named by value (docs/design/evaluation/resources.cn.md 1). They
+        // are not part of the signature -- a signature names its resources by parameter -- and only
+        // the ordering of the effects on one resource reads them.
         *valueKeys = std::move(walk.valueKeys);
     }
     if (valueModes != nullptr) {
@@ -1336,9 +1337,9 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
     }
     case runtime::EffectContribution::Loop: {
         // A repetition whose value is a stream is a recipe (
-        // docs/reference/streams.cn.md, 8): meeting it runs no round. Its space's pull and its body's writes belong
-        // to the consumer that runs it, so the recipe itself is not an effect of the region it is
-        // written in.
+        // docs/reference/streams.cn.md, 8): meeting it runs no round. Its space's pull and its
+        // body's writes belong to the consumer that runs it, so the recipe itself is not an effect
+        // of the region it is written in.
         if (valueTypeOf(nodeTypeOf(node))->code() == TypeCode::Stream) {
             return false;
         }

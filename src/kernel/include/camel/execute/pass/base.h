@@ -86,11 +86,11 @@ class GraphIRPass {
     virtual bool acceptsWritings() const { return false; }
 
     // A pass whose only rewriting interface is the graph module's -- `open`, `replace`, `erase`,
-    // `add_constant` and the rest of stdlib/graph.cml, which is every handle a pass written in Camel
-    // has on a graph. Such a pass cannot make a node that carries an access, cannot splice a body in
-    // and cannot change what a node is, so for it "no access appears and no order is lost" is a
-    // theorem (docs/design/evaluation/effect-facts.cn.md 4: the checks are for
-    // the C++ passes, whose interface is wider).
+    // `add_constant` and the rest of stdlib/graph.cml, which is every handle a pass written in
+    // Camel has on a graph. Such a pass cannot make a node that carries an access, cannot splice a
+    // body in and cannot change what a node is, so for it "no access appears and no order is lost"
+    // is a theorem (docs/design/evaluation/effect-facts.cn.md 4: the checks are for the C++ passes,
+    // whose interface is wider).
     //
     // This answers a fact about the pass, not the question of whether the two commit checks are
     // asked of it. That question is the caller's, because it depends on the build: a shipped build
@@ -355,8 +355,8 @@ bool checkPassBoundary(
     const camel::core::context::context_ptr_t &ctx, const std::string &spec, const Function &before,
     const Function &after);
 
-/// Whether the two commit checks of the effect analysis (docs/design/evaluation/effect-facts.cn.md 4)
-/// are asked of a pass whose rewriting interface is the graph module alone -- the exemption of
+/// Whether the two commit checks of the effect analysis (docs/design/evaluation/effect-facts.cn.md
+/// 4) are asked of a pass whose rewriting interface is the graph module alone -- the exemption of
 /// `GraphIRPass::rewritesThroughTheGraphModuleOnly`, which every pass written in Camel answers with
 /// yes (src/kernel/execute/camel_pass.cpp).
 ///

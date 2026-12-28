@@ -419,12 +419,12 @@ gc_node_ref_t keepThroughValue(
     if (region != insertAt) {
         draft.setInsertRegion(region);
     }
-    // What stands in the value is a `GATE` (design principles 3.3, docs/design/graph-model/model.cn.md
-    // 5.3): one data port reading the value that was there, and one sync predecessor naming the
-    // node whose running the removal would otherwise take away -- a sync edge carries "used", so
-    // the effect still runs, while the other readers of the value are neither pushed behind a
-    // chain nor pulled alive by one. No order edge (it only orders, F2) and no keeper operator of
-    // its own: a second mechanism for the same thing is what 2.3 rules out.
+    // What stands in the value is a `GATE` (design principles 3.3,
+    // docs/design/graph-model/model.cn.md 5.3): one data port reading the value that was there, and
+    // one sync predecessor naming the node whose running the removal would otherwise take away -- a
+    // sync edge carries "used", so the effect still runs, while the other readers of the value are
+    // neither pushed behind a chain nor pulled alive by one. No order edge (it only orders, F2) and
+    // no keeper operator of its own: a second mechanism for the same thing is what 2.3 rules out.
     for (gc_node_ref_t source : goingOut) {
         const gc_node_ref_t passed = carried ? kept : source;
         const auto *header         = draft.header(passed);
@@ -546,10 +546,10 @@ void replaceNode(
     // named it (docs/design/evaluation/evaluation.cn.md 2).
     //
     // The statements the removed node's value was computed from belong to that wait too. Reading a
-    // value runs its producer (docs/design/evaluation/evaluation.cn.md 1), so an effect that the removed
-    // node read ran exactly where the removed node did; a successor that keeps only the waits would
-    // let it stop running when the value it fed goes. That is the whole shape of `let r =
-    // (println(5)
+    // value runs its producer (docs/design/evaluation/evaluation.cn.md 1), so an effect that the
+    // removed node read ran exactly where the removed node did; a successor that keeps only the
+    // waits would let it stop running when the value it fed goes. That is the whole shape of `let r
+    // = (println(5)
     // + println(6)) - 1` with `r` unread: the sum is the block's value, the block's GATE waits on
     // it, and the prints are reached only through the sum. The GATE is the end of the chain, not an
     // unused node, and dropping the sum must leave it waiting on the prints themselves.
@@ -614,8 +614,8 @@ void replaceNode(
         }
     }
     // An effect this node was the last reader of keeps running where the node stood (design
-    // principles 3.4, 11.1): the statements of a `sync` block happen where they are written, and the
-    // effect is inside one of them whatever layer of its expression it is at. `println(5) - 1`
+    // principles 3.4, 11.1): the statements of a `sync` block happen where they are written, and
+    // the effect is inside one of them whatever layer of its expression it is at. `println(5) - 1`
     // written as a statement prints `5` whether or not anything reads the difference, so removing
     // the unread difference may not remove the print with it. The effect takes the statement's
     // place in the chain -- what follows the statement follows the effect (5.7's handover, the same
@@ -682,18 +682,19 @@ void replaceNode(
     // place is the removed node's chain predecessor alone. What the removed node waited on outside
     // the chain is not in it: the effects it was written after, and the nodes its value was
     // computed from. A successor of another block keeps none of the place either (the chain of a
-    // block joins its own statements, docs/design/graph-model/model.cn.md 5.2), and one that already
-    // holds a wait of its own kept only that wait. Either way the successor is left with no edge to
-    // those nodes, and everything the removed node waited on stops being reached from the program's
-    // result, which is what ran those effects (section 2) -- or, when the two are accesses to one
-    // resource, the two are published unordered (`docs/design/evaluation/effect-facts.cn.md` 4 item
-    // six, which is what `std::opt` over `bump(s)` inlined into a `sync` block tripped: the write
-    // of the cell and the branch that reads it were ordered through the GATE the inliner left
-    // standing for the call, and sweeping that GATE took the only edge between them). The successor
-    // keeps that wait instead: it runs where the removed code did, which is where its own statement
-    // was written. This is the control-edge half of what `eraseNode` does for order edges
-    // (`spliceOrderEdgesOver`, docs/ docs/design/evaluation/evaluation.cn.md 7: what a node waited on, what
-    // stands where it stood waits on).
+    // block joins its own statements, docs/design/graph-model/model.cn.md 5.2), and one that
+    // already holds a wait of its own kept only that wait. Either way the successor is left with no
+    // edge to those nodes, and everything the removed node waited on stops being reached from the
+    // program's result, which is what ran those effects (section 2) -- or, when the two are
+    // accesses to one resource, the two are published unordered
+    // (`docs/design/evaluation/effect-facts.cn.md` 4 item six, which is what `std::opt` over
+    // `bump(s)` inlined into a `sync` block tripped: the write of the cell and the branch that
+    // reads it were ordered through the GATE the inliner left standing for the call, and sweeping
+    // that GATE took the only edge between them). The successor keeps that wait instead: it runs
+    // where the removed code did, which is where its own statement was written. This is the
+    // control-edge half of what `eraseNode` does for order edges
+    // (`spliceOrderEdgesOver`, docs/ docs/design/evaluation/evaluation.cn.md 7: what a node waited
+    // on, what stands where it stood waits on).
     for (gc_node_ref_t user : syncUsers) {
         if (user == id || !draft.alive(user)) {
             continue;

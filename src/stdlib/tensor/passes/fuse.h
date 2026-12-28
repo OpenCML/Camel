@@ -10,7 +10,7 @@
  *                  decision (7.3): the node's effective numeric permissions, read through
  *                  tag::effectivePermissions, which applies the stage's policy
  *                  (relaxed by default: reassociate allowed) and withholds everything from a
-*                  `#strict` node. `tensor::fuse safe_fp=true` uses the strict policy, so the
+ *                  `#strict` node. `tensor::fuse safe_fp=true` uses the strict policy, so the
  *                  safe mode's products run the canonical algorithm (7.4). For `linear` the
  *                  attribute is the choice its VJP carries to the matmul gradients; the forward
  *                  kernel is the canonical x @ w + b.

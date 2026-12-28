@@ -763,11 +763,11 @@ namespace {
 /// between `let v: float[3] = [1.0, 2.0, 3.0]` (which builds the literal into the stated shape)
 /// and `[1.0, 2.0, 3.0] as float[3]` (which would not: the ordinary build makes a `float[]`, and
 /// the `as` path then refuses it on `castSafety` with "the value cannot become that type" -- a
-/// value that fits, refused by the one position that could not build it). Nothing about the literal's
-/// own rank decides this: the position's shape does, and `[a, b, c]` in a `f32[3]` position is
-/// that shape however it is spelled. The length it writes is checked here, in the same place a
-/// rank-two literal's is, so a mismatch names the extent instead of falling to a conversion that
-/// could not say why.
+/// value that fits, refused by the one position that could not build it). Nothing about the
+/// literal's own rank decides this: the position's shape does, and `[a, b, c]` in a `f32[3]`
+/// position is that shape however it is spelled. The length it writes is checked here, in the same
+/// place a rank-two literal's is, so a mismatch names the extent instead of falling to a conversion
+/// that could not say why.
 bool statesARank(const ArrayType *type) {
     const std::span<const ExtentForm> extents = type->extents();
     if (extents.empty()) {

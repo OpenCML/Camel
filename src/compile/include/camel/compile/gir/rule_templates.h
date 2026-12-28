@@ -54,8 +54,8 @@ namespace camel::compile::gir {
 
 /// The values a rule value was bound to, one per `with` parameter of the declaration, in the order
 /// the declaration writes them: what a rule that declares `with` parameters is specialised by. They
-/// are compile-time values, so they are part of the instance key, and the instance reads each from a
-/// static slot (design principles 7.4, 7.5).
+/// are compile-time values, so they are part of the instance key, and the instance reads each from
+/// a static slot (design principles 7.4, 7.5).
 using RuleWithArguments = std::vector<camel::core::data::data_ptr_t>;
 
 /// What came of instantiating one generic rule at one type tuple.

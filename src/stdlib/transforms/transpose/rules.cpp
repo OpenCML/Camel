@@ -77,10 +77,10 @@ Type *cotangentPortOf(
 /// The question itself is not this file's: it is `rule_expand.cpp#chooseRuleAmong`, which `jvp`,
 /// `vmap` and this transform all ask. What is this family's own is the instance tuple the ports are
 /// read from -- the rule at `float`, which is what `expandRuleByName` instantiates
-/// (`rule_expand.cpp`; its `{Float64()}` is a standing defect that is not this function's) -- and the words a refusal
-/// is written with. A choice made on ports is only a choice between *shapes*: two laws of one key
-/// that differ in their element type alone are told apart by the instance the expansion makes, not
-/// here.
+/// (`rule_expand.cpp`; its `{Float64()}` is a standing defect that is not this function's) -- and
+/// the words a refusal is written with. A choice made on ports is only a choice between *shapes*:
+/// two laws of one key that differ in their element type alone are told apart by the instance the
+/// expansion makes, not here.
 ///
 /// The answer travels back whole, `RuleChoice` and not a `bool`: the walk above writes the class of
 /// a refusal into its record, and the class is not a wording choice. "No law takes this step" and
@@ -277,9 +277,9 @@ std::string operandRanksText(
 ///
 /// This is the check made at the transposition itself, and the class
 /// it covers is not the broadcast: it is **a law written for the wrong shape**. A rule's right side
-/// answers one component per port, in the order its left side writes them, and the index files a law
-/// under its operator's head and that head's operand count and reads no operand types -- so nothing
-/// ties a component's shape to the shape of the operand whose cotangent it claims to be.
+/// answers one component per port, in the order its left side writes them, and the index files a
+/// law under its operator's head and that head's operand count and reads no operand types -- so
+/// nothing ties a component's shape to the shape of the operand whose cotangent it claims to be.
 /// `add_tensor_t` answered `ct` for a `float[3]` operand of a `float[2, 3]` sum: a `[2, 3]` tensor
 /// under a static type that said `[3]`, exit 0 and no diagnostic.
 /// `subtract_t` answered the same shape negated, and `where_t` answers both branches at the
@@ -295,9 +295,9 @@ std::string operandRanksText(
 ///   * a value that is not an array is a rank-zero value (5.4), so a number answered for an array
 ///     operand is a rank disagreement and is named as one.
 ///
-/// Element types are not compared here. The law's *cotangent port* against the value handed to it is
-/// a different question with its own cause (`CotangentPortMismatch`), and a differing width at this
-/// site would be a claim about the arithmetic rather than about the shape.
+/// Element types are not compared here. The law's *cotangent port* against the value handed to it
+/// is a different question with its own cause (`CotangentPortMismatch`), and a differing width at
+/// this site would be a claim about the arithmetic rather than about the shape.
 ///
 /// The read is deliberately narrow: the two hedges above are what keep a check on a law from
 /// refusing an answer it cannot fault. Every law that reduces a broadcast -- `sum_to(...)`, the
@@ -392,10 +392,10 @@ std::optional<std::string> statedShapeDisagreement(const Type *answer, const Typ
 /// own type for a number and `float` for a `float` array).
 ///
 /// Were it `Float64()`, an `f32` step would have no instance
-/// whose ports take an `f32` operand and the walk would refuse by shape. Neither is it the first entry
-/// as it stands: handing an array in as `T` gives a law that writes `T[..]` a port of `T[..][..]`,
-/// and array gradients would run out of memory. The tuple is decided here once, so
-/// the shape test, the choice and the expansion cannot disagree about which instance is under
+/// whose ports take an `f32` operand and the walk would refuse by shape. Neither is it the first
+/// entry as it stands: handing an array in as `T` gives a law that writes `T[..]` a port of
+/// `T[..][..]`, and array gradients would run out of memory. The tuple is decided here once, so the
+/// shape test, the choice and the expansion cannot disagree about which instance is under
 /// discussion.
 std::vector<Type *> lawInstanceTypes(
     camel::core::context::Context &context, const camel::runtime::Program *program,

@@ -17,8 +17,8 @@
 
 namespace camel::execute {
 
-/// The `growth_budget` parameter (design principles 10.3): the nodes specialization and inlining may
-/// copy. Its declaration is in stdlib/std.cml.
+/// The `growth_budget` parameter (design principles 10.3): the nodes specialization and inlining
+/// may copy. Its declaration is in stdlib/std.cml.
 GrowthBudget growthBudgetOf(const PassArgs &args, std::string passName);
 
 } // namespace camel::execute

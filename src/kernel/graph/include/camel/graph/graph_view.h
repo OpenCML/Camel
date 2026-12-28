@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * GraphView: the one read-only face of a graph (docs/internals/graph-store.cn.md: "a frozen graph and
- * the graph being edited are the same read-only view, and every predicate is written once").
+ * GraphView: the one read-only face of a graph (docs/internals/graph-store.cn.md: "a frozen graph
+ * and the graph being edited are the same read-only view, and every predicate is written once").
  *
  * A frozen graph (`GCGraph`, camel/runtime/graph.h) and the graph a session is editing
  * (`GraphDraft`, camel/runtime/draft.h) each answer this face through an adapter --
@@ -55,9 +55,9 @@
  *    run, and carries no "used"). The control inputs are gone, so a wait is the sync predecessors:
  *    `GCGraph::waitInputsOf` and `GraphDraft::waitInputsOf` answer that list, and this face answers
  *    it as `EdgeKind::Wait`; `predecessors(Sync)` is the same list and `predecessors(Order)` is the
- *    order predecessors (docs/design/evaluation/evaluation.cn.md 2). What the face does answer is the other
- *    half of the old reading: a GATE's value is its single data input, so nothing counts "the first
- *    input is the value" any more.
+ *    order predecessors (docs/design/evaluation/evaluation.cn.md 2). What the face does answer is
+ * the other half of the old reading: a GATE's value is its single data input, so nothing counts
+ * "the first input is the value" any more.
  *
  * A fifth one was added by the interface review: a callee is the graph it names, by
  * name (an entry of the environment table) or by value, where the stored graph names it by a
@@ -230,7 +230,8 @@ enum class RegionKind : std::uint8_t {
     EachKey = 9,
     /// Code that came from another function's body, which a splice put in a region of its own
     /// inside the region of the call: it runs with the region around it, and a reader that asks
-    /// which block a statement belongs to looks through it (docs/design/evaluation/evaluation.cn.md 4).
+    /// which block a statement belongs to looks through it (docs/design/evaluation/evaluation.cn.md
+    /// 4).
     Inline = 6,
     /// One segment of a JOIN: its `RegionRecord::index` is the segment's position in the join.
     JoinSegment = 7,

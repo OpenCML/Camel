@@ -182,8 +182,8 @@ class Node {
         return *payload_.name;
     }
 
-    /// FUNC: the function a decorated block is (`@d { ... }`, docs/reference/tags.cn.md 1): its body
-    /// is the block, its ANNO children are the block's decorators, and the LINK that is its
+    /// FUNC: the function a decorated block is (`@d { ... }`, docs/reference/tags.cn.md 1): its
+    /// body is the block, its ANNO children are the block's decorators, and the LINK that is its
     /// parent calls it where the block is written.
     bool decoratedBlock() const {
         check(NodeKind::FUNC);
@@ -301,8 +301,9 @@ class Node {
         check(NodeKind::EXEC);
         flags_ |= kFlagA;
     }
-    /// EXEC: an `atomic` block (docs/design/evaluation/concurrency.cn.md 4): its statements are one indivisible
-    /// step between the rounds of an `each`-family body, and the resources it locks are on the tree
+    /// EXEC: an `atomic` block (docs/design/evaluation/concurrency.cn.md 4): its statements are one
+    /// indivisible step between the rounds of an `each`-family body, and the resources it locks are
+    /// on the tree
     /// (`Tree::atomicLocksOf`).
     bool atomic() const {
         check(NodeKind::EXEC);
@@ -530,7 +531,8 @@ class Node {
     }
     /// CASE: the case carries a guard (`case p when c => ...`). A guarded case is taken only
     /// when its pattern matches *and* the guard holds, so it covers nothing on its own: the
-    /// exhaustiveness checks (design principles 4.1, docs/reference/statements.cn.md 4.2) pass it by.
+    /// exhaustiveness checks (design principles 4.1, docs/reference/statements.cn.md 4.2) pass it
+    /// by.
     bool guardedCase() const {
         check(NodeKind::CASE);
         return (flags_ & kFlagB) != 0;

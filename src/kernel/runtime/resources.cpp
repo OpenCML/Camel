@@ -570,8 +570,9 @@ class Resolver {
     bool mayAlias(const camel::graph::Graph &graph, gc_node_ref_t a, gc_node_ref_t b) const;
 
     /// Where the graph's return value comes from, as a `ResultAlias` whose operand is a norm
-    /// port (docs/design/evaluation/resources.cn.md 6). Fresh when it makes a new resource, Same when it returns
-    /// one of its norm ports. A view of a port is Same at the footprint: the whole port.
+    /// port (docs/design/evaluation/resources.cn.md 6). Fresh when it makes a new resource, Same
+    /// when it returns one of its norm ports. A view of a port is Same at the footprint: the whole
+    /// port.
     sem::ResultAlias resultOf(const camel::graph::Graph &graph, gc_node_ref_t returnValue) const;
 
   private:
@@ -720,8 +721,8 @@ GraphFootprint FootprintWalk::of(const camel::graph::Graph *graph) {
                 });
         }
     }
-    // What the graph hands back (docs/design/evaluation/resources.cn.md 6). No return value, or no return:
-    // nothing of the caller's escapes, which is fresh.
+    // What the graph hands back (docs/design/evaluation/resources.cn.md 6). No return value, or no
+    // return: nothing of the caller's escapes, which is fresh.
     const camel::graph::NodeRef returned = graph->view().returnValue();
     if (returned != camel::graph::kNoNode && graph->view().contains(returned)) {
         fp.result = resolver.resultOf(*graph, returned);
@@ -1277,14 +1278,14 @@ NodeResources Resolver::call(const camel::graph::Graph &graph, gc_node_ref_t ref
         return r;
     }
     // A callee whose type publishes its resources: the accesses of the call come from the type's
-    // clause (docs/design/evaluation/resources.cn.md 4), not from walking the body; where its result comes from and
-    // what it allocates are facts of the callee's graph, read from its footprint summary. A
-    // Generic type (a Camel body, until its signature is inferred) keeps the body walk. So does a
-    // signature that names a capture: it says which value the callee captured, and the walk reads
-    // that use back onto the very value this graph handed over (design principles 3.3, effect
-    // masking) -- one resource per value, where the type alone would have had to settle for the
-    // class. A closure that writes a `var` it captured carries the capture in its type, so this is
-    // the common case for one.
+    // clause (docs/design/evaluation/resources.cn.md 4), not from walking the body; where its
+    // result comes from and what it allocates are facts of the callee's graph, read from its
+    // footprint summary. A Generic type (a Camel body, until its signature is inferred) keeps the
+    // body walk. So does a signature that names a capture: it says which value the callee captured,
+    // and the walk reads that use back onto the very value this graph handed over (design
+    // principles 3.3, effect masking) -- one resource per value, where the type alone would have
+    // had to settle for the class. A closure that writes a `var` it captured carries the capture in
+    // its type, so this is the common case for one.
     const core::type::FunctionType *calleeType =
         callee != nullptr ? callee->view().funcType() : nullptr;
     std::optional<sem::ResourceSignature> live =
@@ -1374,17 +1375,18 @@ NodeResources Resolver::fromSignature(
         r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
     }
     // A capture is an extra argument the type names by position and nothing else
-    // (`ResourceSignature::captures` is a list of positions; docs/design/evaluation/resources.cn.md 5's table of the
-    // graph data model: after a direct call's `with` arguments, and inside the FILL that builds the
-    // closure when it is a function value). Its class therefore comes from *the captured value's
-    // type*, never from a guess:
+    // (`ResourceSignature::captures` is a list of positions; docs/design/evaluation/resources.cn.md
+    // 5's table of the graph data model: after a direct call's `with` arguments, and inside the
+    // FILL that builds the closure when it is a function value). Its class therefore comes from
+    // *the captured value's type*, never from a guess:
     //
     //   * a handle (`Ref<T>`, a named reference type) is one resource per value (
-    //     docs/design/evaluation/resources.cn.md 2), so the class is the declaration's name for it and the value says which one.
-    //     When this graph hands that value over -- a direct call's `with` argument, a FILL's input
-    //     for a closure built here -- the access names it; when it does not, the access is "one
-    //     handle of that class", which is an unknown *of a class* and not the global unknown the
-    //     design keeps for state that names nothing (design principles 3.3);
+    //     docs/design/evaluation/resources.cn.md 2), so the class is the declaration's name for it
+    //     and the value says which one. When this graph hands that value over -- a direct call's
+    //     `with` argument, a FILL's input for a closure built here -- the access names it; when it
+    //     does not, the access is "one handle of that class", which is an unknown *of a class* and
+    //     not the global unknown the design keeps for state that names nothing (design
+    //     principles 3.3);
     //   * a function value's reach is its type's clause, read the way a function *argument* is
     //     read: its parameters have no operand to land on here, because the call of it is inside
     //     the closure's body;
@@ -2264,10 +2266,10 @@ struct BeyondCoverage {
 /// the clause's answer applied to the reading, not an unconditional one.
 ///
 /// Two readings stay counted and passed, for their own reasons: a cell of a variable (mutability
-/// is declared where the variable is, docs/design/evaluation/state.cn.md 1), and a class the footprint names
-/// but a clause cannot spell (`any object`, `any handle`: the analysis knows the class, and design
-/// principles 3.3 models "may reach any one of them" deliberately -- refusing those is an item of
-/// its own).
+/// is declared where the variable is, docs/design/evaluation/state.cn.md 1), and a class the
+/// footprint names but a clause cannot spell (`any object`, `any handle`: the analysis knows the
+/// class, and design principles 3.3 models "may reach any one of them" deliberately -- refusing
+/// those is an item of its own).
 BeyondCoverage beyondCoverage(
     const sem::ResourceSignature &declared, const GraphFootprint &footprint, size_t withCount,
     EffectContainmentReport *report) {
@@ -2308,8 +2310,8 @@ BeyondCoverage beyondCoverage(
         }
     }
     for (const sem::ResourceAccess &access : footprint.accesses) {
-        // A cell of a variable is not in a `uses` clause (docs/design/evaluation/state.cn.md 1: mutability is
-        // declared where the variable is), so it is counted and passed.
+        // A cell of a variable is not in a `uses` clause (docs/design/evaluation/state.cn.md 1:
+        // mutability is declared where the variable is), so it is counted and passed.
         if (access.resource.cls == ResourceClass::Variable) {
             if (report != nullptr) {
                 ++report->variableCell;
@@ -3857,7 +3859,8 @@ std::optional<CommitViolation> atomicPlacementViolation(const GCGraph &graph) {
         .text   = std::format(
             "graph '{}' holds an `Atomic` region (#{}) that is not in the body of an each-family "
             "node: `do atomic` is a property of the rounds of an `each` or `each arrived` body "
-            "(docs/design/evaluation/concurrency.cn.md 4), so the locks this region names belong to those rounds, "
+            "(docs/design/evaluation/concurrency.cn.md 4), so the locks this region names belong "
+            "to those rounds, "
             "and no round of this graph takes them",
             graph.name(),
             placed->region),

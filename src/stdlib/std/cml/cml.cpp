@@ -2773,10 +2773,10 @@ class CmlPrinter {
 
     /// The Atomic region that is the *whole* body of `region`, when there is one: every statement
     /// of the region stands in it and it stands in the region itself. `do atomic` is written after
-    /// the `do` of an each-family body (docs/design/evaluation/concurrency.cn.md 4: `Atomic` 区域只出现在 `EACH`
-    /// 的 体里), so the block is printed there and not as a statement inside another block, which
-    /// is a place the source could not have written it. A body a pass left with statements outside
-    /// the block is more than the block and keeps the statement form (`0`).
+    /// the `do` of an each-family body (docs/design/evaluation/concurrency.cn.md 4: `Atomic`
+    /// 区域只出现在 `EACH` 的 体里), so the block is printed there and not as a statement inside
+    /// another block, which is a place the source could not have written it. A body a pass left
+    /// with statements outside the block is more than the block and keeps the statement form (`0`).
     uint32_t atomicBodyOfRegion(uint32_t region, const std::vector<gc_node_ref_t> &order) const {
         if (region == 0) {
             return 0;
@@ -3280,10 +3280,10 @@ class CmlPrinter {
     /// Whether the source wrote a `sync` block around this region's statements: the answer is
     /// decided by the sync edge. A `sync` block orders one statement after another, which is the
     /// sync edge the builder writes between the two (`syncInputsOf`,
-    /// docs/design/evaluation/evaluation.cn.md 2); a branch or loop links its region to the owner with a
-    /// control edge, so that edge says nothing here. A value handed on behind a gate to make a
-    /// write run waits through the control kind alone: that is no block's chain, and printing it as
-    /// one would make the block's reads settle as the reads of a chain
+    /// docs/design/evaluation/evaluation.cn.md 2); a branch or loop links its region to the owner
+    /// with a control edge, so that edge says nothing here. A value handed on behind a gate to make
+    /// a write run waits through the control kind alone: that is no block's chain, and printing it
+    /// as one would make the block's reads settle as the reads of a chain
     /// (Builder::markNonRetainingReads) and print a graph the source did not write.
     bool regionNeedsSync(uint32_t region) const {
         for (const gc_node_ref_t ref : topo_) {

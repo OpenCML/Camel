@@ -2377,12 +2377,12 @@ loop_start: {
             // A repetition that delivers its sequence as a stream is not run by the walk that meets
             // it: its elements are made when a consumer pulls, and what the walk hands on is the
             // recipe -- the graph, its version, the construct and the values captured out of it --
-            // written into the node's own slot (docs/internals/exec-relation.cn.md 9). The construct is
-            // skipped from where it starts to the node it ends at, so none of its rounds runs here.
-            // The one repetition a walk produces is the one `producing` names, not "the walk
-            // produces nothing": another delivering repetition met by the same walk still hands on
-            // its recipe, and running its rounds there would leave the node's slot holding rounds,
-            // which a consumer refuses (it is not a recipe).
+            // written into the node's own slot (docs/internals/exec-relation.cn.md 9). The
+            // construct is skipped from where it starts to the node it ends at, so none of its
+            // rounds runs here. The one repetition a walk produces is the one `producing` names,
+            // not "the walk produces nothing": another delivering repetition met by the same walk
+            // still hands on its recipe, and running its rounds there would leave the node's slot
+            // holding rounds, which a consumer refuses (it is not a recipe).
             const camel::runtime::ExecLoop *delivers =
                 camel::execute::deliveringLoopAt(*currPlan, i);
             if (delivers != nullptr && walk.producing != delivers &&
@@ -2839,9 +2839,9 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     // values and this consumption puts them back where the graph reads them (`streams note 2.4`).
 
     // The construct the recipe names, in the plan of the graph it names: a pull walks the segment
-    // of the plan that construct occupies, not the whole graph (docs/internals/exec-relation.cn.md 9). The
-    // recipe's number is the place its `ExecLoop` has in the plan, so the two cannot disagree about
-    // which repetition they mean.
+    // of the plan that construct occupies, not the whole graph (docs/internals/exec-relation.cn.md
+    // 9). The recipe's number is the place its `ExecLoop` has in the plan, so the two cannot
+    // disagree about which repetition they mean.
     const camel::runtime::ExecPlan &plan = camel::execute::planOf(*graph);
     GUARD(
         recipe.construct() < plan.loops.size(),

@@ -489,9 +489,9 @@ void declareArrayOperatorFacts() {
     // in-place form changes the array it is given, so it is not pure; what it changes is the
     // program's own variable, so it has no effect outside the program. It changes the array and
     // returns it, so it is a read-modify-write of its first operand, an object, whole
-    // (docs/design/operators/record.cn.md 1), and it reuses its operand — the one fact the temporary-value
-    // analysis needs. Sorting never faults now: an element type the sorts have no executor for
-    // has no declaration either, and the call is refused where it is written.
+    // (docs/design/operators/record.cn.md 1), and it reuses its operand — the one fact the
+    // temporary-value analysis needs. Sorting never faults now: an element type the sorts have no
+    // executor for has no declaration either, and the call is refused where it is written.
     using namespace camel::core::sem;
     for (const SortType &type : kSortTypes) {
         const std::string name = sortFormName(type.suffix, false);

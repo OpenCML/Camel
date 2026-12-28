@@ -40,9 +40,9 @@ bool ProcessModule::load() {
             {"user_name", false},
             {"cpu_count", false},
         });
-    // What each touches (docs/design/operators/record.cn.md 1): the process and the machine. A wait is not
-    // one of them: it is `time::sleep`, a library function over `time::until`, and the clock it
-    // waits on is the one `time` writes.
+    // What each touches (docs/design/operators/record.cn.md 1): the process and the machine. A wait
+    // is not one of them: it is `time::sleep`, a library function over `time::until`, and the clock
+    // it waits on is the one `time` writes.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;

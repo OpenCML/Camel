@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The program snapshot (docs/design/graph-model/storage.cn.md, 4): a table from GraphId to the current
- * version of that graph. The pipeline hands a Program from pass to pass, a Context holds the
- * one that is installed, and a function value names the Program it was made in and holds its
+ * The program snapshot (docs/design/graph-model/storage.cn.md, 4): a table from GraphId to the
+ * current version of that graph. The pipeline hands a Program from pass to pass, a Context holds
+ * the one that is installed, and a function value names the Program it was made in and holds its
  * graph directly; the value's `updateRefs` trace keeps that Program (S4: the trace is kept,
  * S5 removes it), it is not a count on the Program.
  *

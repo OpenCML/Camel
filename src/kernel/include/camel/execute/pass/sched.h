@@ -33,8 +33,8 @@ class GraphSchedulePass : public GraphIRPass {
     /// entry program: a pass that does not execute is not given the entry's arguments (the pipeline
     /// driver), and a list that ends in it does not need the entry module to define `main`
     /// (`passListEndsWithoutExecuting`, which asks before any pass can be constructed and so reads
-    /// the answer where the pass declares it -- `NopPass::kName` -- rather than from a string of its
-    /// own). A pass that stops executing the program says so once, beside its own declaration.
+    /// the answer where the pass declares it -- `NopPass::kName` -- rather than from a string of
+    /// its own). A pass that stops executing the program says so once, beside its own declaration.
     virtual bool executesTheProgram() const { return true; }
 };
 

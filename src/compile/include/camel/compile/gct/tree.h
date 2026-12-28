@@ -152,11 +152,11 @@ struct DeclaredAux {
     std::vector<std::string> resourceMembers;
 };
 
-/// One entry of the list written after `atomic` (docs/design/evaluation/concurrency.cn.md 4): a resource the
-/// block locks. A resource written by name (`atomic (conn)`, a name a `resource` declaration
-/// gives, a group expanded into its members) is `resource`, the key the effect records use; any
-/// other expression is a value (a handle, `account`), lowered to `value`. `text` is the entry as
-/// written, for the `std::gir` annotation and for diagnostics, and `origin` is where it is
+/// One entry of the list written after `atomic` (docs/design/evaluation/concurrency.cn.md 4): a
+/// resource the block locks. A resource written by name (`atomic (conn)`, a name a `resource`
+/// declaration gives, a group expanded into its members) is `resource`, the key the effect records
+/// use; any other expression is a value (a handle, `account`), lowered to `value`. `text` is the
+/// entry as written, for the `std::gir` annotation and for diagnostics, and `origin` is where it is
 /// written. Kept beside the block, as the tag uses are.
 struct AtomicLock {
     std::string resource;

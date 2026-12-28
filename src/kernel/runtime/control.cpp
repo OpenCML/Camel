@@ -152,7 +152,8 @@ namespace {
 enum class OrderingReading {
     /// `std::cxx::order` on a graph a pass still rewrites: order edges are the candidates, and the
     /// proof walks order edges and sync edges -- the two kinds that order without passing "used"
-    /// (docs/design/evaluation/evaluation.cn.md 2). Data and control edges stay out of the proof: a pass may
+    /// (docs/design/evaluation/evaluation.cn.md 2). Data and control edges stay out of the proof: a
+    /// pass may
     /// still rewrite them, so an order edge they would cover is the conservative answer while they
     /// are there.
     Pass,

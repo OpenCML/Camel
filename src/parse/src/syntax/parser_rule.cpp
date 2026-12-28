@@ -45,10 +45,10 @@ bool ParserImpl::atRuleDecl(uint32_t n) const {
 ///            parentParams whenClause? '{' ruleBody '}'
 /// The first IDENTIFIER is the name `rule`; the condition, when there is one, is the `whenClause`
 /// between the parameters and the body. The parameters are the pattern variables; `const x: T`
-/// only matches a constant. The tags before it are the rule's requirements (`#requires(reassociate)`,
-/// design principles 8.2); the AST reads them from the tree. The `with` parameters are written
-/// where a function writes its own, before `export` (design principles 6.4, 7.5): the rule's
-/// context parameters, with the same defaults a function's have.
+/// only matches a constant. The tags before it are the rule's requirements
+/// (`#requires(reassociate)`, design principles 8.2); the AST reads them from the tree. The `with`
+/// parameters are written where a function writes its own, before `export` (design
+/// principles 6.4, 7.5): the rule's context parameters, with the same defaults a function's have.
 /// The condition is part of the signature, so it is written between the parameters and the body,
 /// in the one position the parser reads it in (design principles 6.4): a `when` after
 /// the closing brace is not kept as a second spelling of the same thing, and is reported by name

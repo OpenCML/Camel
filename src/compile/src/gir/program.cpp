@@ -2977,10 +2977,10 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // units; the table lets its records go when the program goes.
     if (ok) {
         // A declaration's clause is a promise; the bodies measure what it actually touches, and
-        // the declaration is held to the promise (docs/design/evaluation/resources.cn.md, step 4). Each unit settled
-        // and recorded its measurements as it was built, within that unit and the units it
-        // imports; link does not settle the program again. The report runs per module below, with
-        // the other diagnostics of the module being reported.
+        // the declaration is held to the promise (docs/design/evaluation/resources.cn.md, step 4).
+        // Each unit settled and recorded its measurements as it was built, within that unit and the
+        // units it imports; link does not settle the program again. The report runs per module
+        // below, with the other diagnostics of the module being reported.
         //
         // The measurements exist before the two walks below because
         // a region's use of its writes is an edge laid at build time from every node

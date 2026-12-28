@@ -188,8 +188,8 @@ A function written in the body (`func f() { ... }`, or a lambda) has a body of i
 `return` is that body's exit, so the walk stops at one: the question is about the block's body and
 not about every `return` under it. The body of a `loop` is a construct of its own as well: a
 `return` there ends the round of that loop and hands on its next state. A block written in the body
-has its own body and is asked where it is read. A `yield` or an `exit` is an exit of its own kind and
-not the one this rule refuses.
+has its own body and is asked where it is read. A `yield` or an `exit` is an exit of its own kind
+and not the one this rule refuses.
 */
 AST::node_ptr_t firstReturnOfItsOwn(const AST::node_ptr_t &ast) {
     if (ast == nullptr) {
@@ -493,7 +493,8 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         "gct.block.call");
     // What this node is: the block's own value, the place the type the position gives the block is
     // stated. A position that knows a type states it on this node instead of converting the value
-    // to it (`docs/design/graph-editing/edit.cn.md` 1: the block is where the declaration is written).
+    // to it (`docs/design/graph-editing/edit.cn.md` 1: the block is where the declaration is
+    // written).
     tree_->setBlockValue(valueNode);
     LEAVE("BlockHeaded");
     return valueNode;
@@ -570,9 +571,10 @@ node_ptr_t Builder::visitDecoratedBlock(const AST::node_ptr_t &ast) {
 
 node_ptr_t Builder::visitValueExpecting(const AST::node_ptr_t &ast, Type *expected) {
     // Only a block-headed expression has a type to take from its position here: a block's value
-    // is `G!`, the expectation (`docs/design/graph-editing/edit.cn.md` 1), and the block is the one place
-    // the declaration is written, so the block takes it while it is lowered. Every other value is
-    // built as it stands and checked where it is used, which is where it was checked before.
+    // is `G!`, the expectation (`docs/design/graph-editing/edit.cn.md` 1), and the block is the one
+    // place the declaration is written, so the block takes it while it is lowered. Every other
+    // value is built as it stands and checked where it is used, which is where it was checked
+    // before.
     if (expected != nullptr && ast != nullptr && ast->type() == AST::LoadType::Data) {
         const auto dataType = ast->loadAs<AST::DataLoad>()->dataType();
         if (dataType == AST::DataType::EditExpr || dataType == AST::DataType::ViewExpr) {

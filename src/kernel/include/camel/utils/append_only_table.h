@@ -5,8 +5,8 @@
  * An append-only "index -> entry" table whose entries never move.
  *
  * This is the storage behind the program-wide interning tables of the graph data model
- * (docs/design/graph-model/storage.cn.md, sections 3, 7): symbols and operators are referred to by a
- * 32-bit index, and an index, once handed out, stays valid for the life of the process.
+ * (docs/design/graph-model/storage.cn.md, sections 3, 7): symbols and operators are referred to by
+ * a 32-bit index, and an index, once handed out, stays valid for the life of the process.
  *
  * Layout: two levels. The high bits of an index select a segment, the low bits an entry inside
  * it. Growing the table allocates a new segment and never touches the existing ones, so a

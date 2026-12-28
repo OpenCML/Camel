@@ -138,7 +138,8 @@ enum class OpCode : uint8_t {
     JOINCHAIN,
     ENDCHAIN,
 
-    // The lock instructions of `do atomic` (docs/design/evaluation/concurrency.cn.md 4). A round takes its locks at its
+    // The lock instructions of `do atomic` (docs/design/evaluation/concurrency.cn.md 4). A round
+    // takes its locks at its
     // entry and gives them back at its exit; in P = 1 no lock is taken and both only fall through.
     // The region whose locks they name is fastop[0]; the interpreter reads the lock set from the
     // graph, the plan and the frame. They are appended after the chain instructions for the same

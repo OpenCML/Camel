@@ -1462,7 +1462,7 @@ node_handle_t Builder::buildNullTest(
         return nullptr;
     }
     // The checker's record names the tag test and the side the written operator negates it on
-    // (design principles 3.7); a call whose record is another selection is not this test.
+    // (design principles 3.8); a call whose record is another selection is not this test.
     const GCT::TypedTree::TypedNode *groupTyped = typedRecordOf(gct);
     if (groupTyped == nullptr || groupTyped->resolution == nullptr ||
         groupTyped->resolution->status != GCT::TypedTree::ResolutionRecord::Status::Selected ||
@@ -2145,8 +2145,8 @@ node_handle_t Builder::buildBranch(
             switch (caseNode->caseType()) {
             case GCT::CaseType::True: {
                 GUARD(caseNode->size() == 1, "True case should have only one child.");
-                // An `if`: the condition is a bool (docs/reference/statements.cn.md 4.1: no truth-value
-                // conversion). Anything else was compared bit for bit with `true`.
+                // An `if`: the condition is a bool (docs/reference/statements.cn.md 4.1: no
+                // truth-value conversion). Anything else was compared bit for bit with `true`.
                 Type *condType = valueTypeOf(nodeTypeOf(condNode));
                 if (condType->code() != TypeCode::Bool) {
                     diags_->of(SemanticDiag::ConditionNotBool)
@@ -5044,9 +5044,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             components[declaredStates + j] = next;
         }
         // The head state's next value has to fit the type the head gave it (
-        // docs/reference/repetition.cn.md 2.1: a body's value is the next state, and a value that does not
-        // fit the state's type is a `LoopBodyTypeMismatch`). A `var` the body writes is its own
-        // next value, so the components checked here are the head's.
+        // docs/reference/repetition.cn.md 2.1: a body's value is the next state, and a value that
+        // does not fit the state's type is a `LoopBodyTypeMismatch`). A `var` the body writes is
+        // its own next value, so the components checked here are the head's.
         for (size_t j = 0; j < declaredStates; ++j) {
             if (components[j] == nullptr || stateTypes[j] == nullptr) {
                 continue;
@@ -5630,11 +5630,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             loopValueType = spreadValueTupleType;
         }
     } else if (deliversStream) {
-        // The positions are the states the head declares (docs/reference/repetition.cn.md, "the state
-        // after each round"): a `var` the body writes is carried as the loop's state so its final
-        // value reaches the name after the loop, but it is not a position the stream hands out. A
-        // head of no state hands out what its body gives; one that carries a state and declares
-        // none has that state as the round's value.
+        // The positions are the states the head declares (docs/reference/repetition.cn.md, "the
+        // state after each round"): a `var` the body writes is carried as the loop's state so its
+        // final value reaches the name after the loop, but it is not a position the stream hands
+        // out. A head of no state hands out what its body gives; one that carries a state and
+        // declares none has that state as the round's value.
         Type *positionType = noStateBodyType;
         if (declaredStates == 1) {
             positionType = stateTypes.front();
@@ -5729,9 +5729,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             deliversStream ? loopNode : attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
     } else if (deliversStream) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
-        // outer walk hands on (docs/internals/exec-relation.cn.md 9). The states -- or, for a head of no
-        // state, the values its body gives -- are the stream's positions, so nothing here hands a
-        // state out of the loop.
+        // outer walk hands on (docs/internals/exec-relation.cn.md 9). The states -- or, for a head
+        // of no state, the values its body gives -- are the stream's positions, so nothing here
+        // hands a state out of the loop.
         loopValue = loopNode;
     } else if (deliverySlot < sequenceCollected.size()) {
         // The value is the sequence of the states after the rounds: one array whose element is the
@@ -5911,7 +5911,8 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         syncInputs.push_back(ctrlInput);
     }
     // The chain tail's sync edge may only sit on a value node this block alone owns
-    // (docs/design/graph-model/model.cn.md 5.3): a node some other block already reaches by a sync edge
+    // (docs/design/graph-model/model.cn.md 5.3): a node some other block already reaches by a sync
+    // edge
     // -- the value of a body the call at this position expanded (5.7) -- is not this block's to
     // wait on, so the wait is carried by a GATE of this block's own. An unread GATE stays either
     // way: it is what keeps the edge, and the chain it ends, able to reach the graph's exit.
@@ -5933,8 +5934,8 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
             } else {
                 // The `var` modifier of the returned value: it only orders -- the modifier is
                 // reached by the data port that reads it, so nothing here carries "used" -- and an
-                // edge that only orders is an order edge (docs/design/evaluation/evaluation.cn.md 2;
-                // design principles 3.1).
+                // edge that only orders is an order edge (docs/design/evaluation/evaluation.cn.md
+                // 2; design principles 3.1).
                 linkNodes(LinkType::Order, ctrlInput, outputAnchor);
             }
         }
@@ -6298,10 +6299,10 @@ std::vector<Type *> Builder::collectLoopAppends(
     auto &draft = currGraph_->transaction().edit();
     if (stateCount == 0) {
         // A head of no state hands out what its body gives, one position a round (
-        // docs/reference/repetition.cn.md 3.1): the one collection's element is the body's value, and the
-        // round hands the loop a tuple whose only component it is -- the head carries no state, so
-        // there is nothing in front of it. The value was read before the state machinery replaced
-        // the body's value with the empty tuple the head carries.
+        // docs/reference/repetition.cn.md 3.1): the one collection's element is the body's value,
+        // and the round hands the loop a tuple whose only component it is -- the head carries no
+        // state, so there is nothing in front of it. The value was read before the state machinery
+        // replaced the body's value with the empty tuple the head carries.
         if (noStateType == nullptr || noStateValue == nullptr) {
             return {};
         }

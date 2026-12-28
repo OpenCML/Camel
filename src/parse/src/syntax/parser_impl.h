@@ -298,9 +298,9 @@ class ParserImpl {
     bool atResourceDecl(uint32_t n) const;
     void parseResourceDecl();
     /// resourceClause : ('uses' usesEntry | 'uses' '[' usesEntry (',' usesEntry)* ']' | 'pure')+
-    /// The clause after a function's result type (docs/design/evaluation/resources.cn.md 4): the resources a call
-    /// touches. `uses` and `pure` are contextual keywords. A bare `uses` names one resource; two
-    /// or more are written as one bracket list.
+    /// The clause after a function's result type (docs/design/evaluation/resources.cn.md 4): the
+    /// resources a call touches. `uses` and `pure` are contextual keywords. A bare `uses` names one
+    /// resource; two or more are written as one bracket list.
     void parseResourceClause();
     /// usesEntry : 'var'? identRef
     /// One resource of the clause, and whether the entry writes it (design principles 3.3): an

@@ -128,8 +128,8 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
     // here; nothing else needed a branch to be asked.
 
     // Every edge a node is entered from: its data and context ports and the chain that orders it,
-    // in either kind that chain is written in (docs/design/evaluation/evaluation.cn.md 2). A chain link
-    // waits on the link written before it either way, so liveness does not depend on the kind.
+    // in either kind that chain is written in (docs/design/evaluation/evaluation.cn.md 2). A chain
+    // link waits on the link written before it either way, so liveness does not depend on the kind.
     const auto appendInputsOf = [graph](gc_node_ref_t ref, std::vector<gc_node_ref_t> &into) {
         for (auto part : {graph->normInputsOf(ref), graph->withInputsOf(ref)}) {
             into.insert(into.end(), part.begin(), part.end());

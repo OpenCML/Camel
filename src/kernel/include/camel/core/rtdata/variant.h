@@ -109,9 +109,9 @@ class Variant : public Object {
 };
 
 // The header before the tag, the field count and the enum type is the value's own: the vtable
-// pointer and the object header (docs/internals/values-memory.cn.md 4). The type pointer is the one the header did
-// not have before value representation V2 (docs/internals/values-memory.cn.md 4), so the store can tell which
-// fields of this tag hold references.
+// pointer and the object header (docs/internals/values-memory.cn.md 4). The type pointer is the one
+// the header did not have before value representation V2 (docs/internals/values-memory.cn.md 4), so
+// the store can tell which fields of this tag hold references.
 static_assert(
     sizeof(Variant) == sizeof(Object) + 2 * sizeof(uint32_t) + sizeof(const void *),
     "Variant header grew.");

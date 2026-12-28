@@ -124,8 +124,8 @@ HandleType *HandleType::ofValueType(Type *valueType) {
     }
     // A node whose value type is itself a node is that node: `a: Node` says the parameter is a node
     // whose value type the declaration does not state, not that the value it stands for is a node
-    // of unspecified type (docs/reference/graph.cn.md 3). The reading is the same one a node's own type
-    // has everywhere else, so `Node<Node<int>>` is `Node<int>` and `Node<Node>` is `Node`.
+    // of unspecified type (docs/reference/graph.cn.md 3). The reading is the same one a node's own
+    // type has everywhere else, so `Node<Node<int>>` is `Node<int>` and `Node<Node>` is `Node`.
     if (is(valueType, HandleKind::Node)) {
         return static_cast<HandleType *>(valueType);
     }

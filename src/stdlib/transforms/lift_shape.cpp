@@ -645,8 +645,8 @@ LiftedMember liftedMemberOf(Type *member) {
     // A value component is `(ti, Tangent<ti>)` **exactly**: the second half is the first half's
     // gradient type and nothing else. A member whose second half is not that gradient is not a form
     // `Lift` writes, so the law does not answer for it -- which is the refusal, not a guess. The
-    // gradient is the one `liftTangentOf` answer (design principles 12.1: a tangent has the shape of
-    // the value it differentiates), so a value that is its own tangent space and a value whose
+    // gradient is the one `liftTangentOf` answer (design principles 12.1: a tangent has the shape
+    // of the value it differentiates), so a value that is its own tangent space and a value whose
     // gradient keeps every member in its own place are both read here; an empty slot is "no
     // gradient", and no pair is a `Lift` member for it.
     camel::core::type::Type *const gradient = liftTangentOf(value);

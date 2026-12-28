@@ -138,7 +138,8 @@ static void applyLaunchOptions(const nlohmann::json &j) {
         {"stopOnEntry", j.value("stopOnEntry", false)},
         {"stopOnPassEntry", j.value("stopOnPassEntry", false)}};
     if (auto frames = j.find("frames"); frames != j.end()) {
-        configure["frames"] = *frames; // "functions" or "subgraphs" (docs/design/tooling/debugger.cn.md, 1)
+        configure["frames"] =
+            *frames; // "functions" or "subgraphs" (docs/design/tooling/debugger.cn.md, 1)
     }
     core::DebugCore::instance().command("configure", configure);
     core::DebugCore::instance().command(

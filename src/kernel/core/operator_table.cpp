@@ -1020,8 +1020,9 @@ const TypeFolder *OperatorTable::typeFolder(std::string_view uri) const {
 namespace {
 
 /// Why `record`, declared for `uri` with the declared traits `traits` (nullopt when the traits
-/// are not declared), cannot be published; empty when it can. The checks of docs/design/operators/record.cn.md 2
-/// that apply to the parts declared so far (operator_table.h, declareSemantics).
+/// are not declared), cannot be published; empty when it can. The checks of
+/// docs/design/operators/record.cn.md 2 that apply to the parts declared so far (operator_table.h,
+/// declareSemantics).
 std::string checkSemantics(
     std::string_view uri, const sem::OperatorSemantics &record,
     const std::optional<OperatorTraits> &traits) {

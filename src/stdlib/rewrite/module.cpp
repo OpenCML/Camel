@@ -5666,9 +5666,10 @@ std::string sampleText(const Sample &s) {
             }
             switch (t.dtype) {
             case TypeCode::Float32:
-                // A NaN's text carries no sign (design principles 8.1, docs/design/operators/floating.cn.md 7):
-                // `withoutNaNSign` is what every path that formats a number through a library
-                // applies first, and this one prints a value of the language like any other.
+                // A NaN's text carries no sign (design principles 8.1,
+                // docs/design/operators/floating.cn.md 7): `withoutNaNSign` is what every path that
+                // formats a number through a library applies first, and this one prints a value of
+                // the language like any other.
                 text += std::format(
                     "{}",
                     camel::utils::withoutNaNSign(static_cast<float>(tensorElement(t, i))));

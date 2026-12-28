@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The edge invariants of an encoded graph, checked at every commit (docs/design/graph-model/storage.cn.md 4).
- * The owner of these rules is the finished graph, executed by the seal check at commit, not the
- * draft's writers: a node still being built answers a different question.
+ * The edge invariants of an encoded graph, checked at every commit
+ * (docs/design/graph-model/storage.cn.md 4). The owner of these rules is the finished graph,
+ * executed by the seal check at commit, not the draft's writers: a node still being built answers a
+ * different question.
  *
  *  - no cycle: following the inputs of a node (value, `with` and control alike) never comes back
  *    to it. A graph calls itself through other graphs, never through an edge;
@@ -664,8 +665,8 @@ class EdgeChecker {
 
     /// The block a statement is written in: the innermost region that holds code of its own, with
     /// the region an inline splice gave the code it moved looked through -- that code is the code
-    /// of the block it was moved into (docs/design/evaluation/evaluation.cn.md 4), which is exactly what
-    /// `statementRegionOf` reads back in the fact layer (`facts/chain_place.cpp`, beside
+    /// of the block it was moved into (docs/design/evaluation/evaluation.cn.md 4), which is exactly
+    /// what `statementRegionOf` reads back in the fact layer (`facts/chain_place.cpp`, beside
     /// `sameSyncBlock`). Nothing else is looked through: a region that holds code of its own -- an
     /// arm, a part of a loop, a block written as a statement -- separates blocks, and its chain is
     /// its own.
@@ -755,7 +756,8 @@ class EdgeChecker {
             violations_.push_back(
                 std::format(
                     "graph '{}': sync chain forks at node {} (kind {}): statements {} follow it, "
-                    "and a block's statements are one chain (docs/design/graph-model/model.cn.md 5.3)",
+                    "and a block's statements are one chain (docs/design/graph-model/model.cn.md "
+                    "5.3)",
                     graph_.name(),
                     pred,
                     static_cast<int>(graph_.node(pred)->kind),
@@ -815,10 +817,10 @@ class EdgeChecker {
     /// order edge orders two nodes that both run, and an arm or a part of a loop runs as a whole
     /// with the node that owns it: the order such a region has with the code around it is an order
     /// on the owner (the `PICK` or the `LOOP`), never one that reaches inside the region
-    /// (docs/design/evaluation/resources.cn.md docs/design/graph-model/model.cn.md 5.2; the builder puts them there through
-    /// `GraphDraft::rehomeOrderEdges`). A region that only records where code came from -- an
-    /// inlined body, a tagged block -- is looked through: it holds no execution of its own
-    /// (section 5.8).
+    /// (docs/design/evaluation/resources.cn.md docs/design/graph-model/model.cn.md 5.2; the builder
+    /// puts them there through `GraphDraft::rehomeOrderEdges`). A region that only records where
+    /// code came from -- an inlined body, a tagged block -- is looked through: it holds no
+    /// execution of its own (section 5.8).
     uint32_t crossedControlRegion(gc_node_ref_t pred, gc_node_ref_t user) const {
         const std::vector<uint32_t> predChain = controlRegionChain(pred);
         const std::vector<uint32_t> userChain = controlRegionChain(user);
@@ -945,7 +947,8 @@ class EdgeChecker {
 
     /// The judgement the draft's check makes, on the frozen graph (camel/runtime/cycle.h): every
     /// edge kind takes part, the sync and order ones included. Each of them makes one node run
-    /// after another -- a sync edge is a real ordering (docs/design/evaluation/evaluation.cn.md, section 2)
+    /// after another -- a sync edge is a real ordering (docs/design/evaluation/evaluation.cn.md,
+    /// section 2)
     /// -- so a cycle of them is a graph no back end can run, and it is refused here rather than
     /// handed on.
     void findCycle() {

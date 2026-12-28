@@ -3,12 +3,12 @@
 
 /*
  * The rounds of a LOOP node, once for every interpreter (
- * docs/internals/exec-relation.cn.md 5): the order of a round, the layout of the ports a round binds, the state (a value,
- * a k-tuple, or — when the loop collects — a tuple of the state and one array per collection
- * slot), and what ends the loop are the loop's (design principles 4.3, camel/core/loop_kind.h),
- * not an interpreter's. NodeVM, FastVM's native loop and the macro evaluator each supply only
- * the services below, so a change of the rules (more things to iterate over than arrays, how a
- * collected value is kept) is made here.
+ * docs/internals/exec-relation.cn.md 5): the order of a round, the layout of the ports a round
+ * binds, the state (a value, a k-tuple, or — when the loop collects — a tuple of the state and one
+ * array per collection slot), and what ends the loop are the loop's (design principles 4.3,
+ * camel/core/loop_kind.h), not an interpreter's. NodeVM, FastVM's native loop and the macro
+ * evaluator each supply only the services below, so a change of the rules (more things to iterate
+ * over than arrays, how a collected value is kept) is made here.
  *
  * Each round: the condition first (a `while` or a `for … while`), then the next element (a `for`),
  * then the body, whose result is the next state and — when the loop collects — one value per
@@ -41,8 +41,8 @@ namespace camel::execute {
 
 /// The array a `for` iterates, held to the first dimension it needs: a sequence whose declared
 /// type is an array but whose value has no dimension is refused where the loop reads it
-/// (docs/internals/exec-relation.cn.md 5a; docs/reference/repetition.cn.md 2.1, "A rank-0 array has no first
-/// dimension and is not a sequence").
+/// (docs/internals/exec-relation.cn.md 5a; docs/reference/repetition.cn.md 2.1, "A rank-0 array has
+/// no first dimension and is not a sequence").
 ///
 /// Two values have no dimension and both arrive here. A value with no dimension is the element
 /// itself, not an array, so

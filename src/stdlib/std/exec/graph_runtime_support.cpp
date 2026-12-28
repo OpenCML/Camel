@@ -184,19 +184,21 @@ executionPredecessorsOf(const camel::runtime::GCGraph &graph, gc_node_ref_t ref)
     };
     // The order the walk of computeExecutionOrder takes them in, which is also the order the plan
     // is laid out in: control inputs, then the data ports (normal role before context role,
-    // docs/design/evaluation/evaluation.cn.md 2), then the statements of a sync chain, then what only orders.
+    // docs/design/evaluation/evaluation.cn.md 2), then the statements of a sync chain, then what
+    // only orders.
     for (gc_node_ref_t input : graph.normInputsOf(ref)) {
         append(input, ExecutionPredecessor::Kind::Data);
     }
     for (gc_node_ref_t input : graph.withInputsOf(ref)) {
         append(input, ExecutionPredecessor::Kind::Data);
     }
-    // A sync edge carries "used" and an order at once (docs/design/evaluation/evaluation.cn.md 2): the statement written
-    // before this one runs before it, exactly as a control input does.
+    // A sync edge carries "used" and an order at once (docs/design/evaluation/evaluation.cn.md 2):
+    // the statement written before this one runs before it, exactly as a control input does.
     for (const gc_node_ref_t pred : graph.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
         append(pred, ExecutionPredecessor::Kind::Sync);
     }
-    // An order edge only orders: neither end is made to run by it (docs/design/evaluation/evaluation.cn.md 1).
+    // An order edge only orders: neither end is made to run by it
+    // (docs/design/evaluation/evaluation.cn.md 1).
     for (const gc_node_ref_t pred : graph.view().predecessors(ref, camel::graph::EdgeKind::Order)) {
         append(pred, ExecutionPredecessor::Kind::Order);
     }
@@ -492,10 +494,11 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     //
     // A passive observation runs only when its value inputs are already computed and the region it
     // stands in already runs; it never forces either (design principles 3.1;
-    // docs/design/evaluation/resources.cn.md 3). `base` is the set the layout would hold without any passive
-    // observation contributing a root: what the exit, the used walk, the region results and the
-    // members of regions whose owners are in the layout bring in, with the operands those nodes
-    // read. A passive node enters `base` only when something already in it reads the node's value.
+    // docs/design/evaluation/resources.cn.md 3). `base` is the set the layout would hold without
+    // any passive observation contributing a root: what the exit, the used walk, the region results
+    // and the members of regions whose owners are in the layout bring in, with the operands those
+    // nodes read. A passive node enters `base` only when something already in it reads the node's
+    // value.
     std::vector<uint8_t> base(graph->nodeCount(), 0);
     std::vector<gc_node_ref_t> baseWork;
     const auto addBase = [&](gc_node_ref_t ref) {
@@ -667,8 +670,9 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // to be in the plan whenever the branch is -- an arm with no member of its own has its
         // range fall back to the merge (BranchArmEntries), and a merge nothing
         // reads is in the plan because the branch it closes is. Nothing reaches the two by an edge
-        // (docs/design/graph-model/model.cn.md 6), so the piece is laid out as a whole here: whoever
-        // asks for the PICK, for its merge or for a member of one of its arms gets all of it.
+        // (docs/design/graph-model/model.cn.md 6), so the piece is laid out as a whole here:
+        // whoever asks for the PICK, for its merge or for a member of one of its arms gets all of
+        // it.
         if (const gc_node_ref_t piece = branchPieceOf(index);
             piece != camel::runtime::kInvalidNodeRef && piece != index && state[piece] == 0) {
             visit(piece);
@@ -1080,11 +1084,11 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // liveness walk above following it -- and the order edges.
         //
         // An order edge orders two nodes that both run; it does not make either of them run
-        // (docs/design/evaluation/evaluation.cn.md 2 and 2; design principles 3.1: a node runs iff a node
-        // of its region that runs uses it). A predecessor that the layout does not hold anyway is a
-        // node nothing reaches, so its order says nothing and is not visited: no other edge is
-        // followed from it. Region membership decides *when* a node runs, never *whether* -- it is
-        // read above, to lay the plan out arm by arm, and it does not seed this walk.
+        // (docs/design/evaluation/evaluation.cn.md 2 and 2; design principles 3.1: a node runs iff
+        // a node of its region that runs uses it). A predecessor that the layout does not hold
+        // anyway is a node nothing reaches, so its order says nothing and is not visited: no other
+        // edge is followed from it. Region membership decides *when* a node runs, never *whether*
+        // -- it is read above, to lay the plan out arm by arm, and it does not seed this walk.
         for (const ExecutionPredecessor &predecessor : executionPredecessorsOf(*graph, index)) {
             const bool onlyOrders = predecessor.kind == ExecutionPredecessor::Kind::Order;
             if (onlyOrders && (predecessor.node >= live.size() || live[predecessor.node] == 0)) {
@@ -1133,14 +1137,14 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             const std::vector<gc_node_ref_t> waits = waitsOf(at);
             if (!waits.empty()) {
                 // The block's own order: each statement's sync input is the statement written
-                // before it (docs/design/evaluation/evaluation.cn.md 2), so the chain ends at the block's first statement.
-                // What the exit waits on is a statement of the block only when that statement has
-                // one written before it: a wait nothing of the block precedes is the region exit's
-                // use of the write it owes, which says the write finishes before the exit and
-                // nothing about the block's other statements (design principles 3.4, 11.1). Laid out
-                // by that wait, a block of statements that run in the order of their dependencies
-                // comes out in written order instead, and one value written beside a statement
-                // jumps ahead of the statements it is used after.
+                // before it (docs/design/evaluation/evaluation.cn.md 2), so the chain ends at the
+                // block's first statement. What the exit waits on is a statement of the block only
+                // when that statement has one written before it: a wait nothing of the block
+                // precedes is the region exit's use of the write it owes, which says the write
+                // finishes before the exit and nothing about the block's other statements (design
+                // principles 3.4, 11.1). Laid out by that wait, a block of statements that run in
+                // the order of their dependencies comes out in written order instead, and one value
+                // written beside a statement jumps ahead of the statements it is used after.
                 const gc_node_ref_t tail =
                     waits.size() == 1 ? waits.front() : camel::runtime::kInvalidNodeRef;
                 if (tail == camel::runtime::kInvalidNodeRef || waitsOf(tail).empty()) {

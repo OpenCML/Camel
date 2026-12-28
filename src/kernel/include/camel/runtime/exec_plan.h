@@ -162,12 +162,12 @@ struct ExecEachKeyedRegion {
 inline constexpr uint32_t kEachRunWindow = 4;
 
 /// A LOOP node whose condition and body are regions of the graph, as a back end runs it in the
-/// frame of the graph (docs/internals/exec-relation.cn.md 5). In `topo` the nodes of the condition are one
-/// range, those of the body the next, and the LOOP node follows them: [begin, condEnd) is the
-/// condition -- with the `if` filter, when the loop has one -- and [condEnd, position) the body. A
-/// round is the condition, the test of the round (at `testAt`), the filter when there is one, the
-/// body, and the LOOP node, which takes the result of the body as the state and starts the next
-/// round at `begin`. Slots are data slots of the frame.
+/// frame of the graph (docs/internals/exec-relation.cn.md 5). In `topo` the nodes of the condition
+/// are one range, those of the body the next, and the LOOP node follows them: [begin, condEnd) is
+/// the condition -- with the `if` filter, when the loop has one -- and [condEnd, position) the
+/// body. A round is the condition, the test of the round (at `testAt`), the filter when there is
+/// one, the body, and the LOOP node, which takes the result of the body as the state and starts the
+/// next round at `begin`. Slots are data slots of the frame.
 ///
 /// An EACH is the same chain with no state and a join (`join`): its condition's range, when it has
 /// one, is [begin, condEnd) and its body's is [condEnd, position); the test at `condEnd` decides

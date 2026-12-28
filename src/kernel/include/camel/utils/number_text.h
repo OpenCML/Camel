@@ -514,15 +514,16 @@ template <std::floating_point T> inline bool scientificParsesBack(std::string_vi
 
 /// The shortest scientific text -- `[-]d[.ddd]e[+-]dd`, correctly rounded by `to_chars` -- whose
 /// digits read back under `roundsBack` as the value they came from, for a value that is an
-/// element of a type narrower than f32 (a bf16 or an f16; design principles 8.7). `value` is the exact f32 widening of the element, so
-/// its own digits are a fallback that always reads back, and the loop only takes fewer of them.
-/// `roundsBack(token)` says whether one candidate is the same element of the narrow type.
+/// element of a type narrower than f32 (a bf16 or an f16; design principles 8.7). `value` is the
+/// exact f32 widening of the element, so its own digits are a fallback that always reads back, and
+/// the loop only takes fewer of them. `roundsBack(token)` says whether one candidate is the same
+/// element of the narrow type.
 ///
 /// The answer is written into `storage` and read from there, and the view points into `storage` and
-/// never into this function's own `buffer`: the caller reads the text after this call returned, so a
-/// candidate handed back as a view of `buffer` is a view of a dead frame -- the digits then come out
-/// of whatever the frames in between left there, and a digit string read as empty lays out a text
-/// with no digits in it at all. That contract is ownership, not a reading of one build.
+/// never into this function's own `buffer`: the caller reads the text after this call returned, so
+/// a candidate handed back as a view of `buffer` is a view of a dead frame -- the digits then come
+/// out of whatever the frames in between left there, and a digit string read as empty lays out a
+/// text with no digits in it at all. That contract is ownership, not a reading of one build.
 template <typename RoundsBack>
 std::string_view shortestHalfDigits(float value, RoundsBack roundsBack, std::string &storage) {
     char buffer[64];
@@ -714,8 +715,8 @@ std::string floatText(T value) {
 
 /// The value to hand to a text formatter: a NaN becomes the standard quiet NaN, which has no
 /// sign bit set. A NaN's sign says nothing about a value, and text never shows it (`floatText`;
-/// docs/design/operators/floating.cn.md 7: "a NaN has no sign"). Every path that formats a number through
-/// a library (the interpreter hands floats to fmt) applies this first, so no path can write
+/// docs/design/operators/floating.cn.md 7: "a NaN has no sign"). Every path that formats a number
+/// through a library (the interpreter hands floats to fmt) applies this first, so no path can write
 /// `-nan`, with or without a format specification.
 template <std::floating_point T> T withoutNaNSign(T value) {
     return std::isnan(value) ? std::numeric_limits<T>::quiet_NaN() : value;

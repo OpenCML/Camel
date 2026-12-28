@@ -4,8 +4,9 @@
 /*
  * Which kind a node is and which node a reference names: the vocabulary the questions `graph.h` and
  * `camel/graph/graph_placement.h` are asked in. The kinds themselves -- `GCNodeKind` -- are stated
- * in `camel/graph/stored_kinds.h`, with the graph model's values (docs/design/graph-model/model.cn.md,
- * section 4.1); a `gc_node_ref_t` names one node of a frozen graph by its index.
+ * in `camel/graph/stored_kinds.h`, with the graph model's values
+ * (docs/design/graph-model/model.cn.md, section 4.1); a `gc_node_ref_t` names one node of a frozen
+ * graph by its index.
  *
  * These declarations live here rather than in `camel/runtime/graph.h` so a header that only names a
  * kind or a node id -- a table of node ids, a function that hands one on, a question asked about a

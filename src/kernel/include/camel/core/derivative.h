@@ -391,11 +391,11 @@ std::optional<size_t> gradientElementIndex(type::Type *aggregate, size_t index);
 std::optional<size_t> machineryTangentElementIndex(type::Type *aggregate, size_t index);
 
 /// Whether a value of this type carries a gradient at all: an array's tangent is the array of its
-/// elements' tangents (design principles 12.1), so an array whose element has no tangent has none; an
-/// aggregate carries one when any member does; and a scalar carries one exactly when the derivative
-/// registry describes its tangent space. This is the question a loop's collection slot asks -- a
-/// value the lift gave no tangent slot at all is collected by the forward half alone -- and it is
-/// the one `pullback.cpp` used to ask itself, so there is one answer and not two.
+/// elements' tangents (design principles 12.1), so an array whose element has no tangent has none;
+/// an aggregate carries one when any member does; and a scalar carries one exactly when the
+/// derivative registry describes its tangent space. This is the question a loop's collection slot
+/// asks -- a value the lift gave no tangent slot at all is collected by the forward half alone --
+/// and it is the one `pullback.cpp` asks as well, so there is one answer and not two.
 bool carriesGradient(type::Type *type);
 
 } // namespace camel::core

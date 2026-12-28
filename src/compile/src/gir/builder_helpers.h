@@ -838,10 +838,10 @@ inline bool dataPathReaches(node_handle_t from, node_handle_t to) {
 
 /// Whether `node` owns a control region -- a `PICK`, a `LOOP` or an `EACH` whose arm or part is a
 /// region of this graph -- and so stands on the outside for what runs inside it
-/// (docs/design/graph-model/model.cn.md 5.2): the region runs as a whole with its owner, so an order
-/// that would reach a node of the region is written on the owner instead. Such a node computes
-/// nothing itself, but an order edge on it says something, which is why it is not "a pure node
-/// nothing orders".
+/// (docs/design/graph-model/model.cn.md 5.2): the region runs as a whole with its owner, so an
+/// order that would reach a node of the region is written on the owner instead. Such a node
+/// computes nothing itself, but an order edge on it says something, which is why it is not "a pure
+/// node nothing orders".
 inline bool nodeStandsForItsRegion(node_handle_t node) {
     if (node == nullptr) {
         return false;
@@ -925,7 +925,8 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
     }
     // A consumer of a resource-bearing stream is not freely arrangeable: pulling the stream is an
     // access, and the pull has a place among the accesses of that resource (
-    // docs/reference/streams.cn.md 4). The body being pure does not change that, so the fact is not what decides here.
+    // docs/reference/streams.cn.md 4). The body being pure does not change that, so the fact is not
+    // what decides here.
     if ((kind == runtime::GCNodeKind::Loop || kind == runtime::GCNodeKind::Each) &&
         iterableStreamTouchesResource(node)) {
         return true;
@@ -951,8 +952,8 @@ inline bool chainLinkSaysSomething(node_handle_t from, node_handle_t to) {
 /// the value, so the value is computed after it and a sync edge from the producer to the value
 /// would say nothing new. This is the one question the two ways of writing a body's value ask --
 /// the tail `return v` and a body whose last statement is `v` -- so that the two build one graph
-/// (docs/design/graph-model/model.cn.md 5.3). Only the forward direction is asked: a value the producer
-/// *consumed* was computed before it, and an edge there would be a cycle.
+/// (docs/design/graph-model/model.cn.md 5.3). Only the forward direction is asked: a value the
+/// producer *consumed* was computed before it, and an edge there would be a cycle.
 inline bool valueReadsThrough(node_handle_t value, node_handle_t producer) {
     if (value == nullptr || producer == nullptr || nodeGraphOf(value) != nodeGraphOf(producer)) {
         return false;
@@ -991,8 +992,8 @@ inline void writeSyncLink(node_handle_t from, node_handle_t to) {
     linkNodes(LinkType::Sync, from, to);
 }
 
-/// A wait that only orders (docs/design/evaluation/evaluation.cn.md 2): `to` runs after `from` when both
-/// run, and neither runs because of it. A read of a `var` is ordered after the write that
+/// A wait that only orders (docs/design/evaluation/evaluation.cn.md 2): `to` runs after `from` when
+/// both run, and neither runs because of it. A read of a `var` is ordered after the write that
 /// preceded it, and a node of a branch is ordered after the branch's own code, with this.
 inline void writeOrderLink(node_handle_t from, node_handle_t to) {
     linkNodes(LinkType::Order, from, to);

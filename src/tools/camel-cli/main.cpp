@@ -1131,7 +1131,8 @@ int runCommand(int argc, char *argv[]) {
                     // What `main` returns goes to the output when its declaration asks for it: the
                     // file given with -o, else standard output for the values that join the
                     // program's output. The value is `main`'s own; the exit code comes only from
-                    // `process::exit(code)` (design principles 10.6), never from the returned value.
+                    // `process::exit(code)` (design principles 10.6), never from the returned
+                    // value.
                     ctx->setEntryResultDeclared(
                         camel::parse::entryDeclaresReturnType(parser->ast().get()).value_or(true));
                     camel::execute::writeEntryResultTo(

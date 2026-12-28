@@ -775,12 +775,12 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
     }
 
     // What a sequence is handed on as is the repetition's own value type (
-    // docs/reference/repetition.cn.md 5, delivery 3.3): an expected stream, a stream space, a round that spreads a
-    // stream or the `while` form are the builder's answer, and the type the LOOP/EACH node states
-    // is the one record of it. A counted space under an expected stream is a stream delivery as
-    // well -- its rounds run as the consumer asks for the positions (streams 3.2) -- so the space
-    // is not asked here to be one that need never end; `loop.cpp` holds the body and the states
-    // to the stream the node states.
+    // docs/reference/repetition.cn.md 5, delivery 3.3): an expected stream, a stream space, a round
+    // that spreads a stream or the `while` form are the builder's answer, and the type the
+    // LOOP/EACH node states is the one record of it. A counted space under an expected stream is a
+    // stream delivery as well -- its rounds run as the consumer asks for the positions
+    // (streams 3.2) -- so the space is not asked here to be one that need never end; `loop.cpp`
+    // holds the body and the states to the stream the node states.
     //
     // A stream is also a value of its own and not a thing inside another (streams note 3, "where a
     // stream may stand"): not an element of a collection, and not a value a closure captures to run
@@ -1106,8 +1106,8 @@ bool takesNoOrder(const GraphDraft &draft, gc_node_ref_t id) {
 /// and the check side changes. An edge is built even when its end is neither a statement, a `GATE`
 /// nor a node in the tail's region -- leaving it out so as not to build "a wait the seal would
 /// refuse" would lose the waits
-/// whose end was a block's `Join` or `Func`: docs/design/evaluation/evaluation.cn.md 2 say the chain's tail reaches
-/// the block's value, and the value may be one of those.
+/// whose end was a block's `Join` or `Func`: docs/design/evaluation/evaluation.cn.md 2 say the
+/// chain's tail reaches the block's value, and the value may be one of those.
 ///
 /// So the wait is not dropped, and what the seal makes of it stays the seal's business: the check
 /// side judges the ends of an edge the graph has, which is the half that the code
@@ -2451,8 +2451,9 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
         return false;
     }
     // Which order a kind carries, asked once in the table and not read off the kind here. A kind
-    // that owns a region carries the order of what runs inside it (docs/design/graph-model/model.cn.md 5.2); a gate carries
-    // the one a sync block's chain writes (5.3); the operator's answer is its record's.
+    // that owns a region carries the order of what runs inside it
+    // (docs/design/graph-model/model.cn.md 5.2); a gate carries the one a sync block's chain writes
+    // (5.3); the operator's answer is its record's.
     switch (kindFactsOf(header->kind).carriesOrder) {
     case CarriesOrder::Never:
         return false; // a value, or not a node of a graph a pass works on
@@ -2480,8 +2481,9 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
         // (`termsOfOperNode`), so a caller holding a pair asks the fact.
         const camel::core::OperId oper = draft.view().operatorOf(node);
         // A passive observation carries no order: it is not a statement of the program's chain and
-        // no pass may hand a chain place to it (design principles 3.1; docs/design/evaluation/resources.cn.md
-        // 3). Its run follows from what is already computed, not from an order edge.
+        // no pass may hand a chain place to it (design principles 3.1;
+        // docs/design/evaluation/resources.cn.md 3). Its run follows from what is already computed,
+        // not from an order edge.
         if (oper != camel::core::kNoOper &&
             camel::core::OperatorTable::instance().isPassiveObservation(oper)) {
             return false;
@@ -3234,8 +3236,8 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
         const GCNode *node = *it;
         if (node && node->kind == GCNodeKind::Loop) {
-            // I13, I19 (docs/design/graph-model/model.cn.md 9): the node's inputs and the two graphs'
-            // ports agree; the types are checked with the graph's types (I18).
+            // I13, I19 (docs/design/graph-model/model.cn.md 9): the node's inputs and the two
+            // graphs' ports agree; the types are checked with the graph's types (I18).
             validateRuntimeLoopInterface(program, graph, it.ref());
             continue;
         }

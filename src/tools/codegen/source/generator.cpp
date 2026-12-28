@@ -528,8 +528,9 @@ string Generator::generateFuncDeclLoad(const AST::node_ptr_t &node) {
                             collectParamsFromNode(funcTypeChildNode, normalParamsVec, this);
                         } else if (
                             funcTypeChildNode->load()->type() == AST::LoadType::ResourceClause) {
-                            // `uses [s, fs]` / `pure` after the result type (docs/design/evaluation/resources.cn.md
-                            // 4): the clause of the declaration, printed where it was written.
+                            // `uses [s, fs]` / `pure` after the result type
+                            // (docs/design/evaluation/resources.cn.md 4): the clause of the
+                            // declaration, printed where it was written.
                             if (const auto clause = dynamic_pointer_cast<AST::ResourceClauseLoad>(
                                     funcTypeChildNode->load())) {
                                 resourceClauseCode = clause->geneCode();

@@ -2119,8 +2119,8 @@ void Builder::buildFuncBody(
         setBodyResult(graph, dropped ? nullptr : bodyResult, dropped ? 0 : gct->at(1)->origin());
         // The tags written before the function are the placement of its body as a whole: a
         // consumer that asks the body region (region 0) finds them without walking the nodes
-        // (docs/design/targets/gpu/placement.cn.md 2). Only the tags written on this declaration, not
-        // those of the scope it is written in, which the nodes carry themselves.
+        // (docs/design/targets/gpu/placement.cn.md 2). Only the tags written on this declaration,
+        // not those of the scope it is written in, which the nodes carry themselves.
         if (bodyTags.nodes != camel::core::attr::kNoAttrs) {
             graph->edit().setRegionAttrs(0, bodyTags.nodes);
         }
@@ -2618,7 +2618,8 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
                 node_handle_t gate = currGraph_->addGateNode(nodeTypeOf(res));
                 linkNodes(LinkType::Norm, res, gate);
                 // The chain's tail reaches the block's value by a sync edge -- the block's value
-                // node not being one this block alone owns (docs/design/graph-model/model.cn.md 5.3)
+                // node not being one this block alone owns
+                // (docs/design/graph-model/model.cn.md 5.3)
                 // -- with the control edge the kind names the same pair with beside it. The tail
                 // may be the node the GATE reads, and the wait is then the only edge that reaches
                 // the GATE at all, so this pair is written as it stands rather than dropped as

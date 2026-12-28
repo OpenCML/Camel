@@ -553,9 +553,9 @@ core::OperId operIdOf(const graph::GraphView &g, graph::NodeRef ref) {
 }
 
 /// `:struct/concat_arr`, interned once: the operator that joins two arrays end to end. This file
-/// recognises the operators that grow an array's length by id (docs/design/operators/record.cn.md 3), so the
-/// one URI that has no compile-time id is spelled in this one place, at the table that gives it
-/// its id, and nowhere else.
+/// recognises the operators that grow an array's length by id (docs/design/operators/record.cn.md
+/// 3), so the one URI that has no compile-time id is spelled in this one place, at the table that
+/// gives it its id, and nowhere else.
 camel::core::OperId concatArrOper() {
     static const camel::core::OperId id =
         camel::core::OperatorTable::instance().intern(camel::core::kConcatArrOperatorUri);
@@ -701,8 +701,8 @@ void refuseEffectsOf(
                 }
             }
             // The statement written before this one in a `sync` block orders it and carries "used"
-            // with that order (docs/design/evaluation/evaluation.cn.md 2), whether or not a control edge
-            // still names the same pair: an effect no value reaches is found along it too.
+            // with that order (docs/design/evaluation/evaluation.cn.md 2), whether or not a control
+            // edge still names the same pair: an effect no value reaches is found along it too.
             for (const gc_node_ref_t pred :
                  g->view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
                 if (seen.insert(pred).second) {

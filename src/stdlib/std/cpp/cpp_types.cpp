@@ -1206,10 +1206,10 @@ std::optional<std::string> ProgramValues::type(const Type *t, std::string_view p
     } else if (t->code() == TypeCode::Stream) {
         // `T..` is a recipe and has no C++ spelling here: the function-value spelling it used to
         // have (`() => (T, T..)?`) was the second encoding, which `T..` no longer is
-        // (docs/internals/exec-relation.cn.md 9). A stream is a value no source this pass writes can hold, so
-        // the program is refused where the construct that holds one is written, and the refusal
-        // says which type it was about: leaving the type unspelled would refuse the program far
-        // from the construct that asked for it.
+        // (docs/internals/exec-relation.cn.md 9). A stream is a value no source this pass writes
+        // can hold, so the program is refused where the construct that holds one is written, and
+        // the refusal says which type it was about: leaving the type unspelled would refuse the
+        // program far from the construct that asked for it.
         throw Refusal{
             nullptr,
             camel::runtime::kInvalidNodeRef,

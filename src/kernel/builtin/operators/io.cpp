@@ -168,8 +168,8 @@ slot_t __op_eprintln__(ArgsView &with, ArgsView &norm, Context &ctx) {
 //
 // A value the format cannot render changes no program result: one explanatory line goes to the
 // debug channel, the original value is returned, and no fault enters the program (design
-// principles 3.1; docs/design/evaluation/resources.cn.md 3). `print` and `println` still report the same
-// formatting failure as a fault of the program; the observation owns the failure because its
+// principles 3.1; docs/design/evaluation/resources.cn.md 3). `print` and `println` still report the
+// same formatting failure as a fault of the program; the observation owns the failure because its
 // write is the debugger's, not the program's.
 slot_t __op_debug_print__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const bool hasPlace = norm.size() > 1;

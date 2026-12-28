@@ -286,8 +286,8 @@ vjp_node_t staticInt(VjpBuilder &b, int64_t value) {
 }
 
 // y = last(xs): the last element of a rank-one array -- the reader the loop builder's append is
-// read back with. Its adjoint is the reverse of a read of one position (design principles 12.1): the
-// zero array of `xs`'s own length with dy added at the last place. The length is read from the
+// read back with. Its adjoint is the reverse of a read of one position (design principles 12.1):
+// the zero array of `xs`'s own length with dy added at the last place. The length is read from the
 // value
 // (`:struct/len_arr`), which is where a reverse rule takes it -- the cotangent of the result is one
 // element, and no type states how many the array has (design principles 7.4). The position is the
@@ -432,8 +432,8 @@ void addTangentArrayVjp(VjpBuilder &b, const VjpCall &call) {
 // are a gather of the gradient that reaches it, and it is the same position read, along the same
 // axis, that took `delta` in the forward. The gradient has `delta`'s own shape: an element in the
 // three-word call and the slab along the axis in the four-word one. The index is discrete, so no
-// gradient reaches it (design principles 12.1); what the accumulator materializes for it is the zero
-// of its own type.
+// gradient reaches it (design principles 12.1); what the accumulator materializes for it is the
+// zero of its own type.
 void scatterAddArrayVjp(VjpBuilder &b, const VjpCall &call) {
     if (call.inputs.size() < 3 || call.inputs.size() > 4) {
         throw std::runtime_error(

@@ -217,8 +217,8 @@ std::pair<T, T> complexFromText(
 Loaded loadValue(const std::string &text, Type *declared, const std::string &what);
 
 /// One integer parameter, read at the width it is declared with, as one whole number token of
-/// the language (parseNumberToken: decimal, `0x`, `0b` or `0o` octal; a leading zero before another digit is no
-/// token): `i32` is an int32 all the way, so a text outside that range is refused with
+/// the language (parseNumberToken: decimal, `0x`, `0b` or `0o` octal; a leading zero before another
+/// digit is no token): `i32` is an int32 all the way, so a text outside that range is refused with
 /// the range of `i32` rather than read as an int64 and narrowed (design principles 7.1: a value
 /// is never cut to fit a type). `target` is the declared type's name in the message.
 template <std::signed_integral T>
@@ -326,8 +326,8 @@ Loaded loadValue(const std::string &text, Type *declared, const std::string &wha
         return loadFloat<float>(text, declared, "f32");
     case TypeCode::Complex64:
     case TypeCode::Complex128: {
-        // The text of a complex number (docs/reference/lexical.cn.md 6): a real part, the sign of the
-        // imaginary part and the imaginary part (`1+2i`, `0.5-0.25i`), or only the imaginary
+        // The text of a complex number (docs/reference/lexical.cn.md 6): a real part, the sign of
+        // the imaginary part and the imaginary part (`1+2i`, `0.5-0.25i`), or only the imaginary
         // part with its sign (`-2i`). A text that is not written as a complex number but is a
         // number is its real part with an imaginary part of zero: a literal takes its type from
         // context (design principles 7.1), so `1.5` is `1.5+0i`, as `let z: c128 = 1.5` takes

@@ -856,7 +856,7 @@ kind = "negative"
 case = "../../../cases/modules/tiles/gpu_scope_refusal.cml"
 # `tanh` is pure, but the device back end does not lower it. A `#on(tiles::gpu(0))` scope promises the device
 # runs everything written in it, so the pass fails instead of falling back silently: `compile` is
-# `(f: F) => F!` (design principles 9.1), and its failure is the error value `GpuScopeUnsupported`,
+# `(f: F) => F!` (design principles 10.1), and its failure is the error value `GpuScopeUnsupported`,
 # which names the scope and the operator. It reaches the exit unhandled, so it is reported on
 # standard error, and no CUDA device is needed to produce it.
 args = ["${case}", "tiles::compile", "std::nvm"]
@@ -1084,7 +1084,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "public_region_graph"
-desc = "The public `tiles::compile` pass outlines the regions of the functions the program marks `#on(tiles::gpu(0))`, and only those: `chain`, `detour` (split in two at its `#on(host)` escape), `shared_values` and `constant_axis` are outlined -- five exec blocks, four keep blocks and six download blocks in all -- and the untagged `dynamic` and `ordered` carry none. An unmarked function is the host, so a program that writes no tag has nothing outlined; the counts here were re-pinned when the placement vocabulary became explicit (docs/design/gpu/README.cn.md 2.3)."
+desc = "The public `tiles::compile` pass outlines the regions of the functions the program marks `#on(tiles::gpu(0))`, and only those: `chain`, `detour` (split in two at its `#on(host)` escape), `shared_values` and `constant_axis` are outlined -- five exec blocks, four keep blocks and six download blocks in all -- and the untagged `dynamic` and `ordered` carry none. An unmarked function is the host, so a program that writes no tag has nothing outlined; the counts here were re-pinned when the placement vocabulary became explicit (docs/design/targets/gpu/placement.cn.md 3)."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/public_pass_graph.py"
@@ -1117,7 +1117,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "placement.hash_covers_region_facts"
-desc = "Two programs whose nodes, names and edges are the same, whose block region says `gpu` in one and `cpu` in the other, hash differently: the portable graph hash includes the facts of a region (docs/design/gpu/README.cn.md 4). test::tags prints the hash of every graph; the script runs both and compares them."
+desc = "Two programs whose nodes, names and edges are the same, whose block region says `gpu` in one and `cpu` in the other, hash differently: the portable graph hash includes the facts of a region (docs/design/targets/gpu/compile.cn.md 7). test::tags prints the hash of every graph; the script runs both and compares them."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/tiles/placement_hash.py"
@@ -1126,7 +1126,7 @@ expect_exit = 0
 expect_stdout_contains = ["placement hash differs:"]
 timeout_ms = 30000
 
-# a literal operand beside a tensor takes the tensor's element type (design principles 5.1),
+# a literal operand beside a tensor takes the tensor's element type (design principles 7.1),
 # so `x * 2.0` leaves no f64 operand on the graph. Before this the graph carried one, and the
 # device program builder excluded the operator as a `scalar_tensor_operand` (no f64 scalar
 # lowering), so every `#on(tiles::gpu(0))` scope that scaled by a constant was refused.
@@ -1546,6 +1546,9 @@ const plan = JSON.parse(inspect.slice('inspect '.length))
 assert(plan.segments === undefined, inspect)
 assert(plan.values === 7 && plan.kernels === 1, JSON.stringify(plan))
 const analysis = JSON.parse(regions)
+// The number says when the report's meaning changed, not how many fields it has: a field that is
+// only added leaves it where it is, so the documented keys are all present and none of them had to
+// be paid for with a new number (docs/design/targets/gpu/values.cn.md 4, section on the residency conclusion).
 assert(analysis.schema === 1, `the regions report says schema ${analysis.schema}`)
 for (const key of ['segments', 'regions', 'transfers']) assert(key in analysis, `the regions report has no ${key}`)
 assert(analysis.segments.length === 0, regions)
@@ -1610,7 +1613,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gpu_scope.regions_reads_the_segments_of_the_shared_cases"
-desc = "`tiles::regions` on the module's own region cases through `tiles::compile`: every exec call the pass wrote is reported as a segment of its own, with the region analysis of the graph it carries, and none of them is one of the wrapper's `excluded` entries any more (`context_arguments` was the reason it gave for a call with context arguments). `detour` is the reading that shows the split: the call of its `#on(host)` function in the middle is the explicit host escape, so it makes two segments (`detour/tiles.region/1`, `/2`), and each is analysed on its own. The cases mark their device units `#on(tiles::gpu(0))`: an unmarked function is the host, so a segment is only what a tag asks for (docs/design/gpu/README.cn.md 2.3). Red when a cut scope's exec call is read as an exclusion, when the wrapper's own (empty) region analysis is all the report has, or when a split at a host call folds back into one segment."
+desc = "`tiles::regions` on the module's own region cases through `tiles::compile`: every exec call the pass wrote is reported as a segment of its own, with the region analysis of the graph it carries, and none of them is one of the wrapper's `excluded` entries any more (`context_arguments` was the reason it gave for a call with context arguments). `detour` is the reading that shows the split: the call of its `#on(host)` function in the middle is the explicit host escape, so it makes two segments (`detour/tiles.region/1`, `/2`), and each is analysed on its own. The cases mark their device units `#on(tiles::gpu(0))`: an unmarked function is the host, so a segment is only what a tag asks for (docs/design/targets/gpu/placement.cn.md 3). Red when a cut scope's exec call is read as an exclusion, when the wrapper's own (empty) region analysis is all the report has, or when a split at a host call folds back into one segment."
 kind = "behavior"
 case = "../../../cases/modules/tiles/regions.cml"
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
@@ -1739,7 +1742,7 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 60000
 
 # --- A run that wanted a device and found none says so ------------------------------------------
-# Design principles 13.4: without `--devices` the run prefers device 0; when the machine has no
+# Design principles 13.7: without `--devices` the run prefers device 0; when the machine has no
 # usable device the host runs the `#on(tiles::gpu(0))` scope, and the run warns once, with the reason -- it does
 # not fall back quietly. `--devices cpu` selected the host on purpose, so it is not a fallback and
 # says nothing. The driver makes a machine with a device look like one without (`CUDA_VISIBLE_DEVICES=-1`

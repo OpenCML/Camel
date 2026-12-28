@@ -862,9 +862,9 @@ std::optional<uint8_t> sumToLaw(std::optional<TypeCode> dtype) {
  * `[4, 4, 2, 4]` is the suffix reading's last axis and also axis 0, and the two sum different
  * numbers. The kernel refuses that ambiguity by name (`kernels/gradient.cpp#requireSuffixTarget`),
  * and a call the kernel rejects has no instance here either -- the same answer as a target longer
- * than the shape (docs/design/testing/checking.cn.md 4: a rejected call is "no instance", not an instance that
- * faults). The judgement itself is `kernels/shape_rules.h`'s, so this declaration and the kernel
- * cannot drift apart.
+ * than the shape (docs/design/testing/checking.cn.md 4: a rejected call is "no instance", not an
+ * instance that faults). The judgement itself is `kernels/shape_rules.h`'s, so this declaration and
+ * the kernel cannot drift apart.
  *
  * Its arms are the float widths its kernel carries, f32 then f64, and each names the law at its
  * own position in that list; an integer or bool operand gets no instance, which is what the

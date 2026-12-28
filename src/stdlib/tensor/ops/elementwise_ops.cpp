@@ -631,14 +631,14 @@ slot_t mulStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
 /// `add_stated(x, w, ax, aw)`: the sum with **both** operands' extents stated beside it.
 ///
 /// The value is `x + w` -- `binaryKernel` is the wrapper `tensor:add` runs, so the broadcast, the
-/// element type and the one rounding are the definition's own -- and each list is checked against the
-/// shape of the operand it belongs to, exactly as `mul_stated`'s are. Nothing at run time reads the
-/// lists to compute the value: they are there for the reverse law, which reduces each cotangent to the
-/// shape its own operand had (`stdlib/rulesets/transpose.cml#add_stated_t`), and on the reverse side
-/// the position a cotangent is answered for is a **tangent** -- a `float[...]`, which states no
-/// extents (design principles 7.4) -- so the shape has to come from a known operand. The forward half
-/// that computes the two lists is `stdlib/rulesets/jvp.cml#jvp_add_tensor`, where both operands are
-/// values and `shape` of each is a value of the half that has one.
+/// element type and the one rounding are the definition's own -- and each list is checked against
+/// the shape of the operand it belongs to, exactly as `mul_stated`'s are. Nothing at run time reads
+/// the lists to compute the value: they are there for the reverse law, which reduces each cotangent
+/// to the shape its own operand had (`stdlib/rulesets/transpose.cml#add_stated_t`), and on the
+/// reverse side the position a cotangent is answered for is a **tangent** -- a `float[...]`, which
+/// states no extents (design principles 7.4) -- so the shape has to come from a known operand. The
+/// forward half that computes the two lists is `stdlib/rulesets/jvp.cml#jvp_add_tensor`, where both
+/// operands are values and `shape` of each is a value of the half that has one.
 ///
 /// One list per operand and not one list, unlike the stated reductions: a sum broadcasts, so
 /// `[2, 2, 3] + [3]` has two different operand shapes and each cotangent comes back to its own. An

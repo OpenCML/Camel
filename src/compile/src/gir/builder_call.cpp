@@ -1606,8 +1606,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // counted as having the parameter's type. The CASTs are added once the callee is known
     // (enterParameters below).
     // A third pass knows one entrance that is not in the type relation: an array in a stream
-    // position is the stream it is read as (design principles 5.4; docs/reference/streams.cn.md 2). It
-    // runs only when the first two passes find no candidate, so an array value still chooses an
+    // position is the stream it is read as (design principles 5.4; docs/reference/streams.cn.md 2).
+    // It runs only when the first two passes find no candidate, so an array value still chooses an
     // array overload before its stream reading is considered.
     // DESIGN-QUESTION(entering-operator-args): operators are not tried this way. Their
     // parameter types are computed from the arguments by C++ resolvers, so there is no

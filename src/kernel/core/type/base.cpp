@@ -390,12 +390,12 @@ CastSafety Type::castSafetyFrom(Type *sourceType) const {
 bool Type::castEntersFrom(Type *sourceType) const {
     // Entering is judged by the **structure** of the two types, not by the conversion table
     // (design principles 7.1, "entering is not a conversion"). That table answers one question --
-    // may a program write this conversion, and does the value have to be checked when it runs -- and
-    // it is asked where a program writes one (`x as T`, `T(x)`, `cast::<T, U>(x)`). Asking it here
-    // made the two concepts one: a pair the table called `Safe` became a step the compiler inserted,
-    // which is how a conversion turned into an entering (and, before `:op/enter` existed, into a
-    // conversion that could fault on a value nobody asked about). The table is therefore not a name
-    // this judgement mentions: what follows reads the two types.
+    // may a program write this conversion, and does the value have to be checked when it runs --
+    // and it is asked where a program writes one (`x as T`, `T(x)`, `cast::<T, U>(x)`). Asking it
+    // here made the two concepts one: a pair the table called `Safe` became a step the compiler
+    // inserted, which is how a conversion turned into an entering (and, before `:op/enter` existed,
+    // into a conversion that could fault on a value nobody asked about). The table is therefore not
+    // a name this judgement mentions: what follows reads the two types.
     //
     // What the structure says, for a type that states no form of its own:
     if (sourceType == nullptr) {

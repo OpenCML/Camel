@@ -79,17 +79,19 @@ class TensorExecutor : public Executor {
 /// is `T[..]` and that is the honest one. The declared result is what a program sees; the walk
 /// reads the lists and never the result's extents.
 ///
-/// `add_stated` and `subtract_stated` are the same shape as `mul_stated` for the same reason: the sum
-/// of two arrays broadcasts, so its result's extents are a function of the two lists and `T[..]` is
-/// the only type a declaration can write. They exist because a forward rule's **tangent** is where
-/// the problem bites -- `jvp_add_tensor` and `jvp_subtract` write them, and on the reverse side the
-/// position a cotangent is answered for is a tangent, whose type states no extents
+/// `add_stated` and `subtract_stated` are the same shape as `mul_stated` for the same reason: the
+/// sum of two arrays broadcasts, so its result's extents are a function of the two lists and
+/// `T[..]` is the only type a declaration can write. They exist because a forward rule's
+/// **tangent** is where the problem bites -- `jvp_add_tensor` and `jvp_subtract` write them, and on
+/// the reverse side the position a cotangent is answered for is a tangent, whose type states no
+/// extents
 /// (`stdlib/rulesets/jvp.cml#jvp_subtract` and `stdlib/rulesets/transpose.cml#subtract_stated_t`).
 ///
-/// `div_stated` is the fourth of that family and the one a **division** needs: `jvp_sqrt`, `jvp_log`
-/// and `jvp_divide` write their tangent as a quotient, and the quotient's transpose law has to reduce
-/// each cotangent to its own operand's shape, which on the reverse side is a tangent's and therefore
-/// not in a type (`stdlib/rulesets/jvp.cml#jvp_divide`, `stdlib/rulesets/transpose.cml#div_stated_t`).
+/// `div_stated` is the fourth of that family and the one a **division** needs: `jvp_sqrt`,
+/// `jvp_log` and `jvp_divide` write their tangent as a quotient, and the quotient's transpose law
+/// has to reduce each cotangent to its own operand's shape, which on the reverse side is a
+/// tangent's and therefore not in a type (`stdlib/rulesets/jvp.cml#jvp_divide`,
+/// `stdlib/rulesets/transpose.cml#div_stated_t`).
 constexpr std::string_view kDeclaredOperators[] = {
     "broadcast_like",
     "dim",

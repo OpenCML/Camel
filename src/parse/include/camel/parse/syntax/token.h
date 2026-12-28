@@ -13,8 +13,8 @@
  *   - NewlineBefore: a line break lies between the previous token and this one. It ends a
  *     statement unless the line is visibly unfinished.
  *
- * Comments are tokens too (kinds Command, LineComment, DocComment, BlockComment), kept in the same buffer
- * and skipped by the parser; white space is the text between two tokens. Buffer plus source
+ * Comments are tokens too (kinds Command, LineComment, DocComment, BlockComment), kept in the same
+ * buffer and skipped by the parser; white space is the text between two tokens. Buffer plus source
  * text is therefore lossless: every byte belongs to a token or lies between two of them.
  */
 

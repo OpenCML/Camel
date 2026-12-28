@@ -97,9 +97,10 @@ class OtherType : public Type {
 
     /// Whether a value of this type is a handle of a graph: one resource per value, read by a
     /// view or an edit block and good only for as long as that block runs
-    /// (`docs/design/graph-editing/edit.cn.md` 2). The graph module's handle type says so; a type that holds
-    /// a graph handle without being one is not a handle itself (`containsGraphHandle` asks about
-    /// the whole type). Which types are graph handles is the type's own answer, not its name.
+    /// (`docs/design/graph-editing/edit.cn.md` 2). The graph module's handle type says so; a type
+    /// that holds a graph handle without being one is not a handle itself (`containsGraphHandle`
+    /// asks about the whole type). Which types are graph handles is the type's own answer, not its
+    /// name.
     virtual bool isGraphHandle() const { return false; }
 
     /// The type as a program writes it, for diagnostics that suggest source text (`x as T`).

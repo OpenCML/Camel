@@ -80,8 +80,8 @@ bool TestSupportModule::load() {
             // The C++ add beside a same-named Camel body: reads its two arguments, nothing else.
             {"op/overload_set_add_l", true},
         });
-    // What each touches (docs/design/operators/record.cn.md 1): the one meeting point of the process, and
-    // the process itself. The declaration module names the same two resources.
+    // What each touches (docs/design/operators/record.cn.md 1): the one meeting point of the
+    // process, and the process itself. The declaration module names the same two resources.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;

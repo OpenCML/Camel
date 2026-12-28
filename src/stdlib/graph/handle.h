@@ -73,7 +73,8 @@ class HandleType final : public type::OtherType {
     bool determinesTypeParameters() const override { return false; }
 
     /// Every handle kind of this module is a graph handle: one resource per value, read by a view
-    /// or an edit block and good only while that block runs (docs/design/graph-editing/edit.cn.md 2).
+    /// or an edit block and good only while that block runs (docs/design/graph-editing/edit.cn.md
+    /// 2).
     bool isGraphHandle() const override;
 
     /// A node's argument is the type of the value it stands for, so the algebra reads it (design

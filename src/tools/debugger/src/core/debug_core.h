@@ -14,9 +14,9 @@
  * answers questions about the stopped program on that thread. It knows no transport: the HTTP
  * API of the worker and, through it, the debug adapter are shells over command() and events().
  *
- * Two layers of frames (docs/design/tooling/debugger.cn.md, 1). The core tracks one shadow frame per activation
- * of a graph, as the schedulers run them. What it shows is, by default, one frame per
- * activation of a *function*: the frames of the subgraphs a function is made of (the arms of
+ * Two layers of frames (docs/design/tooling/debugger.cn.md, 1). The core tracks one shadow frame
+ * per activation of a graph, as the schedulers run them. What it shows is, by default, one frame
+ * per activation of a *function*: the frames of the subgraphs a function is made of (the arms of
  * its branches) are folded into it, and the line steps and line breakpoints treat them as one.
  * The setting `frames` ("functions", the default, or "subgraphs") switches the presentation
  * to the shadow frames themselves; node steps and the graph view always see the real graphs.
@@ -244,7 +244,8 @@ class DebugCore final : public camel::execute::ExecutionObserver {
         /// slot is not that node's instruction, and says so instead of naming it.
         bool valueNode = false;
         /// The fusion group this node runs, when it is a group's tail (fusion_group.h). The
-        /// members before it did not run; the stop reports them (docs/design/tooling/debugger.cn.md, 1).
+        /// members before it did not run; the stop reports them
+        /// (docs/design/tooling/debugger.cn.md, 1).
         const camel::execute::FusionGroupSite *group = nullptr;
     };
 

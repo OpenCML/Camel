@@ -760,9 +760,9 @@ InstructionNode GraphInfo::nodeOfInstruction(origin_t origin, int resultSlot) co
         return InstructionNode{NodeLookup::ByOrigin, match};
     }
     // The instruction names a place of the source and no node of this graph carries it: a pass
-    // removed the node (docs/design/tooling/debugger.cn.md, 1). "Not found" is the answer, and the slot the
-    // instruction writes is not evidence of another node: answering from it would name a node
-    // this instruction does not run, on a value the program never had there.
+    // removed the node (docs/design/tooling/debugger.cn.md, 1). "Not found" is the answer, and the
+    // slot the instruction writes is not evidence of another node: answering from it would name a
+    // node this instruction does not run, on a value the program never had there.
     return InstructionNode{NodeLookup::NotFound, nullptr};
 }
 

@@ -1398,9 +1398,9 @@ slot_t attributesMergeKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 
 /// The value a chain of GATEs passes on: a gate orders the value it reads after other nodes and
-/// changes nothing else (`camel/runtime/draft.h#ungated`, docs/design/graph-model/model.cn.md 5.2 and
-/// 5.3), so the value behind a gate is what its first ordinary input carries. A gate is a gate in a
-/// draft and in a published graph alike, so both answer through the same walk.
+/// changes nothing else (`camel/runtime/draft.h#ungated`, docs/design/graph-model/model.cn.md 5.2
+/// and 5.3), so the value behind a gate is what its first ordinary input carries. A gate is a gate
+/// in a draft and in a published graph alike, so both answer through the same walk.
 slot_t ungatedKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle  = norm.get<Handle *>(0);
     const NodeView node = viewOf(handle, "graph.ungated");

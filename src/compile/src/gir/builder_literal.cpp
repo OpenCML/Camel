@@ -616,8 +616,8 @@ node_handle_t Builder::coerceTo(node_handle_t node, Type *target, const GCT::nod
         }
     }
     // An array in a stream position is the stream it is read as there (design principles 5.4;
-    // docs/reference/streams.cn.md 2): the position is what accepts the array, and what it accepts is
-    // the array's elements in the element type the position states. The node is the one an
+    // docs/reference/streams.cn.md 2): the position is what accepts the array, and what it accepts
+    // is the array's elements in the element type the position states. The node is the one an
     // explicit `stream(xs)` builds; a stream value is read as a stream by its type, and no
     // conversion of that type turns an array into one.
     if (target->code() == TypeCode::Stream && source->code() == TypeCode::Array) {

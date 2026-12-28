@@ -1451,9 +1451,10 @@ GraphOrder orderOfGraph(const GCGraph &graph) {
 /// one), so a place in it is a sync or control edge either way, read from the edges themselves.
 ///
 /// An order edge is not one of them: it orders two nodes that both run and makes neither of them
-/// run (docs/design/evaluation/evaluation.cn.md 2), so an effect whose only company is an order edge stands on nothing. Read
-/// this way, this predicate is what refuses such a graph -- `test::order_only_effect` builds one on
-/// purpose by stripping every other edge of an effect, and the refusal names what is missing.
+/// run (docs/design/evaluation/evaluation.cn.md 2), so an effect whose only company is an order
+/// edge stands on nothing. Read this way, this predicate is what refuses such a graph --
+/// `test::order_only_effect` builds one on purpose by stripping every other edge of an effect, and
+/// the refusal names what is missing.
 ///
 /// An effect with none of these is in the graph and in no chain: nothing makes it run, which is
 /// what a rewrite that removes its last reader and forgets to hand its place on leaves behind.
@@ -1989,8 +1990,8 @@ std::vector<std::string> portDeclarationViolation(const camel::runtime::Program 
 /// (`camel::runtime::deadWrite`, which is where the judgement lives so that a pass and a test can
 /// ask it on its own), and a dead write is not an effect. Without that reading, a rewrite that
 /// drops the last closure capturing a variable cannot leave that variable's last write behind
-/// (design principles 11.1). This is the line the check below draws, and it is what makes it a check
-/// about *effects* rather than about every node: without it the invariant would ask a pure
+/// (design principles 11.1). This is the line the check below draws, and it is what makes it a
+/// check about *effects* rather than about every node: without it the invariant would ask a pure
 /// operation for a credential it never needs, and the first graph a program builds would fail it.
 bool nodeRunsForItsEffect(
     camel::facts::Store &facts, const camel::runtime::Program &program,
@@ -2311,9 +2312,9 @@ std::string introducedGraphsViolation(
 /// only when selected: by the optimizer's internal checks or graph::check_pass_boundary.
 /// A function-to-function type does not select preservation by itself.
 ///
-/// The commit checks of docs/design/evaluation/effect-facts.cn.md 4 are asked when `commitChecks` is
-/// set: a pass that rewrites through the graph module alone cannot build an effectful node, so for
-/// it "no extra effect, no lost order" is a theorem(see
+/// The commit checks of docs/design/evaluation/effect-facts.cn.md 4 are asked when `commitChecks`
+/// is set: a pass that rewrites through the graph module alone cannot build an effectful node, so
+/// for it "no extra effect, no lost order" is a theorem(see
 /// GraphIRPass::rewritesThroughTheGraphModuleOnly). Whether that theorem is read as a theorem or
 /// checked is the caller's answer and it is a build's: `commitChecksAskedOf` below. Effect
 /// containment is the item of 4.1 this commit lands; order completeness is the other one and is not
@@ -2602,11 +2603,11 @@ PassRunResult applyRegisteredPass(
         if (caller != nullptr) {
             caller->failWithErrorValue(pass->errorValue(), pass->errorCause());
         } else {
-            // A pass is `(f: F) => F!` (design principles 10.1): the value it ends with instead of a
-            // program IS its answer, and handing it to the caller is how that answer travels. With
-            // no caller there is nobody to hand it to, and dropping it would let the run
-            // go on as if the pass had succeeded. Nothing reaches this branch today (both call
-            // sites pass `this`), and the branch is here so that a future one cannot be silent.
+            // A pass is `(f: F) => F!` (design principles 10.1): the value it ends with instead of
+            // a program IS its answer, and handing it to the caller is how that answer travels.
+            // With no caller there is nobody to hand it to, and dropping it would let the run go on
+            // as if the pass had succeeded. Nothing reaches this branch today (both call sites pass
+            // `this`), and the branch is here so that a future one cannot be silent.
             if (ctx) {
                 ctx->rtmDiags()
                     ->of(RuntimeDiag::PassInternalError)

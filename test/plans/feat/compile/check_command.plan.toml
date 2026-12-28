@@ -85,6 +85,16 @@ expect_exit = 0
 expect_output_not_contains = ["EntryModuleMissingMain", "Error"]
 
 [[tests]]
+name = "run.library_without_main"
+desc = "A library module has no entry to run: running it as a program is refused with a diagnostic that names the missing entry point."
+case = "../../../cases/compile/entry_args/library_without_main.cml"
+backends = false
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::EntryModuleMissingMain"
+expect_output_contains = ["Entry module 'library_without_main' must define a resolvable 'main'"]
+
+[[tests]]
 name = "check.run_syntax_error_module_name"
 tier = "slow"
 desc = "Running a file that does not parse: the syntax diagnostic reads `(syntax_error)`, not `(main)`."

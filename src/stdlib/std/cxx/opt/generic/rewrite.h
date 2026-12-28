@@ -115,8 +115,8 @@ MergeKey mergeKeyOf(
 /// Whether `node` is computed after `wanted`: whether what `node` reads -- its value, `with`,
 /// control and sync inputs, walked back through the nodes on the way -- reaches `wanted`. An edge
 /// that ordered `wanted` after such a node would put the graph on a cycle of inputs, which the seal
-/// check refuses (docs/design/graph-model/storage.cn.md 4), so a wait may only be written on a node that does
-/// not read what waits.
+/// check refuses (docs/design/graph-model/storage.cn.md 4), so a wait may only be written on a node
+/// that does not read what waits.
 inline bool isComputedAfter(
     const camel::runtime::GraphTransaction &transaction, gc_node_ref_t node, gc_node_ref_t wanted,
     size_t maxWork = 8192) {
@@ -281,9 +281,9 @@ bool readsNoWrittenSlot(const camel::runtime::GraphTransaction &transaction, gc_
  * computation that may fault -- may not leave it leaning on an order edge: an order edge only
  * orders, it keeps nothing alive (3.3 as amended, 9.7). It hands that use to a `GATE` instead: one
  * data port reading the value that was there, one sync predecessor naming that node, the value
- * passed through unchanged (docs/design/graph-model/model.cn.md 5.3). A sync edge carries "used", so
- * the node still runs, while the other readers of the value are neither pushed behind a chain nor
- * pulled alive by one. Written back to source, it is a `sync` block.
+ * passed through unchanged (docs/design/graph-model/model.cn.md 5.3). A sync edge carries "used",
+ * so the node still runs, while the other readers of the value are neither pushed behind a chain
+ * nor pulled alive by one. Written back to source, it is a `sync` block.
  *
  * `removed` is the node whose going takes the reads; `alsoGoing` names nodes whose reads do not
  * count because they go away too (a dissolved branch and its join, the code of an arm that is not

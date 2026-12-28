@@ -3,8 +3,8 @@
 
 /*
  * A loop whose condition and body are regions of its graph, run in the frame of the graph by an
- * interpreter that walks the execution plan (ExecPlan::loops, docs/internals/exec-relation.cn.md 5). The
- * three events of a loop are loopBegin (the loop starts: its first state), loopTest (the
+ * interpreter that walks the execution plan (ExecPlan::loops, docs/internals/exec-relation.cn.md
+ * 5). The three events of a loop are loopBegin (the loop starts: its first state), loopTest (the
  * condition, if any, has run: stop the loop or bind the ports of the body) and loopEnd (the body
  * has run: take its result as the state and go back to the start of the round, or leave), with
  * the rules of loop_driver.h. An interpreter that walks the nodes calls stepLoops at each

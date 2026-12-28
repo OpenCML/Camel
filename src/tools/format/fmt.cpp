@@ -656,8 +656,8 @@ any Formatter::visitFuncDecl(cst::FuncDecl context) {
         }
         std::vector<string> clauses;
         if (const auto clause = context->get<cst::ResourceClause>()) {
-            // `uses [s, fs]` / `pure` after the result type (docs/design/evaluation/resources.cn.md 4), treated as a
-            // `when` clause is by the wrap rule.
+            // `uses [s, fs]` / `pure` after the result type (docs/design/evaluation/resources.cn.md
+            // 4), treated as a `when` clause is by the wrap rule.
             clauses.push_back(any_cast<string>(visitResourceClause(clause)));
         }
         if (const auto whenClause = context->get<cst::WhenClause>()) {
@@ -945,10 +945,10 @@ any Formatter::visitResourceDecl(cst::ResourceDecl context) {
         result += " = " + any_cast<string>(visitBracketIdents(members));
     } else if (name) {
         // The modifier after the name is a contextual word kept as a token of this declaration:
-        // `unordered` (docs/design/evaluation/resources.cn.md 4: any order of the accesses is allowed, so the
-        // resource has no order to keep) or `readonly` (design principles 11.3: nothing writes it).
-        // Every token after the name is written back, so a format keeps the word the input had
-        // instead of dropping one it does not know.
+        // `unordered` (docs/design/evaluation/resources.cn.md 4: any order of the accesses is
+        // allowed, so the resource has no order to keep) or `readonly` (design principles 11.3:
+        // nothing writes it). Every token after the name is written back, so a format keeps the
+        // word the input had instead of dropping one it does not know.
         const auto nameEnd = name->lastToken().index();
         for (size_t i = 0; i < context->childCount(); ++i) {
             const auto child = context->child(i);

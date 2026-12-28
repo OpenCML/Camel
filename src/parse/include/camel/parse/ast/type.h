@@ -251,10 +251,11 @@ class FuncTypeLoad : public TypeLoad {
     std::string whenText_;
 };
 
-/// The resources a function type publishes (docs/design/evaluation/resources.cn.md 4): `pure` says a call
-/// touches none, `uses [x, var fs]` names the parameters and the resources it touches. Attached to
-/// the function type it is written after; a declaration's clause is attached to the function type
-/// of its signature, so a body-less declaration and a function type carry the same thing.
+/// The resources a function type publishes (docs/design/evaluation/resources.cn.md 4): `pure` says
+/// a call touches none, `uses [x, var fs]` names the parameters and the resources it touches.
+/// Attached to the function type it is written after; a declaration's clause is attached to the
+/// function type of its signature, so a body-less declaration and a function type carry the same
+/// thing.
 class ResourceClauseLoad : public Load {
   public:
     ResourceClauseLoad() : Load(LoadType::ResourceClause) {}

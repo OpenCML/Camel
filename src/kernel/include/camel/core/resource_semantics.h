@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The resources of an operator (docs/design/operators/record.cn.md, section 1): what an operator reads
- * and writes besides its operands' values, declared as data so that a scheduler can tell two
+ * The resources of an operator (docs/design/operators/record.cn.md, section 1): what an operator
+ * reads and writes besides its operands' values, declared as data so that a scheduler can tell two
  * effects that touch the same thing from two that do not.
  *
  * Only some things have an identity a program can observe (design principles 3.3): a `var`
@@ -73,7 +73,8 @@ enum class ResourceClass : uint8_t {
     Ambient,
     /// A value with identity a handle type declares (`type Stream& = ...`); the resource's
     /// name is the declaring type's qualified name, and the value node tells one handle from
-    /// another (docs/design/evaluation/resources.cn.md 1). Two handles of one declaration are two resources.
+    /// another (docs/design/evaluation/resources.cn.md 1). Two handles of one declaration are two
+    /// resources.
     Handle,
 };
 
@@ -143,14 +144,14 @@ inline bool writes(AccessMode mode) { return mode != AccessMode::Read; }
 AccessMode uniteAccess(AccessMode left, AccessMode right);
 
 /// The modifiers a resource declaration writes (design principles 3.3, "资源修饰词说明写满足哪些
-/// 等式"; the framework is docs/design/evaluation/resources.cn.md). They say which of the four equalities
-/// an access to the resource satisfies, so a pass can decide what it may do with the access without
-/// knowing the operator: `unordered` (a write commutes with a write), `idempotent` (the same write
-/// twice is one), `overwriting` (a later write replaces an earlier one), `readonly` (no access ever
-/// writes it), `observed` (only written, and in the semantics writing it is nothing at all) and
-/// `exclusive` (its accesses may not interleave between the rounds of an `each`-family body: they
-/// are made inside an `atomic` block). `exclusive` says nothing about equalities: it is a promise
-/// about concurrency, not about what a pass may do with an access.
+/// 等式"; the framework is docs/design/evaluation/resources.cn.md). They say which of the four
+/// equalities an access to the resource satisfies, so a pass can decide what it may do with the
+/// access without knowing the operator: `unordered` (a write commutes with a write), `idempotent`
+/// (the same write twice is one), `overwriting` (a later write replaces an earlier one), `readonly`
+/// (no access ever writes it), `observed` (only written, and in the semantics writing it is nothing
+/// at all) and `exclusive` (its accesses may not interleave between the rounds of an `each`-family
+/// body: they are made inside an `atomic` block). `exclusive` says nothing about equalities: it is
+/// a promise about concurrency, not about what a pass may do with an access.
 ///
 /// **One record per resource, whichever entry states it.** A module's `resource` declaration and
 /// the C++ side that registers the resource fill the same struct, and `resourceIdentities` compares
@@ -344,9 +345,9 @@ struct ResourceSpec {
 };
 
 /**
- * The resources a function type publishes (docs/design/evaluation/resources.cn.md 4): what a call to a function
- * of this type touches, named in the callee's parameter numbering (with parameters first, then
- * ordinary ones, as `varMarks` numbers them).
+ * The resources a function type publishes (docs/design/evaluation/resources.cn.md 4): what a call
+ * to a function of this type touches, named in the callee's parameter numbering (with parameters
+ * first, then ordinary ones, as `varMarks` numbers them).
  *
  * `Generic` is a type without a resource clause: it promises nothing, and a call through it is
  * read conservatively. `Concrete` is what a declaration or an inferred body says; `pure` is the
@@ -460,12 +461,12 @@ inline void ambientCarriesExternal(ResourceSignature &signature) {
 /// Whether a call that touches `source` may stand where `target` is promised: one signature
 /// covers another when it allows no less, so the caller is told at least what it gets.
 ///
-/// This is the whole of the resource half of function assignability (docs/design/evaluation/resources.cn.md 4,
-/// design principles 3.3), and it is what "the resources the argument infers are within the
-/// resources the parameter asks for" means at a call. A `Generic` target promises nothing and
-/// covers anything; a `Generic` source cannot be proved to fit a `Concrete` target, so it does
-/// not cover it; a `pure` target covers a source that writes nothing (`writesSomething`), because
-/// a read is a dependency and not an effect.
+/// This is the whole of the resource half of function assignability
+/// (docs/design/evaluation/resources.cn.md 4, design principles 3.3), and it is what "the resources
+/// the argument infers are within the resources the parameter asks for" means at a call. A
+/// `Generic` target promises nothing and covers anything; a `Generic` source cannot be proved to
+/// fit a `Concrete` target, so it does not cover it; a `pure` target covers a source that writes
+/// nothing (`writesSomething`), because a read is a dependency and not an effect.
 bool covers(const ResourceSignature &target, const ResourceSignature &source);
 
 /// Whether one access falls under a selector of `target`'s `uses only` list. The question the
@@ -541,9 +542,9 @@ std::span<const std::string_view> standardResourceNames();
 std::string resourceDisplayName(std::string_view key);
 bool isStandardResource(std::string_view name);
 
-/// Whether values of `type` are handles (docs/design/evaluation/resources.cn.md 4): the type is a nominal type
-/// declaration written as a named reference type (`type Stream& = ...`). A handle is one resource
-/// per value; two values of the type are two resources.
+/// Whether values of `type` are handles (docs/design/evaluation/resources.cn.md 4): the type is a
+/// nominal type declaration written as a named reference type (`type Stream& = ...`). A handle is
+/// one resource per value; two values of the type are two resources.
 bool isHandleType(const type::Type *type);
 /// The resource name a handle of `type` carries: the declaration's qualified name
 /// (`module::Type`), empty when `type` is not a handle type.

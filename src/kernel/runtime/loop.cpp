@@ -630,8 +630,8 @@ void validateRuntimeLoopInterface(
         }
     } else if (valueType != nullptr && valueType->code() == TypeCode::Stream) {
         // A repetition whose own value is a stream delivers the values of its rounds as positions
-        // instead of collecting them (docs/reference/repetition.cn.md 5): what a round hands out is the
-        // element type. A state the body carries but the head does not declare reaches the name
+        // instead of collecting them (docs/reference/repetition.cn.md 5): what a round hands out is
+        // the element type. A state the body carries but the head does not declare reaches the name
         // after the loop through the terminal, not through a position: positions are the declared
         // states, a leading part of the state tuple. Whether a loop may deliver
         // follows from its form and its space; the builder decides it, and the value type it wrote

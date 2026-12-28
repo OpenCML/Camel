@@ -51,8 +51,8 @@ bool IOModule::load() {
         spec.accesses.insert(spec.accesses.end(), out.accesses.begin(), out.accesses.end());
         return spec;
     };
-    // What each touches (docs/design/operators/record.cn.md 1): raw mode writes the terminal, the readers
-    // read or read-modify-write it, so that they stay ordered against `input`.
+    // What each touches (docs/design/operators/record.cn.md 1): raw mode writes the terminal, the
+    // readers read or read-modify-write it, so that they stay ordered against `input`.
     //
     // All five operators name the one `console` resource (design principles 3.3: the terminal's
     // channels are one resource, so terminal mode, reading input and printing order each other).

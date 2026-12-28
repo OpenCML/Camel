@@ -51,7 +51,8 @@ bool FsModule::load() {
             {"remove", false},
             {"remove_dir", false},
         });
-    // What each touches (docs/design/operators/record.cn.md 1): the file system, outside the program.
+    // What each touches (docs/design/operators/record.cn.md 1): the file system, outside the
+    // program.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;

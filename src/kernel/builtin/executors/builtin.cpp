@@ -1102,9 +1102,9 @@ void registerBuiltinOperatorTraits() {
     // an entering takes one value as the type its call says and never asks the safety table, and a
     // refinement takes that value and checks the shape of the extent its call carries. A conversion
     // is what a program writes, and the safety table's answer is its fault (design principles 7.1,
-    // 10.x); a refinement's fault is stated by its own fault table (`declareFaults` below). A reader
-    // that only lowers or carries the value asks `takesItsOperandAsItsType`, which names all three;
-    // one whose answer differs among them writes the shapes it means.
+    // 10.x); a refinement's fault is stated by its own fault table (`declareFaults` below). A
+    // reader that only lowers or carries the value asks `takesItsOperandAsItsType`, which names all
+    // three; one whose answer differs among them writes the shapes it means.
     registry.declareShape("std:op/enter", camel::ops::OperShape::Entering);
     registry.declareShape("std:op/refine_extent", camel::ops::OperShape::Refining);
     registry.declareShape("std:op/fill", camel::ops::OperShape::Construction);

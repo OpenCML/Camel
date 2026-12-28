@@ -1025,13 +1025,14 @@ class OperatorTable {
     const TypeFolder *typeFolder(OperId id) const;
     const TypeFolder *typeFolder(std::string_view uri) const;
 
-    // ---- Semantics (docs/design/operators/record.cn.md, section 1) ------------------------------------
+    // ---- Semantics (docs/design/operators/record.cn.md, section 1)
+    // ------------------------------------
 
     /**
      * Declares (or replaces) the semantics of the operator `uri`, at module load time. The
-     * record is checked before it is published (docs/design/operators/record.cn.md 2); a record that fails is
-     * rejected with std::invalid_argument naming the operator and the reason, and the table
-     * is left as it was. The checks:
+     * record is checked before it is published (docs/design/operators/record.cn.md 2); a record
+     * that fails is rejected with std::invalid_argument naming the operator and the reason, and the
+     * table is left as it was. The checks:
      *
      *   1. `semantics.key` names `uri`; a replacement does not lower the version.
      *   2. It does not contradict the traits: an operator declared never to fault declares no
@@ -1061,9 +1062,9 @@ class OperatorTable {
      */
     void declareSemantics(std::string_view uri, sem::OperatorSemantics semantics);
 
-    /// Declares the resources of the operator `uri` (docs/design/operators/record.cn.md, section 1): its
-    /// semantics record gets them, a record of its own (`uri@1.0`, nothing else declared) when
-    /// it has none, otherwise the same record one minor version up. Checked as
+    /// Declares the resources of the operator `uri` (docs/design/operators/record.cn.md, section
+    /// 1): its semantics record gets them, a record of its own (`uri@1.0`, nothing else declared)
+    /// when it has none, otherwise the same record one minor version up. Checked as
     /// declareSemantics checks (check 5); throws std::invalid_argument when rejected.
     void declareResources(std::string_view uri, sem::ResourceSpec resources);
 

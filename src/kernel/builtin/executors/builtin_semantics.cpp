@@ -88,10 +88,10 @@ uint64_t bitsOf(const NumericType &t, int value) {
     return std::bit_cast<uint64_t>(static_cast<double>(value));
 }
 
-/// The laws of `+`, `-` and `*` over one numeric type (docs/design/operators/properties.cn.md 3): a sum is commutative
-/// and, on wrapping integers, exactly associative; a float sum has a neutral element of -0 for
-/// the sum and +0 for the difference; the product distributes over the sum; the difference is
-/// the sum of the negation.
+/// The laws of `+`, `-` and `*` over one numeric type (docs/design/operators/properties.cn.md 3): a
+/// sum is commutative and, on wrapping integers, exactly associative; a float sum has a neutral
+/// element of -0 for the sum and +0 for the difference; the product distributes over the sum; the
+/// difference is the sum of the negation.
 std::optional<BinaryAlgebra> binaryLaws(const std::string &name, const NumericType &t) {
     const std::string sum = std::string("std:op/add_") + t.suffix;
     BinaryLaw law{.element = t.type};

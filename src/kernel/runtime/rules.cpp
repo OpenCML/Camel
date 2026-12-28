@@ -70,8 +70,8 @@ class SideReader {
         }
         // A block whose value is pure and whose statements do not compute it reaches its result
         // through a GATE: the gate forwards the value and waits on the block's chain
-        // (docs/design/graph-model/model.cn.md 5.3). The value's own node cannot name that chain, so
-        // the side is read from the gate.
+        // (docs/design/graph-model/model.cn.md 5.3). The value's own node cannot name that chain,
+        // so the side is read from the gate.
         while (graph_.view().kindOf(tail) == camel::graph::NodeKind::Gate &&
                graph_.view().predecessors(tail, camel::graph::EdgeKind::Sync).empty()) {
             const gc_node_ref_t forwarded = camel::runtime::forwardedInputOf(graph_, tail);

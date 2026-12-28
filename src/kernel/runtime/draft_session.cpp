@@ -3078,11 +3078,11 @@ void RuntimeGraphDraftSession::askCommitChecks(
     const CommitEncoding &encoding, const camel::core::type::FunctionType *declaration,
     bool declarationStated) {
     // The commit checks of the effect analysis and of the calculus
-    // (docs/design/evaluation/effect-facts.cn.md 4), asked of every graph this commit changed, through
-    // the one function every commit path uses (`camel::runtime::commitViolation`): a pass written
-    // in Camel reaches a rewrite only through the graph module, and the graph module's `commit` is
-    // this commit, so this is the single place both paths answer the same question. A rewrite
-    // through the draft API that splices nodes in reaches it here too.
+    // (docs/design/evaluation/effect-facts.cn.md 4), asked of every graph this commit changed,
+    // through the one function every commit path uses (`camel::runtime::commitViolation`): a pass
+    // written in Camel reaches a rewrite only through the graph module, and the graph module's
+    // `commit` is this commit, so this is the single place both paths answer the same question. A
+    // rewrite through the draft API that splices nodes in reaches it here too.
     //
     // Asked by what the draft added, not by what the build is:
     // a draft that added an access is asked the effect and order

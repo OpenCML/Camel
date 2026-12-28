@@ -175,9 +175,9 @@ class Module : public std::enable_shared_from_this<Module> {
         std::vector<std::pair<std::string, std::string>> refs;
     };
 
-    /// A resource this module declares (docs/design/evaluation/resources.cn.md 1): `resource NAME` (an ambient
-    /// resource of its own), `resource NAME unordered idempotent` (the equalities the accesses of a
-    /// call satisfy -- design principles 3.3, "资源修饰词说明写满足哪些等式"), or
+    /// A resource this module declares (docs/design/evaluation/resources.cn.md 1): `resource NAME`
+    /// (an ambient resource of its own), `resource NAME unordered idempotent` (the equalities the
+    /// accesses of a call satisfy -- design principles 3.3, "资源修饰词说明写满足哪些等式"), or
     /// `resource NAME = [a, b]` (a group naming resources and other groups). A group's `members`
     /// are names as written; expand them once all modules are read (the GCT builder's
     /// resourceSignatureOf). Design principles 3.3: a resource is state with an identity, and a
@@ -266,7 +266,8 @@ class Module : public std::enable_shared_from_this<Module> {
     /// a reader of the tag reads it from the declaring module and never resolves the written
     /// type again.
     std::map<uint32_t, std::vector<camel::core::tag::ParamType>> tagParameterTypes_;
-    // ---- Resources (docs/design/evaluation/resources.cn.md 1) -----------------------------------------------
+    // ---- Resources (docs/design/evaluation/resources.cn.md 1)
+    // -----------------------------------------------
     std::map<std::string, ResourceDecl> resources_;
     // The declaration's name, then the signature of one overload (empty when the name cannot be
     // overloaded), to the facts or the granted numeric permissions.
@@ -490,7 +491,8 @@ class Module : public std::enable_shared_from_this<Module> {
     /// the module exports does not.
     entity_ns_ptr_t privateEntityNS() const;
 
-    // ---- Resources (docs/design/evaluation/resources.cn.md 1) -----------------------------------------------
+    // ---- Resources (docs/design/evaluation/resources.cn.md 1)
+    // -----------------------------------------------
 
     /// Declares `name` (namespace-qualified as written) as a resource. A second declaration of
     /// the same name replaces nothing: the caller reports it.

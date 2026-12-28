@@ -262,8 +262,8 @@ class Object {
     }
 
     /// One holder less. Returns true when this drop is the one that reached zero (and records it
-    /// in the header for the check mode, docs/internals/values-memory.cn.md 5). Release code queues the value; the
-    /// collector and the check mode drop the count without releasing the value.
+    /// in the header for the check mode, docs/internals/values-memory.cn.md 5). Release code queues
+    /// the value; the collector and the check mode drop the count without releasing the value.
     bool dropCount() noexcept {
         const int32_t now = loadCount();
         if (now > 1) {
@@ -285,8 +285,8 @@ class Object {
     }
 
     /// One holder less. While the collector still traces values it owns their lifetime
-    /// (docs/internals/values-memory.cn.md 5); only `CollectorMode::Count` releases on the spot, through
-    /// `release` and the worklist it starts.
+    /// (docs/internals/values-memory.cn.md 5); only `CollectorMode::Count` releases on the spot,
+    /// through `release` and the worklist it starts.
     void releaseCount() noexcept {
         if (dropCount() && releaseValuesAtZero()) {
             release();
@@ -309,8 +309,8 @@ class Object {
     }
 
     /// Makes every later change atomic: the sign flip, and nothing else. Which of the values this
-    /// one holds travel with it is the kind's answer (docs/internals/values-memory.cn.md 6, `markShared` beside the
-    /// kind).
+    /// one holds travel with it is the kind's answer (docs/internals/values-memory.cn.md 6,
+    /// `markShared` beside the kind).
     void markSharedCount() noexcept {
         const int32_t now = loadCount();
         if (now > 0) {
@@ -392,8 +392,9 @@ class Object {
         return static_cast<T *>(obj->clone(allocator, type, deep));
     }
 
-    /// The debug build's allocation site and owning thread (docs/internals/values-memory.cn.md 4); zero until the
-    /// value factory sets them. The shipping build has no fields to hold them and reports zero.
+    /// The debug build's allocation site and owning thread (docs/internals/values-memory.cn.md 4);
+    /// zero until the value factory sets them. The shipping build has no fields to hold them and
+    /// reports zero.
     void recordAllocationSite(uint32_t site, uint32_t thread) noexcept {
 #ifndef NDEBUG
         debugSite_   = site;
@@ -429,7 +430,8 @@ class Object {
     }
 
     enum : uint8_t {
-        /// The count reached zero (docs/internals/values-memory.cn.md 5: the check mode reports a value the tracer
+        /// The count reached zero (docs/internals/values-memory.cn.md 5: the check mode reports a
+        /// value the tracer
         /// still
         /// reached after its count had gone to zero).
         kFlagCountZero = 0x01,
@@ -452,10 +454,11 @@ class Object {
         kFlagFrameOwnsClosureCaptures = 0x80,
     };
 
-    // The object's own header (docs/internals/values-memory.cn.md 4), after the vtable pointer: 8 bytes. `kind` is
-    // how a release, a copy and a comparison can find what the value holds without a virtual call
-    // (docs/internals/values-memory.cn.md 4), and it is also what a size lookup goes by; `aux` is each kind's own
-    // small field (a rank, a tag). No size is recorded here: a release derives it from the kind.
+    // The object's own header (docs/internals/values-memory.cn.md 4), after the vtable pointer: 8
+    // bytes. `kind` is how a release, a copy and a comparison can find what the value holds without
+    // a virtual call (docs/internals/values-memory.cn.md 4), and it is also what a size lookup goes
+    // by; `aux` is each kind's own small field (a rank, a tag). No size is recorded here: a release
+    // derives it from the kind.
     int32_t count_ = 1;
     uint8_t kind_  = 0;
     uint8_t flags_ = 0;

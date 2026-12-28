@@ -453,7 +453,8 @@ Type *ArrayType::unify(Type *other) const {
 // Whether the pair is an entering, by the structure of the two types and not by the conversion
 // table (design principles 7.1, "entering is not a conversion"). An array type states two forms a
 // value goes into without a check: the open rank's rank-zero slot, which holds the element as the
-// rank-zero array that *is* it (5.4), and its own shape, which an array this type holds already has.
+// rank-zero array that *is* it (5.4), and its own shape, which an array this type holds already
+// has.
 bool ArrayType::castEntersFrom(Type *sourceType) const {
     if (sourceType == nullptr) {
         return false;

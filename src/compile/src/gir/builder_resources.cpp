@@ -167,14 +167,14 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
     std::map<uint32_t, BlockEffectOrder> blocks;
     // An effect is written in one block, and it also stands in every block further out, on the node
     // that owns the region between them: an owner runs as a whole with what is under it
-    // (docs/design/graph-model/model.cn.md 5.2, `nodeStandsForItsRegion`), and the owner is the node
-    // the commit's order check pairs a neighbour with (`runtime::orderIncomplete`: "an owner node
-    // answers for what is under it, and it is the owner that stands in the region around it").
+    // (docs/design/graph-model/model.cn.md 5.2, `nodeStandsForItsRegion`), and the owner is the
+    // node the commit's order check pairs a neighbour with (`runtime::orderIncomplete`: "an owner
+    // node answers for what is under it, and it is the owner that stands in the region around it").
     // Recording an arm's effect in the arm's block alone therefore left a statement written before
     // (or after) the branch and an effect inside it reaching one resource with no edge between
     // them -- the shape the front end published, and the shape an inline splice copies verbatim
-    // (docs/design/evaluation/evaluation.cn.md 7, 4), so the first commit that saw the copy refused it (design principles
-    // 3.3: effects on one resource run in the order they are written).
+    // (docs/design/evaluation/evaluation.cn.md 7, 4), so the first commit that saw the copy refused
+    // it (design principles 3.3: effects on one resource run in the order they are written).
     // `orderedAlready` is asked only where the node standing for a region meets its own block: the
     // block may already order the two -- a statement of a `sync` block is chained, and the chain
     // says every statement runs after the one before it -- and a second edge beside that path would

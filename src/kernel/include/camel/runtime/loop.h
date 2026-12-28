@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The LOOP node as its consumers see it (docs/design/structures/repetition.cn.md, section 6; the node card in
- * docs/design/graph-model/model.cn.md 4.1). A loop is an expression with a state (design principles 4.3):
+ * The LOOP node as its consumers see it (docs/design/structures/repetition.cn.md, section 6; the
+ * node card in docs/design/graph-model/model.cn.md 4.1). A loop is an expression with a state
+ * (design principles 4.3):
  *
  *     loop s1 = a1, ..., sk = ak (for x in xs)? (while c)? do b
  *
@@ -66,7 +67,8 @@ class GraphDraft;
 
 /// Where a loop's values sit: its k state values first, then its s collection slots. A loop's
 /// value and its body's per-round result put them in the same places, so both are answered here
-/// rather than by each reader adding the offset itself (docs/design/structures/repetition.cn.md, section 6).
+/// rather than by each reader adding the offset itself (docs/design/structures/repetition.cn.md,
+/// section 6).
 ///
 /// A plain value with no pointer in it: the executors and the plan keep a copy beside the numbers
 /// they already hold, so an answer is a copy of a record and never a call back into a graph.
@@ -262,12 +264,12 @@ slot_t loopStateValue(const LoopView &loop, slot_t value, size_t j);
 slot_t loopCollectedValue(const LoopView &loop, slot_t value, size_t c);
 
 /// Checks the LOOP node `node` of `graph` against its graphs and throws std::runtime_error with
-/// what is wrong (docs/design/graph-model/model.cn.md I13; op-semantics I18, I19): the condition graph has
-/// the k state ports and returns bool; the body graph has (the element and) the k
-/// state ports and returns the state; both have the same capture ports, as many as the node has
-/// With inputs, of the same types; each first value can be assigned to its state; the element
-/// port has the iterated array's element type. I20 holds by construction (EffectSummary is
-/// computed from the nodes).
+/// what is wrong (docs/design/graph-model/model.cn.md I13; op-semantics I18, I19): the condition
+/// graph has the k state ports and returns bool; the body graph has (the element and) the k state
+/// ports and returns the state; both have the same capture ports, as many as the node has With
+/// inputs, of the same types; each first value can be assigned to its state; the element port has
+/// the iterated array's element type. I20 holds by construction (EffectSummary is computed from the
+/// nodes).
 void validateRuntimeLoopInterface(const Program &program, const GCGraph *graph, gc_node_ref_t node);
 
 /// Gives up the in-place write of a loop body's array state: every update in `body` (the nodes of

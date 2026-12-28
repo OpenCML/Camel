@@ -62,7 +62,8 @@ class FunctionTypeFactory {
     FunctionTypeFactory() = default;
 
     void setExitType(Type *type) { exitType_ = type; }
-    /// The resources the signature publishes (docs/design/evaluation/resources.cn.md 4); Generic when not set.
+    /// The resources the signature publishes (docs/design/evaluation/resources.cn.md 4); Generic
+    /// when not set.
     void setResources(const sem::ResourceSignature &resources) { resources_ = resources; }
 
     /// Adds a `with` parameter. `recordsValue` marks a parameter whose argument must be a value

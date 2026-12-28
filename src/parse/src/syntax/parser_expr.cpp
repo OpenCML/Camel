@@ -1590,12 +1590,11 @@ void ParserImpl::parseTypeCasePattern() {
 }
 
 /// matchCase : 'case' pattern ('|' pattern)* whenClause? '=>' blockExpr
-/// The optional `when` is the guard of the case (docs/reference/statements.cn.md 4.2; design principles
-/// 6.4): the case
-/// is taken when its pattern matches *and* the condition holds. The condition is written in the
-/// one position a condition is written in (`when` before the body it guards, the same clause a
-/// declaration carries), so a `when` after the body is named rather than left as a token that
-/// did not fit (`SyntaxDiag::WhenAfterBody`).
+/// The optional `when` is the guard of the case (docs/reference/statements.cn.md 4.2; design
+/// principles 6.4): the case is taken when its pattern matches *and* the condition holds. The
+/// condition is written in the one position a condition is written in (`when` before the body it
+/// guards, the same clause a declaration carries), so a `when` after the body is named rather than
+/// left as a token that did not fit (`SyntaxDiag::WhenAfterBody`).
 void ParserImpl::parseMatchCase() {
     const size_t m = mark();
     bump();
@@ -1869,8 +1868,9 @@ void ParserImpl::parseEachHeadStruct() {
 /// What follows `do` is read as what follows `then`: `{ x: 1 }` is a struct, `{ 5 }` a block.
 /// A body written `...e` hands on the elements of `e` instead of one value: the round puts a
 /// whole segment into what the repetition hands out, where the round stands (
-/// docs/design/structures/join.cn.md 2). Only a loop whose head declares no state has that position -- a loop with
-/// a state hands on the next state, which is one value -- and the builder refuses the rest by name.
+/// docs/design/structures/join.cn.md 2). Only a loop whose head declares no state has that position
+/// -- a loop with a state hands on the next state, which is one value -- and the builder refuses
+/// the rest by name.
 void ParserImpl::parseLoop() {
     const size_t m = mark();
     bump();
@@ -1981,11 +1981,10 @@ void ParserImpl::parseLoopBody() {
 /// because what the head walks is a tuple and not a variant's fields. The body after `do` is read
 /// as what follows `then` is; it may be left out when the head names one variable, and then the
 /// body is that variable (a tuple pattern names one variable per sequence, so it needs `do`).
-/// `atomic` after the `do` makes the rounds indivisible (docs/design/evaluation/concurrency.cn.md 4), and is the
-/// only place the word is written; the block after it is the body.
-/// The word is a contextual keyword (scripts/context-keywords.mjs): it opens the head only when
-/// `for` follows it; `arrived` opens the arrived form only when `each` stands before it and `for`
-/// follows it.
+/// `atomic` after the `do` makes the rounds indivisible (docs/design/evaluation/concurrency.cn.md
+/// 4), and is the only place the word is written; the block after it is the body. The word is a
+/// contextual keyword (scripts/context-keywords.mjs): it opens the head only when `for` follows it;
+/// `arrived` opens the arrived form only when `each` stands before it and `for` follows it.
 void ParserImpl::parseEachExpr() {
     const size_t m = mark();
     bump(); // 'each'
@@ -2033,8 +2032,9 @@ void ParserImpl::parseEachExpr() {
     }
     if (cur_ == TK::KwDo && !panic_) {
         bump();
-        // `do atomic` is the one place the word is written (docs/design/evaluation/concurrency.cn.md 4): the
-        // round of an `each` family body is indivisible, and the block after it is that body.
+        // `do atomic` is the one place the word is written
+        // (docs/design/evaluation/concurrency.cn.md 4): the round of an `each` family body is
+        // indivisible, and the block after it is that body.
         if (cur_ == TK::KwAtomic) {
             parseEachAtomicBody();
         } else {

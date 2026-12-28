@@ -53,7 +53,8 @@ using namespace camel::core::type;
 
 namespace camel::compile::gct {
 
-// The resource model of a function type (docs/design/evaluation/resources.cn.md 4): short, as `Type` is.
+// The resource model of a function type (docs/design/evaluation/resources.cn.md 4): short, as
+// `Type` is.
 namespace sem = camel::core::sem;
 namespace res = camel::core::sem::resource;
 
@@ -348,10 +349,11 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
         } catch (const BuildAbortException &) {
         }
     }
-    // A resource declaration is registered before anything is lowered (docs/design/evaluation/resources.cn.md
-    // 1): a clause written above it reads it, and so does every signature. It lowers to no
-    // node, so it takes no part in the two passes below. The groups are checked once every
-    // member is known, so a group may name a resource declared later in the module.
+    // A resource declaration is registered before anything is lowered
+    // (docs/design/evaluation/resources.cn.md 1): a clause written above it reads it, and so does
+    // every signature. It lowers to no node, so it takes no part in the two passes below. The
+    // groups are checked once every member is known, so a group may name a resource declared later
+    // in the module.
     for (const auto &stmt : *stmtNodes) {
         if (stmt->type() != AST::LoadType::Stmt ||
             stmt->loadAs<AST::StmtLoad>()->stmtType() != AST::StmtType::Resource) {
@@ -1654,8 +1656,8 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
     // spelling and does anything else could not declare it (design principles 10.4), while `panic`
     // would claim the empty resource set (`pure`) merely by being written. A fault statement is not
     // a promise about effects: an operator that faults may still write `console` (design principles
-    // 3.6), and the resources a declaration publishes stay the operator's own (docs/design/evaluation/resources.cn.md
-    // 4).
+    // 3.6), and the resources a declaration publishes stay the operator's own
+    // (docs/design/evaluation/resources.cn.md 4).
     if ((reading.spelling || reading.panic) && reading.clause.form() == res::ClauseForm::Open) {
         return signature;
     }
@@ -1665,12 +1667,12 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
         throw BuildAbortException();
     }
     if (reading.clause.isPure()) {
-        // `pure` promises no write (docs/design/evaluation/resources.cn.md 4, step 5; design principles 3.3: a read
-        // is a dependency and not an effect, so what the body reads keeps the promise). The
-        // signature published here is the empty one, because the reads are the function's own
-        // business: a caller is told what it may assume, and what it may assume is that nothing is
-        // written. A `var` parameter is a value handed in and handed back, not a resource of the
-        // call, so it adds nothing to the promise.
+        // `pure` promises no write (docs/design/evaluation/resources.cn.md 4, step 5; design
+        // principles 3.3: a read is a dependency and not an effect, so what the body reads keeps
+        // the promise). The signature published here is the empty one, because the reads are the
+        // function's own business: a caller is told what it may assume, and what it may assume is
+        // that nothing is written. A `var` parameter is a value handed in and handed back, not a
+        // resource of the call, so it adds nothing to the promise.
         return signature;
     }
     if (reading.clause.form() == res::ClauseForm::Only) {

@@ -3,8 +3,8 @@
 
 /*
  * The semantics of an operator: the versioned record that every pass and back end reads to
- * understand an operator it does not know by name (docs/design/operators/record.cn.md, sections 1, 4 and
- * 6; design principles 8).
+ * understand an operator it does not know by name (docs/design/operators/record.cn.md, sections 1,
+ * 4 and 6; design principles 8).
  *
  * It sits beside the operator table's traits (camel/core/operator_table.h): the traits are the
  * five bits a hot path tests, the semantics are the richer facts a pass or a back end asks for
@@ -22,20 +22,23 @@
  *   Permission         the relaxations a program grants with the standard permission tags,
  *                      `finite_math` split into its four assumptions: one mask
  *
- * Phase 2 adds the index semantics (docs/design/operators/properties.cn.md 5, camel/core/index_semantics.h):
+ * Phase 2 adds the index semantics (docs/design/operators/properties.cn.md 5,
+ * camel/core/index_semantics.h):
  *
  *   indexing           the instantiation function: for the facts known at one call, the
  *                      iteration domain, the access map of every operand and the write map
  *   laws               the reduction laws (section 7) its instances combine contributions by
  *
- * Phase 4 adds the resources (docs/design/evaluation/resources.cn.md, camel/core/resource_semantics.h):
+ * Phase 4 adds the resources (docs/design/evaluation/resources.cn.md,
+ * camel/core/resource_semantics.h):
  *
  *   resources          what the operator reads and writes besides its operands' values: which
  *                      operand names which resource, which part of it, how it is accessed, how
  *                      the result relates to it, and whether running it is visible outside
  *                      the program
  *   definition         a Camel function, exported by a library module, that is the operator's
- *                      normative definition (docs/internals/operators.cn.md 4, camel/runtime/definitions.h)
+ *                      normative definition (docs/internals/operators.cn.md 4,
+ * camel/runtime/definitions.h)
  *
  * An operator's declaration says only what the operator does. Permissions are never part of
  * it: they are written by the program on its own code and stored on the graph, one mask per
@@ -133,7 +136,8 @@ std::optional<PermissionMask> parsePermission(std::string_view name);
 /// bits when all four are present. Empty for the empty set.
 std::string permissionsText(PermissionMask mask);
 
-// ---- Numeric semantics (docs/design/operators/properties.cn.md 2) -----------------------------------------------
+// ---- Numeric semantics (docs/design/operators/properties.cn.md 2)
+// -----------------------------------------------
 
 enum class NumericClass : uint8_t {
     /// Nothing declared: every permission is assumed to matter and nothing is known about
@@ -285,7 +289,8 @@ double stepUlps(const NumericSemantics &numeric);
 /// declare `declaredUlps` between them (see RewriteErrorBound).
 RewriteErrorBound rewriteErrorBound(PermissionMask needs, size_t steps, double declaredUlps);
 
-// ---- Binary algebra (docs/design/operators/properties.cn.md 3) -----------------------------------------------------
+// ---- Binary algebra (docs/design/operators/properties.cn.md 3)
+// -----------------------------------------------------
 
 /**
  * What a binary operator satisfies over one element type, declared beside the reduction laws
@@ -393,7 +398,8 @@ struct FaultSpec {
     bool operator==(const FaultSpec &) const = default;
 };
 
-// ---- Definition (docs/internals/operators.cn.md 4) ---------------------------------------------------------
+// ---- Definition (docs/internals/operators.cn.md 4)
+// ---------------------------------------------------------
 
 /// The value an optional operand has when a call leaves it out (softmax's axis: -1).
 using DefinitionDefault = std::variant<int64_t, double, bool>;
@@ -414,9 +420,9 @@ struct DefinitionParam {
 };
 
 /**
- * The definition of an operator (docs/internals/operators.cn.md 4; design principles 8.1: "a definition graph
- * is normative"): a function written in Camel, exported by a library module, that computes
- * exactly what the operator computes: the axis, the numeric stabilization, the accumulator
+ * The definition of an operator (docs/internals/operators.cn.md 4; design principles 8.1: "a
+ * definition graph is normative"): a function written in Camel, exported by a library module, that
+ * computes exactly what the operator computes: the axis, the numeric stabilization, the accumulator
  * type, every conversion. A kernel, fused or hand-written, must agree with it (bit for bit on
  * the correctly rounded and exact parts; within the declared bound on bounded functions).
  *
@@ -534,10 +540,11 @@ struct OperatorSemantics {
     std::optional<ElementCalls> elementCalls;
     /// The faults the operator can raise. nullopt: not declared, the operator's mayFault trait
     /// decides ("may fault, anyhow"). An empty list: the operator never decides to fail itself —
-    /// together with purity that is what makes a node freely schedulable (docs/design/evaluation/resources.cn.md
-    /// docs/design/graph-model/model.cn.md 5.2), so moving the node past another effect does not reorder a failure. It does
-    /// not promise that the process cannot run out of memory: that limit is the host's, reported at
-    /// the process boundary as RuntimeDiag::MemoryExhausted, and it belongs to no operator.
+    /// together with purity that is what makes a node freely schedulable
+    /// (docs/design/evaluation/resources.cn.md docs/design/graph-model/model.cn.md 5.2), so moving
+    /// the node past another effect does not reorder a failure. It does not promise that the
+    /// process cannot run out of memory: that limit is the host's, reported at the process boundary
+    /// as RuntimeDiag::MemoryExhausted, and it belongs to no operator.
     std::optional<std::vector<FaultSpec>> faults;
     /// The resources (camel/core/resource_semantics.h). nullopt: not declared, read
     /// conservatively from the traits (conservativeResources): a pure operator touches none;
@@ -594,13 +601,13 @@ struct OperatorSemantics {
     /// itemized its accesses yet says at least that they exist.
     Effect effect() const;
     /// The fact a debug observation is known by (design principles 3.1;
-    /// docs/design/evaluation/resources.cn.md 3): its whole semantic touch is an observed write, with no other
-    /// access, allocation, external effect or function operand.
-    /// Derived from the declared resources and never declared beside them; the debug channel is
-    /// readable by nobody in the language, so the semantic layer has nothing to see. Being passive
-    /// means the observation may run only when its value inputs are already computed and the
-    /// region it stands in already runs; it never makes a computation run. It is also why a
-    /// discarded observation is not an unused pure result and why no pass may recompute it.
+    /// docs/design/evaluation/resources.cn.md 3): its whole semantic touch is an observed write,
+    /// with no other access, allocation, external effect or function operand. Derived from the
+    /// declared resources and never declared beside them; the debug channel is readable by nobody
+    /// in the language, so the semantic layer has nothing to see. Being passive means the
+    /// observation may run only when its value inputs are already computed and the region it stands
+    /// in already runs; it never makes a computation run. It is also why a discarded observation is
+    /// not an unused pure result and why no pass may recompute it.
     bool passiveObservation() const;
     /// It reaches a resource outside the program: `externalEffect`, an access whose resource is
     /// not one of the program's own variables or objects, or a declaration that says so without

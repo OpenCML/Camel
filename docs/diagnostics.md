@@ -1142,7 +1142,7 @@ The right side of '{0}' is a type; write the interval as '(a..b)'.
 **Help**
 
 ```text
-'T..' is the stream type (design principles 5.4): the elements of 'T' that arrive one after another. An interval is an expression, and it is written in parentheses: (1..5).
+'T..' is the stream type (design principles 5.1): the elements of 'T' that arrive one after another. An interval is an expression, and it is written in parentheses: (1..5).
 ```
 
 **Example** (`test/cases/parse/rulings/stream_type_as_interval.cml`, run as `camel test/cases/parse/rulings/stream_type_as_interval.cml`)
@@ -1172,7 +1172,7 @@ A lambda is written 'func (x) { … }': a name standing before a '=>' that fits 
 **Help**
 
 ```text
-A lambda is a function declaration without a name (design principles 4.4): 'func (x) { x * x }' or 'func (x: int) => int { x }'. 'x => e' is not a lambda in either spelling: inside a rule body the '=>' is the rule's own arrow (rule r(x: int) { x => x }), so the two readings would collide and no unparenthesised spelling is added. What is written here is an expression followed by an arrow that fits nothing; if a rewrite was meant, it is declared with 'rule'.
+A lambda is a function declaration without a name (design principles 6.4): 'func (x) { x * x }' or 'func (x: int) => int { x }'. 'x => e' is not a lambda in either spelling: inside a rule body the '=>' is the rule's own arrow (rule r(x: int) { x => x }), so the two readings would collide and no unparenthesised spelling is added. What is written here is an expression followed by an arrow that fits nothing; if a rewrite was meant, it is declared with 'rule'.
 ```
 
 **Example** (`test/cases/parse/rulings/lambda_without_parentheses.cml`, run as `camel test/cases/parse/rulings/lambda_without_parentheses.cml`)
@@ -1240,7 +1240,7 @@ A declaration with no body names the implementation that computes it: write from
 **Help**
 
 ```text
-A declaration with no Camel body -- written `native`, or written with no block -- has no semantics of its own: its meaning is the implementation the clause names, so `from 'module:name'` says where that implementation lives (design principles 6.4). A function that has a body writes none; a declaration with neither is refused here.
+A declaration with no Camel body -- written `native`, or written with no block -- has no semantics of its own: its meaning is the implementation the clause names, so `from 'module:name'` says where that implementation lives (design principles 9.4). A function that has a body writes none; a declaration with neither is refused here.
 ```
 
 **Example** (`test/cases/compile/native/native_from_without_from.cml`, run as `camel test/cases/compile/native/native_from_without_from.cml`)
@@ -1266,13 +1266,13 @@ This range leaves an end out, and '{0}' reads a range's ends: a value with no fi
 **Help**
 
 ```text
-A range with an end left out ('a..', '..b', '..') is a value whose field is empty (design principles 4.2). A subscript fills the missing end in from the array it slices, but a reader that counts the integers -- 'to_array', 'len', a 'for' over the range -- has no end to count to. Write both ends where the range is read, or count to a condition with a counting 'while' loop, which is the form for counting until it stops.
+A range with an end left out ('a..', '..b', '..') is a value whose field is empty (design principles 6.2). A subscript fills the missing end in from the array it slices, but a reader that counts the integers -- 'to_array', 'len', a 'for' over the range -- has no end to count to. Write both ends where the range is read, or count to a condition with a counting 'while' loop, which is the form for counting until it stops.
 ```
 
 **Example** (`test/cases/parse/rulings/open_interval_read_len.cml`, run as `camel --diag-format short test/cases/parse/rulings/open_interval_read_len.cml`)
 
 ```camel
-// A reader that counts a range's integers needs both of its ends (design principles 4.2). A value
+// A reader that counts a range's integers needs both of its ends (design principles 6.2). A value
 // with an end left out is a value all the same -- a subscript fills the missing end in from the
 // array it slices -- but `len` reads the ends it counts between, so a range written with an end
 // left out is refused by name where the call is written: SyntaxDiag::OpenIntervalHasNoFinishedEnd,
@@ -1965,7 +1965,7 @@ This often occurs when a function without an explicit return type calls itself, 
 
 ```camel
 // Top-level declarations do not depend on the order they are written in (design principles
-// 10.1): a value uses values written after it, a function uses a value written after it, a
+// 14.1): a value uses values written after it, a function uses a value written after it, a
 // function without a declared return type is called before it is written.
 let area = pi * r * r
 let pi = 3.14159
@@ -2169,7 +2169,7 @@ Add a top-level main function or ensure it is registered as a direct root subgra
 **Example** (`test/cases/compile/entry_args/library_without_main.cml`, run as `camel test/cases/compile/entry_args/library_without_main.cml`)
 
 ```camel
-// A library module used by 12_modules.cml.
+// A library module: it has no `main`, so it cannot be run as a program.
 import { sqrt } from math
 
 export type Vec = { x: float, y: float }
@@ -2649,7 +2649,7 @@ The generic function '{0}' cannot be {1}.
 **Help**
 
 ```text
-A decorator is applied where the declaration is: '@d func f' is 'let f = d(f0)', and d takes the function as its value (design principles 6.1). A function that declares type parameters is instantiated where a call fixes them (design principles 5.5); a decorated declaration fixes none, so the decorator has no instance to take.
+A decorator is applied where the declaration is: '@d func f' is 'let f = d(f0)', and d takes the function as its value (design principles 9.1). A function that declares type parameters is instantiated where a call fixes them (design principles 7.5); a decorated declaration fixes none, so the decorator has no instance to take.
 ```
 
 **Example** (`test/cases/compile/generics/err_decorated.cml`, run as `camel test/cases/compile/generics/err_decorated.cml`)
@@ -2686,7 +2686,7 @@ The expansion '{0}' must range over exactly one pack: {1}.
 **Help**
 
 ```text
-A type expression written with '..' stands for one type per member of a pack, and the members come from one place: the rest parameter of the declaration, written '..xs: ...A', binds the pack 'A' to the types of the arguments a call leaves over (design principles 5.6). So the body of an expansion names that one pack, and the expansion is used where a call binds it.
+A type expression written with '..' stands for one type per member of a pack, and the members come from one place: the rest parameter of the declaration, written '..xs: ...A', binds the pack 'A' to the types of the arguments a call leaves over (design principles 7.6). So the body of an expansion names that one pack, and the expansion is used where a call binds it.
 ```
 
 **Example** (`test/cases/compile/rest_params/pack_expand_two_packs.cml`, run as `camel test/cases/compile/rest_params/pack_expand_two_packs.cml`)
@@ -3539,7 +3539,7 @@ A declaration written with a type takes a value of that type; nothing is convert
 ```camel
 // A one-dimensional constant that is not written as a nested literal at the position: it is an
 // `f32[4]` of four elements where the annotation states `f32[2, 2]`. 2 * 2 is its element count,
-// and that alone does not make it one array of that shape (design principles 5.1, 5.4): only a
+// and that alone does not make it one array of that shape (design principles 7.1, 7.4): only a
 // source whose own nesting already gives the shape -- a nested literal, a constant a folded
 // `reshape` names -- is read as the shape the position states. Nothing is reshaped to fit.
 
@@ -3567,7 +3567,7 @@ The type '{0}' is part of a cycle of types: {1}.
 **Help**
 
 ```text
-Each of these types needs the next one to be declared first, and the last needs the first: none of them can be. Remove one of the references that close the cycle. A type may contain itself only through an array, a map, a set or an enum (design principles 5.2).
+Each of these types needs the next one to be declared first, and the last needs the first: none of them can be. Remove one of the references that close the cycle. A type may contain itself only through an array, a map, a set or an enum (design principles 7.2).
 ```
 
 **Example** (`test/cases/compile/semantic/type_contains_itself.cml`, run as `camel --diag-format short test/cases/compile/semantic/type_contains_itself.cml`)
@@ -3596,14 +3596,14 @@ The annotation '@{0}' is not accepted: {1}.
 **Help**
 
 ```text
-A line that starts with '@' decorates the function declaration or the block that follows; '@name' and '@name<args>' are transformations, each called with the function or block as a value (design principles 6.1). Before a type declaration it is a type function applied to the type the declaration defines, which is its last type argument: '@D type T = E' is 'type T = D<E>' and '@D<a> type T = E' is 'type T = D<a, E>'; a generic declaration is decorated per instance, and a struct or enum hands the decorator the named type it declares. Attributes are facts written as tags: '#name', '#name(args)' or '#[a, b(v)]' (design principles 6.2); the retired attribute '@kernel' is the tag '#kernel'. '@name(args)' is no longer accepted (numeric permissions are tags, design principles 7.2), and '@vjp'/'@jvp' are declaration tags (design principles 8).
+A line that starts with '@' decorates the function declaration or the block that follows; '@name' and '@name<args>' are transformations, each called with the function or block as a value (design principles 9.1). Before a type declaration it is a type function applied to the type the declaration defines, which is its last type argument: '@D type T = E' is 'type T = D<E>' and '@D<a> type T = E' is 'type T = D<a, E>'; a generic declaration is decorated per instance, and a struct or enum hands the decorator the named type it declares. Attributes are facts written as tags: '#name', '#name(args)' or '#[a, b(v)]' (design principles 9.2); the retired attribute '@kernel' is the tag '#kernel'. '@name(args)' is no longer accepted (numeric permissions are tags, design principles 8.2), and '@vjp'/'@jvp' are declaration tags (design principles 9.8).
 ```
 
 **Example** (`test/cases/compile/tags/err_numeric_annotation.cml`, run as `camel test/cases/compile/tags/err_numeric_annotation.cml`)
 
 ```camel
 /// The removed `@numeric(...)` spelling: a located diagnostic points at the tag form that
-/// replaced it (design principles 7.2 made numeric permissions tags).
+/// replaced it (design principles 8.2 made numeric permissions tags).
 
 @numeric(contract)
 func main() {
@@ -3627,7 +3627,7 @@ None: choice: what to iterate instead is the writer's to write
 **Help**
 
 ```text
-A loop's 'for x in xs' visits the elements of xs in order (design principles 3.10): the elements of an array; the code points of a string, each a one-character string; the (key, value) pairs of a map, in key order (11.3); the sub-tensors of a tensor along its first dimension; the elements of a stream, one pull of its step function per round (5.4); and the integers of a value whose type declares how to walk it -- a range's iterator is such a declaration (5.4, 5.7). 'a..b' is the range value of the integers from 'a' to 'b - 1', left closed and right open, and a 'for' over it counts them without building the array (4.2).
+A loop's 'for x in xs' visits the elements of xs in order (design principles 4.3): the elements of an array; the code points of a string, each a one-character string; the (key, value) pairs of a map, in key order (11.3); the sub-tensors of a tensor along its first dimension; the elements of a stream, one pull of its step function per round (5.4); and the integers of a value whose type declares how to walk it -- a range's iterator is such a declaration (5.4, 5.7). 'a..b' is the range value of the integers from 'a' to 'b - 1', left closed and right open, and a 'for' over it counts them without building the array (4.2).
 ```
 
 **Example** (`test/cases/linear/loops/err_not_iterable.cml`, run as `camel --diag-format short test/cases/linear/loops/err_not_iterable.cml`)
@@ -4265,7 +4265,7 @@ The function cannot be differentiated: {0}.
 **Help**
 
 ```text
-grad and with_grad differentiate the first `with` parameter of a function that returns a float (design principles 9.9). Weights are `with` parameters; the remaining `with` parameters are constants and the ordinary parameters are data. Give the function a `with` parameter of a differentiable type, or wrap the value to differentiate in a lambda that makes it the first `with` parameter.
+grad and with_grad differentiate the first `with` parameter of a function that returns a float (design principles 12.1). Weights are `with` parameters; the remaining `with` parameters are constants and the ordinary parameters are data. Give the function a `with` parameter of a differentiable type, or wrap the value to differentiate in a lambda that makes it the first `with` parameter.
 ```
 
 **Example** (`test/cases/modules/autodiff/jax_names/has_aux_plain.cml`, run as `camel test/cases/modules/autodiff/jax_names/has_aux_plain.cml`)
@@ -4307,7 +4307,7 @@ Write the tag where its declaration says it belongs, or add the position to the 
 **Example** (`test/cases/compile/tags/err_position.cml`, run as `camel test/cases/compile/tags/err_position.cml`)
 
 ```camel
-/// A tag written where its declaration does not list it (design principles 6.2).
+/// A tag written where its declaration does not list it (design principles 9.2).
 export tag shape on type
 
 #shape
@@ -4533,7 +4533,7 @@ The tag '{0}' grants no numeric permission.
 **Help**
 
 ```text
-A requirement names a permission of design principles 7.2: reassociate, contract, approx_math, change_precision, nondeterministic, finite_math, no_nans, no_infs, no_signed_zeros or flush_subnormals.
+A requirement names a permission of design principles 8.2: reassociate, contract, approx_math, change_precision, nondeterministic, finite_math, no_nans, no_infs, no_signed_zeros or flush_subnormals.
 ```
 
 **Example** (`test/cases/modules/rules/err_requires_unknown.cml`, run as `camel test/cases/modules/rules/err_requires_unknown.cml`)
@@ -4567,7 +4567,7 @@ A rule may be preceded only by '#requires(...)', not by the tag '{0}'.
 **Help**
 
 ```text
-State the permissions the rule needs as tag arguments: '#requires(reassociate)' (design principles 7.2).
+State the permissions the rule needs as tag arguments: '#requires(reassociate)' (design principles 8.2).
 ```
 
 **Example** (`test/cases/modules/rules/err_rule_tag.cml`, run as `camel test/cases/modules/rules/err_rule_tag.cml`)
@@ -4633,7 +4633,7 @@ The tag '{0}' is declared with the name of a tag of the language.
 **Help**
 
 ```text
-A numeric permission (design principles 7.2) and its group and `strict` (7.4) are tags of the core, and a program may not declare a tag of that name: the core's tag would still be what '#{0}' means, and the declaration would never be read. Rename the tag.
+A numeric permission (design principles 8.2) and its group and `strict` (7.4) are tags of the core, and a program may not declare a tag of that name: the core's tag would still be what '#{0}' means, and the declaration would never be read. Rename the tag.
 ```
 
 **Example** (`test/cases/compile/tags/err_tag_shadows_permission.cml`, run as `camel test/cases/compile/tags/err_tag_shadows_permission.cml`)
@@ -4821,7 +4821,7 @@ The type '{0}' has no fields for a 'static for' to walk.
 **Help**
 
 ```text
-A 'static for' walks a struct or an ordinary tuple. A 'T?' or 'T!' and a mutable cell are leaves (design principles 13.5), not tuples; handle them with 'match type' first.
+A 'static for' walks a struct or an ordinary tuple. A 'T?' or 'T!' and a mutable cell are leaves (design principles 14.6), not tuples; handle them with 'match type' first.
 ```
 
 **Example** (`test/cases/compile/static_expansion/static_for_not_composite.cml`, run as `camel test/cases/compile/static_expansion/static_for_not_composite.cml`)
@@ -5075,7 +5075,7 @@ The type of the parameter '{0}' of this lambda is not written and cannot be infe
 **Help**
 
 ```text
-A lambda takes the type of a parameter it does not write from the function type of the position it stands in: an argument to a parameter of function type, the value of a declared type, or the result of a function whose result type is a function type (design principles 5.9). Write the type ('({0}: int) => ...'), or move the lambda to such a position.
+A lambda takes the type of a parameter it does not write from the function type of the position it stands in: an argument to a parameter of function type, the value of a declared type, or the result of a function whose result type is a function type (design principles 7.9). Write the type ('({0}: int) => ...'), or move the lambda to such a position.
 ```
 
 **Example** (`test/cases/compile/lambda_inference/no_expected.cml`, run as `camel test/cases/compile/lambda_inference/no_expected.cml`)
@@ -5175,7 +5175,7 @@ None: choice: the repair is a decision only the writer can make
 **Help**
 
 ```text
-'indices ts' walks the positions of an ordinary tuple: it needs a value of tuple type (a tuple variable or a tuple literal). A struct has named fields; walk it with 'fields T'. A 'T?' or 'T!' and a mutable cell are leaves (design principles 13.5).
+'indices ts' walks the positions of an ordinary tuple: it needs a value of tuple type (a tuple variable or a tuple literal). A struct has named fields; walk it with 'fields T'. A 'T?' or 'T!' and a mutable cell are leaves (design principles 14.6).
 ```
 
 **Example** (`test/cases/compile/static_expansion/indices_not_tuple.cml`, run as `camel test/cases/compile/static_expansion/indices_not_tuple.cml`)
@@ -5621,7 +5621,7 @@ One node has one value for a fact. Write one of the tags here, or put the other 
 
 ```camel
 /// Two placements on one node give one attribute key two values: a conflict, not a
-/// choice left to declaration order (docs/design/gpu/README.cn.md 2.1).
+/// choice left to declaration order (docs/design/targets/gpu/placement.cn.md 2).
 
 import tiles
 
@@ -7226,7 +7226,7 @@ This body reads the spelling of the program, and its type does not declare it.
 **Help**
 
 ```text
-Reading the spelling is a capability a signature writes in the same clause as 'pure' and 'uses': the name of a graph or of a function, the source position of a node, its creation number and the order it was created in, and the text it shows. A body whose type does not write 'spelling' is one the compiler guarantees reads none of them, so a rule, a 'when' condition and a pass built without it cannot depend on how the program was written (design principles 9.5). Write 'spelling' in the declaration's clause to say the body may read them, or stop reading them -- to pick one of two functions, hand the function value to the transform instead of finding it by name, and to order two nodes, use the canonical order 'nodes' gives.
+Reading the spelling is a capability a signature writes in the same clause as 'pure' and 'uses': the name of a graph or of a function, the source position of a node, its creation number and the order it was created in, and the text it shows. A body whose type does not write 'spelling' is one the compiler guarantees reads none of them, so a rule, a 'when' condition and a pass built without it cannot depend on how the program was written (design principles 10.4). Write 'spelling' in the declaration's clause to say the body may read them, or stop reading them -- to pick one of two functions, hand the function value to the transform instead of finding it by name, and to order two nodes, use the canonical order 'nodes' gives.
 ```
 
 **Example** (`test/cases/trans/spelling/undeclared.cml`, run as `camel test/cases/trans/spelling/undeclared.cml`)
@@ -7567,7 +7567,7 @@ Two declarations of '{0}' both apply to the type '{1}': '{2}' and '{3}'.
 **Help**
 
 ```text
-A 'when' condition is what makes two declarations of one signature different overloads (design principles 4.4): each must cover the types the other does not. Narrow the conditions so that no type satisfies both, or give the declarations parameter types that cannot both accept one call.
+A 'when' condition is what makes two declarations of one signature different overloads (design principles 6.4): each must cover the types the other does not. Narrow the conditions so that no type satisfies both, or give the declarations parameter types that cannot both accept one call.
 ```
 
 **Example** (`test/cases/compile/native/when_arms_overlap.cml`, run as `camel test/cases/compile/native/when_arms_overlap.cml`)
@@ -7619,13 +7619,13 @@ None: choice: the repair is a decision only the writer can make
 **Help**
 
 ```text
-`..` is the interval `a..b` (design principles 4.2): the integers from 'a' to 'b - 1' as the array 'int[]', left closed and right open, as the slice 't[a..b]' is, and its two operands must be two `int`s. `<>` is the composition `f <> g`: the lambda `func (x) { g(f(x)) }`, so 'f' is unary and 'g' takes what 'f' returns, and its two operands must be functions. Nothing else is composed or bounded, so `1 <> 2` is refused where `1..2` is an interval.
+`..` is the interval `a..b` (design principles 6.2): the integers from 'a' to 'b - 1' as the array 'int[]', left closed and right open, as the slice 't[a..b]' is, and its two operands must be two `int`s. `<>` is the composition `f <> g`: the lambda `func (x) { g(f(x)) }`, so 'f' is unary and 'g' takes what 'f' returns, and its two operands must be functions. Nothing else is composed or bounded, so `1 <> 2` is refused where `1..2` is an interval.
 ```
 
 **Example** (`test/cases/compile/stream/comp_operand_mismatch.cml`, run as `camel test/cases/compile/stream/comp_operand_mismatch.cml`)
 
 ```camel
-// A text is not an integer, and `..` is the interval of two integers (design principles 4.2), so
+// A text is not an integer, and `..` is the interval of two integers (design principles 6.2), so
 // the compiler refuses the two ends and names what it does take.
 
 func main() sync {
@@ -7651,14 +7651,14 @@ None: choice: the repair is a decision only the writer can make
 **Help**
 
 ```text
-The composition `f <> g` is the lambda `func (x) { g(f(x)) }` (design principles 4.2): 'f' takes the one argument the composed function takes, and 'g' takes the result of 'f'. Write the lambda with the parameters you mean.
+The composition `f <> g` is the lambda `func (x) { g(f(x)) }` (design principles 6.2): 'f' takes the one argument the composed function takes, and 'g' takes the result of 'f'. Write the lambda with the parameters you mean.
 ```
 
 **Example** (`test/cases/compile/stream/comp_operand_not_unary.cml`, run as `camel test/cases/compile/stream/comp_operand_not_unary.cml`)
 
 ```camel
 // The left operand of `<>` is unary, because the composition is the lambda `(x) => g(f(x))`
-// (design principles 4.2): `add2` takes two parameters, so the construct has no reading.
+// (design principles 6.2): `add2` takes two parameters, so the construct has no reading.
 
 func add2(a: int, b: int) => int {
     return a + b
@@ -7719,17 +7719,17 @@ None: choice: which instance the operand stands for is the writer's to say, and 
 **Help**
 
 ```text
-The name of a generic function stands for no one function until a position fixes its types (design principles 5.5). The composition `f <> g` is the lambda `func (x) { g(f(x)) }` (design principles 4.2), and the type the whole expression is expected to have is what gives that lambda its parameter type and instantiates what it calls: `let h: (x: int) => int = ident <> ident` composes `ident::<int>`, as `func (x) { ident(ident(x)) }` does under the same type. With no expected function type, write the instance each operand is: `ident::<int> <> ident::<int>`. Only a name that is generic is refused here; an operand of a type the construct cannot take stays CompOperandMismatch.
+The name of a generic function stands for no one function until a position fixes its types (design principles 7.5). The composition `f <> g` is the lambda `func (x) { g(f(x)) }` (design principles 6.2), and the type the whole expression is expected to have is what gives that lambda its parameter type and instantiates what it calls: `let h: (x: int) => int = ident <> ident` composes `ident::<int>`, as `func (x) { ident(ident(x)) }` does under the same type. With no expected function type, write the instance each operand is: `ident::<int> <> ident::<int>`. Only a name that is generic is refused here; an operand of a type the construct cannot take stays CompOperandMismatch.
 ```
 
 **Example** (`test/cases/compile/stream/comp_operand_generic.cml`, run as `camel test/cases/compile/stream/comp_operand_generic.cml`)
 
 ```camel
 // A name of a generic function says no instance of it until a position fixes its types (design
-// principles 5.5), and nothing here does: the composition stands in a `let` with no declared
+// principles 7.5), and nothing here does: the composition stands in a `let` with no declared
 // type, so neither the operand nor the whole expression has a function type to take the instance
 // from. The refusal is the composition's own, and it says what the operand is and both ways to
-// settle it (design principles 5.5: a name of a generic function is an instance only
+// settle it (design principles 7.5: a name of a generic function is an instance only
 // where a position fixes its type arguments).
 
 func ident::<T>(x: T) => T {
@@ -7759,7 +7759,7 @@ The range 'range({0}, {1}, 0)' has a step of 0, so it is no sequence of integers
 **Help**
 
 ```text
-The integers of `range(a, b, step)` are `a`, `a + step`, ... below `b`, so the step decides which integers the range holds: a step that does not move names no one sequence, whatever the bounds are (design principles 4.2). The step is a constant here, so the call can never be right and the refusal is at the call, where the step is written. Give a non-zero step, or write the interval `a..b` when the step is 1. A step that is not constant is a fault of the run instead (RuntimeDiag::InvalidArgument).
+The integers of `range(a, b, step)` are `a`, `a + step`, ... below `b`, so the step decides which integers the range holds: a step that does not move names no one sequence, whatever the bounds are (design principles 6.2). The step is a constant here, so the call can never be right and the refusal is at the call, where the step is written. Give a non-zero step, or write the interval `a..b` when the step is 1. A step that is not constant is a fault of the run instead (RuntimeDiag::InvalidArgument).
 ```
 
 **Example** (`test/cases/compile/static_expansion/static_loop_sequence_range_step_zero.cml`, run as `camel test/cases/compile/static_expansion/static_loop_sequence_range_step_zero.cml`)
@@ -7867,7 +7867,7 @@ The slice 't[range(a, b, s)]' has a step of 0, so it takes no element at all, wh
 **Help**
 
 ```text
-A slice takes every step-th element from its start, so the step decides which elements it has: with a positive step 'a', 'a + step', ... below 'b', and with a negative one backwards from the start. A step that does not move names no slice, so a constant step of 0 is refused where it is written (design principles 5.4). Give a non-zero step, or write 't[a..b]' when the step is 1. A step that is not constant is a fault of the run instead (RuntimeDiag::InvalidArgument).
+A slice takes every step-th element from its start, so the step decides which elements it has: with a positive step 'a', 'a + step', ... below 'b', and with a negative one backwards from the start. A step that does not move names no slice, so a constant step of 0 is refused where it is written (design principles 7.4). Give a non-zero step, or write 't[a..b]' when the step is 1. A step that is not constant is a fault of the run instead (RuntimeDiag::InvalidArgument).
 ```
 
 **Example** (`test/cases/linear/faults/subscript_step_zero_const.cml`, run as `camel test/cases/linear/faults/subscript_step_zero_const.cml`)
@@ -8092,7 +8092,7 @@ A signature is a promise the compiler checks against the resources the function 
 ```camel
 // `pure` says a call writes nothing. The body of `say` writes the standard output, so the
 // signature promises something the body does not keep: the declaration is refused where it is
-// written, and the resource the clause leaves out is named (design effects plan, step 5).
+// written, and the resource the clause leaves out is named (docs/design/evaluation/resources.cn.md, step 4).
 
 /// The clause promises no write; the body writes `console`.
 func say() => int pure sync {
@@ -8122,7 +8122,7 @@ The type '{0}' mentions itself through a collection: recursion through an array,
 **Help**
 
 ```text
-A type may reach itself indirectly, through an array, a map, a set or an enum (design principles 5.2), and the shape that needs is not built here: write the type without mentioning itself. Containing itself directly, as a struct field of its own type, is a different error: `ModuleTypeCycle`.
+A type may reach itself indirectly, through an array, a map, a set or an enum (design principles 7.2), and the shape that needs is not built here: write the type without mentioning itself. Containing itself directly, as a struct field of its own type, is a different error: `ModuleTypeCycle`.
 ```
 
 **Example** (`test/cases/compile/semantic/type_recursion_through_map.cml`, run as `camel --diag-format short test/cases/compile/semantic/type_recursion_through_map.cml`)
@@ -8151,7 +8151,7 @@ An enum is declared in a type declaration ('type Shape = enum ...') and its type
 **Help**
 
 ```text
-An enum is a named type (design principles 5.3): `type Shape = enum { Circle(float), Dot }` declares it, and `Shape` is what is written where a value of it is expected. The variants are written in the `type` declaration and nowhere else.
+An enum is a named type (design principles 7.3): `type Shape = enum { Circle(float), Dot }` declares it, and `Shape` is what is written where a value of it is expected. The variants are written in the `type` declaration and nowhere else.
 ```
 
 **Example** (`test/cases/compile/semantic/enum_where_type_expected.cml`, run as `camel --diag-format short test/cases/compile/semantic/enum_where_type_expected.cml`)
@@ -8184,7 +8184,7 @@ A struct comprehension takes its field names from 'fields T', and 'indices' walk
 **Help**
 
 ```text
-A struct value is written as one value per field name, and `indices` walks the positions of a tuple, so a struct comprehension over it would have nothing to name its fields with (design principles 5.2). A tuple comprehension has one element per position, which is what `indices` gives.
+A struct value is written as one value per field name, and `indices` walks the positions of a tuple, so a struct comprehension over it would have nothing to name its fields with (design principles 7.2). A tuple comprehension has one element per position, which is what `indices` gives.
 ```
 
 **Example** (`test/cases/compile/static_expansion/indices_struct_comprehension.cml`, run as `camel test/cases/compile/static_expansion/indices_struct_comprehension.cml`)
@@ -8217,7 +8217,7 @@ The pattern '{0}' takes a value of type 'T?' or 'T!' apart, and this value has t
 **Help**
 
 ```text
-The patterns that bind are the fixed forms of the two marks (design principles 3.8): `error e` reads the error out of a `T!`, and a plain name reads the value out of a `T?` or a `T!`. Over any other type there is no mark to take apart, so the value is read with a literal pattern or '_'.
+The patterns that bind are the fixed forms of the two marks (design principles 3.7): `error e` reads the error out of a `T!`, and a plain name reads the value out of a `T?` or a `T!`. Over any other type there is no mark to take apart, so the value is read with a literal pattern or '_'.
 ```
 
 **Example** (`test/cases/compile/not_supported/pattern_identifier.cml`, run as `camel test/cases/compile/not_supported/pattern_identifier.cml`)
@@ -8253,7 +8253,7 @@ Cannot infer the type argument '{0}' of '{1}': the empty literal '[]' states no 
 **Help**
 
 ```text
-A variable takes its type from where it stands, and an empty literal states no element type, so the position '[]' is written in is the only thing that can fix the variable - and a generic parameter states none (design principles 5.1, 5.2). Write the type argument ('show::<f32>([])'), or give the literal a position whose type it can take ('let e: f32[] = []').
+A variable takes its type from where it stands, and an empty literal states no element type, so the position '[]' is written in is the only thing that can fix the variable - and a generic parameter states none (design principles 7.1, 7.2). Write the type argument ('show::<f32>([])'), or give the literal a position whose type it can take ('let e: f32[] = []').
 ```
 
 **Example** (`test/cases/compile/native/tensor_show_empty_array.cml`, run as `camel test/cases/compile/native/tensor_show_empty_array.cml`)
@@ -8532,7 +8532,7 @@ The type function '{0}' is not applicable: {1}.
 **Help**
 
 ```text
-A type function computes a type from types at compile time (design principles 21): `ElementOf<T>` is the element of an array or a set, `PayloadOf<T>` the `U` of `U?` or `U!`, and `KeyOf<T>` and `ValueOf<T>` the key and value types of a map, and `RowsOf<T>` the array whose first-dimension elements are `T`; a program writes its own with `type F<T> = ...`, whose body may be a `match type`. It is called with `F<...>` where a type is written, and it accepts only the types it is defined for.
+A type function computes a type from types at compile time (design principles 7.6): `ElementOf<T>` is the element of an array or a set, `PayloadOf<T>` the `U` of `U?` or `U!`, and `KeyOf<T>` and `ValueOf<T>` the key and value types of a map, and `RowsOf<T>` the array whose first-dimension elements are `T`; a program writes its own with `type F<T> = ...`, whose body may be a `match type`. It is called with `F<...>` where a type is written, and it accepts only the types it is defined for.
 ```
 
 **Example** (`test/cases/compile/type_packs/length_mismatch.cml`, run as `camel test/cases/compile/type_packs/length_mismatch.cml`)
@@ -8722,14 +8722,14 @@ None: choice: the repair is a decision only the writer can make
 **Help**
 
 ```text
-A tag is a compile-time fact attached to a declaration or to the nodes of a region (design principles 6.2): it is read before the program runs, never called and never passed. A value of that name takes a declaration of its own -- a function, a constant or a variable.
+A tag is a compile-time fact attached to a declaration or to the nodes of a region (design principles 9.2): it is read before the program runs, never called and never passed. A value of that name takes a declaration of its own -- a function, a constant or a variable.
 ```
 
 **Example** (`test/cases/compile/tags/err_tag_as_value.cml`, run as `camel test/cases/compile/tags/err_tag_as_value.cml`)
 
 ```camel
 /// A tag name written where a value belongs. A tag keeps its name and does not enter the value
-/// namespace (design principles 6.2), so the report says the
+/// namespace (design principles 9.2), so the report says the
 /// name is a tag -- not that the name is undeclared, which it is not.
 
 tag label(x: int) on func
@@ -8790,7 +8790,7 @@ The rule '{0}' and the rule '{1}' both have '{2}' with {3} operand(s) as the hea
 **Help**
 
 ```text
-A transform finds a rule for a primitive by the operator its left side is written with, the number of operands it takes, and then by the types its parameters are written with: two laws of one operator that name different parameter types are two laws -- `T[]`'s `t[0]` is the element and `T[...]`'s `t[0]` is the open-rank array (design principles 5.4) -- and the engine answers with the one the operand's own type enters. Two laws that write the same parameter types have nothing left to be told apart by: which of them applies would be decided by the order they are written in, and the program would mean different things depending on where a rule sits. Merge the two into one rule whose right side covers both cases, write one of them with a parameter type the other does not write (`T[...]` in place of `T`), or give one of them a left side with a different operator -- and remember that `-x` and `x - w` are two primitives, not one.
+A transform finds a rule for a primitive by the operator its left side is written with, the number of operands it takes, and then by the types its parameters are written with: two laws of one operator that name different parameter types are two laws -- `T[]`'s `t[0]` is the element and `T[...]`'s `t[0]` is the open-rank array (design principles 7.4) -- and the engine answers with the one the operand's own type enters. Two laws that write the same parameter types have nothing left to be told apart by: which of them applies would be decided by the order they are written in, and the program would mean different things depending on where a rule sits. Merge the two into one rule whose right side covers both cases, write one of them with a parameter type the other does not write (`T[...]` in place of `T`), or give one of them a left side with a different operator -- and remember that `-x` and `x - w` are two primitives, not one.
 ```
 
 **Example** (`test/cases/compile/rulesets/rulesets.err_duplicate_head.cml`, run as `camel test/cases/compile/rulesets/rulesets.err_duplicate_head.cml`)
@@ -9191,14 +9191,14 @@ The resource '{0}' is declared 'readonly', but the clause '{1}' writes it.
 **Help**
 
 ```text
-A `readonly` resource is only ever read (design principles 9.12, 15.5): the graph a function is, and the spelling of a name, are representations nothing that runs writes, so no call can declare a write of one and two accesses to it never conflict and need no order. Drop the `var` and write the entry as a read (`uses {0}`), or drop `readonly` from `resource {0}` if the program really writes it.
+A `readonly` resource is only ever read (design principles 11.3, 3.3): the graph a function is, and the spelling of a name, are representations nothing that runs writes, so no call can declare a write of one and two accesses to it never conflict and need no order. Drop the `var` and write the entry as a read (`uses {0}`), or drop `readonly` from `resource {0}` if the program really writes it.
 ```
 
 **Example** (`test/cases/effects/err_write_readonly_resource.cml`, run as `camel test/cases/effects/err_write_readonly_resource.cml`)
 
 ```camel
 // `graph` is declared `readonly`: nothing that runs writes the graph a function is, so a clause
-// cannot declare a write of it (design principles 9.12, 15.5). `uses var graph` is that write, and
+// cannot declare a write of it (design principles 11.3, 3.3). `uses var graph` is that write, and
 // it is a type error -- the diagnostic names the resource and the modifier that forbids it.
 //
 // `readonly_resource_read.cml` is the same program with the bare entry, and it compiles.
@@ -9274,7 +9274,7 @@ This value has type '{0}', and the position it stands in has type '{1}': getting
 **Help**
 
 ```text
-A step the compiler inserts to make two types meet always succeeds (design principles 5.1, "entering is not a conversion"); a conversion that checks a value is the program's to write, and it fails when the value does not fit. Nothing is converted implicitly between numbers, and a shape the position fixes is not checked on the value's behalf. Write the conversion where the value stands ('T(x)' or 'x as T'), or give the position a type the value enters by itself.
+A step the compiler inserts to make two types meet always succeeds (design principles 7.1, "entering is not a conversion"); a conversion that checks a value is the program's to write, and it fails when the value does not fit. Nothing is converted implicitly between numbers, and a shape the position fixes is not checked on the value's behalf. Write the conversion where the value stands ('T(x)' or 'x as T'), or give the position a type the value enters by itself.
 ```
 
 **Example** (`test/cases/compile/tagged/err_enter_needs_cast.cml`, run as `camel test/cases/compile/tagged/err_enter_needs_cast.cml`)
@@ -9519,14 +9519,14 @@ This call writes back into '{0}' twice.
 **Help**
 
 ```text
-Each 'var' argument is a write-back into the caller's name, so two arguments that name the same place are two write-backs into one target, and the callee's final value for it would be two values. Which element a subscript names is known only at run time, so the name is what is judged (design principles 3.5, 198). Hand two different names, or take the value out first and pass the result back afterwards.
+Each 'var' argument is a write-back into the caller's name, so two arguments that name the same place are two write-backs into one target, and the callee's final value for it would be two values. Which element a subscript names is known only at run time, so the name is what is judged (design principles 3.5). Hand two different names, or take the value out first and pass the result back afterwards.
 ```
 
 **Example** (`test/cases/compile/var_writeback/duplicate_root_refused.cml`, run as `camel test/cases/compile/var_writeback/duplicate_root_refused.cml std::fvm`)
 
 ```camel
 // Two `var` arguments of one call that name the same place: the write-back has one target, so the
-// callee's final value for it would be two values (design principles 3.5, 198). Which element a
+// callee's final value for it would be two values (design principles 3.5). Which element a
 // subscript names is known only at run time, so the name is what is judged.
 
 func combine(var x: int, var y: int) => int {
@@ -9556,7 +9556,7 @@ A `var` at the top level of a module has nothing to rebind: write `let`.
 **Help**
 
 ```text
-A module's top level is evaluated once, so a name written there is bound once and no later statement rebinds it: `var` says the name may be rebound, and at the top level nothing can (design principles 205). A value a module keeps across calls and its own functions change is a resource -- the module declares it and the functions name it in `uses` (3.3); a value nothing writes is a `let`. Write `let`, or declare a resource for the value that is written.
+A module's top level is evaluated once, so a name written there is bound once and no later statement rebinds it: `var` says the name may be rebound, and at the top level nothing can (design principles 14.1). A value a module keeps across calls and its own functions change is a resource -- the module declares it and the functions name it in `uses` (3.3); a value nothing writes is a `let`. Write `let`, or declare a resource for the value that is written.
 ```
 
 **Example** (`test/cases/compile/module_root/top_level_var_refused.cml`, run as `camel --diag-format short test/cases/compile/module_root/top_level_var_refused.cml`)
@@ -9779,7 +9779,7 @@ A module's top level declares values and constants; a write outside the program 
 **Help**
 
 ```text
-A module's top level is evaluated once, when the module is loaded, so printing or writing a file there would happen before `main` runs -- in every program that imports the module, whether or not it reads the value (design principles 205: a write is a root of the region it is written in, and an import runs no code). A value the top level computes from its own declarations is a constant; a call that reaches outside -- a `sync` function, or an operator that writes a resource -- belongs in a function, which `main` or a function it calls runs.
+A module's top level is evaluated once, when the module is loaded, so printing or writing a file there would happen before `main` runs -- in every program that imports the module, whether or not it reads the value (design principles 14.1: a write is a root of the region it is written in, and an import runs no code). A value the top level computes from its own declarations is a constant; a call that reaches outside -- a `sync` function, or an operator that writes a resource -- belongs in a function, which `main` or a function it calls runs.
 ```
 
 **Example** (`test/cases/compile/module_root/top_level_effect_refused.cml`, run as `camel --diag-format short test/cases/compile/module_root/top_level_effect_refused.cml`)
@@ -9924,7 +9924,7 @@ The exported function '{0}' writes no return type.
 **Help**
 
 ```text
-A module that imports an exported function reads its declaration and never its body (design principles 4.4), and a function that is not generic has no head parameter the result could depend on, so what it gives is written after `=>`. A private function may leave the return type out and have it inferred from the body, and a generic one may leave it out and have it inferred for each instance. Write `=> T` after the parameter list.
+A module that imports an exported function reads its declaration and never its body (design principles 6.4), and a function that is not generic has no head parameter the result could depend on, so what it gives is written after `=>`. A private function may leave the return type out and have it inferred from the body, and a generic one may leave it out and have it inferred for each instance. Write `=> T` after the parameter list.
 ```
 
 **Example** (`test/cases/compile/module_root/exported_result_refused.cml`, run as `camel --diag-format short test/cases/compile/module_root/exported_result_refused.cml`)
@@ -9956,14 +9956,14 @@ The body of '{0}' gives no value, and the function declares '{1}'.
 **Help**
 
 ```text
-A function that declares a value hands one on: end its body with an expression of that type, or write 'return <value>'. A body whose last statement only writes -- 'println(...)', an assignment to a name outside it -- gives nothing, and so does an empty body; a function whose whole work is that declares 'void'. A 'main' is a function like any other: its value is the program's result, and a 'main' that declares 'void' gives nothing as that result (design principles 9.8).
+A function that declares a value hands one on: end its body with an expression of that type, or write 'return <value>'. A body whose last statement only writes -- 'println(...)', an assignment to a name outside it -- gives nothing, and so does an empty body; a function whose whole work is that declares 'void'. A 'main' is a function like any other: its value is the program's result, and a 'main' that declares 'void' gives nothing as that result (design principles 10.6).
 ```
 
 **Example** (`test/cases/compile/semantic/body_gives_no_value.cml`, run as `camel test/cases/compile/semantic/body_gives_no_value.cml`)
 
 ```camel
 /// A `main` that declares `int` and gives nothing at all: the body ends without a value, and a
-/// function that declares a value must hand one on (design principles 9.8: `main` is a function like
+/// function that declares a value must hand one on (design principles 10.6: `main` is a function like
 /// any other).
 func main() => int sync {
 }
@@ -10008,7 +10008,7 @@ The name '{0}' is a value, not a type: {1}.
 **Help**
 
 ```text
-A `constas` parameter is a compile-time value and a dimension name is one too, so neither is a type and neither can stand where a type is written: the right-hand side of a type declaration, or an annotation. The declaration says which parameters take a value (`type Buf<T, constas n: int> = T[n]`), and a use writes such a value as `const n` (`Buf<f32, const 4>`), which is the position that reads a value (design principles 5.4, 5.6).
+A `constas` parameter is a compile-time value and a dimension name is one too, so neither is a type and neither can stand where a type is written: the right-hand side of a type declaration, or an annotation. The declaration says which parameters take a value (`type Buf<T, constas n: int> = T[n]`), and a use writes such a value as `const n` (`Buf<f32, const 4>`), which is the position that reads a value (design principles 7.4, 7.6).
 ```
 
 **Example** (`test/cases/compile/constas/err_constas_type_value_as_type.cml`, run as `camel test/cases/compile/constas/err_constas_type_value_as_type.cml`)
@@ -10016,7 +10016,7 @@ A `constas` parameter is a compile-time value and a dimension name is one too, s
 ```camel
 /// A value parameter is a value, not a type: the right-hand side of a type declaration is a type
 /// expression, so writing the parameter there says nothing a type can be made of (design
-/// principles 5.4, 5.6).
+/// principles 7.4, 7.6).
 type Bad<T, constas n: int> = n
 
 func main() sync {
@@ -10040,7 +10040,7 @@ The call of '{0}' reaches the operator '{1}', which is declared '{2}', and this 
 **Help**
 
 ```text
-A declaration that carries '#{2}' says its implementation's result may change with the schedule (design principles 10.5, contract 6: a faster nondeterministic implementation, a GPU atomic reduction and the like), and the definite implementation of an operator stays its spec. A call of such an implementation is a use of the permission, so it may only appear in code that grants it: a permission tag marks the code it grants to (7.5), and a call site outside that code uses a permission it was not granted. Grant '#{2}' on the function or on the block that holds the call, or call an operator that has a definite implementation.
+A declaration that carries '#{2}' says its implementation's result may change with the schedule (design principles 8.8, contract 6: a faster nondeterministic implementation, a GPU atomic reduction and the like), and the definite implementation of an operator stays its spec. A call of such an implementation is a use of the permission, so it may only appear in code that grants it: a permission tag marks the code it grants to (7.5), and a call site outside that code uses a permission it was not granted. Grant '#{2}' on the function or on the block that holds the call, or call an operator that has a definite implementation.
 ```
 
 **Example** (`test/cases/compile/tags/nondeterministic_needs_grant.cml`, run as `camel test/cases/compile/tags/nondeterministic_needs_grant.cml`)
@@ -10071,7 +10071,7 @@ This round assigns to '{1}', which is declared outside the body of the '{0}': th
 **Help**
 
 ```text
-An 'each' (and an 'each arrived', which hands out the rounds' values by the order they finish) promises nothing about the order in which its rounds run (design principles 3.6), so a value one round wrote would be read by what follows the repetition whatever the other rounds did, and by a round on another thread while this one is still running. A 'loop for ... do' carries a value from one round to the next through its state, and a resource carries one across threads ('state::fetch_add', 'state::set').
+An 'each' (and an 'each arrived', which hands out the rounds' values by the order they finish) promises nothing about the order in which its rounds run (design principles 4.2), so a value one round wrote would be read by what follows the repetition whatever the other rounds did, and by a round on another thread while this one is still running. A 'loop for ... do' carries a value from one round to the next through its state, and a resource carries one across threads ('state::fetch_add', 'state::set').
 ```
 
 **Example** (`test/cases/consistency/comprehension/err_each_writes_outside.cml`, run as `camel --diag-format short test/cases/consistency/comprehension/err_each_writes_outside.cml std::fvm`)
@@ -10378,7 +10378,7 @@ The dimension name '{0}' is also the name of a runtime variable here.
 **Help**
 
 ```text
-A dimension name lives only in types (design principles 5.4): it cannot name a parameter or a local variable of the same function. Write another name for the extent or for the variable.
+A dimension name lives only in types (design principles 7.4): it cannot name a parameter or a local variable of the same function. Write another name for the extent or for the variable.
 ```
 
 **Example** (`test/cases/compile/array_shape/err_dimension_name_is_parameter.cml`, run as `camel test/cases/compile/array_shape/err_dimension_name_is_parameter.cml std::nvm`)
@@ -10616,7 +10616,7 @@ The name '{0}' is a field name in this 'static for', not a number: a dimension e
 **Help**
 
 ```text
-A 'static for' over a struct walks its fields and binds each round to the field's name; over an enum it binds the variant's name. Those are names, not numbers, so writing one into a type's extent is not a shape. A walk over a tuple or a constant sequence binds the round's integer position, which a dimension expression may write ('int[i]', 'int[i + 1]'); a plain 'let n = 4' is not one of these either (design principles 5.4; types.cn.md 5.2).
+A 'static for' over a struct walks its fields and binds each round to the field's name; over an enum it binds the variant's name. Those are names, not numbers, so writing one into a type's extent is not a shape. A walk over a tuple or a constant sequence binds the round's integer position, which a dimension expression may write ('int[i]', 'int[i + 1]'); a plain 'let n = 4' is not one of these either (design principles 7.4; types.cn.md 5.2).
 ```
 
 **Example** (`test/cases/compile/constas/err_static_for_field_dimension.cml`, run as `camel test/cases/compile/constas/err_static_for_field_dimension.cml`)
@@ -10858,7 +10858,7 @@ Only a value of type 'T?' can be null. In the arm of 'if x != null' the name 'x'
 
 ```camel
 // A value that cannot be null may be compared with `null`: the result is fixed, and the
-// compiler warns (design principles 3.8).
+// compiler warns (design principles 3.7).
 func main() sync {
     let a = 1
     println(a == null) // line 5: warned, always false
@@ -11768,7 +11768,7 @@ A graph runs from its entry node to its exit node. A rewrite may replace either 
 **Example** (`test/cases/effects/declared.cml`, run as `camel test/cases/effects/declared.cml std::cxx::inline std::opt`)
 
 ```camel
-// What a call touches, written on the declaration (design effects plan 3.1): a resource of the
+// What a call touches, written on the declaration (docs/design/evaluation/resources.cn.md 4): a resource of the
 // module, a group of them, a handle type and `uses` on a handle parameter and on a group. How it
 // touches each one is written the way a parameter is (design principles 3.3): an entry without
 // `var` reads the resource and one with `var` writes it. A variable is never written in a clause --
@@ -11925,7 +11925,7 @@ An operator node's ordinary ports are the arguments of the declaration it names,
 **Example** (`test/cases/effects/declared.cml`, run as `camel test/cases/effects/declared.cml std::cxx::inline std::opt`)
 
 ```camel
-// What a call touches, written on the declaration (design effects plan 3.1): a resource of the
+// What a call touches, written on the declaration (docs/design/evaluation/resources.cn.md 4): a resource of the
 // module, a group of them, a handle type and `uses` on a handle parameter and on a group. How it
 // touches each one is written the way a parameter is (design principles 3.3): an entry without
 // `var` reads the resource and one with `var` writes it. A variable is never written in a clause --
@@ -11996,12 +11996,12 @@ The graph, permanent and meta spaces hold the compiled program (its runtime grap
 **Example** (`test/cases/compile/stream/interval_loop_not_materialised.cml`, run as `camel --gc heap_limit_mb=8 test/cases/compile/stream/interval_loop_not_materialised.cml std::nvm`)
 
 ```camel
-// `for` over a stream builds no array (design principles 4.2): the rounds are the integers the
+// `for` over a stream builds no array (design principles 6.2): the rounds are the integers the
 // repetition hands out one at a time, so two million rounds run where an `int[]` of the same
 // interval does not fit the heap cap the plan sets (`int64` x 2,000,000 is 16 MB, the cap is 8).
 //
 // A loop over a counted range hands the sequence of its states as an array
-// (`docs/design/release/reference/repetition.cn.md`), so the interval is walked through the stream
+// (`docs/reference/repetition.cn.md`), so the interval is walked through the stream
 // its rounds make. The loop carries the count in an outer `var`; after the loop that name is the
 // final state, and the sequence of states is not kept. The consumer takes the stream as a
 // parameter, and the repetition is bound where the consumer's argument is written.
@@ -12135,7 +12135,7 @@ Convert the value to a supported type before the call.
 // The spatial kernels -- `conv2d` and its gradients, the pooling ones and the batch-norm ones --
 // take f32 and f64 tensors, and no other element type. An integer tensor is refused at the call
 // with a diagnostic naming the operator, the argument's element type and the set the kernel
-// takes. It is never narrowed to f32 (design principles 5.1, 13.1).
+// takes. It is never narrowed to f32 (design principles 7.1, 13.4).
 //
 // The file keeps the name it had when the set was f32 alone: it was the case that pinned an f64
 // tensor being refused, and f64 is one of the two element types these kernels are instantiated
@@ -12200,7 +12200,7 @@ The operator was given an argument it cannot take; the message names the argumen
 ```camel
 // The step of a stepped range is not always a constant: when it is not, the step is the run's and
 // a step of 0 is the fault building the range raises there (RuntimeDiag::InvalidArgument), because
-// the refusal of a constant step cannot see it (design principles 4.2). A step that is not 0 is the
+// the refusal of a constant step cannot see it (design principles 6.2). A step that is not 0 is the
 // sequence it names; `counted` answers that sequence as an array, so the conversion from the range
 // to the array is what shows the integers.
 
@@ -12270,7 +12270,7 @@ None: runtime: the fault is raised while the program runs, and the repair is in 
 **Message**
 
 ```text
-The gradient of a value of type '{0}' has element type '{1}': {2}. A gradient must have the element type of the value it is the gradient of (design principles 9.9); accumulated as it is, the value would be read at the wrong width and answer with a number that is not the derivative.
+The gradient of a value of type '{0}' has element type '{1}': {2}. A gradient must have the element type of the value it is the gradient of (design principles 12.1); accumulated as it is, the value would be read at the wrong width and answer with a number that is not the derivative.
 ```
 
 **Help**
@@ -12322,7 +12322,7 @@ Cannot convert {0} to {1}: {2}.
 **Help**
 
 ```text
-A conversion whose value does not fit the target type is a fault (design principles 5.1): a float that is NaN, infinite or beyond the integer's range, an integer beyond the range of a narrower integer type, or a text that is a number the type cannot hold (out of range, which is not the same as text that is not a number: that is InvalidNumberText). Check the value before converting it, or clamp it (min, max) to the range of the target.
+A conversion whose value does not fit the target type is a fault (design principles 7.1): a float that is NaN, infinite or beyond the integer's range, an integer beyond the range of a narrower integer type, or a text that is a number the type cannot hold (out of range, which is not the same as text that is not a number: that is InvalidNumberText). Check the value before converting it, or clamp it (min, max) to the range of the target.
 ```
 
 **Example** (`test/cases/consistency/faults/float_to_int_range.cml`, run as `camel test/cases/consistency/faults/float_to_int_range.cml std::fvm`)
@@ -12702,7 +12702,7 @@ The operator '{0}' takes a differentiable value through its with parameter {1} (
 **Help**
 
 ```text
-A value that depends on a differentiated parameter must not lose its gradient (design principles 9.9). A derivative rule for '{0}' has to accumulate the value's gradient into that with parameter; a with parameter that is configuration takes no gradient, so a value is passed there only when its gradient can be returned.
+A value that depends on a differentiated parameter must not lose its gradient (design principles 12.1). A derivative rule for '{0}' has to accumulate the value's gradient into that with parameter; a with parameter that is configuration takes no gradient, so a value is passed there only when its gradient can be returned.
 ```
 
 **Example** (`test/cases/modules/autodiff/value_with_refusal.cml`, run as `camel test/cases/modules/autodiff/value_with_refusal.cml`)
@@ -12847,7 +12847,7 @@ Name a device this machine has (--devices <ordinal>), or drop the operator that 
 
 ```camel
 /// `tiles::benchmark` on a scope a pass has cut: what is left to measure is the plan of each
-/// segment (docs/design/gpu/README.cn.md 2.1-2.3, 2.5). The values a segment's inputs take are
+/// segment (docs/design/targets/gpu/placement.cn.md 2, 3). The values a segment's inputs take are
 /// bound by the call that runs it, while the scope runs; a report made before that call has none,
 /// and samples taken from inputs nothing wrote would measure values that are not the program's.
 /// The report says so instead of taking them.
@@ -12927,7 +12927,7 @@ The transpose of '{0}' needs the shape of {1}, and the type '{2}' does not state
 **Help**
 
 ```text
-A type states the extents its declaration writes and no others: `float[2, 3]` states `[2, 3]`, `float[]` is `float[?]` -- one dimension and no length -- and `float[...]` states neither a rank nor a length, so {1} declares no extents in the type '{2}' (design principles 5.4; the same rule is what `SemanticDiag::ExtentOfNeedsStatedShape` states where a program asks a type for extents). A bare transposition requires the shape of every parameter to come from its type, and `transpose(f)` is handed the cotangent of the result and nothing else: the cotangent does not say how many positions the parameter has, and with no residual carrying the shape the declaration is the only place left. Two writings make it readable, both measured here. Write the extents the parameter's value has in its declaration -- 'func total(x: float[...])' becomes 'func total(x: float[2, 3])' -- and 'transpose(total)(1.0)' answers ([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]]) by `sum_from_type_t`, the law that reads `extent_of` off the type. Or keep the open declaration and reach the transposition through `vjp`, whose jvp rule states the shape as a residual for `sum_stated_t` to read: 'vjp(total)' over the same 'x: float[...]' answers value=21.0 dL/dx=[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]].
+A type states the extents its declaration writes and no others: `float[2, 3]` states `[2, 3]`, `float[]` is `float[?]` -- one dimension and no length -- and `float[...]` states neither a rank nor a length, so {1} declares no extents in the type '{2}' (design principles 7.4; the same rule is what `SemanticDiag::ExtentOfNeedsStatedShape` states where a program asks a type for extents). A bare transposition requires the shape of every parameter to come from its type, and `transpose(f)` is handed the cotangent of the result and nothing else: the cotangent does not say how many positions the parameter has, and with no residual carrying the shape the declaration is the only place left. Two writings make it readable, both measured here. Write the extents the parameter's value has in its declaration -- 'func total(x: float[...])' becomes 'func total(x: float[2, 3])' -- and 'transpose(total)(1.0)' answers ([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]]) by `sum_from_type_t`, the law that reads `extent_of` off the type. Or keep the open declaration and reach the transposition through `vjp`, whose jvp rule states the shape as a residual for `sum_stated_t` to read: 'vjp(total)' over the same 'x: float[...]' answers value=21.0 dL/dx=[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]].
 ```
 
 **Example** (`test/cases/modules/autodiff/transpose_needs_parameter_shape.cml`, run as `camel test/cases/modules/autodiff/transpose_needs_parameter_shape.cml std::fvm`)
@@ -13188,7 +13188,7 @@ An `edit` block is a declaration position: the type it writes is the whole promi
 **Example** (`test/cases/compile/edit_view/declared_signature_mismatch.cml`, run as `camel test/cases/compile/edit_view/declared_signature_mismatch.cml std::nvm`)
 
 ```camel
-// Design `docs/design/graph-editing/README.cn.md` section 8, the signature half: the declaration
+// Design `docs/design/graph-editing/edit.cn.md` section 4, the signature half: the declaration
 // the commit answers for is not the function the draft holds.
 //
 // The block's type is the one written outside it -- `let g: ((x: int, y: int) => int)!` -- and that
@@ -13436,7 +13436,7 @@ None: choice: which each-family body the work belongs to, or that it needs no bl
 **Help**
 
 ```text
-`do atomic` is written after the `do` of an `each` or `each arrived` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里).
+`do atomic` is written after the `do` of an `each` or `each arrived` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (docs/design/evaluation/concurrency.cn.md 4: `Atomic` 区域只出现在 `EACH` 的体里).
 ```
 
 **Example** (`test/cases/effects/atomic_blocks_empty.cml`, run as `camel test/cases/effects/atomic_blocks_empty.cml test::atomic`)
@@ -13470,7 +13470,7 @@ The fault is raised when a range whose stop has no value reaches a reader that c
 **Example** (`test/cases/compile/stream/open_range_has_no_rounds.cml`, run as `camel test/cases/compile/stream/open_range_has_no_rounds.cml std::nvm`)
 
 ```camel
-// A range with no end names no rounds (design principles 4.2): the counted form asks the value how
+// A range with no end names no rounds (design principles 6.2): the counted form asks the value how
 // many integers it holds, and an open range has no answer to that -- `range_count` faults
 // `RangeWithoutEnd` where it reads the missing end. A loop over such a value therefore refuses
 // where it would have begun, rather than counting on for ever.

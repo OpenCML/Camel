@@ -367,10 +367,11 @@ int64_t extremumAllInt(ReduceOp op, const Array *input) {
 }
 
 int64_t argExtremumAll(ReduceOp op, const Array *input) {
-    // The position of the first extremum in the stored order (design principles 8.7). `beyondExtreme`
-    // is the axis form's comparison (minmax.h), so the whole-tensor form and the axis form say the
-    // same thing about NaN, -0 and a tie: the first NaN wins, +0 is above -0, the earlier position
-    // stays. A tie therefore keeps the smallest position, which is the one this fold keeps.
+    // The position of the first extremum in the stored order (design principles 8.7).
+    // `beyondExtreme` is the axis form's comparison (minmax.h), so the whole-tensor form and the
+    // axis form say the same thing about NaN, -0 and a tie: the first NaN wins, +0 is above -0, the
+    // earlier position stays. A tie therefore keeps the smallest position, which is the one this
+    // fold keeps.
     return dispatchDType(input->dtype(), [&]<typename T>() -> int64_t {
         const T *src    = input->dataAs<T>();
         const bool max  = op == ReduceOp::ArgMax;

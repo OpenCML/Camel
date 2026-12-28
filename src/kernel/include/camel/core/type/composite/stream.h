@@ -22,10 +22,10 @@ namespace camel::core::type {
  * the container says so (SemanticDiag::StreamInContainer).
  *
  * The types a stream's consumption reaches are part of its type, the way a function type's clause
- * is (docs/reference/streams.cn.md 4; design principles 3.3): `T.. uses fs` is the stream of `T` whose
- * producer reads or writes `fs` while a consumer pulls it, and a consumer's footprint includes that
- * resource. The clause is the type's own, not a term the consumer adds at the call: `T..` is an
- * open position and `T.. uses fs` names what pulling it reaches.
+ * is (docs/reference/streams.cn.md 4; design principles 3.3): `T.. uses fs` is the stream of `T`
+ * whose producer reads or writes `fs` while a consumer pulls it, and a consumer's footprint
+ * includes that resource. The clause is the type's own, not a term the consumer adds at the call:
+ * `T..` is an open position and `T.. uses fs` names what pulling it reaches.
  *
  * Interned: one element type and one resource signature give one object, so `T..` is one type
  * however it is reached — written as a suffix, named by a `type` alias, instantiated from a generic

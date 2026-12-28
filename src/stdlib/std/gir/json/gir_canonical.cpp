@@ -602,9 +602,10 @@ class CanonicalDocument {
 
     // ---- types ----------------------------------------------------------------------------
 
-    /// What a declaration is, apart from the name it was written with: 
-    /// docs/design/testing/checking.cn.md 9 keeps a declaration an atom without its name, so the name is not a key.
-    /// The fields and the variants are, because they are what the declaration says.
+    /// What a declaration is, apart from the name it was written with:
+    /// docs/design/testing/checking.cn.md 9 keeps a declaration an atom without its name, so the
+    /// name is not a key. The fields and the variants are, because they are what the declaration
+    /// says.
     std::string declKeyOf(type::StructDecl *decl) const {
         std::string key = std::format("struct:{}", decl->params().size());
         for (const auto &field : decl->fields())
@@ -1291,10 +1292,11 @@ class CanonicalDocument {
         } else {
             add("context", graph->withInputsOf(ref));
         }
-        // The two ordering edges are not ports and have no role (docs/design/graph-model/model.cn.md 5.1), so what they
-        // carry is the kind and, as the slot, their place in the graph's own list. They are the
-        // reduced ones: what equivalence is defined on is the order no data path or other
-        // ordering path already implies (docs/design/testing/checking.cn.md 9).
+        // The two ordering edges are not ports and have no role
+        // (docs/design/graph-model/model.cn.md 5.1), so what they carry is the kind and, as the
+        // slot, their place in the graph's own list. They are the reduced ones: what equivalence is
+        // defined on is the order no data path or other ordering path already implies
+        // (docs/design/testing/checking.cn.md 9).
         const Ordering &ordering = orderingOf(graph);
         // The writes a region's exit GATE waits for are siblings: nothing joins them (design
         // principles 3.1), so their place in the GATE's list is the order the source wrote them

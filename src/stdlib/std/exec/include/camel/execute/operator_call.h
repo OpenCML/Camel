@@ -78,8 +78,8 @@ namespace camel::execute {
 /// Counts of the two ways this file reaches a plan, so a reading can show the steady path stopped
 /// asking. What asks for them is a pass parameter (`std::fvm counts=true`), not an environment
 /// variable: a run's behaviour is decided by the program, the command line and the build options
-/// (design principles 10.3), so a normal run prints nothing new and nothing outside the command line
-/// turns the print on.
+/// (design principles 10.3), so a normal run prints nothing new and nothing outside the command
+/// line turns the print on.
 ///
 /// The counting is compiled in only by the profile build (`camel/profile/build_mode.h`): every
 /// addition stands in `if constexpr (camel::profile::kProfile)`, and a Release build discards the

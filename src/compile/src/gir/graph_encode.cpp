@@ -634,8 +634,8 @@ class EncodeSession {
         graph->edit().normalizeChainPlaces();
         graph->edit().dissolveUnorderedGates();
         // An order edge whose two ends are in different control regions is written on the node that
-        // owns the deeper region (docs/design/graph-model/model.cn.md 5.2): the commit does it for a
-        // rewrite, and this is the freeze's half, for a body whose builder did not (the module's
+        // owns the deeper region (docs/design/graph-model/model.cn.md 5.2): the commit does it for
+        // a rewrite, and this is the freeze's half, for a body whose builder did not (the module's
         // own root graph, which no  sees).
         graph->edit().rehomeOrderEdges();
 

@@ -22,9 +22,10 @@
  * 6. The source position of each node is a column parallel to the records (nodeOrigin): one
  *    32-bit origin id per node, 0 when the node has none. Beside it, only in a graph where some
  *    node has any, the numeric permissions the program granted with the standard permission
- *    tags: one mask per node (nodePermissions; design principles 8.5, docs/design/operators/permissions.cn.md
- *    5), and the attributes libraries attached to the nodes: one 32-bit interned set per node
- *    (nodeAttrs; camel/core/node_attrs.h, docs/reference/tags.cn.md 1).
+ *    tags: one mask per node (nodePermissions; design principles 8.5,
+ * docs/design/operators/permissions.cn.md 5), and the attributes libraries attached to the nodes:
+ * one 32-bit interned set per node (nodeAttrs; camel/core/node_attrs.h, docs/reference/tags.cn.md
+ * 1).
  * 7. A graph refers to other graphs only through its reference table (refs(), design 3.7): a
  *    by-value entry holds the graph itself, and a by-name entry names an environment-table entry
  *    by its encoded key. A FUNC node names its callee by an index into it (GCFuncRef), and the
@@ -105,9 +106,10 @@ class Program;
 
 namespace camel::runtime {
 
-/// What a validator may assume of a graph and what it must check (docs/design/graph-model/model.cn.md 9,
-/// 5.4). The checks that every state shares (references, branch arms, the types of the slots, the
-/// types along the edges, no cycle of inputs) are not listed; this is what differs:
+/// What a validator may assume of a graph and what it must check
+/// (docs/design/graph-model/model.cn.md 9, 5.4). The checks that every state shares (references,
+/// branch arms, the types of the slots, the types along the edges, no cycle of inputs) are not
+/// listed; this is what differs:
 ///  - Executable: every value has one writing and the graph has no cycle of inputs. The state a
 ///    back end runs.
 ///  - Tabled: some value has several writings (an equivalence table on the graph). Not
@@ -206,10 +208,10 @@ namespace graph {
 } // namespace graph
 
 /// Whether a node owns a control region of this graph, and so stands on the outside for what runs
-/// inside it (`docs/design/graph-model/model.cn.md` 5.2): a `PICK`, a `LOOP` or an `EACH` that carries
-/// an arm, a part of a loop, or the body (and condition) of a repetition. Such a node computes
-/// nothing itself and still carries an order edge -- an each's rounds have no order among them, and
-/// the region it stands for is still a statement of the graph.
+/// inside it (`docs/design/graph-model/model.cn.md` 5.2): a `PICK`, a `LOOP` or an `EACH` that
+/// carries an arm, a part of a loop, or the body (and condition) of a repetition. Such a node
+/// computes nothing itself and still carries an order edge -- an each's rounds have no order among
+/// them, and the region it stands for is still a statement of the graph.
 bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref);
 
 /// Whether an order edge ending on this node says nothing: the node may be arranged freely and does
@@ -305,8 +307,8 @@ enum GCGraphFlag : uint8_t {
 /// kWritingDerived: congruence closure found the equivalence, it need not be stored.
 inline constexpr uint8_t kWritingDerived = 1 << 0;
 
-/// One equivalence between two nodes of a graph (docs/design/graph-model/storage.cn.md 5): they are writings
-/// of one value. A graph keeps the log of them (writings.h derives the classes from it).
+/// One equivalence between two nodes of a graph (docs/design/graph-model/storage.cn.md 5): they are
+/// writings of one value. A graph keeps the log of them (writings.h derives the classes from it).
 struct WritingUnion {
     gc_node_ref_t a = kInvalidNodeRef;
     gc_node_ref_t b = kInvalidNodeRef;
@@ -330,8 +332,8 @@ inline const std::string kYieldOperatorUriText{camel::core::uri::Yield};
 inline const std::string_view kYieldOperatorUri{kYieldOperatorUriText};
 inline constexpr gc_off_t kNoPayload = static_cast<gc_off_t>(-1);
 
-/// One node of a frozen graph: a fixed 28-byte record (docs/design/graph-model/storage.cn.md, 2.1). Its inputs
-/// and its payload are found through the graph (GCGraph::normInputsOf, nodeBodyAs).
+/// One node of a frozen graph: a fixed 28-byte record (docs/design/graph-model/storage.cn.md, 2.1).
+/// Its inputs and its payload are found through the graph (GCGraph::normInputsOf, nodeBodyAs).
 struct GCNode {
     GCNodeKind kind = GCNodeKind::Data;
     uint8_t flags   = 0;
@@ -568,13 +570,14 @@ constexpr bool isControlRegionKind(GCRegionKind kind) {
 
 /// Whether a control region's result adds its owner to the use relation as an ordinary reader.
 ///
-/// A control region's owner is a reader of the region's result (docs/design/graph-model/model.cn.md 5.4). Where the owner
-/// already reads that value as an input -- a PICK's arm result, a LOOP's or EACH's body result --
-/// the input is that use and the owner is already in the user lists; where it does not, as for a
-/// loop filter's test or a segment of a region JOIN, the plan reads the result and no port states
-/// it. The read is still a use of the value, so both user indexes (the draft's lists and the frozen
-/// graph's `GCUseIndex`) add the owner as a Normal reader when this returns true. One rule, asked
-/// by both, keeps the two readings of "who used this value" the same.
+/// A control region's owner is a reader of the region's result
+/// (docs/design/graph-model/model.cn.md 5.4). Where the owner already reads that value as an input
+/// -- a PICK's arm result, a LOOP's or EACH's body result -- the input is that use and the owner is
+/// already in the user lists; where it does not, as for a loop filter's test or a segment of a
+/// region JOIN, the plan reads the result and no port states it. The read is still a use of the
+/// value, so both user indexes (the draft's lists and the frozen graph's `GCUseIndex`) add the
+/// owner as a Normal reader when this returns true. One rule, asked by both, keeps the two readings
+/// of "who used this value" the same.
 inline bool controlRegionResultAddsNormalReader(
     GCRegionKind kind, gc_node_ref_t result, gc_node_ref_t owner, bool ownerReadsResult) {
     return isControlRegionKind(kind) && result != kInvalidNodeRef && owner != kInvalidNodeRef &&
@@ -704,8 +707,8 @@ class GCUseIndex {
     std::span<const gc_node_ref_t> norm(gc_node_ref_t ref) const { return group(ref, 0); }
     std::span<const gc_node_ref_t> with(gc_node_ref_t ref) const { return group(ref, 1); }
     /// The users a sync edge names: the statements written after `ref` in its `sync` block
-    /// (docs/design/evaluation/evaluation.cn.md 2). Kept beside the input runs' groups because a sync
-    /// edge is not a port.
+    /// (docs/design/evaluation/evaluation.cn.md 2). Kept beside the input runs' groups because a
+    /// sync edge is not a port.
     std::span<const gc_node_ref_t> sync(gc_node_ref_t ref) const { return group(ref, 2); }
     /// The users an order edge names: the nodes `ref` must run before when both run, along an edge
     /// that carries no "used". Its own group of the users, beside the port groups.
@@ -1217,8 +1220,8 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     }
 
     /// The ports of the one data edge kind, in port order: every normal-role port, then the
-    /// context-role ones (docs/design/graph-model/model.cn.md 5.1). The run is one piece of the input
-    /// table -- `inBegin .. withBegin` are the normal ports and `withBegin .. syncBegin` the
+    /// context-role ones (docs/design/graph-model/model.cn.md 5.1). The run is one piece of the
+    /// input table -- `inBegin .. withBegin` are the normal ports and `withBegin .. syncBegin` the
     /// context ones -- so the whole list is `inBegin .. syncBegin`.
     std::span<const gc_node_ref_t> dataPortsOf(gc_node_ref_t ref) const {
         const GCNode *n = node(ref);

@@ -422,8 +422,8 @@ aggregateOfMembers(WalkContext &ctx, Type *aggregateType, const std::vector<gc_n
 /// - `memberPlaceOf`, `memberJoinOf`: the place a member read names, and the whole aggregate
 ///   cotangent a read of one member sends back (that member's, zero elsewhere).
 /// - `joinMemberReadOf`: the adjoint of reading a value member by member -- that value's own
-///   cotangent, assembled member by member in the declaration's order (design principles 12.1), with
-///   the zero of the member's own space where nobody read a member.
+///   cotangent, assembled member by member in the declaration's order (design principles 12.1),
+///   with the zero of the member's own space where nobody read a member.
 /// - `armCotangentOf`: a branch arm's answer, which is the walk seeded once and stopped at the
 /// arm's
 ///   own region.

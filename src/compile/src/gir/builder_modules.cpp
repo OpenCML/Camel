@@ -865,10 +865,10 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         funcType = funcType->withResources(written);
     } else if (declaredSpec != nullptr) {
         // The operator's own resources, when it has any to state. A pure operator's record is the
-        // empty list (its effect is that list, docs/design/evaluation/resources.cn.md 2), which states nothing about the
-        // type: the declaration would then publish a signature saying "pure" where it wrote no
-        // clause at all, and every place that prints the type would say so. Only a spec with
-        // something in it is attached.
+        // empty list (its effect is that list, docs/design/evaluation/resources.cn.md 2), which
+        // states nothing about the type: the declaration would then publish a signature saying
+        // "pure" where it wrote no clause at all, and every place that prints the type would say
+        // so. Only a spec with something in it is attached.
         funcType = funcType->withResources(
             camel::core::sem::signatureOf(*declaredSpec, funcType->withTypesCount()));
     }

@@ -53,10 +53,10 @@ dependencyOrderOf(const camel::runtime::GCGraph &graph);
 /**
  * The same order the other way round: every node **before** the nodes that read it.
  *
- * A walk that hands values *back* against the edges -- the cotangent walk of `transpose/walk.cpp`, where
- * a node's answer is read by the nodes upstream of it -- needs a node visited before its readers,
- * which is the forward order reversed. That is all this is, so the two walks cannot drift apart and
- * there is one answer to "what order does this graph impose" in the tree instead of two.
+ * A walk that hands values *back* against the edges -- the cotangent walk of `transpose/walk.cpp`,
+ * where a node's answer is read by the nodes upstream of it -- needs a node visited before its
+ * readers, which is the forward order reversed. That is all this is, so the two walks cannot drift
+ * apart and there is one answer to "what order does this graph impose" in the tree instead of two.
  *
  * The tie rule follows from the reversal: the node the forward walk placed **last** comes first,
  * and on a graph whose ids are a topological order -- where the forward order is the id order -- it
