@@ -3574,11 +3574,13 @@ export function preconditionEnv(options, scratch, base = process.env) {
  * Whether an entry takes a place at the front of the slot queue: a test that waits for another test's
  * result, and a test whose probe has just come back. The cases without a probe are all queued when the run
  * starts; a case that came back from its probe behind them would wait for every one of them and hold up the
- * in-order printer, which looks like a run that hung.
+ * in-order printer, which looks like a run that hung. A case that takes the machine's GPU case lock holds
+ * it by the time it asks for a slot, so queueing in order would keep the GPU cases of every other run on
+ * the host waiting for this run's whole queue.
  */
 export function slotPriority(entry) {
     const wantsProbe = Array.isArray(entry.test.skip_unless) && entry.test.skip_unless.length > 0
-    return entry.dependencies.length > 0 || wantsProbe
+    return entry.dependencies.length > 0 || wantsProbe || usesGpuCaseLock(entry.test)
 }
 
 /**
