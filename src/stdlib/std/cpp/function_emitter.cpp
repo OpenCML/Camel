@@ -2253,8 +2253,11 @@ std::optional<std::string> FunctionEmitter::functionValue(
     if (name == program_.functionNames.end() || !type) {
         return std::nullopt;
     }
-    const auto *wanted           = static_cast<const camel::core::type::FunctionType *>(spelled);
-    const auto wantedResult      = program_.values.type(wanted->exitType());
+    const auto *wanted = static_cast<const camel::core::type::FunctionType *>(spelled);
+    // A function with `var` parameters hands its caller the pack of their new values beside its
+    // result (`FunctionType::loweredExitType`), and that pack is what the C++ function type and
+    // the wrapper both spell as the result.
+    const auto wantedResult      = program_.values.type(wanted->loweredExitType());
     const Type *targetResultType = function->view().funcType() != nullptr
                                        ? function->view().funcType()->loweredExitType()
                                        : nullptr;
@@ -2263,7 +2266,7 @@ std::optional<std::string> FunctionEmitter::functionValue(
     if (!wantedResult || !targetResult) {
         return std::nullopt;
     }
-    const bool dropResult = isVoid(wanted->exitType()) && !isVoid(targetResultType);
+    const bool dropResult = isVoid(wanted->loweredExitType()) && !isVoid(targetResultType);
     const bool sameResult = !dropResult && *wantedResult == *targetResult;
     std::string params, args;
     size_t i = 0;

@@ -1,7 +1,12 @@
 /// A bound that leaves the array is a fault at the slice, located as the interpreter locates it.
+/// The bound is a parameter of the slicing function, so the extent is not statically known at the
+/// slice and the check is the run time's.
+func cut(xs: int[], n: int) => int[] {
+    return xs[1..n]
+}
+
 func main() sync {
     let xs = [10, 20, 30]
     println(xs[1..3])
-    let n = 7
-    println(xs[1..n])
+    println(cut(xs, 7))
 }

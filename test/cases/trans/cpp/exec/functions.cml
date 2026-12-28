@@ -34,7 +34,7 @@ func main() sync {
     println(xs->fold<func (acc: int, x: int) => int {
         acc * 10 + x
     }, 0>)
-    xs->foreach<func (x: int) => int {
+    xs->foreach<func (x: int) => void {
         println(x * x)
     }>
     let words = ['camel', 'graph'][0]->contains<'mel'>
