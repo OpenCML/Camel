@@ -44,16 +44,18 @@ and those bounds are gone with it.
 # A live set plus one temporary per step: the peak is the live set plus one window.
 # ---------------------------------------------------------------------------------------------
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "gc_pacing.live_fvm"
 desc = "64 MiB live (5,000,000 integers in a block whose capacity is 8,388,608), 200 temporaries of 100,000 integers (each in a 1 MiB block): the high-water mark stays within a small fraction of the live set however many temporaries the loop allocates, a collection brings the live block bytes back down, and the block of the live array never enters the large-object space (no collection is asked for by the large-object budget). Pipeline: std::fvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_pacing.cml"
 args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=200", "--arg", "temp=100000", "${run_fvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_block_pacing base="]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_pacing base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
@@ -86,13 +88,10 @@ timeout_ms = 300000
 [[tests]]
 name = "gc_pacing.live_steps"
 desc = "The same live set with 600 temporaries instead of 200: the peak does not move (the same window of eight 1 MiB temporary blocks above the live set), the collections and released blocks triple. Pipeline: std::fvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_pacing.cml"
 args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=100000", "${run_fvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_block_pacing base="]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_pacing base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
@@ -122,13 +121,10 @@ timeout_ms = 600000
 [[tests]]
 name = "gc_pacing.live_nvm"
 desc = "The live-set case on the node VM: the same peak, low point and released blocks as std::fvm. Pipeline: std::nvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_pacing.cml"
 args = [ "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=200", "--arg", "temp=100000", "${run_nvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_block_pacing base="]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_pacing base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
@@ -156,13 +152,10 @@ name = "gc_pacing.churn_fvm"
 # the high-water mark stays far below the bytes the program allocated, so it does not grow with the
 # work done (case: test/cases/mm/gc/gc_block_churn.cml main).
 desc = "Nothing live, 600 temporaries of 2.4 MB: 180 MB of block data allocated and a high-water mark far below that, so it does not grow with the work done; every block is released. Pipeline: std::fvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
 args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_fvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_block_churn base=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_churn base=([0-9]+) peak=([0-9]+) low=([0-9]+) dropped=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
@@ -191,13 +184,10 @@ timeout_ms = 1200000
 [[tests]]
 name = "gc_pacing.churn_nvm"
 desc = "The churn case on the node VM: the same high-water mark and released blocks. Pipeline: std::nvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
 args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_nvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_block_churn base=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_churn base=([0-9]+) peak=([0-9]+) low=([0-9]+) dropped=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
@@ -226,13 +216,10 @@ name = "gc_pacing.churn_prl"
 # numbers std::fvm reads for this case. `parallel = false` stays for the layer's throughput.
 parallel = false
 desc = "The churn case under the parallel scheduler, with the gate's pacing off (`std::prl gc_stress=true`) so that what is measured is the program's allocation pattern and not how soon a thread reached a safepoint: the same high-water mark, released blocks and collection count as std::fvm (two 4 MiB temporary blocks plus the small block the collected states grow, 598 blocks released, every asked-for collection served), without the exact-count flakiness the old plan had (bounds for the program's numbers, equality only between the two counters)."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
 args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "std::prl", "gc_stress=true"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_block_churn base=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_churn base=([0-9]+) peak=([0-9]+) low=([0-9]+) dropped=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
@@ -261,13 +248,10 @@ timeout_ms = 1200000
 [[tests]]
 name = "gc_pacing.churn_mark_sweep"
 desc = "The block budget arm: a churning program keeps nothing, so what holds the peak is the 4 MB block-budget floor: two 4 MiB temporary blocks and the small block the collected states grow are live at the peak (8,445,952 bytes) over the same 180 MB of garbage; at growth 100% the block budget asks for most of the major collections (256 of 342 -- the elder space's own exhaustion asks for the other 86, the interpreter's small allocations filling a 32 MB segment every two and a third steps) (`--gc growth_percent=100,large_budget_mb=4`). Pipeline: std::fvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
 args = ["--gc", "growth_percent=100,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_fvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_block_churn base=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_churn base=([0-9]+) peak=([0-9]+) low=([0-9]+) dropped=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
@@ -299,12 +283,9 @@ timeout_ms = 1200000
 [[tests]]
 name = "gc_pacing.views_once"
 desc = "One 3 MB block reached through an array and its reshape view, both promoted, with a loop that allocates no block: the block counts once, stays below the 4 MB block-budget floor, and no collection is asked for. Counting the block per view would double it to 6 MB and ask for one. Pipeline: std::fvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_views.cml"
 args = ["--gc", "growth_percent=25,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=40", "--arg", "temp=100000", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["gc_block_views peak="]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_views peak=([0-9]+) total=([0-9]+) keep=([0-9]+) ([0-9]+)/.exec(input.normalized.stdout)
@@ -329,12 +310,9 @@ timeout_ms = 120000
 [[tests]]
 name = "gc_pacing.adopted_block"
 desc = "An array that takes its block over after allocation (`noteBlockHeld`) then grows it to 8 MB: the takeover registers the block, its payload passes the 4 MB block-budget floor (600000 integers is 4.8 MB of payload), and one major collection is asked for. Without the takeover registration the block is never counted and the collection count is zero. Pipeline: std::fvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_adopted.cml"
 args = ["--gc", "growth_percent=25,large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "pause=20", "--arg", "rounds=3000", "--arg", "grow=600000", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["gc_block_adopted len=600000"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_adopted len=([0-9]+) total=([0-9]+) bytes=([0-9]+)/.exec(input.normalized.stdout)
@@ -363,13 +341,10 @@ timeout_ms = 120000
 [[tests]]
 name = "gc_pacing.training_400"
 desc = "400 training steps (batch 1024, model 512 x 4): the peak stays within a small multiple of the 2.1 MB live set, the blocks each step allocates are released as the loop goes, and the loss falls to 0.0035. Pipeline: std::fvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_training_peak.cml"
 args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=400", "--arg", "batch=1024", "--arg", "width=512", "${run_fvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_training_peak base=2117632"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_training_peak base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0-9]+) loss=([0-9.eE+-]+)/.exec(input.normalized.stdout)
@@ -396,13 +371,10 @@ timeout_ms = 120000
 [[tests]]
 name = "gc_pacing.training_800"
 desc = "Twice the training steps: the peak stays within the same multiple of the live set as 400 steps, the blocks released double and the loss halves. Pipeline: std::nvm."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_training_peak.cml"
 args = ["--gc", "large_budget_mb=4", "${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=800", "--arg", "batch=1024", "--arg", "width=512", "${run_nvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["gc_training_peak base=2117632"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_training_peak base=([0-9]+) peak=([0-9]+) low=([0-9]+) released=([0-9]+) loss=([0-9.eE+-]+)/.exec(input.normalized.stdout)
@@ -432,13 +404,10 @@ timeout_ms = 120000
 [[tests]]
 name = "gc_pacing.versions_bounded_1e3"
 desc = "A thousand rounds that each build and drop a program: the largest live set any collection found is the pipeline's own (eleven programs -- the pipeline's and the closure programs its versions hold -- and at most 44 versions), and the exit collection leaves only those."
-kind = "behavior"
 case = "../../../cases/mm/gc/versions_do_not_pile_up.cml"
 args = ["--gc", "graph_mb=1", "${case}", "opt::cse", "std::profile gc_stats=1 report=false hints=false", "--arg", "rounds=1000", "${run_fvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["versions rounds=1000 total=5750.000000"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /versions rounds=([0-9]+) total=([0-9.eE+-]+)/.exec(input.normalized.stdout)
@@ -463,13 +432,10 @@ timeout_ms = 120000
 [[tests]]
 name = "gc_pacing.versions_bounded_1e4"
 desc = "Ten times the rounds, the same bound: the live set is the pipeline's own whatever the number of rounds (eleven programs, at most 44 versions), which is the claim the paper's version-liveness row makes."
-kind = "behavior"
 case = "../../../cases/mm/gc/versions_do_not_pile_up.cml"
 args = ["--gc", "graph_mb=1", "${case}", "opt::cse", "std::profile gc_stats=1 report=false hints=false", "--arg", "rounds=10000", "${run_fvm}"]
 
-expect_exit = 0
 expect_stdout_contains = ["versions rounds=10000 total=57500.000000"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /versions rounds=([0-9]+) total=([0-9.eE+-]+)/.exec(input.normalized.stdout)
@@ -500,12 +466,9 @@ timeout_ms = 180000
 [[tests]]
 name = "gc_pacing.default_sizes"
 desc = "The collector sizes a run starts with: the large-object floor is 64 MB and the growth percent 400, and a churning program's high-water mark stays far below the bytes it allocated, so a default that goes back to a few megabytes, or a growth percent that is read as a floor, shows here."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_churn.cml"
 args = ["${case}", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=600", "--arg", "temp=300000", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["gc_block_churn base=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const m = /gc_block_churn base=([0-9]+) peak=([0-9]+) low=([0-9]+) dropped=([0-9]+) released=([0-9]+) total=([0-9]+)/.exec(input.normalized.stdout)
@@ -539,10 +502,7 @@ timeout_ms = 1200000
 [[tests]]
 name = "gc_pacing.large_held_count"
 desc = "300 rounds of a large slot array under a 4 MB heap limit with the count collector: about 9.8 MB allocated in all, one 33 KB object alive at a time, so the limit is not reached."
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_large_held.cml"
 args = ["--gc", "heap_limit_mb=4,kind=count", "${case}", "--arg", "rounds=300", "${run_fvm}"]
-expect_exit = 0
 expect_stdout_contains = ["gc_large_held rounds=300 total=1228800"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000

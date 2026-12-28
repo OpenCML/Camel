@@ -8,62 +8,54 @@ several writings are nodes declared equivalent. The classes are kept per numeric
 context; the root of a class is its smallest node, whatever the order of the merges.
 """
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 30000
+
 [[tests]]
 name = "writings.union_find"
 desc = "The equivalence classes of a graph: merges, smallest node as root, ascending members, the same classes in any order of merges, a log that gives the classes back, the permission contexts (a context sees the equivalences within its permissions), at most four contexts, and a chain of 100000 merges."
-kind = "behavior"
 case = "../../../cases/mm/writings/empty.cml"
 args = ["${case}", "test::writings", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["WRITINGS merge_new ok", "WRITINGS root_is_smallest ok", "WRITINGS members_ascending ok", "WRITINGS alone ok", "WRITINGS order_free ok", "WRITINGS from_log ok", "WRITINGS strict_context ok", "WRITINGS granted_context ok", "WRITINGS two_grants ok", "WRITINGS exact_reaches_layers ok", "WRITINGS new_flag ok", "WRITINGS layer_limit ok", "WRITINGS long_chain ok"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "writings.congruence"
 desc = "Nodes that compute the same thing from the same values are one value: the two writings of `a + 1` are merged when the draft is indexed, merging the parameters `a` and `b` merges what is built from them, and asking for a node that exists gives it. The equivalences are content of the graph version: a commit that adds some gives a new version that is not in the executable state (no execution plan, the flag set), shares every node chunk but the last, decodes back into the same equivalences, and a commit that adds none leaves the version as it is; a draft with equivalences refuses to change or remove a node. Extraction picks one writing for every value by cost and leaves the executable state: `a + 1` is also written `1 + a`, the cost model likes the second, and the users of the value read it; the program, run after the pass, prints what it printed. A value that is one of its own writings (`a == a * 1`) takes the one that does not read itself, whatever the model likes. The fact of a value with several writings is the join of the facts of its writings (the fact of the rewrite design 7.5); a value with one writing has the fact of that writing."
-kind = "behavior"
 case = "../../../cases/mm/writings/congruence.cml"
 args = ["${case}", "test::writings", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["WRITINGS params_are_two ok", "WRITINGS build_merged_repeats ok", "WRITINGS parameters_joined ok", "WRITINGS congruence_follows ok", "WRITINGS classes_grew ok", "WRITINGS lookup_adds_once ok", "WRITINGS draft_refuses_changes ok", "WRITINGS commit_makes_new_version ok", "WRITINGS flag_set ok", "WRITINGS other_graphs_executable ok", "WRITINGS no_plan ok", "WRITINGS chunks_shared ok", "WRITINGS decode_gives_them_back ok", "WRITINGS unchanged_is_same_version ok", "WRITINGS another_equivalence_exists ok", "WRITINGS table_is_content ok", "WRITINGS commuted_is_new_writing ok", "WRITINGS extract_took_the_liked_writing ok", "WRITINGS extract_rewired_users ok", "WRITINGS extract_is_executable ok", "WRITINGS extracted_graph_runs ok", "WRITINGS one_found ok", "WRITINGS self_reading_writing_excluded ok", "\n15", "WRITINGS class_fact_is_the_join ok", "WRITINGS single_writing_fact_is_its_own ok"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "writings.congruence_chain"
 desc = "Two chains of 300 additions from two parameters: merging the parameters merges every step of the chains (the repair of users runs to a fixed point without scanning the graph again). The same commit on a graph of about 1200 nodes (five node chunks): the equivalences, 300 of them found by congruence, and the node added make a new version that shares the first four chunks with the old one."
-kind = "behavior"
 case = "../../../cases/mm/writings/chains.cml"
 args = ["${case}", "test::writings", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["WRITINGS chain_closes ok", "WRITINGS chunks_shared ok", "WRITINGS info chunks_shared=4 of 5", "WRITINGS table_is_content ok"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "writings.congruence_apart"
 desc = "What is not one value stays two: `0.0` and `-0.0` (compared bit for bit) and two calls of an operator with an effect are not merged by congruence."
-kind = "behavior"
 case = "../../../cases/mm/writings/apart.cml"
 args = ["${case}", "test::writings", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["WRITINGS two_zeros_found ok", "WRITINGS zero_signs_apart ok", "WRITINGS two_events_found ok", "WRITINGS effects_apart ok"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "writings.driver_refuses_a_backend"
 desc = "A program in the state with several writings (a pass left `a + 1` also written `1 + a`) reaches a back end with nothing extracted: the driver stops with PassNeedsExtraction, because what a writing costs is the target's judgement and the kernel has no cost to extract by. The same program with an extraction the pipeline names runs and prints what it printed."
-kind = "behavior"
 case = "../../../cases/mm/writings/congruence.cml"
 args = ["${case}", "test::tabled", "std::nvm"]
 
@@ -71,78 +63,62 @@ expect_exit = 1
 expect_output_contains = ["PassNeedsExtraction", "std::nvm", "rewrite::extract cost="]
 expect_output_not_contains = ["15"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "writings.driver_refuses_rewrite"
 desc = "A rewrite pass that does not know the state with several writings does not get the program: the driver stops with PassNeedsExtraction, naming the pass and the extraction to put before it -- `rewrite::extract cost=<module>::<function>`, the only extraction there is."
-kind = "behavior"
 case = "../../../cases/mm/writings/congruence.cml"
 args = ["${case}", "test::tabled", "std::cxx::fold", "std::nvm"]
 
 expect_exit = 1
 expect_output_contains = ["PassNeedsExtraction", "std::cxx::fold", "rewrite::extract cost="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "writings.nop_takes_the_state"
 desc = "`std::nop` is the pass a pipeline ends in when it is to look and not run (design principles 10.1), and it takes a program with several writings: it reads no part of the program, so no writing has to be chosen and nothing is extracted on the way. The program is not executed -- `std::nop` discards it -- so the 42 it prints when it runs is not printed."
-kind = "behavior"
 case = "../../../cases/mm/writings/saturate_draw.cml"
 args = ["${case}", "std::cxx::saturate", "std::nop"]
 
-expect_exit = 0
 expect_output_not_contains = ["PassNeedsExtraction", "42"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "writings.nop_does_not_widen_the_rule"
 desc = "The refusal still stands for a pass that reads the program: `std::nop` declaring that it takes the state declares nothing for anyone else, so the same saturation followed by `std::opt` is still refused with PassNeedsExtraction, naming the extraction to put before the pass. The pass it names is `std::opt` -- the pass the pipeline wrote, which is the one refused (design principles 10.1, 10.2: the driver runs what the program wrote and inserts no step ahead of it), and the lowering `std::opt` runs inside itself reads the program too. The two readings differ -- this one exits 1, `writings.nop_takes_the_state` exits 0 -- which is what makes the pair evidence and not a run that stopped refusing everything."
-kind = "behavior"
 case = "../../../cases/mm/writings/saturate_draw.cml"
 args = ["${case}", "std::cxx::saturate", "std::opt", "std::nop"]
 
 expect_exit = 1
 expect_output_contains = ["PassNeedsExtraction", "Pass 'std::opt' cannot take the program", "rewrite::extract cost="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "writings.extract_pass"
 tier = "slow"
 desc = "`rewrite::extract cost=rules::nodes` chooses one writing for every value, so the rewrite pass after it gets a program it knows: the cost is a function value the pipeline names, and the count of nodes is the library's own judgement."
-kind = "behavior"
 case = "../../../cases/mm/writings/congruence.cml"
 args = ["${case}", "test::tabled", "rewrite::extract cost=rules::nodes", "std::cxx::fold", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["15"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "saturate.default"
 desc = "The local algebra of std::cxx::algebra as rules (exact commutation, neutral elements of wrapping integers, x*c+x*c, x*c1+x*c2, (x*c1)*c2, the last two needing reassociate for floats), saturated under the default numeric policy and extracted by node count, leaves the same operators as std::cxx::algebra on every function of the algebra corpus: the products and sums of `strict`, `underflow_sensitive`, the coefficient functions and the integer ones fold into one product, `mixed_permissions` (a product outside the block that grants reassociate) is left alone. `shared_product` is `sync`: its pure result is a block value whose completion GATE waits for the println, rather than a statement whose product needs a chain place (waits=0). Its product `t = x * 3.0` is read twice; under shared accounting the original `t + t` and the folded `t * 2` have the same total (each counts the shared `t` and its inputs once, plus one operator), so the tie keeps the earlier writing, `t + t`: `add=1 mul=1` (the old tree cost counted `t` once per reading and chose the fold, `add=0 mul=2`). The program prints what it printed on every back end."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate", "${backend}"]
 backends = ["nvm", "fvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=0 mul=1", "SATURATE strict_coefficients add=0 mul=1", "SATURATE relaxed_coefficients add=0 mul=1", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=1 mul=1 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "shared_product.completion_gate"
 tier = "slow"
 desc = "The pure result of shared_product is a block value, not a statement in the middle of the chain. Its return GATE still waits for the preceding println after the product is rewritten."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate", "std::jgir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
  const doc = JSON.parse(input.normalized.stdout.slice(input.normalized.stdout.indexOf('{')))
@@ -155,62 +131,49 @@ verify_script = """
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "saturate.safe"
 tier = "slow"
 desc = "The same rules under the strict policy (safe_fp): only the exact ones apply, as in std::cxx::algebra safe_fp=true: `underflow_sensitive` (0.1 is not a whole number), the float coefficient functions and `mixed_permissions` keep their sums; `strict`, the integer functions and the f32 one fold. `shared_product` is also rewritten (`x*c + x*c` with a whole c is exact), but its product `t = x * 3.0` is read twice; under shared accounting `t + t` counts the shared `t` and its inputs once, and ties with the fold, so the earlier writing stays: `add=1 mul=1` (the old tree cost counted `t` once per reading and folded it, `add=0 mul=2`)."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate_safe", "${backend}"]
 backends = ["nvm", "fvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=1 mul=1", "SATURATE strict_coefficients add=1 mul=2", "SATURATE relaxed_coefficients add=1 mul=2", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=1 mul=1 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "writings.extract_default_cost"
 tier = "slow"
 desc = "`rewrite::extract cost=rules::default` chooses one writing for every value by the cost the standard library supplies: the price of one run of a node as the operator states it in the operator's record (a division dearer than a multiplication, dearer than an addition); the engine adds the price of every selected node once. The operator is read through its record and never by its name, so the extraction runs on a program whose operators nobody priced by hand, and the program prints what it printed."
-kind = "behavior"
 case = "../../../cases/mm/writings/congruence.cml"
 args = ["${case}", "test::tabled", "rewrite::extract cost=rules::default", "std::cxx::fold", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["15"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "writings.shared_product"
 desc = "A value read twice is one selected node under shared accounting: `p = a * b` feeds both operands of `p * p`, so the extraction of the `shared` graph reports the shared total (`44.0`: the four operators, the three ports and the constant, once each) and not the tree cost that counted the product and its inputs twice (`60.0`). The difference is 16: the repeated `p` writing and its inputs cost 12 more, the repeated chosen writing of `r` costs 3 more, and the port `a` that the two writings share is counted once by the shared total and twice by the tree, 1 more. `r = a + 1` is also written `1 + a`, which the model likes; both of its users read that one writing. The program prints what it printed."
-kind = "behavior"
 case = "../../../cases/mm/writings/shared.cml"
 args = ["${case}", "test::writings", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["WRITINGS shared_total_is_44 ok", "WRITINGS info shared classes=", "total=44.0", "42"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "saturate.deterministic"
 tier = "slow"
 desc = "Saturation is asserted as a property, not as a snapshot of its counters: on every function of the algebra corpus the run terminates at a fixed point within the budget (`saturated=1`), saturating the same writings again adds no writing and no union (`SATURATE-AGAIN ... writings=0 unions=0 saturated=1`), and a second run over the same program finds the same rounds, matches, writings and unions (`SATURATE-STABLE ... same=1`, the matches are found in node order and applied in the order found; no hash table is walked). The operators the rules leave are what the rules exist for, so they are asserted as well: a rule that stopped firing changes an operator count even though the counters would stay stable. `shared_product` keeps `t + t` (`add=1 mul=1`): the shared `t` and its inputs are counted once, so the earlier writing ties with the fold and stays; the old tree cost counted `t` once per reading and folded it (`add=0 mul=2`). All of it holds on every back end; the differential case below repeats the run in a second process."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate_props", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 
-expect_exit = 0
 expect_stdout_contains = ["SATURATE-PROPS targets=10 saturated=10 fixpoint=10 stable=10", "SATURATE-AGAIN integer_chain writings=0 unions=0 saturated=1", "SATURATE-STABLE integer_chain same=1", "SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=0 mul=1", "SATURATE strict_coefficients add=0 mul=1", "SATURATE relaxed_coefficients add=0 mul=1", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=1 mul=1 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 # The run the differential below compares a second process against, written without a `backends`
@@ -222,13 +185,10 @@ timeout_ms = 30000
 name = "saturate.deterministic.first_run"
 tier = "slow"
 desc = "The saturation of the reference process: the nvm run the differential below compares a second process against. Its assertions are the ones `saturate.deterministic` states, because it is the same run; what it drops is the `backends` list, so that a reading which starts fvm still starts it."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate_props", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["SATURATE-PROPS targets=10 saturated=10 fixpoint=10 stable=10", "SATURATE-AGAIN integer_chain writings=0 unions=0 saturated=1", "SATURATE-STABLE integer_chain same=1", "SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=0 mul=1", "SATURATE strict_coefficients add=0 mul=1", "SATURATE relaxed_coefficients add=0 mul=1", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=1 mul=1 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "saturate.deterministic.again"
@@ -237,90 +197,70 @@ desc = "The same saturation in a second process: the counters, the fixed point a
 kind = "differential"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate_props", "std::nvm"]
-expect_exit = 0
 compare_to = "saturate.deterministic.first_run"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "saturate.budget"
 tier = "slow"
 desc = "A budget of one round stops the saturation where it is, without an error: `saturated=0`, and what is extracted from the writings found so far still runs and prints what it printed."
-kind = "behavior"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate_one_round", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["SATURATE-INFO strict rounds=1", "saturated=0", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "rules.from_functions"
 desc = "A rule is a pair of functions (rewrite design 2.1): the left one is the pattern, the right one what it becomes, the parameters named c... are const. compileRule turns the pairs of the program into the Rules of the engine; the integer rules of the algebra (commutation, neutral elements, x*c1+x*c2, (x*c1)*c2, x*c+x*c) saturate the three functions to one product each, as the native rules do, and the program prints what it printed. A constant the rule computes that faults (1 / 0) makes the rule not apply at that match, and the quotient stays. A pair of functions that cannot be a rule says why: a right side that uses a parameter the left side does not, a left side that is a single parameter (it would match every value), a left side that calls a user function. The byte budget reads the encoder's reservation for the root graph: graph bytes, the reference table's targets, roles and names, the static tuple, the node, region, port and closure arrays, and the frame layout. A named call replaces the by-value reference in the same table position: `mergeGraphRefs` deduplicates by-value entries by id and by-name entries by name, keeps the replaced reference in its old table position, and does not write one position twice. Derivation (lineage) references are cold data (`GCGraph::lineageRefs`) and are not in the reference table, so the root's reference count R is 1 for the published graph and 30 for the declared graph. A `GCGraphRef`'s target is the graph itself, so the target slot is `refBytes = alignUp(8R)`: 8 and 240 bytes; its role is one byte per entry, `refRoleBytes = alignUp(R)`: 8 and 32; its name is one 4-byte `SymId` per reference, `refNameBytes = alignUp(4R)`: 8 and 120. The reads are therefore 560 and 928 bytes: the declared graph's 30 targets were 4-byte graph ids before the table held graphs, 30 × 4 = 120 bytes narrower, which was the 800 this entry pinned; the published graph's single entry occupies the same 8-byte slot either way. `GCGraph` now carries the closure programs of its version, one per environment table, an 8-byte pointer both budgets count; 552/920 before that pointer is therefore 560/928. The prelude's top-level `host` value is built into the root's static tuple with the other top-level values, and the value representation's tuple header carries its type, so the reservation includes that 8-byte slot. These are the Release/Profile numbers of the Itanium ABI (Linux and macOS): the base class `Type` has 20 bytes of fields (the vtable pointer and the three 4-byte ids) padded to 24, and `TupleType`'s `cell_`/`tag_` start at offset 20 inside those 4 bytes of padding, so `sizeof(TupleType)` is 64 and the frame layout record a graph carries is `64 + 8N + alignUp(4N, 8)` (N the frame's slots). Under the MSVC ABI (Windows) the padding of a base class is not reused for the derived class's members: `cell_`/`tag_` start at 24, `sizeof(TupleType)` is 72, and the frame layout record every graph carries is 8 bytes longer, while `GCGraph` (328), `Tuple` (32), `GCRegion` (56) and `GCGraphNativePayload` (144) are the same on both ABIs; `GCGraphBuild`'s construction log reads every graph 8 bytes longer there (`__root__` 936 against 928, `add_comm__lhs` 520 against 512, `add_zero__rhs` 496 against 488), which makes the root's 560/928 read 568/936. The sibling entry `rules.from_functions.windows` pins that reading, and this entry is skipped on Windows. `GCGraph` and the static `Tuple` both derive from `rtdata::Object`, whose Debug-only `debugSite_`/`debugThread_` fields make each block 8 bytes larger, so a Debug build reads 16 bytes more on each budget: on the Itanium ABI `rules.from_functions.debug` pins 576 and 944. On Windows Debug the frame layout record's 72-byte `TupleType` would add the same 8 on top, 584 and 952; no Windows Debug install has measured that yet, so no Windows Debug entry pins it and the Debug entry is skipped on Windows."
-kind = "behavior"
 build = ["release", "profile"]
 case = "../../../cases/mm/writings/rules_int.cml"
 args = ["${case}", "test::rules", "std::nvm"]
 skip_unless = ["node", "test/tools/not-on-windows.mjs"]
 
-expect_exit = 0
 expect_stdout_contains = ["RULES compiled=10", "RULES integer_coefficients add=0 mul=1 div=0", "RULES integer_chain add=0 mul=1 div=0", "RULES doubled add=0 mul=1 div=0", "RULES fault_case add=0 mul=0 div=1", "56 42 42", "RULES again fault_case present=1", "RULES filter fault_case rewrite=0 root=1", "RULES budget publishes=560 declares=928", "RULES error bad_unbound: Rule 'bad_unbound': the right side uses the parameter 1, which the left side does not.", "RULES error bad_everything: Rule 'bad_everything': the left side is not an operator applied to something, so it would match every value.", "RULES error bad_call: Rule 'bad_call': the left side has a term that is not an operator, a constant or a parameter."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "rules.from_functions.windows"
 desc = "The Windows (MSVC ABI) reading of `rules.from_functions`: the same rule compilation, saturation, rewrite filtering, outputs and error lines as the Release entry, and the two budget numbers the MSVC ABI gives it: `publishes=568` and `declares=936`. The base `Type` of `TupleType` has 20 bytes of fields (vtable pointer and the three 4-byte ids) padded to 24; the Itanium ABI starts the derived `cell_`/`tag_` at offset 20 inside that padding (`sizeof(TupleType)` 64), the MSVC ABI starts them at 24 (`sizeof(TupleType)` 72: the constructor stores `cell_`/`tag_` at +0x18 and `data_` at +0x48, and `TupleType::frameLayoutBytes` adds 0x48 against 0x40 on Linux). Every graph's reservation keeps one `TupleType` header in its frame layout, so the record is 8 bytes longer for every graph whether or not it has references or static slots: `constructInPlace begin` in the `GCGraphBuild` log reads the declared root `bytes=936` (Linux 928), `add_comm__lhs` 520 (512), `add_zero__rhs` 496 (488); the root graph's frame has 2 slots, `72 + 16 + 8 = 96` against `64 + 16 + 8 = 88`, and the published root's reservation is 568 where Linux reads 560. Nothing else in the layout moves: `GCGraph` 328 (0x148), `GCRegion` 56 (0x38), `Tuple` 32, `GCGraphNativePayload` 144, `alignof(TupleType)` 8, the reference table `8R + R + 4R`, the static tuple and the count-sized arrays. The program, the base expectations and the budget's meaning are the Release entry's."
-kind = "behavior"
 build = ["release", "profile"]
 case = "../../../cases/mm/writings/rules_int.cml"
 args = ["${case}", "test::rules", "std::nvm"]
 skip_unless = ["node", "test/tools/on-windows.mjs"]
 
-expect_exit = 0
 expect_stdout_contains = ["RULES compiled=10", "RULES integer_coefficients add=0 mul=1 div=0", "RULES integer_chain add=0 mul=1 div=0", "RULES doubled add=0 mul=1 div=0", "RULES fault_case add=0 mul=0 div=1", "56 42 42", "RULES again fault_case present=1", "RULES filter fault_case rewrite=0 root=1", "RULES budget publishes=568 declares=936", "RULES error bad_unbound: Rule 'bad_unbound': the right side uses the parameter 1, which the left side does not.", "RULES error bad_everything: Rule 'bad_everything': the left side is not an operator applied to something, so it would match every value.", "RULES error bad_call: Rule 'bad_call': the left side has a term that is not an operator, a constant or a parameter."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "rules.from_functions.debug"
 desc = "The Debug reading of `rules.from_functions`: the same rule compilation, saturation, rewrite filtering, outputs and error lines as the Release/Profile entry. Release/Profile reads 560 and 928 bytes; `GCGraph` and the static `Tuple` both derive from `rtdata::Object`, whose Debug-only `debugSite_`/`debugThread_` fields make each block 8 bytes larger, so Debug adds 16 to each reading: `publishes=576` and `declares=944`. These are the Itanium ABI numbers: the frame layout record's `TupleType` is 72 bytes under the MSVC ABI, so on Windows Debug the same reading would be 584 and 952 (576/944 plus the 8 bytes every graph reads on Windows); no Windows Debug install has measured it, so this entry is skipped on Windows rather than pinning a derived number, and a Windows Debug entry is added once an install reads it. The program, the base expectations and the budget's meaning are the Release entry's; only the budget's build-specific numbers differ."
-kind = "behavior"
 build = ["debug"]
 case = "../../../cases/mm/writings/rules_int.cml"
 args = ["${case}", "test::rules", "std::nvm"]
 skip_unless = ["node", "test/tools/not-on-windows.mjs", "the Windows Debug budget is derived (584/952: the Linux Debug 576/944 plus the 8 bytes every graph reads under the MSVC ABI) and no Windows Debug install has measured it; this entry is skipped on Windows until one does"]
 
-expect_exit = 0
 expect_stdout_contains = ["RULES compiled=10", "RULES integer_coefficients add=0 mul=1 div=0", "RULES integer_chain add=0 mul=1 div=0", "RULES doubled add=0 mul=1 div=0", "RULES fault_case add=0 mul=0 div=1", "56 42 42", "RULES again fault_case present=1", "RULES filter fault_case rewrite=0 root=1", "RULES budget publishes=576 declares=944", "RULES error bad_unbound: Rule 'bad_unbound': the right side uses the parameter 1, which the left side does not.", "RULES error bad_everything: Rule 'bad_everything': the left side is not an operator applied to something, so it would match every value.", "RULES error bad_call: Rule 'bad_call': the left side has a term that is not an operator, a constant or a parameter."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "rules.greedy"
 desc = "The greedy rewrite applies the rules one way, in place: in a round the nodes in order, at each the first rule that matches; the nodes nothing reads are erased; rounds repeat until one applies nothing. The integer rules give one product for each function, like the saturation and extraction, and the program prints what it printed. A rule from a `<=>` (add_swap_both) is refused by the rewrite, with the rule's name."
-kind = "behavior"
 case = "../../../cases/mm/writings/rules_int.cml"
 args = ["${case}", "test::rules_greedy", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["RULES refused: Rule 'add_swap_both' holds both ways (<=>): rewriting applies a rule one way, saturation uses both.", "RULES integer_coefficients rounds=2 applied=1 erased=5 fixpoint=1", "RULES integer_chain rounds=2 applied=2 erased=6 fixpoint=1", "RULES doubled rounds=2 applied=1 erased=5 fixpoint=1", "RULES fault_case rounds=1 applied=0 erased=0 fixpoint=1", "RULES integer_coefficients add=0 mul=1 div=0", "RULES integer_chain add=0 mul=1 div=0", "RULES doubled add=0 mul=1 div=0", "RULES fault_case add=0 mul=0 div=1", "56 42 42", "RULES again fault_case present=1", "RULES filter fault_case rewrite=0 root=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "rules.from_functions_absent"
 desc = "The same pipeline on the same program without the declaration nothing calls: this module does not write `fault_case`, so the pass finds no graph of it to keep and says so. A commit keeps a declaration because the module declares it -- not because of a name or an id -- and this is the other half of the retention the two entries above assert."
-kind = "behavior"
 case = "../../../cases/mm/writings/rules_int_absent.cml"
 args = ["${case}", "test::rules", "std::nvm"]
 
-expect_exit = 0
 expect_stdout_contains = ["RULES fault_case absent", "RULES integer_coefficients add=0 mul=1 div=0", "56 42 42"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 # The drawing of the state where a value has several writings. Each case runs the same
 # program — `x + x` and `x * 2` are two writings of one value — through one pipeline and checks
@@ -335,11 +275,9 @@ timeout_ms = 30000
 [[tests]]
 name = "draw_classes.gir"
 desc = "`std::cxx::saturate` leaves the program in the state with several writings and `std::gir` draws it: every class is one dashed cluster with one class node and two or more writings inside, all of them naming that class and all of one type; no writing is marked and no cost is printed — no `chosen`, no `writings_cost`, not even `unknown` — because the cost is the target library's judgement and the kernel has none; the class that holds `x + x` and `x * 2` is one class with two writings; the value the graph returns is read from its class node and not from a writing."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/mm/writings/draw_classes.mjs"
 args = ["${case}", "gir"]
-expect_exit = 0
 expect_stdout_contains = ["draw classes gir: PASS", "DRAW gir classes=", "pair=add+mul", "marked=0", "cost=none"]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 60000
@@ -347,11 +285,9 @@ timeout_ms = 60000
 [[tests]]
 name = "draw_classes.rgir"
 desc = "The styled dump of the same state draws the class dashed: the same properties as `draw_classes.gir`, plus `style=dashed` on the class, and the same absence of a mark and of a cost."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/mm/writings/draw_classes.mjs"
 args = ["${case}", "rgir"]
-expect_exit = 0
 expect_stdout_contains = ["draw classes rgir: PASS", "DRAW rgir classes=", "pair=add+mul", "marked=0", "cost=none", "dashed=1"]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 60000
@@ -360,11 +296,9 @@ timeout_ms = 60000
 name = "draw_classes.jgir"
 tier = "slow"
 desc = "`std::jgir` carries the classes too: each is an entry with its id and its writings and nothing else — no `chosen`, no `cost`; the class that holds `x + x` and `x * 2` is one entry, as in the DOT dumps. A graph with one writing per value gains no `classes` key, so no existing reader changes."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/mm/writings/draw_classes.mjs"
 args = ["${case}", "jgir"]
-expect_exit = 0
 expect_stdout_contains = ["draw classes jgir: PASS", "pair=add+mul", "chosen=none", "cost=none"]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 60000
@@ -373,11 +307,9 @@ timeout_ms = 60000
 name = "draw_classes.egraph"
 tier = "slow"
 desc = "`std::jgir egraph=true` writes the document `egraph-serialize` reads instead of the display document: exactly `nodes`, `root_eclasses` and `class_data`; every child of a node is an e-class of the document and every root is one; `class_data` is empty and no node carries a cost, because the kernel reports none; and the two writings `x + x` and `x * 2` are one e-class, which is what makes the export worth opening in the community's viewer."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/mm/writings/draw_classes.mjs"
 args = ["${case}", "egraph"]
-expect_exit = 0
 expect_stdout_contains = ["draw classes egraph: PASS", "pair=one-eclass", "roots="]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 60000
@@ -386,11 +318,9 @@ timeout_ms = 60000
 name = "draw_classes.guard"
 tier = "slow"
 desc = "The drawing check is not vacuous: run on a dump of the same program without `std::cxx::saturate` — one writing per value, so no class can exist — it refuses, naming the case file and the dump line of the writing that stands alone (asserted to be the node line it read), and run on the dump the saturation produces it accepts. Examining zero classes is a failure in both directions, and the check is the same code in both."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/mm/writings/draw_classes.mjs"
 args = ["${case}", "guard"]
-expect_exit = 0
 expect_stdout_contains = ["draw classes guard: PASS", "DRAW guard red=test/cases/mm/writings/saturate_draw.cml:", "DRAW guard green classes="]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 60000
@@ -399,11 +329,9 @@ timeout_ms = 60000
 name = "draw_classes.params"
 tier = "slow"
 desc = "The pass declares `rounds: int = 6` and `strict: bool = false` in stdlib/std.cml, and a parameter written after the pass name reaches it: `rounds=0` applies no rule, so the program keeps the writing it had and the check of `draw_classes.guard` refuses that dump; `rounds=1` already leaves `x + x` and `x * 2` in one class; `strict=true` keeps the pair, because the integer rules hold bit for bit; `rounds=1+1` is read as an int; and `rounds=true` is refused at the call, naming the declaration's type (`The argument 'rounds' of 'std::cxx::saturate' has type 'bool', not 'int'`), before anything runs."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/mm/writings/draw_classes.mjs"
 args = ["${case}", "params"]
-expect_exit = 0
 expect_stdout_contains = ["draw classes params: PASS", "DRAW params rounds0=no-class", "strict=one-class", "wrongtype=refused"]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 60000
@@ -412,11 +340,9 @@ timeout_ms = 60000
 name = "draw_classes.extract"
 tier = "slow"
 desc = "The pass extracts nothing and nothing extracts on the way: `std::nvm` after it is refused with `PassNeedsExtraction`, naming `rewrite::extract cost=`; with `rewrite::extract cost=rules::nodes` the program prints 42; and a rewrite pass that does not declare that it accepts the state (`std::cxx::fold`) is refused too — the rule is about every pass that did not ask for the state."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/mm/writings/draw_classes.mjs"
 args = ["${case}", "extract"]
-expect_exit = 0
 expect_stdout_contains = ["draw classes extract: PASS", "DRAW extract printed=42 refused_fold=1 refused_backend=1"]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 60000

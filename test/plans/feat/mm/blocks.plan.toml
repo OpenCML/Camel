@@ -22,15 +22,12 @@ args = ["${case}", "std::gc::blocks", "std::nvm"]
 [[tests]]
 name = "dlpack_complex_numpy"
 desc = "The NumPy side of the DLPack contract for complex numbers, which the self-test round trip asserts from the C++ side: a NumPy complex128 array is dtype code 5, 128 bits, lanes 1, its capsule names the array's own memory, and its bytes are the (real, imaginary) float64 pairs the self-test writes. Skips where NumPy is not importable (there is no capsule bridge from a Camel array to Python yet; the self-test is the round trip itself)."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/mm/dlpack_complex.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy"]
-expect_exit = 0
 expect_stdout_contains = ["complex128 is dtype code 5 bits 128 lanes 1", "dlpack complex: PASS"]
 expect_output_not_contains = ["FAIL", "Traceback"]
-timeout_ms = 60000
 
 # A deliberate escape, and a positive test that the guard catches it.
 #
@@ -65,8 +62,6 @@ timeout_ms = 60000
 name = "blocks.view_escape_aborts"
 desc = "The view reaches the accumulator store and the process aborts with the guard's message, instead of keeping a view into the compact element. A release build has no guard: it prints VIEW_ESCAPE not-caught and exits 0, which this test rejects."
 build = ["debug"]
-kind = "behavior"
-case = "../../../cases/mm/blocks.cml"
 args = ["${case}", "std::gc::views_escape", "std::nvm"]
 # The report's *header* is not pinned, in this test: it is wording, and a plan that
 # pins wording is red for a rename. This one was red for exactly that -- waiting for `Camel Debug
@@ -92,8 +87,6 @@ if (input.signal !== null) {
     assert(input.exit_code === 3, `ended with exit ${input.exit_code}, not the abort`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # The release check can be turned red, and that is asserted rather than hoped for. A value space in
 # the checked build keeps the length of every block it hands out beside the block
@@ -114,13 +107,10 @@ timeout_ms = 60000
 name = "blocks.release_record_check_aborts"
 desc = "The checked build's record of a block's length is written one byte short here, and the release stops the process: the abort names the kind's derived size and the length the block was allocated for."
 build = ["debug"]
-kind = "behavior"
 case = "../../../cases/mm/gc/gc_block_pacing.cml"
 args = ["${case}", "test::short_record short_by=1", "std::profile gc_stats=1 report=false hints=false", "--arg", "steps=20", "--arg", "temp=10000", "${run_fvm}"]
 expect_stderr_contains = ["The size derived for the released value of kind"]
 expect_signal = "SIGABRT"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # Count mode: the count alone decides when a value is released. This case makes a Ref box, keeps
 # it in a tuple and reads it through the field; the field's count keeps the box alive after the
@@ -128,14 +118,10 @@ timeout_ms = 60000
 [[tests]]
 name = "blocks.count_releases_on_zero"
 desc = "The program runs with `--gc kind=count`: a box stored in a tuple is held by the field's count while the plan's read holds come and go, and the run reads the same two values as the tracing mode. / The same tuple-held box under `--gc kind=count` on fvm: the frame's count releases the box while the tuple's field keeps it, and the run reads the same values as the tracing mode. / The same tuple-held box under `--gc kind=count` on jit: the frame's count releases the box while the tuple's field keeps it, and the run reads the same values as the tracing mode."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
 args = ["--gc", "kind=count", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["5\n5\n"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # Check mode: mark-sweep tracing still runs, and the count mismatches it sees are reported after
 # marking. The node VM's frames hold counts, so the reference and the tuple in this program balance
@@ -143,15 +129,11 @@ timeout_ms = 60000
 [[tests]]
 name = "blocks.check_counts_reports"
 desc = "`--gc-check counts` marks and sweeps as usual and prints the count/mark disagreement summary after marking; the node VM's frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`. / `--gc-check counts` on fvm: the fvm frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`. / `--gc-check counts` on jit: the jit frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
 args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 expect_stdout_contains = ["5\n5\n"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 # A call in void position may hand back an array. Neither a graph declared void nor its caller
 # keeps the value: the function-value call standing at the void graph's exit is dropped at its
 # return, and the outer call's result is dropped too. The live-block count reads that the array
@@ -159,11 +141,9 @@ timeout_ms = 60000
 [[tests]]
 name = "blocks.void_call_returns_array.count"
 desc = "A function declared void returns through its exit the array its function-value callee built, and its caller reads no result. Under `--gc kind=count` the call at the exit and the outer call both drop their results at their returns, so the live block count is the same before and after the outer call on nvm, fvm and jit."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
   const out = input.normalized.stdout.trim()
@@ -173,24 +153,18 @@ verify_script = '''
     ' exit=' + input.exit_code + ' output=' + said)
 }
 '''
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # The same call under marking, where a returned array that nobody gives back stays counted
 # and unreachable: the collector's count check names it as a leak. The summary reads zero and zero.
 [[tests]]
 name = "blocks.void_call_returns_array.check"
 desc = "A function declared void returns through its exit an array built by its function-value callee, under `--gc-check counts`: the call at the exit and the outer call both drop their results at their returns, so the marking collector's count check finds no unreachable counted block (`premature=0 leak=0`) on nvm, fvm and jit."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_contains = ["seen 2 live 0"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
 expect_output_not_contains = ["GC counts leak:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # A value read out of a record -- an optional member, and a range's two optional ends read by the
 # prelude -- is held by the reader as long as the read answers, and the plan's rows give back the
@@ -200,16 +174,12 @@ timeout_ms = 60000
 [[tests]]
 name = "blocks.counted_member_read"
 desc = "An optional read out of a record and a range's optional ends read by the prelude, each record living across a collection between two reads, under `--gc-check counts` on fvm: every read takes the hold the rows give back, so the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line). / The same reads on jit: the record member reads answer through the bytecode helpers and the element read through the compiled element read, each taking the hold the rows give back, so the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line). / The same reads on nvm, control: each read answers a value of its own through the operator hook, and the count check names no reachable value at zero count (`premature=0` at every collection, no `GC counts premature:` line)."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_counted_member_read.cml"
 args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
 backends = ["fvm", "jit", "nvm"]
-expect_exit = 0
 expect_stdout_contains = ["26\n31\n"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
 expect_output_not_contains = ["GC counts premature:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # Count mode with the counts check on. The count collector does not trace values, so the check is
 # the one place that traces them, at every collection and again at the end of the run; a clean
@@ -221,16 +191,12 @@ timeout_ms = 60000
 [[tests]]
 name = "blocks.check_counts_in_count_mode"
 desc = "`--gc kind=count --gc-check counts` on nvm: the count collector checks its counts at every collection and at the end of the run, prints `premature=0 leak=0` and then how many objects it compared (`GC counts checked: 2 object(s)` inside the call, zero elsewhere), and the run reads the same value as the count-only entry. / The same count-mode check on fvm: the fvm frames hold counts too, so the check compares the array and its block inside the call (`GC counts checked: 2 object(s)`) and reports `premature=0 leak=0`, and the run reads the same value."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_void_call_returns_array.cml"
 args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["seen 2 live 0"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0", "[camel] GC counts checked: 2 object(s)"]
 expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # A check no reading can turn red is not a check, the same reason `blocks.release_record_check_aborts`
 # exists for the release comparison: `test::leak_count` keeps one share of a tuple it makes, so the
@@ -240,24 +206,18 @@ timeout_ms = 60000
 [[tests]]
 name = "blocks.count_leak_named_at_exit"
 desc = "A tuple whose count is still positive and that nothing reaches, under `--gc kind=count --gc-check counts`: the check at the end of the run names the value class (`GC counts leak:` with `type=Tuple`), prints the nonzero summary and ends the run with the fatal; the run ends by the abort."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
 args = ["--gc", "kind=count", "--gc-check", "counts", "${case}", "test::leak_count", "std::nvm"]
 expect_signal = "SIGABRT"
 expect_stdout_contains = ["5\n5\n"]
 expect_stderr_contains = ["[camel] GC counts leak: ", "type=Tuple object=", "[camel] GC counts: premature=0 leak=1", "camel: fatal: the counts check at exit found 1 value(s) whose count disagrees with what is reachable: premature=0 leak=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
 
 # The same leak with collections asked for: the check names it at the first collection after the
 # leak, prints the nonzero summary and the collection's fatal, and the run ends by the abort.
 [[tests]]
 name = "blocks.count_leak_named_at_collection"
 desc = "The same leaked tuple under `--gc kind=count --gc-check counts --gc-stress alloc=3,safepoint=1`: the first collection after the leak names the value class, prints the nonzero summary and the fatal that says the collection threw; the run ends by the abort."
-kind = "behavior"
 case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
 args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "test::leak_count", "std::nvm"]
 expect_signal = "SIGABRT"
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0", "[camel] GC counts leak: ", "type=Tuple object=", "[camel] GC counts: premature=0 leak=1", "the major collection started for 'after pass test::leak_count' threw (the counts check found 1 value(s) whose count disagrees with what is reachable: premature=0 leak=1); the heap cannot be used again"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
