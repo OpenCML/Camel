@@ -64,7 +64,12 @@ $releaseAt = $runScript.IndexOf('release_slot 7', [Math]::Max($callAt, 0))
 $planAt = $runScript.IndexOf('$planRunStage', [Math]::Max($callAt, 0))
 Check 'the build slot goes back after that move and before the plan' ($callAt -gt $retainAt -and $releaseAt -gt $callAt -and $planAt -gt $releaseAt) "retain $retainAt, move $callAt, release $releaseAt, plan $planAt"
 Check 'only a copy this build kept is read' ($runScript.Contains('if [ -z "`$kept_now" ]; then slot_stays=')) 'the move does not ask whether this build kept its install'
-Check 'only a check that reads the build tree keeps the slot' ($runScript.Contains('elif [ -n ''$slotCheckList'' ]; then slot_stays=') -and $runScript.Contains('$slotCheckList = @($checkNames | Where-Object { $checkers[$_].buildTree })')) 'the slot is kept by a list that is not the build-tree checks'
+$slotChecksAt = $runScript.IndexOf('run_slot_checks > ')
+Check 'the checks that read the build tree run after the build and before the slot goes back' ($slotChecksAt -gt $retainAt -and $slotChecksAt -lt $callAt -and $runScript.Contains('$slotCheckList = @($checkNames | Where-Object { $checkers[$_].buildTree })')) "retain $retainAt, checks $slotChecksAt, move $callAt"
+Check 'no check keeps the slot through the plan' (-not $runScript.Contains('these checks read the build tree: $slotCheckList')) 'a run with such a check still holds the slot to its end'
+$checksStageAt = $runScript.IndexOf("echo '__CAMEL_REMOTE_CHECKS_START__'")
+$printedAt = $runScript.IndexOf("then cat '`$remoteScratch/slot-checks.out'; else run_slot_checks; fi")
+Check 'their output stands in the checks stage, and their first failure decides there' ($printedAt -gt $checksStageAt -and $runScript.IndexOf('checkfail=`$slot_checkfail', $printedAt) -gt $printedAt) "stage $checksStageAt, printed $printedAt"
 # A row that compiles by the build's own paths or reads objects says so; one that does not say it leaves the
 # slot, and would then read a tree another run is building in.
 $rows = [regex]::Matches($runScript, "(?m)^    '([a-z0-9-]+)'\s*= @\{.*script = '([^']+)'.*$")
