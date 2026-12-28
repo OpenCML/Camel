@@ -12,6 +12,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/ref.h"
 #include "camel/core/type/resolver.h"
+#include "camel/core/type/text.h"
 #include "camel/core/type/typevar.h"
 #include "camel/utils/phase_timer.h"
 
@@ -67,6 +68,49 @@ defaultsOfNode(const gct::Node *node, const Declaration *declaration) {
     }
     const gct::Tree *tree = node != nullptr ? gct::Tree::of(node) : nullptr;
     return tree != nullptr ? tree->parameterDefaultsOf(node) : nullptr;
+}
+
+/// Whether two written signatures are one signature: the parameter list a call writes and the
+/// result, with the resource clauses left out (a `pure` declaration and the rule it names are
+/// one signature, design principles 5.2). A declaration states its parameters in the two call
+/// forms at once -- `slice<axis, a, b, s>(xs)` puts the declared `with <...>` parameters in the
+/// angle brackets and `slice(xs, axis, a, b, s)` passes them after the value parameters -- so
+/// the list a call writes is the value parameters first and the `with` parameters after them,
+/// which is the order the graph builder folds a call's words into (`resolveUnrecordedGroupedCall`
+/// and the positional hint of the builder). A declaration of another written overload (one kernel
+/// URI can publish several: `graph:name` has a `Graph` form and a generic function form) states
+/// another list or another type there, and is not this rule's written form: its condition and
+/// defaults are not this rule's.
+bool sameWrittenSignature(const FunctionType *left, const FunctionType *right) {
+    if (left == nullptr || right == nullptr) {
+        return true;
+    }
+    const auto written = [](const FunctionType *type) {
+        camel::core::type::type_vec_t out;
+        out.reserve(type->normTypesCount() + type->withTypesCount());
+        for (size_t i = 0; i < type->normTypesCount(); ++i) {
+            out.push_back(type->normTypeAt(i));
+        }
+        for (size_t i = 0; i < type->withTypesCount(); ++i) {
+            out.push_back(type->withTypeAt(i));
+        }
+        return out;
+    };
+    const camel::core::type::type_vec_t lhs = written(left);
+    const camel::core::type::type_vec_t rhs = written(right);
+    if (lhs.size() != rhs.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < lhs.size(); ++i) {
+        if (!camel::core::type::typeEqualsIgnoringResources(lhs[i], rhs[i])) {
+            return false;
+        }
+    }
+    if (left->hasExitType() != right->hasExitType()) {
+        return false;
+    }
+    return !left->hasExitType() ||
+           camel::core::type::typeEqualsIgnoringResources(left->exitType(), right->exitType());
 }
 
 } // namespace
@@ -943,6 +987,22 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                         for (Candidate &kept : unique) {
                             if (kept.form != Candidate::Form::OperatorRule &&
                                 kept.nativeUri == candidate.nativeUri) {
+                                // One kernel URI can publish several written overloads (`name`
+                                // has a `Graph` form and a generic function form under
+                                // `graph:name`), each with its own signature and its own `when`.
+                                // A declaration is this rule's written form only when they state
+                                // the same signature; another overload's condition is not this
+                                // rule's, and taking it asks a non-generic rule about type
+                                // variables it never bound (`is_function::<F>` on `(g: Graph)`)
+                                // so the rule can never apply. The signatures are compared as
+                                // written, resource clauses left out (`sameWrittenSignature`): a
+                                // declaration written in the other call form
+                                // (`slice<axis, a, b, s>(xs)`) states the same written parameters
+                                // as the kernel rule it names `(t, axis, a, b, s)` and is that
+                                // rule, so it keeps the declaration's condition, as it always has.
+                                if (!sameWrittenSignature(kept.signature, candidate.signature)) {
+                                    continue;
+                                }
                                 // The written declaration states the parameter list, its
                                 // defaults and its `when` condition; the rule is the candidate
                                 // that answers the call. Read the declaration's written
@@ -965,6 +1025,15 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                                 if (candidate.when == nullptr) {
                                     candidate.when = kept.when;
                                 }
+                                if (candidate.module == nullptr && kept.module != nullptr) {
+                                    // The condition the rule took from the declaration is read
+                                    // where the declaration is written (`ConditionContext`): the
+                                    // rule candidate carries that module, so the type layer
+                                    // re-walks its predicate names there and not in the module
+                                    // whose call happened to select the rule.
+                                    candidate.module     = kept.module;
+                                    candidate.moduleName = kept.moduleName;
+                                }
                                 kept = candidate;
                             }
                         }
@@ -976,6 +1045,15 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                         for (Candidate &kept : unique) {
                             if (kept.form == Candidate::Form::OperatorRule &&
                                 kept.nativeUri == candidate.nativeUri) {
+                                // The declaration belongs to this rule only when both state the
+                                // same signature: another written overload under one kernel URI
+                                // keeps its own condition and defaults. The comparison is the one
+                                // `sameWrittenSignature` makes: the parameters a call writes,
+                                // resources left out, so a declaration in the other call form
+                                // (`with <...>`) and the rule it writes are one overload.
+                                if (!sameWrittenSignature(kept.signature, candidate.signature)) {
+                                    continue;
+                                }
                                 if (kept.signature == nullptr) {
                                     kept.signature = candidate.signature;
                                     kept.genericTemplate =
@@ -989,6 +1067,13 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                                 }
                                 if (kept.when == nullptr) {
                                     kept.when = candidate.when;
+                                }
+                                if (kept.module == nullptr && candidate.module != nullptr) {
+                                    // The condition the rule takes from the declaration is read in
+                                    // the module that wrote it; the rule carries that module with
+                                    // the condition.
+                                    kept.module     = candidate.module;
+                                    kept.moduleName = candidate.moduleName;
                                 }
                             }
                         }

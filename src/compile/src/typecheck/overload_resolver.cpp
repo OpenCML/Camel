@@ -358,6 +358,14 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
                     if (seen.when == nullptr) {
                         seen.when = candidate.when;
                     }
+                    if (seen.module == nullptr && candidate.module != nullptr) {
+                        // The copy that stays is the same declaration reached by a path that
+                        // did not name its module; the condition it just took is read in the
+                        // module that wrote it (`ConditionContext`), so it carries that module
+                        // with the condition.
+                        seen.module     = candidate.module;
+                        seen.moduleName = candidate.moduleName;
+                    }
                     return;
                 }
             }
@@ -1130,12 +1138,13 @@ Fit fitCall(
     };
     // An operator's written arguments can be untyped while the checker walks a generic or
     // lambda body: a receiver parameter (`y + 1`, `v * 2`) has no type until the call supplies
-    // it, and the graph builder reads the call with the concrete types. A `void` operand is not
-    // a type the call wrote: this fit cannot decide, so the builder's own reading answers it.
+    // it, and the graph builder reads the call with the concrete types. Only an argument with no
+    // type at all is left open: a `void` operand is the type the written form states for an
+    // argument the call leaves out of an optional position (`__slice__`'s `end`), and the graph
+    // builder asks the rule with the same `void` actual, so the rule reads it here as it reads
+    // it there.
     if (site.kind == UseSiteKind::Operator) {
-        const auto untyped = [](Type *type) {
-            return type == nullptr || type->code() == TypeCode::Void;
-        };
+        const auto untyped = [](Type *type) { return type == nullptr; };
         for (const ArgView &arg : site.normArgs) {
             if (!arg.fromDefault && untyped(arg.type)) {
                 fit.state = Fit::State::Undecided;
