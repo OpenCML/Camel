@@ -1310,7 +1310,7 @@ export rule jvp_scatter_into::<T>(base: T[], i: int, delta: T) when is_float::<T
 
 /// `d(scatter_into_axis(base, i, delta, at)) = scatter_into_axis(dbase, i, ddelta, at)`: the
 /// write along the named dimension is linear and neither the index nor the axis has a tangent.
-/// @example scatter_into_axis([[1.0, 2.0], [3.0, 4.0]], 0, [10.0, 20.0], 1)    // [[11.0, 2.0], [23.0, 4.0]]
+/// @example scatter_into_axis([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], 0, [10.0, 20.0], 1)    // [[11.0, 2.0], [23.0, 4.0]]
 export rule jvp_scatter_into_axis::<T>(base: T[...], i: int, delta: T[...], at: int) when is_float::<T>() { scatter_into_axis(base, i, delta, at) => func (dbase: T[...], ddelta: T[...]) {
     scatter_into_axis(dbase, i, ddelta, at)
 } }

@@ -405,6 +405,37 @@ bool readOnlyBy(
     return false;
 }
 
+/// Whether the value of `node` is read only by the node at `reader`, as one of its ordinary
+/// inputs: a value a construction takes as an operand and nothing else reads. `readOnlyBy` asks the
+/// same of a value the reader takes as its region result (a context input); this is the operand's
+/// half, and both count the same way (every reference in the plan is that one reference).
+bool readOnlyByOperand(
+    const View &graph, std::span<const gc_node_ref_t> live, gc_node_ref_t node,
+    gc_node_ref_t reader) {
+    size_t seen = 0;
+    for (gc_node_ref_t at : live) {
+        for (gc_node_ref_t input : graph.inputs(at, camel::graph::PortGroup::Normal)) {
+            if (input == node && ++seen > 1) {
+                return false;
+            }
+        }
+        for (gc_node_ref_t input : graph.inputs(at, camel::graph::PortGroup::Context)) {
+            if (input == node && ++seen > 1) {
+                return false;
+            }
+        }
+    }
+    if (seen != 1) {
+        return false;
+    }
+    for (gc_node_ref_t input : graph.inputs(reader, camel::graph::PortGroup::Normal)) {
+        if (input == node) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// The tuple a loop's state is wrapped in, read from the type its node writes.
 ///
 /// A repetition that collects its rounds, and one that wraps the state without delivering it,
@@ -435,24 +466,49 @@ stateTupleOf(const camel::core::type::Type *type, bool terminal = false) {
 
 /// Plans a loop of several values of state as its k components (ExecLoop::stateComponents): the
 /// body ends in a tuple construction whose only reader is the LOOP node, and every component is a
-/// value a node of the body writes. Then the construction is not run (plan.elidedAt, whose index
-/// `elidedTopo` is) and the state lives in the body's own slots: the tuple that is the loop's value
-/// was made once, when the loop started.
+/// value a node of the body writes. Then the construction is not run (plan.elidedAt) and the state
+/// lives in the body's own slots: the tuple that is the loop's value was made once, when the loop
+/// started.
 ///
 /// The question this asks is about the *body*: is the tuple it returns an artefact of the state
 /// being several values (design principles 4.3) or a value in its own right? Only when nothing
 /// but the loop reads it, and every component is computed inside the body (not a port and not a
 /// captured value: the state is written into those slots every round), is it the former.
 ///
+/// A loop that keeps only the last round's entry of a collection
+/// (`LoopLayout::lastOnlyCollections`) is planned the same way when every entry is a state
+/// component itself or the tuple of the first d components (the body's value of a `for` whose head
+/// declares the state): the round's result is the state's k components and the entries after them,
+/// both its construction and the entry tuple's are artefacts of the state being several values --
+/// the entry is the last state made into a value when the loop leaves -- so both are elided and the
+/// tape's one cell is written at the exit from the loop's value tuple (ExecLoop::lastOnlyEntryKind,
+/// loop_frame.h `lastOnlyEntryOf`). A loop that collects more, delivers its rounds, or hands out a
+/// run per round is not one of these.
+///
 /// A repetition that delivers its rounds as a stream is none of these: the tuple the body makes is
 /// the position that round hands out, so it is the value of the round and not an artefact of the
 /// state being several values -- eliding it would give the sequence one tuple for every position.
 bool planStateComponents(
     const GCGraph &graph, const ControlRegions &regions, ExecPlan &plan, uint32_t bodyRegion,
-    gc_node_ref_t loopRef, ExecLoop &loop, size_t &elidedTopo) {
-    if (loop.delivers || loop.terminalRecord || loop.collectionCount != 0 || loop.stateCount < 2 ||
-        loop.valueType == nullptr) {
+    gc_node_ref_t loopRef, ExecLoop &loop) {
+    const size_t states      = loop.stateCount;
+    const size_t collections = loop.collectionCount;
+    const size_t components  = states + collections;
+    if (loop.delivers || loop.terminalRecord || states < 2 || loop.valueType == nullptr ||
+        (collections != 0 && loop.valueType->size() != components)) {
         return false;
+    }
+    // A loop that collects keeps the last round's entry alone in every collection slot: a slot
+    // nothing reads or one read only for its length is not last-only, and a loop with more slots
+    // than the layout marks is not marked at all.
+    if (collections != 0) {
+        if (collections > camel::runtime::LoopLayout::kMarkedCollections) {
+            return false;
+        }
+        const uint64_t all = (uint64_t{1} << collections) - 1;
+        if ((loop.layout.lastOnlyCollections & all) != all) {
+            return false;
+        }
     }
     const auto results = graph.view().inputs(loopRef, camel::graph::PortGroup::Context);
     ASSERT(!results.empty(), "A LOOP node has the result of its body region.");
@@ -467,12 +523,26 @@ bool planStateComponents(
         return false;
     }
     const auto *fillTupleType = static_cast<const camel::core::type::TupleType *>(fillType);
-    if (fillTupleType->size() != loop.stateCount) {
+    if (fillTupleType->size() != components) {
         return false;
     }
-    for (size_t j = 0; j < loop.stateCount; ++j) {
+    for (size_t j = 0; j < states; ++j) {
         const camel::core::type::Type *component = fillTupleType->typeAt(j);
         if (component == nullptr || component != loop.valueType->typeAt(j)) {
+            return false;
+        }
+    }
+    // The entry of a collection slot c is the element type of the array the loop's value holds
+    // there: the round's collected value has that type, and the tape holds it.
+    std::vector<const camel::core::type::Type *> entryTypes(collections, nullptr);
+    for (size_t c = 0; c < collections; ++c) {
+        const camel::core::type::Type *valueType = loop.valueType->typeAt(states + c);
+        if (valueType == nullptr || valueType->code() != camel::core::type::TypeCode::Array) {
+            return false;
+        }
+        const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(valueType);
+        entryTypes[c]         = arrayType->elemType();
+        if (entryTypes[c] == nullptr || fillTupleType->typeAt(states + c) != entryTypes[c]) {
             return false;
         }
     }
@@ -484,12 +554,12 @@ bool planStateComponents(
     }
     const GCNode *source = graph.node(made->tmpl);
     // A removed place is not a Data record, and the view answers Data for it; the conjunction
-    // keeps that record's answer the one it had (alse here) instead of reading it as a constant.
+    // keeps that record's answer the one it had (false here) instead of reading it as a constant.
     if (source == nullptr || !(graph.view().contains(made->tmpl) &&
                                graph.view().kindOf(made->tmpl) == camel::graph::NodeKind::Data)) {
         return false;
     }
-    if (made->slots.size() != loop.stateCount) {
+    if (made->slots.size() != components || made->values.size() != components) {
         return false;
     }
     if (!readOnlyBy(graph.view(), plan.topo, bodyValue, loopRef)) {
@@ -497,41 +567,126 @@ bool planStateComponents(
     }
     // Every component is a value the body computes in a slot of its own: not a port (the state is
     // written into the ports every round) and not a constant of the static area.
-    std::vector<gc_data_idx_t> stateSlots(loop.stateCount, 0);
-    size_t seen = 0;
-    for (gc_node_ref_t input : made->values) {
-        const GCNode *node = graph.node(input);
-        if (seen >= made->slots.size() || node == nullptr ||
+    std::vector<gc_data_idx_t> stateSlots(states, 0);
+    std::vector<gc_node_ref_t> stateNodes(states, kInvalidNodeRef);
+    std::vector<gc_node_ref_t> entryNodes(collections, kInvalidNodeRef);
+    for (size_t i = 0; i < components; ++i) {
+        const size_t component    = static_cast<size_t>(made->slots[i]);
+        const gc_node_ref_t input = made->values[i];
+        const GCNode *node        = graph.node(input);
+        if (component >= components || node == nullptr ||
             graph.view().kindOf(input) == camel::graph::NodeKind::Port || node->dataIndex == 0 ||
             !regions.within(regions.controlOf(input), bodyRegion)) {
             return false;
         }
-        const size_t component = static_cast<size_t>(made->slots[seen]);
-        if (component >= loop.stateCount || stateSlots[component] != 0) {
-            return false;
+        if (component < states) {
+            if (stateSlots[component] != 0) {
+                return false;
+            }
+            stateSlots[component] = node->dataIndex;
+            stateNodes[component] = input;
+        } else {
+            if (entryNodes[component - states] != kInvalidNodeRef) {
+                return false;
+            }
+            entryNodes[component - states] = input;
         }
-        stateSlots[component] = node->dataIndex;
-        ++seen;
-    }
-    if (seen != loop.stateCount) {
-        return false;
     }
     for (gc_data_idx_t slot : stateSlots) {
         if (slot == 0) {
             return false;
         }
     }
-    // Where the construction is in the plan, so that a back end that walks the plan skips it.
-    elidedTopo = plan.topo.size();
-    for (size_t i = 0; i < plan.topo.size(); ++i) {
-        if (plan.topo[i] == bodyValue) {
-            elidedTopo = i;
+    // The entry of a last-only collection is the last round's value, and the exit makes it again
+    // from the state the loop keeps: the component itself when the round's value is that one
+    // value, or the tuple of the first d components when it is the state tuple the head declares.
+    // Nothing else is a value the loop's state still holds when it leaves.
+    std::vector<gc_node_ref_t> elidedEntries;
+    for (size_t c = 0; c < collections; ++c) {
+        const gc_node_ref_t entry = entryNodes[c];
+        if (entry == kInvalidNodeRef) {
+            return false;
+        }
+        bool fromComponent = false;
+        for (size_t j = 0; j < states; ++j) {
+            if (stateNodes[j] != entry) {
+                continue;
+            }
+            if (loop.valueType->typeAt(j) != entryTypes[c]) {
+                return false;
+            }
+            loop.lastOnlyEntryKind[c]  = 1;
+            loop.lastOnlyEntryField[c] = static_cast<uint8_t>(j);
+            fromComponent              = true;
             break;
         }
+        if (fromComponent) {
+            continue;
+        }
+        // The body's value tuple: a construction of the first d state components, read only by the
+        // round result. It is the state tuple a `for` declares, made again each round for the
+        // tape's one cell; the exit makes it once.
+        const GCNode *entryFill = graph.node(entry);
+        if (entryFill == nullptr || camel::execute::shapeOfOperation(graph, entry) !=
+                                        camel::execute::OperShape::Construction) {
+            return false;
+        }
+        const camel::core::type::Type *entryFillType = entryFill->dataType();
+        if (entryFillType == nullptr ||
+            entryFillType->code() != camel::core::type::TypeCode::Tuple ||
+            entryFillType != entryTypes[c]) {
+            return false;
+        }
+        const auto *entryTupleType =
+            static_cast<const camel::core::type::TupleType *>(entryFillType);
+        const size_t fields = entryTupleType->size();
+        if (fields == 0 || fields > states) {
+            return false;
+        }
+        const auto entryMade = camel::runtime::fillPayloadOf(graph, entry);
+        if (!entryMade.has_value() || entryMade->slots.size() != fields ||
+            entryMade->values.size() != fields) {
+            return false;
+        }
+        for (size_t f = 0; f < fields; ++f) {
+            if (static_cast<size_t>(entryMade->slots[f]) != f ||
+                entryMade->values[f] != stateNodes[f] || entryTupleType->typeAt(f) == nullptr ||
+                entryTupleType->typeAt(f) != loop.valueType->typeAt(f)) {
+                return false;
+            }
+        }
+        if (!readOnlyByOperand(graph.view(), plan.topo, entry, bodyValue)) {
+            return false;
+        }
+        loop.lastOnlyEntryKind[c]  = 2;
+        loop.lastOnlyEntryField[c] = static_cast<uint8_t>(fields);
+        elidedEntries.push_back(entry);
     }
-    if (elidedTopo == plan.topo.size()) {
+    // Where the constructions are in the plan, so that a back end that walks the plan skips them.
+    const auto topoOf = [&plan](gc_node_ref_t node) -> size_t {
+        if (node >= plan.topoIndexByRef.size()) {
+            return plan.topo.size();
+        }
+        const uint32_t at = plan.topoIndexByRef[node];
+        return at == ExecPlan::kNotInPlan ? plan.topo.size() : static_cast<size_t>(at);
+    };
+    const size_t bodyTopo = topoOf(bodyValue);
+    if (bodyTopo == plan.topo.size()) {
         return false;
     }
+    for (gc_node_ref_t entry : elidedEntries) {
+        if (topoOf(entry) == plan.topo.size()) {
+            return false;
+        }
+    }
+    if (plan.elidedAt.empty()) {
+        plan.elidedAt.assign(plan.topo.size(), 0);
+    }
+    plan.elidedAt[bodyTopo] = 1;
+    for (gc_node_ref_t entry : elidedEntries) {
+        plan.elidedAt[topoOf(entry)] = 1;
+    }
+    loop.elidedFillNode   = bodyValue;
     loop.stateComponents  = true;
     loop.stateSlotsOffset = static_cast<uint32_t>(plan.loopSlots.size());
     for (gc_data_idx_t slot : stateSlots) {
@@ -1465,16 +1620,12 @@ void buildLoopTables(
                     intruder));
         }
         // A loop whose body ends in a tuple nothing reads keeps the state as its components
-        // instead of making the tuple again every round (ExecLoop::stateComponents). An EACH has
+        // instead of making the tuple again every round (ExecLoop::stateComponents); a loop that
+        // keeps only the last round's entry fills its one tape cell when it leaves instead
+        // (ExecLoop::lastOnlyEntryKind), the plan eliding the constructions of both. An EACH has
         // no state to keep, so the question is not asked of it.
-        size_t elidedTopo = 0;
-        if (!each &&
-            planStateComponents(graph, *regions, plan, bodyRegion, ref, loop, elidedTopo)) {
-            if (plan.elidedAt.empty()) {
-                plan.elidedAt.assign(plan.topo.size(), 0);
-            }
-            plan.elidedAt[elidedTopo] = 1;
-            loop.elidedFillNode       = plan.topo[elidedTopo];
+        if (!each) {
+            planStateComponents(graph, *regions, plan, bodyRegion, ref, loop);
         }
         // Who returns the own reference of the round's result: the table's one answer
         // (`ExecLoop::RoundReturn`, read by the handover, the round rows and the loop-owned state
@@ -2496,12 +2647,22 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
     }
     // A loop whose state is its components makes its value tuple once, when it starts: the FILL
     // that would make it every round is elided (`ExecPlan::elidedAt`, `ExecLoop::elidedFillNode`),
-    // so the slot the FILL would write stays empty in a back end that skips it. The rows that give
-    // that tuple back (at the loop position or at the body result's gate) say so, and
-    // `applyRefEntriesForLoopRound` skips them for such a back end: the slot holds no tuple there
-    // and the row would read it a round. A back end that runs the FILL (the macro evaluator) has
-    // the tuple in the slot and runs them. The exit rows are the same rows and stay as they are:
-    // a back end that runs the fill gives the tuple back there, one that elides it finds nothing.
+    // and so is the round's value tuple when the loop keeps only a last round's entry
+    // (`ExecLoop::lastOnlyEntryKind`). The slot a FILL would write stays empty in a back end that
+    // skips it. The rows that give either tuple back (at the loop position or at the body result's
+    // gate) name an elided value and say so, and `applyRefEntriesForLoopRound` skips them for such
+    // a back end: the slot holds no tuple there and the row would read it a round. (A row of the
+    // state's own components is kept by `applyRefActions`: a component's base stays in its state
+    // slot, whatever the row says.) A back end that runs the FILL (the macro evaluator) has the
+    // tuple in the slot and runs them. The exit rows are the same rows and stay as they are: a back
+    // end that runs the fill gives the tuple back there, one that elides it finds nothing.
+    const auto isElidedValue = [&plan](gc_node_ref_t value) {
+        if (value >= plan.topoIndexByRef.size()) {
+            return false;
+        }
+        const uint32_t at = plan.topoIndexByRef[value];
+        return at != ExecPlan::kNotInPlan && at < plan.elidedAt.size() && plan.elidedAt[at] != 0;
+    };
     for (camel::runtime::ExecLoop &loop : plan.loops) {
         if (loop.elidedFillNode == kInvalidNodeRef) {
             continue;
@@ -2513,7 +2674,7 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
             const auto rows = plan.refActionsAt(position);
             for (size_t i = 0; i < rows.size(); ++i) {
                 if (rows[i].kind == ExecPlan::RefEntryKind::GiveBack &&
-                    rows[i].value == loop.elidedFillNode) {
+                    isElidedValue(rows[i].value)) {
                     plan.refActions[plan.refActionOffsets[position] + i].elidedStateFill = true;
                 }
             }
