@@ -682,3 +682,6 @@
 - **1066 不加豁免**：内核已有 `kStreamOperatorUri`（`src/kernel/include/camel/core/operator_names.h:292`），`operator_rules.cpp` 改 `r[std::string(kStreamOperatorUri)]`，计数回 143；改一行 + 车道自跑 `node scripts/guards.mjs` + 重跑 std::cpp 流点名计划 → 新 sha 入批 5，**不跑整份 -Changed**。
 - **入批纪律**：入批只收交回里写明的那个 sha、且该 sha 的 -Changed 读数已出、无未登记新红；**1050 漏点 = 读数未出就按 pin 入批**（只核 merge-tree）。
 - 1060 单枝先落、974 换底解冲突再进批 5；1084 等 974 后起；1066 修好进批 5；1050 修好另排。
+
+## 2026-12-29T00:55+08:00 文档批推送（1081-1087 卡、1078 移线、D-1229-7..17 记录、1062 段挪线）
+- 本地提交 `106cbb160b`、`192e1a29c5` 与本次（1084 do 改 BIND 只、1087 开卡、1078 移 module-cache、D-1229-7 读数、test-tidy 1071 派 lane-nvm-residual、1050 tree.cml 裁、1062 段回 frontend-dedup）走 `docs/notes6` → `docs-merge-tmp` 合并形状推 integration（批 4 在编，文档到达按快车道不被停、批 4 推前自己并入）。批 4 5 枝 00:29:0x 起，待落点。

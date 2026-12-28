@@ -753,3 +753,9 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - **1063 never 裁定**：规格 `reference/types.cn.md:26,241`——never 是底类型、能赋给任何类型、是**已定的类型**；对每个候选都接得下，按普通重载规则选：一个就选中，分不出就是歧义；不是 NoMatch 也不是 Undecided。规则条件里 c 无型=「型未定」，不借 never 占位：**产出处改成明写未定**，检查器见未定才留 Undecided，消费处不写特例；产出处牵连太大先回代码位置/牵连面。其余照裁：117 条收掉、builder 对应自选同笔删（2a/2c 按具体类型判）。
 - **1059 收尾**：交回单列「第四步删除清单（1059 留）」——builder「Undecided 或无记录时旧拟合」删哪段/文件:行/等 1063 收掉哪些记录后可删；`src/compile` +294/−113 新增里哪些第四步会删、哪些长期留。我收进本线滚动清单（1047 done 已写「第四步删歧义清单三套写法、删 builder 后备」）。
 - **1058** 已换底到 1059 尖 `ae01c78ba7`（保留其 boundName/let 候选与 builder_call 读记录段）；`f<by>` 在检查器补（同意）；**var 做法准**：`fitPartial` 的 var→Undecided 去掉（var 按类型参与选择→记录 Selected），builder 保留 var 拒绝段报 `VarContextParameterCannotBeBound`，`err_var_context_parameter`/`var_parameter_effect` 原文不变。
+
+
+## 2026-12-29T00:55+08:00 1062 探针表与定稿（本卡在 frontend-dedup）
+- **1062 探针**（lane-loop-delivery，基 4d23dd8353 + 未提交探针）：三形（`debug::print(7)`、`debug::print<'{:d}'>(8)`、流形体内/d 外层 print）记录全 Undecided status=4 candidates=3（CamelFunction 流形 `(s: T.., place='')`、OperatorRule native debug:print with 形、无 with 形）；四后端 stdout `7`/`8`/`[1, 2]`。Undecided 主因在 fitCall L1289-1293（with 缺省无声明默认）与 L1315-1331（norm 缺省）返回 Undecided；fitOperator.askRuleResolver L2033-2059 第二入口。**改法定稿（照 D-173）**：检查器 native 候选缺 with/norm 槽：有声明默认→补槽继续 fit，无默认→该候选 NoMatch；程序候选缺省不动；记录加 `filledDefaults`（isWith/index/value=声明默认表达式节点）Selected 时写、CallSpec 不动；builder 删 `nativeDefaults_[uri]`、按记录/声明签名查 `defaults_`、删 builder_calls.cpp:1341-1343「签名不同放弃」段、place 仍 CallSpec callSiteAtArity 补。**tie-break 口径（给）**：stream 形沿用既有 builder 语义选程序流规则（改前 stdout 已 `[1, 2]`）；最小 tie-break「程序候选 applicable 且内建非 exact → 程序候选胜」只许这一处，交回写「沿用既有语义非新语言规则」+改前改后 stdout 对照；stream 之外再出 Ambiguous 停手报。已准码。
+- 1070（a4538354c190）在批 4 5 枝内。
+

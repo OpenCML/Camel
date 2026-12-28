@@ -328,3 +328,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-29T00:55+08:00 D-1229-17：1050 按 B 细则
 - ① 带守卫的 `match type`：检查器按守卫的值选分支——真选它；假看下一支；定不下来才算未定；**建图器照记录选、不另判**（不让 GIR 用树查 caseGuard 判守卫）；记录能表达选中分支（值位置守卫分支选中并记录类型）。② 「建外来模块泛型实例时用错语法树」**单独一个提交**、自带最小用例（两模块、泛型体里有 match type），并核同一处别的查询是否也用了当前树（builder_static.cpp:647 附近逐一列）。③ ckpt、json、python、tree 里同样的 static loop 取末值写法与 is_plain 用同一种改法；改完交回贴 is_plain 新写法。is_plain 仍只问 `is_plain::<F>()`、零重复数值清单。旧 6426726db430 坏版留枝尾/新枝；换底新提交、-Changed 显式、9 红归零再交回。
+
+## 2026-12-29T00:55+08:00 1050 计划与 tree.cml 一句
+- lane-exec-unify 按 B 从 915bb 重整五笔（①编译器 static loop 交序列 ②测试用例 last_or ③检查器按守卫值选分支写 TypedNode 记录（按 static 轮次路径存）、GIR 先读记录不判守卫 ④外模块泛型实例用节点自己的树（`GCT::Tree::of(gct)`）+两模块最小用例+核同函数其它 tree_ 查询 ⑤stdlib 字段遍历统一（types/ckpt/json/python））；旧坏版留本地枝 `lane/C-1216-1050-static-loop-sequence-bad`。**tree.cml**：`tree_fold` 是值折叠、无标记类型对应物 → 默认保留 `->last_or<init>`（规则 29 原文），只改 ckpt/json/python 三谓词；交回写明、贴 is_plain 原文；换底到届时尖（不去 915bb 起）。已报决策者（默认如此）。
