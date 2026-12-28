@@ -5,5 +5,5 @@ done = "生成物与 ast_hashes 与尖一致、只读检查绿、四处计划+sm
 
 [[card]]
 id = "C-1216-1056"
-do = "1052 删了 docs/technical/10_source_mapping_and_debug_locations.md；integration 0cf11b2c44 在该页改的 2 行（DebugMap 行按代码映像分组/释放/查询；FastVM 按映像发布 pc 行）在 0.3.0 新文档里没有落点——补进新页并指明页:行。"
-done = "0.3.0 文档里有这两条（DebugMap 行按代码映像分组、映像/区间释放删行、查询先定映像；FastVM setPcOrigins 按映像发布、不执行的转储不登记），与 0cf11b2c44 原文对得上；无断链；交回写新页:行与原文对照。"
+do = "核实 2ab40bde49 已把 DebugMap 两行（0cf11b2c44）收进 docs/internals/frontend.cn.md:141——1052 落地后确认该段在新页里且无旧页断链即关（原报“两行失落”为误报，无需另补）。"
+done = "1052 落地（落点含 1056 的核实）；docs/internals/frontend.cn.md 有 DebugMap 代码映像分组/释放/查询先定映像与 FastVM setPcOrigins 按映像发布两句、无旧页引用；树净。"
