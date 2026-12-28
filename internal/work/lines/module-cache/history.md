@@ -211,3 +211,12 @@
 ## 2026-12-28T11:25+08:00 批 D 落 794ab5a42c（970 单枝）；970 步一落、卡仍开（步二/三 + 1007）
 - **批 D 落 `794ab5a42ce3681dc307e8568d447cb73517789c`**（`Merge the batch built at 24bc22f5efd9: lane/C-1216-970-interface-rows`，08:05:02；staging 合并 `24bc22f5efd9` = `Merge lane/C-1216-970-interface-rows into integration`；970 枝尖 `8336a1e428` is-ancestor 到落点 rc=0 已核；起时尖 a23ad745e3）；落点后 `95666eca98`（370 records）、docs `ccbd0bd0e2`、`d4b75beda1`。
 - **970 卡仍开**（步二普通单位切、步三 prelude 切/删 buildSlices/presetExports、步四规则单位等 966；另 **1007 同名模块机器键** 排在步二前单独一笔、已绑 kernel-tidy）。**步二设计已交、两待定已裁**：分笔按 D-1228-36（非泛型事实一笔、泛型模板一笔）；版本 5→6（991 改 6→7，D-1228-67 同意）。**971 旧枝** 01623002e0 无主（lane-stream-s3-fuse 确认非其），待空车道换底重读。**974（graph-fuse）** 等 959 落点（970 已落）；**991（lane-fmt）** 等 1007 + 步二版本；**949** 在跑 `-Changed`（挂 E）；**959/985/924 批 4/997** 待交回排 E。
+## 2026-12-28T12:15+08:00 D-1228-68 五程序毫秒读数（kernel-tidy，落点 794ab5a42c，三次中位，不作结论）；1007 另起枝
+- **源**：落点 `794ab5a42c`（`git diff 24bc22f5efd9 794ab5a42c -- src include test CMakeLists.txt` 空；install rev 24bc22f5efd9、built 2026-12-28T00:02:57Z、Release、dirty=false）。**机器**：tangshan88，AMD EPYC 7343 16-Core，nproc 32；load 1m/5m 起 53.45/39.40、止 53.46/40.10（高负载，仅记数）。每程序 3 次取中位；`std::nvm`；wall=整个 camel 进程；compile/parse/gct=`--time-phases` 该相 cpu_ns 之和；热跑 `--cache-dir ... -vv`；off 跑 `--no-cache`（ms）：
+  - p_empty off wall/compile 89.0/48.0；hot wall/compile 121.7/48.5；warm parse/gct 5.6/17.3；hits,misses 2,1
+  - p_opt 611.4/395.6；583.6/383.6；25.4/572.2；10,3
+  - p_rules 929.6/265.1；349.3/246.9；18.7/310.1；8,1
+  - p_autodiff 131.0/54.7；114.7/48.5；5.6/18.2；3,1
+  - p_multi 279.8/144.5；228.1/142.6；8.3/85.8；7,1
+  - raw 三值：p_empty off wall [100.0 76.0 89.0] compile [52.2 48.0 46.4]；p_opt [548.6 611.4 784.7]/[395.6 393.8 404.9]；p_rules [1087.9 929.6 372.5]/[267.4 265.1 259.9]；p_autodiff [82.5 155.8 131.0]/[53.6 59.1 54.7]；p_multi [279.8 253.8 351.0]/[144.5 143.9 147.4]。
+- **1007 已另起枝** `lane/C-1216-1007-module-identity-keys`（fetch 后尖 db4065c51c）开始做；交回附 991 aux 同口径一句。
