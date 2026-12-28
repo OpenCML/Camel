@@ -61,7 +61,7 @@ tiles：
 
 **四个变换**：
 - `jvp`：`F` 的普通参数各跟它的切向，`with` 照旧，答 `(值, 切向)`；没有切空间的参数在切向一半占 `()` 槽，两半逐位置对齐，槽只在 `liftTangentOf` 定义一次（`split` 依赖）。三条 `Lift` 在 `lift.h`，是提升后形状的唯一出处。`with` 位置在动的被调函数按位集提升一次；循环状态各取一对，每个收集槽后追加切向数组槽；带 `#vjp` 规则的函数在调用处接 helper 变体，标签 `JvpTangent<F, T, m>` 声明值段与切向段位置。
-- `vmap`：`Lift<T>` 对值是多一维的 `RowsOf<T>`，函数值是提升后的自己（`vmapMemberSignature`）；常量是一行批，规则的答案取两个操作数里较长那个（`rulesets.vmap` 的 `batch_length`），所以一行常量在哪个操作数位置都广播；体内造的闭包提升代码与捕获（`liftedClosureCode`，skeleton 第 6.1 节）；对全部元素的归约没有批规则；条件不带批的分支各臂分别批处理，带批的由 `VmapHost` 合臂，两臂都纯才合；循环按条件读什么分三类（`vmap.cpp#loopCountSourceOf`），判定在走图之前使拒绝落在循环上。
+- `vmap`：`Lift<T>` 对值是多一维的 `RowsOf<T>`，函数值是提升后的自己（`vmapMemberSignature`）；常量是一行批，规则的答案按两个操作数里那个非一行批的长度（相等或一边一行；`rulesets.vmap` 的 `batch_length`），多行对多行而长度不等点名两个长度故障，所以一行常量在哪个操作数位置都广播而长度不等不静默截断；体内造的闭包提升代码与捕获（`liftedClosureCode`，skeleton 第 6.1 节）；对全部元素的归约没有批规则；条件不带批的分支各臂分别批处理，带批的由 `VmapHost` 合臂，两臂都纯才合；循环按条件读什么分三类（`vmap.cpp#loopCountSourceOf`），判定在走图之前使拒绝落在循环上。
 - `split`：沿"值与切向"的缝切开，答 `(前向, lin)`，`lin` 是前向半建出的 `BIND`，闭包槽是这次调用的残差。残差跟着控制结构：直线代码是元组，分支每支一个 `enum`、每臂一个变体，循环是 `LOOP` 的收集输出、后一半倒着读（`split_loop_cut.cpp#readLoopCut`）。非尾递归在调用处按名拒绝。`vjp` 把拆分与转置并成一次建图（`split_transpose`）。
 - `transpose`：接结果的余切、答每个参数的余切（`transforms/transpose/`）；按节点种类各一处写一个成员的转置（`members/`），每个节点一个余切，一个值被用几次就累加几份；循环倒序，分支按前向半留下的同一个值选臂。`rules.cpp` 先于建图回答哪条规则答这一步；没有转置规则或读了非常量操作数的值的原语按名拒绝，原因进一张表（`walk.cpp#transposeRefusalWord`）。
 

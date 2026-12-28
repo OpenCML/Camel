@@ -775,7 +775,7 @@ d9204cb00f0ab8aa ok src/stdlib/vjp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
 9def20f7395300fb ok src/stdlib/rulesets/transpose.cml
-1469eb4035b02fb5 ok src/stdlib/rulesets/vmap.cml
+a366538a56e13744 ok src/stdlib/rulesets/vmap.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 ea1151f7383fedad ok src/stdlib/tiles/signatures/tiles.cml
 ec0eba8f4a42700f no src/stdlib/transforms/signatures/transforms.cml
@@ -6464,6 +6464,7 @@ c1195c1b181d6243 ok test/cases/trans/split/split_two_nested_cuts.cml
 d52200219ae40408 ok test/cases/trans/transpose/floatgate_f32_pick_array.cml
 228a3023117175f6 ok test/cases/trans/transpose/floatgate_f32_scalar.cml
 cb7b7bddb4705a52 ok test/cases/trans/transpose/residuals_in_the_closure.cml
+4a77af61263f88b3 ok test/cases/trans/vmap_broadcast/constant_on_either_side.cml
 4832ca7876862b7f ok test/conformance/cases/unused_effect_not_executed.cml
 70b21eafea47985d ok test/exemplars/01_scalar_boundary/program.cml
 2f13e925308e50c6 ok test/exemplars/02_branch_shape_contract/program.cml

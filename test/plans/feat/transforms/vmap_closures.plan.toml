@@ -4,6 +4,9 @@
 # case is one shape -- the closure called on the spot, handed back as a member of the answer, made
 # over one batch capture and one capture that does not vary with the batch, and a constant written
 # on the left of the body's arithmetic -- at values whose answers are read off the arithmetic.
+# One more case is the rule set's broadcast shape: the same constant written on either side of each
+# arithmetic primitive (sub and div in both orders), and the rule's answer length is the meeting
+# batch's length whichever side the one-row operand is on (library 4).
 
 [[tests]]
 name = "vmap_closures.called_on_the_spot"
@@ -51,4 +54,16 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "constant_on_the_left weighted 4.0 7.0 10.0\nconstant_on_the_left scaled 6.0 12.0 18.0\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "vmap_closures.constant_on_either_side"
+desc = "A constant written on either side of each arithmetic primitive in a batched body: add, sub, mul and div with the constant on the left and on the right, at x = [2, 4, 5] and 10.0 -- sub and div in both orders, so c - x is [8, 6, 5] while x - c is [-8, -6, -5], and c / x is [5, 2.5, 2] while x / c is [0.2, 0.4, 0.5]."
+kind = "behavior"
+case = "../../../cases/trans/vmap_broadcast/constant_on_either_side.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "add_left [12.0, 14.0, 15.0]\nadd_right [12.0, 14.0, 15.0]\nsub_left [8.0, 6.0, 5.0]\nsub_right [-8.0, -6.0, -5.0]\nmul_left [20.0, 40.0, 50.0]\nmul_right [20.0, 40.0, 50.0]\ndiv_left [5.0, 2.5, 2.0]\ndiv_right [0.2, 0.4, 0.5]\n"
 timeout_ms = 30000
