@@ -2746,7 +2746,7 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
     // attached before any graph is encoded: a graph version's static function values are made in
     // the encode, over the version the commit gives them and the table this set derives for it.
     // The old program and its tables are not touched.
-    rebuildCommittedEnvTables(committed, base, encoding);
+    rebuildCommittedEnvTables(committed, base, closure, encoding);
     // Every graph of this commit is encoded before any of them is bound into the program: a graph
     // is built in graph-space memory nothing holds yet, and the encoder resolves the new version
     // of a graph it names through `encoding.fresh` (by the graph, in `cloneStaticSlot`, and by its
@@ -2772,142 +2772,47 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
 }
 
 /// The content a commit's table rebuild reads: the draft of every graph whose version the commit
-/// is replacing (the walk knows a graph by its old version and by the unencoded copy), and the
-/// graph itself for everything else. The tables are rebuilt before the encode, so a copy has no
-/// graph yet to read; the draft is the content the commit is delivering.
+/// is replacing (the walk knows a graph by the old version it holds), and the graph itself for the
+/// graphs that keep the version they have. The tables are rebuilt before the encode, so a copy has
+/// no graph yet to read; the draft is the content the commit is delivering.
 class RuntimeGraphDraftSession::CommitTableContent final : public EnvTableGraphContent {
   public:
-    CommitTableContent(
-        const RuntimeGraphDraftSession &session,
-        const std::unordered_map<const GCGraph *, GCGraph *> &fresh)
-        : session_(session) {
-        for (const auto &[oldGraph, copy] : fresh) {
-            if (oldGraph != nullptr && copy != nullptr) {
-                copyOf_.emplace(copy, oldGraph);
-            }
-        }
-    }
+    explicit CommitTableContent(const RuntimeGraphDraftSession &session) : session_(session) {}
 
-    void eachReached(
-        const GCGraph *content, const std::function<void(const GCGraph *)> &visit) const override {
-        if (const GCGraph *source = draftSource(content); source != nullptr) {
-            const GraphDraft &draft =
-                session_.drafts_.at(const_cast<GCGraph *>(source))->transaction->graph();
-            for (const auto &[id, resolved] : session_.draftRefs(const_cast<GCGraph *>(source))) {
-                const GCGraph *target = resolved != nullptr ? resolved : session_.work_->graph(id);
-                if (target != nullptr) {
-                    visit(target);
-                }
-            }
-            for (const GraphId graph : draft.ruleGraphs()) {
-                if (const GCGraph *target = session_.work_->graph(graph)) {
-                    visit(target);
-                }
-            }
-            // The nested graphs the draft keeps: a module root names its declarations, which the
-            // encoded graph carries as its nested references whatever calls them
-            // (`collectDraftSubGraphs`).
-            for (const GraphId graph : draft.subGraphs()) {
-                if (const GCGraph *target = session_.work_->graph(graph)) {
-                    visit(target);
-                }
-            }
-            // A direct call by name names no graph: the name is the import (`eachCalleeName`).
-            // A node that points at its callee by value is the graph the walk goes on to.
-            for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
-                if (!draft.alive(ref)) {
-                    continue;
-                }
-                const DraftNodeHeader *header = draft.header(ref);
-                if (header == nullptr ||
-                    (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
-                    continue;
-                }
-                if (draft.calleeNameOf(ref) != camel::core::kEmptySym) {
-                    continue;
-                }
-                if (const GraphId callee = draft.calleeIdOf(ref); isValid(callee)) {
-                    if (const GCGraph *target = session_.work_->graph(callee)) {
-                        visit(target);
-                    }
-                }
-            }
-            return;
-        }
-        if (content == nullptr) {
-            return;
-        }
-        for (const GCGraph *target : content->refs()) {
-            visit(target);
-        }
-        for (const GCGraph *target : content->ruleGraphs()) {
-            visit(target);
-        }
-        if (!content->hasNodePayload()) {
-            return;
-        }
-        for (auto it = content->nodes().begin(); it != content->nodes().end(); ++it) {
-            if (content->calleeNameOf(it.ref()) == camel::core::kEmptySym) {
-                visit(content->calleeGraphOf(it.ref()));
-            }
-        }
-    }
-
-    void eachCalleeName(
+    void eachNamedReference(
         const GCGraph *content, const std::function<void(std::string_view)> &visit) const override {
         if (const GCGraph *source = draftSource(content); source != nullptr) {
             const GraphDraft &draft =
                 session_.drafts_.at(const_cast<GCGraph *>(source))->transaction->graph();
-            for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
-                if (!draft.alive(ref)) {
-                    continue;
-                }
-                const DraftNodeHeader *header = draft.header(ref);
-                if (header == nullptr ||
-                    (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind)) {
-                    continue;
-                }
-                const camel::core::SymId name = draft.calleeNameOf(ref);
-                if (name != camel::core::kEmptySym) {
-                    visit(camel::core::symbolText(name));
-                }
-            }
+            const std::vector<bool> live = liveStaticSlots(draft);
+            draft.forEachNamedReference(
+                [&](const camel::core::SymId name) { visit(camel::core::symbolText(name)); },
+                &live);
             return;
         }
-        if (content == nullptr || !content->hasNodePayload()) {
+        if (content == nullptr) {
             return;
         }
-        for (auto it = content->nodes().begin(); it != content->nodes().end(); ++it) {
-            const camel::core::SymId name = content->calleeNameOf(it.ref());
-            if (name != camel::core::kEmptySym) {
-                visit(camel::core::symbolText(name));
-            }
-        }
+        content->forEachNamedReference(
+            [&](const camel::core::SymId name) { visit(camel::core::symbolText(name)); });
     }
 
   private:
-    /// The graph whose draft holds the content the walk reads for `content`: `content` itself
-    /// when a draft is open over it, the graph the commit is replacing when `content` is a copy,
-    /// and null when the graph the program holds answers for itself.
+    /// The graph whose draft holds the content the walk reads for `content`: `content` itself when
+    /// a draft is open over it, and null when the graph the program holds answers for itself.
     const GCGraph *draftSource(const GCGraph *content) const {
         if (content == nullptr) {
             return nullptr;
         }
-        const GCGraph *source = content;
-        if (const auto copy = copyOf_.find(content); copy != copyOf_.end()) {
-            source = copy->second;
-        }
-        return session_.drafts_.contains(const_cast<GCGraph *>(source)) ? source : nullptr;
+        return session_.drafts_.contains(const_cast<GCGraph *>(content)) ? content : nullptr;
     }
 
     const RuntimeGraphDraftSession &session_;
-    /// Copy -> the graph it was encoded from: a copy the walk reaches is read as the draft of
-    /// the graph it replaces.
-    std::unordered_map<const GCGraph *, const GCGraph *> copyOf_;
 };
 
 void RuntimeGraphDraftSession::rebuildCommittedEnvTables(
-    Program *committed, const Program *base, const CommitEncoding &encoding) {
+    Program *committed, const Program *base, const std::vector<GCGraph *> &closure,
+    const CommitEncoding &encoding) {
     const EnvTableSet *oldTables = base != nullptr ? base->envTables() : nullptr;
     if (oldTables == nullptr || committed == nullptr) {
         return;
@@ -2919,11 +2824,48 @@ void RuntimeGraphDraftSession::rebuildCommittedEnvTables(
             fresh.emplace(oldGraph, newGraph);
         }
     }
+    // The table each graph of this delivery reads its names in, by the one rule the delivered
+    // program answers (`enclosingTableBy`, which `Program::enclosingTable` asks; the call below is
+    // that same rule, not a second one): the table whose entries name the graph, else the table of
+    // the nearest graph its outer chain names as an entry, else the root table. The rebuild starts
+    // from the old tables, so its entry lookup is the old set's `tableOwning` -- a commit's
+    // versions keep the graph's id and an entry it replaced names the delivered version of the
+    // same graph -- and its outer chains are the drafts' (the chains the delivered versions have).
+    // The rebuild cannot take the table a graph is reached with by value: a nested graph a caller
+    // or a by-value referrer reaches may have been made by another module's code and still reads
+    // its names where its outer chain puts it.
+    const auto deliveredOuter = [&](const GCGraph *graph) -> GraphId {
+        const size_t index = toValue(graph->id());
+        if (index < draftedGraphs_.size() && draftedGraphs_[index] != nullptr) {
+            if (const auto found = drafts_.find(draftedGraphs_[index]); found != drafts_.end()) {
+                return found->second->transaction->graph().outerGraphId();
+            }
+            return draftedGraphs_[index]->outerGraphId();
+        }
+        return graph->outerGraphId();
+    };
+    std::vector<EnvTableNamedGraph> namedGraphs;
+    namedGraphs.reserve(closure.size());
+    for (const GCGraph *graph : closure) {
+        if (graph == nullptr) {
+            continue;
+        }
+        const EnvTable *home = enclosingTableBy(
+            base->rootTable(),
+            base->root() != nullptr ? base->root()->id() : kInvalidGraphId,
+            graph,
+            [&](const GCGraph *candidate) { return oldTables->tableOwning(candidate); },
+            [&](GraphId id) { return static_cast<const GCGraph *>(work_->graph(id)); },
+            deliveredOuter);
+        if (home != nullptr) {
+            namedGraphs.push_back(EnvTableNamedGraph{graph, home->moduleKey()});
+        }
+    }
     // The rebuilt tables are objects of the graph space and the committed program carries the
     // set only after the attach below; no collection may run in between.
     camel::core::mm::NoCollectionScope noCollection;
-    const CommitTableContent content(*this, fresh);
-    EnvTableSet *tables = remapEnvTableGraphs(*oldTables, fresh, &content);
+    const CommitTableContent content(*this);
+    EnvTableSet *tables = remapEnvTableGraphs(*oldTables, fresh, namedGraphs, &content);
     if (tables == nullptr) {
         throw std::runtime_error(
             "the committed program's environment tables could not be rebuilt from the old ones");

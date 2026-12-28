@@ -187,13 +187,16 @@ class Program final : public camel::core::rtdata::Object {
     /// program does not hold -- a draft, a graph of another program -- answers nullptr rather than
     /// naming a graph by a number or by an address. This is the one place a reader hands over a
     /// graph and gets a graph back without knowing which representation either one is.
-    /// The table a graph's by-name calls resolve in: the table that owns the graph as an entry
-    /// (the entry names the graph it holds), else the table of the graph that holds it through
-    /// its outer chain, and the program's root table for the root and for a graph made in the
-    /// root table. A graph no table reaches has none; no default is guessed for it. The answer
-    /// comes from the program's table set, held by the manager, and from the graphs themselves:
-    /// the set records which of its tables names each entry graph when the set is built
-    /// (`EnvTableSet::tableOwning`), and the program keeps no graph-to-table record of its own.
+    /// The table a graph's by-name references resolve in, by the rule `enclosingTableBy` states:
+    /// the table that owns the graph as an entry (the entry names the graph it holds), else the
+    /// table of the graph that holds it through its outer chain, and the program's root table for
+    /// the root and for a graph made in the root table. A graph no table reaches has none; no
+    /// default is guessed for it. The answer comes from the program's table set, held by the
+    /// manager, and from the graphs themselves: the set records which of its tables names each
+    /// entry graph when the set is built (`EnvTableSet::tableOwning`), and the program keeps no
+    /// graph-to-table record of its own. A commit's table rebuild asks the same rule of the
+    /// graphs it delivers (`rebuildCommittedEnvTables`), so the table it links a name into is
+    /// the table this method answers for the graph that reads the name.
     const EnvTable *enclosingTable(const GCGraph *graph) const;
     /// The same for a graph given as its value (`camel::graph::Graph`).
     const EnvTable *enclosingTable(const camel::graph::Graph &graph) const {
@@ -821,6 +824,42 @@ class Program final : public camel::core::rtdata::Object {
     /// from one closure program to the next.
     bool closureProgram_ = false;
 };
+/// The table a graph reads its names in, by the one rule a program and a commit's table rebuild
+/// both ask: the table whose entries name the graph (`entryTableOf`), else the table of the nearest
+/// graph its outer chain names as an entry (`outerOf` is the outer a version names, `graphOf`
+/// finds the graph an outer id names), else `root`; the walk stops at `rootId`, the graph the root
+/// table is the root of. The program asks it of the graphs it holds (`Program::enclosingTable`)
+/// over its own table set; a commit's table rebuild asks it of the graphs it delivers, over the
+/// old tables' entries (an entry the commit replaced names the version it delivered, which keeps
+/// the graph's id) and the outer chains those versions have
+/// (`RuntimeGraphDraftSession::rebuildCommittedEnvTables`). One rule, two callers: the table a
+/// commit links a name into is the table the delivered program reads that name in.
+template <typename EntryTableOf, typename GraphOf, typename OuterOf>
+const EnvTable *enclosingTableBy(
+    const EnvTable *root, GraphId rootId, const GCGraph *graph, EntryTableOf &&entryTableOf,
+    GraphOf &&graphOf, OuterOf &&outerOf) {
+    const GCGraph *current = graph;
+    for (size_t depth = 0; current != nullptr && depth < 1024; ++depth) {
+        if (current->hasNodePayload()) {
+            if (const EnvTable *table = entryTableOf(current)) {
+                return table;
+            }
+        }
+        if (isValid(rootId) && current->id() == rootId) {
+            return root;
+        }
+        const GraphId outer = outerOf(current);
+        if (!isValid(outer) || outer == current->id()) {
+            break;
+        }
+        const GCGraph *parent = graphOf(outer);
+        if (parent == nullptr || parent == current) {
+            break;
+        }
+        current = parent;
+    }
+    return root;
+}
 template <class ResolveCall, class ResolveLineage>
 std::vector<GraphEdge> graphEdges(
     const Program *program, const GCGraph &graph, std::initializer_list<GraphEdgeKind> kinds,

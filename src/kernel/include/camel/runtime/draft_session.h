@@ -385,11 +385,14 @@ class RuntimeGraphDraftSession {
         Program *committed, const Program *base, const std::vector<GCGraph *> &closure,
         CommitEncoding &encoding);
     /// Builds the new program's environment tables from the old program's, with every entry whose
-    /// graph this commit encoded naming the new version. The old program and its tables stay as
-    /// they were. The set is attached to `committed` here, before the encode: a static function
-    /// value the commit makes is made over the table this set derives for its graph.
+    /// graph this commit encoded naming the new version, and every graph of `closure` bringing the
+    /// modules of its by-name references into the table it reads its names in. The old program and
+    /// its tables stay as they were. The set is attached to `committed` here, before the encode: a
+    /// static function value the commit makes is made over the table this set derives for its
+    /// graph.
     void rebuildCommittedEnvTables(
-        Program *committed, const Program *base, const CommitEncoding &encoding);
+        Program *committed, const Program *base, const std::vector<GCGraph *> &closure,
+        const CommitEncoding &encoding);
     /// The content of the graphs a commit is replacing, read from the drafts that hold it: the
     /// tables are rebuilt before any graph is encoded, so the walk of the rebuild cannot read a
     /// copy's graph. A graph with a draft answers from the draft, a graph the program holds from

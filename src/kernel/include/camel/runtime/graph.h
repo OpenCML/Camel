@@ -982,6 +982,19 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     bool isNamedRef(size_t index) const { return refNames_[index] != camel::core::kEmptySym; }
     /// The roles of entry `index` of the reference table (GCGraphRefRole bits).
     uint8_t refRoles(size_t index) const { return refRoles_[index]; }
+    /// Visits every name this graph reads through its environment table: a by-name callee and a
+    /// by-name function value of its static area are both entries of the reference table with a
+    /// name. One place answers "which names does this graph resolve", so a reader that follows
+    /// names (the import links of the table the graph reads in, a walk over the graphs it names,
+    /// a re-encode closure) asks this and not the nodes alone: a by-name function value is no
+    /// node's callee. The visitor receives the encoded key.
+    template <typename Visitor> void forEachNamedReference(Visitor &&visit) const {
+        for (gc_cnt_t i = 0; i < refCount_; ++i) {
+            if (refNames_[i] != camel::core::kEmptySym) {
+                visit(refNames_[i]);
+            }
+        }
+    }
     /// True when a function constant of the static area names a graph (kGraphRefStatic).
     bool hasStaticGraphRefs() const {
         for (gc_cnt_t i = 0; i < refCount_; ++i) {
