@@ -791,3 +791,9 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-29T02:53+08:00 1063 交回（无代码，A）；卡 1063 闭；883 开新枝
 - lane-fmt 按裁 A：树留 `cea71fd08d`（枝 lane/C-1216-1063-instance-reselect），探针删、type_checker 回尖、零提交、builder_call.cpp 未动。**before**（run 20261229_011841_29292_t1v8，7 例）：RESPROBE 总 4958、U 总 **4857**（ov=0 inst=0 18、ov=0 inst=1 113、ov=0 inst=2 4、ov=1 inst=0 4646、ov=1 inst=1 76；ov=0 inst≥1=117）；**after**（run 20261229_021456_41804_3kyk）：U 仍 4857、分布逐项同；放宽门到 TypeFunc 绑定（run 20261229_023048_40172_mn5t）：66 条 explicit `[T]`→`[Match<rules>[]]` 仍 U（c=1 undec=[0] cands=[G]）。**真因**：T 绑定 `Match<rules>[]`（读编译期值的类型函数），`evaluateTypeLayer` 对 containsGuardedTypeMatch 按设计返回 nullptr（type_oracle.cpp），!isConcrete → Undecided；`is_integer::<T>` 体是 `match type T` 未求值挑不出 case → 应然 Undecided，等 1047 第 4 步（builder 落成具体 Match 记录）。**66 条**：stdlib/rules.cml 33 对 tapp+call（is_real 9、is_float 16、is_integer 8；行:列见交回）。117 中另 24 条数组 op（留给 1089）、4 条 T=never op、23 条穿值调用未动。**卡 C-1216-1063 已 close（--commit cea71fd08d）**，结论记本段。
 - **883 新枝**：lane-fmt 已在 ccaf 起 `lane/C-1216-883-template-units-readback-2`（绑定 dev/C-1216-883；旧枝 @5d96e04358 物证不动不删）；已告卡面与判据。
+
+## 2026-12-29T02:58+08:00 D-1229-43：1063 不等 1047 第 4 步——match type 挑臂改三态；重开为 1096
+- 决策者：**检查器是唯一做选择的地方**，不能指望构建器先把 Match<rules> 落成具体类型再回头告诉它。**is_* 这批本来就答得出**：T 是 Match<rules>[]，外层已定是数组，is_integer 等的各臂是标量，外形不合就是「不匹配」（用不着知道元素）；is_array 则一定匹配。**改 match type 的挑臂：逐臂三态——匹配、不匹配、要等未求值的部分；按臂的次序走：不匹配继续、匹配选中、要等才停 Undecided；未求值部分只在模式真的要看它时才算「要等」；规则对一切带未求值类型的情形一致，不为 Match 写特例**。注意 is_plain、is_numeric 是一串 is_* 的与或，静态折叠照常往下走。
+- **补问**：实例里 rules 已给定时，`Match<rules>` 为什么仍算不出来？检查器若能读到这个编译期值就该直接求值；读不到是缺哪条记录，写清楚（那是第 4 步的事）。
+- **重做**：按此在 `cea71fd08d` 上重做；判据 66 条变 Selected + 写一个外形已定、元素未定的小例；**1050 正在加「守卫值决定选哪臂」，同一段代码——先对 1050 的枝，别写两份**。
+- 处置：卡 1063 已闭不能复用编号 → **新开 C-1216-1096 于 frontend-dedup**（do 196/done 149，含上述）；lane-fmt 从 1063 重绑到 1096（枝 lane/C-1216-1063-instance-reselect @ cea71fd08d）；883 新枝暂缓（枝留，1063 重做完再做）。

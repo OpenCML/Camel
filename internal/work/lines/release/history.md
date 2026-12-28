@@ -804,3 +804,6 @@
 - **1089 核句**：小例无 import；带 import int/i32 通、i8/i16/u* 仍 NoMatch；1089 卡面已用 `lines.mjs move` 更新（不手工截块）。
 - **晋级 381**（job 20261228-182854-acbca088，pin acbca08800）：02:53 读 `phase=measure`，worker 在 gpu-plans 阶段等锁 600 s（同 383 的 gpu lock 排队；照原节奏读、不取消）。
 - lane-prl-each 报 1083 时间读数照前；lint/guards 照旧。**主检出**已 ff 到 develop eb866255e7。
+
+## 2026-12-29T02:58+08:00 D-1229-43：1063 重开为 1096（match type 三态挑臂）；1089 追加无 import 现状+prelude 耗时读数
+- 1063 重开：卡 1063 已闭 → 新卡 **C-1216-1096**（frontend-dedup）；lane-fmt 1096 优先、883 暂缓；与 1050（lane-exec-unify，同段代码「守卫值定臂」）对齐不写两份。语言 1089 追问答数：不 import 时 f32/int/i32 与各宽度各运算符现状 + 把声明放进 prelude 的空程序启动毫秒；先报不改。详见 frontend-dedup / language 段。

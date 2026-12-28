@@ -339,3 +339,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-29T02:53+08:00 1089 核句结果（卡面已改）：小例无 import tensor；带 import 后 int/i32 通、i8/i16/u* 仍 NoMatch
 - lane-fmt 核（run 20261229_023048_40172_mn5t，check）：kb 小例**没有** `import tensor`；无 import 时 `*` 候选只有 14 个标量 std:op/mul_*、tensor 算子不在候选 → int[…] 也 NoMatch。带 import：`import { multiply } from tensor` + `int[...] * 1` **exit 0 通**（任何 import 带出 tensor 导出的算子）、直接 `multiply(x,1)` 通；`i8[...] * 1` 带 import 仍 **NoMatch**（qa4）。→ **int/i32 已能过检查器；缺的是 i8/i16/u* 等宽度**；kb 6 例应标无 import。**1089 卡面经 `lines.mjs move C-1216-1089 language --do/--done` 更新**（已核：小例无 import，带 import int/i32 通、i8/i16/u* 仍 NoMatch；补 i8/i16/u* 等宽度签名/规则、回绕/向零/除零同标量、八宽度一模板、四后端+转 C+++ONNX+除零+回绕例、求导只浮点、写 Selected；排 1050 后）。
+
+## 2026-12-29T02:58+08:00 1089 追加核句：不 import tensor 时各宽度/各运算符现状 + f32 数组 + 预置声明启动耗时（先报不改）
+- 决策者追问：**f32 数组不 import tensor 时 `a + b` 能用吗？** 参考把数字数组的 + 列为内建运算、数组是核心类型，照规格不该要导入。连同 int/i32 一起报：**不导入时各宽度、各运算符的现状**，以及**把这批声明放进 prelude 后空程序启动多几毫秒**。**先报不改，看数再定**。已派 lane-fmt（它手上有 1089 探针）先跑这组只读+计时，再回 1096。

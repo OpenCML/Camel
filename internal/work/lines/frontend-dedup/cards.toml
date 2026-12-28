@@ -27,3 +27,8 @@ done = "谓词站点在类型已定处答得出、候选入列，range(Node<Rang
 id = "C-1216-1090"
 do = "rule 值实例化在操作数位置落 never：requestInstanceAtUse 对 T=Match<rules>[] 实例把参数型算成 never（exact_doubling(c)/finite_value(c) 等 4 条，1063 2b）；需「操作数型未定」替代 never，牵 instantiateFunctionType/oracle/去重键/never 语义；先只读列牵连面。"
 done = "操作数位置不再落 never（写型未定或按规格），4 条各例类型定后判 Selected/NoMatch；牵连面与依据写进交回；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1096"
+do = "1063 重做（D-1229-43）：match type 挑臂三态（匹配/不匹配/要等未求值）；按臂序：不匹配继续、匹配选中、要等才停 Undecided；未求值只在模式真要看它时才算要等；对一切未求值类型一致、不为 Match 特例；is_plain/is_numeric 折叠照常。66 条 is_* 变 Selected + 新小例（外形已定、元素未定）；先对 1050 枝别写两份。"
+done = "66 条 is_* 变 Selected（-Changed 对 380 表 NEW 0）；新小例绿；与 1050 同段对齐不重复；答「rules 已定时 Match<rules> 为何算不出、缺哪条记录」；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
