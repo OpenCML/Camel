@@ -5,35 +5,29 @@ desc = "The module cache at the graph builder, as a run shows it: a unit is aske
 
 build = ["release"]
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/compile/module_cache_readback/main.cml"
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "plain.readback_miss"
 desc = "a program of two units with no cache file beside either prints its answer"
-kind = "behavior"
-case = "../../../cases/compile/module_cache_readback/main.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "42\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "switched_off.readback_miss"
 desc = "--no-cache turns the read off and the program prints the same answer: the switch is not something a reader of the program can notice"
-kind = "behavior"
-case = "../../../cases/compile/module_cache_readback/main.cml"
 args = ["--no-cache", "${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "42\n"
-timeout_ms = 20000
 
 [[tests]]
 name = "phases.readback_miss"
 desc = "the `--time-phases` report carries one `cache.*` row per unit and every row of this case's units says the unit was compiled from its source: the run starts with no cache file beside either unit, so the imported unit -- top-level value included -- and the entry module both miss; the ambient type library may be read from the installation's own cache and its row is not this case's"
-kind = "behavior"
-case = "../../../cases/compile/module_cache_readback/main.cml"
 args = ["--time-phases", "${case}", "std::nvm"]
-expect_exit = 0
 normalizers = ["normalize_newlines"]
-timeout_ms = 20000
 verify_script = '''
 const rows = [...input.normalized.stderr.matchAll(/"name":"(cache\.[a-z]+)","detail":"([^"]*)"/g)].map(
     (found) => ({ name: found[1], detail: found[2] })
@@ -53,11 +47,9 @@ assert(
 [[tests]]
 name = "reader.container_readback"
 desc = "Container read and write sides: function-only and top-level-value units are written cold and hit warm with the same bytes as `--no-cache`; a top-level value holding a lambda is not written; a lambda inside a lambda holds its inner function in a frame slot (capturing) or a static slot (not capturing) of a nested graph and is written cold and read warm; a body of another version, a redirected callee or an emptied operator table is a miss; a refusal is only a `cache.keymismatch` row and a `log WARN`; a hand-written or key-mutated container changes nothing."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/unit-cache-readback.test.mjs"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["checks, 0 failed", "cache.keymismatch", "Module 'arity_lib' cache entry cannot be loaded", "error[SemanticDiag::UnresolvedReference]"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000

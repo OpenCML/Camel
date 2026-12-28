@@ -4,13 +4,18 @@ tier = "fast"
 tags = ["feat", "compile", "generics", "types"]
 desc = "Generic functions that declare their type parameters at their head (`func first::<T>(...)`, one subgraph per set of argument types) and type functions (`type Pair<T> = ...`), design principles 7.5 and 7.6."
 
+[defaults]
+kind = "behavior"
+args = ["${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
 [[tests]]
 name = "explicit_type_arguments"
 desc = "Explicit ::<T>, combination with value contexts, function values and result inference from declarations/parameters/returns."
-kind = "behavior"
 case = "../../../cases/compile/generic_explicit_types.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -18,86 +23,64 @@ const wanted = ['7', 'typed', '[5, 5, 5]', '9', '0', '0', '0', '0', '0', '(4, pa
 assert(input.normalized.stdout.trim() === wanted.join(String.fromCharCode(10)), 'explicit instantiation or contextual result inference changed')
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "explicit_type_arguments_preserve_tag_rules"
 desc = "Explicit instantiation enforces the same repeated-tag restrictions as inferred generic calls."
 kind = "negative"
 case = "../../../cases/compile/generic_explicit_nullable_error.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TaggedTypeNesting"
 expect_output_contains = ["int??", "marks 'int' twice"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "explicit_type_arguments_by_name"
 desc = "Explicit type arguments by position (the order the declaration's head gives them) or by name `A = int`, in any order (design principles 7.9)."
-kind = "behavior"
 case = "../../../cases/compile/generic_explicit_named.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "(1, s)\n(1, s)\n(1, s)\n2.5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "explicit_type_argument_unknown_name"
 desc = "A named type argument that is not a type parameter of the function."
 kind = "negative"
 case = "../../../cases/compile/generic_explicit_named_unknown.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_output_contains = ["'U' is not a type parameter of second"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "explicit_type_argument_missing_name"
 desc = "Named type arguments must give every type parameter."
 kind = "negative"
 case = "../../../cases/compile/generic_explicit_named_missing.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_output_contains = ["type parameter 'B' is not given"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "explicit_type_arguments_not_mixed"
 desc = "Positional and named type arguments cannot be mixed: a syntax error."
 kind = "negative"
 case = "../../../cases/compile/generic_explicit_mixed.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_stdout_exact = ""
 expect_stderr_contains = ["Unexpected '>'; expected a type", "SyntaxDiag::UnexpectedToken"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "explicit_type_argument_arity"
 desc = "A type application reports an incorrect number of type arguments before runtime."
 kind = "negative"
 case = "../../../cases/compile/generic_explicit_arity_error.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_output_contains = ["expected 1 type argument(s), got 2"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "basic"
 desc = "One and several type variables; a second call with the same types uses the instance of the first."
-kind = "behavior"
 case = "../../../cases/compile/generics/basic.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -121,10 +104,7 @@ timeout_ms = 8000
 [[tests]]
 name = "nested"
 desc = "Variables bound at nested positions: element of an array of arrays, tuple elements, a struct field, the parameter and the result of a function type."
-kind = "behavior"
 case = "../../../cases/compile/generics/nested.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -153,10 +133,7 @@ timeout_ms = 8000
 [[tests]]
 name = "recursive"
 desc = "Recursive and mutually recursive generic functions: a recursive call with the same types is a call of the instance being built."
-kind = "behavior"
 case = "../../../cases/compile/generics/recursive.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -178,10 +155,7 @@ timeout_ms = 8000
 [[tests]]
 name = "type_function"
 desc = "Type functions: `Pair<int>` is the right-hand side with the parameter replaced, also with several parameters, inside another type function and combined with a function's head type parameters."
-kind = "behavior"
 case = "../../../cases/compile/generics/type_func.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -204,10 +178,7 @@ timeout_ms = 8000
 [[tests]]
 name = "type_function_import"
 desc = "A type function exported by one module is applied in another."
-kind = "behavior"
 case = "../../../cases/compile/generics/type_import.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -225,10 +196,7 @@ timeout_ms = 8000
 [[tests]]
 name = "higher_order"
 desc = "A generic function called from a lambda with written-out parameter types, taking a function argument, returning a closure, with `with` parameters that bind and use variables, and in method-call syntax."
-kind = "behavior"
 case = "../../../cases/compile/generics/hof.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -254,10 +222,7 @@ timeout_ms = 8000
 [[tests]]
 name = "features"
 desc = "Use before declaration, calls between generic functions, a captured module-level value, lambdas typed with a variable, conversions to a variable's type, a generic function declared inside a function, `var` parameters."
-kind = "behavior"
 case = "../../../cases/compile/generics/features.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -286,10 +251,7 @@ timeout_ms = 8000
 [[tests]]
 name = "effects"
 desc = "Instances are ordinary subgraphs: a sync body runs in order, a write of a captured variable is tracked through the instance, a local generic function captures a local, the macro modifier is kept."
-kind = "behavior"
 case = "../../../cases/compile/generics/effects.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -311,10 +273,7 @@ timeout_ms = 8000
 [[tests]]
 name = "literals"
 desc = "A literal converted to a type written with a variable (`let z: T = 0`, `let e: T[] = []`, `1 as T`) is converted when the function is instantiated, by the rule for the same literal and a concrete type."
-kind = "behavior"
 case = "../../../cases/compile/generics/lit.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -333,10 +292,7 @@ timeout_ms = 8000
 [[tests]]
 name = "namespace"
 desc = "Generic functions and type functions declared in a namespace are named with the namespace, like every other declaration there."
-kind = "behavior"
 case = "../../../cases/compile/generics/ns.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -354,10 +310,7 @@ timeout_ms = 8000
 [[tests]]
 name = "std_like"
 desc = "head, tail, a two-array zip, map and fold written in Camel with the signatures the built-in operators implement in C++ type rules."
-kind = "behavior"
 case = "../../../cases/compile/generics/stdlike.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -380,10 +333,7 @@ timeout_ms = 8000
 [[tests]]
 name = "unused_body_unchecked"
 desc = "The body of a generic function is type-checked when it is instantiated: one that is never called is never instantiated, so a check that needs the type a type parameter stands for is not made for it."
-kind = "behavior"
 case = "../../../cases/compile/generics/unused_body.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -401,23 +351,18 @@ name = "decl_name_error"
 desc = "A name a generic function's body writes is resolved where the declaration is written: a misspelling is reported on the declaration's line and the module does not load, even though no instance is ever made (the function is called nowhere)."
 kind = "negative"
 case = "../../../cases/compile/generics/err_decl_name.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 16
 expect_output_contains = ["Unresolved reference: 'no_such_name'"]
 expect_output_not_contains = ["in the instance", "ok"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "dependent_names"
 desc = "A generic body whose names only the instantiation can resolve loads and runs: an operator on a type parameter, a struct-typed parameter's field, a generic function calling one declared after it, a `with` parameter, an imported predicate in a generic `when`, a destructured tuple parameter, a loop's state name, a generic function inside a generic function, and a name a later top-level `let` gives."
-kind = "behavior"
 case = "../../../cases/compile/generics/dependent_names.cml"
-args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -440,11 +385,9 @@ tier = "slow"
 [[tests]]
 name = "pipeline"
 desc = "The same generic program gives the same result through `std::nvm`. / The same generic program gives the same result through `std::fvm`."
-kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -473,11 +416,9 @@ timeout_ms = 12000
 name = "pipeline"
 tier = "slow"
 desc = "The same generic program gives the same result through `std::jit`. / The same generic program gives the same result through `std::prl`."
-kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -506,10 +447,8 @@ timeout_ms = 12000
 name = "pipeline.opt_nvm"
 tier = "slow"
 desc = "The same generic program gives the same result through `std::opt std::nvm`."
-kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -538,11 +477,9 @@ timeout_ms = 12000
 name = "pipeline.inline"
 tier = "slow"
 desc = "The same generic program gives the same result through `std::cxx::inline std::nvm`. / The same generic program gives the same result through `std::cxx::inline std::fvm`. / The same generic program gives the same result through `std::cxx::inline std::jit`."
-kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
 args = ["${case}", "std::cxx::inline", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -571,10 +508,8 @@ timeout_ms = 12000
 name = "pipeline.opt_inline_fvm"
 tier = "slow"
 desc = "The same generic program gives the same result through `std::opt std::cxx::inline std::fvm`."
-kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
 args = ["${case}", "std::opt", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -603,10 +538,8 @@ timeout_ms = 12000
 name = "pipeline.macro_opt_jit"
 tier = "slow"
 desc = "The same generic program gives the same result through `std::macro std::opt std::jit`."
-kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -634,10 +567,8 @@ timeout_ms = 12000
 [[tests]]
 name = "instances_are_concrete"
 desc = "The graph holds one subgraph per set of types (`first<int>` once for two calls) and every instance has a concrete signature; no template and no type variable reaches the graph."
-kind = "behavior"
 case = "../../../cases/compile/generics/basic.cml"
 args = ["${case}", "std::rgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -667,213 +598,162 @@ name = "mismatch"
 desc = "One variable, two arguments of different types: the variable is bound at its first position in the signature and the other argument is then held to it; the diagnostic names the argument, the parameter as the bound instance writes it, and the binding."
 kind = "negative"
 case = "../../../cases/compile/generics/err_mismatch.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 17
 expect_output_contains = ["argument 3 has type 'float', but its parameter 'b: int' is 'int' here (T = int)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "argument_form"
 desc = "An argument that does not have the form of its parameter (an int where an array binds its element type)."
 kind = "negative"
 case = "../../../cases/compile/generics/err_shape.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 18
 expect_output_contains = ["argument 1 has type 'int'", "needs a type of that form to bind its type variables"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "argument_count"
 desc = "A wrong number of arguments."
 kind = "negative"
 case = "../../../cases/compile/generics/err_count.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 18
 expect_output_contains = ["it takes 1 argument(s) and 2 were given"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "struct_form"
 desc = "A struct argument is held to the struct type of the parameter exactly, as for an ordinary function."
 kind = "negative"
 case = "../../../cases/compile/generics/err_struct.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 20
 expect_output_contains = ["is '{ name: string }' here (T = string)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "body_error"
 desc = "An error in the body is found at instantiation and reported at its position in the body, with the instance and the call that asked for it. The instances for int and string are fine."
 kind = "negative"
 case = "../../../cases/compile/generics/err_body.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_output_contains = ["SemanticDiag::NoMatchingFunction", "err_body.cml:2:16:", "in the instance 'double<int[1]>' of the generic function 'double' with T = int[1]", "instantiated by the call at 8:19"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "body_literal"
 desc = "A literal that does not convert to the variable's type in one instance (a float literal does not become an integer) is reported for that instance."
 kind = "negative"
 case = "../../../cases/compile/generics/err_literal.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 5
 expect_output_contains = ["cannot be represented as type 'int': the value would be truncated", "in the instance 'zero_of<int>'", "instantiated by the call at 7:20"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "growing_recursion"
 desc = "A generic function calling itself with a type built out of the one it was given (`T`, `T[]`, `T[][]`) asks for one instance per level: the call is refused where the growth first appears, at the recursive call at the first level that grows, with its own diagnostic rather than the count bound."
 kind = "negative"
 case = "../../../cases/compile/generics/err_deep.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericTypeArgumentGrows"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 34
 expect_output_contains = ["grow from 'int' to 'int[1]'", "': every instance's type argument would contain the one before it, so specialization never stops.", "name=SemanticDiag::GenericTypeArgumentGrows, code=0x030001EC"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "growing_type_argument_dimension"
 desc = "The same growth with a type variable and a dimension name (`T[n]`) and the array wrapped one more array per level: the instance being built holds `float` and the refusal lands on the call asking for `float[n]`, as soon as the growth appears."
 kind = "negative"
 case = "../../../cases/compile/generics/err_nest_element_type.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericTypeArgumentGrows"
 expect_diagnostic_line = 14
 expect_diagnostic_column = 40
 expect_output_contains = ["type argument 'T' of the generic function 'nest'", "grow from 'float' to 'float[n]'", "': every instance's type argument would contain the one before it, so specialization never stops.", "name=SemanticDiag::GenericTypeArgumentGrows, code=0x030001EC"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "instantiation_count_bound"
 desc = "The bound as the fallback for recursion the growth check does not describe: every arm hands `churn` a different scalar type, so there are many instance keys and no growth refusal, and the program stops at the bound -- the refusal lands on the arm whose key is the ninth requested."
 kind = "negative"
 case = "../../../cases/compile/generics/err_deep_types.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericInstantiationTooDeep"
 expect_diagnostic_line = 30
 expect_diagnostic_column = 25
 expect_output_contains = ["8 instances of it are already being built inside one another", "name=SemanticDiag::GenericInstantiationTooDeep, code=0x03000055"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "recursion_needs_return_type"
 desc = "A recursive generic function without a declared return type calls the instance whose return type is still being inferred: a cycle, not an incomplete function."
 kind = "negative"
 case = "../../../cases/compile/generics/err_recursive_untyped.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericInstantiationCycle"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 49
 expect_output_contains = ["in the instance 'count<int>'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "type_in_lambda_not_declared"
 desc = "A type name inside a lambda's parameter type is not declared by the enclosing function's head, and a lambda cannot declare one: an unknown type."
 kind = "negative"
 case = "../../../cases/compile/generics/err_type_in_lambda.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedTypeReference"
 expect_diagnostic_code = "0x0300000A"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 22
 expect_output_contains = ["Unresolved type reference: 'T'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "duplicate_head_parameter"
 desc = "One name declared twice at the head."
 kind = "negative"
 case = "../../../cases/compile/generics/err_head_param_twice.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeVariableRedeclared"
 expect_diagnostic_code = "0x03000051"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 1
 expect_output_contains = ["The type parameter 'T' is declared twice"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_as_value"
 desc = "A generic function bound to a name without a type, then used where a function is expected: `let f = id` keeps the generic function value and `map<id>` fixes its type argument. A name with no position to fix its type is still refused (`println(id)`, consistency/generic_values.plan.toml)."
-kind = "behavior"
 case = "../../../cases/compile/generics/err_as_value.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_output_contains = ["[1, 2]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_as_argument"
 desc = "A generic function handed to another generic function is instantiated from the other argument (it used to be an error)."
-kind = "behavior"
 case = "../../../cases/compile/generics/err_generic_arg.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "3\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_and_plain_same_name"
 desc = "A generic function and an ordinary one with the same name: the generic one is a family of functions, one per type its parameters take, so the ordinary declaration is refused where it is written."
 kind = "negative"
 case = "../../../cases/compile/generics/err_redecl.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::Redeclaration"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 1
 expect_output_contains = ["'id'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_exported"
 desc = "Generic functions exported by a module written in Camel: called from another module by name, by qualified name and from a namespace; their bodies use private functions, a private generic function and an import of their own module; two modules each instantiate the same types. The four back ends and the optimizing pipelines agree."
-kind = "behavior"
 case = "../../../cases/compile/generics/export_use.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl", "inline_jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -887,10 +767,8 @@ timeout_ms = 8000
 [[tests]]
 name = "generic_exported_opt"
 desc = "The same program through std::opt and std::macro std::opt."
-kind = "behavior"
 case = "../../../cases/compile/generics/export_use.cml"
 args = ["${case}", "std::macro", "std::opt", "std::fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -906,35 +784,27 @@ name = "generic_export_underivable_type"
 desc = "A call of an exported generic function whose type parameter only the result mentions is refused where it is called: the generic-arguments diagnostic names the call's argument types, the type variable nothing fixes and the candidate's signature. A host call of the same declaration is refused with the same diagnostic (test/cases/bindings/python_generic.py)."
 kind = "negative"
 case = "../../../cases/compile/generics/export_host_err_underivable.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
 expect_diagnostic_code = "0x03000053"
 expect_output_contains = ["The generic function 'make' cannot be called with argument types (int)", "the type variable(s) T cannot be determined from the arguments or expected result", "Signature: make: (x: int) => T"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_export_when_unmet"
 desc = "A call of an exported generic function whose `when` on the type argument does not hold is refused where it is called: the unmet-condition diagnostic names the call's argument types and the candidate whose condition is false. A host call of the same declaration is refused with the same diagnostic (test/cases/bindings/python_generic.py)."
 kind = "negative"
 case = "../../../cases/compile/generics/export_host_err_when.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
 expect_diagnostic_code = "0x030001AC"
 expect_output_contains = ["No candidate of 'only_int' applies to (string)", "every candidate's 'when' condition is false", "Candidates: only_int", "is_integer::<T>()"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_exported_instances"
 tier = "slow"
 desc = "One instance per set of types in the whole program (design principles 2.1): rev<int> is one graph, though two modules call it, named with the module that declares it (10.2)."
-kind = "behavior"
 case = "../../../cases/compile/generics/export_use.cml"
 args = ["${case}", "std::rgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -952,256 +822,189 @@ name = "generic_exported_body_error"
 desc = "An error in the body of an imported generic function is reported in the file that declares it, with the call that asked for the instance."
 kind = "negative"
 case = "../../../cases/compile/generics/err_export_body.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_output_contains = ["export_lib.cml:40:16: [Error]: No matching function found", "in the instance 'bad<string>'", "err_export_body.cml:5:16", "name=SemanticDiag::NoMatchingFunction"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_exported_capture"
 desc = "The body of an imported generic function uses a top-level value of its own module: one instance per set of types in the whole program, under the one root graph (design principles 14.1)."
-kind = "behavior"
 case = "../../../cases/compile/generics/err_export_capture.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "100\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_exported_as_value"
 desc = "An imported generic function bound to a name without a type: like a local one, `let f = rev` keeps the generic function value and the call `f([1, 2])` fixes T to int. A bare generic value with no expected type returned from a block is still refused."
-kind = "behavior"
 case = "../../../cases/compile/generics/err_export_value.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_output_contains = ["[2, 1]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generic_decorated"
 desc = "Decorating a generic function is refused by name: a decorator takes the function as its value, and a function that declares type parameters is instantiated where a call fixes them (design principles 9.1, 7.5)."
 kind = "negative"
 case = "../../../cases/compile/generics/err_decorated.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::GenericFunctionUnsupported"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 1
 expect_output_contains = ["The generic function 'id' cannot be decorated"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "type_function_count"
 desc = "A type function applied to the wrong number of arguments."
 kind = "negative"
 case = "../../../cases/compile/generics/err_tf_count.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionArguments"
 expect_diagnostic_line = 3
 expect_diagnostic_column = 11
 expect_output_contains = ["it takes 1 type argument(s) and 2 were given"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "type_function_bare"
 desc = "A type function used without arguments."
 kind = "negative"
 case = "../../../cases/compile/generics/err_tf_bare.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionArguments"
 expect_diagnostic_line = 3
 expect_diagnostic_column = 11
 expect_output_contains = ["it takes 1 type argument(s) and is used without any"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "type_function_const"
 desc = "A constant argument: the parameters of a type function are types."
 kind = "negative"
 case = "../../../cases/compile/generics/err_tf_const.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeFunctionArguments"
 expect_diagnostic_line = 3
 expect_diagnostic_column = 11
 expect_output_contains = ["its parameters are types, and a constant ('const ...') was given"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "type_function_duplicate_param"
 desc = "Two parameters with one name."
 kind = "negative"
 case = "../../../cases/compile/generics/err_tf_dup.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DuplicateParameter"
 expect_diagnostic_line = 1
 expect_diagnostic_column = 1
 expect_output_contains = ["'T'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "type_function_unused_param"
 desc = "A head type parameter written as the argument of a type function that does not use the parameter: nothing binds the variable."
 kind = "negative"
 case = "../../../cases/compile/generics/err_tf_unused.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TypeVariableNotBindable"
 expect_diagnostic_line = 3
 expect_diagnostic_column = 1
 expect_output_contains = ["The type variable 'T' of 'f' can never be bound"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "plain_type_with_arguments"
 desc = "Unchanged: a type declared without parameters takes no arguments."
 kind = "negative"
 case = "../../../cases/compile/generics/err_tf_plain.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::InvalidTypeArgument"
 expect_diagnostic_line = 3
 expect_diagnostic_column = 11
 expect_output_contains = ["this type takes no arguments"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.type_variable_unused"
 desc = "A type parameter the signature never writes is declared for nothing: `T` is at the head, every call has to take one for it, and no parameter or result type can use it, so the declaration relates nothing. A warning, not a refusal -- the program runs -- and the repair is to write `T` in a type or drop it from `::<...>`."
 kind = "negative"
 case = "../../../cases/compile/generics/type_variable_unused.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "1\n"
 expect_diagnostic_name = "SemanticDiag::TypeVariableUnused"
 expect_output_contains = ["The type parameter 'T' is declared at the head but never written in the signature."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.higher_order_type_function"
 desc = "A type function can be given to another type function by name: `Apply<Pair, int>` reads `Pair` as the function itself and its body applies it to `int` (design principles 7.6: higher-order types)."
-kind = "behavior"
 case = "../../../cases/compile/generics/higher_order_type_function.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.merge_omit_type_functions"
 desc = "`Merge<A, B>` combines the fields of two struct types in order, and `Omit<T, const k>` drops the field at position k (design principles 7.6)."
-kind = "behavior"
 case = "../../../cases/compile/generics/merge_omit_type_functions.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.value_body_error"
 desc = "A generic function value is selected by its signature and its `when` condition, and only then is its body compiled: a body that does not compile for the types the position fixes is this call's error, not a reason to try the next candidate (generics 6)."
 kind = "negative"
 case = "../../../cases/compile/generics/err_generic_value_body.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_output_contains = ["in the instance 'pick<int>'", "plus_one"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.typevar_in_named_struct_field"
 desc = "A local named struct's field carries an outer function's type variable; the nested declaration that only sees it through that field is generic, so it is a template with no graph of its own (`std::gir` shows `outer<int>` and not `inner`)."
-kind = "behavior"
 case = "../../../cases/compile/generics/typevar_in_named_struct_field.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["outer<int>"]
 expect_stdout_not_contains = ["inner"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.typevar_in_named_struct_field.runs"
 desc = "The same local named struct field program runs: the generic outer instance is built and the nested generic declaration is not needed by the call."
-kind = "behavior"
 case = "../../../cases/compile/generics/typevar_in_named_struct_field.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.typevar_in_enum_payload"
 desc = "A local enum variant's payload carries an outer function's type variable; the nested declaration that only sees it through that payload is generic, so it is a template with no graph of its own (`std::gir` shows `outer<int>` and not `inner`)."
-kind = "behavior"
 case = "../../../cases/compile/generics/typevar_in_enum_payload.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["outer<int>"]
 expect_stdout_not_contains = ["inner"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.typevar_in_enum_payload.runs"
 desc = "The same local enum payload program runs: the generic outer instance is built and the nested generic declaration is not needed by the call."
-kind = "behavior"
 case = "../../../cases/compile/generics/typevar_in_enum_payload.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.typevar_in_named_struct_field_call"
 desc = "A local named struct captures the outer function's type variable; the nested template that takes the local type is instantiated with the outer instance's bindings, both through a value declared with the local type and through an anonymous literal converted at the call."
-kind = "behavior"
 case = "../../../cases/compile/generics/typevar_in_named_struct_field_call.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.typevar_in_enum_payload_call"
 desc = "A local enum captures the outer function's type variable in a variant payload; the nested template that takes the local enum is instantiated with the outer instance's bindings, both through a value declared with the local enum and through a constructor written at the call."
-kind = "behavior"
 case = "../../../cases/compile/generics/typevar_in_enum_payload_call.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "generics.two_instances_own_records"
 desc = "One generic function, two instances: `doubled::<T>(x: T) => T` writes `x + x`, which is the integer addition in the `int` instance and the float addition in the `float` instance. Each instance reads its own record and gives its own answer on all four back ends."
-kind = "behavior"
 case = "../../../cases/compile/generics/two_instances_own_records.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "4\n3.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
@@ -1209,11 +1012,8 @@ timeout_ms = 20000
 [[tests]]
 name = "generics.two_instances_own_records_graph"
 desc = "The graph half: `main` calls each instance directly, each instance is a graph of its own, and the `+` of the body is a different operator in the two graphs -- `std:op/add_l` over `int` in `doubled<int>` and `std:op/add_d` over `float` in `doubled<float>`."
-kind = "behavior"
 case = "../../../cases/compile/generics/two_instances_own_records.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
 const doc = JSON.parse(input.normalized.stdout)

@@ -4,113 +4,77 @@ tier = "fast"
 tags = ["feat", "compile", "types", "array", "tensor", "alias"]
 desc = "A tensor's type is the array type that states its element type, the shape a `var` widens to keeps its rank, a bare numeric array enters a shaped position through the checked conversion, the printed text of a type is the array's, and the removed `Tensor` name is an unknown name where it is written."
 
-[[tests]]
-name = "alias.bare_tensor"
-desc = "A tensor type states its element type: `Tensor` alone is an unknown name where it is written. The spellings that state an element type are the array types (`f32[...]`, `f32[2, 3]`), or a type variable declared in the head (`func f::<T>(x: T[...])`)."
+[defaults]
 kind = "negative"
-case = "../../../cases/compile/array_alias/bare_tensor.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::UnresolvedTypeReference"
-expect_output_contains = ["Unresolved type reference: 'Tensor'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
+name = "alias.bare_tensor"
+desc = "A tensor type states its element type: `Tensor` alone is an unknown name where it is written. The spellings that state an element type are the array types (`f32[...]`, `f32[2, 3]`), or a type variable declared in the head (`func f::<T>(x: T[...])`)."
+case = "../../../cases/compile/array_alias/bare_tensor.cml"
+expect_diagnostic_name = "SemanticDiag::UnresolvedTypeReference"
+expect_output_contains = ["Unresolved type reference: 'Tensor'"]
+
+[[tests]]
 name = "alias.type_text"
 desc = "The printed form of a type is its array spelling: `f32[...]` and `f32[2, 3]`. The candidate list of a refused call names both in one line."
-kind = "negative"
 case = "../../../cases/compile/array_alias/type_text.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_output_contains = ["takes: (a: f32[...], b: f32[2, 3]) => int"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "alias.as_shape_check"
 desc = "A bare numeric array enters a shaped position through `as`; the shape is checked when the conversion runs and the value's shape is the one declared."
 kind = "behavior"
 case = "../../../cases/compile/array_alias/as_shape_check.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
 expect_exit = 0
 expect_stdout_matches = ["^2$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "alias.err_as_shape"
 desc = "The checked conversion refuses a value whose shape is not the one the type names, and the message gives the shape the value has. It is a runtime refusal, not a dynamic cast refused at compile time."
-kind = "negative"
 case = "../../../cases/compile/array_alias/err_as_shape.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 1
 expect_stderr_contains = ["conversion to 'f32[3, 2]' failed: the array has shape [2, 3]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "alias.var_widening"
 desc = "`var` widening keeps the rank: a rank-2 tensor binding widens to `f32[?, ?]`, so it still fills a rank-2 parameter after a second assignment."
 kind = "behavior"
 case = "../../../cases/compile/array_alias/var_widening.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
 expect_exit = 0
 expect_stdout_matches = ["^4$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 
 [[tests]]
 name = "alias.err_var_rank"
 desc = "The other half of Q5: the widening keeps the rank, so a rank-1 value does not enter the rank-2 binding a `var` established."
-kind = "negative"
 case = "../../../cases/compile/array_alias/err_var_rank.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "alias.var_argument_same_root"
 desc = "Two `var` arguments of one call that name the same place are two write-backs into one target, and the callee's final value for it would be two values (design principles 3.5). A subscript's element is known only at run time, so the name is what is judged."
-kind = "negative"
 case = "../../../cases/compile/var_writeback/duplicate_root_refused.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::VarArgumentSameRoot"
 expect_output_contains = ["This call writes back into 'a' twice."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "alias.var_argument_distinct_names"
 desc = "The other half of the rule: two `var` arguments with different names are two targets, so the call is accepted and both names carry their value back."
 kind = "behavior"
 case = "../../../cases/compile/var_writeback/distinct_roots_accepted.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
 [[tests]]
 name = "alias.var_argument_subscripted_root"
 desc = "The name a `var` argument starts with is the target: two subscripts of one array write back into that array twice, and which element each reads is known only at run time, so the name is what is judged (design principles 3.5)."
-kind = "negative"
 case = "../../../cases/compile/var_writeback/subscripted_root_refused.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::VarArgumentSameRoot"
 expect_output_contains = ["This call writes back into 'xs' twice."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000

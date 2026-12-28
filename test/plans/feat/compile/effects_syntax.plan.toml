@@ -8,20 +8,20 @@ desc = "The surface of the resource model (docs/design/evaluation/resources.cn.m
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 12000
+kind = "behavior"
+args = ["${case}"]
+expect_exit = 0
 
 [[tests]]
 name = "pass_boundary.resources_kept"
 desc = "The pass boundary after every rewriting pass: the program's root graph keeps an entry and an exit node (`RuntimeDiag::PassBoundaryNodes`, 0x0400000F), every operator port of an operator node is a live typed node (`PassBoundaryPorts`, 0x04000013), and a program put through two rewriting passes reports neither."
-kind = "behavior"
 case = "../../../cases/effects/declared.cml"
 args = ["${case}", "std::cxx::inline", "std::opt"]
-expect_exit = 0
 expect_output_not_contains = ["PassBoundaryResources", "changed the ambient resources", "failed with an internal error", "RuntimeDiag::PassBoundaryNodes", "has no entry node", "has no exit node", "RuntimeDiag::PassBoundaryPorts", "no longer matches its declaration"]
 
 [[tests]]
 name = "pass_boundary.orphan_effect_refused"
 desc = "The generic route still refuses an effect operator with neither a value reader nor a chain place; disabling inferred resource-support comparison does not disable this admission invariant."
-kind = "behavior"
 case = "../../../cases/opt/effects/keep_node_shape.cml"
 args = ["${case}", "test::bounds_flip", "std::nvm"]
 expect_exit = 1
@@ -32,20 +32,16 @@ expect_output_not_contains = ["PassBoundaryNodes", "PassBoundaryPorts", "effect 
 [[tests]]
 name = "pass_boundary.resources_use_kept"
 desc = "The control: the same program through the optimizer, no violation of this class and none of the others -- the check prints nothing, the diagnostics stay away, and the program prints what it printed."
-kind = "behavior"
 case = "../../../cases/opt/effects/keep_node_shape.cml"
 args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "side\n2\n"
 expect_output_not_contains = ["PassBoundaryResources", "PassBoundaryNodes", "PassBoundaryPorts", "BOUNDS_FLIP"]
 
 [[tests]]
 name = "source.declared_resources"
 desc = "Two calls of `consume` on the same handle are ordered by control, two of `tick` touch the group's `db` and the console as the clause declares, two of `bump` pass a `var` argument and reach no resource (the second takes the first's result); the program prints the handle and the cell after both calls."
-kind = "behavior"
 case = "../../../cases/effects/declared.cml"
 args = ["${case}", "test::resources"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
@@ -78,19 +74,13 @@ assert(lines.includes('2'), `the cell after both calls was not printed: ${lines.
 [[tests]]
 name = "resource.through_module"
 desc = "A clause writes `test_support::rendezvous_point`, the exported resource of an imported module: accepted, and the program runs."
-kind = "behavior"
 case = "../../../cases/effects/exported_resource_qualified.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
 name = "resource.imported_by_name"
 desc = "A clause writes `rendezvous_point` after `import { rendezvous_point } from test_support`: the imported resource, named bare."
-kind = "behavior"
 case = "../../../cases/effects/exported_resource_imported.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
@@ -98,7 +88,6 @@ name = "native.wrong_signature"
 desc = "The declaration written `pure` names the operator `fs:exists`, which reads the file system, so the declaration promises what the operator does not keep. One diagnostic at the declaration, naming both sides."
 kind = "negative"
 case = "../../../cases/effects/native_clause_wrong.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NativeResourceMismatch"
 expect_diagnostic_code = "0x030001A4"
@@ -107,55 +96,38 @@ expect_output_contains = ["native_clause_wrong.cml:", "exists", "fs:exists", "pu
 [[tests]]
 name = "inferred.parameter_is_resource_generic"
 desc = "A function-typed parameter that writes no clause is determined per instantiation: `apply` says nothing about what `f` touches, so the resources of the value it is instantiated with are what the call through it reaches, and `noisy`, whose body prints, is a value it takes. The program runs as it always did, and the effect is carried by the resource set the value infers, not by a flag on its type."
-kind = "behavior"
 case = "../../../cases/effects/generic_parameter_takes_instantiation.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "4\n8\n"
 
 [[tests]]
 name = "effect.through_parameter"
 desc = "The effect of a call through a function-typed parameter is the resource set of the value it is instantiated with: `add` writes the module's `total` through a `Ref` a module `let` holds, so the call is effectful and runs wherever written, outside and inside a `sync` block; all four numbers count both writes."
-kind = "behavior"
 case = "../../../cases/effects/effect_through_parameter.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_output_contains = ["0 1 2 3"]
 
 [[tests]]
 name = "effect.parameter_promises_pure"
 desc = "The other side of the same rule: a parameter written `pure` promises no write, so a call through it is not an effect and a result nothing depends on is dropped without a warning. A function whose type says `pure` stands at the parameter."
-kind = "behavior"
 case = "../../../cases/effects/pure_parameter_takes_pure.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
 name = "inferred.lambda_is_empty"
 desc = "A lambda is the same rule without a written clause: its type carries what its body measures, so a lambda that touches nothing measures the empty set and stands where `pure` is asked for. No syntax of its own: the resources of a lambda are inferred."
-kind = "behavior"
 case = "../../../cases/effects/pure_parameter_takes_lambda.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "0\n"
 
 [[tests]]
 name = "effect.ambient_clause_covers_body"
 desc = "A clause that names the resource its body reaches keeps its promise, the effect outside the program included: `console` is state the program does not own, so a clause that writes it promises the effect that comes with it, and the resource and the effect are not two things the writer has to say."
-kind = "behavior"
 case = "../../../cases/effects/uses_ambient_covers_body.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "x\n1\n"
 
 [[tests]]
 name = "inferred.recursive_is_empty"
 desc = "A recursive function that wrote no clause settles at the set its body reaches: the measurement starts every body at the empty set and grows it round by round, so the call to itself reads the round before and `step` ends at the empty set -- its type says `pure`, and a caller taking its value reads that, not `Generic`."
-kind = "behavior"
 case = "../../../cases/effects/inferred_recursive_is_empty.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_output_contains = ["Function(graph=step", "value_type=\"(n: int) => int pure\""]
 verify_script = """
 ({ input, assert }) => {
@@ -171,7 +143,6 @@ name = "err.inferred_not_pure"
 desc = "A clause-less function promises what its body was measured to reach: `noisy` prints, so the value it is known by says `uses console`, and the `pure` parameter does not take it. The refusal is at the call and names the signature that would have matched."
 kind = "negative"
 case = "../../../cases/effects/err_inferred_not_pure.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_code = "0x0300000F"
@@ -182,7 +153,6 @@ name = "err.pure_parameter_write"
 desc = "A `pure` parameter takes only a value promising no write: `add` writes the module's `total` through a `Ref` and its type says so, so the call is refused where the two meet, with the signature the parameter asked for."
 kind = "negative"
 case = "../../../cases/effects/err_pure_parameter_write.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_code = "0x0300000F"
@@ -191,10 +161,7 @@ expect_output_contains = ["err_pure_parameter_write.cml:27:", "usePure: (f: (x: 
 [[tests]]
 name = "pure.through_parameter"
 desc = "A body that declares `pure` and calls through a parameter that writes no clause keeps its declaration: what the call reaches is the instantiation's, and the caller counts the actual argument. `twice` writes nothing, so `applyPure(twice)` runs and prints 6; a writer handed to a `pure` parameter is refused at that call (`err_pure_parameter_write.cml`)."
-kind = "behavior"
 case = "../../../cases/effects/pure_through_parameter.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["6"]
 expect_output_not_contains = ["error", "warning"]
 
@@ -203,7 +170,6 @@ name = "err.unknown_resource"
 desc = "`uses nowhere`: the name is not a parameter, not a resource of the module, not a standard resource and not imported."
 kind = "negative"
 case = "../../../cases/effects/err_unknown_resource.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnknownResource"
 expect_diagnostic_code = "0x030001A0"
@@ -214,7 +180,6 @@ name = "err.resource_not_imported"
 desc = "`uses rendezvous_point` without importing it: importing the module `test_support` does not put the resource it exports into this module's own namespace, and the name is no standard resource."
 kind = "negative"
 case = "../../../cases/effects/err_resource_not_imported.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnknownResource"
 expect_diagnostic_code = "0x030001A0"
@@ -225,7 +190,6 @@ name = "err.pure_and_uses"
 desc = "`pure` and `uses` on one signature: `pure` says the call touches nothing, `uses` names what it touches."
 kind = "negative"
 case = "../../../cases/effects/err_pure_and_uses.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::PureAndUses"
 expect_diagnostic_code = "0x030001A1"
@@ -234,10 +198,8 @@ expect_output_contains = ["err_pure_and_uses.cml:", "'pure'", "'uses'"]
 [[tests]]
 name = "pure.var_parameter"
 desc = "`pure` with a `var` parameter: the parameter is a value handed in and handed back, not a resource, so writing the caller's cell keeps the promise and the call runs."
-kind = "behavior"
 case = "../../../cases/effects/pure_takes_var.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["2"]
 
 [[tests]]
@@ -245,7 +207,6 @@ name = "err.pure_body"
 desc = "`pure` on a body that writes the console: the signature promises no write and the body writes past it, so the declaration is refused at its own clause and the resource it did not name is reported."
 kind = "negative"
 case = "../../../cases/effects/err_pure_body.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -256,7 +217,6 @@ name = "err.pure_body2"
 desc = "The refusal where the function is only passed as a value: the error stands at the declaration whose body reaches past `pure`, not at the call site, and the note names the first use the signature does not name (the print at 13:5), which is not also reported as an unattached effect."
 kind = "negative"
 case = "../../../cases/effects/err_pure_body2.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -267,7 +227,6 @@ name = "err.uses_live"
 desc = "`uses fs` with a body that writes the console: `uses` is an upper bound, so the declaration is refused and the resource the clause left out is named."
 kind = "negative"
 case = "../../../cases/effects/err_uses_live.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -278,7 +237,6 @@ name = "err.group_cycle"
 desc = "`a = [b]` and `b = [a]`: a group cannot be one of its own members, and the message shows the path."
 kind = "negative"
 case = "../../../cases/effects/err_group_cycle.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ResourceGroupCycle"
 expect_diagnostic_code = "0x030001A2"
@@ -289,7 +247,6 @@ name = "err.pure_direct_call_writes"
 desc = "A direct call reads the function it names: `fill` writes the console, so `caller`'s body reaches it and `pure` is refused at `caller`'s own clause, not at a value passed around."
 kind = "negative"
 case = "../../../cases/effects/err_pure_direct_call_writes.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -300,7 +257,6 @@ name = "err.callee_clause_reaches"
 desc = "A call reads the signature of the function it calls: `stamp` promises `db` and its body calls `fill`, which promises `cache`, so the caller has reached `cache` and is refused even though `fill`'s body touches nothing -- the clause is the contract, which is what lets `fill` change its body within it later without touching its callers."
 kind = "negative"
 case = "../../../cases/effects/err_callee_clause_reaches.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -311,7 +267,6 @@ name = "err.promise_note"
 desc = "The note of a violation points at the first use the clause does not name, skipping the uses it does name: `bump` promises a write of `fs`, and its write of the cell `c` is named by the parameter list that declares it rather than by the clause, so the report names `console` and the note lands on the print rather than on the write of `c` above it."
 kind = "negative"
 case = "../../../cases/effects/err_promise_note.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -322,7 +277,6 @@ name = "err.pure_recursive"
 desc = "A recursive `pure` function is held to its clause: the body prints and the call to itself is a use like any other, so the declaration is refused and the note names the first use (the print at 9:5), not also reported as unattached."
 kind = "negative"
 case = "../../../cases/effects/err_pure_recursive.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -333,7 +287,6 @@ name = "err.wide_parameters"
 desc = "A use through a parameter the signature cannot number (the 257th) is not dropped: the body is recorded as reaching something unknown and a clause that cannot cover it is refused at the declaration (9:1); the use is `state::set` through a handle parameter."
 kind = "negative"
 case = "../../../cases/effects/err_wide_parameters.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -344,7 +297,6 @@ name = "err.recursive_pure"
 desc = "A recursive function is measured from the empty set and iterated to stability: `count_down` prints and calls itself, so its `pure` is refused where it is written. It used to be accepted, because a body that calls itself was never measured."
 kind = "negative"
 case = "../../../cases/effects/err_recursive_pure.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -355,7 +307,6 @@ name = "err.mutual_recursive_pure"
 desc = "Two functions that call each other settle against each other: `ping` calls only `pong`, `pong` prints, and the cycle carries `console` back to `ping`, whose `pure` is refused."
 kind = "negative"
 case = "../../../cases/effects/err_mutual_recursive_pure.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -366,7 +317,6 @@ name = "err.closure_capture_pure"
 desc = "A function declared inside another one writes state the module owns through a `Ref` a module `let` holds, and its `pure` clause is refused; the declaration inside a body and the refusal of the clause are the case."
 kind = "negative"
 case = "../../../cases/effects/err_closure_capture_pure.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -377,7 +327,6 @@ name = "err.many_parameters_pure"
 desc = "A parameter index is a byte in a signature. A use through the 300th parameter used to be dropped, so a `pure` that cannot hold passed; the use is now read as touching any handle and the clause is refused, with the reason."
 kind = "negative"
 case = "../../../cases/effects/err_many_parameters_pure.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -386,28 +335,19 @@ expect_output_contains = ["err_many_parameters_pure.cml:15:", "pure"]
 [[tests]]
 name = "ok.recursive_pure"
 desc = "A recursion that touches nothing keeps its `pure` (the fixed point only grows from the empty set), two functions that call only each other too, and a recursion whose clause names what it does touch, or that writes none, stays accepted."
-kind = "behavior"
 case = "../../../cases/effects/ok_recursive_pure.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["120 true true"]
 
 [[tests]]
 name = "ok.capture_local_var"
 desc = "A function writes a `var` of its own frame and a closure reads it; the function writes nothing its caller can see, so the program compiles and runs and the answer is the sum the name holds. The closure only reads it: an assignment to a captured name is `ClosureAssignsCapturedName` now (design principles 3.5), which is why the write is written where the name lives."
-kind = "behavior"
 case = "../../../cases/effects/ok_capture_local_var.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 
 [[tests]]
 name = "ok.capture_local_var_as_pure_value"
 desc = "The same function measured from its type: a function that writes only its own variables has the empty resource set, so the value it stands for fits a parameter written `pure`. A closure over one of those variables does not change the measurement -- it holds a value, not a place (design principles 3.5) -- and the shape was migrated to a closure that reads, because one that writes is now refused."
-kind = "behavior"
 case = "../../../cases/effects/ok_capture_local_var_as_value.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 
 [[tests]]
@@ -415,7 +355,6 @@ name = "err.capture_escapes"
 desc = "The program refused at the assignment instead of the clause: the closure only reads `v37` and the write is the line before the closure is made, so `ClosureAssignsCapturedName` (0x03000213) is the pinned outcome (expectation changed, not the carrier)."
 kind = "negative"
 case = "../../../cases/effects/err_capture_escapes.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
@@ -424,12 +363,10 @@ expect_output_contains = ["err_capture_escapes.cml:", "is assigned inside a clos
 [[tests]]
 name = "callback.write_through_parameter"
 desc = "A callback that writes state its caller can read is passed to a function-typed parameter and called as a statement of a `sync` block: a read before the call keeps the pre-call value and a read after takes the written one, for a `Ref` `main`'s body made and one a module `let` holds; same output on four back ends."
-kind = "behavior"
 case = "../../../cases/effects/callback_write_through_parameter.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -442,12 +379,10 @@ timeout_ms = 30000
 [[tests]]
 name = "callback.write_through_parameter_opt"
 desc = "The same program through the optimizer: the write the call makes stays a write, so nothing folds the read through the handle into the content it had before the call. Same output as the unoptimized back ends."
-kind = "behavior"
 case = "../../../cases/effects/callback_write_through_parameter.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -460,60 +395,50 @@ timeout_ms = 30000
 [[tests]]
 name = "callback.captured_handle_through_the_optimizer"
 desc = "A closure that captures a handle (a `Ref`) is handed to a parameter of function type and run through `std::opt`: the write the call makes stays a write of the value the caller holds, so the read after the call takes it, and the defunctionalizer's own containment check accepts the program it lowered -- the type names the parameter the capture became. Same output as the unoptimized back ends."
-kind = "behavior"
 case = "../../../cases/effects/callback_captured_handle_opt.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "1 5\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "callback.two_references_write_one_object"
 desc = "Two references write one mutable object: the body writes the box `counter` and the function value the caller hands over writes it again through a handle. The call has to run and the read after it takes the value the second write made -- the call is a possible writer of a box some function in the program writes. Same output on all four back ends."
-kind = "behavior"
 case = "../../../cases/effects/two_references_write_one_object.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "callback.two_references_write_one_object_opt"
 desc = "The same program through the optimizer: what the second write made is what the read takes, so no pass folds the read to the value the body wrote first."
-kind = "behavior"
 case = "../../../cases/effects/two_references_write_one_object.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "callback.two_references_write_one_object_unsynced"
 desc = "The same two writes with the call outside a `sync` block: the write the function value makes through its handle is not visible at the call, so the conservative writer set is what makes the call run and the read after it take the value the second write made -- every box visible at the call that some function of the program writes is a possible write of it."
-kind = "behavior"
 case = "../../../cases/effects/two_references_write_one_object_unsynced.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "callback.overcounted_writer_keeps_the_value"
 desc = "A writer the conservative set counts that the call does not reach: the function value handed over only prints, and `counter` is a box some function of the program writes. The call has to run (its output appears); the value read after it is still the one the body wrote, so the extra writer costs execution and never the result."
-kind = "behavior"
 case = "../../../cases/effects/overcounted_writer_keeps_the_value.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -526,22 +451,18 @@ timeout_ms = 30000
 [[tests]]
 name = "callback.two_calls_through_values_keep_both_writes"
 desc = "Two calls through function values in a row are two writes of the box `counter`, and the second call's before-version is the first call's: both writes run and the read after them is 12, on the sequential schedulers (a parallel one may interleave)."
-kind = "behavior"
 case = "../../../cases/effects/two_calls_through_values_keep_both_writes.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "12\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "callback.writer_table_through_callee"
 desc = "A value written by a call through a function value and read after the call: the read before keeps 0 and the read after takes 41, on the node VM and the bytecode VM (the value is a `Ref`, not a `var` of `main`)."
-kind = "behavior"
 case = "../../../cases/effects/writer_table_through_callee.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -554,19 +475,13 @@ timeout_ms = 30000
 [[tests]]
 name = "entries.read_and_write"
 desc = "One clause names a read of a resource of the module, a write of another, a write of a resource the body asks nothing more of, and a write of the group `io`, which expands to the console: `uses [scale, var acc, var scale, var io]` in four declarations. All four compile and print their promise, which is the promise each body keeps -- `var` says a write may happen and asks for no more than that."
-kind = "behavior"
 case = "../../../cases/effects/read_write_entries.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n5\n1\nshout\n1\n"
 
 [[tests]]
 name = "entries.read_external"
 desc = "A bare entry on an external resource is a read and compiles: `probe` promises a read of `clock`, `stamp` promises a write of `console` and prints so it keeps it. Nothing required the word `var` in front of a resource the program does not own, and the two spellings say different things about the call."
-kind = "behavior"
 case = "../../../cases/effects/entries_read_external.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "1\nstamp\n2\n"
 
 [[tests]]
@@ -574,7 +489,6 @@ name = "clause.var_parameter_refused"
 desc = "A `var` parameter is a variable, and a clause names no variable: the `var` in the parameter list is where the cell is declared, and the write in the body is what makes a call touch it. One diagnostic (`SemanticDiag::VariableInUses`, 0x0300020D) at the entry, naming the variable and the clause it is written in."
 kind = "negative"
 case = "../../../cases/effects/err_variable_in_clause.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::VariableInUses"
 expect_diagnostic_code = "0x0300020D"
@@ -585,7 +499,6 @@ name = "clause.function_parameter_var_refused"
 desc = "A function parameter carries the function value's resources, and its reads and writes come from the argument; `var` says the call writes a resource the function is handed, so `uses var f` has no meaning. One diagnostic (`SemanticDiag::FunctionInUsesWritable`, 0x03000251) at the function declaration, naming the parameter."
 kind = "negative"
 case = "../../../cases/effects/err_uses_var_function.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::FunctionInUsesWritable"
 expect_diagnostic_code = "0x03000251"
@@ -596,7 +509,6 @@ name = "clause.function_entries_comma_refused"
 desc = "A clause with several resources writes one bracket list; `uses f, g` is a bare entry followed by a comma, which belongs to the enclosing parameter list. The two-function-parameter clause is the syntax negative of `UsesListNeedsBrackets` (0x02000019), reported at the comma and asking for `uses [a, b]`."
 kind = "negative"
 case = "../../../cases/effects/err_uses_two_functions.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UsesListNeedsBrackets"
 expect_diagnostic_code = "0x02000019"
@@ -607,7 +519,6 @@ name = "entries.read_entry_quoted"
 desc = "A read entry promised for a resource the body writes is not covered: the promise is reported, and the signature it quotes is `() => int uses env` -- the entry as written, without `var`."
 kind = "negative"
 case = "../../../cases/effects/err_read_entry_writes.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["err_read_entry_writes.cml:6:", "() => int uses env"]
@@ -617,7 +528,6 @@ name = "entries.write_entry_quoted"
 desc = "The other spelling in the same report: a write entry is quoted with `var`, `() => int uses var fs`, so two clauses that differ only in how they touch a resource do not read alike."
 kind = "negative"
 case = "../../../cases/effects/err_write_entry_reaches.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["err_write_entry_reaches.cml:5:", "() => int uses var fs"]
@@ -625,10 +535,7 @@ expect_output_contains = ["err_write_entry_reaches.cml:5:", "() => int uses var 
 [[tests]]
 name = "readonly.entry_is_a_read"
 desc = "A clause reads a resource its module declares `readonly`: `uses graph` on `twice`, not `uses var graph`. The declaration reaches the clause through the module, so the entry is a read of an external resource like `clock`'s, and a promise wider than the body is not a violation -- the program compiles and prints 42."
-kind = "behavior"
 case = "../../../cases/effects/readonly_resource_read.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "42\n"
 
 [[tests]]
@@ -636,7 +543,6 @@ name = "readonly.write_refused"
 desc = "The other half: the same program writes what is declared read-only -- `uses var graph` -- and is refused where the entry is written. A `readonly` resource has no write anywhere in the program (design principles 11.3), so no call can declare one, and the diagnostic names the resource and the modifier, which is what makes it a reading of the declaration rather than of the clause."
 kind = "negative"
 case = "../../../cases/effects/err_write_readonly_resource.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ReadonlyResourceWritten"
 expect_diagnostic_code = "0x03000217"
@@ -645,13 +551,10 @@ expect_output_contains = ["err_write_readonly_resource.cml:8:", "'graph'", "'rea
 [[tests]]
 name = "var_parameter.write_outside_sync"
 desc = "The write a body leaves in a `var` parameter is a result like the returned value, with a `sync` body and without one: the lambda body runs its write, the first line is 0 and the write-back counts after the call; four back ends."
-kind = "behavior"
 case = "../../../cases/effects/var_parameter_write_outside_sync.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -664,12 +567,10 @@ timeout_ms = 30000
 [[tests]]
 name = "clock.clause_promises_the_write"
 desc = "Taking a moment from the clock is a write of it, so a function whose clause says `uses var clock` keeps its promise and prints `1`."
-kind = "behavior"
 case = "../../../cases/effects/clock_clause_is_a_write.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\n"
 
 [[tests]]
@@ -677,7 +578,6 @@ name = "clock.clause_read_is_refused"
 desc = "The same body with `uses clock`: the call writes the clock, so the read-only promise is refused where it is written, and the diagnostic names the resource."
 kind = "negative"
 case = "../../../cases/effects/clock_clause_read_is_refused.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -686,11 +586,9 @@ expect_output_contains = ["clock"]
 [[tests]]
 name = "clock.a_wait_statement_is_kept"
 desc = "A wait written as a statement of a body that is not `sync`, with no value read: the call to `time::sleep` is a node of `main`, joined to it by an edge, and the document also holds the body it calls, whose `time:until` is the wait the runtime holds. `sleep` is a library function and not an operator, so the statement that must be kept is the call, and what it keeps is the wait in its own body."
-kind = "behavior"
 case = "../../../cases/effects/a_wait_statement_is_kept.cml"
 args = ["${case}", "std::jgir", "std::nop"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["\"format\": \"camel.gir\""]
 verify_script = '''
 ({ input, assert }) => {
@@ -709,11 +607,9 @@ verify_script = '''
 [[tests]]
 name = "clock.until_waits_for_its_moment"
 desc = "`until(t)` answers a moment no earlier than `t` and the runtime holds the wait: while the wall clock passes the deadline the process's CPU time barely moves; the case prints `early` (deadline minus arrival, zero or below) and `cpu`, the CPU seconds the wait took."
-kind = "behavior"
 case = "../../../cases/effects/until_waits_for_the_clock.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["UNTIL_READING"]
 verify_script = '''
 ({ input, assert }) => {
@@ -731,33 +627,27 @@ verify_script = '''
 [[tests]]
 name = "clock.virtual_clock_reads_its_own_moments_nvm"
 desc = "On `std::nvm`, `std::fvm`, `std::jit` and `std::prl` with `clock=virtual` the run's clock starts at zero, `until(2.5)` answers 2.5, and `sleep(0.5)` moves it to 3.0: the printed moments are exact and the run spends no real time. The same entry is run twice below; the identical expected bytes are the determinism reading."
-kind = "behavior"
 case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
 args = ["${case}", "${backend}", "clock=virtual"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "VIRTUAL start=0.000 arrived=2.500 middle=2.500 end=3.000\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "clock.virtual_clock_reads_its_own_moments_nvm_repeat"
 desc = "The same virtual-clock case again: two runs of one program must print the same bytes, which a clock read from the machine could not promise."
-kind = "behavior"
 case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
 args = ["${case}", "std::nvm", "clock=virtual"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "VIRTUAL start=0.000 arrived=2.500 middle=2.500 end=3.000\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "clock.unused_wait_does_not_advance_virtual_clock"
 desc = "A wait nothing uses is not executed, read on the virtual clock: `until(now() + 10.0)` as a statement nothing reads would move the run's clock to 10, so `after` reading zero is the proof it never ran. The compiler still reports `UnusedWait`."
-kind = "behavior"
 case = "../../../cases/effects/unused_wait_does_not_advance_virtual_clock.cml"
 args = ["${case}", "std::nvm", "clock=virtual"]
 backends = ["nvm"]
-expect_exit = 0
 expect_diagnostic_name = "SemanticDiag::UnusedWait"
 expect_diagnostic_code = "0x031001C5"
 expect_output_contains = ["This wait is used by nothing"]
@@ -767,11 +657,9 @@ timeout_ms = 30000
 [[tests]]
 name = "clock.unused_wait_at_exit_does_not_wait"
 desc = "A wait that is the body's own end and whose moment nothing reads is not executed: `until(now() + 10.0)` as the last statement of a `main` without a return type would otherwise hold the run for ten seconds. The warning is still reported and the run ends at once."
-kind = "behavior"
 case = "../../../cases/effects/unused_wait_at_exit_does_not_wait.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_diagnostic_name = "SemanticDiag::UnusedWait"
 expect_diagnostic_code = "0x031001C5"
 expect_output_contains = ["This wait is used by nothing"]
@@ -780,11 +668,9 @@ timeout_ms = 3000
 [[tests]]
 name = "clock.virtual_clock_past_and_negative_sleep_nvm"
 desc = "A deadline behind the run's clock answers the current moment at once, and `sleep(-2.0)` is just such a wait: with `clock=virtual` on `std::nvm` and `std::prl` the run starts at zero, so both the past wait and the negative sleep leave the clock at zero."
-kind = "behavior"
 case = "../../../cases/effects/virtual_clock_past_and_negative_sleep.cml"
 args = ["${case}", "${backend}", "clock=virtual"]
 backends = ["nvm", "prl"]
-expect_exit = 0
 expect_stdout_exact = "PAST before=0.000 past=0.000 after_past=0.000 after_sleep=0.000\n"
 timeout_ms = 30000
 
@@ -804,43 +690,35 @@ timeout_ms = 30000
 [[tests]]
 name = "clock.arrival_table_api"
 desc = "The arrival table read through the API a stopping scheduler uses: a virtual run starts at zero, `registerWait(2.0)` holds a wait, `forget` takes a later one back, `waitFor(3.25)` answers its deadline, a second context's table is empty and starts at zero, and after the run the clock is real again."
-kind = "behavior"
 case = "../../../cases/effects/used_wait_is_silent.cml"
 args = ["${case}", "test::arrival_table", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "ARRIVAL held0=0 held1=1 advanced=1 arrived_c=200 held2=0 advanced2=0 waited_c=325 now2_c=325 waits=3 arrivals=2 hook=1 other_held=0 other_now_c=0 held_before_end=1 held3=0 reset=1 calls=1 forgotten=0 pending=0\nafter the wait\ntrue\n"
 timeout_ms = 30000
 
 [[tests]]
 name = "pure.reads_a_ref"
 desc = "A body that reads the box a `Ref` parameter names and writes nothing keeps a `pure` promise: `state::get` is a read of the handle, and the call prints the box's content."
-kind = "behavior"
 case = "../../../cases/effects/pure_reads_a_ref.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "41\n"
 
 [[tests]]
 name = "pure.reads_an_external_resource"
 desc = "The same for state outside the program: `fs:exists` reads the file system, which writes nothing, so a function that only asks it is `pure` and prints `true`."
-kind = "behavior"
 case = "../../../cases/effects/pure_reads_an_external_resource.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "true\n"
 
 [[tests]]
 name = "pure.reads_an_external_resource.graph"
 desc = "The same program handed back as a graph (`std::gir std::nop`): the `fs:exists` read stays a reach a `pure` promise allows and the pass-commit check reports nothing; the run-only entry above cannot see `RuntimeDiag::PassEffectContainment`."
-kind = "behavior"
 case = "../../../cases/effects/pure_reads_an_external_resource.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "Internal", "bad any_cast", "PassEffectContainment"]
 
 [[tests]]
@@ -848,7 +726,6 @@ name = "pure.write_of_an_external_resource_is_refused"
 desc = "The counter-example: writing an external resource is still refused, and the report names the resource that was written -- `console` -- rather than the reach outside the program."
 kind = "negative"
 case = "../../../cases/effects/pure_writes_an_external_resource_is_refused.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -859,7 +736,6 @@ name = "err.resource_unordered_overwriting"
 desc = "`resource cell_v unordered overwriting`: `unordered` says two writes to the resource may be swapped, `overwriting` says only the later of two writes is left, and both together force the two writes to be equal, which no resource can promise (design principles 3.3, the combinations the resource effect system refuses). The declaration is refused where it is written."
 kind = "negative"
 case = "../../../cases/effects/err_resource_unordered_overwriting.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnorderedOverwritingResource"
 expect_diagnostic_code = "0x0300021B"
@@ -870,7 +746,6 @@ name = "err.resource_readonly_write_word"
 desc = "`resource geometry readonly idempotent`: `idempotent` describes how writes to the resource behave, and a `readonly` resource is never written, so there is no write for the word to describe. The declaration is refused where it is written, and the report names the write word the author wrote."
 kind = "negative"
 case = "../../../cases/effects/err_resource_readonly_write_word.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ReadonlyWriteModifier"
 expect_diagnostic_code = "0x0300021C"
@@ -881,7 +756,6 @@ name = "err.resource_observed_readonly"
 desc = "`resource trace observed readonly`: an `observed` resource is written so a person watching the run sees the value, and a `readonly` resource is never written, so there is nothing to observe (design principles 3.3). The declaration is refused where it is written."
 kind = "negative"
 case = "../../../cases/effects/err_resource_observed_readonly.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ObservedReadonlyResource"
 expect_diagnostic_code = "0x0300021D"
@@ -890,31 +764,25 @@ expect_output_contains = ["err_resource_observed_readonly.cml:", "'trace'"]
 [[tests]]
 name = "handle.read_after_a_call_through_a_closure"
 desc = "A call through a function value writes the box `counter`, and the read after it takes the write (`5`). The same call followed by a read inside a closure made after it also takes the write (`5`): the closure holds the box, so calling it is a read of the box and is ordered after the write. Both shapes print the same value on the four back ends."
-kind = "behavior"
 case = "../../../cases/effects/handle_read_after_a_call_in_a_closure.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "5\n5\n"
 [[tests]]
 name = "handle.uses_var_keeps_the_read"
 desc = "The body without a clause reads the box, adds one and writes it back; the body with `uses var c` only writes it. A write whose value faults comes before either call; both calls count a read after that write, so the fault reaches both calls and neither box is bumped. The boxes keep `10` and `20` on the four back ends."
-kind = "behavior"
 case = "../../../cases/effects/uses_var_handle_keeps_the_read.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "inferred 10\ndeclared 20\n"
 [[tests]]
 name = "clock.unused_wait_warns"
 desc = "`until(t)` written where nothing uses it: no value reads the moment it gives, and it is not a statement of a `sync` block, so the wait is not executed (design principles 3.3). The body gives `void`, so what it ends with is not the program's result either. The warning is on stderr and the program still builds (exit 0)."
-kind = "behavior"
 case = "../../../cases/effects/unused_wait_warns.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_diagnostic_name = "SemanticDiag::UnusedWait"
 expect_diagnostic_code = "0x031001C5"
 expect_output_contains = ["This wait is used by nothing"]
@@ -922,11 +790,9 @@ expect_output_contains = ["This wait is used by nothing"]
 [[tests]]
 name = "clock.used_wait_is_silent"
 desc = "The two uses of a wait report nothing: a value reads the moment it gives, and the wait stands in a `sync` block with a statement after it. Both waits run, so the program prints the line after the wait and then a value read from the moment itself."
-kind = "behavior"
 case = "../../../cases/effects/used_wait_is_silent.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "after the wait\ntrue\n"
 verify_script = '''
 ({ input, assert }) => {
@@ -937,11 +803,9 @@ verify_script = '''
 [[tests]]
 name = "clock.sleep_waits_in_order"
 desc = "`sleep(d)` is `until(now() + d)`: the lines written after it in a `sync` block come out in that order, and the two moments read around the call differ by at least the `0.3` seconds it asked for. The bound is a lower one -- a loaded machine only makes the reading larger -- so a sleep that returned at once cannot pass it."
-kind = "behavior"
 case = "../../../cases/effects/sleep_waits_in_order.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
@@ -960,11 +824,9 @@ timeout_ms = 30000
 [[tests]]
 name = "clock.sleep_is_held_not_spun"
 desc = "A sleep is a wait the runtime holds: over a `0.2` second sleep the wall clock passes the deadline while the process's own CPU time barely moves. A sleep the program spun through would spend the deadline's whole `0.2` s of CPU, so the `cpu` reading is asserted under `0.1` s and the `wall` reading at or over `0.2` s."
-kind = "behavior"
 case = "../../../cases/effects/sleep_is_held_not_spun.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
@@ -982,11 +844,9 @@ timeout_ms = 30000
 [[tests]]
 name = "clock.sleep_call_is_not_an_unused_wait"
 desc = "`sleep` is a library function over the primitive, so a call of it is a use of the wait its body holds: no `UnusedWait` is reported, whether the call reads nothing or stands in a body that is not `sync`. The reading is that the program compiles with no `UnusedWait` and runs."
-kind = "behavior"
 case = "../../../cases/effects/sleep_call_is_not_an_unused_wait.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
 assert(!input.stderr.includes('UnusedWait'), 'a call of `sleep` is a use of the wait its body holds: ' + input.stderr)
@@ -998,20 +858,14 @@ timeout_ms = 30000
 [[tests]]
 name = "uses_only.fs_read_passes"
 desc = "`uses only [fs]` limits every access to the list: `exists` reads `fs` and nothing else, and the read is allowed because the selector carries no `var`. The call runs and prints true."
-kind = "behavior"
 case = "../../../cases/effects/uses_only_fs.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["true"]
 expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
 name = "uses_only.selectors"
 desc = "`uses only` selectors name a resource (`fs`), a group (`io`), `*`, or `handle`, and `var` on a selector allows writes: `star` writes `console` under `[var *]`, `grouped` under `[var io]`, and `write_handle` writes the handle it is given under `[var handle]`; all three run and the handle reads 1."
-kind = "behavior"
 case = "../../../cases/effects/uses_only_selectors.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["star", "group", "1"]
 expect_output_not_contains = ["error", "warning"]
 
@@ -1020,7 +874,6 @@ name = "uses_only.console_left_out"
 desc = "`uses only [fs]` leaves `console` out: `noisy` prints, so its body touches a resource the list does not name, and the refusal names the write, the resource and the list."
 kind = "negative"
 case = "../../../cases/effects/err_uses_only_console.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesOnlyViolated"
 expect_diagnostic_code = "0x03000249"
@@ -1031,7 +884,6 @@ name = "uses_only.var_is_needed_for_a_write"
 desc = "`uses only [fs]` allows reading `fs` only; `drop` removes a file, which writes it. The list needs `var` on the selector to permit a write, so the refusal names the write and the list."
 kind = "negative"
 case = "../../../cases/effects/err_uses_only_var_required.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesOnlyViolated"
 expect_diagnostic_code = "0x03000249"
@@ -1042,7 +894,6 @@ name = "uses_only.callback_instantiation"
 desc = "`uses only [fs]` is checked at instantiation: `guarded`'s own body only calls its callback parameter, which its declaration does not count, but the argument `noisy` writes `console`, which the list leaves out. The refusal happens at the call and names the resource and the list."
 kind = "negative"
 case = "../../../cases/effects/err_uses_only_callback_writes_console.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesOnlyViolated"
 expect_diagnostic_code = "0x03000249"
@@ -1053,7 +904,6 @@ name = "uses_only.callback_resources_still_counted"
 desc = "`uses only` checks and does not change what the caller counts: `guarded` allows a callback that writes `fs`, and `writer` does, so the call is allowed where it instantiates but brings the `fs` write to its caller; a `pure` body that makes the call is refused."
 kind = "negative"
 case = "../../../cases/effects/err_uses_only_callback_counted.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["does not keep its resource promise: fs"]
@@ -1061,10 +911,8 @@ expect_output_contains = ["does not keep its resource promise: fs"]
 [[tests]]
 name = "uses.function_entries"
 desc = "A function parameter's resources are the function value's own: an ordinary function names one with `uses f`, two with `uses [f, g]`, and a template names the parameter its condition selects with `is_function::<F>()`. Each call runs and the callback arguments' own bodies decide what the function reaches."
-kind = "behavior"
 case = "../../../cases/effects/uses_function_entries.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "2\n5\n4\n"
 timeout_ms = 10000
 
@@ -1073,7 +921,6 @@ name = "uses.pure_callback_writes_console"
 desc = "`pure` is `uses only *`: a callback that reads fits it, a callback that writes `console` does not. The argument is known where it fills the callback parameter, and the refusal names the resource and the promise the function wrote."
 kind = "negative"
 case = "../../../cases/effects/err_pure_callback_writes_console.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesOnlyViolated"
 expect_diagnostic_code = "0x03000249"
@@ -1082,10 +929,8 @@ expect_output_contains = ["'console'", "pure", "a write to"]
 [[tests]]
 name = "uses.callback_read_passes"
 desc = "The same read-only callback fits both promises: `pure` allows every read and forbids writes, and `uses only [fs]` without `var` allows the read of `fs`; both calls run and answer true."
-kind = "behavior"
 case = "../../../cases/effects/callback_resource_checks_pass.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "true\ntrue\n"
 timeout_ms = 10000
 
@@ -1094,7 +939,6 @@ name = "uses.unnamed_function_param_counted"
 desc = "A function parameter counts in a caller's resources whether or not the declaration names it: `run` writes whatever its callback writes through the unnamed parameter, and a `pure` caller that hands it `writer` is refused for reaching the console."
 kind = "negative"
 case = "../../../cases/effects/err_unnamed_function_param_counted.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["does not keep its resource promise: console"]
@@ -1102,10 +946,8 @@ expect_output_contains = ["does not keep its resource promise: console"]
 [[tests]]
 name = "uses.unnamed_function_param_graph"
 desc = "The graph reading of the same unnamed function parameter: `run` is a resource-generic template, so the call `run(writer)` instantiates it with the callback's console; the instance's call node reaches the console write itself rather than keeping an unknown port, and `main` reaches the same console write."
-kind = "behavior"
 case = "../../../cases/effects/unnamed_function_param_resources.cml"
 args = ["${case}", "test::resources"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const out = input.normalized.stdout
@@ -1122,10 +964,7 @@ verify_script = """
 [[tests]]
 name = "uses.at_least_allows_callback_arg"
 desc = "`uses fs` is an at-least clause: a call through a function parameter brings the argument's resources in addition to the position's own, so passing `noisy`, which writes `console`, is allowed. The declaration only requires its direct accesses to be within `fs`; the call counts both and runs."
-kind = "behavior"
 case = "../../../cases/effects/uses_at_least_with_console_arg.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_output_not_contains = ["error", "warning"]
 
 [[tests]]
@@ -1133,7 +972,6 @@ name = "observed.read_refused"
 desc = "An `observed` resource cannot be read: `watch` declares a read of `debug::channel` and calling it is refused at the call site, naming the read and the resource. The write `debug::print` performs stays passive."
 kind = "negative"
 case = "../../../cases/effects/err_observed_resource_read.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ObservedResourceRead"
 expect_diagnostic_code = "0x03000247"
@@ -1144,7 +982,6 @@ name = "resources.per_unit_settle_crosses_an_import"
 desc = "The helper unit publishes `shout` with the `console` its body writes; the importing unit calls it under a `pure` promise and is refused from that published signature. Each unit settles its own functions, so the reading does not wait for a whole-program settle after the link."
 kind = "negative"
 case = "../../../cases/effects/per_unit_settle/main.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_output_contains = ["console"]
@@ -1152,10 +989,7 @@ expect_output_contains = ["console"]
 [[tests]]
 name = "loop.stream_resources"
 desc = "`drain` consumes a loop over a literal stream under an upper bound of `fs`; `announce` prints in the loop body and `countdown` prints in the loop condition, both under `console`. A repetition's delivered stream carries the named resource its space, body or condition reaches, whatever the function's exit type, so each clause keeps its promise and the program prints the accumulated values."
-kind = "behavior"
 case = "../../../cases/effects/loop_stream_resources.cml"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\nitem 1\nitem 2\n3\ncheck 0\ncheck 1\ncheck 2\n2\n"
 
 [[tests]]
@@ -1163,7 +997,6 @@ name = "err.loop_stream_resources"
 desc = "Promises over streams: `unnamed_console` promises `fs` while its loop body prints (the refusal names the console only), `read_lines_under_console` and `write_lines_under_console` promise the console while the pipeline uses fs (refusals name fs), and `declared_pure_later` writes `pure` on a loop calling `prints_later` (refused as a type mismatch)."
 kind = "negative"
 case = "../../../cases/effects/err_loop_stream_resources.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
@@ -1173,20 +1006,16 @@ expect_output_not_contains = ["any ambient, any foreign, any handle, any object"
 [[tests]]
 name = "clause.uses_bracket_entries_run"
 desc = "A clause with two resources is one bracket list: `work` reads `fs` and writes `console` and keeps its promise; a one-entry bracket list is accepted as the bare form; the bare entry inside `g(f: () => int uses fs, n: int)` ends at the comma of `g`'s parameter list."
-kind = "behavior"
 case = "../../../cases/effects/uses_bracket_entries.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "bracket\n1\n1\n2\n1\n"
 timeout_ms = 10000
 
 [[tests]]
 name = "clause.uses_bracket_entries_print"
 desc = "The printed program keeps a bracket list only where the clause has several resources: `takes` prints its two-resource function-type parameter as `uses [var console, fs]`, while the clause inside `g`'s one-resource function-type parameter stays one bare entry before the parameter comma."
-kind = "behavior"
 case = "../../../cases/effects/uses_bracket_entries.cml"
 args = ["${case}", "std::cml", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["f: () => int uses [var console, fs]", "g(f: () => int uses fs, n: int)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000

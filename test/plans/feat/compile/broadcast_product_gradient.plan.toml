@@ -1,26 +1,21 @@
 
-[[tests]]
-name = "broadcast_product_gradient.engine_and_library_agree"
-desc = "`sum(w * h)` with `w: float[2, 2, 3]` and `h: float[3]` is a broadcast product: `dL/dw` is `h` spread over the leading axes, twelve numbers `[1, 2, 3]` three times over, and `value` is 24. The engine's pullback and the library's `mul_tensor_t` rule pin the same numbers, with `numel` first and the first row and last element beside it."
+[defaults]
 kind = "behavior"
-case = "../../../cases/compile/transforms/broadcast_product_gradient_through_the_engine.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_stdout_contains = ["broadcast engine numel=12 d000=1.0 d001=2.0 d002=3.0 d11_2=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "broadcast_product_gradient.engine_and_library_agree"
+desc = "`sum(w * h)` with `w: float[2, 2, 3]` and `h: float[3]` is a broadcast product: `dL/dw` is `h` spread over the leading axes, twelve numbers `[1, 2, 3]` three times over, and `value` is 24. The engine's pullback and the library's `mul_tensor_t` rule pin the same numbers, with `numel` first and the first row and last element beside it."
+case = "../../../cases/compile/transforms/broadcast_product_gradient_through_the_engine.cml"
+expect_stdout_contains = ["broadcast engine numel=12 d000=1.0 d001=2.0 d002=3.0 d11_2=3.0"]
+
+[[tests]]
 name = "broadcast_product_gradient.library_answers_the_engine_number"
 desc = "The same program with the library's own rules, `rulesets.jvp`'s forward rule followed by `transpose`'s `mul_tensor_t`: the answer is the engine's element for element -- `value=24.0`, `numel=12`, the first row `1.0 2.0 3.0` and the last element `3.0` -- with the exit code beside the lines."
-kind = "behavior"
 case = "../../../cases/compile/transforms/broadcast_product_gradient_through_the_library.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 0
 expect_stdout_contains = ["broadcast library value=24.0 numel=12 d000=1.0 d001=2.0 d002=3.0 d11_2=3.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000

@@ -4,113 +4,95 @@ tier = "fast"
 tags = ["feat", "compile", "effects", "regions"]
 desc = "The roots a region has (design principles 3.1): a write to a resource outside the program runs because the region it is written in runs."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
 [[tests]]
 name = "region_roots.plain_body"
 desc = "A body that is not a sync block holds three bare prints: a running region runs the writes it holds, so all three run in the order they are written and nothing is reported. The four back ends print the same bytes."
-kind = "behavior"
 case = "../../../cases/compile/region_roots/plain_body.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "alpha\nbeta\ngamma\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.diagnostics.length === 0, `expected no diagnostic, got ${input.diagnostics.length}: ${input.normalized.stderr}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.plain_body.default"
 desc = "A body that is not a sync block holds three bare prints: a running region runs the writes it holds, so all three run in the order they are written and nothing is reported. Pipeline: default (interpreter)."
-kind = "behavior"
 case = "../../../cases/compile/region_roots/plain_body.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "alpha\nbeta\ngamma\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.diagnostics.length === 0, `expected no diagnostic, got ${input.diagnostics.length}: ${input.normalized.stderr}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.resource_write"
 desc = "The rule is by resource, not by operator name: `seed` writes the generator `rng` and is a bare statement of a body that is not a sync block, and the key the body draws from it is the one the seed gave."
-kind = "behavior"
 case = "../../../cases/compile/region_roots/resource_write.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "keys agree\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.diagnostics.length === 0, `expected no diagnostic, got ${input.diagnostics.length}: ${input.normalized.stderr}`)
 }
 """
-timeout_ms = 20000
 [[tests]]
 name = "region_roots.a_loop_that_writes_runs"
 desc = "A loop written in a body is one of that body's writes when what runs inside it writes, so the body's `GATE` reads it and the loop runs even though nothing needs its value: three rounds, three lines, no diagnostic. The negative shape is the loop nobody needs, which is not started and reported."
-kind = "behavior"
 case = "../../../cases/compile/region_roots/dead_loop.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_exact = "round\nround\nround\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.diagnostics.length === 0, `a loop that writes runs because its region's GATE reads it, so nothing is reported, got ${input.diagnostics.length}: ${input.normalized.stderr}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.branch_statement"
 desc = "A branch written as a statement runs with the region it is written in: an `if` without `else` has no value, so nothing can need it into execution, and the external writes in the arm it takes are roots of that arm. In a body that is not `sync` the arm taken and its print are dropped and reported; the arm not taken does not run and a `match` written as a statement runs its case."
-kind = "behavior"
 case = "../../../cases/compile/region_roots/branch_statement.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "then\na\nb\ntwo\ndeep\n1 2\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.diagnostics.length === 0, `expected no diagnostic, got ${input.diagnostics.length}: ${input.normalized.stderr}`)
 assert(!input.normalized.stdout.includes('never'), `the arm of 'if false' does not run: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.branch_statement_kinds"
 desc = "What an arm of a branch written as a statement holds, side by side: `println` runs as a root of the arm's region, `state::set` written as the arm's value runs because the JOIN reads that value, an assignment to a `var` is not an effect and makes the variable 2 as the arm's value says, and a pure computation runs nothing and reports nothing. The body is not a `sync` block."
-kind = "behavior"
 case = "../../../cases/compile/region_roots/branch_statement_kinds.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "5 2\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.diagnostics.length === 0, `expected no diagnostic, got ${input.diagnostics.length}: ${input.normalized.stderr}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.branch_statement_untaken"
@@ -118,8 +100,6 @@ desc = "The reverse judgement on the same rule: the arm of `if false` is not tak
 kind = "negative"
 case = "../../../cases/compile/region_roots/branch_statement_untaken.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -127,16 +107,12 @@ assert(out === '', `the arm of 'if false' does not run, so nothing is printed, g
 assert(input.diagnostics.length === 0, `the branch runs, so the arm it does not take is no dropped effect: ${input.normalized.stderr}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.branch_value_dropped"
 desc = "A branch whose value nobody reads, next to `region_roots.branch_statement`: `let unused = if ...` gives the branch a name nobody reads, but the branch joins no value -- both arms end in `println`, which gives back nothing -- so it is a statement of the region it is written in, and the arm it takes runs with it. The condition holds, so the program prints `a`, and nothing is reported."
-kind = "behavior"
 case = "../../../cases/compile/region_roots/branch_value_dropped.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -144,26 +120,21 @@ assert(out === 'a', `the arm the branch takes runs with the branch, got: ${out}`
 assert(input.diagnostics.length === 0, `nothing is reported, got ${input.diagnostics.length}: ${input.normalized.stderr}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.branch_statement_condition"
 desc = "The condition of a branch statement does not decide whether the branch is one: a branch written as a statement is one whatever its condition holds -- a literal, a parameter, an operator or a call -- and the arm it takes runs. A branch behind `x > 0` or `positive(x)` is lowered as a branch that joins a value and dropped from the graph, while `if true then ...` in the same body runs."
-kind = "behavior"
 case = "../../../cases/compile/region_roots/branch_statement_condition.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "pos\nneg\npositive\nnot\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.diagnostics.length === 0, `expected no diagnostic, got ${input.diagnostics.length}: ${input.normalized.stderr}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.read_only"
@@ -171,8 +142,6 @@ desc = "The boundary of the rule, and why the predicate is a write and not an ef
 kind = "negative"
 case = "../../../cases/compile/region_roots/read_only.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -180,16 +149,13 @@ assert(out === '', `nothing needs the value, so nothing is printed, got: ${out}`
 assert(input.diagnostics.length === 0, `nothing is reported, got ${input.diagnostics.length}: ${input.normalized.stderr}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "region_roots.writing_freedom_of_two_writes"
 desc = "Two writes of one body to two different resources, written in the two possible orders, are one canonical graph: the region's writes are siblings -- the inputs of one `GATE` -- and neither is ordered against the other (design principles 3.1, 3.4)."
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/writing-freedom.mjs"
 args = ["${case}", "--group", "region_write"]
-expect_exit = 0
 expect_stdout_contains = ["expect=same-graph", "[graph] seed_first identical"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000

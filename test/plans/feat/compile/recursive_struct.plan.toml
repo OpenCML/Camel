@@ -4,15 +4,18 @@ tier = "fast"
 tags = ["feat", "compile", "types", "struct", "recursive", "gc"]
 desc = "A struct that mentions itself through an array: `type Node = { value: int, children: Node[] }` is one type, path assignment through `children[i].value` keeps value semantics, and a live tree survives a moving collection because the collector traces the slot array with the element type `Node`. Slow entries under `--gc-stress`/`--gc-check` guard that no raw pointer is held across a safepoint."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "recursive_struct.array"
 desc = "Build a two-level tree, read it recursively through `children[i]`, print it and assign `children[i].value` through a path. The tree is unchanged by the assignment (the struct and the slot array are copied on the way). Alike on the four back ends."
-kind = "behavior"
 case = "../../../cases/compile/semantic/recursive_struct_array.cml"
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -26,17 +29,13 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 20000
 
 [[tests]]
 name = "recursive_struct.array_gc_nvm"
 tier = "slow"
 desc = "The live tree is read after 32 temporary trees forced collections at NVM safepoints on `std::nvm` and at call-boundary safepoints on `std::fvm`; `std::gc::verify` also checks the heap. The tree's values are unchanged, so the collector traced the `children` slot array and every moved Node it reaches."
-kind = "behavior"
 case = "../../../cases/compile/semantic/recursive_struct_array_gc.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1", "--gc-check", "verify=both", "${case}", "std::gc::verify", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["\"ok\":true", "10 178 1024", "4"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_duration_seconds"]
-timeout_ms = 20000

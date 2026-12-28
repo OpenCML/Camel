@@ -7,14 +7,14 @@ desc = "`#impl(f)`: a function's Camel body is its semantics and the body-less d
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+kind = "behavior"
+expect_exit = 0
 
 [[tests]]
 name = "impl.ordinary_call"
 desc = "`std::gir` shows exactly one OPER of the kernel's URI (`test_support:op/impl_ordinary_add_l`) for the call of the `#impl` function, and none of the body's nodes (`std:op/sub_l`, `std:op/neg_l`): the ordinary pipeline treats the function as the kernel, not as a body to inline."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_ordinary.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -37,21 +37,17 @@ assert(!main.includes('type="CALL"'), `the caller still calls the body as a func
 [[tests]]
 name = "impl.ordinary_run"
 desc = "The same program runs through the kernel operand in the four back ends: `add(19, 23)` is 42 and the body is never needed."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_ordinary.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "impl_ordinary add=42\n"
 
 [[tests]]
 name = "impl.expansion"
 desc = "`test::impl` reads the semantic bodies through Program::implBodies (kGraphFlagImplBody). The body of `add_via_kernel` expands to the same graph, node for node, as `add_via_body`, which is the same Camel body written without the tag: the tag changes call resolution only."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_differential.cml"
 args = ["${case}", "test::impl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
@@ -79,44 +75,36 @@ for (let i = 0; i < expanded.length; ++i) {
 [[tests]]
 name = "impl.differential"
 desc = "The kernel path (`add_via_kernel`, one OPER of std:op/add_l) and the body path (`add_via_body`, a CALL of the Camel body) compute the same values; the tolerance is zero and every printed difference is 0."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_differential.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "kernel=42,2,0,1 body=42,2,0,1 diff=0,0,0,0\n"
 
 [[tests]]
 name = "impl.pass.optimizer.run"
 tier = "slow"
 desc = "`std::opt` (inline, devirtualize, specialize, fold, algebra, cse, dce, ctrl) over a program with both paths of `plus`: the direct call is the kernel OPER, the call through the function value is the body. The optimizer may inline the body call and must leave the kernel operator alone; both values stay 42."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_pass_optimizer.cml"
 args = ["${case}", "std::opt", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "opt kernel=42 body=42 diff=0\n"
 
 [[tests]]
 name = "impl.agreement"
 desc = "The same function `impl_agreement` in one program: the direct calls are OPERs of the kernel `test_support:op/impl_agreement_add_l`, the calls through the function value `by_body = impl_agreement` are CALLs of the semantic body graph (`std:op/sub_l` in `a - (0 - b)`). Both paths take the same four inputs and print the same values, on every back end."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "kernel=42,2,0,1 body=42,2,0,1\n"
 
 [[tests]]
 name = "impl.agreement.paths"
 desc = "In the run that prints equal values, `std::profile` counts four calls of the kernel and eight of the body -- both paths ran; a compiler running the body for both would count 0 and 16, the kernel for both 8 and 0. The counts are read in a profile build; in release the entry asserts the line naming they were not recorded."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -148,10 +136,8 @@ timeout_ms = 60000
 name = "impl.agreement.gir"
 tier = "slow"
 desc = "`std::gir` shows the split of the same function: four `test_support:op/impl_agreement_add_l` OPERs from the direct calls, a `Function(graph=impl_agreement)` value, four CALLs of it, and the body graph `add` with its two `std:op/sub_l` nodes. There is no `FUNC` node: the kernel call is an operator and the body call is a call of the function value."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
@@ -169,10 +155,8 @@ verify_script = """
 name = "impl.agreement.expansion"
 tier = "slow"
 desc = "`test::impl` reads Program::implBodies: the semantic body of the same function is retained as one graph marked body=yes, with the body's five nodes (two `std:op/sub_l`) and none of the kernel's `std:op/add_l`. The body is the graph a consumer that asks to look inside gets."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
 args = ["${case}", "test::impl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n')
@@ -190,10 +174,8 @@ verify_script = """
 [[tests]]
 name = "impl.cross_module.direct"
 desc = "A function whose body lives in another module and is only called directly there compiles to that module's kernel: nothing reachable from `main` names the body graph, yet `test::impl` lists the body through `Program::implBodies`, marked body=yes and holding the body's `std:op/sub_l`."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module.cml"
 args = ["${case}", "test::impl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n')
@@ -211,22 +193,18 @@ verify_script = """
 [[tests]]
 name = "impl.cross_module.run"
 desc = "The tagged function whose body lives in another module still runs the kernel on a direct call: `add(19, 23)` is 42 on every back end, and the disagreement case below proves the kernel, not the body, is what the direct call took."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "kernel=42\n"
 
 [[tests]]
 name = "impl.cross_module.paths"
 tier = "slow"
 desc = "The direct cross-module call runs the kernel once and the retained body zero times: one `test_support:op/impl_ordinary_add_l` and no `std:op/sub_l` in the profile; the value is checked in every build, the counts in a profile build."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -255,21 +233,17 @@ timeout_ms = 60000
 [[tests]]
 name = "impl.cross_module.disagreement"
 desc = "The cross-module kernel path and body path disagree on purpose: the registered kernel answers -3 (a wrong `a - b + 1`) for the direct call and the body answers 23 through the function value, so the disagreement is observed and the agreement check stays falsifiable."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module_disagreement.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "kernel=-3 body=23\n"
 
 [[tests]]
 name = "impl.cross_module.disagreement.paths"
 desc = "The profile of the cross-module disagreement: the wrong kernel runs once on the direct call and the body path runs it zero times more; the values are checked in every build, the counts in a profile build."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module_disagreement.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -299,21 +273,17 @@ timeout_ms = 60000
 [[tests]]
 name = "impl.disagreement"
 desc = "The same body `a + b` with the real subtract kernel `test_support:op/impl_disagreement_compile_sub_l` as its implementation: the direct call prints -4, the body path prints 42. The agreement test above expects the two to be equal, so this case is the observation that makes that expectation a check rather than a tautology; this test pins the disagreement itself."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_disagreement.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "kernel=-4 body=42\n"
 
 [[tests]]
 name = "impl.disagreement.paths"
 desc = "The same profile on the wrong kernel: one `test_support:op/impl_disagreement_compile_sub_l` call is the kernel path and one `std:op/add_l` call is the body path; the values are checked in every build, the counts in a profile build."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_disagreement.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -343,10 +313,8 @@ timeout_ms = 60000
 name = "impl.disagreement.gir"
 tier = "slow"
 desc = "`std::gir` of the wrong kernel: the direct call is one `test_support:op/impl_disagreement_compile_sub_l` OPER, and the body of the same function is the one `std:op/add_l` in the `impl_disagreement_compile` graph behind the function value. The builder checked the signature and accepted this kernel; only the differential comparison can see the difference."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_disagreement.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
@@ -362,12 +330,10 @@ verify_script = """
 [[tests]]
 name = "impl.grad.body"
 desc = "Autodiff differentiates the body of an `#impl` function, not the kernel's registered rule: `t` is `a * b` tagged with `std:op/div_d` (a rule giving 0.5 where the body's derivative is 2.0), the forward run prints 2.0 against 8.0, the dump shows one `std:op/div_d` OPER, and the derivative is 2.0; the untagged twin differentiates the same way."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_grad_body.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
@@ -389,23 +355,18 @@ verify_script = """
 [[tests]]
 name = "impl.grad.body.library"
 desc = "The same program under the library's `grad`: the transforms read the call of an `#impl` function (one OPER of its kernel) as the direct call of its body, so the gradient of `t` is the body's derivative, `b` = 2.0, and not the kernel rule's `1 / b` = 0.5. The tagged call, the untagged twin and the tagged function as a value agree."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_grad_body_library.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["impl_grad_body_library forward kernel=2.0 body=8.0", "impl_grad_body_library grad direct=2.0 plain=2.0 value=2.0"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "impl.grad.body.gir"
 desc = "The graph side: the direct call of the tagged function is one OPER of the kernel's URI in the forward graph in `outer` and `main`, the untagged call is a FUNC of the body graph, and the two bodies in the dump are the untagged one and the untagged twin; differentiation expands the call at the reverse pass without changing the forward program."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_grad_body.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
@@ -505,21 +466,17 @@ expect_output_contains = ["The '#impl' tag of 'add' names 'helper', which has a 
 [[tests]]
 name = "impl.generic_executor"
 desc = "A generic function carries `#impl`. `at` declares its kernel with the function's own type parameters, so every instance of it takes that executor; `add` declares a kernel with one fixed rule `(int, int) => int`, so `add<int>` is the kernel and `add<i32>` — a type the rule does not accept — runs the body. The body is the semantics, so the two paths of `add` give the same value."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_generic.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "at=15 kernel=42 body=42\n"
 
 [[tests]]
 name = "impl.generic_executor.paths"
 desc = "The profile counts the two paths of the generic functions apart: one `test_support:op/impl_generic_add_l`, one `test_support:op/impl_generic_fixed_add_l`, no `std:op/sub_l` or `std:op/neg_l` (the fixed `int` instance's body did not run), and at least one `std:op/sub_i` (the fixed `i32` instance ran the body); counts in a profile build."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_generic.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -550,21 +507,17 @@ timeout_ms = 60000
 [[tests]]
 name = "impl.kernel_arms"
 desc = "The arms of a generic kernel are its applicability condition: `add`/`sub` kernels compute on `i32` under `when is_armed::<T>()`, and `flipped`'s kernel subtracts where its body adds; the `i32` instances take the kernels (42 and -4) and the `int` instances run the bodies (42 and 42)."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "armed=42/-4\nbody=42/42\n"
 
 [[tests]]
 name = "impl.kernel_arms.paths"
 desc = "The profile of the arms case: one `test_support:op/impl_kernel_arms_add_i`, one `test_support:op/impl_kernel_arms_sub_i`, and the `int` instances' bodies in their place (`std:op/sub_l`, `std:op/add_l`), with no `std:op/neg_i`; counts read in a profile build."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -600,10 +553,8 @@ timeout_ms = 60000
 name = "impl.kernel_arms.structure"
 tier = "slow"
 desc = "The graph side: each `i32` call site is one OPER of its kernel's URI and each `int` call site is a call of a body graph (operators `std:op/sub_l`, `std:op/add_l`); the `i32` bodies are nested entries the dump skips, so no `std:op/neg_i` appears."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
@@ -620,21 +571,17 @@ verify_script = """
 [[tests]]
 name = "impl.kernel_arms.agreement"
 desc = "The arms rule with a kernel that agrees with its body: `add<i32>` takes the kernel and `add<int>` has no executor and runs its body; both paths are 42, so this entry only carries the value the expansion measurement below must not depend on."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms_agreement.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "armed=42 body=42\n"
 
 [[tests]]
 name = "impl.kernel_arms.agreement.expansion"
 desc = "`test::expand_definitions` on this case: a kernel declares no `Definition` (its semantics is the compiler's Camel body, `Program::implBodies`), so the tool reports no `EXPANDED` line for the kernel and this run is the ordinary one (the `i32` instance runs its kernel, the `int` instance its body); the value is 42 either way."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms_agreement.cml"
 args = ["${case}", "test::expand_definitions", "std::nvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
@@ -649,33 +596,27 @@ verify_script = """
 [[tests]]
 name = "impl.kernel_arms.plain"
 desc = "The rule on a non-generic function: `#impl` matches the kernel by signature and reads the kernel declaration's condition, so `twisted`'s kernel under `when false` applies nowhere and the direct call runs the body `a + b` (42); binding by name alone would print -4."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms_plain.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "direct=42 value=42\n"
 
 [[tests]]
 name = "impl.when_arms_disjoint"
 desc = "Two declarations of one kernel name with exclusive `when` conditions are overloads: `i32` runs `test_support:op/when_arms_disjoint_sub_i` (-4), `int` runs `test_support:op/when_arms_disjoint_add_l` (42), `float` satisfies neither and runs its body `a * b` (437). A compiler refusing the pair as `SemanticDiag::NativeDeclarationOverlap` compiles nothing."
-kind = "behavior"
 case = "../../../cases/compile/native/when_arms_disjoint.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "arm_i32=-4\narm_int=42\nbody=437\n"
 timeout_ms = 60000
 
 [[tests]]
 name = "impl.when_arms_disjoint.paths"
 desc = "The profile of the disjoint arms: `test_support:op/when_arms_disjoint_sub_i` once for the `i32` instance and `test_support:op/when_arms_disjoint_add_l` once for the `int` one; the `float` instance runs neither and its body's product is the third line; counts in a profile build."
-kind = "behavior"
 case = "../../../cases/compile/native/when_arms_disjoint.cml"
 args = ["${case}", 'std::profile top=0 json="${test_tmp}/profile.json"', "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -706,11 +647,9 @@ timeout_ms = 60000
 [[tests]]
 name = "impl.kernel_site"
 desc = "Where a kernel can be declared: a `from 'tensor:log_softmax'` declaration outside the tensor module is refused as another module's operator (same for `nn:adam`), the tensor module's own `.cml` beside its `.cmo` declares the kernel and holds its body, and a generic function carries a kernel whose rules are adopted at instantiation."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/native/impl_kernel_site.mjs"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS"]
 timeout_ms = 300000
 
@@ -741,10 +680,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "impl.body_after_opt"
 desc = "`std::opt` hands back a program that still holds the `#impl` body of the imported `impl_disagreement_compile`, listed by `test::impl` as `body=yes` with the body's own nodes. A program whose optimizer dropped the body lists no such graph, which is the form the defect printed."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_disagreement.cml"
 args = ["${case}", "std::opt", "test::impl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n')
@@ -762,10 +699,8 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "impl.body_after_macro_and_opt"
 desc = "The same reading with `std::macro` in front of `std::opt`: two rewriting passes and a commit between them, and the imported `#impl` body is still the program's -- listed as `body=yes` with its own `std:op/add_l` node, and not `IMPL bodies 0`."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_disagreement.cml"
 args = ["${case}", "std::macro", "std::opt", "test::impl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const lines = input.normalized.stdout.split('\n')
@@ -783,12 +718,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "impl.body_agrees_with_kernel"
 desc = "`split` under the two answers the tag keeps (the kernel for the ordinary call, the body the reverse pass expands): one subject per branch of the body -- empty subject, subject shorter than the separator, one round, separator at both ends of a one-code-point subject, empty separator -- each prints the kernel's pieces, the packed answer, and `agree=true`."
-kind = "behavior"
 case = "../../../cases/compile/native/impl_body_agrees_with_kernel.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_contains = ["impl_body_agrees_with_kernel empty-subject pieces=1 joined=[] kernel=10000 body=10000.0 agree=true", "impl_body_agrees_with_kernel short-subject pieces=1 joined=[a] kernel=10101 body=10101.0 agree=true", "impl_body_agrees_with_kernel one-round pieces=2 joined=[a,b] kernel=20101 body=20101.0 agree=true", "impl_body_agrees_with_kernel one-cut pieces=2 joined=[,] kernel=20000 body=20000.0 agree=true", "impl_body_agrees_with_kernel empty-sep pieces=0 joined=[] kernel=0 body=0.0 agree=true"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

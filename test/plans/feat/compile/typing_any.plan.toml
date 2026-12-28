@@ -3,105 +3,79 @@ order = 140
 tier = "fast"
 tags = ["feat", "compile", "diagnostics", "any"]
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
 [[tests]]
 name = "any_typing.cast_out"
 desc = "Nothing reads a decoded value as another type unchecked. `decode(text) as string` was `any` read as a string: the decoded 12345 was followed as an address (segmentation fault; `12345 as any as string` alike). decode gives a `Json` now, which converts to nothing."
-kind = "negative"
 case = "../../../cases/compile/any_typing/cast_out.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::DynamicCastForbidden"
 expect_diagnostic_code = "0x03000017"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 13
 expect_output_contains = ["Dynamic cast from 'Json' to 'string' is not allowed."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.if_condition"
 desc = "A decoded value as the condition of an `if` (defect D5: as an `any` its slot was read as a bool). It is a `Json` now, and a condition is a bool."
-kind = "negative"
 case = "../../../cases/compile/any_typing/if_condition.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConditionNotBool"
 expect_diagnostic_code = "0x030000E3"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 16
 expect_output_contains = ["The condition of this 'if' has type 'Json'; a condition is a 'bool'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.match_subject"
 desc = "A decoded value as the subject of a `match` on literals (defect D5: as an `any` it was compared bit for bit, a string by address). It is a `Json` now, and a case has the type of the value matched."
-kind = "negative"
 case = "../../../cases/compile/any_typing/match_subject.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::MatchCaseTypeMismatch"
 expect_diagnostic_code = "0x030000E4"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 14
 expect_output_contains = ["This case of a 'match' on a value of type 'Json' is a value of type 'int'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.array_literal"
 desc = "A computed element whose type is not the one the literal elements fixed is an element type mismatch, reported at the element (defect D2: `[wrap_s('ab'), 5]` was an `int[]` holding a string's address). The literal is built in the declaration position by the place it stands in, so the diagnostic names the element the literal computed, not the port the parameter it is read from carries."
-kind = "negative"
 case = "../../../cases/compile/any_typing/array_literal.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ElementTypeMismatch"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 15
 expect_output_contains = ["Cannot insert data of type 'Json' into a(n) array with element type 'int'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.nullable_box"
 desc = "A value entering a `T?` is boxed, so `??` opens a real box (defect D1: an `any` entering `any?` was passed on unboxed and `??` read 7 as the address of a box, segmentation fault). decode gives a `Json` now."
 kind = "behavior"
 case = "../../../cases/compile/any_typing/nullable_box.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_starts_with = "7"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.array_literal_string"
 desc = "Defect D2 without `any`: `[s, 5]` with `s: string` is an element type mismatch; it was an `int[]` holding the string's address."
-kind = "negative"
 case = "../../../cases/compile/any_typing/array_literal_string.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ElementTypeMismatch"
 expect_output_contains = ["Cannot insert data of type 'string' into a(n) array with element type 'int'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.encode_function"
 desc = "json encode takes the types with a JSON form by a `when` condition instead of a parameter of type `any` (design principles 7.10); a function is refused when the call is compiled (WhenConditionUnmet, naming `has_json_form`)."
-kind = "negative"
 case = "../../../cases/compile/any_typing/encode_function.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["encode_function.cml:10:19", "No candidate of 'encode' applies to", "((x: int) => int pure)", "when has_json_form::<T>()", "name=SemanticDiag::WhenConditionUnmet"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.placeholders"
 desc = "string(x), println, format and json encode, whose signatures used `any` as a placeholder, take each argument with its own static type (type rules; the signature texts use type variables)."
 kind = "behavior"
 case = "../../../cases/compile/any_typing/placeholders.cml"
-args = ["${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -118,60 +92,39 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.println_gives_back_nothing"
 desc = "`println` gives back nothing (design principles 3.1), so its result is not a value an operator can take: `println(41) + 1` is a type error, and watching a value on its way through an expression is `debug::print(x)`, which gives it back"
-kind = "negative"
 case = "../../../cases/compile/any_typing/println_gives_back_nothing.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["println_gives_back_nothing.cml:6:", "No matching function found for argument types: <> (void, int)", "operator '+' is not defined for these operand types"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.written_unknown_name"
 desc = "`any` is an ordinary unknown type name: writing it gives UnresolvedTypeReference, the same as any other name the type scope does not hold (design principles 7.10). There is no diagnostic for it (AnyNotAllowed was deleted). The name is written in a body annotation, since a name first written in a parameter type would bind a type variable (5.5)."
-kind = "negative"
 case = "../../../cases/compile/any_typing/written_unknown_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedTypeReference"
 expect_diagnostic_code = "0x0300000A"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 12
 expect_output_contains = ["Unresolved type reference: 'any'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.if_condition_string"
 desc = "The condition of an `if` is a bool (docs/reference/statements.cn.md 4.1). A string condition is refused, never compared bit for bit with `true`."
-kind = "negative"
 case = "../../../cases/compile/any_typing/if_condition_string.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ConditionNotBool"
 expect_diagnostic_code = "0x030000E3"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 16
 expect_output_contains = ["The condition of this 'if' has type 'string'; a condition is a 'bool'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "any_typing.match_case_type"
 desc = "A case of a `match` has the type of the value matched. Found with defect D5: `case 1` on a string read the integer as a string's address (segmentation fault)."
-kind = "negative"
 case = "../../../cases/compile/any_typing/match_case_type.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::MatchCaseTypeMismatch"
 expect_diagnostic_code = "0x030000E4"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 14
 expect_output_contains = ["This case of a 'match' on a value of type 'string' is a value of type 'int'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000

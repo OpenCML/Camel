@@ -4,6 +4,11 @@ tier = "fast"
 tags = ["feat", "compile", "params", "defaults", "named"]
 desc = "Defaults of parameters and arguments given by name: one rule with the `with` parameters -- a default is a compile-time constant, and a call gives the parameters by position, or by name after the positional ones, in the declaration's order. A callee that is several declarations names each position the same way, so a name means one position, and a call of such a callee fills no default."
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+
 [[tests]]
 name = "param_defaults.applied"
 desc = "A call may leave a defaulted parameter out, override it by position, or give it by name after the positional ones, in any written order (`add(y: 7, x: 1)`). A name selects a non-adjacent parameter (`three(1, c: 3)` skips `b`), a middle parameter may be given by name with the later one by name too, and a default is the declaration's constant (`2 + 3`)."
@@ -33,10 +38,7 @@ timeout_ms = 30000
 [[tests]]
 name = "param_defaults.positional_after_name"
 desc = "A positional argument may not follow a named one: `f(a: 1, 2)` is ParamArgumentPositionalAfterNamed, at the argument out of place, and the report names the call."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/positional_after_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentPositionalAfterNamed"
 expect_diagnostic_line = 11
 expect_output_contains = ["A positional argument follows a named one in the call of 'f'"]
@@ -46,10 +48,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.duplicate"
 desc = "A parameter is given once: `f(1, a: 2)` is ParamArgumentDuplicate at the named argument."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/duplicate.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentDuplicate"
 expect_diagnostic_line = 11
 expect_output_contains = ["The parameter 'a' of 'f' is given twice"]
@@ -59,10 +58,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.unknown_name"
 desc = "A named argument names a parameter of the callee: `f(1, z: 2)` is ParamArgumentUnknown at the argument."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/unknown_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentUnknown"
 expect_diagnostic_line = 11
 expect_output_contains = ["'z' is not a parameter of 'f'"]
@@ -72,10 +68,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.missing"
 desc = "A middle parameter with no default cannot be skipped by naming the one after it: `f(1, c: 5)` is ParamArgumentMissing for `b`, at the call."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/missing.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentMissing"
 expect_diagnostic_line = 11
 expect_output_contains = ["The call gives no value for the parameter 'b' of 'f'"]
@@ -85,10 +78,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.after_default"
 desc = "A parameter without a default may not follow one with a default: the declaration is ParamAfterDefault, at the parameter."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/after_default.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamAfterDefault"
 expect_diagnostic_line = 6
 expect_output_contains = ["The parameter 'b' has no default and follows 'a'"]
@@ -98,10 +88,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.constas_default_after"
 desc = "A `constas` parameter with a default is a parameter of the ordinary list like any other: one without a default may not follow it, and the declaration is ParamAfterDefault at the later parameter."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/constas_default_after.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamAfterDefault"
 expect_diagnostic_line = 7
 expect_output_contains = ["The parameter 'x' has no default and follows 'n'"]
@@ -111,10 +98,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.not_constant"
 desc = "A default that reads a parameter of the same declaration is not a compile-time constant: the declaration is ParamDefaultNotConstant, at the default expression, not at a call."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/default_not_constant.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamDefaultNotConstant"
 expect_diagnostic_line = 6
 expect_output_contains = ["default of the parameter 'b' is not a compile-time constant"]
@@ -124,10 +108,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.wrong_type"
 desc = "A default is a value of its parameter's type: a string default of an `int` parameter is ParamDefaultWrongType, at the default expression."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/default_wrong_type.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamDefaultWrongType"
 expect_diagnostic_line = 6
 expect_output_contains = ["default of the parameter 'a' has type 'string', not 'int'"]
@@ -163,10 +144,7 @@ timeout_ms = 30000
 [[tests]]
 name = "param_defaults.stdlib_group_names_differ"
 desc = "A name has to mark one position in every rule of the group it reaches: `contains`' position 0 holds an element in the two collection forms (`value`) and the substring in the string form (`sub`), so `contains<value: 2>` names a position that means two things and is OverloadParameterNames at the argument -- the report a set of Camel declarations gives for the same defect."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/stdlib_group_names_differ.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OverloadParameterNames"
 expect_diagnostic_line = 10
 expect_output_contains = ["The argument 'value' is given by name, and the overloads of 'contains' do not name the parameter at that position the same way."]
@@ -176,10 +154,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.stdlib_with_name_in_parens"
 desc = "A `with` parameter is named in the angle brackets, where the declaration holds it: `get(j, key: 'a')` writes `key` in the parentheses, where `get`'s ordinary parameter is the document (`j`), so the name is ParamArgumentUnknown at the argument -- the same report `scale(4, k: 3)` gets when `k` is one of its `with` parameters. The callee is still read as the declarations of its name."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/stdlib_with_name_in_parens.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentUnknown"
 expect_diagnostic_line = 16
 expect_output_contains = ["'key' is not a parameter of 'get'"]
@@ -189,10 +164,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.stdlib_no_place_for_name"
 desc = "A rule whose parameter count follows its arguments gives no position a name could mark: `println` takes a rest list, so `println(fn: ...)` is ParamArgumentCallee -- the signature is not known where the call is written -- rather than bound to a guessed position. This is the refusal the reference page states for the functions that take any number of arguments."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/stdlib_no_place_for_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentCallee"
 expect_diagnostic_line = 9
 expect_output_contains = ["The argument 'fn' is given by name, and the signature of 'println' is not known where the call is written."]
@@ -202,10 +174,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.overload_names_differ"
 desc = "The overloads of one name have to name the parameter at a position the same way: the second parameter of `f` is `b` in one declaration and `c` in the other, so the call's `b` names no one parameter of `f` and is OverloadParameterNames, at that argument."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/overload_names.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OverloadParameterNames"
 expect_diagnostic_line = 16
 expect_output_contains = ["The argument 'b' is given by name, and the overloads of 'f' do not name the parameter at that position the same way."]
@@ -215,10 +184,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.overload_name_ambiguous"
 desc = "Two declarations give the same name to two parameters: `a` is the first parameter of one declaration of `f` and the second of the other, so `a` names no one parameter and the call is OverloadParameterNames, at that argument. A name that means two positions is the same defect the previous case pins from the other side: the overloads do not name each position the same way."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/overload_ambiguous_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::OverloadParameterNames"
 expect_diagnostic_line = 16
 expect_output_contains = ["The argument 'a' is given by name, and the overloads of 'f' do not name the parameter at that position the same way."]
@@ -228,10 +194,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.overload_unknown_name"
 desc = "A name the call writes has to be a parameter of a declaration it may reach: `z` is a parameter of neither declaration of `f`, so it is ParamArgumentUnknown, at that argument, as it is at a call of one declaration."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/overload_unknown_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentUnknown"
 expect_diagnostic_line = 15
 expect_output_contains = ["'z' is not a parameter of 'f'"]
@@ -241,10 +204,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.overload_fills_no_default"
 desc = "A call of several declarations fills no default: `b` has a default in both declarations of `f`, but a default is written by one declaration and `f(a: 1, c: 3)` does not say which one it means, so the call is ParamArgumentCallee. The parameters it does name are named the same way in both, which is why the report is not about the names."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/overload_default_hole.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentCallee"
 expect_diagnostic_line = 16
 expect_output_contains = ["The argument 'a' is given by name, and the signature of 'f' is not known where the call is written."]
@@ -278,10 +238,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.function_value"
 desc = "A function value made from a declaration carries no default (the default belongs to the declaration, not to the value), so calling the value with one argument is a call that leaves a parameter without a value."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/function_value.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsMismatch"
 expect_diagnostic_line = 13
 expect_output_contains = ["'(a: int, b: int) => int pure' cannot be called with argument types"]
@@ -291,10 +248,7 @@ timeout_ms = 8000
 [[tests]]
 name = "param_defaults.struct_not_constant"
 desc = "A struct literal is not a compile-time constant in Camel: a struct default would be constructed at the call, so it is refused as ParamDefaultNotConstant, at the default expression."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/default_struct_not_constant.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamDefaultNotConstant"
 expect_diagnostic_line = 9
 expect_output_contains = ["default of the parameter 'p' is not a compile-time constant"]
@@ -306,7 +260,6 @@ name = "param_defaults.nullable_default"
 desc = "A `T?` parameter takes `null` as its default (design principles 6.4, 7.1): `null` is a compile-time constant of the nullable type it stands in, so the declaration is accepted and a call that leaves the parameter out reads the declaration's one null, while a call that gives a value overrides it -- including a parameter after the defaulted one, given by name."
 kind = "behavior"
 case = "../../../cases/compile/param_defaults/default_nullable.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "7\n3\n9\nnone\nsome 5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -315,10 +268,7 @@ timeout_ms = 12000
 [[tests]]
 name = "param_defaults.null_not_nullable"
 desc = "`null` is the constant of a nullable type and of no other (design principles 3.7, 6.4): a default of `null` for a parameter of a type with no `?` is ParamDefaultWrongType, at the default expression, and the message says the type the value has."
-kind = "negative"
 case = "../../../cases/compile/param_defaults/default_null_not_nullable.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamDefaultWrongType"
 expect_diagnostic_line = 7
 expect_output_contains = ["default of the parameter 'p' has type 'void', not 'int'"]
@@ -332,7 +282,6 @@ kind = "behavior"
 case = "../../../cases/compile/param_defaults/default_call_before.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 1
 expect_stderr_contains = ["The default of the parameter 'n' is not a compile-time constant", "the value of 'calls()' is computed at run time"]
 expect_diagnostic_name = "SemanticDiag::ParamDefaultNotConstant"
 
@@ -343,6 +292,5 @@ kind = "behavior"
 case = "../../../cases/compile/param_defaults/default_call_after.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 1
 expect_stderr_contains = ["The default of the parameter 'n' is not a compile-time constant", "the value of 'calls()' is computed at run time"]
 expect_diagnostic_name = "SemanticDiag::ParamDefaultNotConstant"

@@ -7,26 +7,24 @@ desc = "Permission tags on a function or a block grant numeric permissions to th
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+kind = "behavior"
+expect_exit = 0
 
 [[tests]]
 cores = 4
 name = "results.backends"
 desc = "Permissions only allow other results: the four back ends print the canonical ones."
-kind = "behavior"
 case = "../../../cases/compile/numeric/permissions.cml"
 args = ["--threads", "${cores}", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "4.0\n8.375\n-0.1428571428571429\n6.0\n"
 
 [[tests]]
 name = "graph"
 desc = "The OPER nodes of an annotated function have its permissions; those of a lambda and of the arms written in it too; a block's grant joins the function's for the code in the block; a function it calls (plain) and main have none."
-kind = "behavior"
 case = "../../../cases/compile/numeric/permissions.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
@@ -52,10 +50,8 @@ all(30, '')                          // blocky outside its block
 name = "graph.inline"
 tier = "slow"
 desc = "std::cxx::inline keeps each node's own permissions: the inlined body of plain has none in its annotated caller, the inlined lambda keeps reassociate."
-kind = "behavior"
 case = "../../../cases/compile/numeric/permissions.cml"
 args = ["${case}", "${run_inline_gir}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const opers = input.normalized.stdout.split('\n').filter((l) => l.includes('type="OPER"'))
@@ -69,10 +65,8 @@ assert(at(25).every((l) => l.includes('numeric="reassociate, contract"')), 'the 
 [[tests]]
 name = "cse"
 desc = "std::cxx::cse merges `a * b` with `a * b` of the same permissions, and not across them: one product without permissions, one with contract."
-kind = "behavior"
 case = "../../../cases/compile/numeric/cse.cml"
 args = ["${case}", "std::cxx::cse", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const muls = input.normalized.stdout.split('\n').filter((l) => l.includes('label="std:op/mul_d"'))
@@ -85,19 +79,15 @@ assert(muls.filter((l) => !l.includes('numeric=')).length === 1, 'one product ha
 [[tests]]
 name = "cse.result"
 desc = "The program after std::cxx::cse prints the canonical result."
-kind = "behavior"
 case = "../../../cases/compile/numeric/cse.cml"
 args = ["${case}", "std::cxx::cse", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "18.0\n"
 
 [[tests]]
 name = "fuse"
 desc = "tensor::fuse changes no operator: it writes tensor.kernel (the 7.3 decision) and tensor.fusion (the group) on the nodes. The default policy lets the plain product use the library GEMM while the `#strict` block's matmul runs the canonical algorithm (7.4); both matmul+add patterns are groups even though their permissions differ."
-kind = "behavior"
 case = "../../../cases/compile/numeric/fuse.cml"
 args = ["${case}", "tensor::fuse", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -115,10 +105,8 @@ assert(count('matmul_add') === 0 && count('matmul_blas') === 0, 'no fused operat
 [[tests]]
 name = "fuse.safe"
 desc = "tensor::fuse safe_fp=true records the canonical algorithm on every matmul (7.4) and still marks the groups: the safe mode's graph is the same graph."
-kind = "behavior"
 case = "../../../cases/compile/numeric/fuse.cml"
 args = ["${case}", "tensor::fuse safe_fp=true", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -136,10 +124,8 @@ assert(count('tensor.fusion=') === 4, 'the groups are still recorded')
 name = "fuse.result"
 tier = "slow"
 desc = "Fused or not, the results are the canonical ones."
-kind = "behavior"
 case = "../../../cases/compile/numeric/fuse.cml"
 args = ["${case}", "tensor::fuse"]
-expect_exit = 0
 expect_stdout_exact = """fuse split=-12.825001 tight=-12.825001
 """
 
@@ -156,10 +142,8 @@ expect_output_contains = ["The annotation '@kernelish' is not accepted", "invali
 cores = 8
 name = "library_gemm"
 desc = "The CPU library GEMM is available by default: in default mode every matmul records `tensor.kernel = library` while the operator stays tensor:matmul, with no tag needed. The choice is the policy's, not the build's: without a CBLAS the library path runs the canonical kernel, and the attribute still says library."
-kind = "behavior"
 case = "../../../cases/compile/numeric/library_gemm.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -176,10 +160,8 @@ assert(kernel('canonical') === 0, 'nothing is withheld in default mode')
 cores = 8
 name = "library_gemm.safe"
 desc = "tensor::fuse safe_fp=true withholds the library GEMM from every matmul (7.4): the operator is unchanged, only the attribute differs."
-kind = "behavior"
 case = "../../../cases/compile/numeric/library_gemm.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse safe_fp=true", "std::gir", "std::nop"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -197,10 +179,8 @@ cores = 8
 name = "library_gemm.results"
 tier = "slow"
 desc = "The same program after tensor::fuse prints three results that agree within the licence's bound: with a BLAS the library GEMM may reorder the accumulation (7.3), without one it is the canonical kernel; this tiny product agrees to the last printed digit either way."
-kind = "behavior"
 case = "../../../cases/compile/numeric/library_gemm.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const line = input.normalized.stdout.split('\n').find((l) => l.startsWith('gemm '))
@@ -217,10 +197,8 @@ verify_script = """
 cores = 8
 name = "library_gemm.tolerance"
 desc = "The library GEMM and the canonical GEMM are one operator: the program runs the same product both ways in one build (default policy library, `#strict` canonical), prints the largest per-element difference and the licence bound K^2*eps*max|a|*max|b|, and fails when the difference leaves that bound. A build without a BLAS runs the canonical kernel twice (diff 0)."
-kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const line = input.normalized.stdout.trim().split('\n').find((l) => l.startsWith('gemm_library '))
@@ -242,10 +220,8 @@ tier = "slow"
 cores = 8
 name = "library_gemm.tolerance.safe"
 desc = "In safe mode tensor::fuse safe_fp=true withholds the library GEMM from every matmul (7.4), so the two products of the same program are bit-identical: the fallback is the canonical algorithm, not an approximation of it."
-kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse safe_fp=true"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const line = input.normalized.stdout.trim().split('\n').find((l) => l.startsWith('gemm_library '))
@@ -260,10 +236,8 @@ tier = "slow"
 [[tests]]
 name = "grad_library"
 desc = "The gradient of a linear runs under the same choice as its forward node: `tensor::fuse` writes `tensor.kernel` on linear and the VJP carries it to matmul_grad_lhs/rhs. Default mode lets the gradient use the library GEMM above the measured shape threshold; the largest element difference from the `#strict` canonical gradient stays inside K^2*eps*max|x|*max|ones|. A build without a CBLAS prints 0."
-kind = "behavior"
 case = "../../../cases/compile/numeric/grad_library.cml"
 args = ["${case}", "tensor::fuse"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const line = input.normalized.stdout.trim().split('\n').find((l) => l.startsWith('grad_library '))
@@ -283,10 +257,8 @@ timeout_ms = 30000
 [[tests]]
 name = "grad_library.safe"
 desc = "tensor::fuse safe_fp=true withholds the library from the forward linear, so the VJP carries the canonical choice to matmul_grad_lhs/rhs too: the default and #strict gradients are bit-identical (7.4)."
-kind = "behavior"
 case = "../../../cases/compile/numeric/grad_library.cml"
 args = ["${case}", "tensor::fuse safe_fp=true"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const line = input.normalized.stdout.trim().split('\n').find((l) => l.startsWith('grad_library '))
@@ -303,10 +275,8 @@ cores = 8
 name = "library_gemm.tolerance.eight_threads"
 tier = "slow"
 desc = "The same licence check with `-t 8`: the library really runs on eight threads (gemm.cpp spends the run's budget), the accumulation order changes with it, and the difference still stays inside K^2*eps*max|a|*max|b|."
-kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const line = input.normalized.stdout.trim().split('\n').find((l) => l.startsWith('gemm_library '))
@@ -329,10 +299,8 @@ cores = 8
 name = "library_gemm.tolerance.safe.eight_threads"
 tier = "slow"
 desc = "Safe mode at `-t 8` still withholds the library: the same program prints a difference of zero, so no thread count reaches the canonical path's result."
-kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse safe_fp=true"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const line = input.normalized.stdout.trim().split('\n').find((l) => l.startsWith('gemm_library '))
@@ -349,10 +317,8 @@ cores = 8
 name = "grad_library.eight_threads"
 tier = "slow"
 desc = "The gradient's licence check at `-t 8`: the backward matmuls take the run's eight threads, and the largest difference from the #strict canonical gradient stays inside K^2*eps*max|x|*max|ones|."
-kind = "behavior"
 case = "../../../cases/compile/numeric/grad_library.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
   const line = input.normalized.stdout.trim().split('\n').find((l) => l.startsWith('grad_library '))
@@ -372,11 +338,9 @@ timeout_ms = 30000
 [[tests]]
 name = "bf16.compiler_introduced.is_gated"
 desc = "`change_precision` gates the low precision the compiler introduces: of three identical f32 matmuls, only the one whose function writes `reassociate, change_precision, finite_math` is scheduled as `cublas_bf16`; one marked `#strict` beside the same tags is not, and neither is one that writes nothing. The bf16 node carries those three bits; the other two plans carry no `change_precision`."
-kind = "behavior"
 case = "../../../cases/compile/numeric/bf16_permission_gate.cml"
 args = ["--devices", "cpu", "${case}", "std::macro", "${backend}"]
 backends = ["nvm"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
   // The case prints a label line and then the plan JSON that tiles::inspect returns for it.

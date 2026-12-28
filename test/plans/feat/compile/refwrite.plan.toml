@@ -8,17 +8,17 @@ desc = "A write to a reference is a root of the region it is written in: it runs
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+kind = "behavior"
+case = "../../../cases/compile/ref/refwrite_shapes.cml"
+args = ["${case}", "${backend}"]
+expect_exit = 0
 
 [[tests]]
 name = "refwrite.shapes"
 desc = "Every acceptance shape that runs answers without a diagnostic: a write in an arm whose value is taken (8), a write whose reader is the callee (4), the caller of a box escaped through `return` (3), a later call of a closure carrying the box (2), through either of two same-typed handle names read through the other (6), and a bare `set` then a read of the same body (1)."
-kind = "behavior"
-case = "../../../cases/compile/ref/refwrite_shapes.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 backends = ["nvm", "fvm", "jit", "prl"]
-args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
   const out = input.normalized.stdout.trim()
@@ -42,12 +42,9 @@ verify_script = '''
 name = "refwrite.shapes.count"
 tier = "slow"
 desc = "The same program under `--gc kind=count` on nvm, fvm and jit: the six boxes the program makes are counted and every one is released by the plan's give-backs, including the box that escapes a direct call through `return` and the box a closure carries, so the exit has nothing left to dispose (`created=6 counted=6 released=6 live=0 disposed=0`, `found=6 missing=0`)."
-kind = "behavior"
-case = "../../../cases/compile/ref/refwrite_shapes.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
   const out = input.normalized.stdout
@@ -83,10 +80,7 @@ verify_script = '''
 [[tests]]
 name = "refwrite.shapes.default"
 desc = "The same program through the default pipeline (the interpreter): every shape answers what `refwrite.shapes` pins, so the reading is not one back end's."
-kind = "behavior"
-case = "../../../cases/compile/ref/refwrite_shapes.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
   const out = input.normalized.stdout.trim()
@@ -112,9 +106,7 @@ kind = "negative"
 case = "../../../cases/compile/ref/refwrite_dead_arm.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 backends = ["nvm", "fvm", "jit", "prl"]
-args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
   const out = input.normalized.stdout.trim()

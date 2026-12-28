@@ -4,6 +4,13 @@ tier = "fast"
 tags = ["feat", "compile", "fstring", "interpolation", "format"]
 desc = "A formatted string (backticks) is shorthand for '...'->format<...>: arbitrary expressions interpolate, a format specification is checked at compile time at its interpolation, and the four back ends print the same (design principles 14.5)."
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
 [[tests]]
 name = "fstring_basic"
 desc = "The value of an expression in `${...}`, a format specification, a nested formatted string, literal braces and the escape `\\${`."
@@ -29,7 +36,6 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_multiline"
@@ -48,7 +54,6 @@ const want = ["first line", "second line: 7", "third line"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_nested"
@@ -67,34 +72,23 @@ const want = ["block: lt", "struct: 5", "braced string: {}", "tuple: (1, 2, 3)"]
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_bad_spec"
 desc = "A specification the type of the interpolation does not take is refused when the program is compiled, at the interpolation (the same check as `format`)."
-kind = "negative"
 case = "../../../cases/compile/fstring/bad_spec.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 23
 expect_output_contains = ["format specifier '{:d}' of an interpolation"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_bad_expr"
 desc = "The expression of an interpolation is Camel source: its syntax error is reported with its position in the file, not swallowed by the string."
-kind = "negative"
 case = "../../../cases/compile/fstring/bad_expr.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedEndOfFile"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 26
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_escapes"
@@ -127,49 +121,33 @@ const want = [
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_empty_interpolation"
 desc = "`${}` has its own diagnostic: an interpolation with no expression is not reported as a parse error that happens to be inside the interpolation."
-kind = "negative"
 case = "../../../cases/compile/fstring/empty_interpolation.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::EmptyInterpolation"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 14
 expect_output_contains = ["no expression to format"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_empty_space_interpolation"
 desc = "White space alone is no expression either: `${ }` is the same empty interpolation, reported over the whole `${...}`."
-kind = "negative"
 case = "../../../cases/compile/fstring/empty_space_interpolation.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::EmptyInterpolation"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 14
 expect_output_contains = ["no expression to format"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_empty_comment_interpolation"
 desc = "The criterion is 'no token that is neither white space nor a comment': a comment-only interpolation `${/*c*/}` is empty ."
-kind = "negative"
 case = "../../../cases/compile/fstring/empty_comment_interpolation.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::EmptyInterpolation"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 14
 expect_output_contains = ["no expression to format"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_comment_then_expression"
@@ -188,35 +166,24 @@ const want = ["A 1", "B 2"].join('\n')
 assert(out === want, `unexpected output: ${out}`)
 }
 """
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_lambda_spec"
 desc = "The old spelling of a typed lambda at the top level of an interpolation: `(x: int)` is a tuple there, so the parse error lands on its ':', and the note says how a lambda is written."
-kind = "negative"
 case = "../../../cases/compile/fstring/lambda_spec.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::MissingComma"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 18
 expect_output_contains = ["needs its own parentheses at the top level of an interpolation"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_lambda_spec_format"
 desc = "The same shape where the expression is complete and the specification is what fails: an invalid specification containing '=>' hints how a lambda is written."
-kind = "negative"
 case = "../../../cases/compile/fstring/lambda_spec_format.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_diagnostic_line = 3
 expect_diagnostic_column = 16
 expect_output_contains = ["needs its own parentheses at the top level of an interpolation"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "fstring_spec_matches_format"
@@ -242,4 +209,3 @@ for (let i = 0; i < lines.length; i += 2) {
 }
 }
 """
-timeout_ms = 8000

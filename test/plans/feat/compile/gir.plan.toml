@@ -3,13 +3,15 @@ order = 311
 tier = "fast"
 tags = ["feat", "compile", "gir", "sync"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "sync.ctrl_dedup_snapshot"
 desc = "The sync lowering emits one control edge for a statement whose result already flows by data dependence."
-kind = "behavior"
 case = "../../../cases/compile/gir/sync_ctrl_dedup.cml"
 args = ["${case}", "${run_rgir}"]
-expect_exit = 0
 verify_script = """
 ({ input }) => {
     const t = input.normalized.stdout, n = (t.match(/type="SYNC"/g) || []).length
@@ -20,10 +22,8 @@ verify_script = """
 [[tests]]
 name = "closure.bound_closures"
 desc = "Calls let-bound function literals directly, with and without captures, and with call-site with-arguments."
-kind = "behavior"
 case = "../../../cases/compile/closure/bound_closures.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -37,10 +37,8 @@ timeout_ms = 10000
 [[tests]]
 name = "closure.function_values"
 desc = "Passes a named function as an argument and returns function literals from branch arms."
-kind = "behavior"
 case = "../../../cases/compile/closure/function_values.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -53,20 +51,16 @@ timeout_ms = 10000
 [[tests]]
 name = "pow.twelve_rows"
 desc = "`^` is `__pow__`: the graph of one function writing it on every pair of types holds twelve distinct operator nodes (two integers, two floats, two reduced floats, two complexes, and two complexes against an integer exponent of either width) -- different algorithms, not spellings; every operand is a parameter, so nothing folds."
-kind = "behavior"
 case = "../../../cases/compile/gir/pow_rows.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["label=\"std:op/pow_i\"", "label=\"std:op/pow_l\"", "label=\"std:op/pow_f\"", "label=\"std:op/pow_d\"", "label=\"std:op/pow_bf\"", "label=\"std:op/pow_f6\"", "label=\"std:op/pow_c\"", "label=\"std:op/pow_c_i\"", "label=\"std:op/pow_c_l\"", "label=\"std:op/pow_z\"", "label=\"std:op/pow_z_i\"", "label=\"std:op/pow_z_l\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 12000
 [[tests]]
 name = "canonical.recursive_program_terminates"
 desc = "`std::opt std::jgir canonical=true` on a program whose graph calls itself (`benchmarks/rq1/binary-trees`, `max_depth=2`) comes back inside the timeout with the canonical document itself -- 3000+ lines and `\"canonical\": true` -- instead of the walk that never returned."
-kind = "behavior"
 case = "../../../../benchmarks/rq1/binary-trees/model.cml"
 args = ["${case}", "--arg", "max_depth=2", "std::opt", "std::jgir", "canonical=true", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {

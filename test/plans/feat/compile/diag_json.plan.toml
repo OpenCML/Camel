@@ -3,13 +3,17 @@ order = 319
 tier = "fast"
 tags = ["feat", "compile", "diagnostics"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 6000
+
 [[tests]]
 name = "parse_stage"
 desc = "A syntax error is reported as valid JSON with stage parse and a source range."
-kind = "behavior"
 case = "../../../cases/parse/syntax/missing_then.cml"
 args = ["--diag-format", "json", "${case}"]
-expect_exit = 1
 verify_script = """
 const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
@@ -23,16 +27,12 @@ assert(d.data.name === 'SyntaxDiag::MissingThen', 'name is SyntaxDiag::MissingTh
 assert(d.range.end.line > 0 || d.range.end.character > 0, 'diagnostic has a source range')
 assert(d.data.modulePath.length > 0, 'diagnostic names its file')
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "typecheck_stage"
 desc = "A semantic error is reported with stage typecheck."
-kind = "behavior"
 case = "../../../cases/compile/semantic/unresolved_reference.cml"
 args = ["--diag-format", "json", "${case}"]
-expect_exit = 1
 verify_script = """
 const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
@@ -46,16 +46,12 @@ assert(d.data.name === 'SemanticDiag::UnresolvedReference', 'name is SemanticDia
 assert(d.range.end.line > 0 || d.range.end.character > 0, 'diagnostic has a source range')
 assert(d.data.modulePath.length > 0, 'diagnostic names its file')
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "unknown_pass_stage"
 desc = "An unknown pass name is reported with stage pass:<name>; it has no source range because it is a command-line error."
-kind = "behavior"
 case = "../../../cases/compile/diag_json/div_zero.cml"
 args = ["--diag-format", "json", "${case}", "std::no_such_pass"]
-expect_exit = 1
 expect_output_contains = ["Unrecognized graph rewriting/scheduling/translation pass '"]
 verify_script = """
 const text = input.normalized.stderr
@@ -74,16 +70,12 @@ assert(d.range.end.line === 0 && d.range.end.character === 0, 'no source range')
 // so both location fields are empty and the pass is in data.stage; a consumer reads that.
 assert(d.data.moduleName === '' && d.data.modulePath === '', 'a command-line diagnostic has no file: ' + JSON.stringify(d.data))
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "pass_parameter_stage"
 desc = "A bad pass parameter is the language's semantic diagnostic for a call, in the typecheck stage, at the call's line in the pipeline (one pass per line); it is not a runtime-stage command-line error."
-kind = "behavior"
 case = "../../../cases/compile/diag_json/div_zero.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm", "std::opt safe_fpp=true"]
-expect_exit = 1
 verify_script = """
 const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
@@ -99,17 +91,13 @@ assert(d.range.start.character === 9, 'the column of the argument is 10 (0-based
 assert(d.data.modulePath === '<pipeline>', 'the file is the pipeline, got ' + d.data.modulePath)
 assert(d.data.moduleName === 'pipeline', 'the module is the pipeline, got ' + d.data.moduleName)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "run_stage_nvm"
 tier = "slow"
 desc = "A run-time fault under NodeVM is reported with stage run and the source range of the failing expression."
-kind = "behavior"
 case = "../../../cases/compile/diag_json/div_zero.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm"]
-expect_exit = 1
 verify_script = """
 const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
@@ -123,17 +111,13 @@ assert(d.data.name === 'RuntimeDiag::DivisionByZero', 'name is RuntimeDiag::Divi
 assert(d.range.end.line > 0 || d.range.end.character > 0, 'diagnostic has a source range')
 assert(d.data.modulePath.length > 0, 'diagnostic names its file')
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "run_stage_after_rewrite_fvm"
 tier = "slow"
 desc = "The same fault after rewrite passes under FastVM still has stage run."
-kind = "behavior"
 case = "../../../cases/compile/diag_json/div_zero.cml"
 args = ["--diag-format", "json", "${case}", "std::macro", "std::fvm"]
-expect_exit = 1
 verify_script = """
 const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
@@ -147,17 +131,13 @@ assert(d.data.name === 'RuntimeDiag::DivisionByZero', 'name is RuntimeDiag::Divi
 assert(d.range.end.line > 0 || d.range.end.character > 0, 'diagnostic has a source range')
 assert(d.data.modulePath.length > 0, 'diagnostic names its file')
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "pass_internal_error_stage"
 desc = "An exception that escapes a pass (here `test::drop_call_argument`, whose commit is rejected by graph validation) is reported as `RuntimeDiag::PassInternalError` with stage `pass:<name>` in a valid JSON array on stderr, exit 1, and has no source range."
-kind = "behavior"
 case = "../../../cases/opt/generic/broken_graph.cml"
 args = ["--diag-format", "json", "${case}", "test::drop_call_argument", "std::fvm"]
 
-expect_exit = 1
 verify_script = """
 const text = input.normalized.stderr
 const diags = JSON.parse(text)
@@ -171,26 +151,20 @@ assert(d.message.startsWith("Pass 'test::drop_call_argument' failed with an inte
 assert(d.message.includes("passing 0 arguments and 0 'with' arguments to 'twice'"), 'message carries the exception text, got ' + d.message)
 assert(d.data.moduleName === '' && d.data.modulePath === '', 'a pass that gives up has no file to name: ' + JSON.stringify(d.data))
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "pass_internal_error_text"
 desc = "The same failure in text mode is a diagnostic line with the name and code, exit 1."
-kind = "behavior"
 case = "../../../cases/opt/generic/broken_graph.cml"
 args = ["${case}", "test::drop_call_argument", "std::fvm"]
 
-expect_exit = 1
 expect_output_contains = ["Pass 'test::drop_call_argument' failed with an internal error", "name=RuntimeDiag::PassInternalError, code=0x0400000C"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 6000
 
 [[tests]]
 name = "arm_write_prints_no_warning_text"
 build = ["release"]
 desc = "A program whose only candidate warning is a direct write to a `var` in a branch arm prints no warning: a write to a `var` is not an effect, stderr is empty, and the program still prints 11; the value `main` returns gives no exit code."
-kind = "behavior"
 case = "../../../cases/compile/diag_json/warnings_visible.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -198,14 +172,11 @@ verify_script = """
 assert(input.normalized.stdout === '11\n', 'stdout is the program output only: ' + JSON.stringify(input.normalized.stdout))
 assert(input.stderr === '', 'no warning is printed for a direct write to a var: ' + JSON.stringify(input.stderr))
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "arm_write_prints_no_warning_json"
 build = ["release"]
 desc = "The same program with `--diag-format json`: no diagnostics array is written, because the arm's direct write to a `var` is a value and not an effect; stderr is empty and stdout is the program's output, 11."
-kind = "behavior"
 case = "../../../cases/compile/diag_json/warnings_visible.cml"
 args = ["--diag-format", "json", "${case}"]
 expect_exit = 0
@@ -213,14 +184,11 @@ verify_script = """
 assert(input.normalized.stdout === '11\n', 'stdout is the program output only: ' + JSON.stringify(input.normalized.stdout))
 assert(input.stderr === '[]\n' || input.stderr === '[]', 'a program with nothing to report still gets one report, and it is empty: ' + JSON.stringify(input.stderr))
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "warnings_none_an_empty_report"
 build = ["release"]
 desc = "A program without diagnostics in JSON mode gets one report and it is empty (`[]`): an empty string would say there is no report at all, and the form promises one a reader can parse."
-kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["--diag-format", "json", "${case}"]
 expect_exit = 0
@@ -228,17 +196,13 @@ verify_script = """
 assert(input.stderr === '[]\n' || input.stderr === '[]', 'a program without diagnostics gets an empty report, not no report: ' + JSON.stringify(input.stderr))
 assert(input.normalized.stdout === '2\n2011\n', 'stdout is the program output only')
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "warning_with_error_json"
 build = ["release"]
 desc = "When the module has an error, its warnings are in the diagnostics array on stderr with the error; stdout holds nothing. A warning placed by the GCT builder has its source position there too."
-kind = "behavior"
 case = "../../../cases/compile/diag_json/warning_with_error.cml"
 args = ["--diag-format", "json", "${case}"]
-expect_exit = 1
 verify_script = """
 const diags = JSON.parse(input.stderr)
 const got = diags.map(d => d.severity + ' ' + d.data.name + '@' + (d.range.start.line + 1) + ':' + (d.range.start.character + 1))
@@ -246,14 +210,11 @@ const want = ['Warn SemanticDiag::ExitInUnusedBranch@11:9', 'Error SemanticDiag:
 assert(JSON.stringify(got) === JSON.stringify(want), 'diagnostics on stderr: ' + got.join(' | '))
 assert(input.stdout === '', 'nothing on stdout: ' + JSON.stringify(input.stdout))
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "dropped_effects"
 build = ["release"]
 desc = "Which effects outside a sync block run: `noisy(1)`, `noisy(2)` and the outer `println(noisy(4))` run and print and none is reported, while `modify(i)`, whose callee writes only a `var` cell, does not run and is not reported; the assignment is a dropped value (`UnusedAssignedValue`) and the branch runs and prints `arm`."
-kind = "behavior"
 case = "../../../cases/compile/diag_json/dropped_effects.cml"
 args = ["--diag-format", "json", "${case}"]
 expect_exit = 0
@@ -269,13 +230,10 @@ const assigned = diags.filter(d => d.data.name === 'SemanticDiag::UnusedAssigned
 const assignedAt = assigned.map(d => (d.range.start.line + 1) + ':' + (d.range.start.character + 1) + ' ' + d.message)
 assert(JSON.stringify(assignedAt) === JSON.stringify(["37:7 The value this assignment stores is never read."]), 'the dropped value: ' + assignedAt.join(' | '))
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "dropped_effects_outside_sync"
 desc = "effects_outside_sync.cml prints every line it writes and reports nothing: a write to a resource outside the program is used by the region it is written in (design principles 3.1), in a plain body, in a nested sync block and before a returned call alike."
-kind = "behavior"
 case = "../../../cases/linear/runtime/effects_outside_sync.cml"
 args = ["--diag-format", "json", "${case}"]
 expect_exit = 0
@@ -284,16 +242,12 @@ assert(!input.stderr.includes('is never executed'), 'no effect is reported: ' + 
 const out = input.normalized.stdout.trim()
 assert(out === 'main start\nplain\nnested 1\nnested 2\nsuffix\nreturned first\nreturned\n6\nmain end', 'program output: ' + JSON.stringify(input.normalized.stdout).slice(0, 200))
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "unknown_pass_after_scheduler"
 desc = "An unknown pass name written after a scheduling pass is rejected before anything runs: the program is not executed (stdout is empty; the diagnostics array is on stderr), exit 1, UnrecognizedGraphPass with stage pass:<name>."
-kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm", "std::no_such_pass"]
-expect_exit = 1
 verify_script = """
 const text = input.normalized.stderr
 const start = text.lastIndexOf('[\n{')
@@ -308,17 +262,13 @@ assert(d.data.stage === 'pass:std::no_such_pass', 'stage ' + d.data.stage)
 assert(d.message.includes("'std::no_such_pass'"), d.message)
 assert(input.stderr.includes('available passes are'), 'the pass listing goes to stderr')
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "unknown_pass_after_rewrite_and_scheduler"
 tier = "slow"
 desc = "The first unknown name is the one reported, wherever it is written: after a rewrite pass and a scheduling pass, in text mode. Nothing runs."
-kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm", "std::typo_one", "std::typo_two"]
-expect_exit = 1
 verify_script = """
 const out = input.normalized.stdout
 const err = input.normalized.stderr
@@ -327,17 +277,13 @@ const unrecognized = err.split('\n').filter((l) => l.includes('UnrecognizedGraph
 assert(unrecognized.length === 1, 'one error, for the first unknown name: ' + err)
 assert(unrecognized[0].includes("'std::typo_one'") && !unrecognized[0].includes('typo_two'), 'the first unknown name only: ' + unrecognized[0])
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "unknown_module_pass"
 tier = "slow"
 desc = "A pass name whose module does not exist is an unknown pass, and the program does not run. (This test used onnx::export_model on a program without `import onnx`, which was unknown then; naming a module's pass now loads the module, see module_pass_autoload, so the test names a module that does not exist.)"
-kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm", "nosuchmodule::export"]
-expect_exit = 1
 verify_script = """
 const start = input.stderr.lastIndexOf('[\n{')
 assert(start >= 0, 'stderr ends with a JSON diagnostics array')
@@ -346,15 +292,12 @@ assert(diags.filter((x) => x.severity === 'Error').length === 1, 'exactly one er
 assert(diags.filter((x) => x.severity === 'Error')[0].data.name === 'RuntimeDiag::UnrecognizedGraphPass', 'diagnostic: ' + JSON.stringify(diags.map((x) => x.data.name)))
 assert(diags.filter((x) => x.severity === 'Error')[0].data.stage === 'pass:nosuchmodule::export', 'stage ' + diags.filter((x) => x.severity === 'Error')[0].data.stage)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "module_pass_autoload"
 build = ["release"]
 tier = "slow"
 desc = "Naming a module's pass on the command line loads the module: tensor::fuse on a program that imports nothing is a known pass (it finds nothing to fuse) and the program runs under the scheduler after it."
-kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "tensor::fuse", "std::nvm"]
 expect_exit = 0
@@ -362,15 +305,12 @@ verify_script = """
 assert(input.normalized.stdout === '2\n2011\n', 'the program runs once: ' + JSON.stringify(input.normalized.stdout))
 assert(!input.stderr.includes('not found'), 'the pass is known: ' + input.stderr)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "passes_never_run_text"
 build = ["release"]
 tier = "slow"
 desc = "Passes written after a scheduling pass can never run. The program still runs; before it does, the warning PassesNeverRun on stderr names the consuming pass and the passes after it."
-kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::nvm", "std::cxx::inline", "std::fvm"]
 expect_exit = 0
@@ -381,14 +321,11 @@ assert(lines.length === 1, 'one warning line: ' + input.normalized.stderr)
 assert(lines[0].includes("[Warn]: Pass 'std::nvm' answered with an empty graph, so 'std::cxx::inline', 'std::fvm' written after it will not run."), lines[0])
 assert(lines[0].endsWith('(name=RuntimeDiag::PassesNeverRun, code=0x0410000F)'), lines[0])
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "passes_never_run_json"
 tier = "slow"
 desc = "The same warning with --diag-format json: the scheduling pass ends the pipeline, so the translating pass written after it never runs -- stdout is the program's own output and no document -- and the warning names the pass that answered with an empty graph, with stage pass:<that pass>."
-kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["--diag-format", "json", "${case}", "std::nvm", "std::rgir"]
 expect_exit = 0
@@ -403,15 +340,12 @@ assert(d.data.stage === 'pass:std::nvm', 'stage ' + d.data.stage)
 assert(d.message === "Pass 'std::nvm' answered with an empty graph, so 'std::rgir' written after it will not run.", d.message)
 assert(d.data.moduleName === '' && d.data.modulePath === '', 'a pipeline warning has no file to name: ' + JSON.stringify(d.data))
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "passes_last_consumer_quiet"
 build = ["release"]
 tier = "slow"
 desc = "A consuming pass written last is the normal pipeline: no warning."
-kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
 expect_exit = 0
@@ -419,13 +353,10 @@ verify_script = """
 assert(input.stderr === '', 'stderr: ' + input.stderr)
 assert(input.normalized.stdout === '2\n2011\n', 'stdout: ' + input.normalized.stdout)
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "dropped_effects_forward"
 desc = "The order of definitions does not decide which writes run: `later` and `earlier_dropped` are written after `caller` and both run, because a call written as a statement is one of its body's writes when its callee writes (design principles 3.1: `算子、调用、分支、循环一样`) and the body's `GATE` reads it. Two lines print, then the value `caller` hands on (2), and nothing is reported."
-kind = "behavior"
 case = "../../../cases/compile/diag_json/dropped_effects_forward.cml"
 args = ["--diag-format", "json", "${case}"]
 expect_exit = 0
@@ -434,26 +365,18 @@ assert(input.normalized.stdout.trim() === 'later\nearlier_dropped\n2', 'program 
 const diags = input.stderr.trim() ? JSON.parse(input.stderr) : []
 assert(diags.length === 0, 'nothing is reported, got: ' + diags.map(d => d.data.name + '@' + (d.range.start.line + 1)).join(' '))
 """
-normalizers = ["strip_ansi", "normalize_newlines"]
-timeout_ms = 6000
 
 [[tests]]
 name = "rewrite_does_not_settle"
 desc = "The rewrite engine reports a rewrite that keeps changing the same graph: `settle_runs=1` is the bound exposed so this report can be proved (the default is 32), and the diagnostic names the graph, the bound and the pass."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop.cml"
 args = ["${case}", "std::opt settle_runs=1", "onnx::export_model", "std::nop"]
-expect_exit = 1
 expect_output_contains = ["Pass 'std::opt' failed with an internal error", "did not settle", "1 consecutive runs each changed the program", "name=RuntimeDiag::PassInternalError, code=0x0400000C"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 6000
 [[tests]]
 name = "pass_parameter_value_refused"
 desc = "A parameter the declaration's type accepts and the pass cannot use is refused while the pipeline is read, with the position of the word; `settle_runs=0` is not read as 'never report'."
-kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop.cml"
 args = ["${case}", "std::opt settle_runs=0", "onnx::export_model", "std::nop"]
-expect_exit = 1
 expect_output_contains = ["RuntimeDiag::InvalidPassParameter", "settle_runs must be at least 1, got 0", "std::opt settle_runs=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 6000

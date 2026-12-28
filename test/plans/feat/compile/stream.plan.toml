@@ -4,13 +4,15 @@ tier = "fast"
 tags = ["feat", "compile", "stream"]
 desc = "The stream surface: the composition `f <> g` and the interval `a..b` (slice A of the stream plan: the ruled readings of `..` and `<>`, and the removal of `?..`); and the interval line: the two-parameter `range(a, b)` is deleted, and `for i in 0..n` is fused by the compiler rather than materialised."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "stream.interval"
 desc = "`a..b` is the interval [a, b) of integers as the library's value `Range`, on literals and on names alike (design principles 6.2, 7.4): the declaration of that type takes it, and `to_array` is the call that makes the integers it names. The interval builds no array of its own."
-kind = "behavior"
 case = "../../../cases/compile/stream/interval.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "[1, 2, 3, 4]\nfalse\n[0, 1, 2]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -19,10 +21,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.inorder_array_leaf"
 desc = "An `inorder` whose leaves give `[]` and whose node flattens its parts: a match built at an `int..` result has a leaf arm of the array literal `[]`, and the empty literal and the flattening both take the stream the position states. An array enters a stream position as the stream it is read as; the empty array has no element of its own and takes the one the position states."
-kind = "behavior"
 case = "../../../cases/compile/stream/inorder_array_leaf.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "[1, 2, 3]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -31,10 +31,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.array_in_stream_positions"
 desc = "An array in a stream position is that array as the stream the position reads: a `return` under `int..`, the arms of an `if` at that result, an annotated declaration (empty, non-empty and variable arrays), and an argument of a stream-only function all take the stream the position states, concrete and generic alike. No conversion is written and an array overload still answers an array argument."
-kind = "behavior"
 case = "../../../cases/compile/stream/array_in_stream_positions.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "[1, 2]\n[3, 4]\n[5]\n[6, 7]\n[]\n[8, 9]\n12\n[13, 14]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -90,10 +88,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.type_signature"
 desc = "A stream type stands where any type stands: a parameter, a result, a function type and a generic signature all take one, and the suffix is read left to right with no special case - `int?..` is the stream of a nullable int, `int..?` the possibly absent stream, `int[3]..` the stream of three-element arrays and `int[...]..` the stream of open-rank arrays, while `int[...]` keeps its own reading."
-kind = "behavior"
 case = "../../../cases/compile/stream/type_signature.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "1\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -102,10 +98,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.type_signature_printed"
 desc = "One element type, one spelling: every stream type of a signature reaches `std::jgir` as the suffix that was written - `int..`, `int?..`, `int..?`, `int[3]..`, `int[...]..` - and the open-rank array `f32[...]` is still an array. The signature of the graph is where a type is read by every tool, so this is the printing the diagnostics and `std::gir` share."
-kind = "behavior"
 case = "../../../cases/compile/stream/type_signature.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -133,10 +127,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.type_alias"
 desc = "`type Ints = int..` names the same interned type the suffix writes: `take(s: Ints)` and `give(s: int..)` print the identical signature `(s: int..) => int`, and the alias's own name is printed nowhere. The same rule from the other side: `int`, `int..` and `int[]` are three types, so the three overloads of `pick` are three signatures."
-kind = "behavior"
 case = "../../../cases/compile/stream/type_alias.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_output_not_contains = ["Ints"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -224,11 +216,9 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.type_impl_signature"
 desc = "`#impl` matches the kernel's signature to the function's by type identity, and a stream type is one of the types that identity compares: a kernel declared `(a: int, b: int) => int` and a function written `(a: int, b: int..) => int` are different functions, so the tag is refused with `SemanticDiag::ImplSignatureMismatch` and the refusal prints the stream in the signature it names."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/stream/type_impl_signature.mjs"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["PASS"]
 timeout_ms = 120000
 
@@ -267,10 +257,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.comp_expected_type"
 desc = "`f <> g` is the lambda `func (x) { g(f(x)) }`, so the function type the position expects is the type that lambda would have: it gives the composition its input (the parameter of `f`) and output (the result of `g`), and instantiates a generic operand where it stands like the lambda's calls. `let h: (x: int) => int = (x) => ident(ident(x))` is the same value."
-kind = "behavior"
 case = "../../../cases/compile/stream/comp_expected_type.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "4\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -279,10 +267,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.comp_chain"
 desc = "The expected type reaches every link of a chain: `f <> g <> h` is `func (x) { h(g(f(x))) }`, so the composition's input types `f`, what `f` returns types `g`, what `g` returns types `h`, and the result the position expects is what `h` gives. The three operands take three different instances (`wrap::<int>`, `head::<int>`, `wrap::<int>`), which one shared type could not produce."
-kind = "behavior"
 case = "../../../cases/compile/stream/comp_chain.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "[4]\n[4]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -291,10 +277,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.comp_lambda_equivalence"
 desc = "The equivalence is the whole rule, so it is read off one program: the composition and the lambda it stands for are written in the same two positions -- a declared value and the argument of a function whose parameter names the function type -- and the four readings must agree."
-kind = "behavior"
 case = "../../../cases/compile/stream/comp_lambda_equivalence.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -327,10 +311,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.interval_loop_fused"
 desc = "The graph of `for i in 0..n` holds no array: the sequence is the range value the interval lowers to (`range/to_range`) and the loop is the one a stream is walked with, so nothing the size of the interval is ever made -- `struct/range`, the array form, appears nowhere. The case binds no interval to a name, so `struct/range` would only be there if the loop materialised one."
-kind = "behavior"
 case = "../../../cases/compile/stream/interval_loop.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
-expect_exit = 0
 expect_output_contains = ["range/to_range"]
 expect_output_not_contains = ["struct/range", "UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -340,10 +322,8 @@ timeout_ms = 10000
 name = "stream.interval_loop_not_materialised"
 tier = "slow"
 desc = "Two million rounds under an 8 MB heap cap: the rounds are the integers a repetition hands out one at a time, so no array of the interval is built, where an `int[]` of it (16 MB) is refused with `RuntimeDiag::MemoryExhausted`. The loop walks the stream its rounds make and reads the final state the carried `var` holds after the loop."
-kind = "behavior"
 case = "../../../cases/compile/stream/interval_loop_not_materialised.cml"
 args = ["--gc", "heap_limit_mb=8", "${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_starts_with = "2000000\n"
 expect_output_not_contains = ["MemoryExhausted", "UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -368,10 +348,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.interval_cml"
 desc = "`std::cml` prints a program that holds a range value: `1 .. (n + 1)` is written as the interval it is, a `let` of a `Range` carries no annotation -- `1..(n + 1)` is a `Range` by what `..` is -- and `.step` is read off the value. A `Range` carries `int?` ends, and the printer prints the nullable tuple they are; the round trip of the printed program is pinned by feat.trans.cml, over this same case."
-kind = "behavior"
 case = "../../../cases/trans/cml/interval.cml"
 args = ["${case}", "std::cml", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["let span = 1..(n + 1)", "return span.step"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -379,20 +357,16 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.len_of_range"
 desc = "The length of a range is the number of integers its record names, read from its three fields: `1..4` names 3, `range(0, 10, 3)` names 4 and `range(10, 0, -3)` names 4 as well -- both directions of the step -- and a range whose ends meet names none, which is the answer `is_empty` gives the same value. `len` and `is_empty` both ask `range_count`, so neither builds an array to measure a range."
-kind = "behavior"
 case = "../../../cases/compile/stream/len_of_range.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "3\n4\n4\ntrue\n"
 timeout_ms = 10000
 
 [[tests]]
 name = "stream.nullable_value_cml"
 desc = "Accepting a `T?` is accepting a type and a value, and the value is the payload: `let a: int? = 3` prints `let a: int? = (3 as int?)` -- the type is named, the value is the payload that enters it, and the position boxes the payload -- and `let b: string? = 'q'` prints the same shape. `(3,)` is a one-element tuple and not a `T?`; a payload the printer cannot write is still refused."
-kind = "behavior"
 case = "../../../cases/trans/cml/nullable_value.cml"
 args = ["${case}", "std::cml", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["let a: int? = (3 as int?)", "let b: string? = ('q' as string?)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -412,10 +386,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.struct_let_annotation_cml"
 desc = "The dropped annotation is the interval's own, not every `let`'s: a `Range` carries no annotation because `1..(n + 1)` is a `Range` by what `..` is, while `{ x: 1, y: 2 }` is an unnamed struct unless the declaration names its type, so a `let` of a named struct still writes `: Point`."
-kind = "behavior"
 case = "../../../cases/trans/cml/struct_let_annotation.cml"
 args = ["${case}", "std::cml", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["let p: Point = {"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -436,10 +408,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.range_step"
 desc = "`range(a, b, step)` names the integers `a`, `a + step`, ... below `b`, and above `b` when the step is negative: the range value of that step, empty when the step carries the start to the side it does not go, and `to_array` is the conversion that reads those integers (design principles 6.2, 7.4). The step may be an expression."
-kind = "behavior"
 case = "../../../cases/compile/stream/range_step.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "[0, 3, 6, 9]\n[0, 3, 6]\n[1]\n[10, 7, 4, 1]\n[10, 7, 4]\n[]\n[]\n[]\n[]\n[0, 4, 8, 12, 16]\n[20, 16, 12, 8, 4]\n[0, 1, 2, 3, 4]\n[2, 4, 6, 8]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -448,10 +418,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.range_step_value"
 desc = "`range(a, b, s)` is the value of the type `Range`, the same value `a..b` is with its step written out (design principles 6.2, 7.4): it builds no array, prints as the three numbers it is, binds where `Range` is the declared type, answers the value's own questions, and `to_array` is the one conversion to the integers it names."
-kind = "behavior"
 case = "../../../cases/compile/stream/range_step_value.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["{ start: 0, stop: 10, step: 3 }\n{ start: 10, stop: 0, step: -3 }\n[0, 3, 6, 9]\ntrue\n[0, 3, 6, 9]\ntrue\n3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -459,10 +427,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.range_step_value.gir"
 desc = "The type of the call is read off the graph: the node `range(0, 5, 2)` is the operator `:struct/range` and its output type is `Range`, not `int[]` (design principles 6.2, 7.4). A reader of the graph sees the same type the compiler's binder sees."
-kind = "behavior"
 case = "../../../cases/compile/stream/range_step_value.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -480,10 +446,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.range_step_consumed"
 desc = "A `range(a, b, s)` call is consumed as a range value (design principles 6.2, 7.4): `for` walks it by index, one round per integer the step names, and `map` and `filter` over it give the array of results -- the same consumptions `a..b` answers, with the step written out."
-kind = "behavior"
 case = "../../../cases/compile/stream/range_step_consumed.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "18\n10\n7\n4\n1\n4\n0\n[0, 1, 4, 9, 16]\n[2, 4]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -537,7 +501,6 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.cell_from_null_stays_void"
 desc = "A `var` whose first value is `null` does not take a type from a later assignment: it stays `void`, and reading it as a `T?` is refused. Measured while choosing how the generator lowering carries its state, and pinned so the constraint that choice rests on is a reading rather than a belief."
-kind = "behavior"
 case = "../../../cases/compile/stream/probe_var_null.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -549,10 +512,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.non_null_assertion_is_the_take"
 desc = "The postfix `!` is the take (design principles 3.6): a value of a nullable type is unwrapped with `x!`, and the value that is there is printed. It was pinned as a syntax error while choosing how a yielded element is delivered; `??` stays the form that gives a replacement instead of faulting."
-kind = "behavior"
 case = "../../../cases/compile/stream/probe_unwrap_nullable.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "5\n"
 expect_output_not_contains = ["NullValue", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -561,7 +522,6 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.step_value_other_signature"
 desc = "No function value is a stream: `T..` names the sequence a repetition leaves, or a view of a sequence, and a function value is neither, so a function value where a stream is expected is refused whatever its signature. The lambda writes no resource clause, so its type carries what its body was measured to reach -- it touches nothing, which is `pure` -- and the refusal quotes the type it has."
-kind = "behavior"
 case = "../../../cases/compile/stream/step_value_signature.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -572,10 +532,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.for_loop_fvm"
 desc = "The same case through `std::cxx::inline std::fvm`: a loop over a stream is an ordinary LOOP node with an ordinary CALL per round, so the bytecode back end runs it unchanged."
-kind = "behavior"
 case = "../../../cases/compile/stream/for_loop.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
 expect_stdout_contains = ["6", "0", "3", "3 6"]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -585,10 +543,8 @@ timeout_ms = 10000
 name = "stream.for_loop_jit"
 tier = "slow"
 desc = "The same case through `std::cxx::inline std::opt std::jit`: the JIT back end runs the same LOOP node, so the four back ends agree on a loop over a stream."
-kind = "behavior"
 case = "../../../cases/compile/stream/for_loop.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::jit"]
-expect_exit = 0
 expect_stdout_contains = ["6", "0", "3", "3 6"]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -598,10 +554,8 @@ timeout_ms = 10000
 name = "stream.for_loop_prl"
 tier = "slow"
 desc = "The same case through `std::opt std::prl`: the parallel back end runs the same LOOP node, so the four back ends agree on a loop over a stream."
-kind = "behavior"
 case = "../../../cases/compile/stream/for_loop.cml"
 args = ["${case}", "std::opt", "std::prl"]
-expect_exit = 0
 expect_stdout_contains = ["6", "0", "3", "3 6"]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -610,10 +564,8 @@ timeout_ms = 10000
 name = "stream.for_loop_gir"
 tier = "slow"
 desc = "The graph `for x in s` over a stream becomes, printed before anything runs: the expansion is a LOOP node of the form the graph already has, so the shape is a reading rather than a belief."
-kind = "behavior"
 case = "../../../cases/compile/stream/for_loop.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["LOOP"]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -621,10 +573,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.unfold_fvm"
 desc = "The same case through `std::cxx::inline std::fvm`: a stream from `unfold` is an ordinary closure and a round an ordinary call, so the bytecode back end runs it unchanged."
-kind = "behavior"
 case = "../../../cases/compile/stream/unfold.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
-expect_exit = 0
 expect_stdout_matches = ["^6$", "^0$"]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -634,10 +584,8 @@ timeout_ms = 10000
 name = "stream.unfold_gir"
 tier = "slow"
 desc = "The graph `unfold` and a `for` over its stream become, printed before anything runs: a closure, a call per round, and a LOOP node of the form the graph already has."
-kind = "behavior"
 case = "../../../cases/compile/stream/unfold.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["LOOP", "CALL"]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -645,24 +593,20 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.while_effects_prl_threads"
 desc = "The condition's effect order on `std::prl` at `-t 16` while the pure producer segment may run ahead: the condition still prints the state it is asked with, four asks for three elements and one for an empty stream, and the parallel bytes are the node VM's."
-kind = "behavior"
 case = "../../../cases/compile/stream/while_effects.cml"
 args = ["-t", "16", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "stream-drain\nc 0\nc 3\nc 5\nc 6\n6\narray-drain\nc 0\nc 1\nc 3\nc 6\n6\nstream-empty\nc 0\n0\narray-empty\nc 0\n0\ndone\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 [[tests]]
 name = "stream.pull_order_prl_threads"
 desc = "The same effect order on `std::prl` at `-t 16`: the producer prints on every round and is not freely arrangeable, so no prefetch mark may run it ahead of the consumer's pull; the parallel back end prints the node VM's bytes, in order."
-kind = "behavior"
 case = "../../../cases/compile/stream/pull_order.cml"
 args = ["-t", "16", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "ten\nread 10\nread 9\nread 8\nread 7\nread 6\nread 5\nread 4\nread 3\nread 2\nread 1\n10\ntwo\nread 3\nread 2\n2\ntotal\nread 3\nread 2\nread 1\n6\ndone\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -685,10 +629,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.loop_state_consumes"
 desc = "A stream is the loop`s own iteration space: each round reads the next element and the loop`s own condition is what stops it after two, so the two rounds leave the first two elements of `count(3)` -- 2 of them, `[3, 2]`."
-kind = "behavior"
 case = "../../../cases/compile/stream/loop_state_consumes.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "2\n[3, 2]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -696,12 +638,10 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.fanout_effects_prl_threads"
 desc = "Two consumptions of an effectful generator on `std::prl` at `-t 16`: each run prints 3, 2 and 1 as its consumer pulls, with no prefetch mark running the generator ahead, so the two `for`s print the node VM's bytes in the same order."
-kind = "behavior"
 case = "../../../cases/compile/stream/fanout_effects.cml"
 args = ["-t", "16", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n2\n1\n6\n3\n2\n1\n6\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -709,7 +649,6 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.arm_error_keeps_its_diagnosis"
 desc = "A stream read in each arm of a branch: each arm that a path reaches runs it on its own. An arm given up over a mistake in it reports that mistake, and nothing about the stream hides it."
-kind = "behavior"
 case = "../../../cases/compile/stream/arm_error_keeps_its_diagnosis.cml"
 args = ["${case}"]
 expect_exit = 1
@@ -721,12 +660,10 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.type_function_of_typeof"
 desc = "`ElementOf<typeof xs>`: `typeof e` gives the type `e` would have and evaluates nothing, so it is a type expression and may stand as the argument of a type function (the rule). The cell reads `xs[0]`, whose type is the element type of what `xs` holds; an empty sequence reads through the same declaration."
-kind = "behavior"
 case = "../../../cases/compile/stream/type_function_of_typeof.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -734,12 +671,10 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.type_function_of_typeof_nested"
 desc = "A type function applied to a `typeof` of a type that is itself a type function applied to a `typeof`: `ElementOf<ElementOf<typeof xss>>` over an `int[][]` is `int`, so the resolution goes all the way down rather than one layer. the rule makes both layers type expressions; a resolution that stopped at the first would leave a `typeof` inside and refuse the declaration."
-kind = "behavior"
 case = "../../../cases/compile/stream/type_function_of_typeof_nested.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -758,10 +693,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.operator_for_user_type"
 desc = "A named type says how a `for` walks it with `func operator for(v: V): T..`: the declaration lands in the operator group `__iter__`, and `for x in v` is the call that group resolves for `v`'s type. The operator answers a stream, so a second loop consumes it again from its first element: the program counts 2, 3, 4 and prints 234, then walks it again and prints 3."
-kind = "behavior"
 case = "../../../cases/compile/stream/operator_for_user_type.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "234\n3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -769,10 +702,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.operator_for_not_a_plain_function"
 desc = "A plain function named `iter` is a name like any other and does not stand where the operator stands: `for` calls the operator group `__iter__`. The program declares `iter(r: Range)` that always answers ten rounds from 100; the loop over `0 .. 3` still walks the range's own operator and prints 12, while the explicit call to `iter(0 .. 0)` reads the function's ten rounds."
-kind = "behavior"
 case = "../../../cases/compile/stream/operator_for_not_a_plain_function.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "12\n1045\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -791,20 +722,16 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.map_three_owners"
 desc = "One name, three owners: `map` on an array is the rule of the name's operator group, on a `Range` and on a stream it is the prelude's own declarations beside the rules. They are one overload set, so a call accepts all three and the value's type alone chooses."
-kind = "behavior"
 case = "../../../cases/compile/stream/map_three_owners.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[2, 4, 6]\n[0, 2, 4, 6]\n642"]
 timeout_ms = 20000
 
 [[tests]]
 name = "stream.range_methods_from_module"
 desc = "A Range's `map`, `filter`, `fold` and a comprehension over it are reached from a module that is not the entry and imports no prelude name: `(0 .. 3)->map<twice>` is `[0, 2, 4]`, `(0 .. 5)->filter<even>` is `[0, 2, 4]`, `(0 .. 4)->fold<add, 0>` is `6`, and `[x * 2 for x in 0 .. 3]` is `[0, 2, 4]`."
-kind = "behavior"
 case = "../../../cases/compile/stream/range_methods_in_module.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "[0, 2, 4]\n[0, 2, 4]\n6\n[0, 2, 4]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -812,10 +739,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.loop_over_interval_is_counted"
 desc = "A `loop` over a finite interval is the counted form of a repetition: the rounds are the interval's own count `(b - a + step - 1) / step`, so every LOOP node of the program says `iterable = interval` and carries the two ends and the step instead of a function value (no `FnValue` residue). `0 .. 3` is three rounds and `1 .. 7` is six, read by the length of the array each loop hands out."
-kind = "behavior"
 case = "../../../cases/compile/stream/loop_over_interval.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[0, 2, 4, 6]", "3", "6"]
 verify_script = """
 ({ input, assert }) => {
@@ -863,10 +788,8 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.comprehension_over_interval_yields_array"
 desc = "A comprehension over a finite range (`[i * i for i in 0 .. n]`) is a finite iteration space that hands out the array of the rounds' results, so its length is the round count `(b - a + step - 1) / step`: its LOOP is the counted form, asks no condition, and collects one array, and three rounds give three values. The reading is the same one the `loop` statement's entry takes."
-kind = "behavior"
 case = "../../../cases/compile/stream/comprehension_over_interval.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[0, 1, 4]", "3"]
 verify_script = """
 ({ input, assert }) => {
@@ -911,10 +834,8 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.interval_value_is_counted"
 desc = "A range held in a variable is walked by index, as the interval written in the head is: `let r: Range = 0 .. n; loop s = 0 for i in r do s + i` reads the range's count for its rounds and the range's integer of each round for the element, so its LOOP is the counted form -- `iterable = interval`, no condition region -- exactly like `for i in 0 .. n` beside it. Both answer 15."
-kind = "behavior"
 case = "../../../cases/compile/stream/interval_value_is_counted.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["15", "15"]
 verify_script = """
 ({ input, assert }) => {
@@ -957,7 +878,6 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.open_range_has_no_rounds"
 desc = "A range with no end names no rounds (design principles 6.2): a `for` over one asks the value how many integers it holds, and `range_count` faults `RangeWithoutEnd` at the end it does not have, so the loop refuses before its first round instead of counting on for ever. The refusal names the fault and the end that is missing, and no round of the loop runs."
-kind = "behavior"
 case = "../../../cases/compile/stream/open_range_has_no_rounds.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
@@ -969,10 +889,8 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.unfold_sequence"
 desc = "`unfold` hands out one element per state the step answers: three from a state counting down to zero, one when the step answers once, none when it answers nothing (the length of the empty one is read, not assumed)."
-kind = "behavior"
 case = "../../../cases/compile/stream/unfold_sequence.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "[3, 2, 1]\n[1]\n0\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -981,10 +899,8 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.take_terminates"
 desc = "`take` stops the stream it is given: three elements come out of a stream with no end, so the run reaching its output is the reading that the condition stops the space instead of skipping rounds."
-kind = "behavior"
 case = "../../../cases/compile/stream/take_terminates.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "[0, 1, 2]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -992,12 +908,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.take_terminates_prl_threads"
 desc = "`take` over a producer segment with no end on `std::prl` at `-t 16`: the prefetched batch on a worker must stop at the closed segment and the program must still end, printing the same three elements as the node VM."
-kind = "behavior"
 case = "../../../cases/compile/stream/take_terminates.cml"
 args = ["-t", "16", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[0, 1, 2]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1006,12 +920,10 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.followed_by"
 desc = "`followed_by<f>` hands out the source's elements, runs `f` only when the source ends, and hands out what `f` answers: a literal, an array, a stream whose terminal the chain carries, and the terminal `each` carries from its space. Taking one element does not run `f`; a second consumption runs again. Four schedulers."
-kind = "behavior"
 case = "../../../cases/compile/stream/followed_by.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[1]\nf called\n[1, 2, 3, 30]\n[1, 2, 3, 99]\n[2, 4, 6, 30]\n[1, 2, 3, 1, 2, 3, 30]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1019,12 +931,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.state_read_after_loop"
 desc = "A delivering loop writes a `var` that is its carried state; reading the name after it reads the loop's terminal and runs the loop to its end once, and a second, explicit consumer of the loop's value runs it again. Both runs reach the same final state, and the explicit consumer delivers the states the head declares: the read of `n` prints `3` and the consumer prints `[1, 2, 3]`. Four schedulers."
-kind = "behavior"
 case = "../../../cases/compile/stream/state_read_after_loop.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n[1, 2, 3]\n"
 expect_output_not_contains = ["StreamConsumedTwice", "StreamWritesUnread"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1033,10 +943,8 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.take_short_stream"
 desc = "`take` ends with whichever space ends first: a stream shorter than n hands out what it has (`[1, 2]`), a longer one stops at the n-th (`[1, 2, 3]`), and a stream whose end is nearer is what ends the repetition."
-kind = "behavior"
 case = "../../../cases/compile/stream/take_short_stream.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2]\n[1, 2, 3]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1044,11 +952,9 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.loop_value_stream"
 desc = "A `while`-only repetition in a position that asks for a stream delivers one: collecting it reads the states after the rounds, 1, 2, 3, and no round of it runs where it stands. / The same stream reading on the fast VM."
-kind = "behavior"
 case = "../../../cases/compile/stream/loop_value_stream.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 3]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1057,11 +963,9 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.loop_value_stream.jit"
 desc = "The same stream reading on the JIT back end."
-kind = "behavior"
 case = "../../../cases/compile/stream/loop_value_stream.cml"
 args = ["${case}", "std::jit"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 3]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1069,12 +973,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 [[tests]]
 name = "stream.loop_paired_stream_space"
 desc = "A `loop` over several sequences, one a stream: a round takes one element of every component by position -- counted components read at the round's number, the stream pulled one element -- and the rounds end when the bound is reached or the stream has nothing left. Two arrays' worth of `xs` and three stream elements run two rounds: 13 after the first, 35 after the second, so `[13, 35]`."
-kind = "behavior"
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[13, 35]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
@@ -1082,12 +984,10 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.consumer_compiled.jit"
 desc = "A graph that consumes its own delivered stream is compiled: the count graph that hands a stream out as its result is declined, while the paired loop in `main` writes its recipe through the runtime helper and `main` compiles, and the library `collect` loop consuming it compiles too. Only a graph whose result is a stream is declined. The paired loop still prints `[13, 35]`. Profile build only."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["-vv", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::jit hot_threshold=0"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 expect_stdout_exact = "[13, 35]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
@@ -1109,11 +1009,9 @@ verify_script = '''
 [[tests]]
 name = "stream.consumer_own_path.fvm"
 desc = "The fast VM opens the program's two region consumptions: the paired loop pulls the producer `count`'s stream in one activity, and the library `collect` loop pulls the delivered stream in a second (three pulls: two elements and the end pull). The five producer pulls are 2 + 3, and it prints the paired loop's value. Runs only on the profile build."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["${case}", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "[13, 35]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
@@ -1134,7 +1032,6 @@ verify_script = '''
 [[tests]]
 name = "stream.loop_paired_stream_space.graph_state"
 desc = "The graph and the plan count the same states for a loop over several sequences, one a stream: the shortest counted component's upper bound is linked after the space, and it is not a state. `test::loop_inputs` prints graph count and plan record and layout side by side, so the main graph's paired loop has `state=1`, `plan_state=1` and `plan_layout_state=1`, and the same run still prints `[13, 35]`."
-kind = "behavior"
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["${case}", "test::loop_inputs", "std::nvm"]
 expect_exit = "script"
@@ -1162,31 +1059,25 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.probe_once"
 desc = "A repetition whose space is a tuple holding a stream, run as it stands: the loop delivers the stream of its states (repetition 5), the case collects it into an array and prints it, and the entry pins only that the space builds and the run exits 0 -- the printed states are read by eye, not pinned."
-kind = "behavior"
 case = "../../../cases/compile/stream/each_paired_stream_space.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["[1, 2, 3]"]
 timeout_ms = 30000
 
 [[tests]]
 name = "stream.probe_gir"
 desc = "The same case translated: the space node and the loop's value type as the graph writes them -- the stream of its states -- beside the comprehension that collects it. Its output is read by eye, so nothing is pinned beyond exit 0."
-kind = "behavior"
 case = "../../../cases/compile/stream/each_paired_stream_space.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["digraph GraphIR {", "label=\"std:op/add_l\"", "label=\"LOOP while\"", "label=\"std:io/println\""]
 timeout_ms = 30000
 
 [[tests]]
 name = "stream.collect_a_stream"
 desc = "A stream's positions as a value: `s->collect` is the library function whose body is the comprehension `[x for x in s]`, and it answers the elements as they arrive -- `[1, 2, 3]`, and for a stream of pairs the same array of pairs. The last three lines read the same positions the other way, one round per element, so a walk over a stream runs for its effects."
-kind = "behavior"
 case = "../../../cases/compile/stream/collect_a_stream.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 3]\n[(1, a), (2, b)]\n7\n8\n9\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1195,11 +1086,9 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.collect_a_stream.jit"
 desc = "The same two ways of consuming a stream on the JIT back end: the conversion is the repetition the plan records, so the compiled path fills the array from the same rounds the interpreted one does."
-kind = "behavior"
 case = "../../../cases/compile/stream/collect_a_stream.cml"
 args = ["${case}", "std::jit"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 expect_stdout_exact = "[1, 2, 3]\n[(1, a), (2, b)]\n7\n8\n9\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1237,11 +1126,9 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.each_filter_over_a_stream"
 desc = "The same case on the node VM: the reference interpreter asks the guard for the round's element and goes on at the round after a skipped one, so it reaches the same elements. / The same case on the parallel back end: its walk hands an element out at the round's end the way the reference interpreter does, so a skipped round makes no element there either."
-kind = "behavior"
 case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "prl"]
-expect_exit = 0
 expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1250,11 +1137,9 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.each_filter_over_a_stream.jit"
 desc = "The same case on the JIT back end: the loop's three events are compiled from the image the other back ends run, so the round start a skipped round goes back to is the guard's test there too."
-kind = "behavior"
 case = "../../../cases/compile/stream/each_filter_over_a_stream.cml"
 args = ["${case}", "std::jit"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-expect_exit = 0
 expect_stdout_exact = "[2, 4]\n[1, 2, 3]\n[1, 2]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1263,10 +1148,8 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.type_resources"
 desc = "A stream type carries the resource its producer reaches: `type Lines = int.. uses fs` names a stream whose pull reads `fs`, `lines` returns it, and the same stream is consumed in a `loop` and passed to a parameter that asks for `int.. uses fs`. The four consumers print the same elements in order; recording the resource on the stream type changes what the consumers reach, not the program's output."
-kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n2\n1\n3\n2\n1\n3\n2\n1\n3\n2\n1\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1275,10 +1158,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.type_resources_printed"
 desc = "The resource clause is part of a stream type's spelling and identity: `std::jgir` prints `(n: int) => (int.. uses fs) pure` for `lines`, `(n: int) => (int.. pure) pure` for `plain` and for `quiet`, and `(s: (int.. uses fs)) => int uses [var console, fs]` for `consume`. The producer's own signature stays `pure`: the stream's resource is what its pull reaches, not what defining it does."
-kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -1304,10 +1185,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.type_resources_footprint"
 desc = "A node that pulls a stream reaches the stream's resource: the `loop` over `s` is `read ambient fs; result unknown; external`, `consume`'s loop is the same, and the calls of `consume` carry `read ambient fs` beside their `write ambient console`. In the non-sync block the write `touch` and the loop are ordered by that conflict (`RESOURCES order main <touch> <loop> resource ordered by control`)."
-kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources.cml"
 args = ["${case}", "test::resources"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -1354,10 +1233,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.type_resources_each"
 desc = "An `each` is a consumer as well: `each for x in s` reads the stream's resource at the each node, `mapped` returns a stream whose type carries the same resource, and `prelude::collect` reads it when it collects. With `touch` writing `fs` before the each and the collection after it, the program runs to completion and prints the stream's elements followed by its length at the position written."
-kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources_each.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n2\n1\n3\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1366,10 +1243,8 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.type_resources_each_printed"
 desc = "The resource follows a stream through a generic instance: `mapped` is `(s: (int.. uses fs)) => (int.. uses fs) uses fs`, the instance of `prelude::collect` is `(s: (int.. uses fs)) => int[] uses fs` and its name itself carries `uses fs`, and `main` names `var fs` beside `var console` because the each pulls the stream. The element type stays `int`."
-kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources_each.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -1394,10 +1269,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.type_resources_each_footprint"
 desc = "The node that reaches the stream's resource is where its stream is pulled: `main`'s each and `mapped`'s each are EACH nodes, and `prelude::collect` reaches it at the collecting LOOP its comprehension builds. Their footprints carry `read ambient fs`; `main`'s footprint carries the write of `touch` and the console writes. In the non-sync block `touch` and `main`'s each are ordered by the conflict."
-kind = "behavior"
 case = "../../../cases/compile/stream/stream_type_resources_each.cml"
 args = ["${case}", "test::resources"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -1458,10 +1331,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.generic_open_resources_footprint"
 desc = "A generic stream function that writes no resource clause takes the resources of each call: two calls of `mapped`, one whose callback reads `fs` and one whose callback writes a module-local `network` resource, leave the consumer `each` of the first reading `fs` and the consumer of the second reaching `network`. The two instances and their consumers carry no `unknown (any)` or `conservative` access."
-kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resources.cml"
 args = ["${case}", "test::resources"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -1492,10 +1363,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.generic_open_resources_printed"
 desc = "With no resource clause the generic `mapped` has one instance per call's resources: `std::jgir` prints a return `(int.. uses fs)` for the call whose callback reads `fs` and `(int.. uses var network)` for the one that writes the module-local `network`; no open `int..` remains. The native `stream` declaration says the pull reaches nothing, so the instances carry only their callbacks' resources."
-kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resources.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -1523,10 +1392,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.generic_open_resources_pure"
 desc = "An open stream function instantiated over an array's stream and a pure callback resolves to a pure stream: the mapped instance's footprint is `none` and the consumer `each` reaches nothing unnamed; `main`'s footprint has the console write and no `unknown (any)`, `conservative`, `fs` or `network` access."
-kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resources_pure.cml"
 args = ["${case}", "test::resources"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -1552,10 +1419,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.generic_open_resource_passthrough"
 desc = "A generic stream function that only returns its stream parameter resolves its open exit from the returned argument: `pass(lines(3))` carries `fs` to its consumer even though `pass`'s own footprint names no resource. The resource-only `relay` is likewise filled from the actual argument it is called with, so its consumer reaches no unnamed resource; an open stream is never guessed `pure`."
-kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resource_passthrough.cml"
 args = ["${case}", "test::resources"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -1583,10 +1448,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.resource_join_arms_footprint"
 desc = "A branch's stream reaches the union of its arms: `choose` returns an open stream whose arms read `fs` and write the module-local `network`, `choose_loop` does the same through open loop producers, and `consume` reads a local branch between them. Every consumer `each` of a branch value reaches `read ambient fs; rmw ambient network; external` whether the selector is `true` or `false`."
-kind = "behavior"
 case = "../../../cases/compile/stream/resource_join_arms.cml"
 args = ["${case}", "test::resources"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -1623,10 +1486,8 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.resource_join_arms_printed"
 desc = "The branch join names both arms in the returned stream: `std::jgir` prints `choose` returning `(int.. uses [fs, var network])` as a `pure` function, `choose_loop` resolving the same union from its open loop producers, and `consume` reading the same union, with `main` naming `fs`, `var network` and `var console`."
-kind = "behavior"
 case = "../../../cases/compile/stream/resource_join_arms.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -1653,12 +1514,10 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.ending_rounds"
 desc = "A delivering loop's terminal read carries `(terminal, rounds)` -- the terminal value beside the number of elements its consumption delivered. A zero-round loop ends with its initial states and zero rounds, three rounds leave `(3, 20)` and deliver `[1, 2, 3]`, and a condition that stops after two rounds leaves `(2, 10)` and delivers `[1, 2]`. Four schedulers."
-kind = "behavior"
 case = "../../../cases/compile/stream/ending_rounds.cml"
 args = ["${case}", "test::loop_terminal_record", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "((0, 0), 0)\n[]\n((3, 20), 3)\n[1, 2, 3]\n((2, 10), 2)\n[1, 2]\n"
 expect_output_not_contains = ["StreamConsumedTwice", "StreamWritesUnread", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1667,12 +1526,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.ending_rounds_join"
 desc = "A followed-by JOIN's ending record reports the last segment's terminal and the sum of the segments' delivered elements. The first segment delivers two elements and ends at `(2, 10)`; the last segment is a stream of two more elements ending at `(2, 200)`. The state read points at the JOIN, so the joined record is `((2, 200), 4)` and the JOIN delivers four elements. Four schedulers."
-kind = "behavior"
 case = "../../../cases/compile/stream/ending_rounds_join.cml"
 args = ["${case}", "test::loop_terminal_record", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "((2, 200), 4)\n4\n"
 expect_output_not_contains = ["StreamConsumedTwice", "StreamWritesUnread", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1695,12 +1552,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.try_stream"
 desc = "`try { gen() }` where the block's value is a stream gives `int!..`: every position is converted on its own, so the fault at the third position becomes the error element there and the stream then ends. The positions before it stay ordinary elements. Four schedulers."
-kind = "behavior"
 case = "../../../cases/compile/stream/try_stream.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "0\n1\nerror:AtTwo\nend\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1709,12 +1564,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.try_stream_outside"
 desc = "A fault that happens before the stream has any element -- the recipe's first step runs while the recipe is built, inside the block -- becomes a `Failed` stream: one error element and then the end. Nothing before the error position is made and nothing after it is. Four schedulers."
-kind = "behavior"
 case = "../../../cases/compile/stream/try_stream_outside.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "error:Outside\nend\n"
 expect_output_not_contains = ["UnknownInternalError", "not reached"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1723,12 +1576,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.try_stream_effects"
 desc = "The effects a producer performs before its fault stay performed: `try` converts the fault at the position where the stream stopped, without restarting or rolling the producer back. The producer step is `sync`, so the effect written before the failing unwrap in the faulting round is performed before that fault ends the round. Four schedulers."
-kind = "behavior"
 case = "../../../cases/compile/stream/try_stream_effects.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "0\nadvance 1\n1\nadvance 2\nerror:AtTwo\nend\n"
 expect_stdout_not_contains = ["advance 3"]
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
@@ -1738,12 +1589,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.try_stream_collect_fault"
 desc = "A `try` stream over a loop whose body faults in the middle, consumed by the collecting comprehension: the collecting loop keeps its state and array while the producer's activation unwinds, and the failed round is the failed element where the producer stopped, which is where the stream ends. Rounds n = 0 and n = 1 yield 1 and 2, round n = 2 yields the failed element, and the three are collected."
-kind = "behavior"
 case = "../../../cases/compile/stream/try_stream_collect_fault.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "count 3\n1\n2\nerror:AtTwo\nend\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1752,12 +1601,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.try_stream_collect_unfold"
 desc = "The same consumer over a `try` stream made by `unfold`: the step that faults is the third position, so the two elements before it are collected and the failed element ends the stream. The expectation follows from `unfold`'s rule (a step's pair yields its value and its next state; a failing step's fault is the failed element where it stopped, see `stream.try_stream`)."
-kind = "behavior"
 case = "../../../cases/compile/stream/try_stream_collect_unfold.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "count 3\n0\n1\nerror:AtTwo\nend\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1766,12 +1613,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.try_stream_collect_each"
 desc = "The same consumer over a `try` stream made by an `each` over an array whose body faults at the third element: rounds x = 0 and x = 1 yield 0 and 10, round x = 2 is the failed element where the `each` stopped, and the stream ends there. The expectation follows from the `each`'s rule (a round's body value is the element; a fault ends the repetition) and the stream's rule for a failed round."
-kind = "behavior"
 case = "../../../cases/compile/stream/try_stream_collect_each.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "count 3\n0\n10\nerror:AtTwo\nend\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1780,12 +1625,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.try_stream_producer_collect"
 desc = "A collecting loop open inside the producer's own frame when the round's body faults: the producer's activation gives back the stored root itself once, and the failed round is the failed element where the producer stopped. The round's value is n + 1: rounds 0 and 1 yield 1 and 2, round 2 reads value(2) inside the comprehension, which faults, so that is the failed element."
-kind = "behavior"
 case = "../../../cases/compile/stream/try_stream_producer_collect.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "count 3\n1\n2\nerror:AtTwo\nend\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1794,12 +1637,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.try_stream_nested_collect"
 desc = "Two nested 	ry boundaries, each with its collecting loop: the inner collection runs inside the outer producer's round body and catches its own producer's fault, and the outer boundary catches the fault the outer producer raises in its third round; both collecting loops keep what they had."
-kind = "behavior"
 case = "../../../cases/compile/stream/try_stream_nested_collect.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "count 3\n3\n4\nerror:AtTwo\nend\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1823,12 +1664,10 @@ timeout_ms = 20000
 name = "stream.fault_collect_counts"
 tier = "slow"
 desc = "Four fault-in-the-middle shapes -- a loop, `unfold` and an `each`, each inside `try` and collected, and a collecting loop inside a producer's own frame when its round faults -- run thirty turns under `--gc-stress` with `verify=both`: every turn gives back exactly the frames, loop state and failed element it took, and each shape yields two good elements and the failed one before the stream ends."
-kind = "behavior"
 case = "../../../cases/compile/stream/stream_fault_collect_counts.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
   const out = input.normalized.stdout
@@ -1849,12 +1688,10 @@ timeout_ms = 60000
 [[tests]]
 name = "stream.shared_map_pair"
 desc = "A pure stream is consumed by two places at once: the loop reads the stream and the stream its own `map` opens. Sharing one producer for the two simultaneously open consumers is the same value as running the producer once per consumer, so the sums and the answer 18 are the node VM's; the producer count is read below on the profile build."
-kind = "behavior"
 case = "../../../cases/compile/stream/shared_map_pair.cml"
 args = ["-t", "1", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "18\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1863,12 +1700,10 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.shared_map_pair_prl_threads"
 desc = "The same paired consumption at `-t 16`: the pure stream's two open consumers share one producer, and the parallel bytes and the answer 18 are the node VM's."
-kind = "behavior"
 case = "../../../cases/compile/stream/shared_map_pair.cml"
 args = ["-t", "16", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "18\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1877,11 +1712,9 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.shared_map_pair_counts"
 desc = "The profile reading of the paired share: nine producer elements in all, the source producer three (one per source value), the map producer three, and the consuming loop's own segment three, rather than the twelve a source per consumer would execute. The second consumer attached to the open source segment, and no reader fell behind the window."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/shared_map_pair.cml"
 args = ["-t", "16", "${case}", "std::prl", "stats=true"]
-expect_exit = 0
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 expect_stdout_exact = "18\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1900,12 +1733,10 @@ verify_script = '''
 [[tests]]
 name = "stream.shared_detach"
 desc = "Two pure consumers share a round: the outer loop reads one element, then sums the whole stream through `heavy` before asking for the next. The inner reader runs to the end, the outer falls more than the window behind, detaches and replays the producer from the start. The outer loop adds the inner sum to every element, so a detached reader still answers 2080 + 64 * 2080 = 135200."
-kind = "behavior"
 case = "../../../cases/compile/stream/shared_detach.cml"
 args = ["-t", "1", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "135200\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1914,12 +1745,10 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.shared_detach_prl_threads"
 desc = "The same nested detaching pair at `-t 16`: the inner reader runs to the end on the pool, the outer one falls more than a window behind, detaches and replays, and the outer total is the node VM's."
-kind = "behavior"
 case = "../../../cases/compile/stream/shared_detach.cml"
 args = ["-t", "16", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "135200\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1928,11 +1757,9 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.shared_detach_counts"
 desc = "The profile reading of the nested pair: the inner reader attaches to the open source segment (one attach), then the outer reader detaches and replays its own producer (one detach). The count is 8320 producer elements: 64 from the shared source, 64 from the detached outer reader's replay, 63 subsequent inner replays of 64, and the 64-element outer loop plus 64 inner loops of 64."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/shared_detach.cml"
 args = ["-t", "16", "${case}", "std::prl", "stats=true"]
-expect_exit = 0
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 expect_stdout_exact = "135200\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1951,12 +1778,10 @@ verify_script = '''
 [[tests]]
 name = "stream.fanout_effects_count"
 desc = "A stream whose producer prints is consumed by two loops in turn. The producer is observable, so it is not a share candidate: each consumption opens its own producer, the three elements print twice, and the two loops sum 12. The count below is read on the profile build."
-kind = "behavior"
 case = "../../../cases/compile/stream/fanout_effects_count.cml"
 args = ["-t", "1", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n2\n1\n3\n2\n1\n12\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1965,12 +1790,10 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.fanout_effects_count_prl_threads"
 desc = "The same effectful fan-out at `-t 16`: no prefetch mark or sharing may run the printing producer for the first consumer's elements on the second consumer's behalf, and the bytes are the node VM's."
-kind = "behavior"
 case = "../../../cases/compile/stream/fanout_effects_count.cml"
 args = ["-t", "16", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n2\n1\n3\n2\n1\n12\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -1979,11 +1802,9 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.fanout_effects_count_counts"
 desc = "The profile reading of the effectful fan-out: twelve producer elements, six from the two executions of the printing source and six from the two consuming loops, and no shared attach. Sharing the source would execute it once and show one attach, three source elements and six loop elements; the pure paired case reads that instead."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/fanout_effects_count.cml"
 args = ["-t", "16", "${case}", "std::prl", "stats=true"]
-expect_exit = 0
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 expect_stdout_exact = "3\n2\n1\n3\n2\n1\n12\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2002,12 +1823,10 @@ verify_script = '''
 [[tests]]
 name = "stream.take_extra"
 desc = "`take<3>` stops a pure producer after three elements; a bounded window of at most `kStreamSegmentQueueLimit` (4) extra pure elements may run ahead in a parallel build and cannot be seen, because the producer has no effects. An effectful producer under the same take prints only the three elements the take reads."
-kind = "behavior"
 case = "../../../cases/compile/stream/take_extra.cml"
 args = ["-t", "1", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[2, 3, 4]\nt1\nt2\nt3\n[2, 3, 4]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2016,12 +1835,10 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.take_extra_prl_threads"
 desc = "The same two takes at `-t 16`: the pure producer may run ahead within the window, the effectful producer may not, and the effect lines are still the node VM's t1, t2 and t3."
-kind = "behavior"
 case = "../../../cases/compile/stream/take_extra.cml"
 args = ["-t", "16", "${case}", "${backend}"]
 backends = ["nvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[2, 3, 4]\nt1\nt2\nt3\n[2, 3, 4]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2030,11 +1847,9 @@ timeout_ms = 30000
 [[tests]]
 name = "stream.take_extra_counts"
 desc = "The profile reading of the two takes: the effectful source executed exactly three elements and the pure source at most three plus the window of four. Each take also has its consuming loop segment of three, so the run executed between twelve and sixteen producer elements in all, and the effectful lines remain exactly three."
-kind = "behavior"
 build = ["profile"]
 case = "../../../cases/compile/stream/take_extra.cml"
 args = ["-t", "16", "${case}", "std::prl", "stats=true"]
-expect_exit = 0
 expect_stdout_not_contains = ["t4"]
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 expect_stdout_exact = "[2, 3, 4]\nt1\nt2\nt3\n[2, 3, 4]\n"
@@ -2054,12 +1869,10 @@ verify_script = '''
 [[tests]]
 name = "stream.tailrec_producer_collect_fault"
 desc = "A recursive stream producer whose spread segment is the recursive call: the second round's own fault ends that call's frame with a fault and no stream, and the join's consumption hands the fault on as the stream's fault instead of reading a stream the frame does not hold. The collecting consumer keeps the rounds before it and reports the fault element."
-kind = "behavior"
 case = "../../../cases/compile/stream/tailrec_producer_collect_fault.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "count 3\n1\n2\nerror:AtTwo\nend\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -2068,12 +1881,10 @@ timeout_ms = 20000
 [[tests]]
 name = "stream.tailrec_producer_collect_nocatch"
 desc = "The same recursive producer with no inner try and no inner stream: the second round's fault leaves the producer's own frame to the join's consumption, which hands it on to the collecting consumer outside the try; the elements before it stay."
-kind = "behavior"
 case = "../../../cases/compile/stream/tailrec_producer_collect_nocatch.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "count 3\n1\n2\nerror:AtTwo\nend\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

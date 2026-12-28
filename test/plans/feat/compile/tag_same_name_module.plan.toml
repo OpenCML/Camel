@@ -12,14 +12,14 @@ timeout_ms = 180000
 # The fixture is `test/cases/compile/tag_same_name_module/`. Two modules named `lib` declare a tag
 # `t` with their own parameters (one in `a`, two in `b`); each `one` unit writes `#lib::t` through
 # the `lib` beside it. The two tags are two declarations, both shown as `lib::t`.
-
-[[tests]]
-name = "same_name_tags.run"
-desc = "Each `one` unit writes `#lib::t` with the arguments its own `lib`'s tag declares and answers with that module's `mark`: the program prints `100` and `200`."
 kind = "behavior"
 case = "../../../cases/compile/tag_same_name_module/main.cml"
 args = ["${case}"]
 expect_exit = 0
+
+[[tests]]
+name = "same_name_tags.run"
+desc = "Each `one` unit writes `#lib::t` with the arguments its own `lib`'s tag declares and answers with that module's `mark`: the program prints `100` and `200`."
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -31,10 +31,7 @@ assert(lines.length === 2 && lines[0] === '100' && lines[1] === '200', out)
 [[tests]]
 name = "same_name_tags.inspect"
 desc = "`camel inspect --tags` lists each `lib` module's own declaration of `t` under its `tags of lib:` section: both named `lib::t`, one with `x: int` and one with `x: int, y: int`."
-kind = "behavior"
-case = "../../../cases/compile/tag_same_name_module/main.cml"
 args = ["inspect", "--tags", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
@@ -59,7 +56,6 @@ name = "same_name_tags.bad_arity"
 desc = "`a.one_bad` writes two arguments to the `t` of the `lib` beside it, which takes one; the use is refused naming `lib::t` with one parameter, while the other `lib`'s tag (two parameters) is loaded by the same program."
 kind = "negative"
 case = "../../../cases/compile/tag_same_name_module/bad.cml"
-args = ["${case}"]
 expect_exit = 1
 expect_output_contains = ["The tag 'lib::t' takes 1 parameter(s), but 2 argument(s) are written."]
 
@@ -71,11 +67,7 @@ expect_output_contains = ["The tag 'lib::t' takes 1 parameter(s), but 2 argument
 [[tests]]
 name = "same_name_tags.cold_and_warm"
 desc = "the two `lib` modules' tags are two declarations cold, warm and with the cache off, and the warm run takes both `lib` units from the cache"
-kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/tag-same-name-module.test.mjs"
-args = ["${case}"]
-expect_exit = 0
 expect_stdout_contains = ["checks, 0 failed", "tag-same-name-module: ok"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 180000

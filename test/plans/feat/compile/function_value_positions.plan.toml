@@ -4,6 +4,13 @@ tier = "fast"
 tags = ["feat", "compile", "closures", "functions"]
 desc = "A function is a value in every position a value can stand in, alike on the four back ends."
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
 [[tests]]
 name = "value_positions"
 desc = "Every position of the matrix prints the same line on std::nvm, std::fvm, std::jit and std::prl."
@@ -45,44 +52,29 @@ timeout_ms = 20000
 [[tests]]
 name = "literal_unknown_name"
 desc = "An unknown name in an array literal is an unresolved reference located at the literal, not at the enclosing function."
-kind = "negative"
 case = "../../../cases/compile/function_values/literal_unknown_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
 expect_diagnostic_line = 11
 expect_diagnostic_column = 14
 expect_output_contains = ["Unresolved reference: 'nosuch'"]
 expect_output_not_contains = ["never printed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "literal_operator_name"
 desc = "An operator name or an overloaded name as a literal element or as the value of an arm is FunctionNameAsValue, each at its place; all three are reported."
-kind = "negative"
 case = "../../../cases/compile/function_values/literal_operator_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::FunctionNameAsValue"
 expect_diagnostic_line = 18
 expect_diagnostic_column = 14
 expect_output_contains = ["'println' is used as a value here, but it names an operator with 3 signatures", "'over' is used as a value here, but it names 2 functions of that name", "literal_operator_name.cml:18:14", "literal_operator_name.cml:20:23"]
 expect_output_not_contains = ["never printed", "cannot be called"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "map_callback_not_same_type"
 desc = "A written callback type leaves only the resources open: `map` takes a callback of the element type whatever it touches, and still refuses one whose parameter is another type or whose parameter list is another shape, each at its own line."
-kind = "negative"
 case = "../../../cases/compile/function_values/map_callback_not_same_type.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_output_contains = ["map_callback_not_same_type.cml:16:", "map_callback_not_same_type.cml:19:", "map", "(s: string) => int", "(a: int, b: int) => int"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
 
 [[tests]]
 name = "partial_application_span"
@@ -102,4 +94,3 @@ const fill = lines.find((l) => l.includes('type="BIND"') && l.includes('span="9:
 assert(fill !== undefined, `the partial application value covers inc<1>: ${input.normalized.stdout}`)
 }
 """
-timeout_ms = 8000

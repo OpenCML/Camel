@@ -4,6 +4,12 @@ tier = "fast"
 tags = ["feat", "compile", "lambda", "tuple"]
 desc = "A lambda parameter may be destructured as a tuple (`((a, b)) => ...`): the names take the elements of the tuple the position passes, by the rule of `let (a, b) = p` (design principles 7.9)."
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+timeout_ms = 10000
+
 [[tests]]
 name = "map_tuple_param"
 desc = "A tuple parameter binds the elements of the tuple: `map<((a, b)) => a + b>` over pairs, and over the pairs `zip` makes."
@@ -13,48 +19,34 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_exact = "[3, 7, 11]\n[10, 40]\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "tuple_param_arity"
 desc = "A tuple parameter with more names than the tuple has elements is refused, not read past the end."
-kind = "negative"
 case = "../../../cases/compile/err_lambda_tuple_arity.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TupleUnpackingCountMismatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "let_unpack_arity"
 desc = "A destructuring declaration binds one name per element: two names for the last round of a loop that carries four states is refused at the `let`, not read as the first two (which held the model in the loss array, and was silent when the types matched)."
-kind = "negative"
 case = "../../../cases/compile/err_let_unpack_arity.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TupleUnpackingCountMismatch"
 expect_diagnostic_line = 2
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "let_unpack_wildcard"
 desc = "`_` stands for an element a destructuring declaration drops (design principles 3.6, as in `let _ = e`): `let (x, _) = (1, 2)` and `let (_, w) = (3, 4)` run, and the plain `let (p, q) = (5, 6)` beside them still binds both names."
 kind = "behavior"
 case = "../../../cases/compile/let_unpack_wildcard.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "x=1 w=4 p=5 q=6\n"
-timeout_ms = 10000
 
 [[tests]]
 name = "tuple_param_capture"
 desc = "A tuple parameter's names take their types from the completed lambda signature: in a generic instance the annotation still writes `T`, and once the instance resolves it the first component is a stream a nested closure cannot capture. Refused at the lambda's function origin (16:35)."
-kind = "negative"
 case = "../../../cases/compile/lambda_inference/tuple_param_stream_capture.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::StreamCaptured"
 expect_diagnostic_code = "0x030001FA"
 expect_diagnostic_line = 16
@@ -62,15 +54,11 @@ expect_diagnostic_column = 35
 expect_output_contains = ["cannot be captured", "a stream is a region's input"]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "tuple_param_capture_stream_param"
 desc = "A tuple parameter's names take their types from the completed lambda signature: in a generic instance with a stream parameter the annotation still writes `T`, and once the instance resolves it the first component is a stream a nested closure cannot capture. Refused at the lambda's function origin (18:35)."
-kind = "negative"
 case = "../../../cases/compile/lambda_inference/tuple_param_stream_capture_norm.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::StreamCaptured"
 expect_diagnostic_code = "0x030001FA"
 expect_diagnostic_line = 18
@@ -78,4 +66,3 @@ expect_diagnostic_column = 35
 expect_output_contains = ["cannot be captured", "a stream is a region's input"]
 expect_output_not_contains = ["UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000

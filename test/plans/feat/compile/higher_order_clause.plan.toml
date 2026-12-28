@@ -3,14 +3,17 @@ order = 344
 tier = "fast"
 tags = ["feat", "compile", "effects", "hof", "higher_order"]
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "std::agir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
 [[tests]]
 name = "map.runtime_footprint"
 desc = "The runtime's resource footprint reads the clause: a `map` over a callback that writes `stdout` carries that write, one over a pure callback carries no access; both also name the callback's possible allocation, and the pure one's footprint line still prints `none`."
 case = "../../../cases/effects/hof_callback_effect_footprint.cml"
-kind = "behavior"
 args = ["${case}", "test::resources"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
     const out = input.normalized.stdout
@@ -36,10 +39,6 @@ verify_script = """
 name = "map.pure_callback"
 desc = "`map` over a function that writes no clause is not an effect: the node carries no `effect` role and the dump lists no such role at all."
 case = "../../../cases/effects/hof_map_pure.cml"
-kind = "behavior"
-args = ["${case}", "std::agir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -56,10 +55,6 @@ verify_script = """
 name = "map.effectful_callback"
 desc = "`map` over a function that writes `stdout` stays an effect: the node carries the `effect` role and the dump has a legend for it."
 case = "../../../cases/effects/hof_map_effect.cml"
-kind = "behavior"
-args = ["${case}", "std::agir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -76,10 +71,6 @@ verify_script = """
 name = "node_role_reads_the_fact"
 desc = "Both directions of the union at the node: `state:set` carries the `effect` role because it writes the reference, and a `map` over a function that writes nothing carries no access; the role registry reads `core.resources` rather than a predicate of its own."
 case = "../../../cases/trans/annotated/effect_union.cml"
-kind = "behavior"
-args = ["${case}", "std::agir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
@@ -99,10 +90,7 @@ verify_script = """
 name = "map.effectful_with"
 desc = "The element function of `map` and `filter` is the call's `with` argument, and a function type that writes no resource clause is resource-generic: an effectful callback fits it, and a wrapper's own `with <f>` forwards that callback to `map` or `filter` with its effect. On arrays and on streams, every round's effect happens once and the result keeps the element positions."
 case = "../../../cases/effects/hof_map_filter_effect_with.cml"
-kind = "behavior"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[2, 4, 6, 8] 4\n[2, 4] 8\n[2, 4, 6, 8] 12\n[2, 4] 16\n[2, 4, 6, 8] 20\n[2, 4] 24\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

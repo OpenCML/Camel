@@ -15,66 +15,44 @@ alone and `std::cxx::inline` alone were both green. `pruneBranch` now takes the 
 own region (`GraphDraft::armRegionOf`), so the place is handed to a node that runs with the arm.
 """
 
-[[tests]]
-name = "fold_arms.after_inline_gate"
-desc = "`std::cxx::inline` then `std::cxx::fold` on the minimal program: the fold's pruning keeps the outer branch's place from a GATE of the loop's condition region (which lies in the taken arm but is not of it), so the commit accepts the graph and the program prints its value; a graph that keeps shape by not running the arm's code is red too."
+[defaults]
 kind = "behavior"
-case = "../../../cases/compile/fold_arms/after_inline_arm_gate.cml"
-args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${run_nvm}"]
+case = "../../../cases/opt/adb67e081/rc05_seed104.cml"
 expect_exit = 0
 expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = "pair 1.0\n"
+expect_stdout_exact = ""
 timeout_ms = 20000
+
+[[tests]]
+name = "fold_arms.after_inline_gate"
+desc = "`std::cxx::inline` then `std::cxx::fold` on the minimal program: the fold's pruning keeps the outer branch's place from a GATE of the loop's condition region (which lies in the taken arm but is not of it), so the commit accepts the graph and the program prints its value; a graph that keeps shape by not running the arm's code is red too."
+case = "../../../cases/compile/fold_arms/after_inline_arm_gate.cml"
+args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${run_nvm}"]
+expect_stdout_exact = "pair 1.0\n"
 
 [[tests]]
 name = "fold_arms.adb67e081_reference"
 desc = "`rc05_seed104` without any optimization pass: the reference the folded runs must reproduce. The arm answers the first component of the loop's value -- the sequence of the states its rounds leave -- and that loop wrote no round, so the component is the empty sequence. Exit 0 and no output."
-kind = "behavior"
-case = "../../../cases/opt/adb67e081/rc05_seed104.cml"
 args = ["${case}", "${run_nvm}"]
 envs = ["PROGEN_I0=7"]
-expect_exit = 0
-expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = ""
-timeout_ms = 20000
 
 [[tests]]
 name = "fold_arms.adb67e081_fold"
 desc = "`std::cxx::fold`, the pipeline the defect was found with: the folding must leave the reference's reading -- the first component of the sequence the loop's rounds leave, the empty sequence here -- and its output. Before, the graph was refused (`GATE 28 reads OPER 21 ... arm of PICK 24 that may not be taken when GATE 28 runs`)."
-kind = "behavior"
-case = "../../../cases/opt/adb67e081/rc05_seed104.cml"
 args = ["${case}", "std::cxx::fold", "${run_nvm}"]
 envs = ["PROGEN_I0=7"]
-expect_exit = 0
-expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = ""
-timeout_ms = 20000
 
 [[tests]]
 name = "fold_arms.adb67e081_std_opt"
 tier = "slow"
 desc = "The same program through `std::opt`: accepted, and the same reading and output as the reference -- the first component of a sequence that wrote no round (before, `GATE 30 reads OPER 23 ... arm of PICK 26`)."
-kind = "behavior"
-case = "../../../cases/opt/adb67e081/rc05_seed104.cml"
 args = ["${case}", "std::opt", "${run_nvm}"]
 envs = ["PROGEN_I0=7"]
-expect_exit = 0
-expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_exact = ""
-timeout_ms = 20000
 
 [[tests]]
 name = "fold_arms.std_opt_fvm"
 desc = "The same program through the pipeline the finding was reported with, `std::opt`, on the bytecode back end: accepted, and the same number."
-kind = "behavior"
 case = "../../../cases/compile/fold_arms/after_inline_arm_gate.cml"
 args = ["${case}", "std::opt", "${run_fvm}"]
-expect_exit = 0
-expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "pair 1.0\n"
-timeout_ms = 20000

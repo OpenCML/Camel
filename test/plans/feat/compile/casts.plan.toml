@@ -4,15 +4,18 @@ tier = "fast"
 tags = ["feat", "compile", "casts"]
 desc = "Conversions with `as` that the type system decides by itself."
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "same_type"
 desc = "Converting a value to its own type is legal and does nothing, for a primitive, a text, a complex number, an array, a tuple or a struct, written directly or through an alias, of a variable or of a literal (nvm)."
-kind = "behavior"
 case = "../../../cases/compile/casts/same_type.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[1, 2]\n(1, x)\n3 y\n[4]\n[5, 6]\n2\nx\ny\n3\ntrue\n1.5\n1+2i\n1-2i\n3\n1.5\n"
 timeout_ms = 8000
 
@@ -20,12 +23,9 @@ timeout_ms = 8000
 name = "same_type"
 tier = "slow"
 desc = "Converting a value to its own type is legal and does nothing, for a primitive, a text, a complex number, an array, a tuple or a struct, written directly or through an alias, of a variable or of a literal; it used to be DynamicCastForbidden unless both sides were one type object (jit)"
-kind = "behavior"
 case = "../../../cases/compile/casts/same_type.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -54,121 +54,82 @@ timeout_ms = 8000
 [[tests]]
 name = "cast_ends_at_the_type"
 desc = "A cast ends at the type: `+` and `^` written after `as int` are the operators of the expression, so `a as int + 1` is `(a as int) + 1` and the values are 5 and 16."
-kind = "behavior"
 case = "../../../cases/compile/casts/cast_ends_at_the_type.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["5\n16"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "cast_ends_at_the_type"
 tier = "slow"
 desc = "A cast ends at the type: `+` and `^` written after `as int` are the operators of the expression, so `a as int + 1` is `(a as int) + 1` and the values are 5 and 16. The type operators the grammar reserved (`A & B`, `A \\ B`, `A + B`, `A ^ B`) are not in the language, so nothing else can be read there"
-kind = "behavior"
 case = "../../../cases/compile/casts/cast_ends_at_the_type.cml"
 args = ["${case}", "${backend}"]
 backends = ["jit", "prl"]
-expect_exit = 0
 expect_stdout_contains = ["5\n16"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "cast_target_type_expression.nvm"
 desc = "The right side of `as` is a type position and takes a type expression: a cast to the computed type `Tangent<(float, int)>` is a cast to `(float, ())`, a cast through a type variable names the tangent space of the instance, and a cast to a tuple type written out does nothing."
-kind = "behavior"
 case = "../../../cases/compile/casts/cast_target_type_expression.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_exact = "(1.0, 0)\n(2.0, 3.0)\n(4.0, 5.0)\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "array_literal_as_stated_shape.nvm"
 desc = "`[1.5, 2.5, 3.5] as float[3]` is built into the shape the position states: the value is an `f32[3]`, which `take3(x: f32[3])` takes, so the program compiling is the reading (nvm)."
-kind = "behavior"
 case = "../../../cases/compile/casts/array_literal_as_stated_shape.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["2.5"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "array_literal_length_mismatch.nvm"
 desc = "Three elements in a `float[2]` position is a length, not a conversion: the literal is refused by the shape check with `The array literal written here has extent 3, but the position states 2 for this dimension` (nvm)."
-kind = "behavior"
 case = "../../../cases/compile/casts/array_literal_length_mismatch.cml"
-args = ["${case}", "${run_nvm}"]
 expect_exit = 1
 expect_stderr_contains = ["has extent 3, but the position states 2 for this dimension"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "array_literal_as_rank_two_shape.nvm"
 desc = "`[[1.5, 2.5], [3.5, 4.5]] as float[2, 2]` is built into the stated shape and is an `f32[2, 2]`: the rank-two half of the same rule (nvm)."
-kind = "behavior"
 case = "../../../cases/compile/casts/array_literal_as_rank_two_shape.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["4.5"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "array_literal_empty_into_stated_shape.nvm"
 desc = "`[]` in a `float[3]` position is a length of zero against a stated three, and is reported at the position: 'The array literal written here has extent 0, but the position states the shape 'f32[3]''. It is not the empty array of the element type reshaped to fit (nvm)"
-kind = "behavior"
 case = "../../../cases/compile/casts/array_literal_empty_into_stated_shape.cml"
-args = ["${case}", "${run_nvm}"]
 expect_exit = 1
 expect_stderr_contains = ["has extent 0, but the position states the shape"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "array_literal_computed_into_stated_shape.nvm"
 desc = "`[a, b, c]` with computed elements in a `float[3]` position is that shape: the position gives the type and the elements fill it (nvm)."
-kind = "behavior"
 case = "../../../cases/compile/casts/array_literal_computed_into_stated_shape.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["2.5"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "array_literal_in_return_shape.nvm"
 desc = "`func three(): float[3] { return [1.5, 2.5, 3.5] }` gives an `f32[3]`, and `take3(x: f32[3])` takes it, so this compiling is the reading; the rank-two return in the same program keeps its own shape (nvm)."
-kind = "behavior"
 case = "../../../cases/compile/casts/array_literal_in_return_shape.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["2.5", "4.5"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "array_literal_in_return_length_mismatch.nvm"
 desc = "Two elements in a `float[3]` return position is a length, reported with both sides -- 'the literal writes 2 element(s) and the type states 3' -- and not as a value that is merely 'less exact than' the return type (nvm)"
-kind = "behavior"
 case = "../../../cases/compile/casts/array_literal_in_return_length_mismatch.cml"
-args = ["${case}", "${run_nvm}"]
 expect_exit = 1
 expect_stderr_contains = ["the literal writes 2 element(s) and the type states 3"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 [[tests]]
 name = "array_literal_three_positions_agree.nvm"
 desc = "One literal, one type, three positions that state it -- a cast, a declaration and an argument all build it into a `f32[3]`, which `take3` is the reading for; the rule is that a sized rank-one `as` is not narrower than the declaration and the argument (nvm)"
-kind = "behavior"
 case = "../../../cases/compile/casts/array_literal_three_positions_agree.cml"
-args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 expect_stdout_contains = ["[1.5, 2.5, 2.5]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]

@@ -3,36 +3,34 @@ tier = "fast"
 tags = ["feat", "compile"]
 desc = "The two readings of a headed block, in the layer the merge gate runs: an edit block's value is the function its commit gives (so its body's own tail is a line of the body, not the block's value), and a view block stands for the statements of its own body."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 20000
+
 [[tests]]
 name = "compile.edit_view.view_is_its_own_statements"
 desc = "A view block whose body ends in a plain value stands for that value where it is written: the position states `int`, and `check` accepts the block there."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/view_value_is_a_plain_value.cml"
 args = ["check", "${case}"]
-expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "compile.edit_view.block_body_when_reads_the_head_module"
 desc = "A `when` inside a headed block's body reads the module the head names, as a name written in that body does: `nodes` is graph's, so the report names the module and says a condition cannot call it. A chain whose block-head row answers nothing calls the name unknown, which is the other sentence."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/block_body_when_reads_the_head_module.cml"
 args = ["check", "${case}"]
 expect_exit = 1
 expect_stderr_contains = ["module 'graph' brings it, and it is not a generic function answered at compile time"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
 
 [[tests]]
 name = "probe.t345_blocks"
 case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
-expect_exit = 0
 expect_stdout_contains = ["body last expression= 42", "answer= 6"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
-kind = "behavior"
 desc = "The program on the node VM. / The program on the bytecode VM. / The program with the JIT on."
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit"]
@@ -40,41 +38,32 @@ backends = ["nvm", "fvm", "jit"]
 [[tests]]
 name = "probe.t345_blocks_inline"
 case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
-expect_exit = 0
 expect_stdout_contains = ["body last expression= 42", "answer= 6"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
-kind = "behavior"
 desc = "The same program with the block inlined."
 args = ["${case}", "std::cxx::inline", "std::fvm"]
 
 [[tests]]
 name = "probe.t345_blocks_opt"
 case = "../../../cases/compile/edit_view/body_last_expression_42.cml"
-expect_exit = 0
 expect_stdout_contains = ["body last expression= 42", "answer= 6"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
-kind = "behavior"
 desc = "The same program with the optimizer run."
 args = ["${case}", "std::opt", "std::fvm"]
 
 [[tests]]
 name = "block_footprint.keeps_its_promise"
 desc = "A function holding an edit block whose body prints keeps a `uses var console` promise, and the block still commits and hands its function back."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/block_footprint_ok.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_contains = ["body ran", "answer = 3"]
-timeout_ms = 20000
 
 [[tests]]
 name = "block_footprint.names_the_one_resource"
 desc = "The block's body writes a file while the enclosing function promises only `console`: the check names `fs` and not 'anything'."
-kind = "behavior"
 case = "../../../cases/compile/edit_view/block_footprint_exceeds.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_stderr_contains = ["UsesPromiseViolated", "does not keep its resource promise: fs"]
-timeout_ms = 20000

@@ -10,7 +10,6 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 [[tests]]
 name = "run_is_a_pass"
 desc = "The fallback pass, `std::run`, and a pipeline ending in `std::run` print the same bytes; `passes.run` naming the interpreter agrees, naming `std::opt` is refused before running. `passes.default` is the pipeline a command line with no pass runs, found from the entry file's directory upward; an unknown key, invalid JSON, an oversized file or a scalar `passes.default` is refused before anything runs."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/compile/run_pass/run_is_a_pass.py"
 args = ["${case}", "--camel", "${camel}"]

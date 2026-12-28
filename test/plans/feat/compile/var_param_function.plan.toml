@@ -3,49 +3,42 @@ order = 61
 tier = "fast"
 tags = ["compile", "function-values"]
 
+[defaults]
+kind = "behavior"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+
 [[tests]]
 name = "var_param.read_graphs_is_not_a_call"
 desc = "A function with a `var` parameter is handed to a `view` block, which reads the graphs the value names and never calls it: the call is accepted and answers the graphs. It used to be refused with `a function with a var parameter must be given a variable`, because every non-macro operator was assumed to call its function arguments."
-kind = "behavior"
 case = "../../../cases/compile/var_param_function/read_graphs.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "true\n0\n"
 
 [[tests]]
 name = "var_param.called_with_values_is_refused"
 desc = "The same function handed to `map`, which runs it once per element with a value and has no variable to pass the new value back to: refused, and the refusal still says why. This is the guard the case above narrows, not one it removes."
-kind = "behavior"
 case = "../../../cases/compile/var_param_function/called_with_values.cml"
-args = ["${case}", "std::fvm"]
 expect_exit = 1
 expect_stderr_contains = ["must be given a variable", "calls a function argument with values"]
 
 [[tests]]
 name = "var_param.passed_on_as_value_is_not_a_call"
 desc = "A `var`-parameter function given to `timed` as the value `timed` passes on (`timed(stages, place)`): the operator calls `stages`, never the argument, so no variable is owed. A parameter counts as called only where the rule declares it a function type; type variables only carry a value. The `map` case is the other half: a function-typed parameter's argument is still called, refused."
-kind = "behavior"
 case = "../../../cases/compile/var_param_function/passed_on_as_value.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "6\n"
 
 [[tests]]
 name = "var_param.hot_stages_timed_queens"
 desc = "The hot-stages benchmark that frames the chain with `time::timed` while the hot function has `var` parameters (queens) runs: it was refused with `a function with a var parameter must be given a variable` for an argument `timed` only passes on."
-kind = "behavior"
 case = "../../../../benchmarks/cc/hot/a3_queens_hotstages_timed.cml"
 args = ["${case}", "std::fvm", "--arg", "n=6"]
-expect_exit = 0
 expect_stdout_contains = ["4\nBENCH chain_s=", "BENCH load_s="]
 
 [[tests]]
 name = "var_param.hot_stages_timed_permute"
 desc = "The same for the permutation benchmark, whose hot function has a `var` array parameter."
-kind = "behavior"
 case = "../../../../benchmarks/cc/hot/a4_permute_hotstages_timed.cml"
 args = ["${case}", "std::fvm", "--arg", "n=5"]
-expect_exit = 0
 expect_stdout_contains = ["BENCH chain_s=", "BENCH load_s="]
 
 [[tests]]
@@ -53,7 +46,6 @@ name = "var_param.generic_single_declaration_reports_at_argument"
 desc = "A function with a `var` parameter handed to a generic function that calls its function argument with values, where the name carries one generic declaration (`apply<bump>(3)`): the refusal is reported at the argument `bump`, the same report a name with several declarations gives. Before, the one declaration was reported at the call as `GenericArgumentsMismatch`, the declaration's binding refusal."
 kind = "negative"
 case = "../../../cases/compile/var_param_function/generic_single_declaration.cml"
-args = ["${case}", "std::fvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_diagnostic_code = "0x0300001C"
@@ -66,7 +58,6 @@ name = "var_param.generic_several_declarations_reports_at_argument"
 desc = "The same program where the name carries two generic declarations (`apply::<T>(v: T)` and `apply::<T>(v: T, twice: bool)`): the arguments ask for the first, and the refusal is reported at the argument `bump`, the same report the one declaration in the case above gives."
 kind = "negative"
 case = "../../../cases/compile/var_param_function/generic_several_declarations.cml"
-args = ["${case}", "std::fvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_diagnostic_code = "0x0300001C"

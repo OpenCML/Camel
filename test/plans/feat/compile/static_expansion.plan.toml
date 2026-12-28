@@ -4,14 +4,16 @@ tier = "fast"
 tags = ["feat", "compile", "generics", "static"]
 desc = "`match type` selects a case by the shape of an instantiated type (design principles 7.5, R3), and generic return-type inference gives every instance a concrete result type."
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 [[tests]]
 name = "match_type_shapes"
 desc = "struct and tuple select the R3 shapes and `_` takes the rest; `struct | tuple` works; only the selected case is type-checked (the tuple case calls `len(1)` and must not be reported)."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/match_type_shapes.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -36,34 +38,25 @@ timeout_ms = 8000
 [[tests]]
 name = "type_arguments_from_fields"
 desc = "A `static for` binds a field's type and the binding can be written as an explicit type argument of a recursive call, so the design's tree walk (generic-structure 3.1.3) is an ordinary generic function: the three `int` leaves are 1, 2 and 3 by depth."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/type_arguments_from_fields.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n3\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "type_arguments_by_round"
 desc = "A `static loop` over the fields of a struct folds one `static tier::<F>(1)` call per round: the round binds `F` to its field's type, so the round's type argument selects the `tier<int>`, `tier<float>` and `tier<string>` copies, and each round's copy gives its own value (10, 20, 30). The loop state adds the round's answer; a round that ran another round's copy gives the wrong total."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/type_arguments_by_round.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "63\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "match_type_has_no_branch_node"
 desc = "The selected case is straight-line code: the graph of a function whose body is only a `match type` contains no PICK or CASE node."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/match_type_shapes.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_output_not_contains = ["PICK", "CASE"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
@@ -102,22 +95,16 @@ timeout_ms = 8000
 [[tests]]
 name = "match_type_unselected_case_locals"
 desc = "The names a `case` that is not selected binds are the arm's own: a `var`, a loop's state name, and a nested block all bind where the selected case would bind them, so walking the arm for names finds them (the arm's own body is not type-checked, only its names are resolved)."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/match_type_case_locals.cml"
 args = ["${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "3\n"
 timeout_ms = 8000
 
 [[tests]]
 name = "fields_and_access"
 desc = "`static for n, F in fields T` expands a struct and an ordinary tuple in declaration order, `F` is usable as a type, an empty struct/tuple (including `fields ()`) expands zero times, nesting works, and `t.[\"0\"]` is `t.[0]`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/fields_and_access.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -140,22 +127,16 @@ timeout_ms = 8000
 [[tests]]
 name = "static_expansion_has_no_static_nodes"
 desc = "The expansion is straight-line code: the GIR reads every field through the member-read operator and has no SFOR or SACC node, and the declaration order is kept."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/fields_and_access.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 expect_output_not_contains = ["SFOR", "SACC"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "comprehensions"
 desc = "`{ static for ... }` builds a struct and `( static for ... )` a tuple from the rounds' values, in declaration order; a round's block keeps its value, and an empty shape gives an empty struct or tuple."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/comprehensions.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -173,11 +154,8 @@ timeout_ms = 8000
 [[tests]]
 name = "type_position_empty_tuple"
 desc = "`fields` and `match type` are followed by a type position: `fields ()` is the empty tuple type in the comprehension and statement forms, and `match type ()` matches it, without a `type EmptyTuple = ()` alias."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/type_position_empty_tuple.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -193,11 +171,8 @@ timeout_ms = 8000
 [[tests]]
 name = "comprehension_value_type"
 desc = "A comprehension's field types come from the round's values, not from `F`: a recursive `widen` turns every int leaf of a nested struct/tuple into a float, the shape of `tree_map` with changed leaves."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/comprehension_value_type.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -212,11 +187,8 @@ timeout_ms = 8000
 [[tests]]
 name = "comprehension_field_order"
 desc = "A struct comprehension keeps the field names and declaration order of the walked type while each field takes the type of its round's value: `{a: int, b: float}` with values `(F, float)` gives `{a: (int, float), b: (float, float)}`, `a` before `b`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/comprehension_field_order.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -231,22 +203,16 @@ timeout_ms = 8000
 [[tests]]
 name = "comprehension_field_order_graph"
 desc = "The packed struct type in the graph is the values' types in declaration order: one FILL with value_type `{ a: (int, float), b: (float, float) }`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/comprehension_field_order.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["value_type=\"{ a: (int, float), b: (float, float) }\""]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "comprehensions_rebuild"
 desc = "A generic `match type` over struct/tuple/leaf rebuilds a heterogeneous tree with comprehensions: the result is the same shape and the same values as the input."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/comprehensions_rebuild.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = "5 6 7 8"
@@ -258,11 +224,8 @@ timeout_ms = 8000
 [[tests]]
 name = "comprehension_graph"
 desc = "The graph of a comprehension is straight-line: `t.[n].[m]` reads its parent once (one read by name, then the two reads by position), one FILL per struct or tuple, and no SFOR, SACC, LOOP, PICK or CASE node."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/comprehensions_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -357,11 +320,8 @@ timeout_ms = 8000
 [[tests]]
 name = "return_type_inferred_from_selected_case"
 desc = "A generic function without a return annotation gets a different concrete result type per instance; a `return` in the selected case gives the match's value, not the function's."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/return_inference.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["1", "two", "true", "8"].join(String.fromCharCode(10))
@@ -384,11 +344,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_loop"
 desc = "`static loop ... for n, F in fields T do body` walks the fields at instantiation and advances the state once per field: one state, several states as a tuple, the trip count coming from a type parameter of an enclosing generic, an empty struct, an ordinary tuple, `F` used as a type, and a loop nested in a `static for`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -407,11 +364,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_loop_graph_matches_unrolled"
 desc = "The graph of a `static loop` over three fields is the graph of the hand-written fold `((0 + t.a) + t.b) + t.c`: the same nodes and the same links, and no SLOOP, LOOP, SFOR, SACC, PICK or CASE node."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -483,11 +437,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_loop_sequence"
 desc = "`static loop` walks a sequence written after `in`. The constant interval `a..b` is read half-open as `..` is everywhere else, the trip count is the interval's and not any tuple's, an empty interval unrolls to no round, a `let` bound once to a constant is a bound the compiler knows, and the iteration variable is a compile-time constant used as a value and as a `t.[i]` key at once."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -508,11 +459,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_loop_sequence_graph_matches_unrolled"
 desc = "The graph of `static loop acc = 0 for i in 0..3 do acc + t.[i]` is the graph of the hand-written `((0 + t.0) + t.1) + t.2`: nothing of the interval is left in the graph (no array of its elements is made), and no SLOOP, LOOP, SFOR, SACC or PICK node stands where the loop was written."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -562,11 +510,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_loop_sequence_forms"
 desc = "The sequence of a `static loop` is decided by one rule: an expression built only from compile-time constants through pure operations is worked out and unrolled. `range(a, b, step)` with constant arguments walks `a, a + step, ...` (a negative step walks downwards), an array literal and a `let` bound once to an array walk by element, and an element may be a string, a `t.[s]` key by its text."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_forms.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -584,11 +529,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_loop_sequence_tuple"
 desc = "`for x in ts` walks a compile-time tuple by element and each round's `x` is the *value* at that position, `ts.[i]`; its type, which varies with the position, is asked for as `typeof(x)` where a type is wanted. `tag::<typeof(x)>()` reads one per position and an empty tuple has no round."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_tuple.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -603,11 +545,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_loop_sequence_tuple_value"
 desc = "The tuple walk read as a value use is a positive case: each round's `x` is the element at that position, so the program the h471 measurement wrote for the tuple form (`acc + x`) adds 1, 2 and 3."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_tuple_value.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.normalized.stdout.trim() === "6", `the value reading of a compile-time tuple changed: ${input.normalized.stdout}`)
@@ -629,11 +568,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_loop_sequence_custom_range"
 desc = "A function the program writes as `range` is the program's own function, not the prelude's: the round type of a `static loop` is read from the operand's type. This two-argument `range` returns strings, so the rounds are strings: the loop joins them, `typeof` of a round is `string`, and the string-only `len` accepts a round (its lengths add to 2), not `int` as the callee's name would suggest."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_custom_range.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -649,11 +585,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_loop_sequence_renamed_range"
 desc = "A module's `range`, returning the prelude's `Range`, imported under another name is still a range: a `static loop` over it gives integer rounds and adds them. Both the checker's round type and the builder's sequence recognition read the operand's type, so the renamed import runs exactly as the named one does."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_renamed_range.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 assert(input.normalized.stdout.trim() === "3", `static loop over a renamed range changed: ${input.normalized.stdout}`)
@@ -686,11 +619,8 @@ timeout_ms = 8000
 [[tests]]
 name = "indices"
 desc = "`indices` walks the positions of a tuple value at instantiation, in both `static for` and `static loop`: `j` is an ordinary int and a compile-time key, the trip count is the tuple's arity (zero for the empty tuple, the type parameter's at instantiation for a generic), and a generator nested in a `fields` body walks a local tuple."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/indices.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -710,11 +640,8 @@ timeout_ms = 8000
 [[tests]]
 name = "indices_graph_matches_unrolled"
 desc = "The graph of `static loop acc = 0 for j in indices t do acc + t.[j]` is the graph of the hand-written `((0 + t.0) + t.1) + t.2`: the same nodes and links, and no SFOR, SLOOP, SACC or LOOP node left."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/indices_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -786,11 +713,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_loop_head_tags"
 desc = "The head names three things when the element has three: `fields T` gives the field's name, its type and its tags, so `for n, F, tags in fields T` walks. `tags` is a compile-time struct, a field per tag holding the tag's arguments: `tags.width.w` reads the value of `#width(8)` and may be the key of a `t.[…]`, a tag with no arguments is the empty record `{}`, and naming fewer parts is legal."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_head_tags.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = [
@@ -834,11 +758,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_tuple_indices"
 desc = "A rest parameter's build-time tuple is walked by `indices` and `static for`: the trip count is the number of arguments left over (zero included), `ts.[j]` reads the element, and an `indices` operand that is a tuple comprehension keeps its elements separate."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_tuple_indices.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const want = ["6", "0", "17", "0 1", "9 10", "2"].join(String.fromCharCode(10))
@@ -850,11 +771,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_tuple_builds_no_value_node"
 desc = "`indices ts` and `ts.[j]` over a rest parameter build the argument nodes only: the graph of `main` has no FILL for `ts` and no member read for its elements, and the expansion is the hand-written sum."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_tuple_graph.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -890,11 +808,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_tuple_function_materializes"
 desc = "A tuple comprehension returned by a function is a value: one FILL materializes it at the `return`, and the caller sees an ordinary tuple through the function value (a FUNC and then the member read), not a build-time tuple."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_tuple_function.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -932,22 +847,16 @@ timeout_ms = 8000
 [[tests]]
 name = "static_tuple_forward"
 desc = "`...ts` forwards a rest parameter's build-time tuple as its remaining argument nodes: the elements pass on with no FILL, and both rest calls are expanded into `main`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_tuple_forward.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "static_tuple_forward_builds_no_value_node"
 desc = "Forwarding `...ts` builds no value node for the build-time tuple: `main` has no FILL, no member read and no call to either rest function, only the three argument nodes and the three additions."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_tuple_forward.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -968,56 +877,41 @@ assert(adds.length === 3, `the expansion lost an addition: ${adds.length}`)
 [[tests]]
 name = "same_shape_comprehension"
 desc = "`T { ... }` fills a struct with its field names, a tuple with its positions, and one `case struct | tuple` branch covers both: the values are the names of the fields."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/same_shape_comprehension.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "{ x: x, y: y }\n(0, 1)\n{ a: a, b: b }\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "type_expression_positions"
 desc = "Every type position takes a type expression, not only a type name: one program writes the computed type `Tangent<(float, ...)>` after `:` in a parameter, in a let and in a struct type, after `as`, inside `::<...>` at a call, as the `match type` subject, as a `case` pattern, after `fields`, inside a type function's angle brackets, and after `type X =`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/type_expression_positions.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "ok\n(1.0, 0)\n(1.0, 0)\ntrue\nfloat and int\ntwo floats\n{ t: (1.0, 2.0), n: 3 }\n(0.0, 0.0)\n(4.0, 5.0)\ntrue\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "literal_head_type_expression"
 desc = "The head of a same-shape comprehension is a type position and takes a type expression: `Tangent<(float, int)> { ... }` names the computed type `(float, ())`, gives the kind and the field names, and each member takes the type of that round's value; the same head on two floats gives two floats."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/literal_head_type_expression.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "true\n(0.0, 0)\n(0.0, 0.0)\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "literal_head_type_variable"
 desc = "The head of a same-shape comprehension may be a type computed from a type variable: `Tangent<T> { static for n, _ in fields T => zeros(x.[n]) }` is the same shape as the `T` the generator walks, so one `case struct | tuple` branch gives the tangent space of a tuple and of a struct alike. Before this change the head did not parse."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/literal_head_type_variable.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "(0.0, 0)\n{ a: 0.0, b: 0.0 }\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "typeof_in_fields_and_match_type"
 desc = "`typeof e` gives the type of the value `e`; `fields typeof(pair_of(t))` walks the two fields and `match type typeof(pair_of(t))` selects the tuple case, inside a generic function whose pair type has no name."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_type.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "2\npair\n2\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
@@ -1082,12 +976,9 @@ timeout_ms = 8000
 [[tests]]
 name = "same_shape_comprehension_other_types"
 desc = "The same shape is the same field names and count, not the same member types (design principles 7.5): `A = {a: int}` over `B = {a: f32}` is accepted, and the field's type is the round's value type, not the head's -- `y.a` reads as a `float` and holds 1.5, which the head's `int` would have refused, so the head gives the names and the rounds give the types."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/shape_same_fields_other_types.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "2.5\n{ a: 1.5 }\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
@@ -1104,45 +995,33 @@ timeout_ms = 8000
 [[tests]]
 name = "static_for_wildcard"
 desc = "`_` in the head of `static for`/`static loop` is the wildcard of `match`: `n, _` keeps the field name and drops the type name, `_, F` keeps the type name while the field name binds nothing, and each is walked once per field."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_for_wildcard.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "(a, b)\n(0, 1)\n2\n2\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "type_identity_exact"
 desc = "Identity is exact: `case int` selects int and not float, `case i32` selects i32 and not int, `case float` selects float, `case f32` selects f32 and not float, and `_` takes every type no identity case named."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/type_identity.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "int\nfloat\nf32\ni32\nother\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "static_access_named_constant"
 desc = "A `let` bound once to a compile-time constant is a key of `t.[...]`: the first field name is written once and used on every tree, which is what `first_leaf` in the tree library does."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_access_named_constant.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n3\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "type_identity_nominal_struct"
 desc = "A named struct is matched by its declaration: `Point` and `Pair` have the same fields and select different cases, an anonymous struct of that shape is selected by `case struct`, and a tuple falls to `_`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/type_identity_nominal.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "Point\nPair\nstruct\nother\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
@@ -1159,12 +1038,9 @@ timeout_ms = 8000
 [[tests]]
 name = "type_identity_type_parameter"
 desc = "`case U` compares the binding of U with the binding of the subject T at the instantiation: `same::<int, int>()` is true, `same::<int, float>()` is false, and `same::<float, float>()` is true."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/type_identity_typevar.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "true\nfalse\ntrue\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
@@ -1218,12 +1094,9 @@ timeout_ms = 8000
 [[tests]]
 name = "match_type_tag_selects_marked_types"
 desc = "A tag pattern selects the types whose declaration carries the tag: `#leaf` on one structure makes it a leaf, the untagged structure is still a structure, a scalar falls to `_`, and two tag patterns are two different cases. A case written after a tag pattern is not reported as unreachable, and a type function body asks the type layer the same question."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/match_type_tag.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "leaf struct other\nleaf other\ntrue true\nmine leaf\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
@@ -1295,22 +1168,17 @@ timeout_ms = 8000
 [[tests]]
 name = "typeof.inferred_not_evaluated"
 desc = "`typeof e` reads the type `e` would have and does not evaluate it: a value written where the type is written is not a statement of the body, so neither `mark('inferred')` in a declaration's type nor `mark('cast')` in a cast's is called, and what they would have printed never appears. The inferred type is the one the value is then taken as."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_inferred_not_evaluated.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "10\n"
 expect_output_not_contains = ["inferred", "cast", "[Error]", "[Warn]"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
 name = "typeof.no_node_of_its_expression"
 desc = "The structural half of the same reading: the graph of `main` holds no call to `mark` at all, so the expression written inside a `typeof` left nothing behind -- no node of the graph the type is used in, and no part of its chain."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_inferred_not_evaluated.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -1380,45 +1248,34 @@ timeout_ms = 10000
 [[tests]]
 name = "typeof.derived_type_argument"
 desc = "A `typeof` used as a named derived type's argument is resolved before the declaration is checked, in both a generic instance and an ordinary function. Nested type functions wait for it too: `Tangent<Pair<P, typeof(q)>>` does not apply the empty-tangent leaf rule to the placeholder, either in a local type argument or in the generic result signature."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_derived_type.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "3\n4\n6\ntrue\ntrue\nfalse\n12.0\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
 name = "typeof.same_number_in_two_modules"
 desc = "A placeholder's number is its expression's position in its tree, so two modules' first `typeof` are both `typeof#0`. Sharing a name, the type layer would make them one object; the front end asks the writing tree. The instances are built and resolved through it; each answers its own module's expression type (`string`, `float[]`), while this program's `typeof#0` answers `int`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_same_number.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "first\n2.5\ntrue\ntrue\nfalse\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "typeof.static_key_forms"
 desc = "A generic function's result is the `typeof` of a static access; its key is a literal, constant name, pure call or nested static fold. Literal, call and fold forms are called with the type argument implicit and explicit; the constant-name form is `constas`. Each call gives the member's value, and `is_same` reads its type: the checker settles all four key forms with the compile-time evaluator."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_static_key_forms.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "1 1\n1\n1 1\n1 1\ntrue true\ntrue\ntrue true\ntrue true\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "typeof.static_key_forms_graph"
 desc = "The graph half of the same reading: each key form has one checked instance, and that instance takes only the value parameter `t` (the constant-name key is a compile-time value, not a port). The implicit call is a direct call of the instance; where the key form also has an explicit-type call, that call applies the instance's function value. Every call has the member's type `int`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_static_key_forms.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -1476,24 +1333,18 @@ timeout_ms = 10000
 [[tests]]
 name = "static_call_settled"
 desc = "A `static` call over constants is done while the graph is built and gives the value the function gives at run time: integer quotient and remainder (negative operands included), a float quotient, a comparison and a power. A `static` call with an unknown argument is expanded at the call: the argument stays the code that computes it, the body is built there, and the program gives the same value."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_settled.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "16\n16\n16\n-3\n-3\n-1\n-1\n1.75\n1.75\nfalse\nfalse\n1024\n1024\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_call_settled_graph"
 desc = "The static call over constants leaves no call node in the graph it was written in: `atBuildTime` holds the folded value as one DATA node, while the run-time call stays a function call node. The static call whose arguments the build does not know is expanded at the call: its graph holds the body's operators and no function call node either."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_settled.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -1581,11 +1432,8 @@ timeout_ms = 8000
 [[tests]]
 name = "static_call_unknown_division_graph"
 desc = "The expanded `static` call leaves no call node of `divide` in `atRunTime`, and the operand the build knows is the constant `10`; the division over `x`, which the build does not know, stays the operator it is written as (design principles 9.7)."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_unknown_division.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -1621,63 +1469,48 @@ timeout_ms = 8000
 [[tests]]
 name = "static_call_reads_constant"
 desc = "A `static` call is settled while the graph is built, and a name its body reads is answered in the module that declared the function: a top-level constant is a value the build knows. `static add_base(7)` and `static add_base(base)` give the value the same function gives at run time (design principles 9.7)."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_reads_constant.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "107\n107\n200\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_call_generic"
 desc = "A `static` call of a generic function whose arguments are all known is settled where the instance is built: the type argument binds the instance's types, and the marked call gives the value the same instance gives at run time. With an argument the build does not know, the call is expanded at the instance's body (design principles 9.7)."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_generic.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "14\n14\n10\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_call_unknown_value"
 desc = "A `static` call is expanded where it stands: the parts the build knows are computed there -- `static twice(a)` over the argument `3`, and `static twice(b)` inside `scaled` -- and the value the program does not know, a top-level value computed when it starts, stays the code that computes it. The program prints the value the ordinary calls print (design principles 9.7)."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_unknown_value.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "13\n11\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_call_known_part"
 desc = "A `static` call with an argument the build does not know is expanded at the call: the argument stays the code the caller passes, and the argument the build does know -- the constant `7` passed for `b` -- is what the body's own `static twice(b)` is computed over while the graph is built. `atRunTime(4)` gives `4 * 10 + 14`, and the same call over constants is done whole (design principles 9.7)."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_known_part.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "54\n54\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_call_known_part_graph"
 desc = "An expanded `static` call leaves no call node for itself (`atRunTime` holds no function call), and the part of its body the build knows is computed: `static twice(b)` over the constant `7` is one DATA node holding `14`, not a call of `twice`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_known_part.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -1700,24 +1533,18 @@ timeout_ms = 20000
 [[tests]]
 name = "static_call_effectful"
 desc = "A `static` call of a function whose body does something is expanded too: what it does stays the code that does it, where it is written and in that order, and the part the build knows -- `static twice(21)` -- is computed while the graph is built. The label is printed first, then the doubled value, then the value the call hands its caller (design principles 9.7)."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_effectful.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "one\n42\n42\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_call_effectful_graph"
 desc = "An expanded `static` call of a function that does something keeps what it does as the calls they are, in the graph of the caller: `main` holds the prints of `report`'s body and no call of `report` or `twice`, and the doubled value the build knows is one DATA node holding `42`."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_effectful.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -1747,24 +1574,18 @@ timeout_ms = 20000
 [[tests]]
 name = "static_call_function_value"
 desc = "A `static` call needs no name: a function literal and a function value are specialized -- the body the value holds is built at the call, over the values it is given and its captures. `f` is a literal, `add` a named function in a value, an inline literal called at once, and `outer` calls a nested function from a `static for` that binds the captured name: the body reads the captured value."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_function_value.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "12\n105\n11\n3\n4\n16\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_call_function_value_graph"
 desc = "The known part of a specialized `static` call is computed at graph build: `static f(4)` over `x * 3`, `static add(5)` over `x + 100`, `static g(4)` over the captured `b` and `static nested(10)` over `x - b` leave one DATA node each for `12`, `105`, `11` and `3` in `main`, and no arithmetic operator of those bodies remains; the six `println` effects stay the operators they are written as."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_call_function_value.cml"
 args = ["${case}", "std::gir", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.stdout.split(String.fromCharCode(10))
@@ -1859,23 +1680,17 @@ timeout_ms = 8000
 [[tests]]
 name = "static_array_values"
 desc = "An array of numbers is a compile-time value: a call whose result is an array is settled while the graph is built, an array argument is read by its elements, and a known array's length and positions come from its value. The value keeps the shape its elements give it where the call's declared result type leaves the extent open, while a result that states its extent keeps that shape too."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_array_values.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "3 1 3\n10\n20\n4\n3\n3 4 6\n2 2 3\n3 2\n8\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "indices_array"
 desc = "`indices` walks the positions of an array whose type states its extent, as it walks a tuple's positions: `j` is an ordinary int and a compile-time key, the trip count is the first extent the type states, and the positions read the elements of the value."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/indices_array.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "0 1 2\n10 20 30\n0 1\n3\n60\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
@@ -1907,122 +1722,89 @@ timeout_ms = 8000
 [[tests]]
 name = "static_map_closure"
 desc = "A `map` over a range or an array applies its closure while the graph is built: the closure reads the values the call site holds, each round receives one element, and the result is the array of the values the rounds give. The range and array overloads both fold when the receiver and the closure are known."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_map_closure.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "3 0 1 2\n2 0 1\n11 12 13\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_spread"
 desc = "An array literal with a spread is a compile-time value when the arrays it spreads are known: the value is the written items and the spread's elements in the order they stand. The value is the result of a static call, and a spread in a literal written as an argument is read by the same evaluation."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_spread.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "5 1 2 7 3 4\n2 7 8\n4\n6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_accumulate"
 desc = "A `static loop` whose state is an array grows it a round at a time: the initial value is an empty array and the body spreads the state into the next one. The rounds come from an interval bounded by a parameter and from the positions of an array parameter, so the loop folds to the array of every round."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_accumulate.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "4 0 1 4 9\n3 6 2 8\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_for_enum"
 desc = "`fields` of an enum walks its variants in declaration order; each round binds the variant name and its payload type (a tuple, a struct, or the empty tuple for a unit variant), and `static for` expands one copy of the body per variant."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_for_enum.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "Circle true false false\nRect false true false\nEmpty false false true\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "typeof.static_rounds"
 desc = "A `typeof` inside a static expansion is answered for the round it is built in: a rest body expanded once per call, a rest call inside a static loop, nested `fields` loops whose outer round changes the inner count and the body's `typeof`, and a `range`/`indices` loop whose rounds the checker cannot count and records as one any-round answer. The builder reads each answer by its round path."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/typeof_static_rounds.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "6\n0\n15\n6\n2\n2\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "indices_array_extent"
 desc = "`static for i in indices xs` over an array whose type states its extent expands one round per position of that extent, and the round's own index keys the access: the answer is 60."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_for_indices_array_extent.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "60\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "indices_function_value_extent"
 desc = "`indices` over a call through a function value returning `int[3]`: the result type's extent fixes the three rounds, and the round's own index keys the access, before the call is folded."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_for_indices_function_value.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "60\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_loop_indices_array_extent"
 desc = "`static loop ... for i in indices xs` over a local array whose type states its extent: the rounds are the extent's positions, and the element values the build folds do not decide the key."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_function_value_elements.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "60\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_loop_rest_indices_constant"
 desc = "The round names of `indices` over a rest pack: the positions the instantiated pack fixes decide the rounds, each round's index keys the access, and the constant arguments answer 1 + 2 + 3 = 6."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_rest_indices_constant.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_loop_rest_indices_function_value"
 desc = "A static loop over the positions of a rest pack whose call arguments are function-value calls: the pack's positions fix the rounds, the round's index keys the access, and the elements the build folds read 10, 20, 30."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_rest_function_value_sequence.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "60\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_loop_rest_indices_top_function_value"
 desc = "The same rest-pack static loop with the function value bound at module top level: the pack's positions still fix the rounds and the answer is 60."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_rest_top_function_value_sequence.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "60\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
@@ -2083,67 +1865,49 @@ timeout_ms = 20000
 [[tests]]
 name = "key_marked_call"
 desc = "A static access keyed by a marked `static` call of a pure declared function over a round name: the call is computed at build time and its value keys the access; the answer is 60."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_key_marked_call.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "60\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_for_marked_sequence"
 desc = "`static for i in indices static seq(3)` over a marked call whose result type states its extent (`int[3]`): the extent fixes the rounds and the round's index keys the access; the answer is 60."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_for_marked_sequence.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "60\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_for_marked_sequence_unknown_extent"
 desc = "The same `static for` over `indices static seq(3)` with the call's result type written `int[]`: the rounds come from the folded array's length, and the round's index keys the access; the answer is 60."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_for_marked_sequence_unknown_extent.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "60\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_loop_marked_sequence"
 desc = "A static loop over a marked call returning `int[]`: the folded array's elements 3, 4, 5 are the rounds and key the tuple's positions; the answer is 150."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_marked_sequence.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "150\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_key_in_a_guarded_body"
 desc = "A static access inside a generic function's body that a `when` guard guards: `first::<T>(t: (T, T)) => T when is_integer::<T>()` reads `t.[0]`. The body is read once the guard holds, and the key is position 0 of the tuple parameter; the answer is 1."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_key_in_a_guarded_body.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_error_unselected"
 desc = "A `static error` written in a `match type` case that is not selected is never built: the selected `struct` and `tuple` cases give 1 and 2 and the program runs."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_error_unselected.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
@@ -2173,12 +1937,9 @@ timeout_ms = 20000
 [[tests]]
 name = "type_position_error_unselected"
 desc = "A `static error` in a type function's `match type` case that the subject does not select is never built: `Leaf<int>` and `Leaf<string>` take the other case and the program runs."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/type_position_error_unselected.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_exact = "3\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
@@ -2220,23 +1981,18 @@ timeout_ms = 20000
 [[tests]]
 name = "static_for_rounds_select_overloads"
 desc = "A `static for` over the fields of a struct writes one copy of its body per field, and the operator the body writes is chosen per round from the field's type: `t.[n] + t.[n]` is `std:op/add_l` for `a: int`, `std:op/add_d` for `b: float` and `std:op/add_s` for `c: string`, so the one written node stands in three different overloads and each round reads its own record. All four back ends agree."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_for_rounds_select_overloads.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "a 4\nb 3.0\nc xx\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "static_for_rounds_select_overloads_graph"
 desc = "The graph half: the instance graph holds three additions with different operators and result types (`int`, `float`, `string`), and each round's static access has the field's type. One written node, three overloads, one record for each round."
-kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_for_rounds_select_overloads.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {

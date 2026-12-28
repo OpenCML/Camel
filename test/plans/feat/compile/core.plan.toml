@@ -3,179 +3,130 @@ order = 310
 tier = "fast"
 tags = ["feat", "compile", "semantic"]
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
 [[tests]]
 name = "semantic.branch_return_mismatch"
 desc = "Rejects branch expressions whose then/else arms infer incompatible return types."
-kind = "negative"
 case = "../../../cases/compile/semantic/branch_return_mismatch.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::BranchReturnTypeMismatch"
 expect_diagnostic_code = "0x0300000C"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 12
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.branch_element_type_mismatch"
 desc = "Two arrays whose element types differ have no common type: an array's element type is part of its type and no number becomes a number of another element type by itself, so the branch is refused and the report names the element type each arm gives with the conversion that would make the two one."
-kind = "negative"
 case = "../../../cases/compile/semantic/branch_element_type_mismatch.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::BranchElementTypeMismatch"
 expect_diagnostic_code = "0x030001EE"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 12
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.decorator_nonfunc_return"
 desc = "Rejects decorators that return data instead of a callable compatible with the decorated function: the refusal is written at the decorator and says what it answered."
-kind = "negative"
 case = "../../../cases/compile/semantic/decorator_nonfunc_return.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_diagnostic_code = "0x0300001C"
 expect_diagnostic_line = 18
 expect_diagnostic_column = 1
 expect_output_contains = ["Invalid call to '@bad_decorator' with argument types <(x: int) => int pure> ()", "the value the decorator answered has type 'int', and that is not a function", "no function to be"]
 expect_output_not_contains = ["decorator must return function", "Camel Invariant Violation", "Guarantee"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.unresolved_reference"
 desc = "Rejects unresolved identifiers during semantic binding before execution can start."
-kind = "negative"
 case = "../../../cases/compile/semantic/unresolved_reference.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
 expect_diagnostic_code = "0x0300000B"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 17
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.field_type_forward_reference"
 desc = "A struct field that names a type declared later is an unknown type where it is written: the declaration declares nothing, and the body that builds the value reports the same place."
-kind = "negative"
 case = "../../../cases/compile/semantic/field_type_forward_reference.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedTypeReference"
 expect_diagnostic_code = "0x0300000A"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 22
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.mutual_struct_array"
 desc = "Two structs that mention each other through an array: the first one's field names a type that is not declared there, so it is an unknown type at that field, and neither declaration builds a value."
-kind = "negative"
 case = "../../../cases/compile/semantic/mutual_struct_array.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedTypeReference"
 expect_diagnostic_code = "0x0300000A"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 15
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.throw_is_a_name"
 desc = "`throw` is not a keyword and not a statement: it is an ordinary name that nothing declares, so writing it is an unresolved reference at the name; an error value is handed out with `return` from a function declared `T!`."
-kind = "negative"
 case = "../../../cases/compile/semantic/throw_is_a_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
 expect_diagnostic_code = "0x0300000B"
 expect_diagnostic_line = 11
 expect_diagnostic_column = 9
 expect_output_contains = ["Unresolved reference: 'throw'."]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.raise_is_a_name"
 desc = "`raise` is not a keyword and not a statement: it is an ordinary name, here a function (design principles 3.6)."
 kind = "behavior"
 case = "../../../cases/compile/semantic/raise_is_a_name.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["42"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.yield_statement_is_a_name"
 desc = "`yield` is not a keyword and not a statement: it is an ordinary name that nothing declares, so a `yield` statement is read as an expression and reported at the name; a stream is made by a repetition instead."
-kind = "negative"
 case = "../../../cases/compile/semantic/yield_statement_is_a_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
 expect_diagnostic_code = "0x0300000B"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 5
 expect_output_contains = ["Unresolved reference: 'yield'."]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.yield_is_a_name"
 desc = "`yield` is not a keyword and not a statement: a function and an `each` loop variable may be called `yield` (design principles 5.1). A stream is made by a repetition instead."
 kind = "behavior"
 case = "../../../cases/compile/semantic/yield_is_a_name.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "42\n[10, 20]\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.not_keywords_are_names"
 desc = "`is`, `of`, `keyof`, `catch` and `finally` are ordinary names a program may bind and call, not keywords: writing a construct they name is an ordinary syntax error, not a dedicated diagnostic. `try` is not among them: it opens a fallible block, so it is a keyword and a program that writes it as a name is refused (`syntax.try_is_not_a_name` in the parse plan)."
 kind = "behavior"
 case = "../../../cases/compile/semantic/not_keywords_are_names.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["22"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.assign_to_temporary"
 desc = "An assignment whose target is a temporary (`point().x = 9`): a path must start at a variable, so the store would go nowhere; the message says a path from a variable is a target, since a field or an element of one is."
-kind = "negative"
 case = "../../../cases/compile/semantic/assign_to_temporary.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::AssignmentTargetNotVariable"
 expect_diagnostic_line = 14
 expect_diagnostic_column = 12
 expect_output_contains = ["must be a variable, or a path from one", "'var p = { x: 1 }; p.x = 2'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "semantic.assignment_statement"
 desc = "An assignment written as a statement: the plain and the compound form each stand alone, and the next statement reads the name they rewrote. An assignment has no value, but a statement is where it belongs."
 kind = "behavior"
 case = "../../../cases/compile/semantic/assignment_statement.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "2\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
