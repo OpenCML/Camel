@@ -450,4 +450,4 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 
 ## 2026-12-16 16:05 协调者：从 backlog 收一张比值闸门卡
 
-`C-1204-225` 移入 [worklist-from-backlog.md](worklist-from-backlog.md)：比值闸门只留一个判据（退休 `cpu_budget_ms`、退役 `test/perf-baseline.json`、生成首代 `perf-ratios.json`）。工作树里 `cpu_budget_ms` 仍有 35 处命中（含历史页），`test/selection/perf-ratios.json` 已存在；这两件只说明卡里哪几项可能已落，整张卡的“一个判据”未完成。移入时原日期、来源、内容与判据原样保留。
+`C-1204-225` 移入 worklist-from-backlog.md：比值闸门只留一个判据（退休 `cpu_budget_ms`、退役 `test/perf-baseline.json`、生成首代 `perf-ratios.json`）。工作树里 `cpu_budget_ms` 仍有 35 处命中（含历史页），`test/selection/perf-ratios.json` 已存在；这两件只说明卡里哪几项可能已落，整张卡的“一个判据”未完成。移入时原日期、来源、内容与判据原样保留。

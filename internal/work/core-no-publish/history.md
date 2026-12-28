@@ -68,4 +68,4 @@
 
 ## 2026-12-16 16:35 协调者：从 backlog 收一张 kind 身份卡
 
-`C-1204-207` 移入 [worklist-from-backlog.md](worklist-from-backlog.md)。Loop 的三字段、`bodyBytes` 的 Oper 定长、`valueTypeSource` 退出表和 `-Werror=switch` 已落（表见 `ab4460a2b8`，告警开关见 `2fb7781e84`）；仍欠的是 Call/Func 按名/按值的身份规则，`fact_persist` 现在对 Call 只哈希 `callKind`、对 Func 只哈希被调图名，正等本事项按环境表结构地给出“按名/按值”后再改。
+`C-1204-207` 移入 worklist-from-backlog.md。Loop 的三字段、`bodyBytes` 的 Oper 定长、`valueTypeSource` 退出表和 `-Werror=switch` 已落（表见 `ab4460a2b8`，告警开关见 `2fb7781e84`）；仍欠的是 Call/Func 按名/按值的身份规则，`fact_persist` 现在对 Call 只哈希 `callKind`、对 Func 只哈希被调图名，正等本事项按环境表结构地给出“按名/按值”后再改。
