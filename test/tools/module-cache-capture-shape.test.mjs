@@ -10,10 +10,12 @@
  * the second program calls it directly through another module's generic instance. In the reverse
  * case the first program makes a function value of it, and the second calls it directly. A
  * function value of a function without captures needs no closure ports: its unit is written and
- * read. Each pair shares one cache root (`--cache-root-only --cache-dir`): the answer of the cache
- * off, the cold run and the warm run are compared byte for byte, the hit is asserted where the
- * container is read, and a unit that is not written says so by the name of the graph that keeps it
- * out.
+ * read. A function value of a top-level function is a by-name constant: a function naming itself, a
+ * pair of functions naming each other, and a function naming a top-level function of another unit
+ * keep their units written and read. Each pair shares one cache root (`--cache-root-only
+ * --cache-dir`): the answer of the cache off, the cold run and the warm run are compared byte for
+ * byte, the hit is asserted where the container is read, and a unit that is not written says so by
+ * the name of the graph that keeps it out.
  *
  * Run with `node test/tools/module-cache-capture-shape.test.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -275,6 +277,123 @@ func main() sync {
             !namesOf(rowsOf(warm.stderr, 'lib_plain')).includes('gir'),
         `exit ${warm.status} stdout ${JSON.stringify(warm.stdout)}, lib_plain rows ${describe(
             rowsOf(warm.stderr, 'lib_plain')
+        )} stderr ${warm.stderr}`
+    )
+}
+
+// A function value of a function that names itself, and a pair of functions whose values name each
+// other, are by-name constants of the unit's body: a graph waits for the key's graph instead of
+// needing it bound first, so the body is written and read back. With by-value references a
+// self-reference or a pair could not be loaded at all: the second graph's target is not bound when
+// the first graph names it.
+{
+    const dir = path.join(work, 'recursive-value')
+    writeFiles(dir, {
+        rec_value: `export func s(n: int) => int {
+    let f = s
+    return if n <= 1 then 1 else n + f(n - 1)
+}
+export func a(n: int) => int {
+    let f = b
+    return if n <= 1 then 0 else n + f(n - 1)
+}
+export func b(n: int) => int {
+    let g = a
+    return if n <= 1 then 1 else n + g(n - 1)
+}
+`,
+        recursive_value: `import rec_value
+func main() sync {
+    let f = rec_value::s
+    let g = rec_value::a
+    println(f(4))
+    println(g(3))
+    println(rec_value::b(3))
+}
+`,
+    })
+    const cache = path.join(dir, 'cmc')
+    const answer = '10\n5\n6\n'
+    const off = runOff(dir, 'recursive_value.cml')
+    const cold = run(dir, cache, ['--time-phases'], 'recursive_value.cml')
+    const warm = run(dir, cache, ['--time-phases'], 'recursive_value.cml')
+    check(
+        'recursive-value: the cache-off run prints the answers through the self-reference and the pair',
+        off.status === 0 && off.stdout === answer,
+        `exit ${off.status} stdout ${JSON.stringify(off.stdout)} stderr ${off.stderr}`
+    )
+    check(
+        'recursive-value: the first run writes the unit with its by-name function constants',
+        cold.status === 0 &&
+            cold.stdout === answer &&
+            !/internal error/.test(cold.stderr) &&
+            namesOf(rowsOf(cold.stderr, 'rec_value')).includes('gir'),
+        `exit ${cold.status} stdout ${JSON.stringify(cold.stdout)}, rec_value rows ${describe(
+            rowsOf(cold.stderr, 'rec_value')
+        )} stderr ${cold.stderr}`
+    )
+    check(
+        'recursive-value: the next run reads the unit and prints the same answers',
+        warm.status === 0 &&
+            warm.stdout === answer &&
+            !/internal error/.test(warm.stderr) &&
+            namesOf(rowsOf(warm.stderr, 'rec_value')).includes('cache.hit') &&
+            !namesOf(rowsOf(warm.stderr, 'rec_value')).includes('gir'),
+        `exit ${warm.status} stdout ${JSON.stringify(warm.stdout)}, rec_value rows ${describe(
+            rowsOf(warm.stderr, 'rec_value')
+        )} stderr ${warm.stderr}`
+    )
+}
+
+// A function value of a top-level function of another unit is a by-name constant of the unit that
+// holds it: the body names the environment-table key, so the unit is written and read back instead
+// of being refused for a reference outside its graphs. With by-value references the holder unit had
+// no cache body at all.
+{
+    const dir = path.join(work, 'cross-unit-value')
+    writeFiles(dir, {
+        value_lib: `export func add(x: int) => int { return x + 1 }
+`,
+        holder: `import value_lib
+export func use(x: int) => int {
+    let f = value_lib::add
+    return f(x)
+}
+`,
+        cross_unit_value: `import holder
+func main() sync {
+    println(holder::use(1))
+}
+`,
+    })
+    const cache = path.join(dir, 'cmc')
+    const off = runOff(dir, 'cross_unit_value.cml')
+    const cold = run(dir, cache, ['--time-phases'], 'cross_unit_value.cml')
+    const warm = run(dir, cache, ['--time-phases'], 'cross_unit_value.cml')
+    check(
+        'cross-unit-value: the cache-off run prints the answer through the other unit\'s function',
+        off.status === 0 && off.stdout === '2\n',
+        `exit ${off.status} stdout ${JSON.stringify(off.stdout)} stderr ${off.stderr}`
+    )
+    check(
+        'cross-unit-value: the first run writes the holder unit whose value names the other unit',
+        cold.status === 0 &&
+            cold.stdout === '2\n' &&
+            !/internal error/.test(cold.stderr) &&
+            namesOf(rowsOf(cold.stderr, 'holder')).includes('gir'),
+        `exit ${cold.status} stdout ${JSON.stringify(cold.stdout)}, holder rows ${describe(
+            rowsOf(cold.stderr, 'holder')
+        )} stderr ${cold.stderr}`
+    )
+    check(
+        'cross-unit-value: the next run reads the holder unit from the cache and prints the answer',
+        warm.status === 0 &&
+            warm.stdout === '2\n' &&
+            !/internal error/.test(warm.stderr) &&
+            namesOf(rowsOf(warm.stderr, 'holder')).includes('cache.hit') &&
+            !namesOf(rowsOf(warm.stderr, 'holder')).includes('gir'),
+        `exit ${warm.status} stdout ${JSON.stringify(warm.stdout)}, holder rows ${describe(
+            rowsOf(warm.stderr, 'holder')
         )} stderr ${warm.stderr}`
     )
 }

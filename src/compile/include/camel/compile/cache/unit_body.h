@@ -112,7 +112,13 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// (`declarationIdentityText`: the module's identity and the value's name,
 /// `@entry/one/lib.cml::bias`) instead of the name a program shows (`lib::bias`), so two modules of
 /// one name are two values and a reader resolves the name with one lookup by module identity; a
-/// version 14 body names them by the shown module name and is refused.
+/// version 14 body names them by the shown module name and is refused. Version 15 also lets a
+/// function value in a graph's static area be written by name: the value is a function constant
+/// written by its environment-table key (`Function::nameSym()`), the graph's reference table
+/// carries that key as a by-name static reference entry, and the block format (3.4) names the entry
+/// rather than a by-value one. A unit's function value may therefore name a graph of another unit,
+/// which the target program resolves through the key; version 14 bodies write every function
+/// constant by value and its block format has no by-name constant.
 inline constexpr std::uint32_t kBodyVersion = 15;
 
 /// How deep one graph may write graphs inside graphs: a unit whose nesting goes deeper is refused
@@ -266,6 +272,27 @@ struct UnitBody {
     /// it, and numbered after these, in pre-order (see `kBodyVersion`).
     std::vector<UnitBodyGraph> graphs;
 };
+
+/// One graph of the body in unit-local order: the top-level graphs in body order, then the nested
+/// graphs in pre-order (for each top-level graph, the graphs it writes and the graphs they write,
+/// before the next top-level graph). `owner` is the unit-local id of the graph this one is written
+/// in (-1 for a top-level graph) and `ordinal` its position in that owner's nested list.
+struct UnitBodyFlatGraph {
+    const UnitBodyGraph *graph = nullptr;
+    std::int64_t owner         = -1;
+    std::uint32_t ordinal      = 0;
+};
+
+/// The body's graphs in unit-local order (`UnitBodyFlatGraph`). This is the one order every reader
+/// of the body uses: the format check, the callee resolver, the origin binder, the loader and the
+/// cache writer. False, with `detail`, when the body nests more graphs than `kBodyNestingDepth`
+/// or carries more graphs than a body of this format counts.
+bool flatGraphsOf(const UnitBody &body, std::vector<UnitBodyFlatGraph> &flat, std::string &detail);
+
+/// For each graph of `flat`, the flat ids of the graphs it writes inside itself, in the order of
+/// its `nested` list: `nestedOf[owner][ordinal]` is the flat id of the graph a nested callee
+/// naming (owner, ordinal) means. `flat` is the result of `flatGraphsOf`.
+std::vector<std::vector<std::size_t>> nestedFlatIdsOf(const std::vector<UnitBodyFlatGraph> &flat);
 
 /// A body as bytes, or the reason it has none.
 struct UnitBodyEncoding {

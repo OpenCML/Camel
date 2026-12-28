@@ -885,8 +885,9 @@ void appendStaticConstant(
         }
         const GCGraph *target                       = nullptr;
         const camel::core::type::TupleType *closure = nullptr;
+        camel::core::SymId name                     = camel::core::kEmptySym;
         std::string detail;
-        if (!context.functionConstant(value, type, target, closure, detail)) {
+        if (!context.functionConstant(value, type, target, closure, name, detail)) {
             fail(
                 detail.empty()
                     ? std::string("a function constant in the static area cannot be written")
@@ -906,21 +907,44 @@ void appendStaticConstant(
         std::uint32_t refIndex = 0;
         bool found             = false;
         const auto refs        = graph.refs();
-        for (std::size_t i = 0; i < refs.size(); ++i) {
-            if (refs[i] == target && !graph.isNamedRef(i)) {
-                refIndex = static_cast<std::uint32_t>(i);
-                found    = true;
-                break;
+        if (name != camel::core::kEmptySym) {
+            // A function constant by name: its entry is the graph's by-name static reference with
+            // that environment-table key. The target graph may be another unit's, so the entry is
+            // all the block carries; the load resolves the key through the target program.
+            for (std::size_t i = 0; i < refs.size(); ++i) {
+                if (graph.isNamedRef(i) && graph.refName(i) == name &&
+                    (graph.refRoles(i) & kGraphRefStatic) != 0) {
+                    refIndex = static_cast<std::uint32_t>(i);
+                    found    = true;
+                    break;
+                }
             }
-        }
-        if (!found) {
-            fail(
-                std::format(
-                    "a function constant of type '{}' names graph '{}', which is not one of the "
-                    "graph's by-value references; a statically held function value has to name a "
-                    "graph the graph already references by value",
-                    type->toString(),
-                    target->name()));
+            if (!found) {
+                fail(
+                    std::format(
+                        "a function constant of type '{}' names the environment-table key '{}', "
+                        "which is not one of the graph's by-name static references",
+                        type->toString(),
+                        camel::core::symbolText(name)));
+            }
+        } else {
+            for (std::size_t i = 0; i < refs.size(); ++i) {
+                if (refs[i] == target && !graph.isNamedRef(i)) {
+                    refIndex = static_cast<std::uint32_t>(i);
+                    found    = true;
+                    break;
+                }
+            }
+            if (!found) {
+                fail(
+                    std::format(
+                        "a function constant of type '{}' names graph '{}', which is not one of "
+                        "the "
+                        "graph's by-value references; a statically held function value has to name "
+                        "a graph the graph already references by value",
+                        type->toString(),
+                        target->name()));
+            }
         }
         appendU8(out, kStaticConstantFunction);
         appendU32(out, refIndex);
@@ -1253,6 +1277,12 @@ struct WireConstant {
     /// The block names a target graph the target program does not hold yet and the load offered a
     /// deferral: no value is built for the constant and the load answers `deferred`.
     bool targetNotBoundYet = false;
+    /// A function value written by name: its environment-table key (kEmptySym for a by-value
+    /// value), the graph the key resolved to at decode, and whether the key waited for the target
+    /// program's graphs instead (the value is made after the load, when the key resolves again).
+    camel::core::SymId name = camel::core::kEmptySym;
+    GraphId target          = kInvalidGraphId;
+    bool namePending        = false;
 };
 
 WireConstant readStaticConstant(
@@ -1411,24 +1441,54 @@ WireConstant readStaticConstant(
         const bool named = !context.refNames.empty() &&
                            context.refNames[constant.refIndex] != camel::core::kEmptySym;
         if (named) {
-            fail(
-                "a function constant names its graph by name, and a load builds a function value "
-                "from a graph it already holds, not from a name the program resolves later");
-        }
-        if (!isValid(context.refs[constant.refIndex])) {
-            fail("a function constant names a reference with no graph");
-        }
-        if (context.program == nullptr ||
-            context.program->graph(context.refs[constant.refIndex]) == nullptr) {
-            if (!context.deferFunctionTarget) {
-                fail(
-                    std::format(
-                        "a function constant names graph {}, which the target program does not "
-                        "hold yet",
-                        toText(context.refs[constant.refIndex])));
+            // A function constant written by its environment-table key: the key names a graph of
+            // the target program, which the caller's resolver answers for. A key the resolver does
+            // not know refuses the load here, naming the key; a key whose graph is not bound yet
+            // waits for the value to be made after the load; no resolver at all (a trial load that
+            // only checks the block) leaves every by-name value waiting.
+            constant.name = context.refNames[constant.refIndex];
+            if (context.resolveFunctionName) {
+                const GraphNameTarget resolved = context.resolveFunctionName(constant.name);
+                if (!resolved.known) {
+                    fail(
+                        std::format(
+                            "a function constant names environment-table entry '{}', which the "
+                            "target program does not resolve",
+                            camel::core::symbolText(constant.name)));
+                }
+                if (!resolved.pending && (!isValid(resolved.graph) || context.program == nullptr ||
+                                          context.program->graph(resolved.graph) == nullptr)) {
+                    fail(
+                        std::format(
+                            "a function constant names environment-table entry '{}', whose graph "
+                            "the target program does not hold",
+                            camel::core::symbolText(constant.name)));
+                }
+                if (resolved.pending || context.program == nullptr ||
+                    context.program->graph(resolved.graph) == nullptr) {
+                    constant.namePending = true;
+                } else {
+                    constant.target = resolved.graph;
+                }
+            } else {
+                constant.namePending = true;
             }
-            context.deferFunctionTarget();
-            constant.targetNotBoundYet = true;
+        } else {
+            if (!isValid(context.refs[constant.refIndex])) {
+                fail("a function constant names a reference with no graph");
+            }
+            if (context.program == nullptr ||
+                context.program->graph(context.refs[constant.refIndex]) == nullptr) {
+                if (!context.deferFunctionTarget) {
+                    fail(
+                        std::format(
+                            "a function constant names graph {}, which the target program does not "
+                            "hold yet",
+                            toText(context.refs[constant.refIndex])));
+                }
+                context.deferFunctionTarget();
+                constant.targetNotBoundYet = true;
+            }
         }
         const std::uint32_t closureIndex = reader.u32("a function constant's closure type");
         if (closureIndex != 0) {
@@ -1473,6 +1533,22 @@ bool staticConstantTargetNotBound(const WireConstant &constant) {
     }
     for (const WireConstant &child : constant.children) {
         if (staticConstantTargetNotBound(child)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// True when the constant, or a constant nested in it, is a function value written by name whose
+// key waited for the target program's graphs at decode: the top-level slot waits and the value is
+// made once the program holds its graphs and tables, when the key resolves again.
+bool staticConstantHasPendingName(const WireConstant &constant) {
+    if (constant.kind == WireConstant::Kind::Function && constant.name != camel::core::kEmptySym &&
+        constant.namePending) {
+        return true;
+    }
+    for (const WireConstant &child : constant.children) {
+        if (staticConstantHasPendingName(child)) {
             return true;
         }
     }
@@ -1593,14 +1669,39 @@ slot_t buildStaticConstant(
         return toSlot<Object *>(value);
     }
     case WireConstant::Kind::Function: {
-        if (constant.refIndex >= context.refs.size()) {
-            fail("a function constant names a reference outside the block's table");
-        }
-        GCGraph *target = context.program != nullptr
-                              ? context.program->graph(context.refs[constant.refIndex])
-                              : nullptr;
-        if (target == nullptr) {
-            fail("a function constant names a graph the target program does not hold");
+        GCGraph *target = nullptr;
+        if (constant.name != camel::core::kEmptySym) {
+            // A function constant written by its environment-table key. Decode resolved the key
+            // already (constant.target); a key that waited resolves again here, once the target
+            // program holds its graphs, and a key still unresolved refuses naming the key: the
+            // slot stays empty and no placeholder value is made.
+            GraphId targetId = constant.target;
+            if (!isValid(targetId) && context.resolveFunctionName) {
+                const GraphNameTarget resolved = context.resolveFunctionName(constant.name);
+                if (resolved.known && !resolved.pending && isValid(resolved.graph)) {
+                    targetId = resolved.graph;
+                }
+            }
+            target = context.program != nullptr && isValid(targetId)
+                         ? context.program->graph(targetId)
+                         : nullptr;
+            if (target == nullptr) {
+                fail(
+                    std::format(
+                        "a function constant names environment-table entry '{}', which the target "
+                        "program does not hold",
+                        camel::core::symbolText(constant.name)));
+            }
+        } else {
+            if (constant.refIndex >= context.refs.size()) {
+                fail("a function constant names a reference outside the block's table");
+            }
+            target = context.program != nullptr
+                         ? context.program->graph(context.refs[constant.refIndex])
+                         : nullptr;
+            if (target == nullptr) {
+                fail("a function constant names a graph the target program does not hold");
+            }
         }
         const EnvTable *targetTable =
             context.program != nullptr ? context.program->enclosingTable(target) : nullptr;
@@ -1630,8 +1731,12 @@ slot_t buildStaticConstant(
                         expected->size()));
             }
             const TupleType *empty = expected != nullptr ? expected : TupleType::create();
-            return toSlot<Object *>(
-                ::Function::createConstant(target, empty, mm::autoSpace(), targetTable));
+            return toSlot<Object *>(::Function::createConstant(
+                target,
+                empty,
+                mm::autoSpace(),
+                targetTable,
+                constant.name));
         }
         if (expected == nullptr || expected->size() != closure->size() ||
             !closure->equals(const_cast<TupleType *>(expected))) {
@@ -1643,7 +1748,12 @@ slot_t buildStaticConstant(
                     target->name()));
         }
         std::vector<Object *> adopted;
-        auto *value = ::Function::createConstant(target, closure, mm::autoSpace(), targetTable);
+        auto *value = ::Function::createConstant(
+            target,
+            closure,
+            mm::autoSpace(),
+            targetTable,
+            constant.name);
         for (std::size_t i = 0; i < closure->size(); ++i) {
             const WireConstant &child = constant.children[i];
             const slot_t member =
@@ -2516,8 +2626,9 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
             const Type *slotType = decoded.staticType->typeAt(i);
             holdsObjectConstants =
                 holdsObjectConstants || staticConstantIsObject(decoded.staticConstants[i]);
-            if (context.functionTable == nullptr &&
-                staticConstantHasFunction(decoded.staticConstants[i])) {
+            if (staticConstantHasFunction(decoded.staticConstants[i]) &&
+                (context.functionTable == nullptr ||
+                 staticConstantHasPendingName(decoded.staticConstants[i]))) {
                 GraphBlockDeferredFunctionValue pending;
                 pending.slot  = static_cast<std::uint32_t>(i);
                 auto constant = std::make_shared<WireConstant>(decoded.staticConstants[i]);
@@ -2527,27 +2638,32 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
                 auto names = std::make_shared<std::vector<camel::core::SymId>>(
                     context.refNames.begin(),
                     context.refNames.end());
+                auto resolveName = context.resolveFunctionName;
                 Program *program = context.program;
-                pending.fill     = [program, constant, slotType, refs, names, i, graphSlot](
-                                       const EnvTable *fallback,
-                                       std::string &detail) -> bool {
+                pending.fill =
+                    [program, constant, slotType, refs, names, resolveName, i, graphSlot](
+                        const EnvTable *fallback,
+                        std::string &detail) -> bool {
                     try {
                         GraphBlockLoadContext fc;
                         fc.program = program;
                         fc.refs    = std::span<const GraphId>(refs->data(), refs->size());
                         fc.refNames =
                             std::span<const camel::core::SymId>(names->data(), names->size());
-                        fc.functionTable   = fallback;
+                        fc.resolveFunctionName = resolveName;
+                        fc.functionTable       = fallback;
                         const slot_t value = buildStaticConstant(*constant, slotType, fc, fallback);
                         GCGraph *graph     = *graphSlot;
                         if (graph == nullptr || graph->staticArea() == nullptr) {
                             detail = "the deferred function value's graph is no longer held";
                             return false;
                         }
-                        graph->staticArea()->set<slot_t>(
+                        // The value was just made with its creator's one count; the slot hands that
+                        // count to the graph's pool, which gives it back when the graph goes.
+                        GCGraphBuildAccess::setStaticSlot(
+                            graph,
                             static_cast<std::size_t>(i),
-                            value,
-                            graph->staticDataType());
+                            value);
                         return true;
                     } catch (const BlockError &error) {
                         detail = error.detail;

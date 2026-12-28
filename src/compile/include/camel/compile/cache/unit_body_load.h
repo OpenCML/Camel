@@ -43,8 +43,12 @@
 #include "camel/core/graph_id.h"
 #include "camel/runtime/graph_block.h"
 
+#include <cstdint>
+#include <functional>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace camel::runtime {
@@ -136,14 +140,24 @@ struct UnitBodyLoadResult {
 /// unit body is loaded before the program's tables are built) leaves the static slots that hold
 /// function values empty and returns how to fill them in `deferredFunctionValues`; the caller
 /// fills them once the program holds its tables (`fillGraphBlockFunctionValues`).
+///
+/// `envNameNumber`, when given, resolves a by-name function constant's environment-table key to
+/// the program number of the graph the key names (`environmentFunctionNumbers`, the manifest rows
+/// the tables are built from). The block stores the key; the load resolves it, and a key whose
+/// graph is not bound yet -- a graph of this unit not bound, or a graph another unit of the same
+/// load binds later -- leaves the value waiting (`deferredFunctionValues`) for the key to resolve
+/// once the program holds its graphs and tables. A key the resolver knows no number for leaves the
+/// value waiting too, and the fill refuses it naming the key if the program still holds no graph
+/// for it; a trial load passes no resolver at all and keeps every by-name value waiting.
 UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::Program &program,
     camel::runtime::GraphId unitRoot = camel::runtime::kInvalidGraphId,
     std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees = {},
     const camel::core::type::StableTypeContext *typeContext            = nullptr,
     std::span<const std::uint32_t> originIds = {}, bool requireUnitRootInProgram = true,
-    std::span<const UnitBodyInstancePlacement> instancePlacements = {},
-    std::span<const std::uint32_t> nestedGraphNumbers             = {},
-    const camel::runtime::EnvTable *functionTable                 = nullptr);
+    std::span<const UnitBodyInstancePlacement> instancePlacements               = {},
+    std::span<const std::uint32_t> nestedGraphNumbers                           = {},
+    const camel::runtime::EnvTable *functionTable                               = nullptr,
+    std::function<std::optional<std::uint32_t>(std::string_view)> envNameNumber = {});
 
 } // namespace camel::compile::cache

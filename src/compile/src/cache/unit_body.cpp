@@ -99,18 +99,9 @@ class Cursor {
 /// refused where the graph format itself would refuse it long before.
 constexpr std::uint32_t kCountCeiling = 1u << 20;
 
-/// One graph of the body in unit-local order: the top-level graphs in body order, then the nested
-/// graphs in pre-order (for each top-level graph, the graphs it writes and the graphs they write,
-/// before the next top-level graph). `owner` is the unit-local id of the graph this one is written
-/// in (-1 for a top-level graph) and `ordinal` its position in that owner's nested list.
-struct FlatGraph {
-    const UnitBodyGraph *graph = nullptr;
-    std::int64_t owner         = -1;
-    std::uint32_t ordinal      = 0;
-};
-
+/// The nested graphs of one graph in pre-order, appended to `flat` (see `flatGraphsOf`).
 bool collectNested(
-    const UnitBodyGraph &owner, std::int64_t ownerFlat, std::vector<FlatGraph> &flat,
+    const UnitBodyGraph &owner, std::int64_t ownerFlat, std::vector<UnitBodyFlatGraph> &flat,
     std::size_t depth, std::string &detail) {
     if (depth > kBodyNestingDepth) {
         detail = "the body nests graphs more than " + std::to_string(kBodyNestingDepth) + " deep";
@@ -118,7 +109,7 @@ bool collectNested(
     }
     for (std::size_t i = 0; i < owner.nested.size(); ++i) {
         const std::int64_t self = static_cast<std::int64_t>(flat.size());
-        FlatGraph entry;
+        UnitBodyFlatGraph entry;
         entry.graph   = &owner.nested[i];
         entry.owner   = ownerFlat;
         entry.ordinal = static_cast<std::uint32_t>(i);
@@ -126,26 +117,6 @@ bool collectNested(
         if (!collectNested(owner.nested[i], self, flat, depth + 1, detail)) {
             return false;
         }
-    }
-    return true;
-}
-
-bool flatGraphsOf(const UnitBody &body, std::vector<FlatGraph> &flat, std::string &detail) {
-    flat.clear();
-    flat.reserve(body.graphs.size());
-    for (const UnitBodyGraph &graph : body.graphs) {
-        FlatGraph entry;
-        entry.graph = &graph;
-        flat.push_back(entry);
-    }
-    for (std::size_t i = 0; i < body.graphs.size(); ++i) {
-        if (!collectNested(body.graphs[i], static_cast<std::int64_t>(i), flat, 1, detail)) {
-            return false;
-        }
-    }
-    if (flat.size() > kCountCeiling) {
-        detail = "the body holds more graphs than this format counts, the nested graphs included";
-        return false;
     }
     return true;
 }
@@ -235,7 +206,7 @@ bool checkUnit(const UnitBody &body, std::string &detail) {
     // The graphs are stored segment 0 first and then segment 1, each in ascending ordinal order; a
     // segment's graphs are numbered from 0 without gaps. What a callee's ordinal and an interface
     // entry name is checked against the count of the segment they belong to.
-    std::vector<FlatGraph> flat;
+    std::vector<UnitBodyFlatGraph> flat;
     if (!flatGraphsOf(body, flat, detail)) {
         return false;
     }
@@ -493,6 +464,37 @@ bool checkUnit(const UnitBody &body, std::string &detail) {
 }
 
 } // namespace
+
+bool flatGraphsOf(const UnitBody &body, std::vector<UnitBodyFlatGraph> &flat, std::string &detail) {
+    flat.clear();
+    flat.reserve(body.graphs.size());
+    for (const UnitBodyGraph &graph : body.graphs) {
+        UnitBodyFlatGraph entry;
+        entry.graph = &graph;
+        flat.push_back(entry);
+    }
+    for (std::size_t i = 0; i < body.graphs.size(); ++i) {
+        if (!collectNested(body.graphs[i], static_cast<std::int64_t>(i), flat, 1, detail)) {
+            return false;
+        }
+    }
+    if (flat.size() > kCountCeiling) {
+        detail = "the body holds more graphs than this format counts, the nested graphs included";
+        return false;
+    }
+    return true;
+}
+
+std::vector<std::vector<std::size_t>> nestedFlatIdsOf(const std::vector<UnitBodyFlatGraph> &flat) {
+    std::vector<std::vector<std::size_t>> nested(flat.size());
+    for (std::size_t id = 0; id < flat.size(); ++id) {
+        const std::int64_t owner = flat[id].owner;
+        if (owner >= 0 && static_cast<std::size_t>(owner) < flat.size()) {
+            nested[static_cast<std::size_t>(owner)].push_back(id);
+        }
+    }
+    return nested;
+}
 
 UnitBodyEncoding encodeUnitBody(const UnitBody &body) {
     UnitBodyEncoding answer;
@@ -863,7 +865,7 @@ bool resolveUnitBody(
             return false;
         }
     }
-    std::vector<FlatGraph> flat;
+    std::vector<UnitBodyFlatGraph> flat;
     if (!flatGraphsOf(body, flat, detail)) {
         return false;
     }
@@ -873,6 +875,7 @@ bool resolveUnitBody(
                  std::to_string(nestedGraphNumbers.size()) + " number(s)";
         return false;
     }
+    const std::vector<std::vector<std::size_t>> nestedFlatIds = nestedFlatIdsOf(flat);
     resolved.assign(flat.size(), {});
     for (std::size_t index = 0; index < flat.size(); ++index) {
         const UnitBodyGraph &graph                 = *flat[index].graph;
@@ -904,15 +907,10 @@ bool resolveUnitBody(
                              ", and the body does not hold it";
                     return false;
                 }
-                // The nested graphs follow the top-level ones in the flat list, in the order the
-                // owner lists them; a child's flat id is the entry whose owner and ordinal name it.
-                for (std::size_t nested = body.graphs.size(); nested < flat.size(); ++nested) {
-                    if (flat[nested].owner == static_cast<std::int64_t>(callee.nestedOwner) &&
-                        flat[nested].ordinal == callee.localId) {
-                        programNumber = nestedGraphNumbers[nested - body.graphs.size()];
-                        break;
-                    }
-                }
+                // A nested graph's place in the flat list is the owner's table entry: the graph
+                // the owner writes at that ordinal.
+                const std::size_t nested = nestedFlatIds[callee.nestedOwner][callee.localId];
+                programNumber            = nestedGraphNumbers[nested - body.graphs.size()];
             } else if (!callee.external && callee.segment == 1) {
                 if (callee.localId >= numbering.instanceGraphNumbers.size()) {
                     detail = graphName + " calls instance graph " + std::to_string(callee.localId) +

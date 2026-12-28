@@ -41,22 +41,19 @@ struct PendingOrigin {
 
 std::string originAt(std::size_t index) { return "source origin " + std::to_string(index + 1); }
 
-/// The body's graphs in unit-local order: the top-level graphs in body order, then the nested
-/// graphs in pre-order. `body.graphs` holds only the top-level graphs; a nested graph lives in its
-/// owner's `nested` list.
+/// The body's graphs in unit-local order, as the mutable graphs of `body` (which the caller owns):
+/// the shared order of `unit_body.h` projected to the graph records it names. A body too deeply
+/// nested for that order holds no graph here; it was refused when it was read.
 void flatGraphsOf(UnitBody &body, std::vector<UnitBodyGraph *> &flat) {
     flat.clear();
-    for (UnitBodyGraph &graph : body.graphs) {
-        flat.push_back(&graph);
+    std::vector<UnitBodyFlatGraph> order;
+    std::string detail;
+    if (!camel::compile::cache::flatGraphsOf(static_cast<const UnitBody &>(body), order, detail)) {
+        return;
     }
-    std::function<void(UnitBodyGraph &)> addNested = [&](UnitBodyGraph &owner) {
-        for (UnitBodyGraph &nested : owner.nested) {
-            flat.push_back(&nested);
-            addNested(nested);
-        }
-    };
-    for (UnitBodyGraph &graph : body.graphs) {
-        addNested(graph);
+    flat.reserve(order.size());
+    for (const UnitBodyFlatGraph &one : order) {
+        flat.push_back(const_cast<UnitBodyGraph *>(one.graph));
     }
 }
 

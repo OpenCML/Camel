@@ -52,6 +52,7 @@
 #include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -831,6 +832,13 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             return;
         }
         auto &builder = camel::compile::gir::Builder::of(module.context());
+        // The bodies this program loads from the cache name their callees and function values by
+        // environment-table key: the key names a function the writer built from source, so build
+        // the named functions here too before the keys are read. A name of a graph the program
+        // does not otherwise reach is still a graph this program holds, so it joins the roots the
+        // encode lays out.
+        const std::vector<camel::compile::gir::graph_ptr_t> namedFunctionTargets =
+            builder.buildNamedFunctionTargets();
         // A capturing function graph of a cacheable unit is given the one shape a cache body
         // carries (its captures as With parameters) before the encode below makes the runtime
         // graphs the writer records.
@@ -840,6 +848,12 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // part of its unit's output and a name its table holds, and a cache body read back names
         // its callees by that name whether or not a source body reaches them.
         unitGraphs = builder.unitGraphsToEncode();
+        for (const camel::compile::gir::graph_ptr_t &target : namedFunctionTargets) {
+            if (target != nullptr &&
+                std::find(unitGraphs.begin(), unitGraphs.end(), target) == unitGraphs.end()) {
+                unitGraphs.push_back(target);
+            }
+        }
         // The entry program's own encode: the declaration graphs its cache hits left without a
         // body are encoded empty here and their bodies are loaded into the program afterwards, at
         // the declarations' numbers (`loadCachedUnitBodies`). The static areas' function values

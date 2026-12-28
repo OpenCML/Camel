@@ -24,14 +24,18 @@
  * graph format, the unit is compiled from source and the container is written again under the
  * format this build reads.
  *
- * A function value in a declared graph's static area -- the name of a declared function graph of the
- * same unit -- is written as the index of the block's by-value reference to that graph and its
- * closure type (an empty closure for a constant value), so a unit that holds one is written and read
- * back like the others: the cold run writes its container, the warm run hits and prints the same
- * answer, and the cache-off, cold and warm runs print the same bytes. A function value that captures
- * values, names a graph this unit's body does not carry (another unit's graph, a native function),
- * or names no graph at all is refused by the write; the row says why, the unit is left unwritten,
- * and it prints what a run with the cache off prints.
+ * A function value in a declared graph's static area over a top-level function or generic instance
+ * -- of the same unit or another -- is written as the index of the block's by-name static reference
+ * to the graph's environment-table key and its closure type (an empty closure for a constant value):
+ * the key resolves through the environment tables when the body is loaded, so a unit that holds
+ * such a value is written and read back like the others, whatever unit holds the value's graph: the
+ * cold run writes its container, the warm run hits and prints the same answer, and the cache-off,
+ * cold and warm runs print the same bytes. A function value over a graph the tables do not name (a
+ * lambda, a nested graph, a transform's graph) is written as the index of the block's by-value
+ * reference to that graph, which the unit's body has to carry; a function value that captures
+ * values, names no graph at all, or names a by-value graph the unit's body does not carry is refused
+ * by the write; the row says why, the unit is left unwritten, and it prints what a run with the
+ * cache off prints.
  *
  * Run with `node test/tools/module-cache-constants.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -287,13 +291,14 @@ const AGGREGATE_EXPECTED = 'one\n7\n8\nhere\n3\n6\n'
     )
 }
 
-// A function value in a declared graph's static area is written as the index of the block's
-// by-value reference to the graph it names and its closure type: the static slot holds a function
-// value whose graph is a declared graph of the same unit, so the cold run writes the unit's
-// container and the warm run reads the value back from the block. The unit is written and read
-// back like any other; a function value that captures values, names a native function or names a
-// graph the body does not carry is refused by the write (the nested-graph and constants tests hold
-// the capturing case), and the answer is the one a run with the cache off prints.
+// A function value in a declared graph's static area is written by the environment-table key of
+// the graph it names when the tables name that graph (a top-level function or generic instance):
+// the static slot holds a function value whose graph is a declared graph of the same unit, so the
+// cold run writes the unit's container and the warm run reads the value back from the block by its
+// key and closure type. The unit is written and read back like any other; a function value that
+// captures values, names a native function or names a by-value graph the body does not carry is
+// refused by the write (the nested-graph and constants tests hold the capturing case), and the
+// answer is the one a run with the cache off prints.
 const FUNC_VALUE_LIB = `func twice(x: int) => int {
     return x + x
 }
@@ -474,10 +479,11 @@ const FALLIBLE_EXPECTED = 'ok\n7\nsaved\nshown\nno pass\n99\nInvalidArgument\nba
 // header states the graph format the container was written under, and a reader of another format
 // answers a miss that names the graph format, compiles the unit from source and writes it again
 // under the format it reads. The header's graph word is the block format's version: 3.1 before the
-// static area carried object constants and a fallible tuple had a description, 3.2 after, and 3.3
-// after the static area could carry a function constant.
-const GRAPH_FORMAT_32 = 3 * 65536 + 2
+// static area carried object constants and a fallible tuple had a description, 3.2 after, 3.3
+// after the static area could carry a function constant, and 3.4 after that constant was written
+// by its environment-table key.
 const GRAPH_FORMAT_33 = 3 * 65536 + 3
+const GRAPH_FORMAT_34 = 3 * 65536 + 4
 {
     const dir = path.join(work, 'old-format')
     writeFiles(dir, {
@@ -497,8 +503,8 @@ func main() sync {
     const container = containersOf(cache).find((name) => name.startsWith('lib-'))
     const file = container === undefined ? '' : path.join(cache, container)
     const bytes = file === '' ? Buffer.alloc(0) : fs.readFileSync(file)
-    const written = Buffer.from(`graph ${GRAPH_FORMAT_33}`)
-    const earlier = Buffer.from(`graph ${GRAPH_FORMAT_32}`)
+    const written = Buffer.from(`graph ${GRAPH_FORMAT_34}`)
+    const earlier = Buffer.from(`graph ${GRAPH_FORMAT_33}`)
     const at = bytes.indexOf(written)
     check(
         'old format: a cold run writes the container under the graph format this build reads',

@@ -508,14 +508,6 @@ class RuntimeGraphDraftSession {
     /// (`ensureDraft` asserts it), so the walk reads the draft by its id, never scanning `drafts_`
     /// for an object of that id.
     std::vector<GCGraph *> draftedGraphs_;
-    /// The graphs a frozen graph refers to, by id, kept with the version of the graph they were
-    /// read from (a frozen graph never changes): the closure walk then reads these lists and
-    /// the table, not the graphs.
-    struct FrozenKids {
-        const GCGraph *graph = nullptr;
-        std::vector<GraphId> ids;
-    };
-    mutable std::vector<FrozenKids> frozenKids_;
     std::unordered_map<RuntimeSpecializationKey, GCGraph *, RuntimeSpecializationKeyHasher>
         specializationCache_;
     std::unordered_map<GraphId, size_t> typeSpecializationCounts_;

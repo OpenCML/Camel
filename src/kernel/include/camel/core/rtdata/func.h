@@ -12,6 +12,7 @@
 #include <span>
 
 #include "camel/core/graph_id.h"
+#include "camel/core/symbol.h"
 
 namespace camel::runtime {
 class GCGraph;
@@ -41,6 +42,12 @@ enum class FunctionTargetKind : uint8_t {
 struct GraphFunctionTarget {
     camel::runtime::GCGraph *graph           = nullptr;
     const camel::runtime::EnvTable *envTable = nullptr;
+    /// The environment-table key the value was made under when it is a function constant written
+    /// by name; kEmptySym for a value made by value (a lambda, a nested graph, a transform's
+    /// graph, a value the runtime built). The value still holds the graph the name resolved to, so
+    /// calling it needs no lookup; the name is what the graph was built from and what a block or a
+    /// commit of the graph writes again.
+    camel::core::SymId name = camel::core::kEmptySym;
 };
 
 /// The slot-interface entry of a native function target. Arguments are borrowed, the result is
@@ -77,13 +84,14 @@ class Function : public rtdata::Object {
     static Function *create(
         camel::runtime::GCGraph *graph, const type::Type *tupleType,
         camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+        camel::core::SymId name          = camel::core::kEmptySym,
         const std::source_location &site = std::source_location::current());
 
     /// The function factory with the caller's site for the function and its inline closure.
     static Function *createAt(
         const std::source_location &site, camel::runtime::GCGraph *graph,
         const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-        const camel::runtime::EnvTable *envTable);
+        const camel::runtime::EnvTable *envTable, camel::core::SymId name = camel::core::kEmptySym);
 
     /// A function value that is a constant of a graph's pool: the compile-time static slots and the
     /// copies a draft or a graph group makes. It names the graph and the table like any other
@@ -93,13 +101,14 @@ class Function : public rtdata::Object {
     static Function *createConstant(
         camel::runtime::GCGraph *graph, const type::Type *tupleType,
         camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+        camel::core::SymId name          = camel::core::kEmptySym,
         const std::source_location &site = std::source_location::current());
 
     /// The constant factory with the caller's site for the function and its inline closure.
     static Function *createConstantAt(
         const std::source_location &site, camel::runtime::GCGraph *graph,
         const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-        const camel::runtime::EnvTable *envTable);
+        const camel::runtime::EnvTable *envTable, camel::core::SymId name = camel::core::kEmptySym);
 
     /// A function value over the graph `graph` in the table `envTable` carrying a copy of the
     /// captures of `source`: the value a program gives a function it already had when the graph
@@ -127,6 +136,13 @@ class Function : public rtdata::Object {
     /// The environment table of the module the function belongs to: the table a by-name callee
     /// of its graph resolves in. The value holds it; asking never falls back to the program.
     const camel::runtime::EnvTable *envTable() const;
+    /// The environment-table key the value was made under when it is a function constant written
+    /// by name; kEmptySym for a value made by value (a lambda, a nested graph, a transform's
+    /// graph, a value the runtime built) and for a native function value.
+    camel::core::SymId nameSym() const {
+        return target_->kind == FunctionTargetKind::Graph ? target_->graph.name
+                                                          : camel::core::kEmptySym;
+    }
     Tuple *tuple() { return closure_; }
     const Tuple *tuple() const { return closure_; }
 
@@ -182,7 +198,7 @@ class Function : public rtdata::Object {
     static Function *createImpl(
         const std::source_location &site, camel::runtime::GCGraph *graph,
         const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
-        const camel::runtime::EnvTable *envTable);
+        const camel::runtime::EnvTable *envTable, camel::core::SymId name);
 
     Tuple *closure_;
     const type::TupleType *tupleType_ = nullptr;

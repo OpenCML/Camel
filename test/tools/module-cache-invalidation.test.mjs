@@ -1384,11 +1384,12 @@ func main() sync {
 // with their heads, in the rule table of the run without building a body. A unit whose graph
 // holds a nested graph is written with the graphs it writes inside it, and one whose static area
 // holds a function-typed constant is written with that constant in its block;
-// `rulesets.probe_missing` holds both and hits. `opt`, `rulesets.transpose` and `rulesets.vmap`
-// still miss for reasons outside this card: `opt`'s graph holds a region whose form port is not a
-// node of the graph, and the other two hold a function value of `prelude::range_count`, a graph
-// of another unit. `rulesets.probe_batch` is the fixture that writes a wrong rule on purpose: its
-// unit is in error, is never cached, and is not a defect.
+// `rulesets.probe_missing` holds both and hits. `rulesets.transpose` and `rulesets.vmap` hold a
+// function value of `prelude::range_count`, a graph of another unit, and the value is written by
+// its environment-table key and made again in the warm run, so they hit too. `opt` still misses
+// for a write-side reason this card does not change; its cache row names it and it is neither a
+// rule nor a nested-graph reason. `rulesets.probe_batch` is the fixture that writes a wrong rule
+// on purpose: its unit is in error, is never cached, and is not a defect.
 
 const RULES_MAIN = `import opt
 import rules
@@ -1412,11 +1413,18 @@ const RULE_UNITS = [
     'rulesets.vmap',
 ]
 // The rule-declaring units imported here whose body the cache carries: the cold run writes its
-// container and the warm run reads it back. The other three still miss (opt: a region's form port
-// is not a node of the graph; rulesets.transpose and rulesets.vmap: a function value names
-// prelude::range_count, a graph of another unit) and leave no container.
-const HIT_RULE_UNITS = ['rules', 'rulesets.int8', 'rulesets.jvp', 'rulesets.probe_missing']
-const MISS_RULE_UNITS = ['opt', 'rulesets.transpose', 'rulesets.vmap']
+// container and the warm run reads it back. `rulesets.transpose` and `rulesets.vmap` are among
+// them now: a function value naming `prelude::range_count` is written by its environment-table
+// key and made again in the warm run. `opt` still misses and leaves no container.
+const HIT_RULE_UNITS = [
+    'rules',
+    'rulesets.int8',
+    'rulesets.jvp',
+    'rulesets.probe_missing',
+    'rulesets.transpose',
+    'rulesets.vmap',
+]
+const MISS_RULE_UNITS = ['opt']
 
 const rulesDir = path.join(work, 'rules-units')
 const rulesCache = path.join(work, 'rules-units-cache')
@@ -1527,13 +1535,13 @@ check(
     `exit ${warmRules.status}, stdout ${JSON.stringify(warmRules.stdout)}, warm ${fateLine(warmRules.stderr)}`
 )
 // `rulesets.probe_missing` is the unit whose static area holds function-typed constants and whose
-// graphs write lambdas: it is written and hit now, not compiled from source. `opt` and the two
-// rulesets that call `prelude::range_count` still miss, and none of the three misses for a rule
-// reason or for a nested graph: `opt` holds a region whose form port is not a node of the graph,
-// the two rulesets hold a function value that names a graph of another unit.
+// graphs write lambdas: it is written and hit now, not compiled from source. `rulesets.transpose`
+// and `rulesets.vmap` hold a function value of another unit's graph and hit too. `opt` still
+// misses, and not for a rule reason or a nested graph: its row names a write-side refusal this
+// card does not change.
 check(
-    'rulesets.probe_missing：静态函数型常量与嵌套图都不再拦住写入，冷写容器、热运行命中；opt、rulesets.transpose、rulesets.vmap 仍 miss（缺的不是规则或嵌套图）',
-    ['rulesets.probe_missing'].every((unit) => {
+    'rulesets.probe_missing：静态函数型常量与嵌套图都不再拦住写入，冷写容器、热运行命中；rulesets.transpose、rulesets.vmap：跨单位函数值按名写读，也命中；opt 仍 miss（缺的不是规则或嵌套图）',
+    ['rulesets.probe_missing', 'rulesets.transpose', 'rulesets.vmap'].every((unit) => {
         const cold = rowOfUnit(coldRules.stderr, unit)
         const warm = rowOfUnit(warmRules.stderr, unit)
         return (
