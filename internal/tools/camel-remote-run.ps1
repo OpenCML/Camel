@@ -223,3 +223,21 @@ function Write-CamelRunReading {
     [System.IO.File]::WriteAllText((Join-Path $dir 'run.exit'), "$ExitCode`n", (New-Object System.Text.UTF8Encoding($false)))
     return $dir
 }
+
+# Removes what earlier runs left in this workstation's scratch: a directory named after a run
+# (`camel-remote-<tree>-<pid>-<start time>`), a day old, whose process is gone. At most `$Limit` a call,
+# so a run never waits for a backlog. Answers how many went.
+function Clear-CamelLocalScratch {
+    param([string]$Root, [int]$Hours = 24, [int]$Limit = 40)
+    $before = (Get-Date).AddHours(-$Hours)
+    $gone = 0
+    foreach ($directory in [IO.Directory]::EnumerateDirectories($Root, 'camel-remote-*')) {
+        if ($gone -ge $Limit) { break }
+        if ([IO.Path]::GetFileName($directory) -notmatch '^camel-remote-.+-(\d+)-\d{14}$') { continue }
+        $owner = [int64]$Matches[1]
+        if ([IO.Directory]::GetLastWriteTime($directory) -ge $before) { continue }
+        if (Get-Process -Id $owner -ErrorAction SilentlyContinue) { continue }
+        try { [IO.Directory]::Delete($directory, $true); $gone++ } catch { }
+    }
+    return $gone
+}
