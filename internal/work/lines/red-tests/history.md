@@ -1069,3 +1069,8 @@ ender.cpp：text 输出成复合诊断（golden 旧形态）、JSON cause 带 Sy
 - `980ad437fba`（run `20261228_212126_15660_vj2f`）：`[SUMMARY] total: 1, pass: 1, fail: 0`、exit 0、tip 980ad437fba、binary sha256 550bf33d37a3；`cab08799ff5`（run `20261228_214223_59312_d3dz`）：`[SUMMARY] total: 1, pass: 1, fail: 0`、exit 0、tip cab08799ff5、binary sha256 80af313fdbb5 → cab 的 closure 程序改动不是入口。按计划跑 **7026 父 `06b4c055fe` / 子 `7026e52abf`**（06b4 在 e9fc(15:56)/555e 之前、7026 parent 不含 e9fc）：06b4 绿/7026 红 → 判 7026 面自身引入；06b4 红 → 06b4 之前再对半；两者都绿 → e9fc 补一点读数证伪。之后按 D-178 等 1052 落点换底一次 → 目标 `debugger.dap_fusion_group` 重测 + guards/AST/traces + merge-tree → 交回 → 下一批。
 
 ## 2026-12-28T22:12+08:00 关卡 C-1216-1038（0182b71327）：0182 批合入；cuBLAS 日志乱码名文件修因见 red-tests history。
+
+## 2026-12-28T22:20+08:00 379 两个新红开卡 1073/1074 并进红表卡表；974 交回收下等换底；912 7026 父绿、子在跑
+- **379 new red ×2**：untime.oper_shape.the_operator_and_the_kind_answer_one_shape（two_forms_one_shape.cml，exit 0 期望得 1；用例 f104541d60b 在 0182 批）→ C-1216-1073；	ools.facts_compare facts.arrangeable_fill_access（arrangeable_fill_access.cml，exit 0 期望得 1；534ee298d97 在 0182 批）→ C-1216-1074；两行已写 2026-12-28-promotion-reds-cards.tsv。379 停 records、未发布；380 钉 1052 落点。
+- **974（lane-graph-fuse）交回**：尖 0885fefc89（base 8c60021806，10 笔，树净）；全量 -Changed -Tier fast -Backends all run 20261228_214955_23012_hk80 total 5227/pass 5199/fail 9/skip 19/skipped-by-build 16、[NEW] 0 vs 378、9 红逐名在 377/378 表；点名复读 256/256 全绿；四处根因、规则 29、guards 0、merge-tree rc=0、range-diff 10/10 等。**不收在 8c60021806 入批**：等 1052 落点 rebase 一次（10 笔不压）→ 新底同参重录 + 点名复读 → 交回入下一批。
+- **912**：7026 父 06b4c055fe run 20261228_214547_66184_166k 30/30 绿（exit 0、binary 0b22a55b86d3）；已 detach 到子 7026e52abf 跑目标（旧底重编 900+ 对象）。7026 红→判 7026 面；两者都绿再补 e9fc。
