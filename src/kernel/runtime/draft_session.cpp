@@ -827,42 +827,6 @@ GCGraph *encodeDraftGraph(
     // clones does.
     const std::vector<bool> live            = liveStaticSlots(draft);
     const std::vector<GCGraphRef> namedRefs = draft.namedReferenceEntries(&live);
-    // TEMPORARY DIAGNOSTIC (card 974): the named static refs a commit writes, and the static
-    // slots the draft holds, so a named value missing from the encoded reference table shows.
-    {
-        const std::vector<GCGraphRef> allNamed = draft.namedReferenceEntries(nullptr);
-        CAMEL_LOG_INFO_S(
-            "EncodeNamed",
-            "graph '{}': slots={} live={} named(live)={} named(all)={}.",
-            identity.name,
-            draft.staticSlots().size(),
-            static_cast<size_t>(std::count(live.begin(), live.end(), true)),
-            namedRefs.size(),
-            allNamed.size());
-        for (const GCGraphRef &entry : allNamed) {
-            CAMEL_LOG_INFO_S(
-                "EncodeNamed",
-                "graph '{}': named(all) '{}' roles={}.",
-                identity.name,
-                camel::core::symbolText(entry.name),
-                static_cast<unsigned>(entry.roles));
-        }
-        for (size_t i = 1; i < draft.staticSlots().size(); ++i) {
-            const auto slotTypes = draft.staticSlotTypes();
-            const Type *slotType = i < slotTypes.size() ? slotTypes[i] : nullptr;
-            const slot_t value   = draft.staticSlots()[i];
-            if (value == NullSlot) {
-                continue;
-            }
-            CAMEL_LOG_INFO_S(
-                "EncodeNamed",
-                "graph '{}': slot {} live={} type={}.",
-                identity.name,
-                i,
-                live[i],
-                slotType != nullptr ? slotType->toString() : std::string{"<null>"});
-        }
-    }
     const std::vector<GCGraphRef> runtimeRefs = mergeGraphRefs(
         dependencies,
         subGraphs,
