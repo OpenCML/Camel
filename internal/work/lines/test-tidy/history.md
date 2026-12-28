@@ -638,3 +638,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 ## 2026-12-29T04:03+08:00 批 8 落 0ab82b0df0：1095 关、test-tidy 结线（D-1229-52）
 - 批 8（1079①+1095）落 **0ab82b0df0010b29b0b46f69a9f1941d2ae91109**（04:02:57 EXIT=0；base bda3c3e7d4；1079① 合入 91958b86e506、1095 = 尖（父 91958b86e506 + 98f25ad025）；builds 1、106.6 s；total 390.3 s；7 文件 +11/−524；moved-entries 8985→8984、**removed 1 = modules.module_cache_interface_rows/choices.readback**）。pin 98f25ad025 与 cd4b748c22 均为尖祖先（rc=0）。**关 C-1216-1095（记 0ab82b0df0）**。
 - **test-tidy 结线**（D-1229-52）：verify_script 1217 条不做专项改写、新写优先一行期望；1110 即 nested.confusion 卡；5 条 done ①④⑤ 满足、② 按决策者认定、③ 由 1110 承接 → 全满足。lane-frontend-typing 名额转 module-cache（1024）。
+
+## 2026-12-29T04:42+08:00 test-tidy 结线落成（D-1229-52）：line.toml standing→normal、rank 6、去 seats
+- 04:03 记了结线但 line.toml 仍是 standing/seats=1 → 通道报「常驻线停着：test-tidy：该有 1 条车道，只有 0 条，已 35 分钟」。今按 D-1229-52 的结线把 `internal/work/lines/test-tidy/line.toml` 改为 `kind = "normal"`、`rank = 6`、去 `seats`，`next` 记「结线（D-1229-52）：1094/1095 办完，5 条 done 逐条对过（② 按决策者认定；③ 由 1110 承接）；新测试按一行期望写」；名额让出（dev 槽给 lane-prl-each→1103、lane-reds-448→1117）。
