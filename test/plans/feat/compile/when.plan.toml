@@ -397,7 +397,7 @@ case = "../../../cases/compile/when/generic_overload_none_apply.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
-expect_diagnostic_line = 32
+expect_diagnostic_line = 31
 expect_output_contains = ["No candidate of 'pick' applies to (string): every candidate's 'when' condition is false", "Candidates: pick: (x: T) => string — when is_float::<T>(); pick: (x: T) => string — when is_int::<T>()"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
