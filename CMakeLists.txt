@@ -389,7 +389,7 @@ endif()
 # CAMEL_MODULES (cmake/Options.cmake) selects a subset; empty means the full list below, or -- with
 # CAMEL_PACKAGE_MINIMAL -- the full list minus the modules CAMEL_MINIMAL_DROPS names.
 set(CAMEL_ALL_MODULES
-    io process math time random this fs hash re str env json para test_support
+    io process math time random this fs hash re str env json test_support
     sim tensor tiles jit nn transforms autodiff laws ckpt bytes graph state rewrite onnx debug
 )
 # The only place the minimal package's module set is written: what a minimal package leaves out is

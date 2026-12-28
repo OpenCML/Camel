@@ -674,7 +674,6 @@ bfee6b5e91c4421a ok src/stdlib/laws.cml
 3bfd750d28f1ee75 ok src/stdlib/onnx.cml
 b41a2ea0b0435f1b ok src/stdlib/opt.cml
 58dd13cda6121505 ok src/stdlib/optim.cml
-066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
 249d7d14563bbd5d ok src/stdlib/prelude.cml
 f77d94100757ea7b ok src/stdlib/process.cml
@@ -4914,7 +4913,7 @@ e8fea59de7da34d4 ok test/cases/modules/rename/process_old.cml
 033a2196e8695e77 ok test/cases/modules/resources/conflict_per_resource.cml
 11e2a01b8faa3e50 ok test/cases/modules/resources/effects.cml
 03ddbcf8706bb1d5 ok test/cases/modules/resources/function_value_allocation.cml
-c45ab6f734e65bc5 ok test/cases/modules/resources/names.cml
+a79345559738a40d ok test/cases/modules/resources/names.cml
 2b8b4e9e8c081d8b ok test/cases/modules/resources/result_alias_summary.cml
 1a74072a385e862b ok test/cases/modules/resources/var_handle_declaration.cml
 6e13293a97bf6932 ok test/cases/modules/resources/var_handle_identity.cml
@@ -5229,7 +5228,7 @@ dbf04bc3b854372b ok test/cases/modules/stdlib/fault_index.cml
 6b5a638bc4e721d7 ok test/cases/modules/stdlib/fault_variance_short.cml
 c80be600cd4f0eee ok test/cases/modules/stdlib/fault_zip_with.cml
 37c5c8fddd33c883 ok test/cases/modules/stdlib/fold_family.cml
-13036f43aedbd940 ok test/cases/modules/stdlib/interface_rows_all.cml
+f8bda7b3daad3ecb ok test/cases/modules/stdlib/interface_rows_all.cml
 ffc71b110ed56e26 ok test/cases/modules/stdlib/math_bits.cml
 c73273ae87743606 ok test/cases/modules/stdlib/math_functions.cml
 f9e91374047a8d15 ok test/cases/modules/stdlib/math_numbers.cml
@@ -5248,7 +5247,7 @@ ca3de9158bf65a59 ok test/cases/modules/stdlib/reduced_scalar.cml
 176d9dccead67f7a ok test/cases/modules/stdlib/reduced_subtraction.cml
 08bc367a6a557ce6 ok test/cases/modules/stdlib/reduced_sum_refused.cml
 30b50fb5e0a6b1fc ok test/cases/modules/stdlib/reduced_widen.cml
-055fed7b93726c2b ok test/cases/modules/stdlib/registry_all.cml
+14cbdbbbf952825d ok test/cases/modules/stdlib/registry_all.cml
 a7fa8492c15a4b3e ok test/cases/modules/stdlib/registry_tensor.cml
 cd437fe01088fc9e ok test/cases/modules/stdlib/split_empty_string.cml
 2f7899a3b0e0a2f2 ok test/cases/modules/stdlib/split_shorter_than_separator.cml

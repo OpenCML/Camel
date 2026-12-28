@@ -437,15 +437,6 @@ camel::core::RuleFamily transposeRuleFamily() {
     return ruleFamilyOfCall(nullptr, &transposeKernel);
 }
 
-const std::vector<oper_group_ptr_t> &transposeOperatorGroups() {
-    static const std::vector<oper_group_ptr_t> groups = {
-        OperatorGroup::create(
-            "transpose",
-            {{std::string(kTransposeUri), std::make_shared<TransposeResolver>()}}),
-    };
-    return groups;
-}
-
 std::unordered_map<std::string, operator_t> transposeOperatorKernels() {
     return {
         {"transpose", &transposeKernel},

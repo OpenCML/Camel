@@ -597,7 +597,7 @@ cases it injected:
 ```text
 [gc-attribution] mode=counts tests=7912 injected=799 tests_with_report=641 tests_without_report=158 reports=652 clean_reports=640 nonzero_reports=12 build_skipped=11
 [gc-attribution] directory src/kernel/core/mm: tests=31 reports=34 max_premature=2 max_leak=1
-[gc-attribution] site src/kernel/core/mm/gen.cpp:123 directory=src/kernel/core/mm kind=7: tests=4 reports=4 max_premature=1 max_leak=0
+[gc-attribution] site <file>:<line> directory=src/kernel/core/mm kind=7: tests=4 reports=4 max_premature=1 max_leak=0
 [gc-attribution] unknown-directory: tests=0 reports=0 max_premature=0 max_leak=0
 [gc-attribution] unknown-site: tests=2 reports=2 max_premature=1 max_leak=0
 [gc-attribution] site-truncated-reports=0
@@ -608,7 +608,8 @@ cases it injected:
 distinct cases that printed at least one report, and `tests_without_report` is the injected minus
 that, never a zero. A report is printed only after a major collection, and only in `CollectorMode::
 MarkSweep`; a case that collected nothing, a case that was skipped, and every case in `count` mode
-are in the unobserved set. The site lines the collector prints are capped at 64 per report and it
+are in the unobserved set. A site line names the source file and its line, written as `<file>:<line>`
+in the sample above. The site lines the collector prints are capped at 64 per report and it
 prints directory totals only for a non-zero directory; `site-truncated-reports` counts reports whose
 summary carries `(first mismatches listed)`. A site or directory named `unknown` is kept in its own
 row: allocation from a direct `mm::autoSpace()` has no recorded site, and a directory the allocator

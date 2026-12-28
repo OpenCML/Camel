@@ -66,7 +66,6 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/onnx
     ${PROJECT_SOURCE_DIR}/src/stdlib/opt
     ${PROJECT_SOURCE_DIR}/src/stdlib/optim
-    ${PROJECT_SOURCE_DIR}/src/stdlib/para
     ${PROJECT_SOURCE_DIR}/src/stdlib/perf
     ${PROJECT_SOURCE_DIR}/src/stdlib/process
     ${PROJECT_SOURCE_DIR}/src/stdlib/pyplot

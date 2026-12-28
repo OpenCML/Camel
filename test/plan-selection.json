@@ -579,11 +579,6 @@
             "plans": ["feat/modules/bytes.plan.toml", "feat/modules/std.plan.toml"]
         },
         {
-            "comment": "Parallel operators: the para plans and the registry that lists their signatures.",
-            "paths": ["src/stdlib/para/"],
-            "plans": ["feat/para", "feat/modules/stdlib_registry.plan.toml"]
-        },
-        {
             "comment": "The Python bridge: the std plan whose python cases run it and the two consistency plans that drive it.",
             "paths": ["src/stdlib/python/"],
             "plans": ["feat/modules/std.plan.toml", "feat/consistency/attempt.plan.toml", "feat/consistency/cleanup.plan.toml"]
