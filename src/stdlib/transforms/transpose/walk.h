@@ -304,6 +304,13 @@ struct WalkContext {
     /// What the walk forwarded for each source node, by the source node's own index; a node the
     /// cotangent path does not carry has no entry. A zero's shape is read from here.
     const std::vector<gc_node_ref_t> *forwardOf = nullptr;
+    /// The source region whose values the walk is reading now: 0 at the top of the graph, and an
+    /// arm's own region while that arm is reversed (`runSeeded`). `forwardValue` asks the forward
+    /// copy at it, and a forward value of a region is copied into the region of the new graph that
+    /// stands for it once per region: a value of the region itself is recomputed there, while a
+    /// value computed outside it is the outer region's copy. A member's forward is the same entry
+    /// bound to this fact.
+    uint32_t region = 0;
     /// The value of a source node computed again in the member being built, on demand: the walk's
     /// own forward, handed to the places that need a shape the table does not hold yet (the zero
     /// of a member of a call's answer nobody read). Empty until the walk has made it.
