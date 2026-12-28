@@ -1880,3 +1880,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **908**（moved-witness）：只读判匹配/绑定顺序错（overload_resolver.cpp:1387-1392 跳过含 FoldItem 的 f 位 → initial U 先绑 int[0]；builder_generics.cpp:3456-3474 同；回归源 2de80972b6、7088f223cbf 暴露）；裁：旧枝 e3b0abf96d 修法落新枝（从 41d3 起；overload_resolver +18/−4、builder_generics +16/−6）；tutorial 05_map_order 被 1052 删、不加回；点名改 mm.capacity/capacity.perm_query_types + 补 live 用例；交回写明「修法一处/不双判」边界。
 - 1067 交回 → 批 4 候选（8 枝：1073/1043/1067/1070/1060/1050/1028/1066）；1064 已是尖祖先。
 - 1075 关（3578495cace，tools）。
+
+## 2026-12-29T00:10+08:00 1073 交回（批 4）；D-1229-4/5：1078 改查不确定、撤回「算错数/不许静默退回」
+- **1073 交回**（lane-frontend-typing）：`lane/C-1216-1073-fill-with-rest-signature@df5291591f`（单笔，父 14b08984b1；8 文件 +43/−16，src/compile +4/−12；四站点传元素类型；`sameSignatureShape` 删 with-pack/norm-rest 两条「省槽同形」容错）；两红例 PASS（oper_shape 144.94 ms、arrangeable_fill_access 130.68 ms）、新例 fill_with_pack 绿；-Changed（20261228_235253，底 14b08）6063 项 6034/9/20/17、`[NEW] 0`；对 4d23dd8353 merge-tree rc=0 树 0ffbf01ec1；规则 29（0 改、+1 例）/30；1074 随关。→ 批 4。
+- **1078 调查**：prl-each ② 14b0+探针+1073 diff 单例仍 PASS（forward=1.0）→1073 不复现红；D-1229-4 判「同一源码时红时绿=不确定结果」；**D-1229-5 收回「算错数」「不许不静默退回体」**——体（a*a=4.0）本就是语义、无合适内核时跑体允许（builder_modules.cpp 注释），真实 #impl 两边同值；`resolveImplDeclarations` `if (executor == nullptr) { setFlags(kGraphFlagImplBody); setImplKernelUri(uri); continue; }`（~1711）不改、不加报错。1078 按普通缺陷：四组 40 次（基线/关缓存/setarch -R/并发 8）；全不红则对比 380 的 `b50e0cd08f` 与 `80cd18209a` 两次红运行构建/环境后关观察。card 面已改。
+- 1060/1080/1081 开卡与交回见各线。

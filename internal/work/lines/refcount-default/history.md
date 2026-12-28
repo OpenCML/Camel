@@ -753,3 +753,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-28T23:55+08:00 949 关（3c868ff1afe）；1066 接着做
 - 949 关（3c868ff1afe；slot_rows.cpp +180/−5）。1066 由 lane-stream-s3-fuse 做（枝 8026ca6aa7 底 af07，1 笔 11 文件 +449/−51 净 398——按净行继续不压注释）；主机 release 构建+三例验证中。
+
+## 2026-12-29T00:11+08:00 线状态：不标停；1066 读数；1a5d 落点后回线
+- D-1229-3：849 余下未做完（850 560 第二段、772、726 等仍开）→ 线不标停；1a5d（stream-s3-fuse）1066 落点后拨回本线（先核 850 前置 failed/uncovered 都为 0；949 时 failed 0/uncovered 291）；lane-graph-fuse 974 交回进批 5 后回本线。
+- 1066（"流类型拼写"）读数：narrow_argmax/stream_value_translates PASS、agree_with_fvm 基线红；净 400；批 4 候选。

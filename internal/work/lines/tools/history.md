@@ -556,3 +556,7 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-29T00:03+08:00 1075 关（3578495cace）
 - C-1216-1075 关（落点 3578495cace；scripts/host-cleanup-list.sh 与用法说明；自测 88 checks 0 failed；快车道不编译）。卡面原写「用法说明入 internal/tools」，按裁落 scripts/ 文件头。
+
+## 2026-12-29T00:13+08:00 1060 交回（批 4）；1080 归 p6-audit
+- 1060 交回（lane-p6-audit）：`lane/C-1216-1060-gate-static@0734768f1e`（底 14b09，5 笔，27 文件 +190/−153；对 4d23dd8353 merge-tree rc=0 树 bb196fa444）；-Changed 2516/21/1713/1（21 红=20 条 378 表+1 漏改期望已改成 52→51、单 plan 重跑 1/1）；gate-static 12/13（只 document snippets 19/935 红→1080；citations 已 PASS）；-Generate exit 0、guards/traces 绿；规则 29 九条（含 test-plans.md:600 占位 `<file>:<line>` 依据：采集器印 file:line、不能写 #Symbol）/30（declaration→export 判定只在一处；旧路删）。→ 批 4；1080 归 p6-audit 后接（自绑、新枝、逐条规格依据、真缺口停手）。
+- 1075 关（3578495cace）；1077 关（5c28758c17）。
