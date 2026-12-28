@@ -2084,3 +2084,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 1080 关（f1798b2958a；16/19 @example 绿、3 红全等 1086）→ 1114（red-tests，after 1086，gate-static 13/13）；lane-p6-audit 转 679（同线）。
 - **1108（lane-graph-fuse）现在可起**：974 已落 4ad7e85a0d → 从该尖切 `lane/C-1216-1108-<描述>`（树 rules-actions 或届时换树）、临时计数诊断、六处计数+tableOwning 准数、跑一趟 -Tier fast、**先交计数**。
 - **批 10 候**：1050（等换底到含 974 尖 4ad7e85a0d 重命名）+1096 合成；1102 步 1 @3ebb1d7720（原基 7d5ccafd06，交回即进）；1104 @5960adfbf5（原基 7d5ccafd06）；1062（换底到 4ad7e85a0d 解 builder_call.cpp 冲突后重测）；1082/1066（lane-reds-448）；1086（lane-rule-engine-b）。**已叫 seat-1 排批 10。**
+
+## 2026-12-29T04:21+08:00 批 9 落 4ad7e85a0d 复核（seat-1 报）：推时尖动重并、build 603.6 s、ccache 509/119、traces 0、8984 不变
+- 落点 `4ad7e85a0d18`：父 `83de5a710d73` + `e32ff9130e35`（974 合于 0ab82b0df001，第二父 = pin f056383e7a）；974 原样 9 笔、42 文件 +2038/−658；diff 83de5a710d73..落点 42 文件、diff 0ab82b0df001..落点 54 文件 +2154/−678；树 98b52c6ddd28；build slot 1、run 20261229_040548_60920_uokc、BUILD_SECONDS 477.7、build 603.6 s、ccache 509/119、compile 29/42、regenerate 128.6 s；guards 300/300、83915/85000、26/26、143/143、1/1；traces 11 commits 9 read 2 merge 0 traces；moved 8984→8984；974 枝保留（rules-actions 持有 f056383e7a）；seat 干净在 4ad7e85a0d18。**听点批 10**（1050/1096/1082 交回即加；1097/1086 等同段看冲突）。
+- **1050 枝已换底**：`lane/C-1216-1050-static-loop-sequence` @ **e47016a50b**（ahead 2、behind 3 = 我的两笔 docs；base 4ad7e85a0d；worktree jvp-split-forward-rules）。另见旧枝 `lane/C-1216-1050-static-loop-sequence-bad` @ 6426726db4（ahead 3、behind 358、无树）——问 lane-exec-unify 是否可存档后删。**1108 可起**（974 已落）。1114 开（red-tests，after 1086）。

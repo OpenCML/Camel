@@ -17,3 +17,9 @@ done = "5 例 agree_with_fvm same；-Changed 无新红；规则 29/30；guards/A
 id = "C-1216-1082"
 do = "std::cpp 流构造缺口：带流的元组空间（take/first/流上 zip 等 (s, range) 空间）、JOIN（... 几段接成一条）与流值进本机算子——按位置点名 op/kind 拒，或按规格给译法。"
 done = "点名前后读数；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1114"
+do = "1080 余步（after 1086）：rewrite.cml:276/292/306 三例（fixpoint<simplify, 8>、optional<simplify>、first<simplify, simplify>，GenericArgumentsMismatch）等 1086 落点后转绿；gate-static 13/13（现 12/13，唯红 #7 即这 3 条）。"
+done = "gate-static 13/13；3 条 @example 在现语义下编过；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+after = ["C-1216-1086"]
