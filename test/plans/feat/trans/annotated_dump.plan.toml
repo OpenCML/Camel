@@ -3,18 +3,21 @@ order = 250
 tier = "fast"
 tags = ["feat", "trans", "dump"]
 
+[defaults]
+kind = "snapshot"
+case = "../../../cases/trans/annotated/boundaries.cml"
+args = ["${case}", "std::argir", "std::nop"]
+expect_exit = 0
+timeout_ms = 10000
+
 [[tests]]
 name = "boundaries.agir"
 desc = "std::agir marks each boundary role through the node-role registry: scalar boundaries, the branch contract, effects and operators without an ONNX lowering, plus a legend."
-kind = "snapshot"
-case = "../../../cases/trans/annotated/boundaries.cml"
 args = ["${case}", "std::agir", "std::nop"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/boundaries.agir.dot"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
-timeout_ms = 10000
 
 # The rich dump prints a tooltip per node; a tooltip names the node's slot as `<graph>::node#<dataIndex>`,
 # an allocation index of that graph and not graph structure. `normalize_node_ids` renumbers ids by first
@@ -22,15 +25,10 @@ timeout_ms = 10000
 [[tests]]
 name = "boundaries.argir"
 desc = "std::argir fills role nodes with their role's color and lists the roles in tooltips and a legend."
-kind = "snapshot"
-case = "../../../cases/trans/annotated/boundaries.cml"
-args = ["${case}", "std::argir", "std::nop"]
-expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "./golden/boundaries.argir.dot"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins", "normalize_node_ids"]
-timeout_ms = 10000
 
 [[tests]]
 name = "boundaries.tooltip_slots"
@@ -38,9 +36,6 @@ build = ["release"]
 tier = "slow"
 kind = "behavior"
 desc = "The tooltip slot is the slot a node's value lives in, so it relates nodes: this case's GATE names the slot of the node it forwards, whatever numbering a build handed out."
-case = "../../../cases/trans/annotated/boundaries.cml"
-args = ["${case}", "std::argir", "std::nop"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
@@ -80,4 +75,3 @@ verify_script = """
     assert(gates > 0, 'this dump has no GATE, so the tooltip-slot relation was not checked at all')
 }
 """
-timeout_ms = 10000

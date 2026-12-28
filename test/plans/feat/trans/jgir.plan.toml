@@ -3,24 +3,25 @@ order = 338
 tier = "slow"
 tags = ["feat", "trans", "dump", "json"]
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/trans/jgir/funcvalue_text.py"
+expect_exit = 0
+
 [[tests]]
 name = "gir_formats_and_json"
 desc = "Compact/rich/annotated semantics and versioned runtime JSON: graph IDs, explicit subgraphs, real node types, typed edges and source metadata. Retired aliases are rejected."
-kind = "behavior"
 tool = "python"
 case = "../../../cases/trans/jgir_contract.py"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["GIR formats and JSON v1: PASS"]
 timeout_ms = 20000
 
 [[tests]]
 name = "loop_state_ports_canonical_document"
 desc = "The reader's document (canonical=false) carries a loop body's boundary ports and parameters: the state goes in by a port and the next state comes out, so the body can be wired back."
-kind = "behavior"
 case = "../../../cases/trans/jgir_loop_state_port.cml"
 args = ["${case}", "std::jgir", "std::nop"]
-expect_exit = 0
 timeout_ms = 20000
 verify_script = """
 ({ input, assert }) => {
@@ -48,10 +49,8 @@ verify_script = """
 [[tests]]
 name = "loop_state_ports_canonical_form"
 desc = "The comparison form (canonical=true) carries the same boundary ports and parameters, and is left byte for byte as it was."
-kind = "behavior"
 case = "../../../cases/trans/jgir_loop_state_port.cml"
 args = ["${case}", "std::jgir", "canonical=true", "std::nop"]
-expect_exit = 0
 timeout_ms = 20000
 verify_script = """
 ({ input, assert }) => {
@@ -82,11 +81,8 @@ verify_script = """
 name = "funcvalue_text_jgir"
 build = ["debug"]
 desc = "Four small programs that hold a function value -- a top-level function value, a closure a call returns, a function value taken as a parameter, and one printed -- through `std::jgir std::nop`: the exit code, whether the document parses, and whether the function value came out as text or as a field."
-kind = "behavior"
 tool = "python"
-case = "../../../cases/trans/jgir/funcvalue_text.py"
 args = ["${case}", "jgir"]
-expect_exit = 0
 expect_stdout_contains = ["[jgir top_level_fn] parses as JSON", "[jgir returned_closure] structured", "[jgir stream_pull] exit 0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 600000
@@ -95,11 +91,8 @@ timeout_ms = 600000
 name = "funcvalue_text_print"
 build = ["debug"]
 desc = "The same programs run as themselves, so the `println` of a function value happens: the exit code and the first diagnostic, which is what a readable refusal has to replace an abort with."
-kind = "behavior"
 tool = "python"
-case = "../../../cases/trans/jgir/funcvalue_text.py"
 args = ["${case}", "print"]
-expect_exit = 0
 expect_stdout_contains = ["[print top_level_fn] exit 0, stdout '3'", "[print returned_closure] exit 0, stdout '11'", "[print println_fn] exit 0, stdout '(a: int, b: int) => int pure'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 600000
@@ -108,11 +101,8 @@ timeout_ms = 600000
 name = "funcvalue_text_refuse"
 build = ["debug"]
 desc = "The program whose printed value has no text (`stream_pull` under `std::opt`): `std::gir` asks the printer for one -- the readable refusal is the reading -- and `std::jgir` asks for none and writes the document. Exit codes and the refusal text."
-kind = "behavior"
 tool = "python"
-case = "../../../cases/trans/jgir/funcvalue_text.py"
 args = ["${case}", "refuse"]
-expect_exit = 0
 expect_stdout_contains = ["[refuse stream_pull std::opt std::gir std::nop] exit 0", "[refuse stream_pull std::opt std::jgir std::nop] exit 0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 600000
