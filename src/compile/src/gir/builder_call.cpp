@@ -2829,11 +2829,17 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                             // is the checker's own instance of the declaration's written type.
                             FunctionType *selectedSignature =
                                 const_cast<FunctionType *>(resolution->selectedSourceSignature);
+                            compile_graph_ptr_t sameWrittenGraph;
+                            size_t writtenMatches = 0;
                             for (const compile_graph_ptr_t &g : *graphs) {
                                 const auto node     = graphGctOf_.find(g.get());
                                 const bool sameNode = node != graphGctOf_.end() &&
                                                       node->second != nullptr &&
                                                       node->second == resolution->selectedNode;
+                                if (sameNode) {
+                                    chosen = g;
+                                    break;
+                                }
                                 // The record names the written declaration. A decorated function's
                                 // call signature is what its decorators answered, a different type
                                 // from the one the declaration writes, so the graph's declared type
@@ -2846,10 +2852,21 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                                      g->funcType() == selectedSignature ||
                                      (g->funcType() != nullptr &&
                                       selectedSignature->equals(g->funcType())));
-                                if (sameNode || sameWritten) {
-                                    chosen = g;
-                                    break;
+                                if (sameWritten) {
+                                    sameWrittenGraph = g;
+                                    ++writtenMatches;
                                 }
+                            }
+                            if (chosen == nullptr && writtenMatches == 1) {
+                                chosen = sameWrittenGraph;
+                            }
+                            // Several declarations write one signature and the record's node is
+                            // not the build's (the checker's tree may be its own copy): the
+                            // record's signature does not say which of them it names. Such a call
+                            // is left to the fit, which is the reading that chooses between
+                            // declarations the written types cannot (`when` over `with` values).
+                            if (chosen == nullptr && writtenMatches > 1) {
+                                return false;
                             }
                             if (chosen == nullptr) {
                                 reportInternalError(
