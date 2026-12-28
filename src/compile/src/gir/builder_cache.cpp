@@ -3653,6 +3653,30 @@ void Builder::checkInterfaceAuxFacts(const ModuleUnit &unit) {
         gaps.size());
 }
 
+void Builder::installPendingHook() {
+    if (program_ == nullptr || program_->exports_ == nullptr) {
+        return;
+    }
+    // The builder is held by the context's build session: a lookup that outlives the session
+    // (the runtime reading an export table after the compile) finds no builder and asks nothing.
+    const std::weak_ptr<Builder> weak = weak_from_this();
+    program_->exports_->setMissingHook(
+        [weak](const camel::core::module::Module &module, const std::string &name) {
+            if (const std::shared_ptr<Builder> builder = weak.lock(); builder != nullptr) {
+                builder->ensurePending(module, name);
+            }
+        });
+}
+
+void Builder::ensurePending(const camel::core::module::Module &module, const std::string &name) {
+    // A unit declared from its record so far declares every row its record states as facts; a
+    // row the record states no facts of is where the pending store is filled, and a name it
+    // holds is made here. No unit holds one yet, so every lookup answers from the declarations
+    // the record declared.
+    (void)module;
+    (void)name;
+}
+
 bool Builder::declareUnitBeforeParse(
     const camel::core::module::module_ptr_t &module,
     std::unique_ptr<camel::compile::gct::Tree> &tree,
@@ -3672,6 +3696,7 @@ bool Builder::declareUnitBeforeParse(
         program_->nameTable_.find(module.get()) != nullptr) {
         return false;
     }
+    installPendingHook();
     camel::compile::cache::UnitCacheKeys keys = camel::compile::cache::keysForUnit(module->path());
     keys.importsFingerprint.clear();
     camel::compile::cache::UnitCacheReading reading =

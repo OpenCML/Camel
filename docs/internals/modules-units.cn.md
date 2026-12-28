@@ -64,6 +64,8 @@
 
 **命中**：建图器在每个单位被编出的那一处问缓存，一个程序自己编的程序（`compileAsProgram`）不读不写；先排除入口、有错误的、没有源码路径的、导入单位接口未算出的。键都对且体可装载（`unitBodyLoadable`）答 `Hit`，之后核对：体属于这个单位；记录里的两个指纹对得上；效应能套到声明上；**试装**（`trialLoadCachedBody`）在空程序里用真正的装载器把图块装一遍；源码位置能还原。都过了才采纳，函数体不再从源码建。真正装载在程序的图编码进运行时程序之后，`linkUnitBodyIntoProgram` 把图块装进程序、被调落到号、导出填成程序里的号，成功后记进 `LoadedUnits`；这一步仍被拒时诊断 `CacheBodyLoadFailed` 点名单位与原因，程序不交给运行。载入的体里按名指向某个实例图的函数值，落到这次装载为那个实例排的程序图号上：清单行记的是构建时已持有的实例，缓存命中带来的实例随体一起到、行在装载之后才登记，所以装载自己把实例键对到它们排的号（`Builder::loadCachedUnitBodies` 与 `loadHitUnitBodiesForProgram` 都读这张表），值等到装载后的填充再解析。命中时警告原样重放（`warningsToReplay`）；`--time-phases` 为每个单位记一条 `cache.<word>`。标准库与前奏是普通单位，由安装步骤预生成缓存（见 [host-tools.cn.md](host-tools.cn.md)）。
 
+**未命中查名的一次问**：导出表给查名留了一个未命中钩子（`src/kernel/include/camel/core/module/module.h#ProgramExports::setMissingHook`）：`exportedEntity`、`exportedOperatorOverloads` 找不到名字或算子组时，先把模块与名字（算子组名）交给它，再查一次；导入名的合并只缓存非空结果，算子组向各导入模块现查，所以一次查名不会在表里留下未命中的缓存。建图器在按记录声明单位之前把 `Builder::ensurePending`（`src/compile/src/gir/builder_cache.cpp`）装在这里；它是记录里没有事实的行被查到时建出声明的唯一入口，名字表与导出表的查名都经它，查名处不各写一遍。
+
 ## 7. 与相邻组件
 
 [overview.cn.md](overview.cn.md)、[frontend.cn.md](frontend.cn.md)（建图器、泛型实例、按单位诊断）、[graph-store.cn.md](graph-store.cn.md)（冻结图块格式）、[operators.cn.md](operators.cn.md)、[values-memory.cn.md](values-memory.cn.md)、[host-tools.cn.md](host-tools.cn.md)；设计出处 [`../design-principles.cn.md`](../design-principles.cn.md) 第 8.8、14.1–14.3 节、[`../modules/units.cn.md`](../design/modules/units.cn.md)、[`../modules/cache.cn.md`](../design/modules/cache.cn.md)。

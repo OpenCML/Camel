@@ -93,7 +93,7 @@ class CacheBodyLoadFailure : public std::runtime_error {
 /// module's `main`. A function reaches a value of the top level of any module through a
 /// capture port bound to that value's node (captureInto), never by looking up its name where
 /// the function is called, so that a function keeps its meaning wherever it is used.
-class Builder {
+class Builder : public std::enable_shared_from_this<Builder> {
     friend class OverloadCandidates;
 
   public:
@@ -601,6 +601,17 @@ class Builder {
         std::unique_ptr<camel::compile::gct::Tree> &tree,
         const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
         const std::function<void()> &clearCheck);
+    /// The one entry a lookup asks when a name of a module declared from its record is not
+    /// declared yet: the record left rows without facts pending, and the name's group is parsed
+    /// from its record's slices and declared here, the facts of its other members still read from
+    /// the record. A name no pending group holds, and a group already declared or being declared,
+    /// is a no-op. The name tables and the export table's missing hook come here; nothing else
+    /// calls it.
+    void ensurePending(const camel::core::module::Module &module, const std::string &name);
+    /// Installs `ensurePending` as the export table's missing hook: a name lookup that finds
+    /// nothing asks it and reads the table again. Called before a unit is declared from its
+    /// record, so the hook is in place before any name the record left pending is read.
+    void installPendingHook();
     /// Declares a unit whose declarations the record states as facts before any source is read:
     /// the record's rows carry a function's closed signature, a type's structure, a value's
     /// constant, an operator declaration's signature, and a tag or resource its places,
