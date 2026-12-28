@@ -2051,3 +2051,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 1102 步 1：ee7af5656a（rebase 到 7d5ccafd06）；停点未动（grad_vmap_f 四后端仍 XFAIL；trace 同 mark 原文；arm-stop 已不在 trace）；known_fail 留 1102，转绿+摘 mark 归 1103；终读数在跑。
 - 空槽（lane-graph-fuse 974 交回后）：派 **1108**（module-cache；Q2 界线六处一次性计数，先交计数）——先只读准备（974 尖 f056383e7a），**等 974 落（批 9）后从含 974 的尖切枝** `lane/C-1216-1108-…`；之后 1101（tiles by-name）也候。
 - 974 交回已记 module-cache history（点名 77 条 75 pass 0 fail；B 批 9）；1047 伞卡关（见 frontend-dedup history）。
+
+## 2026-12-29T04:03+08:00 批 8 落 0ab82b0df0；批 9 起（974 + 候 1050/1096/1082/1086）
+- 批 8（1079①+1095）落 **0ab82b0df0010b29b0b46f69a9f1941d2ae91109**（04:02:57，EXIT=0；base bda3c3e7d4；1079① 合入 91958b86e506、1095=尖；builds 1、106.6 s；total 390.3 s；7 文件 +11/−524；moved-entries 8985→8984 removed 1）。关 1095（test-tidy 结线）；1079 卡余 ②③ 仍开。
+- **批 9 起（04:04 点名 seat-1）**：**974@f056383e7a**（点名绿 77/75/0；9 笔原样）；1050/1096/1082/1086 交回到再补（最多 4 枝）。**晋级 384 排队（钉 0ab82b0df0）**，383 在跑（钉 572c49a50a）。
