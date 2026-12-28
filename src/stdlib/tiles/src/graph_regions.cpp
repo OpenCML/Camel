@@ -125,11 +125,12 @@ bool planValueFromHost(const rt::GCGraph &graph, rt::gc_node_ref_t value, const 
 
 ShapeMetadata shapeMetadata(
     const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const GpuScopes *scopes,
-    const HostValues *host) {
+    const HostValues *host, const rt::Program *program) {
     ShapeMetadata result;
     if (!scopes)
         return result;
-    if (const auto range = planRange(graphs, graph); range && scopes->covers(graph, *range))
+    if (const auto range = planRange(graphs, graph, program);
+        range && scopes->covers(graph, *range))
         result.nodes.push_back(*range);
     for (auto consumer : rt::liveNodesOf(graph)) {
         if (graph.node(consumer)->kind == rt::GCNodeKind::Oper && scopes->covers(graph, consumer)) {
@@ -164,7 +165,7 @@ ShapeMetadata shapeMetadata(
             }
         }
         if (input && scopes->covers(graph, consumer)) {
-            if (extentListPort(graphs, graph, *input)) {
+            if (extentListPort(graphs, graph, *input, program)) {
                 result.inputs.push_back(*input);
                 continue;
             }
@@ -172,7 +173,7 @@ ShapeMetadata shapeMetadata(
                 graph.node(*input)->kind == rt::GCNodeKind::Func && graphs.callee
                     ? dynamic_cast<const rt::GCGraph *>(graphs.callee(graph, *input))
                     : nullptr;
-            if (source && planRange(graphs, *source)) {
+            if (source && planRange(graphs, *source, program)) {
                 result.inputs.push_back(*input);
                 result.nodes.push_back(*input);
                 for (auto bound : graph.normInputsOf(*input)) {
@@ -200,7 +201,7 @@ ShapeMetadata shapeMetadata(
         const auto users = graph.view().successors(*input, camel::graph::EdgeKind::Data);
         if (users.size() != 1 || users.front() != consumer)
             continue;
-        const auto proof = shapeMetadataNodes(graphs, graph, *input, host);
+        const auto proof = shapeMetadataNodes(graphs, graph, *input, program, host);
         if (!proof || !std::ranges::all_of(*proof, [&](auto member) {
                 if (graph.nodeRegion(member) != graph.nodeRegion(consumer) ||
                     member == graph.outputNodeRef() || member == graph.exitNodeRef() ||
@@ -216,7 +217,7 @@ ShapeMetadata shapeMetadata(
         result.inputs.push_back(*input);
         result.nodes.insert(result.nodes.end(), proof->begin(), proof->end());
     }
-    appendShapeGuards(graphs, graph, result.nodes, host);
+    appendShapeGuards(graphs, graph, result.nodes, program, host);
     return result;
 }
 
@@ -425,11 +426,12 @@ ResidencyPlan planResidency(
 SegmentAnalysis analyzeRegions(
     const rt::ResourceOwner &graphs, const std::shared_ptr<camel::core::context::Context> &context,
     const rt::GCGraph &graph, camel::facts::Store &facts, const GpuScopes *scopes,
-    RegionSelection selection, const HostValues *host) {
+    RegionSelection selection, const HostValues *host, const rt::Program *program) {
     const bool placedDevice = selection == RegionSelection::PlacedDevice;
     std::vector<RegionNode> nodes(graph.nodeCount());
     std::vector<std::string> reasons(nodes.size());
-    const auto metadata = shapeMetadata(graphs, graph, placedDevice ? scopes : nullptr, host);
+    const auto metadata =
+        shapeMetadata(graphs, graph, placedDevice ? scopes : nullptr, host, program);
     // A value-dependent index or domain has no static device plan for this
     // graph. Splitting around it would run only part of the graph on the device.
     for (const auto id : rt::liveNodesOf(graph)) {
@@ -737,11 +739,18 @@ namespace {
 void writeAnalysis(
     std::ostringstream &out, const rt::ResourceOwner &graphs,
     const std::shared_ptr<camel::core::context::Context> &context, const rt::GCGraph &graph,
-    camel::facts::Store &facts, const GpuScopes *scopes,
+    camel::facts::Store &facts, const GpuScopes *scopes, const rt::Program *program,
     std::span<const rt::gc_node_ref_t> skip = {}) {
     HostValues host(graphs, *rt::ownerRoot(graphs));
-    const auto analysis =
-        analyzeRegions(graphs, context, graph, facts, scopes, RegionSelection::Capabilities, &host);
+    const auto analysis = analyzeRegions(
+        graphs,
+        context,
+        graph,
+        facts,
+        scopes,
+        RegionSelection::Capabilities,
+        &host,
+        program);
     const auto &regions = analysis.regions;
     const auto &reasons = analysis.exclusions;
     // `residency` is keyed by the partition's region index, so the per-segment answer can sit with
@@ -882,11 +891,18 @@ std::string inspectRegions(
                                                     segment.graph->envTable())
                                               : nullptr);
         const auto segmentOwner = rt::frozenResourceOwner(*segmentClosure.program());
-        writeAnalysis(out, segmentOwner, context, *segment.graph->graph(), facts, nullptr);
+        writeAnalysis(
+            out,
+            segmentOwner,
+            context,
+            *segment.graph->graph(),
+            facts,
+            nullptr,
+            segmentClosure.program());
         out << '}';
     }
     out << "],";
-    writeAnalysis(out, owner, context, *function.graph(), facts, &scopes, cut);
+    writeAnalysis(out, owner, context, *function.graph(), facts, &scopes, closure.program(), cut);
     out << '}';
     return out.str();
 }
