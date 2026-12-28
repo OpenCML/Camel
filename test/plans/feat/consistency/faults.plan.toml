@@ -2491,12 +2491,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_by_zero_hot"
-desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE"
+desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (jit, prl and inline_jit)."
 tier = "slow"
 kind = "negative"
 case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
 args = ["${case}", "${backend}"]
-backends = ["jit", "prl"]
+backends = ["jit", "prl", "inline_jit"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_code = "0x04000001"
@@ -2509,12 +2509,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "modulo_by_zero"
-desc = "Modulo by zero is DivisionByZero at the operator (not the catch-all RuntimeError), the same position on every back end (jit)."
+desc = "Modulo by zero is DivisionByZero at the operator (not the catch-all RuntimeError), the same position on every back end (jit, prl and inline_jit)."
 tier = "slow"
 kind = "negative"
 case = "../../../cases/linear/faults/modulo_by_zero.cml"
 args = ["${case}", "${backend}"]
-backends = ["jit", "prl"]
+backends = ["jit", "prl", "inline_jit"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_code = "0x04000001"
@@ -2527,12 +2527,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_index_out_of_range"
-desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it is not reported as the catch-all RuntimeError at the start of the function (jit)."
+desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it is not reported as the catch-all RuntimeError at the start of the function (jit, prl and inline_jit)."
 tier = "slow"
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_out_of_range.cml"
 args = ["${case}", "${backend}"]
-backends = ["jit", "prl"]
+backends = ["jit", "prl", "inline_jit"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_code = "0x04000002"
@@ -2545,12 +2545,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_index_negative"
-desc = "A negative array index is IndexOutOfRange with the index as written"
+desc = "A negative array index is IndexOutOfRange with the index as written (jit, prl and inline_jit)."
 tier = "slow"
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_negative.cml"
 args = ["${case}", "${backend}"]
-backends = ["jit", "prl"]
+backends = ["jit", "prl", "inline_jit"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_code = "0x04000002"
@@ -2576,74 +2576,6 @@ expect_diagnostic_line = 7
 expect_diagnostic_column = 16
 expect_output_contains = ["Attempted division by zero."]
 expect_output_not_contains = ["Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "divide_by_zero_hot.inline_jit"
-desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (inline_jit)."
-tier = "slow"
-kind = "negative"
-case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
-args = ["${case}", "${run_inline_jit}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 28
-expect_output_contains = ["145", "Attempted division by zero."]
-expect_output_not_contains = ["not reached", "Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "modulo_by_zero.inline_jit"
-desc = "Modulo by zero is DivisionByZero at the operator (not the catch-all RuntimeError), the same position on every back end (inline_jit)."
-tier = "slow"
-kind = "negative"
-case = "../../../cases/linear/faults/modulo_by_zero.cml"
-args = ["${case}", "${run_inline_jit}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
-expect_diagnostic_code = "0x04000001"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 28
-expect_output_contains = ["87", "Attempted division by zero."]
-expect_output_not_contains = ["not reached", "Floating point exception"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "array_index_out_of_range.inline_jit"
-desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it is not reported as the catch-all RuntimeError at the start of the function (inline_jit)."
-tier = "slow"
-kind = "negative"
-case = "../../../cases/linear/faults/array_index_out_of_range.cml"
-args = ["${case}", "${run_inline_jit}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
-expect_diagnostic_code = "0x04000002"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 14
-expect_output_contains = ["Index 5 is out of range for an array of length 3."]
-expect_output_not_contains = ["not reached"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
-[[tests]]
-name = "array_index_negative.inline_jit"
-desc = "A negative array index is IndexOutOfRange with the index as written (inline_jit)."
-tier = "slow"
-kind = "negative"
-case = "../../../cases/linear/faults/array_index_negative.cml"
-args = ["${case}", "${run_inline_jit}"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
-expect_diagnostic_code = "0x04000002"
-expect_diagnostic_line = 7
-expect_diagnostic_column = 14
-expect_output_contains = ["Index -1 is out of range for an array of length 3."]
-expect_output_not_contains = ["not reached"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
