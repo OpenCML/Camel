@@ -908,3 +908,7 @@
 
 ## 2026-12-29T06:26+08:00 D-1229-72：385 记录手工补=merge --no-ff --no-commit -X no-renames record/promotion-385-ed76295d4b4b（逐次耗时表不带）；387 发布后同法
 - 记录没落根因：git 把「删最旧的记录、加新记录」认成改名，两边各改名→冲突；已修（fsh-dev `1f93a6b9dc`：不再找改名、被拒写出冲突文件名）。**385 手工补命令**：`git merge --no-ff --no-commit -X no-renames record/promotion-385-ed76295d4b4b`，逐次耗时表照旧不带进树；**387 用旧工具，记录多半也落不了，发布后照同一条命令补**。已转 seat-2。
+
+## 2026-12-29T06:42+08:00 记录 385 手工落（71e801926d6f，-X no-renames、去 durations、retention 丢 383）；387 measure 13m29s
+- seat-2 按 D-1229-72：`git merge --no-ff --no-commit -X no-renames 9f924371`（0 冲突）→ 去 `2026-12-29-promotion-385-durations.tsv`（不进树）→ **retention KEEP=2 丢最旧 383**（树内 384/385）→ commit → push。**落点 `71e801926d6fe32edb3a3a9dcb17c25617bba95c`（06:00:42）**；第二父 `9f924371ee01ba88f463cec9c70a74f778f60402`、`is-ancestor 9f924371ee01 <landing>` rc=0；diff 第一父..落点 = 2 files（R089/R092，+77/−33）；树内 `internal/reports/2026-12-29` = promotion-384-{reds,record}、promotion-385-{reds,record}、promotion-reds-cards.tsv（无 383、无 durations）；internal 文件数 300（帽 300）；push `46b0fdcaf9c..71e801926d6`。**新红表基线 = 2026-12-29-promotion-385-reds.tsv。** 中间被非快进拒 3 次（尖连动 46b0fdcaf9c→71e801926d），按换尖重来循环。
+- **387**：job `20261228-214734-699ed450`、pin `699ed4505356`、run `20261229_054738_5376_l8o9`、slot 0；06:01 `phase measure, elapsed 13m29s`；develop 仍 `ed76295d4b4b`。发布后记录落不上照同法补（`-X no-renames`+丢 durations+retention keep 2）。
