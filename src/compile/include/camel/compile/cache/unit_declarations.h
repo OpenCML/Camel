@@ -25,6 +25,18 @@
  * none of these fields carries none of them, and a declaration whose signature names a type
  * variable or whose rule applies under a condition is stated plain and read from its source span.
  *
+ * An ordinary declaration's row also states the facts of its declaration where it can. A
+ * non-generic function states the index of its closed signature (`sig`, the same table a native
+ * declaration's signature names). A type states one of: `native=1`, a native type's identity; a
+ * local non-generic struct (`struct=1`, its fields as `fields`: `name:index` items separated by
+ * commas, `-` for none); a local non-generic enum (`enum=1`, its variants as `variants`: items
+ * separated by `;`, each `name:u` for a unit variant, `name:t:index,index` for a tuple variant or
+ * `name:s:field=index,field=index` for a struct variant); or an alias (`alias=1`, its target entry
+ * as `type`). A top-level value states its type entry (`type`), its constant (`data`: one of
+ * `b:0`, `b:1`, `i32:<decimal>`, `i64:<decimal>`, `f32:<8 hex digits>`, `f64:<16 hex digits>`,
+ * `s:<hex>`) or `init=none` when it has no initializer, and `declared=1` when it declares its type.
+ * A declaration whose facts cannot be stated stays a plain row and is read from its source span.
+ *
  * A tag or resource declaration's row also states the facts of its declaration instead of its
  * text. A tag's row carries the places it applies to (`on`, the words `func`, `type`, `field`,
  * `nodes`, `param` in that order, `-` for none), its parameters (`params`: `name:kind` items
@@ -91,9 +103,12 @@ inline constexpr std::string_view kDeclarationsMagic = "CAMELCMD";
 /// a native declaration; a record written before it is read from the unit's source. Version 6: a
 /// tag's or resource's row states the facts of its declaration (`on`, `params`, `typeparams`,
 /// `fparams`, `aliases`, `when` for a tag; `mods`, `members` for a resource), and a `params` item
-/// names a value parameter's type by its entry in the unit's type table; a record written before
-/// it is read from the unit's source.
-inline constexpr std::uint32_t kDeclarationsVersion = 6;
+/// names a value parameter's type by its entry in the unit's type table. Version 7: an ordinary
+/// declaration's row states its facts -- a non-generic function's signature entry, a type's
+/// structure or native identity or alias type entry, a value's type entry and its scalar constant
+/// -- so the unit's declarations can be read without its source; a record written before it is
+/// read from the unit's source.
+inline constexpr std::uint32_t kDeclarationsVersion = 7;
 
 /// The declaration facts of one unit.
 struct UnitDeclarations {

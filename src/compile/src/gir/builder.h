@@ -569,6 +569,42 @@ class Builder {
     bool declareUnitBeforeParse(
         const camel::core::module::module_ptr_t &module,
         std::unique_ptr<camel::compile::gct::Tree> &tree);
+    /// Declares a unit whose declarations the record states as facts before any source is read:
+    /// the record's rows carry a function's closed signature, a type's structure, a value's
+    /// constant, and an operator declaration's signature, so the declaration tree is made from
+    /// the rows and no declaration text is parsed. Only a unit whose every row states its facts
+    /// is declared this way; true when the module is declared this way (`tree` is its declaration
+    /// tree), false leaves the module to the source path, with nothing of the module changed.
+    bool declareUnitFromCatalogueFacts(
+        const camel::core::module::module_ptr_t &module,
+        const camel::compile::cache::UnitCacheReading &reading,
+        std::unique_ptr<camel::compile::gct::Tree> &tree);
+    /// The imports a record names, compiled to their declarations and checked against the closure
+    /// the record states, their bindings noted on the module in the order they were written.
+    /// `readCatalogueDeclarations` and `declareUnitFromCatalogueFacts` both take the record's
+    /// imports this way. False leaves the module to the source path.
+    bool adoptCatalogueImports(
+        const camel::core::module::module_ptr_t &module,
+        const camel::compile::cache::UnitRecord &record);
+    /// The first half of `adoptCatalogueImports`: the imports are compiled to their declarations
+    /// and the closure the record states is checked against the records they carry, nothing is
+    /// noted on the module. A unit whose facts are read before its record is taken compiles its
+    /// imports with this, so a record the read then declines leaves the module's import bindings
+    /// to the path that takes it.
+    bool prepareCatalogueImports(
+        const camel::core::module::module_ptr_t &module,
+        const camel::compile::cache::UnitRecord &record);
+    /// The second half of `adoptCatalogueImports`: the record's import statements are replayed on
+    /// the module in the order they were written, the bindings the construction tree would note.
+    bool noteCatalogueImports(
+        const camel::core::module::module_ptr_t &module,
+        const camel::compile::cache::UnitRecord &record);
+    /// Declares the declarations a unit's record states as facts that are no row of its
+    /// declaration catalogue: the tags and resources the record carries. Called by the
+    /// declaration of every unit whose catalogue the record states, after the root graph exists
+    /// and before the module's names are read; a unit declared from its record's rows keeps the
+    /// rows' own tags and resources instead.
+    void declareCatalogueAuxRows(const camel::core::module::module_ptr_t &module);
     /// Reads the record of a unit whose source is not parsed and rebuilds its declarations from
     /// the catalogue the record carries: every row slice is parsed as the source text the row
     /// names, lowered into one construction tree in the order the rows stand in the source, and
@@ -730,6 +766,12 @@ class Builder {
     /// `readUnitFromTheCache` and `finishUnitCache` each take it at their point.
     std::vector<camel::compile::cache::UnitInterfaceTemplate>
     templateInterfaceFacts(const ModuleUnit &unit, std::set<std::string> *reached = nullptr) const;
+    /// Whether the declaration writes a default on one of its parameters. A parameter without one
+    /// keeps its place in the list with a null expression, so the list being there says nothing.
+    /// A row cannot state a default, so such a declaration stays a plain row and is parsed from
+    /// its text: the writer and the check that reads the rows' facts back agree by asking this.
+    static bool
+    writesParameterDefault(const camel::compile::gct::Tree::ParameterDefaults *defaults);
     /// The unit's declaration catalogue: one row for each top-level declaration the interface
     /// carries (an exported one, one a generic reaches, or one a load has to register), with its
     /// text's span and hash, its namespace and `using` bindings. The inferred facts are filled
@@ -773,11 +815,13 @@ class Builder {
     /// `loadUnitBodyIntoProgram` a hit uses; a refusal is not a hit. The trial leaves no graph
     /// bound in the scratch program. `captures` receives, per body graph in the body's order, the
     /// capture names the loaded graph holds: a hit needs them to restore the captures its callers
-    /// pass, and a trial that fails leaves it empty.
+    /// pass, and a trial that fails leaves it empty. `types`, when given, resolves the body's
+    /// named types: a unit's facts are tried before the unit is declared, against the types the
+    /// rows describe; without it the program's units answer.
     bool trialLoadCachedBody(
         const camel::compile::cache::UnitBody &body, camel::runtime::GraphId firstGraphId,
         camel::runtime::GraphId unitRoot, std::vector<std::vector<std::string>> &captures,
-        std::string &why);
+        std::string &why, const camel::core::type::StableTypeContext *types = nullptr);
     /// Resolves the named struct and enum declarations a cached body's type table describes
     /// against the modules of this program.
     camel::core::type::StableTypeContext stableTypeContext() const;
@@ -6342,6 +6386,21 @@ class Builder {
         // indices name is carried into the unit's own table before anything new is added to it.
         std::unordered_map<const camel::core::module::Module *, std::vector<std::string>>
             catalogueTypeTables_;
+        // The declarations rows a unit declared from its record's facts keeps: the rows state the
+        // declarations themselves, so the interface the declaration froze is already written from
+        // them and the unit's rows are not read from its tree again.
+        std::unordered_map<const camel::core::module::Module *, std::vector<std::string>>
+            catalogueFactRows_;
+        // The modules whose declaration catalogue was read from a record that states the
+        // declarations as facts: their rows are the record's and none of them is parsed.
+        std::unordered_set<const camel::core::module::Module *> catalogueFactModules_;
+        // The rows a unit's declaration catalogue is written from: a unit declared from its
+        // record's facts writes the rows the record states, not rows read from its tree again.
+        const std::vector<std::string> *
+        catalogueStoredRows(const camel::core::module::Module &module) const {
+            const auto found = catalogueFactRows_.find(&module);
+            return found == catalogueFactRows_.end() ? nullptr : &found->second;
+        }
         // ---- What is true of the program, kept once and reached by every unit builder ----
         // These are the build tables a graph, a declaration, a type or a body names: a unit's build
         // reads what another unit's build wrote and the link reads what every unit wrote, so they

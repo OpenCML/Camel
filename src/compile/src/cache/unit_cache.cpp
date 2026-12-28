@@ -694,6 +694,7 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
     UnitCacheReading reading;
     reading.record        = std::move(record);
     reading.recordPresent = recordPresent;
+    reading.importsKey    = fieldOf(fields, "imports");
     if (payload > 0) {
         // The unit's own bytes sit after the record: the body `unit_body.h` formats, which is what
         // a load would take. It is read and parsed even though nothing here loads it, because a
