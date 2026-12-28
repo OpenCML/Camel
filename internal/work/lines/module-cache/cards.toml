@@ -49,3 +49,9 @@ id = "C-1216-1116"
 do = "读记录开销（D-1229-57 卡三，after 1115，并 932）：记录只读一次、二进制作、按需解码；mtime 与大小没变不重算内容散列（cache.cn.md §4）；空程序 prelude 热编译 ≤ 关一半；五程序 15 中位不慢于关；点名前后逐项毫秒。"
 done = "记录只读一次、二进制、按需解码；未变不重算内容散列；空程序 prelude 热编译 ≤ 关一半；五程序 15 中位不慢于关；点名前后毫秒；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-1115"]
+
+[[card]]
+id = "C-1216-1121"
+do = "1088 ⑤ 另立：函数体里的 rule 声明（现 builder 报 RuleDecl not a statement）——建建图器体规则：身份=所在函数引用+序号、块内表示、装载登记进本程序规则表并换编号（删 ruleCacheReason/ruleNumberInBody 特例）。"
+done = "体规则可编译运行、编号不随源序、旧特例删净；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+after = ["C-1216-1088"]
