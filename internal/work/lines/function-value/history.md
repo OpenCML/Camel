@@ -432,3 +432,6 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 ## 2026-12-28T07:36+08:00 1025 枝消息修正（d4bd01ddc2=9f9d93bac8 同树）；1042 已起（b5f869c500 上）
 - **1025 枝**：lane-nvm-residual 15:02:27 amend 了提交消息（原消息被 PowerShell 压成单行 1878 字符）；`d4bd01ddc2`（Q 批钉的）与现枝尖 `9f9d93bac8` **树相同** `fae73dce6d`，只消息不同（23 行）。Q 批照 d4bd 合，落点说明写一句“按 d4bd 合入、与枝尖 9f9d 同树”；lanen 读数重取在 9f9d 上：b1 251=239/8/known4、b2 515=512/3、b3 431/428/3、b4 slow 2/2；-Changed（底 17bbe0fa3f）跑完后报（NEW 0 则追记）。已告 lane-nvm-residual 1025 枝条不再动。
 - **1042 已起（lane-nvm-residual，15:18）**：枝 `lane/C-1216-1042-graph-encode-func-callee` 从 `b5f869c500`（1000 枝尖）起，修一笔接在它上（一枝含 1000+修，同批落）；先复现 `compositions.hessian_of_a_quadratic.prl` rc=134（`graph_encode.cpp:505` `calleeNamed` draft=None/frozen=Value；deferred 编码静态函数值规则实例），一处修；四后端 4/4 + -Changed NEW 0 + rules/guards/AST/traces + merge-tree。到之前 1000 不动。
+
+## 2026-12-28T07:52+08:00 1025 的 -Changed 大跑（454 plan/6130 项）被 lane-nvm-residual 停掉让 1042 构建；不补跑（Q 批 + 晋级整层覆盖）
+- lane-nvm-residual：1025 的 -Changed 大跑（-Changed 规则选中 454 plan/6130 项，实际跑 7569 项）已跑 2168 pass/0 fail，但它占着 fn-values 的 host checkout，1042 的构建被 noslot（checkout held）挡住，用 `-Cancel -CancelCheckout` 停掉（state=cancelled，checkout 已释放）→ 1042 的 b5f869c500 构建在跑。**处置**：不补跑；Q 批已带 1025（seat-1 树 15:03 合入 3f5c2e825e），其余由晋级整层覆盖；已跑段写进交回；1042 读数可改点名计划 + 对 375 逐名比。
