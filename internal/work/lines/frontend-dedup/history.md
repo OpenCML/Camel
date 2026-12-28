@@ -659,3 +659,11 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 
 ## 2026-12-28T20:09+08:00 D-1228-168 另记（1047 第四步）：recordUnpackFacts 双报收成只由检查器报
 - 另记（不急，放进 1047 第四步）：`type_checker.cpp` 的 `recordUnpackFacts` 注释写着「旧 GIR 保留它的报告到 S4」→ 解构个数不符有两处各报一次；第四步收成只由检查器报、注释随之删掉（规则 30 记「一处」）；已转 lane-frontend-typing。
+
+## 2026-12-28T20:20+08:00 1014 交回入 B（枝 77b2ea396b）：收窄门成一般规则；余量开 1062/1063
+- **1014 交回**（lane-loop-delivery）：枝 `lane/C-1216-1014-last-two-fallbacks@77b2ea396b`（父 `00003f84df`，底 `d3eeecd952`；2 笔；树净；3 文件 +105/−10 净 +95：`gir/overload_candidates.cpp` +85（`sameWrittenSignature` :84、两处调用 :1009/:1060）、`typecheck/overload_resolver.cpp` +14/−5、`typecheck/type_checker.cpp` +6/−5）；`merge-tree` 对 `b781c70c8f` rc=0 树 `34650aa44e`。
+- **`-Changed -Check ast-hashes,process-traces`**（真编译 run `20261228_194944_63480_xgbo`）：4806/4786/8/12；`[NEW] 0`（对 376；8 红逐名对 377 表全既有——transpose_loop_condition_reads_state、open_shape_loop_round_counts.nvm/.fvm、narrow_argmax、camel_inline.fs_copies_order、binary_roundtrip、returned_closure_captures、gpu_scope.placement_without_a_device）；`compile.array_shape/range_subscript_value` 转绿；`BUILD_SECONDS=64.6`、`BUILD_EXIT=0`、`build slot returned` 行（19:53:12，waited 76 s、slot 2）；ast-hashes exit 0；process-traces report-only 既有 1570；doc-links 0。
+- **四后端**（run `20261228_201028_54052_vupn`）：266/265/0/**1 not comparable** = `modules.rules/rules.library_verdicts_are_exactly_these`（墙钟 60 s 上限时、load 87.86/90.64；按规则 28 不追负载、不重跑，留合并/晋级读数处置）。
+- **规则 29 无改期望**（只 3 个源文件、0 用例/期望/golden/说明）；**规则 30**：① 「规则与声明是否同一张写过载」只在 `sameWrittenSignature`（:84）一处判，两处（`:1009` 规则吞声明、`:1060` 声明并入规则）调同一行，旧两处 `toString() !=` 删净；② 刀5 建图器 Undecided 兜底旧路按卡留后；③ 4806 例 0 新红、266 例 0 红 + 1 不可比。探针未进提交（dirty 4 文件清回、1 源文件 amend）。
+- **刀3 门代码**（已转决策者）：`sameWrittenSignature`（norm 参数在前、with 参数在后、逐位 `typeEqualsIgnoringResources`、比结果类型；不看内核名/URI、不按 with/norm 名或参数个数特判）+ 两处 `if (!sameWrittenSignature(kept.signature, candidate.signature)) continue;`。
+- **余量**：刀4（native 声明 with/默认/资源由检查器定，**登记处待决策者裁**）、刀5（删建图器 Undecided 兜底，待刀4）、④（走查期 untyped→「按实例再选」，after=1014 或带账）→ **开卡 1062（刀4→刀5）、1063（④）**；1014 随 B 落地后关 1014（①②③ 已落）。B 清单：1052 第一 + 1038 + tiles + 1047-① + 1014 + 1053。
