@@ -858,3 +858,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-29T03:40+08:00 382 已发布（develop 5b17507d845b；记录枝合入 integration）；批 6 落 2c364a21a0
 - 晋级 382（job 20261228-191315-5b17507d，pin 5b17507d845b，run 20261229_031319_42012_m4kz）：publish 完成——`record/promotion-382-5b17507d845b` 推到 origin；tag promotion/382；develop = **5b17507d845b733598fe16cdf5ad1cd2b00c9cca**；publish-records 把 45ae918336822efda0afe943b0bf72e862277fe9 推上 integration（02:37:10 UTC，即 03:37:10+08；记录枝两笔：7a2ea91037 records、35027ff875 durations）。**382 已发布。**
 - 批 6（1093+1078）落 **2c364a21a0**（03:36:10，EXIT=0，pushed；25 文件 +841/−171；moved-entries 8984→8985 1 added；BUILD_SECONDS 446.7、ccache 252/134、regenerate 123.8 s；traces 5 笔 2 读 0 traces；guards 300/300、83880/85000；1093 合入 81826d2bc8、1078 合入 5c1d68b78e1a；两枝已删）。关 1093、1078。
+
+## 2026-12-29T03:53+08:00 批 7 落 572c49a50a：1085 关
+- 批 7（1085+1058+1091）落 **572c49a50a35fd2951ad6ba635fc9fcab38f73fc**（base 7d5ccafd06；03:52:39，EXIT=0；1085 合入 ca02a985a904；builds 1、551.1 s；total 791.8 s；12 文件 +355/−219）。1085 pin 39f4950b80 为尖祖先（rc=0）。**关 C-1216-1085（记 572c49a50a）**。
