@@ -7,3 +7,8 @@ done = "余量清零或写明余项归属；旧路删净（一处）；guards/AS
 id = "C-1216-1028"
 do = "S5 后半：表索引收进函数值——tableForGraph 121、tableForEntry 7、Program::envTables_ 30、graphTables_ 16、rebind 17；S5 判据余项；承 1025（adoptProgram/applier/transforms 7/env_table owner_ 收完）。"
 done = "表索引与 rebind 清零或写明余项归属；旧路删净（一处）；guards/AST/traces；规则 29/30；树净/枝尖/merge-tree；-Changed NEW 0。"
+
+[[card]]
+id = "C-1216-1042"
+do = "1000 换底后 compositions.hessian_of_a_quadratic.prl SIGABRT：graph_encode.cpp:505 自检 draft Func callee=None vs frozen=Value（延后填的函数值律实例；edd8eb0594/1004 只开 Value↔Name 口）；修自检/延后 callee（1017 也撞），与 1000 同批落。"
+done = "hessian.prl 绿；自检对延后 Func callee 判对；一处修；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
