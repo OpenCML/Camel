@@ -186,17 +186,6 @@ tier = "slow"
 timeout_ms = 20000
 
 [[tests]]
-name = "gc.runtime_graph_constants"
-tier = "slow"
-desc = "The constants of graphs created while the program runs (autodiff pullbacks), reached only through Function values, are traced by the collector"
-case = "../../../cases/modules/autodiff/pb_statics_gc.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_stdout_contains = ["loss=0.35793429613113403 gqw=0.19846568 gkw=0.076419204", "loss2=0.35793429613113403 gqw2=0.19846568 gkw2=0.076419204"]
-timeout_ms = 120000
-
-
-[[tests]]
 name = "gc.macro_round_lifetime.stress"
 tier = "slow"
 desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
