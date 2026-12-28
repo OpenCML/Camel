@@ -407,3 +407,9 @@
 - **开卡 `C-1216-1088`**（module-cache；do 189 字）：①③④⑤⑥ + ②/#impl 不重做；排队：974/1078 落点后接（1081 验证、1078 本线在做、1088 随后；1079/1023 等决策者次序）。
 
 ## 2026-12-29T00:51+08:00 关卡 C-1216-1043（fbf9aea9bb）：落 fbf9aea9bb（lane/C-1216-1043-attr-key-identity）：attr 键按身份、显示名回原名；两同名 tag 的 ATTR 键分开、facts 各归各家；-Changed 5401 项 NEW 0；AST 0 stale；guards/traces/doc-links 过；树净。
+
+## 2026-12-29T01:56+08:00 D-1229-29：1079① 即做（lane-moved-witness）；1091 开卡并改口径
+- 1079 卡：①删 `module_source.cpp` 的 declarationChoiceText/dumpDeclarationChoices/CAMEL_TEST_DECLARATION_CHOICES 整段导出（601/606/688 调用点）；**现在就单独做一小笔**，②③留卡后做；原「三条读路径同声明」改由现有冷热对照用例看输出（规则 29 单列）；不往 check-env-switches ledger 添条目。派 lane-moved-witness（新枝从届尖；-Changed fast 期望 `registry.no_env_switches` 转绿）。
+- 新红 `defun.family_shape.by_structure` → **开 `C-1216-1091`**（module-cache；do 改口径：先读哪条断言不过/实际输出；嫌疑 1073 或闭包那几笔（1013 不排除）；若只是图上闭包数/间接调用数随建图变了说清为什么变，不直接改期望；派 lane-moved-witness 排在 1079 后）。
+- 卡表加两行 `compositions grad_vmap_f.fvm → C-1216-1083`、`compositions grad_vmap_f.prl → C-1216-1084`（与已册 .jit/.nvm 同一件事：grad(vmap(f)) 末尾停在被捕获的闭包）。
+- 1086 三例核对：simplify DREF 4 处 NoMatch、opt::inline 作值 GenericFunctionAsValue、growth_budget 同形态 → 检查器没写对，需补 fitValue/fitPartial 再删 bindGenericAs with 个数比较（lane-rule-engine-b，1058 交回后同车道）。
