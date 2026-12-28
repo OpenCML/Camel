@@ -60,3 +60,7 @@ id = "C-1216-1031"
 do = "9 条 slow 红（hessian 两例×4/×1、mixed_loop_answer_gradient×4）在 1000 枝（底 f4c90555bf 含批 J）读得；归因未定：先在含批 J、不含 1000 的尖上点名，尖上红再按批 J 合并链逐枝（982/1011/1026）查。读数见 history。"
 done = "9 条慢红转绿（对 374/373 表 NEW 0）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
+[[card]]
+id = "C-1216-1033"
+do = "375 唯一新红 benchmarks.rq3.rnn_residual.prl：forward_only 实跑 live_blocks=-1 bytes=-524288（期望 0）；fvm/nvm/jit 过；374 过；批 J 后出现，疑 1026 pullback LoopReaders 默认 true→false，次查 1011/982；复现、定因、修或回退。"
+done = "rnn_residual.prl 四后端绿（期望 0）；对 374 表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
