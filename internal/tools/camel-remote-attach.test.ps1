@@ -82,5 +82,32 @@ fs.writeSync(1, '__CAMEL_REMOTE_ATTACH_END__\n')
 } finally {
     Remove-Item -Recurse -Force $scratch
 }
+# A step before the run has started waits for a host that is out of reach, and stops at the limit.
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('camel-reach-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $scratch | Out-Null
+try {
+    [IO.File]::WriteAllText((Join-Path $scratch 'ssh.mjs'), @'
+import fs from 'fs'
+import path from 'path'
+const file = path.join(import.meta.dirname, 'tries')
+const n = fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8')) : 0
+fs.writeFileSync(file, String(n + 1))
+process.exit(n < Number(process.env.DOWN) ? 255 : 0)
+'@)
+    [IO.File]::WriteAllText((Join-Path $scratch 'ssh.cmd'), "@node `"%~dp0ssh.mjs`" %*`r`n")
+    $CamelAttachPauseSeconds = 0
+    $ssh = Join-Path $scratch 'ssh.cmd'
+    $env:DOWN = '2'
+    $answer = Wait-CamelHost -SshExe $ssh -SshHost 'host' -Step 'the push' 6>$null
+    Check 'a host that comes back is waited for' ($answer -eq $true -and [IO.File]::ReadAllText((Join-Path $scratch 'tries')) -eq '3') "$answer"
+    $env:DOWN = '99'
+    $CamelReachLimitSeconds = 0
+    $answer = Wait-CamelHost -SshExe $ssh -SshHost 'host' -Step 'the push' 6>$null
+    Check 'a host that stays away ends the wait at the limit' ($answer -eq $false) "$answer"
+} finally {
+    Remove-Item -Recurse -Force $scratch
+}
+$remote = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'camel-remote.ps1'))
+Check 'the sync, the push and the copy each wait before another try' ([regex]::Matches($remote, 'Wait-CamelHost -SshExe').Count -eq 4) ''
 Write-Host ("{0} checks, {1} failed" -f $script:checked, $script:failed)
 if ($script:failed -gt 0) { exit 1 }
