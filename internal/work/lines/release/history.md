@@ -921,3 +921,6 @@
 ## 2026-12-29T06:50+08:00 清理：679 枝删（两枝）；1085/908 归档后删；主检出快进到 develop（ed76295d4b4b）
 - 提醒：落后 integration >100 笔的枝。核对后处理：`lane/C-1216-679-tiles-loop-segments` @5e4fa6561b（卡 679 已闭、无 worktree、不属 develop）→ 存 `wip/679-tiles-loop-segments` 后删；`lane/C-1216-679-loop-body-arms` @6546e87245（已在 integration 内）→ 直接删；`lane/C-1216-1085-loop-each` @38e4ff809c（无卡、无 worktree）→ 存 `wip/1085-loop-each` 后删；`lane/C-1216-908-g5-fold-overload` @954aa4264b（908 卡仍在 red-tests、无 worktree，旧 archive 标 e3b0abf96d）→ 存 `wip/908-g5-fold-overload` 后删。其余 >100 落后枝都在工作树（车道在做），不动。
 - **主检出 `D:\Projects\Camel`**：干净停在 develop、落后 origin/develop 32 → `git merge --ff-only origin/develop` → `ed76295d4b4b`，porcelain 0（只做 ff）。
+
+## 2026-12-29T07:14+08:00 批 14 已起（06:14:0x）：单枝 1115 甲-1；pin dcee2193d7ee
+- 单枝 **1115 甲-1**：pin `dcee2193d7ee65f8071bdf75872dc28ce323acb8`（枝 lane/C-1216-1115-facts-path，底 d3d2772c5abc，5 文件 +301/−129）；枝尖==pin；无 --allow-revert、`--atomic --push`、只编译，日志 `batchAT-1115.log`。起前对现尖 `08cda8255006`（==ls-remote）重核 merge-tree rc=0 树 a9e4ee6b4dcb diff 5、revertRisks 0、seat 切尖干净。1118 第一笔未交回（未绿）、1086 未动，均未入。读数基线：384（当时无 385 记录；现尖已有 385 记录 a24ece134f1）。落点出报 sha/父/树/exit/build/moved。
