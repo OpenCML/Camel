@@ -3496,6 +3496,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
+name = "identity_each_grad"
+desc = "The identity `each` -- a body that hands out the element itself -- copies its space, so its transpose returns the value's cotangent to the space: the array [w, 2w, 4w] built from the differentiated w sums to 14.0 with gradient 7.0, and the stream [2w, 4w, 8w] a loop delivers (read through a callee parameter) sums to 28.0 with gradient 14.0, on every back end."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/identity_each_grad.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "idArray 14.0 grad 7.0\nidStream 28.0 grad 14.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "filtered_each_refused.array"
 desc = "A filtered `each` whose body hands the element itself back, over an array that carries a gradient built in the differentiated function: the EACH's tape records only the kept rounds and no round position, so the element cotangent has no place to return to; refused by name at the EACH, in the words the computing-body rule uses for the same shape, and no value is printed."
 kind = "negative"
@@ -3555,6 +3568,54 @@ expect_diagnostic_name = "RuntimeDiag::RuntimeError"
 expect_diagnostic_line = 13
 expect_diagnostic_column = 13
 expect_stderr_contains = ["autodiff: an 'each' that filters or collects its rounds in arrival order and whose iterated array or stream carries a gradient has no rule for that gradient yet"]
+expect_stdout_not_contains = ["loss "]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "identity_each_refused.keyed"
+desc = "A keyed `each` whose body hands the key itself back, over an array that carries a gradient built in the caller and read through a callee parameter: the body's result is the key port, so the identity classification sees it, but the value is a Map with no tangent and its keys are not the space; refused by name at the EACH with the sentence a computing keyed body gets, and no value is printed."
+kind = "negative"
+case = "../../../cases/modules/autodiff/identity_each_refused_keyed.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_line = 13
+expect_diagnostic_column = 13
+expect_stderr_contains = ["autodiff: a keyed 'each' has no derivative rule"]
+expect_stdout_not_contains = ["loss "]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "identity_each_refused.spread"
+desc = "An `each` whose round hands out a run (`...row`) and whose body's result is the element port, over a nested array that carries a gradient: the value is the space flattened, so the flat cotangent would have to be split by each round's run length, which no positional rule places; refused by name at the EACH with the sentence a computing body of the same shape gets, and no value is printed."
+kind = "negative"
+case = "../../../cases/modules/autodiff/identity_each_refused_spread.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_line = 19
+expect_diagnostic_column = 14
+expect_stderr_contains = ["autodiff: an 'each' whose round hands out a run has no derivative rule"]
+expect_stdout_not_contains = ["loss "]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "identity_each_refused.several"
+desc = "An `each` over a pulled tuple space `(xs, s)` whose body hands out the stream component `y` (a stream port of the region), over a space that carries a gradient raised in the caller and read through a callee parameter: the space is a tuple, not one array or stream, and the rounds end at the shortest component, so its cotangent is per component and a stream's later positions have no round; refused by name at the EACH with the sentence a computing body over such a space gets, and no value is printed."
+kind = "negative"
+case = "../../../cases/modules/autodiff/identity_each_refused_several.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::RuntimeError"
+expect_diagnostic_line = 18
+expect_diagnostic_column = 14
+expect_stderr_contains = ["autodiff: an 'each' whose iterated space is not one array or stream and whose elements can carry a gradient has no derivative rule"]
 expect_stdout_not_contains = ["loss "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000

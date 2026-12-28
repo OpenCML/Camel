@@ -1,0 +1,37 @@
+/**
+ * The identity `each` -- a body that hands out the element itself -- copies its space, so its
+ * transpose is the identity: the space's cotangent is the value's own cotangent. Both spaces are
+ * built from the differentiated `w` at w = 2. The array `[w, 2w, 4w]` sums to 7w (14.0) with
+ * gradient 7.0; the stream a loop delivers, `[2w, 4w, 8w]`, sums to 14w (28.0) with gradient
+ * 14.0. The stream is read through a callee parameter: a derivative reads a stream at a call
+ * boundary, and the identity transpose returns its positions to the delivering loop.
+ */
+import { with_grad } from autodiff
+
+func sumArray(xs: float[]) => float {
+    return (loop s = 0.0 for x in xs do s + x)->last
+}
+
+func idStreamEach(s: float..) => float {
+    let ys = each for x in s do x
+    return sumArray(ys->collect)
+}
+
+with <w: float>
+func idArray() => float {
+    let s = [w, w * 2.0, w * 4.0]
+    return sumArray(each for x in s do x)
+}
+
+with <w: float>
+func idStream(a: float) => float {
+    let s = loop v = w while v < 10.0 do v * 2.0 + a
+    return idStreamEach(s)
+}
+
+func main() sync {
+    let (av, ag) = with_grad(idArray)<2.0>()
+    println('idArray {} grad {}'->format<av, ag>)
+    let (sv, sg) = with_grad(idStream)<2.0>(0.0)
+    println('idStream {} grad {}'->format<sv, sg>)
+}
