@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 #include "program_index.h"
+#include "camel/core/operator_table.h"
 #include "camel/execute/node_step.h"
+#include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/program.h"
@@ -60,6 +62,36 @@ namespace {
 /// Positions of ordinary ports in ProgramIndex::inheritedPortNames_ start here; `with` ports
 /// are below.
 constexpr size_t kNormPortBase = size_t{1} << 20;
+
+/// The stored kind of a node a view shows. The index's node records name the stored kind; a
+/// graph no program holds is read through its view, whose kinds are the view's own.
+GCNodeKind storedKindOf(camel::graph::NodeKind kind) {
+    switch (kind) {
+    case camel::graph::NodeKind::Data:
+        return GCNodeKind::Data;
+    case camel::graph::NodeKind::Port:
+        return GCNodeKind::Port;
+    case camel::graph::NodeKind::Oper:
+        return GCNodeKind::Oper;
+    case camel::graph::NodeKind::Func:
+        return GCNodeKind::Func;
+    case camel::graph::NodeKind::Call:
+        return GCNodeKind::Call;
+    case camel::graph::NodeKind::Bind:
+        return GCNodeKind::Bind;
+    case camel::graph::NodeKind::Pick:
+        return GCNodeKind::Pick;
+    case camel::graph::NodeKind::Loop:
+        return GCNodeKind::Loop;
+    case camel::graph::NodeKind::Gate:
+        return GCNodeKind::Gate;
+    case camel::graph::NodeKind::Each:
+        return GCNodeKind::Each;
+    case camel::graph::NodeKind::Join:
+        return GCNodeKind::Join;
+    }
+    return GCNodeKind::Data;
+}
 
 std::string normalisedPath(const std::string &path) {
     std::error_code ec;
@@ -775,9 +807,10 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
     // from inside the program: it builds a program of its own and schedules that, so the debugger
     // stands in a graph no program of the session has -- `pairing::graphOf` names exactly this
     // case ("a graph of an earlier run, or of another program"). Its nodes have no source line and
-    // no breakpoint can be resolved in it, but the run is the one the user asked for: the graph is
-    // shown as one with no nodes instead of the session ending. `ASSERT` is `((void)0)` in the
-    // build that ships, so the two checks that stood here were a dereference of null.
+    // no breakpoint can be resolved in it, but a node step still reaches them: the index keeps the
+    // nodes the graph carries, with their labels, so the walk stops at the nodes and fusion groups
+    // the run reaches. `ASSERT` is `((void)0)` in the build that ships, so the two checks that
+    // stood here were a dereference of null.
     const camel::runtime::Program *programOfGraph =
         gImpl != nullptr && ctx_ != nullptr ? ctx_->programOfRuntimeGraph(*gImpl) : nullptr;
     if (programOfGraph == nullptr) {
@@ -786,8 +819,83 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
         unpaired->name    = std::string(g->name());
         unpaired->display = unpaired->name;
         unpaired->role    = GraphRole::Function;
-        GraphInfo &kept   = *unpaired;
-        graphs_[g]        = std::move(unpaired);
+        if (gImpl != nullptr) {
+            unpaired->graphId = camel::runtime::toText(gImpl->id());
+            unpaired->regions = std::make_shared<const camel::runtime::ControlRegions>(*gImpl);
+            if (gImpl->hasNodePayload()) {
+                for (auto it = gImpl->nodes().begin(); it != gImpl->nodes().end(); ++it) {
+                    const GCNode *n = *it;
+                    if (n == nullptr) {
+                        continue;
+                    }
+                    NodeInfo node;
+                    node.ref           = it.ref();
+                    node.kind          = n->kind;
+                    node.slot          = n->dataIndex;
+                    node.executes      = camel::execute::nodeStepFactsOf(n->kind).isStep;
+                    node.controlRegion = unpaired->regions->controlOf(node.ref);
+                    switch (gImpl->view().kindOf(node.ref)) {
+                    case camel::graph::NodeKind::Oper: {
+                        const auto *body = gImpl->nodeBodyAs<GCOperBody>(node.ref);
+                        node.label = body != nullptr ? std::string(body->uri()) : std::string();
+                    } break;
+                    case camel::graph::NodeKind::Port:
+                        node.label = "port";
+                        break;
+                    case camel::graph::NodeKind::Data:
+                        node.label =
+                            camel::runtime::storedKindName(n->kind).empty() ? "NODE" : "const";
+                        break;
+                    default:
+                        node.label = kindName(n->kind);
+                        break;
+                    }
+                    const auto index = static_cast<uint32_t>(unpaired->nodes.size());
+                    unpaired->byRef.emplace(node.ref, index);
+                    unpaired->nodes.push_back(std::move(node));
+                }
+            }
+        } else if (g != nullptr) {
+            // No program the pairing names holds this graph, so its stored payload is not
+            // reachable through a program: read the nodes off the view itself. The view answers
+            // the kind, the operator and the origin of each node; a graph's runtime slots stay
+            // the execution plan's and are not set here, which leaves the values of its nodes
+            // unreadable but keeps the walk and the fusion labels complete.
+            for (camel::graph::NodeRef ref = 0; ref < g->nodeSlotCount(); ++ref) {
+                const auto shown = g->kindOfNode(ref);
+                if (!shown) {
+                    continue;
+                }
+                NodeInfo node;
+                node.ref           = static_cast<gc_node_ref_t>(ref);
+                node.kind          = storedKindOf(*shown);
+                node.slot          = 0;
+                node.executes      = camel::execute::nodeStepFactsOf(node.kind).isStep;
+                node.controlRegion = 0;
+                switch (*shown) {
+                case camel::graph::NodeKind::Oper: {
+                    const camel::core::OperId oper = g->operatorOf(ref);
+                    node.label = oper != camel::core::kNoOper
+                                     ? std::string(camel::core::OperatorTable::instance().uri(oper))
+                                     : std::string(kindName(node.kind));
+                } break;
+                case camel::graph::NodeKind::Port:
+                    node.label = "port";
+                    break;
+                case camel::graph::NodeKind::Data:
+                    node.label = "const";
+                    break;
+                default:
+                    node.label = kindName(node.kind);
+                    break;
+                }
+                const auto index = static_cast<uint32_t>(unpaired->nodes.size());
+                unpaired->byRef.emplace(node.ref, index);
+                unpaired->nodes.push_back(std::move(node));
+            }
+        }
+        GraphInfo &kept = *unpaired;
+        graphs_[g]      = std::move(unpaired);
         return kept;
     }
     auto info      = std::make_unique<GraphInfo>();
