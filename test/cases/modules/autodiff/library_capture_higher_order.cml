@@ -1,0 +1,36 @@
+/**
+ * A closure passed into a user higher-order function carries its captures as inputs of the call.
+ * The library's forward transform reads `jvp` through the loop that calls the function value and
+ * returns the tangent of the captured value; the engine's `grad` and a central difference answer
+ * the same number. Three readings of one program, on the parameter the closure captured.
+ */
+import rulesets.jvp
+import { jvp } from transforms
+import { grad } from autodiff
+import { abs } from math
+
+func myfold(xs: float[], f: (acc: float, x: float) => float) => float {
+    return (loop s = 0.0 for x in xs do f(s, x))->last
+}
+
+func hof(w: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    return myfold(xs, func (acc: float, y: float) => float { acc + y * w })
+}
+
+with <w: float>
+func hof_with(x: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    return myfold(xs, func (acc: float, y: float) => float { acc + y * w }) + x
+}
+
+func close(a: float, b: float) => bool {
+    return abs(a - b) <= 0.000001
+}
+
+func main() sync {
+    let (v, t) = jvp(hof)(1.0, 1.0)
+    let e = grad(hof_with)<1.0>(0.0)
+    let d = (hof_with<1.0001>(0.0) - hof_with<0.9999>(0.0)) / 0.0002
+    println('hof jvp value ', v, ' tangent ', t, ' engine ', e, ' num ', d, ' ok ', close(t, d) && close(e, d))
+}

@@ -1,0 +1,115 @@
+/**
+ * Gradients through the captures of a function value passed as an argument.
+ *
+ * A function value is its code and its captures. When a call hands one to a function that calls
+ * it -- `fold`, `map`, a user higher-order function -- the captures are inputs of that call and
+ * the cotangent has to come back to them. Every shape below is a closure passed into a call
+ * that invokes it inside a loop or an each body (fold over an array, fold over a loop's
+ * delivered stream, a while loop, an each body, map, a user higher-order function), plus a
+ * lambda that captures two values and a lambda inside a lambda. Each gradient is read against
+ * central finite differences on the differentiated parameter (h = 1e-4, float64).
+ */
+import { grad } from autodiff
+import { abs } from math
+
+func sumArray(xs: float[]) => float {
+    return (loop s = 0.0 for x in xs do s + x)->last
+}
+
+func apply(xs: float[], f: (acc: float, x: float) => float) => float {
+    return (loop s = 0.0 for x in xs do f(s, x))->last
+}
+
+func close(a: float, b: float) => bool {
+    return abs(a - b) <= 0.000001
+}
+
+// fold over an array
+with <w: float>
+func fold_capture(x: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    return xs->fold<func (acc: float, y: float) => float { acc + y * w }, 0.0> + x
+}
+
+// fold over the stream a loop delivers
+with <w: float>
+func stream_fold_capture(x: float) => float {
+    let total = (loop i = 0 while i < 5 do i + 1)->fold<func (acc: float, y: int) => float { acc + float(y) * w }, 0.0>
+    return total + x
+}
+
+// while loop state capturing w
+with <w: float>
+func while_capture(x: float) => float {
+    let (s, i) = (loop s = 0.0, i = 0 while i < 5 do { (s + w * float(i + 1), i + 1) })->last
+    return s + x
+}
+
+// each body capturing w
+with <w: float>
+func each_capture(x: float) => float {
+    let ys = each for i in [1, 2, 3, 4, 5] do w * float(i)
+    return sumArray(ys) + x
+}
+
+// map with a capturing lambda
+with <w: float>
+func map_capture(x: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    let ys = xs->map<func (y: float) => float { y * w }>
+    return sumArray(ys) + x
+}
+
+// a user higher-order function calling a capturing lambda inside its loop
+with <w: float>
+func higher_order_capture(x: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    return apply(xs, func (acc: float, y: float) => float { acc + y * w }) + x
+}
+
+// one lambda capturing two values, both read from w
+with <w: float>
+func two_captures(x: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    let a = w * 2.0
+    let b = w * 3.0
+    return xs->fold<func (acc: float, y: float) => float { acc + y * a + b }, 0.0> + x
+}
+
+// a lambda inside a lambda, the outer and the inner both reading w
+with <w: float>
+func nested_capture(x: float) => float {
+    let xs = [1.0, 2.0, 3.0, 4.0, 5.0]
+    let outer = func (u: float) => float {
+        let inner = func (v: float) => float { v * w + u * w }
+        return inner(u)
+    }
+    return xs->fold<func (acc: float, y: float) => float { acc + outer(y) }, 0.0> + x
+}
+
+func main() sync {
+    let g1 = grad(fold_capture)<1.0>(0.0)
+    let d1 = (fold_capture<1.0001>(0.0) - fold_capture<0.9999>(0.0)) / 0.0002
+    println('fold plain ', fold_capture<1.0>(0.0), ' grad ', g1, ' fd ', d1, ' ok ', close(g1, d1))
+    let g2 = grad(stream_fold_capture)<1.0>(0.0)
+    let d2 = (stream_fold_capture<1.0001>(0.0) - stream_fold_capture<0.9999>(0.0)) / 0.0002
+    println('stream_fold plain ', stream_fold_capture<1.0>(0.0), ' grad ', g2, ' fd ', d2, ' ok ', close(g2, d2))
+    let g3 = grad(while_capture)<1.0>(0.0)
+    let d3 = (while_capture<1.0001>(0.0) - while_capture<0.9999>(0.0)) / 0.0002
+    println('while plain ', while_capture<1.0>(0.0), ' grad ', g3, ' fd ', d3, ' ok ', close(g3, d3))
+    let g4 = grad(each_capture)<1.0>(0.0)
+    let d4 = (each_capture<1.0001>(0.0) - each_capture<0.9999>(0.0)) / 0.0002
+    println('each plain ', each_capture<1.0>(0.0), ' grad ', g4, ' fd ', d4, ' ok ', close(g4, d4))
+    let g5 = grad(map_capture)<1.0>(0.0)
+    let d5 = (map_capture<1.0001>(0.0) - map_capture<0.9999>(0.0)) / 0.0002
+    println('map plain ', map_capture<1.0>(0.0), ' grad ', g5, ' fd ', d5, ' ok ', close(g5, d5))
+    let g6 = grad(higher_order_capture)<1.0>(0.0)
+    let d6 = (higher_order_capture<1.0001>(0.0) - higher_order_capture<0.9999>(0.0)) / 0.0002
+    println('hof plain ', higher_order_capture<1.0>(0.0), ' grad ', g6, ' fd ', d6, ' ok ', close(g6, d6))
+    let g7 = grad(two_captures)<1.0>(0.0)
+    let d7 = (two_captures<1.0001>(0.0) - two_captures<0.9999>(0.0)) / 0.0002
+    println('two plain ', two_captures<1.0>(0.0), ' grad ', g7, ' fd ', d7, ' ok ', close(g7, d7))
+    let g8 = grad(nested_capture)<1.0>(0.0)
+    let d8 = (nested_capture<1.0001>(0.0) - nested_capture<0.9999>(0.0)) / 0.0002
+    println('nested plain ', nested_capture<1.0>(0.0), ' grad ', g8, ' fd ', d8, ' ok ', close(g8, d8))
+}
