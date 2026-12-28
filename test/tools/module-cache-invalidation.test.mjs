@@ -1885,8 +1885,6 @@ const decodedCount = (stderr) => (reportOf(stderr)?.counters ?? {})['cache.claim
 /** The candidates the checker fitted, the reading the cold and warm runs must agree on. */
 const overloadCandidates = (stderr) =>
     (reportOf(stderr)?.counters ?? {})['typecheck.overload.candidates'] ?? 0
-/** The facts the prelude's own declaration check names: the rows a warm read decodes. */
-const PRELUDE_DECLARATION_FACTS = 103
 /** The prelude's record rows as the run wrote them: all rows, the fact rows, and those of `+`. */
 const preludeRows = (dir) => {
     // The prelude is the install's own module: with no cache root its record is written beside
@@ -1905,15 +1903,15 @@ const preludeRows = (dir) => {
     if (hex === undefined) return null
     const rows = Buffer.from(hex, 'hex').toString('utf8').split('decl names=').slice(1)
     // A signature fact names its entry in the record's type table (a table index, not type text).
-    // The reader takes as facts the single-name skip operator rows; every other row that states
-    // facts is parsed from its source span, so only those are rows it does not parse.
+    // The reader takes as facts the single-name operator and pass rows that state their rule's
+    // facts (uri, sig, arity, with); every other row that states facts is parsed from its source
+    // span, so only those are rows it does not parse.
     const isFact = (row) => {
         const head = /^([^ ]+) kind=(\S+) forms=(\S+) /.exec(row)
         return (
             head !== null &&
             head[1].indexOf(',') < 0 &&
-            head[2] === 'operator' &&
-            head[3] === `${head[1]}:skip` &&
+            (head[2] === 'operator' || head[2] === 'pass') &&
             / uri=[^ ]+ sig=\d+ arity=\d+ with=\d+/.test(row)
         )
     }
@@ -1940,7 +1938,7 @@ check(
         factEmptyWarm.stdout === '' &&
         factEmptyWarm.stderr.includes(`prelude (decls=${factRows.total - factRows.facts}/${factRows.total})`) &&
         overloadCandidates(factEmptyWarm.stderr) === overloadCandidates(factEmptyCold.stderr) &&
-        decodedCount(factEmptyWarm.stderr) === PRELUDE_DECLARATION_FACTS,
+        decodedCount(factEmptyWarm.stderr) === factRows.facts,
     `exit ${factEmptyWarm.status}, decoded ${decodedCount(factEmptyWarm.stderr)}, candidates ${overloadCandidates(factEmptyCold.stderr)}/${overloadCandidates(factEmptyWarm.stderr)}, rows ${JSON.stringify(factRows)}, cache rows ${describe(cacheRows(factEmptyWarm.stderr))}, stderr ${JSON.stringify(factEmptyWarm.stderr).slice(-600)}`
 )
 const factAddDir = path.join(work, 'prelude_facts_add')
@@ -1956,7 +1954,7 @@ check(
         factAddWarm.stderr.includes(`prelude (decls=${factAddRows.total - factAddRows.facts}/${factAddRows.total})`) &&
         factAddRows.add > 0 &&
         overloadCandidates(factAddWarm.stderr) === overloadCandidates(factAddCold.stderr) &&
-        decodedCount(factAddWarm.stderr) === PRELUDE_DECLARATION_FACTS,
+        decodedCount(factAddWarm.stderr) === factAddRows.facts,
     `exit ${factAddWarm.status}, stdouts ${JSON.stringify(factAddCold.stdout)}/${JSON.stringify(factAddWarm.stdout)}, decoded ${decodedCount(factAddWarm.stderr)}, rows ${JSON.stringify(factAddRows)}, stderr ${JSON.stringify(factAddWarm.stderr).slice(-600)}`
 )
 

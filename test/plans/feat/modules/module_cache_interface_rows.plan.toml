@@ -132,3 +132,15 @@ expect_stdout_contains = ["checks, 0 failed", "module-cache-declared-facts:"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+[[tests]]
+name = "choices.readback"
+desc = "the type checker's records of a cold build of the whole standard library and of a warm build that reads the units back from their records are the same item by item per declaration, a declaration read from its facts keeps its head records and names the body records it does not check, and every unit read from its record installs each tag and resource row that states its facts"
+kind = "behavior"
+tool = "node"
+case = "../../../tools/declaration-choices.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "declaration-choices:"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 600000
+
