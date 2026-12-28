@@ -541,25 +541,25 @@ bool Handle::equals(const rtdata::Object *other, const Type *type, bool deep) co
     // closure program they share. A handle of a function value names the value itself, not a
     // program: two handles of one value compare equal through `function_`. A function value made
     // in one program is the same value of that program whatever graph version it names, so two
-    // handles whose values were made in one program compare equal through the table's owner (the
-    // program the value was made in), falling back to the program a table-less value resolves to
-    // through its graph and the context the handle's closure carries.
+    // handles whose values were made in one program compare equal through the program that
+    // attached the table's set (the program the value was made in), falling back to the program a
+    // table-less value resolves to through its graph and the context the handle's closure carries.
     const auto programOf = [&](const ::Function *function,
                                const Program *closure) -> const Program * {
         if (function == nullptr) {
             return closure;
         }
         const camel::runtime::EnvTable *table = function->envTable();
-        if (table != nullptr && table->owner() != nullptr) {
-            return table->owner();
-        }
-        if (function->graph() != nullptr) {
-            const auto *context = closure != nullptr ? closure->context().get() : nullptr;
-            if (context != nullptr) {
-                return context->programOfRuntimeGraphForFacts(*function->graph(), table, false);
+        const auto *context = closure != nullptr ? closure->context().get() : nullptr;
+        if (table != nullptr && context != nullptr) {
+            if (const Program *owner = context->programOfEnvTable(table); owner != nullptr) {
+                return owner;
             }
         }
-        return table != nullptr ? table->owner() : nullptr;
+        if (function->graph() != nullptr && context != nullptr) {
+            return context->programOfRuntimeGraphForFacts(*function->graph(), table, false);
+        }
+        return nullptr;
     };
     const Program *leftProgram  = programOf(function_, closure_);
     const Program *rightProgram = programOf(that->function_, that->closure_);

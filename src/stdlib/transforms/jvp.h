@@ -90,25 +90,20 @@ camel::core::type::FunctionType *jvpTangentSignature(
     camel::core::type::FunctionType *function, camel::core::type::Type *tangentArgs,
     uint32_t movingCount = 0);
 
-/// Builds the graph of `reinterp<jvp>(f)` for the graph `function` of `program`. The graph
-/// `function` is read, never changed; the new graph is a member of a program of its own, the way
+/// Builds the graph of `reinterp<jvp>(f)` for the function value `function`: its graph is lifted
+/// and its graph and table are the base the result is made over. The graph `function->graph()` is
+/// read, never changed; the new graph is a member of a program of its own, the way
 /// `buildGradientGraph` builds the reverse direction. `os` receives what was built: a graph the
 /// caller cannot name yet is a graph nobody can check, so the reading is part of the interface.
 /// `family` is the rule set whose laws every operator of the body is replaced by
 /// (`reinterp_operator.h#ruleFamilyOfCall`): the lift asks it and nothing else.
-/// With `movingCaptures` the captures of `function` carry directions too: the lifted graph lists a
+/// With `movingCaptures` the captures of the value carry directions too: the lifted graph lists a
 /// capture port for the direction of each captured value that has a tangent space, after the
 /// captures, so its closure is built over `(captures..., directions...)` (nested-transforms 2.4).
 /// `movingWith` names the **declared** `with` parameters that move, one bit each in declaration
 /// order (`liftSignature`): what `jvp(v)` of a function value reads from the answer type
 /// (`Jvp<F, m>`). A lifted closure whose `with` parameter moves is called with that parameter's
 /// value and direction as ordinary arguments.
-JvpGraph buildJvpGraph(
-    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    camel::runtime::GCGraph *function, std::ostream &os, const camel::core::RuleFamily &family,
-    bool movingCaptures = false, uint32_t movingWith = 0);
-/// Builds the graph of `reinterp<jvp>(f)` for the function value `function`: its graph is lifted
-/// and its Program and table are the base the result is made over.
 JvpGraph buildJvpGraph(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures = false,

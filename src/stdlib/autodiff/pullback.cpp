@@ -1725,10 +1725,10 @@ class Backward final : public VjpBuilder {
 class Engine {
   public:
     Engine(
-        const camel::core::context::context_ptr_t &context, const rt::Program *program,
+        const camel::core::context::context_ptr_t &context, rt::GraphDraftGroup &base,
         GCGraph *function)
-        : context_(context), program_(program), function_(function), group_(context, program),
-          inlining_(context, program, function), outerSource_(currentSource) {
+        : context_(context), base_(base), function_(function), group_(context, base.program()),
+          inlining_(context, base.program(), function), outerSource_(currentSource) {
         currentSource = context ? context->sourceContext() : nullptr;
     }
     ~Engine() { currentSource = outerSource_; }
@@ -1752,7 +1752,9 @@ class Engine {
     /// point at.
     void noteCallOrigin(camel::source::origin_id_t origin) { callOrigin_ = origin; }
     const camel::core::context::context_ptr_t &context() const { return context_; }
-    const rt::Program *program() const { return program_; }
+    /// The program the differentiated function belongs to: the base group's, the one over the
+    /// function value's graph and table.
+    const rt::Program *program() const { return base_.program(); }
     GCGraph *function() const { return function_; }
 
     /// The session the inlining helpers of the runtime layer work in. Nothing is committed
@@ -1764,12 +1766,11 @@ class Engine {
         inlining_.adoptProgram(*function);
         return function->graph();
     }
-    /// The graphs a value over `graph` reaches named by a bind: the program the graph belongs to
-    /// and the table its names resolve in, taken in as `graphOf` takes a function value's graphs.
-    /// No function value stands for the bind.
-    void
-    adoptGraph(const rt::Program &program, GCGraph *graph, const camel::runtime::EnvTable *table) {
-        inlining_.adoptProgram(program, graph, table);
+    /// The graphs a value over `graph` reaches named by a bind: the graph and the table its names
+    /// resolve in, taken in as `graphOf` takes a function value's graphs. No function value stands
+    /// for the bind; the pair names the program the adoption reads the closure from.
+    void adoptGraph(GCGraph *graph, const camel::runtime::EnvTable *table) {
+        inlining_.adoptProgram(graph, table);
     }
     /// Whether one more call may be brought into a graph to follow a function value. The bound
     /// is on the whole transformation, so following ends for a recursion that passes on
@@ -1870,11 +1871,13 @@ class Engine {
     EachBodyPlan buildEachBody(rt::GraphTransaction &transaction, gc_node_ref_t each);
 
     camel::core::context::context_ptr_t context_;
-    /// The program the differentiated function belongs to, and that function's graph. A reader
-    /// question about a loop's rounds is asked in the graph the loop is in: the graph the rewrite's
-    /// draft was decoded from (a callee's or a closure's for a derivative built for a call of it),
-    /// or this function's graph when the draft was not decoded from one.
-    const rt::Program *program_;
+    /// The draft group the differentiated function's value was opened over: its program and table
+    /// are what the gradient is made over and the base the facts reader reads, and the function's
+    /// graph is where the gradient is written. A reader question about a loop's rounds is asked in
+    /// the graph the loop is in: the graph the rewrite's draft was decoded from (a callee's or a
+    /// closure's for a derivative built for a call of it), or this function's graph when the draft
+    /// was not decoded from one.
+    rt::GraphDraftGroup &base_;
     GCGraph *function_;
     rt::GraphDraftGroup group_;
     std::unordered_map<GCGraph *, PullbackPlan> plans_;
@@ -2035,7 +2038,7 @@ GCGraph *ForwardRewrite::takeBindGraph(GCGraph *graph) const {
     }
     // The table a value over the graph would carry (what `functionOfGraph` gave the value it
     // made, before no value is made): the table of the graph that holds it.
-    engine_.adoptGraph(*program, graph, camel::runtime::holderTableOf(*program, graph));
+    engine_.adoptGraph(graph, camel::runtime::holderTableOf(*program, graph));
     return graph;
 }
 
@@ -7424,31 +7427,27 @@ gradientSignature(FunctionType *function, bool withValue, bool hasAux) {
 }
 
 GradientGraph buildGradientGraph(
-    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    GCGraph *function, bool withValue, bool hasAux) {
+    const camel::core::context::context_ptr_t &context, const ::Function *function, bool withValue,
+    bool hasAux) {
+    if (function == nullptr || function->graph() == nullptr) {
+        return GradientGraph{};
+    }
     // The gradient reads the function's own graph: its loops and its branch arms are regions
-    // there, and the transformation rewrites them where they are.
-    Engine engine(context, program, function);
-    auto *graph = engine.gradient(function, withValue, hasAux);
+    // there, and the transformation rewrites them where they are. The draft group is made over the
+    // value's graph and table -- the program the value names -- and the gradient it builds is that
+    // group's, the value the result carries.
+    camel::runtime::GraphDraftGroup closure(
+        context,
+        function,
+        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
+    Engine engine(context, closure, function->graph());
+    auto *graph = engine.gradient(function->graph(), withValue, hasAux);
     // The gradient's function value is installed in the graph that calls it (a static DATA
     // node), and the collector reaches every program named by the function values of a rooted
     // graph through the function object itself (`Function::updateRefs`). Tracking the program here
     // would root every gradient ever built: a loop that builds 4000 of them would hold them all
     // (test/plans/feat/mm/graph_space.plan.toml).
     return {engine.group().program(), graph};
-}
-
-GradientGraph buildGradientGraph(
-    const camel::core::context::context_ptr_t &context, const ::Function *function, bool withValue,
-    bool hasAux) {
-    if (function == nullptr || function->graph() == nullptr) {
-        return GradientGraph{};
-    }
-    camel::runtime::GraphDraftGroup closure(
-        context,
-        function,
-        context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
-    return buildGradientGraph(context, closure.program(), function->graph(), withValue, hasAux);
 }
 
 } // namespace camel::autodiff
