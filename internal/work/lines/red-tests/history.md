@@ -1084,3 +1084,12 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 
 ## 2026-12-28T23:37+08:00 912 交回（进批 3）；派 908（G5 fold 重载匹配）
 - **912 交回（lane-moved-witness）**：`lane/C-1216-912-g16-debugger-fusion@a82b938d80`，基 915bb，1 笔 `src/tools/debugger/src/core/program_index.cpp` +113/−5；目标 `debugger.dap_fusion_group` 30 项：旧底修前 9/30 败、修后 30/30，新底 30/30（run 20261228_223828_70600_ilve，binary 19a70a27753c）；bisect 引入提交 `7026e52abf`（随 721 0873432632；programs_→published queryable_；gradient graph 由 GraphDraftGroup 持有无 published program）；-Changed（base 8c60021806，8236 项）`pass 8138, fail 40, skip 56, known 2`；`[NEW] 3`=when(1077)/oper_shape(1073)/facts_compare(1074)，本枝新红 0；GPU 锁等约 8–10 min 未截断；对尖 41d3a1daf0 merge-tree rc=0 树 23095665e6ac → **进批 3**。下一件 **C-1216-908**（G5 fold 重载匹配失败；候选 7088f223cbf/dd6a7dc7987；先只读定位再改；新枝从届时尖起）。
+
+## 2026-12-28T23:53+08:00 关卡 C-1216-912（3c868ff1af）：批 3 落 3c868ff1afe；debugger 融合组从 GraphView 补节点索引；30/30 过；-Changed 本枝新红 0（除已卡/基红）。
+
+## 2026-12-28T23:53+08:00 关卡 C-1216-922（3c868ff1af）：批 3 落 3c868ff1afe；agree_with_fvm 181 same（含 box 指名与 var 结果包、5 例按规则 29 改写）；-Changed NEW 0。
+
+## 2026-12-28T23:55+08:00 912、922 关（3c868ff1afe）；1067 进批 4；1068/1066/679 派；908 在做
+- 912、922 关（3c868ff1afe）。
+- 1067 交回（f9e04cd5137）→ 批 4 候选；1068（deep_enum_chain 85×）派 lane-fact-layer（自绑；只读先量测，修在产出处）；1066（流类型拼写缺口）派 lane-stream-s3-fuse（枝 8026ca6aa7 底 af07；净 398 行按净行继续；主机 release 构建+三例验证中）；679（Tiles LOOP 体与臂）派 lane-reds-448（先只读报现状/设计依据；新枝从届时尖起）。
+- 974 读数：`[NEW] 1` = compile.when 基红（1077 已修；底 915bb 早于它），非它引入；交回即入批 4。

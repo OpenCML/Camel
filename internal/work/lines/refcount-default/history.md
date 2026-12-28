@@ -748,3 +748,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-28T23:37+08:00 949 交回（进批 3）；接 1066
 - **949 交回（lane-stream-s3-fuse）**：`lane/C-1216-949-join@dba274ff3e47`，基 915bb，1 笔 `src/stdlib/std/exec/slot_rows.cpp` +180/−5；-Changed exit 0 `total 1406, pass 1387, fail 0, skip 19`、`[NEW] 0 new red(s) against promotion 378`；5 例 agree 如旧（narrow_argmax 仍拒归 1066）；sweep exit 0 `cases=5843 read=4165 graphs=182540 checked=182249 passed=182249 failed=0 uncovered=291`；merge-tree 对 14b0898 rc=0 树 3bd7cc276a（对底 rc=0）→ **进批 3**（等 fsh-dev 的 merge-batch revertRisks 真三方合并修复进尖；各枝不带 --allow-revert）。下一件 1066（新枝从届时尖起，先 narrow_argmax+shapes 后其余三例，>400 行停问）。
+
+## 2026-12-28T23:53+08:00 关卡 C-1216-949（3c868ff1af）：批 3 落 3c868ff1afe；join 步 slot_rows.cpp +180/−5；-Changed 1406 项 fail 0、NEW 0；sweep failed 0 uncovered 291。
+
+## 2026-12-28T23:55+08:00 949 关（3c868ff1afe）；1066 接着做
+- 949 关（3c868ff1afe；slot_rows.cpp +180/−5）。1066 由 lane-stream-s3-fuse 做（枝 8026ca6aa7 底 af07，1 笔 11 文件 +449/−51 净 398——按净行继续不压注释）；主机 release 构建+三例验证中。

@@ -727,3 +727,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - **D-194**：1078 提到最前（算错数、比其他新红重）；1073 尖 80cd18209a 单例仍红 → 转 lane-prl-each 打印 #impl 选中体/谁选的 + 0182 五 src 提交点名（不整段二分），根因先报、修在选择处；380 若只剩此类新红可发布、结论单列「此例算错数」不归一般带卡红。
 - **D-195**：381 先别起（已起即跑完）；等 AA3 落点与 1073/1078 修复进尖再起，00:15 仍未等到则钉当时尖；不放行 380、不手工发；AA3 的 --allow-revert 只此一次；批 3 各枝不带 --allow-revert，等 fsh-dev 的 revertRisks 真三方合并修复进尖起批。
 - **1073（lane-frontend-typing）**：自绑 1073；修法 D-192 落 `80cd18209a`（产出处 resolver.cpp:169 等四处传元素类型、删 sameSignatureShape 省槽容错两支、新例 fill_with_pack）；读数在跑；1074 同笔覆盖。
+
+## 2026-12-28T23:55+08:00 1047-A 落 41d3（AA3）；1047 done 更新；1073 读数跑中；1043 读数跑中
+- 1047-A 落 `41d3a1daf0e9e7a00819391ad6c637e06ae6f70f`（23:32:51，AA3，`--allow-revert` 只此一次）；其后接 1073 交回 → 1058 → 1059 → 第四步删除。1047 done 已写：第四步删除时把歧义清单三套写法收成一套、删掉 builder「记录里无清单就自己列」后备（docs 3e7f4cf98b）。
+- 1073（lane-frontend-typing）：`-Changed`（run 2820-20261228234407）跑中；1078 单例在其尖仍红 → 1078 归 lane-prl-each（根因在查）。

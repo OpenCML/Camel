@@ -9,16 +9,6 @@ do = "G5：fold 重载匹配失败（tutorial 05_map_order 传入 int[0] Range�
 done = "G5 二分到引入提交；修法一处（不双判）；点名前后读数。"
 
 [[card]]
-id = "C-1216-912"
-do = "G16：debugger vjp_div_neg 融合组停点不报（dap_fusion_group 30 项 9 败；候选 e9fc2badd3 12-25 loop 流微分、debugger 融合组读法）；点名复现、二分到引入提交，判 VJP 标签还是 debugger 读法。"
-done = "G16 二分到引入提交；修法或期望依据；点名前后读数。"
-
-[[card]]
-id = "C-1216-922"
-do = "trans/cpp.agree_with_fvm 整套红：190 程序 169 same / 21 非 same（8 does not build 多为 box<…Opt<int64_t>>、5 refused stream type、2 differs、6 not a program）。逐条归因既有/新红与来源，能修的修。"
-done = "21 条逐条归因并记账（既有/新红、来源提交）；能修的修；点名前后读数；规则 29/30；guards/AST/traces；树净、枝尖、merge-tree。"
-
-[[card]]
 id = "C-1216-1066"
 do = "std::cpp 流类型拼写缺口（922 余红 5 例）：linear/loops/{arm_loops,captures,effects,shapes}、trans/cpp/narrow_argmax 因 std::cpp has no spelling for a stream type refused；给拼写或按规格证明不该如此，使 5 例 agree_with_fvm 转 same。"
 done = "5 例 agree_with_fvm same；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"

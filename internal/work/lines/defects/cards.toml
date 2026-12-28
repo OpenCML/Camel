@@ -15,11 +15,6 @@ do = "each 转置（库版求导入口前提）：按 skeleton.cn.md EACH 行—
 done = "each 行全部交回（直接/捕获外部值/两层嵌套/内积/空序列/转置后仍 each 图读数/按名拒）；转置遇带捕获闭包且捕获需收余切→点名拒绝+用例钉住（1017 落时撤）；grad_vmap_f 四后端转绿归 1017（vmap_grad_f 归 998/1011）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1017"
-do = "闭包捕获的转置（skeleton 6.1/2.5）：对闭包的调用=调用它的代码、捕获作额外参数从未实现——以『闭包代码+捕获作前参数』建转置成员；Bind 被调直接调扩参成员；by-name 被调带 Bind with 实参（map(f')）同按扩参处理（函数值实参的捕获是本次调用的输入），不靠内联；捕获里线性部分照常转置、其余当值；grad_vmap_f 四后端绿摘 known_fail。"
-done = "grad_vmap_f 四后端绿（对 fd）、摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1029"
 do = "scalar 立方体/梯度真修：运行期 split(V) 的捕获方向项进切线函数，或 transpose 补 call 规则（call_func.cpp not-a-data-node）；对齐 1000-each-transpose 落点后做；摘新拒句。"
 done = "grad_vjp_g_cube_scalar 四后端正确值（12）；新拒句删净（一处）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
@@ -29,11 +24,6 @@ after = ["C-1216-1000"]
 id = "C-1216-1031"
 do = "9 条 slow 红已点名归 1000（375 尖全绿）：在 1000 枝上修这 9 条（5 条 fast 例 + compositions.hessian ×4 slow）到对 374 表 NEW 0。"
 done = "9 条慢红转绿（对 374/373 表 NEW 0）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1051"
-do = "fvm `IndirectSite` 缓存 (callee graph, closure program) 的 entryPc：版本入口退掉、区间归还后二次调用命中缓存、不再问 graphEntryPc；区间若被别的编译复用会跳到旧 pc。1019 交回发现，另开卡修。"
-done = "入口退掉/区间复用后二次调用不跳旧 pc（命中缓存前核版本/区间或随释放清缓存）；新用例（含复用区间）四后端；规则 29/30、guards/AST/traces、树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1068"

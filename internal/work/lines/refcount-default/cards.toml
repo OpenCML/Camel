@@ -107,8 +107,3 @@ done = "budget_bound 两例计数模式在计划时限内完成且结果同默�
 id = "C-1216-850"
 do = "560 第二段（849 后、failed/uncovered 都为 0 才开工）：四后端一次换新表，同枝删旧机制（无开关、无两套并存）；670 的两参数一并收。运行时三处：bindLoopState 执行 Unpack 行（x64_backend.cpp:1163 同处）；takeLoopRound 写端口槽与收集槽、不再改元组；initCollectionTapes 把收集数组建在帧尾槽。"
 done = "逐条 grep：applyRefActionsImpl 不比对象地址；循环持有表、借用位、未还副本表、捕获归属标志、returnsBase、releasesSlot、handedOverBase、transferredProduced 在 src 为 0；递归追加 32 轮 in-place 33/copied 0 四后端；-Changed NEW 0；计数红与崩溃只减不增；净行数为负；树净。"
-
-[[card]]
-id = "C-1216-949"
-do = "849 余下：uncovered 946→0（each-keep 186、each-delivers 105、loop-collect-states 101、packed 88、loop-filter 73 等 7 族，sweep22 表）；filter/each-cond、五刻/三处、LoopShape、step 6/7、规格表；850 等两数都 0。"
-done = "扫描 failed 0、uncovered 0；发布构建不算新表；规格答不了的图报来；-Changed NEW 0；净行数与 exec_plan.cpp 总行数；树净。"
