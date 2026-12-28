@@ -32,8 +32,8 @@ done = "vmap 对无随批变输入的调用原样留下（jvp 同判据）；gra
 
 [[card]]
 id = "C-1216-1000"
-do = "each 转置（库版求导入口前提）：按 skeleton.cn.md EACH 行——各轮各自转置、余切按位分给各轮；每轮自身元素余切按位收成数组；各轮都读的外部值（捕获、不变输入）余切按合并树相加不串行；体内调用走「调用代码、捕获作额外参数」不认名。首步普通 collect each；带键/带过滤按名拒进形态表；转置后仍是 each 不降循环；split-each 见 1002。"
-done = "grad_vmap_f 四后端转绿（vmap_grad_f 归 998）；线性函数 transpose 直接写、捕获外部值、两层嵌套各一例，内积恒等式 <Jv,u>=<v,J'u> 核；空序列 0 轮余切零一例；转置后图里是 each（图读数断言）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "each 转置（库版求导入口前提）：按 skeleton.cn.md EACH 行——各轮各自转置、余切按位分给各轮；每轮元素余切按位收成数组；各轮都读的外部值（捕获、不变输入）余切按合并树相加不串行；体内闭包调用（捕获作额外参数）归 1017。首步普通 collect each；带键/带过滤按名拒进形态表；转置后仍是 each 不降循环；split-each 见 1002。"
+done = "each 行全部交回（直接/捕获外部值/两层嵌套/内积/空序列/转置后仍 each 图读数/按名拒）；转置遇带捕获闭包且捕获需收余切→点名拒绝+用例钉住（1017 落时撤）；grad_vmap_f 四后端转绿归 1017（vmap_grad_f 归 998/1011）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1008"
@@ -49,3 +49,8 @@ done = "三函数原生声明（任意函数值/固定位/返回 Rule）；ruleM
 id = "C-1216-1011"
 do = "两步：① 捕获的运行期 transform 答案函数值图不在 walker program，取图并 adopt 进 build；② skeleton 律（skeleton.cn.md:54/6.1）：体内造闭包 reinterp<H>(代码)、捕获按 Lift；类型按 Lift、无 RowsOf(函数)；共用走查；答 jvp 旧路；三例+vmap_grad_f 绿。"
 done = "体内造闭包三例四后端绿；vmap_grad_f 四后端对有限差分并摘 known_fail；共用走查一处（jvp 旧路并入或写明保留理由）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1017"
+do = "闭包捕获的转置（skeleton 6.1/2.5）：对闭包的调用=调用它的代码、捕获作额外参数从未实现——以『闭包代码+捕获作前参数』建转置成员；Bind 被调直接调扩参成员；by-name 被调带 Bind with 实参（map(f')）同按扩参处理（函数值实参的捕获是本次调用的输入），不靠内联；捕获里线性部分照常转置、其余当值；grad_vmap_f 四后端绿摘 known_fail。"
+done = "grad_vmap_f 四后端绿（对 fd）、摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
