@@ -64,4 +64,4 @@
 
 ## 2026-12-16 16:35 协调者：从 backlog 收一张 inline 区域卡
 
-`C-1204-214` 移入 [worklist-from-backlog.md](worklist-from-backlog.md)：`std::cxx::inline` 的 `attempt.library.inline_opt.{jit,nvm,prl}` 三条仍以“OPER ... runs in the body (region 0) and reads GATE ..., which lies in the body of EACH ...”失败；该卡原备注明确归本事项。移入时原日期、来源、内容与判据原样保留。
+`C-1204-214` 移入 worklist-from-backlog.md：`std::cxx::inline` 的 `attempt.library.inline_opt.{jit,nvm,prl}` 三条仍以“OPER ... runs in the body (region 0) and reads GATE ..., which lies in the body of EACH ...”失败；该卡原备注明确归本事项。移入时原日期、来源、内容与判据原样保留。
