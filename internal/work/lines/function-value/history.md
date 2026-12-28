@@ -507,3 +507,6 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-29T06:22+08:00 1084 进展（lane-exec-unify）：BIND 按名＋删 rebindProgramGraphRefs＋文档 8 文件已改未提交；入口 encode GUARD 64 条先定位
 - BIND 按名＋删 `rebindProgramGraphRefs`＋文档已改（8 文件、未提交）；入口 encode 的 GUARD 在 `test/cases/compile/rulesets/jvp_lift.cml` 报 64 条：`__root__` 以 role callee 持有 `@stdlib#2/rulesets/jvp.cml` 的 `jvp_*__lhs/__rhs` 规则侧声明占位（缺体）。正定位这 64 条是 `__root__` 记录下来的依赖图（rule-maker 顶部节点）还是规则侧函数没进 `directCalleeKeys_`；定位后判属 1084（BIND 命名范围）还是 1087（规则标签按名）/占位空壳卡，再连同读数报；**定位前不动 GUARD 口径**。
+
+## 2026-12-29T06:40+08:00 D-1229-70：1084 的 64 条 GUARD 先定位、不动口径，同意
+- 决策者：1084 的 64 条 GUARD **先定位、不动口径，同意**；定位结果随 1084 交回写清（属 1084/1087/占位空壳卡）。已告 lane-exec-unify。
