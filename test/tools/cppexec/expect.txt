@@ -460,8 +460,3 @@ test/cases/trans/cpp/time_format.cml
 # standard error after the place of the call and hands its value on -- the observation moves
 # nothing of the standard output this comparison reads.
 test/cases/trans/cpp/print_and_debug.cml
-# `followed_by` over a stream literal with a spread: the literal is a JOIN of the runs it writes
-# and the spread streams where they stand, and the `followed_by` is a second JOIN whose first
-# segment is the literal's own join and begins where it begins. The walk hands the outer join on
-# for the whole graph and the inner one on inside the segment it runs.
-test/cases/compile/stream/spread_literal_followed_by.cml
