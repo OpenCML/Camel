@@ -364,3 +364,8 @@ A1（inline `faultSkipAtPc` 快路）、B2（`FramePool::acquireImpl` 的 `activ
 ## 2026-12-29T07:30+08:00 1103 三例 `call_of_a_body_closure` 期望问决策者（补 1083 需求表后入口拒 parameter-value-not-promised）；默认改期望为入口拒绝链
 - lane-prl-each：fast `-Changed`（底 c1861fdb12，尖 266e705bf9）旧红 7 之外 NEW 8；其中 3 条=`transpose.call_of_a_body_closure.{bare_name_is_refused_by_name, call_argument_is_not_read_as_the_callee, function_value_argument_is_not_read_as_the_callee}`（negative，nvm）。旧期望 `skip=law-reads-a-value … unbound-operand=0` / `skip=call-no-transpose` / `callee=__g_`；1083 需求表修好后闭包成员建出来（`__g_491____closure … (a,b,x+ct)=>(ct_b,ct_x)`，x 带值端口），调用处把 x 值请求经 ask 变成 f 的值端口 → `transpose(f)` 签名端口=2、operator 只承诺 1（只要 cotangent）→ **入口按名拒 `parameter-value-not-promised param=0`**；前向 12.0/18.0 不变，只拒绝改在入口。车道认为这是 do"补 1083 需求表、不在调用处补"的直接结果、旧期望钉旧限制，倾向改期望为入口拒绝链（不新增拒因），但撞"转置期望不变"。
 - **已问决策者**（问句+读数+默认）；**默认（10 分钟无回生效）**：改期望为入口拒绝链，规则 29/30 三例单列（`文件:条目`、原文/新文/依据行）、不新增拒因、前向 12.0/18.0 不变；保留旧文本则须回退 ask 对参与形参 capture 的提问=回退 1083 需求表。另 5 条纯代码回归车道自修（臂内 delivered 常量记 escape、call-of-value 载体放宽到可 forward 的非 Port）。已叫车道先别改这 3 条期望、等默认/改判；最终读数对 387 表（换底到届时尖重读）。
+
+## 2026-12-29T07:24+08:00 D-1229-84：1103 三例准改入口拒绝但须各自仍看得到三种误读；call-of-value 放宽直接撤
+- 决策者：**准三例改成入口拒绝，拒因照实写**（f 里要读参数的值、transpose 只承诺给余切，入口拒比到调用处才拒更准）；**但先核**：三例原来各防一种误读（裸名、把实参当被调者、把函数值实参当被调者），若都停在同一句入口拒绝就再也看不出这三种误读——**请改用例让参数不被当作值读、走得到调用处，各自防的那件事仍会被看到；做不到的那例就删掉，不留三条钉同一句的**；前向 12.0/18.0 照验。
+- **"call-of-value 载体放宽到可 forward 的非 Port"直接撤、不修补**（1029 刚裁过：body 里现算的函数值不在 transpose 里重算，D-1229-81）。
+- 已转 lane-prl-each：交回按 29/30 单列（含删例）、拒因原文逐条、-Changed 对 388 表、guards/AST/traces、树净/枝尖/底/merge-tree。
