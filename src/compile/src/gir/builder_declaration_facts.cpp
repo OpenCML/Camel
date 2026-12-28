@@ -463,6 +463,33 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                                : nullptr;
         return uses == nullptr || uses->empty();
     };
+    // The kernel a non-generic function declared (`builder_modules.cpp#resolveImplDeclarations`),
+    // by the function's graph: the declaration resolved it before the interface is frozen. The
+    // declaration node names the function; the graph the declaration made is the one of the
+    // function with that name and declared type.
+    const auto kernelOf =
+        [&](const camel::compile::gct::node_ptr_t &gctNode) -> const ImplKernelDeclaration * {
+        if (gctNode == nullptr || gctNode->size() == 0 || gctNode->at(0) == nullptr) {
+            return nullptr;
+        }
+        camel::core::type::FunctionType *funcType =
+            camel::core::type::asFunctionType(gctNode->at(0)->dataType());
+        if (funcType == nullptr) {
+            return nullptr;
+        }
+        for (const auto &declaration : unit.declarations) {
+            if (declaration == nullptr || declaration->gct == nullptr ||
+                declaration->graph == nullptr || declaration->gct->name() != gctNode->name() ||
+                declaration->graph->funcType() != funcType) {
+                continue;
+            }
+            const auto at = program_->implKernelDeclarations_.find(declaration->graph.get());
+            if (at != program_->implKernelDeclarations_.end()) {
+                return &at->second;
+            }
+        }
+        return nullptr;
+    };
 
     for (const camel::compile::name::Declaration *first : order) {
         const camel::compile::gct::node_ptr_t node                          = first->node;
@@ -761,6 +788,24 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                 std::uint32_t sigIndex = 0;
                 if (usable && typeEntry(described, sigIndex)) {
                     factFields = " sig=" + std::to_string(sigIndex);
+                    // The kernel the declaration resolved (units.cn.md 4.1, design principles
+                    // 8.8): the row states the kernel's name, its URI, its signature and the
+                    // module that declares it, and whether its rule is the function's executor. A
+                    // kernel rule with no fixed signature states no signature: the row is then
+                    // plain, and the unit is declared from its source or its rows rather than
+                    // from its facts.
+                    if (const ImplKernelDeclaration *kernel = kernelOf(node); kernel != nullptr) {
+                        std::uint32_t kernelSigIndex = 0;
+                        if (kernel->signature == nullptr || kernel->declaringModule.empty() ||
+                            !typeEntry(kernel->signature, kernelSigIndex)) {
+                            factFields.clear();
+                        } else {
+                            factFields += " impl=" + kernel->kernel + " impluri=" + kernel->uri +
+                                          " implsig=" + std::to_string(kernelSigIndex) +
+                                          " implmod=" + kernel->declaringModule +
+                                          " implrun=" + (kernel->executor ? "1" : "0");
+                        }
+                    }
                 }
             } else if (
                 kind == "type" && node->type() == camel::compile::gct::NodeKind::DECL &&

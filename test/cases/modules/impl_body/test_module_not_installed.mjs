@@ -21,6 +21,10 @@
  *      half of each pair also checks that it removed something: a value it could not change is a
  *      control that says nothing.
  *
+ * Each run is given a cache directory of its own (a fresh temporary directory, removed when the
+ * script ends), so the records a run writes stay out of the tree the test-side modules are built
+ * in and out of the reading of the next run of this test: every run here starts cold.
+ *
  * Red direction: a module that is installed, or one whose `.cmo` is written without the `.cml` beside
  * it, or a run that finds it through the standard library's own roots rather than the test path, each
  * fails one of the checks above with the reading that says which.
@@ -29,6 +33,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
 import { takeCamel } from '../../../tools/camel-arg.mjs'
@@ -123,7 +128,23 @@ console.log(
 // that root taken out of `CAMEL_PACKAGES`: one variable, so what changes is the root and not the run.
 const BEYOND = path.join(REPO_ROOT, 'test', 'cases', 'modules', 'autodiff', 'impl_body_beyond_declaration.cml')
 const JUDGEMENT = 'not within what that operator declares'
-const run = (program, env) => spawnSync(camel, ['--diag-format', 'short', program], { encoding: 'utf8', env })
+// Each run gets a cache directory of its own, removed when this script ends: a run that compiled a
+// test-side module writes its record there, not beside the module in the shared build tree, and
+// the next run of the pair starts cold as well.
+const cacheDirs = []
+process.on('exit', () => {
+    for (const dir of cacheDirs) {
+        fs.rmSync(dir, { recursive: true, force: true })
+    }
+})
+const run = (program, env) => {
+    const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-impl-body-module-'))
+    cacheDirs.push(cacheDir)
+    return spawnSync(camel, ['--cache-dir', cacheDir, '--diag-format', 'short', program], {
+        encoding: 'utf8',
+        env
+    })
+}
 const ran = run(PROGRAM, { ...process.env })
 const ranText = `${ran.stdout}${ran.stderr}`.trim()
 if (ran.status !== 0 || !ran.stdout.includes('forward=1.0') || !ran.stdout.includes('jvp y=4.0 dy=4.0')) {

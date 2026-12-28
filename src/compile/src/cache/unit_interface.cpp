@@ -237,13 +237,15 @@ namespace {
 /// The facts a row states for its rule are part of the row's interface -- a change in them is a
 /// change in what the record declares -- so they count beside the name, kind, form and hash. A
 /// tag or resource row's facts count the same way: a reader rebuilds the declaration from them,
-/// and a change in what the declaration holds is a change in the interface. The condition text
-/// (`when`) is no counted field: it is part of the declaration text the row's hash states. A
-/// value row's build facts (its type entry, its initializer and whether it writes its type) are
-/// the value's body, not its declaration: a change there moves the value's own container and not
-/// the declared interface, as the row's hash and the inferred fact already say. The type,
-/// structure and signature facts of a type or function row follow its declaration text and an
-/// import change, which the counted fields already name.
+/// and a change in what the declaration holds is a change in the interface. The kernel fact of a
+/// function row counts too: the kernel's URI, signature and declaring module are what tells an
+/// importer that a direct call of the function is a call of the kernel (units.cn.md 4.1). The
+/// condition text (`when`) is no counted field: it is part of the declaration text the row's
+/// hash states. A value row's build facts (its type entry, its initializer and whether it writes
+/// its type) are the value's body, not its declaration: a change there moves the value's own
+/// container and not the declared interface, as the row's hash and the inferred fact already
+/// say. The type, structure and signature facts of a type or function row follow its declaration
+/// text and an import change, which the counted fields already name.
 std::string catalogueRowForFingerprint(const std::string &row) {
     std::vector<std::string_view> fields;
     std::size_t begin = 0;
@@ -267,19 +269,21 @@ std::string catalogueRowForFingerprint(const std::string &row) {
         const bool valueBuildFact = field.starts_with("value=") || field.starts_with("type=") ||
                                     field.starts_with("init=") || field.starts_with("data=") ||
                                     field.starts_with("declared=");
-        const bool counted =
-            !(valueRow && valueBuildFact) &&
-            (field.starts_with("names=") || field.starts_with("kind=") ||
-             field.starts_with("forms=") || field.starts_with("hash=") ||
-             field.starts_with("load=") || field.starts_with("uri=") || field.starts_with("sig=") ||
-             field.starts_with("arity=") || field.starts_with("with=") ||
-             field.starts_with("struct=") || field.starts_with("enum=") ||
-             field.starts_with("native=") || field.starts_with("alias=") ||
-             field.starts_with("type=") || field.starts_with("fields=") ||
-             field.starts_with("variants=") || field.starts_with("on=") ||
-             field.starts_with("params=") || field.starts_with("typeparams=") ||
-             field.starts_with("fparams=") || field.starts_with("aliases=") ||
-             field.starts_with("mods=") || field.starts_with("members="));
+        const bool counted = !(valueRow && valueBuildFact) &&
+                             (field.starts_with("names=") || field.starts_with("kind=") ||
+                              field.starts_with("forms=") || field.starts_with("hash=") ||
+                              field.starts_with("load=") || field.starts_with("uri=") ||
+                              field.starts_with("sig=") || field.starts_with("arity=") ||
+                              field.starts_with("with=") || field.starts_with("struct=") ||
+                              field.starts_with("enum=") || field.starts_with("native=") ||
+                              field.starts_with("alias=") || field.starts_with("type=") ||
+                              field.starts_with("fields=") || field.starts_with("variants=") ||
+                              field.starts_with("on=") || field.starts_with("params=") ||
+                              field.starts_with("typeparams=") || field.starts_with("fparams=") ||
+                              field.starts_with("aliases=") || field.starts_with("mods=") ||
+                              field.starts_with("members=") || field.starts_with("impl=") ||
+                              field.starts_with("impluri=") || field.starts_with("implsig=") ||
+                              field.starts_with("implmod=") || field.starts_with("implrun="));
         if (counted) {
             if (!out.empty()) {
                 out += ' ';
