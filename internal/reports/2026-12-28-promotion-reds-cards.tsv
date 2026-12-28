@@ -54,3 +54,6 @@ runtime.oper_shape	runtime.oper_shape.the_operator_and_the_kind_answer_one_shape
 tools.facts_compare	facts.arrangeable_fill_access	C-1216-1074
 compile.when	when.generic_overload_none_apply	C-1216-1077
 feat.modules.impl_body_effect_beyond_type	impl_body_effect.body_within_declaration	C-1216-1078
+# New reds of promotion 380 at 16f7ffe05e0e (2026-12-29): defun.family_shape.by_structure is 1013-shape (C-1216-1091); registry.no_env_switches is 1079 (deletes the env switch 1013 added). grad_vmap_f.fvm/.prl were 30 s timeouts at 14%/19% CPU under host load 75-94 (unattributed by the tool): reported to the decision-maker as load-induced, not carded here.
+defun	defun.family_shape.by_structure	C-1216-1091
+modules.stdlib_registry	registry.no_env_switches	C-1216-1079
