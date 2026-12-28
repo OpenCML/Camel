@@ -137,7 +137,7 @@ bool callsItself(TransposeState &state, const rt::GCGraph *code) {
         if (node->kind == rt::GCNodeKind::Func && !rt::isValid(code->calleeIdOf(ref)) &&
             state.program != nullptr) {
             const rt::GCGraph *const named =
-                state.program->calleeOf(state.program->tableForGraph(*code), *code, ref);
+                state.program->calleeOf(state.program->enclosingTable(*code), *code, ref);
             if (named == code) {
                 return true;
             }

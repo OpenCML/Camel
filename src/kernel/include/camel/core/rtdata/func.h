@@ -101,6 +101,17 @@ class Function : public rtdata::Object {
         const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
         const camel::runtime::EnvTable *envTable);
 
+    /// A function value over the graph `graph` in the table `envTable` carrying a copy of the
+    /// captures of `source`: the value a program gives a function it already had when the graph
+    /// or the table the value names changes (a commit's new graph version and table, a rewrite's
+    /// product, a transform's function). The captures are copied as `clone` copies them: a traced
+    /// child takes one more holder, pure data is copied as it is. A native source has no graph to
+    /// be made over and is refused.
+    static Function *createOver(
+        const Function &source, camel::runtime::GCGraph *graph,
+        camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable,
+        const std::source_location &site = std::source_location::current());
+
     /// A native function value: its target is the slot-interface entry, with its own argument
     /// counts. A native value has no program or graph to name, so neither is required or checked.
     static Function *createNative(
@@ -116,14 +127,6 @@ class Function : public rtdata::Object {
     /// The environment table of the module the function belongs to: the table a by-name callee
     /// of its graph resolves in. The value holds it; asking never falls back to the program.
     const camel::runtime::EnvTable *envTable() const;
-    /// Records the table the value's by-name calls resolve through. The table is immutable and
-    /// shared; a value that already carries one keeps the old table until this is called.
-    void bindEnvTable(const camel::runtime::EnvTable *table);
-    /// Makes the function value one of the graph `graph` (and, when `envTable` is given, of the
-    /// new table; without one it keeps the table it already carries). Taking no count of its own,
-    /// the value only names what it is of; the collector reaches the target through the value's
-    /// trace and the external-holder rule.
-    void rebind(camel::runtime::GCGraph *graph, const camel::runtime::EnvTable *envTable = nullptr);
     Tuple *tuple() { return closure_; }
     const Tuple *tuple() const { return closure_; }
 

@@ -1478,7 +1478,7 @@ gc_node_ref_t expandRuleRightSide(
                 }
                 const rt::GCGraph *named = group.program() != nullptr
                                                ? group.program()->calleeOf(
-                                                     group.program()->tableForGraph(*body),
+                                                     group.program()->enclosingTable(*body),
                                                      *body,
                                                      ref)
                                                : nullptr;

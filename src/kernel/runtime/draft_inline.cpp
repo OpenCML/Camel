@@ -551,7 +551,7 @@ bool onCallCycle(const Program &program, const GCGraph *graph) {
         const auto *g = work.back();
         work.pop_back();
         for (auto it = g->nodes().begin(); it != g->nodes().end(); ++it) {
-            const auto *callee = program.calleeOf(program.tableForGraph(*g), *g, it.ref());
+            const auto *callee = program.calleeOf(program.enclosingTable(*g), *g, it.ref());
             if (!callee) {
                 continue;
             }

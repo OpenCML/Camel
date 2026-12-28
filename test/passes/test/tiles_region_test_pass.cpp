@@ -54,7 +54,7 @@ core::rtdata::ForeignResourceObject *testResidentValue(const std::shared_ptr<Dev
 }
 
 /// Makes the program a test graph is checked in and the table the graph reads its names in; the
-/// program records the table at the take-in, as every program does for a graph it holds.
+/// program derives the table of a graph it holds from its table set and root table.
 const camel::runtime::EnvTable *tableForTestGraph(
     core::context::Context &context, camel::runtime::GCGraph *graph) {
     auto *program = const_cast<camel::runtime::Program *>(
@@ -72,8 +72,7 @@ const camel::runtime::EnvTable *tableForTestGraph(
         throw std::runtime_error("a test graph's table could not be made");
     }
     const auto *table = set->all().front();
-    program->setEnvTables(set);
-    program->recordGraphTable(graph, table);
+    program->setEnvTables(set, table);
     return table;
 }
 

@@ -3306,9 +3306,22 @@ GraphId GraphDraft::namedGraphOf(gc_node_ref_t id) const {
 
 GCGraph *GraphDraft::calleeGraphOf(gc_node_ref_t id) const {
     if (const camel::core::SymId name = calleeNameOf(id); name != camel::core::kEmptySym) {
-        return program_ != nullptr
-                   ? program_->calleeOfName(program_->tableForGraph(this->id()), name)
-                   : nullptr;
+        if (program_ == nullptr) {
+            return nullptr;
+        }
+        // The draft's graph reads its names in its own table when the program holds it (an entry,
+        // or a graph under the same id): the table is derived from the program's set, no table is
+        // guessed by name. A draft graph the program does not hold yet reads the names in the
+        // table the key's module declares, for the program holds that module's table. A name
+        // neither table holds is a miss.
+        const GCGraph *held = program_->graph(this->id());
+        GCGraph *callee     = held != nullptr
+                                  ? program_->calleeOfName(program_->enclosingTable(held), name)
+                                  : nullptr;
+        if (callee == nullptr) {
+            callee = program_->calleeOfName(program_->declaredTable(name), name);
+        }
+        return callee;
     }
     const GraphId callee = calleeIdOf(id);
     return program_ != nullptr && isValid(callee) ? program_->graph(callee) : nullptr;

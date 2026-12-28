@@ -1603,7 +1603,7 @@ slot_t buildStaticConstant(
             fail("a function constant names a graph the target program does not hold");
         }
         const EnvTable *targetTable =
-            context.program != nullptr ? context.program->tableForGraph(target) : nullptr;
+            context.program != nullptr ? context.program->enclosingTable(target) : nullptr;
         if (targetTable == nullptr) {
             targetTable = functionTable;
         }
@@ -2734,7 +2734,7 @@ std::string fillGraphBlockFunctionValues(
     for (const GraphBlockDeferredFunctionValue &value : values) {
         const EnvTable *table = rootFallback;
         if (value.graph != nullptr) {
-            if (const EnvTable *held = program.tableForGraph(value.graph); held != nullptr) {
+            if (const EnvTable *held = program.enclosingTable(value.graph); held != nullptr) {
                 table = held;
             }
         }

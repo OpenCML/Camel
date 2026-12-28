@@ -101,7 +101,7 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
             switch (nodeView.kind) {
             case camel::graph::NodeKind::Func: {
                 auto *callee = program->calleeOf(
-                    program->tableForGraph(*runtimeGraph),
+                    program->enclosingTable(*runtimeGraph),
                     *runtimeGraph,
                     nodeView.ref);
                 string name  = callee ? callee->name() : "<null>";

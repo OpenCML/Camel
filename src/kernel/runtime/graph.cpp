@@ -214,7 +214,7 @@ bool is_chain_statement(const GCGraph &graph, gc_node_ref_t ref, const Program *
         if (program == nullptr) {
             return nullptr;
         }
-        return program->calleeOf(program->tableForGraph(body), body, node);
+        return program->calleeOf(program->enclosingTable(body), body, node);
     };
     return camel::facts::isChainStatement(graph, ref, callee);
 }
@@ -3250,7 +3250,7 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
         if (namedCallee != camel::core::kEmptySym && program.envTables() == nullptr) {
             continue;
         }
-        const auto *callee = program.calleeOf(program.tableForGraph(*graph), *graph, it.ref());
+        const auto *callee = program.calleeOf(program.enclosingTable(*graph), *graph, it.ref());
         if (!callee || !callee->hasNodePayload()) {
             throw std::runtime_error(
                 namedCallee != camel::core::kEmptySym

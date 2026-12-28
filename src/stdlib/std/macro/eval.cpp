@@ -267,7 +267,7 @@ constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture,
             const camel::graph::NodeKind kind = owner->view().kindOf(it.ref());
             if (kind == camel::graph::NodeKind::Bind || kind == camel::graph::NodeKind::Func) {
                 if (const camel::runtime::GCGraph *target =
-                        program.calleeOf(program.tableForGraph(*owner), *owner, it.ref())) {
+                        program.calleeOf(program.enclosingTable(*owner), *owner, it.ref())) {
                     callers[target->id()].push_back({owner, it.ref()});
                 }
             }
@@ -615,7 +615,7 @@ calleeNameOf(const camel::runtime::Program &program, const GCGraph *graph, gc_no
     switch (graph->view().kindOf(nodeRef)) {
     case camel::graph::NodeKind::Func:
         if (const GCGraph *callee =
-                program.calleeOf(program.tableForGraph(*graph), *graph, nodeRef)) {
+                program.calleeOf(program.enclosingTable(*graph), *graph, nodeRef)) {
             return callee->name();
         }
         break;
@@ -816,7 +816,7 @@ MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
         return std::nullopt;
     }
     auto *calleeGraph =
-        program_->calleeOf(program_->tableForGraph(*ownerGraph), *ownerGraph, nodeRef);
+        program_->calleeOf(program_->enclosingTable(*ownerGraph), *ownerGraph, nodeRef);
     if (calleeGraph == nullptr || !calleeGraph->isMacro()) {
         return std::nullopt;
     }
@@ -1330,7 +1330,7 @@ struct MacroEvaluator::NodePolicy {
 
     CAMEL_ALWAYS_INLINE NodeOutcome onFunc() {
         auto *calleeRuntimeGraph = owner.program_->calleeOf(
-            owner.program_->tableForGraph(runtimeGraph),
+            owner.program_->enclosingTable(runtimeGraph),
             runtimeGraph,
             runtimeNodeIndex);
         GUARD(

@@ -203,7 +203,7 @@ void openPrimalClosure(
     const LiftedSource &source, const camel::runtime::Program *owner) {
     if (source.namedTable == nullptr && owner != nullptr) {
         answer.overProgram.emplace(ctx.shared_from_this(), owner);
-        answer.table = answer.overProgram->program()->tableForGraph(source.code);
+        answer.table = answer.overProgram->program()->enclosingTable(source.code);
         return;
     }
     answer.overValue.emplace(ctx.shared_from_this(), &lifted, owner);

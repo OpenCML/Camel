@@ -773,7 +773,7 @@ struct Half {
                     }
                     const rt::GCGraph *nextGraph =
                         program != nullptr
-                            ? program->calleeOf(program->tableForGraph(*graph), *graph, node)
+                            ? program->calleeOf(program->enclosingTable(*graph), *graph, node)
                             : nullptr;
                     if (nextGraph == nullptr) {
                         continue;

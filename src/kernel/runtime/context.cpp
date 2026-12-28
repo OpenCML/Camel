@@ -532,7 +532,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                     return nullptr;
                 }
                 return static_cast<const camel::graph::Graph *>(program->calleeOf(
-                    program->recordedTable(dynamic_cast<const camel::runtime::GCGraph *>(&graph)),
+                    program->enclosingTable(dynamic_cast<const camel::runtime::GCGraph *>(&graph)),
                     graph,
                     static_cast<camel::runtime::gc_node_ref_t>(node)));
             },
@@ -554,7 +554,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                 const auto *frozen = dynamic_cast<const camel::runtime::GCGraph *>(&graph);
                 return camel::facts::FunctionBinding{
                     program,
-                    program != nullptr ? program->recordedTable(frozen) : nullptr};
+                    program != nullptr ? program->enclosingTable(frozen) : nullptr};
             },
             // The graphs this graph's reference table names, resolved by the program that holds
             // it: a function value, a nested body, a declaration tag. The closure of a
@@ -587,7 +587,7 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                     return nullptr;
                 }
                 return static_cast<const camel::graph::Graph *>(program->calleeOfName(
-                    program->recordedTable(dynamic_cast<const camel::runtime::GCGraph *>(&graph)),
+                    program->enclosingTable(dynamic_cast<const camel::runtime::GCGraph *>(&graph)),
                     *found));
             },
             // The generation of those answers: a program version that becomes readable can bind a

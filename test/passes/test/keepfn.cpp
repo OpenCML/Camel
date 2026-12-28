@@ -37,7 +37,7 @@ const Function *KeepFnTestPass::apply(const camel::runtime::Program *program, st
     GCGraph *fallback = nullptr;
     for (auto *graph : program->graphs()) {
         if (largest == nullptr || graph->nodeCount() > largest->nodeCount()) {
-            if (program->tableForGraph(graph) != nullptr) {
+            if (program->enclosingTable(graph) != nullptr) {
                 largest = graph;
             }
         }

@@ -1022,7 +1022,7 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
             } break;
             case camel::graph::NodeKind::Func: {
                 auto *callee = programOfGraph->calleeOf(
-                    programOfGraph->tableForGraph(*gImpl),
+                    programOfGraph->enclosingTable(*gImpl),
                     *gImpl,
                     node.ref);
                 node.label      = callee ? callee->name() : std::string("?");

@@ -2,18 +2,18 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * A function value over a graph carries the table the graph reads its names in, and the program
- * a value is made in does not decide which table that is: the graph was taken into the program
- * with that table, and the program recorded it then.
+ * A function value over a graph carries the table the graph reads its names in, and a program
+ * derives the table of a graph it holds from its own table set: the table that owns the graph as
+ * an entry, else the enclosing chain, else the root table. No graph-to-table index is kept.
  *
- * The scenario: a program `first` from the case, with the graph `inc` and the table it records
- * for that graph. A second program `second` holds the same graph and records the same table for
- * it, while its own environment table set is a different one (another module, other entries).
- * A function value over `inc` carrying that one table is made in each program. The case's two
- * static slots that read function values (the ones naming `inc` and `also`) are set to those two
- * values by a commit, so the case calls the shared graph through both and each call answers
- * with its own argument's result. `test:sharedtable` prints
- * "SHARED programs=2 same-graph=<0|1> same-table=<0|1> tables-differ=<0|1> graph=<name>".
+ * The scenario: a program `first` from the case, with the graph `inc` and the table its table set
+ * names for that graph. A second program `second` holds the same graph under a table set of its
+ * own (another module, another table object for the same graph); each program derives its own
+ * table for `inc`. A function value over `inc` carrying the table its program derives is made in
+ * each program. The case's two static slots that read function values (the ones naming `inc` and
+ * `also`) are set to those two values by a commit, so the case calls the shared graph through
+ * both and each call answers with its own argument's result. `test:sharedtable` prints
+ * "SHARED programs=2 same-graph=<0|1> own-table=<0|1> tables-differ=<0|1> graph=<name>".
  */
 
 #include "camel/passes/test/shared_table.h"
@@ -41,17 +41,20 @@ using camel::core::type::Type;
 using camel::core::type::TypeCode;
 
 struct Slot {
-    GCGraph *graph = nullptr;
-    size_t index   = 0;
+    GCGraph *graph  = nullptr;
+    size_t index    = 0;
     const Type *type = nullptr;
 };
 
 } // namespace
 
 const Function *SharedTableTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    if (program == nullptr || program->envTables() == nullptr) {
-        os << "SHARED programs=2 same-graph=0 same-table=0 tables-differ=0 graph=none\n";
+    const auto noAnswer = [&]() {
+        os << "SHARED programs=2 same-graph=0 own-table=0 tables-differ=0 graph=none\n";
         return passResultFunction(program);
+    };
+    if (program == nullptr || program->envTables() == nullptr) {
+        return noAnswer();
     }
     GCGraph *shared = nullptr;
     for (auto *graph : program->graphs()) {
@@ -61,10 +64,12 @@ const Function *SharedTableTestPass::apply(const camel::runtime::Program *progra
         }
     }
     if (shared == nullptr) {
-        os << "SHARED programs=2 same-graph=0 same-table=0 tables-differ=0 graph=none\n";
-        return passResultFunction(program);
+        return noAnswer();
     }
-    const EnvTable *table = program->recordedTable(shared);
+    const EnvTable *table = program->enclosingTable(shared);
+    if (table == nullptr) {
+        return noAnswer();
+    }
     Slot incSlot;
     Slot alsoSlot;
     for (auto *graph : program->graphs()) {
@@ -90,13 +95,12 @@ const Function *SharedTableTestPass::apply(const camel::runtime::Program *progra
             }
         }
     }
-    if (table == nullptr || incSlot.graph == nullptr || alsoSlot.graph == nullptr) {
-        os << "SHARED programs=2 same-graph=0 same-table=0 tables-differ=0 graph=none\n";
-        return passResultFunction(program);
+    if (incSlot.graph == nullptr || alsoSlot.graph == nullptr) {
+        return noAnswer();
     }
 
-    // The second program: the shared graph and its one table recorded there, and a table set of
-    // its own (another module whose entries name the case's graphs) — other tables, other entries.
+    // The second program: the same graph under a table set of its own (another module whose
+    // entries name the case's graph) — another table object, belonging to this program alone.
     EnvTableSetBuilder builder;
     builder.addModule("shared$other");
     bool addedEntry = false;
@@ -119,15 +123,13 @@ const Function *SharedTableTestPass::apply(const camel::runtime::Program *progra
         }
     }
     EnvTableSet *otherTables = builder.build();
-    if (otherTables == nullptr || !builder.error().empty()) {
-        os << "SHARED programs=2 same-graph=0 same-table=0 tables-differ=0 graph=none\n";
-        return passResultFunction(program);
+    if (otherTables == nullptr || !builder.error().empty() || otherTables->all().empty()) {
+        return noAnswer();
     }
     Program *second = context_->reserveProgram();
-    second->setEnvTables(otherTables);
+    second->setEnvTables(otherTables, otherTables->all().front());
     second->bindIfMissing(shared);
     second->setRoot(shared);
-    second->recordGraphTable(shared, table);
     second->setContext(context_->handle());
     context_->publishRuntimeProgram(second);
 
@@ -136,22 +138,27 @@ const Function *SharedTableTestPass::apply(const camel::runtime::Program *progra
     if (closure == nullptr) {
         closure = TupleType::create(std::vector<Type *>{});
     }
+    // Each value carries the table its own program derives for the shared graph; the two
+    // programs hold the same graph object and derive two different tables for it.
+    const EnvTable *secondTable = second->enclosingTable(shared);
+    if (secondTable == nullptr) {
+        return noAnswer();
+    }
     ::Function *firstValue  = ::Function::create(shared, closure, heap, table);
-    ::Function *secondValue = ::Function::create(shared, closure, heap, second->recordedTable(shared));
+    ::Function *secondValue = ::Function::create(shared, closure, heap, secondTable);
 
     const bool sameGraph  = second->graph(shared->id()) == shared;
-    const bool sameTable  = second->recordedTable(shared) == table &&
-                           second->recordedTable(shared) == firstValue->envTable() &&
-                           secondValue->envTable() == table;
+    const bool ownTable   = secondTable != table && firstValue->envTable() == table &&
+                          secondValue->envTable() == secondTable;
     const bool tablesDiffer = second->envTables() != program->envTables() &&
                               second->envTables()->table(table->moduleKey()) == nullptr;
     os << "SHARED programs=2 same-graph=" << (sameGraph ? 1 : 0)
-       << " same-table=" << (sameTable ? 1 : 0) << " tables-differ=" << (tablesDiffer ? 1 : 0)
+       << " own-table=" << (ownTable ? 1 : 0) << " tables-differ=" << (tablesDiffer ? 1 : 0)
        << " graph=" << shared->name() << "\n";
 
     // The case's two function-value slots take the two values: `inc` gets the one made in the
-    // first program, `also` the one made in the second. Both name the shared graph and carry
-    // the one table.
+    // first program, `also` the one made in the second. Both name the shared graph and each
+    // carries the table of the program that made it.
     const Program *holder = nullptr;
     {
         camel::core::mm::RootHandle heldFirst(heap, firstValue, incSlot.type, "test::sharedtable");
