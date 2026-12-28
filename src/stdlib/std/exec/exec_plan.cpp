@@ -2273,8 +2273,12 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         record.loopIndex  = group.loop ? group.index : UINT32_MAX;
         record.returnAt   = group.returnAt;
         record.chainBegin = static_cast<uint32_t>(plan.forkSharedChains.size());
+        // A region's chains are the chain tables' columns (`regionChainStarts`), the ones the
+        // region's own `chainBegin` opens: the record names the column of each chain, as the
+        // hand-off marks do. A repetition body's chain table is its fork point's.
+        const uint32_t chainBase = group.loop ? 0 : plan.regions[group.index].chainBegin;
         for (uint32_t c : chainList) {
-            plan.forkSharedChains.push_back(c);
+            plan.forkSharedChains.push_back(chainBase + c);
         }
         record.chainCount  = static_cast<uint32_t>(chainList.size());
         record.updateBegin = static_cast<uint32_t>(plan.forkSharedUpdates.size());

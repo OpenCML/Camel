@@ -404,9 +404,6 @@ bool forkRecordAnsweredByItsArm(
 /// are refused by name, so the reading says which ones the graphs wait for.
 const char *joinRefusal(const GCGraph &graph, const ExecPlan &plan) {
     const size_t count = plan.topo.size();
-    if (!plan.joinTerminals.empty()) {
-        return "join-terminal";
-    }
     for (const ExecJoin &join : plan.joins) {
         if (join.position >= count || join.begin > join.position || join.slot == 0) {
             return "join-slots";
@@ -440,8 +437,8 @@ const char *joinRefusal(const GCGraph &graph, const ExecPlan &plan) {
 }
 /// The name of the construct that keeps a graph out of the new table, or nullptr when the walk
 /// below answers for all of it. The names are the construct's own word, so the all-cases reading
-/// can group the graphs by what stopped them: `loop`, `join`, `packed`, `no-slot`,
-/// `branch-result`, `result-not-slot`.
+/// can group the graphs by what stopped them: `loop`, `join`, `no-slot`, `branch-result`,
+/// `result-not-slot`.
 const char *slotRowsRefusalOf(
     const GCGraph &graph, const ExecPlan &plan, const ValueUses &uses,
     const runtime::CalleeGraphOf &calleeOf) {
@@ -546,11 +543,6 @@ const char *slotRowsRefusalOf(
             }
         }
     }
-    for (size_t ref = 0; ref < nodeCount; ++ref) {
-        if (!uses.further[ref].empty()) {
-            return "packed";
-        }
-    }
     for (const ExecBranch &branch : plan.branches) {
         // The branch's own node and its arms must all be in the order with a slot to install
         // into and a place to install it; a branch whose value has no slot is not answered here.
@@ -573,12 +565,15 @@ const char *slotRowsRefusalOf(
             if (armResult >= nodeCount) {
                 return "no-slot";
             }
-            if (!uses.further[armResult].empty()) {
-                return "packed";
-            }
             size_t counted = 0;
-            if (graph.view().isBranchValue(armResult)) {
-                counted = valueIsCounted(graph.view(), armResult) ? 1 : 0;
+            // What the arm hands on is the value the gate chain in front of it reaches: a gate
+            // over a branch's value hands on the branch's own slot, not the values the arms read
+            // (slot-ownership.cn.md §4, "每条臂在臂末把自己的结果移动或复制进去"), and the rows
+            // below install the branch's value. Only a value whose carriers really carry several
+            // values is more than one value.
+            const gc_node_ref_t behind = valueBehindGates(graph, armResult);
+            if (behind < nodeCount && graph.view().isBranchValue(behind)) {
+                counted = valueIsCounted(graph.view(), behind) ? 1 : 0;
             } else {
                 const std::vector<gc_node_ref_t> *values = nullptr;
                 if (!uses.incomingCarried[armResult].empty()) {
@@ -631,12 +626,9 @@ const char *slotRowsRefusalOf(
                 }
                 break;
             }
-            // A part of a packed call's value that stands for a `var` argument is the caller's own
-            // place, not a value the node makes: its value is the place's, and the place's rows
-            // belong after the caller's last read through the part.
-            if (calleeOf && runtime::handedBackPlaceOf(graph, at, calleeOf).has_value()) {
-                return "packed";
-            }
+            // A part of a packed call's value that stands for a `var` argument is a member read
+            // like any other: the table's carries make it a value of its own (above), so the check
+            // on the counts below answers it with the others.
             break;
         case camel::graph::NodeKind::Bind:
             break;
@@ -692,13 +684,15 @@ const char *slotRowsRefusalOf(
 /// The new table of the redo (docs/internals/slot-ownership.cn.md), computed beside
 /// the old rows and read by nothing but the static check yet.
 ///
-/// Straight-line graphs and branches so far: anything with a loop, a join, a fork, a packed call
-/// part, or a construction whose template is not a constant or whose slot list is not one constant
-/// per value is refused by name and keeps an empty table. For the rest the rows are the spec's
-/// rows:
+/// Straight-line graphs, branches, joins, packed calls and some repetitions so far: anything with
+/// a loop or an each whose shape the rows do not write, or a construction whose template is not a
+/// constant or whose slot list is not one constant per value is refused by name and keeps an empty
+/// table. For the rest the rows are the spec's rows:
 ///   * a value made in this graph fills its own slot (`Make`); a formal port, a capture and a
 ///     trailing `with` port arrive full; a branch's value is full at the merge, its arms having
-///     installed their results there;
+///     installed their results there; a part of a packed call's value is a member read of it, its
+///     own value at its own position; a join's terminal gate is full at the end of the segment
+///     that hands the terminal out;
 ///   * every slot the node at a position reads is a `Read` row (the check asks it is full);
 ///   * an install -- a call's formal argument, a branch arm's result, a closure's capture (a `Bind`
 ///     node's input), a member of a construction, the operand an in-place update takes -- is a
@@ -722,7 +716,108 @@ void planSlotRows(
     plan.slotRows.clear();
     plan.slotFormalSlots.clear();
     plan.slotRowRefusal.clear();
-    if (const char *refusal = slotRowsRefusalOf(graph, plan, uses, calleeOf); refusal != nullptr) {
+    // The table's own view of the carries, laid beside the walk's. The walk folds a part of a
+    // packed call's value that stands for a `var` argument into the caller's place: the reference
+    // rows' view of where the argument's value is. In the rows below the part is what a member read
+    // is (slot-ownership.cn.md §3, "从容器读出的成员 | 读取处加一"): a value of its own at the
+    // position it is read, with its own slot, and the place is the caller's and moves into the call
+    // like any other argument. So the chains over a part are laid again from the parts. A join's
+    // terminal gate has no input of its own: the join writes the terminal the segment before it
+    // ended with into the gate's slot before the segment that reads it runs, so the gate is where
+    // that value is full, and its readers read the gate's slot.
+    ValueUses tableUses = uses;
+    std::vector<uint32_t> terminalFillAt(nodeCount, UINT32_MAX);
+    for (const ExecPlan::ExecJoinTerminal &terminal : plan.joinTerminals) {
+        if (terminal.slot == 0 || terminal.join >= plan.joins.size() || terminal.segment == 0 ||
+            terminal.segment > plan.joins[terminal.join].segments.size()) {
+            continue;
+        }
+        const ExecJoin &join          = plan.joins[terminal.join];
+        const ExecJoinSegment handing = join.segments[terminal.segment - 1];
+        if (handing.begin == UINT32_MAX || handing.begin >= handing.end) {
+            continue;
+        }
+        for (uint32_t atHand = handing.begin; atHand < handing.end; ++atHand) {
+            const gc_node_ref_t port = plan.topo[atHand];
+            if (port >= nodeCount || port >= plan.dataIndexByRef.size() ||
+                plan.dataIndexByRef[port] != terminal.slot ||
+                graph.view().kindOf(port) != camel::graph::NodeKind::Gate ||
+                !dataPredecessorsReadAsValues(graph, port).empty()) {
+                continue;
+            }
+            tableUses.carried[port].assign(1, port);
+            tableUses.further[port].clear();
+            tableUses.incomingCarried[port].clear();
+            terminalFillAt[port] = handing.end - 1;
+            break;
+        }
+    }
+    for (size_t idx = 0; idx < count; ++idx) {
+        if (plan.step[idx] == ExecStep::BranchHead) {
+            continue; // the branch is read and written once, at its merge
+        }
+        const gc_node_ref_t at = plan.topo[idx];
+        if (at >= nodeCount) {
+            continue;
+        }
+        const GCNode *node = graph.node(at);
+        if (node == nullptr || (graph.view().contains(at) &&
+                                graph.view().kindOf(at) == camel::graph::NodeKind::Data)) {
+            continue;
+        }
+        if (uses.incomingFormal[at] || uses.externalValue[at]) {
+            continue; // a formal or capture port: seeded before the fold, not this graph's value
+        }
+        if (calleeOf && runtime::handedBackPlaceOf(graph, at, calleeOf).has_value()) {
+            // The walk folded the part into its place, and what the walk keeps for a tail it read
+            // as the place's: the part is kept by the program exactly when what it folded to was.
+            bool kept = uses.keptByProgram[at] != 0;
+            for (const gc_node_ref_t value : uses.carried[at]) {
+                kept = kept || uses.keptByProgram[value] != 0;
+            }
+            for (const gc_node_ref_t value : uses.incomingCarried[at]) {
+                kept = kept || uses.keptByProgram[value] != 0;
+            }
+            tableUses.carried[at].assign(1, at);
+            tableUses.further[at].clear();
+            tableUses.incomingCarried[at].clear();
+            if (kept) {
+                tableUses.keptByProgram[at] = 1;
+            }
+            continue;
+        }
+        if (!forwardsItsValue(graph.view(), at)) {
+            continue; // a producer carries itself from the copy
+        }
+        std::vector<gc_node_ref_t> carries;
+        std::vector<gc_node_ref_t> furthers;
+        std::vector<gc_node_ref_t> incoming;
+        for (const gc_node_ref_t predecessor : dataPredecessorsReadAsValues(graph, at)) {
+            if (predecessor >= nodeCount) {
+                continue;
+            }
+            for (const gc_node_ref_t value : tableUses.carried[predecessor]) {
+                if (std::find(carries.begin(), carries.end(), value) == carries.end()) {
+                    carries.push_back(value);
+                }
+            }
+            for (const gc_node_ref_t value : tableUses.further[predecessor]) {
+                if (std::find(furthers.begin(), furthers.end(), value) == furthers.end()) {
+                    furthers.push_back(value);
+                }
+            }
+            for (const gc_node_ref_t value : tableUses.incomingCarried[predecessor]) {
+                if (std::find(incoming.begin(), incoming.end(), value) == incoming.end()) {
+                    incoming.push_back(value);
+                }
+            }
+        }
+        tableUses.carried[at]         = std::move(carries);
+        tableUses.further[at]         = std::move(furthers);
+        tableUses.incomingCarried[at] = std::move(incoming);
+    }
+    if (const char *refusal = slotRowsRefusalOf(graph, plan, tableUses, calleeOf);
+        refusal != nullptr) {
         plan.slotRowRefusal = refusal;
         return;
     }
@@ -739,10 +834,10 @@ void planSlotRows(
             plan.step[position] = ExecStep::Leave;
         }
     }
-    const auto &carried         = uses.carried;
-    const auto &further         = uses.further;
-    const auto &incomingCarried = uses.incomingCarried;
-    const auto &incomingFormal  = uses.incomingFormal;
+    const auto &carried         = tableUses.carried;
+    const auto &further         = tableUses.further;
+    const auto &incomingCarried = tableUses.incomingCarried;
+    const auto &incomingFormal  = tableUses.incomingFormal;
     using Row                   = ExecPlan::SlotRow;
     using Kind                  = ExecPlan::SlotRowKind;
     using Holder                = ExecPlan::SlotHolderKind;
@@ -767,7 +862,7 @@ void planSlotRows(
     for (size_t at = 0; at < withPorts.size(); ++at) {
         const gc_node_ref_t port = withPorts[at];
         if (port < nodeCount && valueIsCounted(graph.view(), port) &&
-            (at < declaredWith || uses.externalValue[port] != 0) &&
+            (at < declaredWith || tableUses.externalValue[port] != 0) &&
             plan.dataIndexByRef[port] != 0) {
             plan.slotFormalSlots.push_back(plan.dataIndexByRef[port]);
         }
@@ -781,7 +876,7 @@ void planSlotRows(
     std::vector<uint8_t> arrivesFull(nodeCount, 0);
     for (size_t value = 0; value < nodeCount; ++value) {
         if (!incomingCarried[value].empty() && incomingCarried[value].front() == value &&
-            (incomingFormal[value] != 0 || uses.externalValue[value] != 0)) {
+            (incomingFormal[value] != 0 || tableUses.externalValue[value] != 0)) {
             arrivesFull[value] = 1;
         }
     }
@@ -1062,6 +1157,28 @@ void planSlotRows(
             for (const gc_data_idx_t slot : join.inputSlots) {
                 if (slot <= 0) {
                     continue; // a constant of the static area: the recipe keeps it, no frame cell
+                }
+                // The capture is the recipe's own copy of a value the count owns: a slot the
+                // segments read that holds no counted value has nothing to copy, and the rows
+                // below write none of it (`joinCapture`). A slot whose counted value the walk does
+                // not place is still a shape the rows do not answer.
+                gc_node_ref_t slotNode = kInvalidNodeRef;
+                for (size_t position = 0; position < count; ++position) {
+                    const gc_node_ref_t at = plan.topo[position];
+                    if (at < nodeCount && at < plan.dataIndexByRef.size() &&
+                        plan.dataIndexByRef[at] == slot) {
+                        slotNode = at;
+                        break;
+                    }
+                }
+                if (slotNode == kInvalidNodeRef) {
+                    plan.slotRowRefusal = "join-inputs";
+                    plan.slotRows.clear();
+                    plan.slotRowOffsets.assign(count + 2, 0);
+                    return;
+                }
+                if (!valueIsCounted(graph.view(), slotNode)) {
+                    continue;
                 }
                 const gc_node_ref_t value = slotValueOf(slot);
                 if (value == kInvalidNodeRef) {
@@ -3431,6 +3548,19 @@ void planSlotRows(
         }
         if (loopPortMark[at]) {
             continue; // the repetition's rows make the element into its port themselves
+        }
+        if (terminalFillAt[at] != UINT32_MAX) {
+            // A join's terminal gate: the join fills its slot with the terminal the segment that
+            // hands it out ended with, after that segment's last node and before the segment that
+            // reads it runs. The gate makes nothing at its own position.
+            if (valueIsCounted(graph.view(), at) && at < plan.dataIndexByRef.size() &&
+                plan.dataIndexByRef[at] != 0) {
+                slotOf[at]     = plan.dataIndexByRef[at];
+                producePos[at] = terminalFillAt[at];
+                makesAt[terminalFillAt[at]].push_back(
+                    Row{.kind = Kind::Make, .to = slotRef(plan.dataIndexByRef[at])});
+            }
+            continue;
         }
         if (graph.view().isBranchValue(at)) {
             continue; // the arms fill the branch's slot at the merge (below)
