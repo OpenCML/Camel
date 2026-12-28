@@ -121,6 +121,13 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
         std::vector<camel::compile::typecheck::Candidate> &out, const std::string &name,
         const camel::core::module::Module *owner, int layer) const;
 
+    /// The operator declarations a module's record states as facts (the ambient prelude declared
+    /// from its record), which no declaration node of the module's tree carries: the module's own
+    /// candidates of an operator group, on the same layer as its read declarations.
+    void appendCatalogueOperatorFacts(
+        std::vector<camel::compile::typecheck::Candidate> &out, const std::string &group,
+        const camel::core::module::Module *owner, int layer) const;
+
     /// The functions and generic templates of one module written with a body, by the name a call
     /// writes. A name that is also a native operator group can export in a form (`Skip`,
     /// `NativeOnly`) that leaves those program declarations out of the exported entity, so they

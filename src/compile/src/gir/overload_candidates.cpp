@@ -451,6 +451,11 @@ void OverloadCandidates::appendModuleNativeFunctions(
             }
         }
     }
+    // The module's own operator declarations a record states as facts: a unit declared from its
+    // record (the ambient prelude) has no declaration nodes for them, and its operator rows in
+    // the name table hold only the rows read as declarations. A source-declared unit has no such
+    // rows and nothing is added.
+    appendCatalogueOperatorFacts(out, name, owner, layer);
     if (added) {
         return;
     }
@@ -481,6 +486,58 @@ void OverloadCandidates::appendModuleNativeFunctions(
         nativeUri = *uri;
     }
     (void)appendNativeDeclaration(out, owner, &fallback, signature->second, layer, nativeUri);
+}
+
+/// The operator declarations a module's record states as facts: the rows state the name, the URI
+/// of the built-in operator the declaration names, its signature and its operand counts, and they
+/// are neither parsed nor lowered into declarations. They are the module's own declarations of the
+/// group all the same: the ambient prelude declared from its record gives the checker these
+/// candidates where a source-declared module gives it the parsed operator rows. The signature the
+/// row states is the cell its rule also reads, so it is decoded once.
+void OverloadCandidates::appendCatalogueOperatorFacts(
+    std::vector<Candidate> &out, const std::string &group, const camel::core::module::Module *owner,
+    int layer) const {
+    if (owner == nullptr || group.empty() || builder_.program_ == nullptr) {
+        return;
+    }
+    const auto facts = builder_.program_->catalogueNativeOperators_.find(owner);
+    if (facts == builder_.program_->catalogueNativeOperators_.end()) {
+        return;
+    }
+    for (Builder::ProgramState::CatalogueOperatorFact &fact : facts->second) {
+        if (fact.name != group) {
+            continue;
+        }
+        camel::core::type::FunctionType *signature =
+            Builder::ProgramState::decodeCatalogueOperatorSignature(fact.signatureCell);
+        if (signature == nullptr) {
+            continue;
+        }
+        if (fact.declaration == nullptr) {
+            auto declaration           = std::make_shared<camel::compile::name::Declaration>();
+            declaration->kind          = camel::compile::NameKind::Operator;
+            declaration->name          = fact.name;
+            declaration->module        = owner;
+            declaration->signature     = signature;
+            declaration->operatorGroup = true;
+            fact.declaration           = std::move(declaration);
+        }
+        const bool generic = camel::core::type::containsTypeVar(signature);
+        Candidate candidate;
+        candidate.form = generic ? Candidate::Form::NativeGeneric : Candidate::Form::NativeFunction;
+        candidate.declaration     = fact.declaration.get();
+        candidate.genericTemplate = generic;
+        candidate.signature       = signature;
+        candidate.module          = owner;
+        candidate.moduleName      = owner->name();
+        candidate.nativeUri       = fact.uri;
+        candidate.layer           = layer;
+        candidate.native          = true;
+        candidate.restParams      = signature->hasRest();
+        candidate.constasParams   = signature->hasConstas();
+        candidate.withRest        = signature->hasWithRest();
+        out.push_back(std::move(candidate));
+    }
 }
 
 /// The program functions and generics of an exported name, read from the module's own name table.
@@ -789,6 +846,11 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                     appendNativeDeclaration(out, &user, declaration, signature, 0, nativeUri);
                 }
             }
+            // The module's own operator declarations a record states as facts: the ambient
+            // prelude declared from its record has no declaration nodes for them, and the name
+            // table's operator rows hold only the rows that were read as declarations. They are
+            // this module's own declarations of the group, on the same layer as the read rows.
+            appendCatalogueOperatorFacts(out, group, &user, 0);
         }
         // This module's own native rules (a C++ module's operator group, or a body-less declaration
         // the module itself carries).
