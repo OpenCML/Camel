@@ -528,3 +528,7 @@
 
 ## 2026-12-29T04:54+08:00 D-1229-60：1115 五条都同意按默认；⑤混合组有事实成员仍从事实建；④库图号若进产物先报（那是缺陷，原则 2.3），不用整组延迟绕
 - 决策者（D-1229-60）：五条都同意按默认做。补：**⑤ 混合组延到首查时，有事实的成员仍从事实建，只有没事实的才解析。④ 若真出现库里图号进了产物，先告诉他是哪一处，那本身是缺陷（图没有进程级编号，原则 2.3），不要用「按冷次序整组建」绕过去。** 已转 lane-nvm-residual。
+
+## 2026-12-29T05:03+08:00 1115 甲-1 落 6a9dd316ec（静默拒→带原因未命中计数进 --time-phases）；p_opt 热计数与 1112 一致；下一步甲-2 先放开 types.cml
+- lane-nvm-residual：**6a9dd316ec**（feat: count cache reads that fall back…），枝 lane/C-1216-1115-facts-path，底 d3d2772c5a，树净；build exit 0（dirty 1 file，camel sha b23bf0611a56，libcamel sha aa4b416281f5）；p_opt 热跑（load 53-64）。--time-phases 新键 `cache.miss.<stage>.<reason>`：:3666-3668→tags.catalogue、:3661-3664→tags.interface、read 不可用→read.<outcome>；事实路每个 decline 计数（no-record/no-body/warnings/interface/no-rows/inferred/templates/no-function/imports*/graph-count/effects-count/body-count/entries/entry/body-*/check…）；行级 facts.row；行路 :2286-2320 及其后 30 处→rows.<key>（load-row/exported-generic/parse-errors/…）；同一拒绝同时有 INFO 原因文本。**p_opt 热实测**：facts.templates 6、facts.row 2、read.miss 1、rows.exported-generic 6、rows.miss 1、tags.catalogue 1——与 1112 的「6 模板拒+std pass+tensor 规则事实+types 目录」一致；prelude 仍行路（decls=147/563）。冷热输出 p_empty/p_opt/p_rules/p_autodiff 四程序 `std::opt std::nvm` 逐字同（p_multi main 需在其目录跑，两路都未跑，不算读数）。
+- **甲-2**：按组 demand 引擎+命中改动；先只放开 types.cml（27 type+18 generic 待解析）验引擎，再按算子/pass/函数/value 依次放开；命中不调 typeCheck、删 prelude/no-body/inferred/templates 拒口、carried=hasBody?functionRows:0、混合算子组整组延后、prelude 组首查触发并并入 builtin。
