@@ -789,3 +789,7 @@
 - 超过 100 笔落后的旧枝：**1047-delete-two（ahead 1，12-28 16:51，owner 无）**——无车道绑定、读数未交 → 不合（无人做），旧枝存档保留不删；卡 1047 在 frontend-dedup 池中待派。**949-uncovered-zero（ahead 3，12-28 14:37）**——卡已不在卡表（被后续取代），旧枝存档不删、不合。**883**——前判词（物证不删、不合，1063 后 lane-fmt 重起新枝）照旧。均不挡新车道。
 - **自误记录**：02:31 移 1089 出 defects 时用截断删掉了 1090 之后的 1091 块（误裁到 1089 之后全部）→ 尖曾缺 C-1216-1091（`oversight_bind` 报「没有这张卡」）；02:36 从 c1d8937912 取回 1091 块恢复并推尖 `5176cae1ee`；`git show origin/integration:internal/work/lines/defects/cards.toml` 已含 1091。教训：移卡要按块删，不按前缀截断；删后核所有 id。
 - 1092 已 close（tools；见 tools 段）；1091 绑定恢复；尖 `5176cae1ee`（只 internal/docs，晋级 381 钉 acbca08800 照读）。
+
+## 2026-12-29T02:50+08:00 lines.mjs 无移卡命令（已告决策者）；agents/test.md 加图打印写法一条
+- 误删卡块事故后决策者口径：移卡用工具改、不手工截块；查 `scripts/lines.mjs` 用法：add/close/check/report/cards/merge，**无 move** → 已告诉决策者请他加命令。本次两笔移卡（1091: module-cache→defects；1089: defects→language）均手工。
+- D-1229-40 政策一落文：`agents/test.md` "Writing and changing tests" 加一条（图打印是变换/编译用例的合法断言；整份比对图文本不再新增；现有图打印用例不做专项改写；遇到因编号/排版/无关改动变红时改断言要紧处）。
