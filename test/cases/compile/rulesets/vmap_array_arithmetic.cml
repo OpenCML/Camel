@@ -1,0 +1,50 @@
+/**
+ * The arithmetic of two rows, batched: `r + r` and `c - r`, `r * r` and `c / r` on a `f32[3]` row
+ * are the tensor module's elementwise `add`, `subtract`, `multiply` and `divide`, and the row-wise
+ * writing and the batching transform are the same numbers bit for bit. Each pair is the row-by-row
+ * `array.vmap` beside `transforms.vmap`, so the two writings of one function are what is compared,
+ * not a written golden -- the same shape `vmap_ruleset.cml` pins for the scalar arithmetic.
+ *
+ * `c` is a two-row constant matrix, so `c - r` and `c / r` put the constant on the left at one rank
+ * above the row: the row is padded after the batch axis (`pad_batch_rank`) and the answer is one
+ * matrix per row, the row-wise answers without the batch's axis.
+ *
+ * The reading asserts each law's own rule was reached: `rules=vmap_rule_add_tensor`,
+ * `rules=vmap_rule_sub_tensor`, `rules=vmap_rule_mul_tensor`, `rules=vmap_rule_div_tensor`, each
+ * `elements=f32`. `import rulesets.vmap` is the module the transform asks: each key is the call the
+ * law's left side is written with (`add(x, w)`, `subtract(x, w)`, `multiply(x, w)`, `divide(x, w)`
+ * at two operands), and the tensor module exports each operator under that name too.
+ */
+import { vmap as row_vmap } from array
+import rulesets.vmap
+import tensor
+import { vmap } from transforms
+
+func main() sync {
+    let m = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3]
+    let c = [[10.0, 20.0, 30.0], [40.0, 50.0, 60.0]] as f32[2, 3]
+    println(row_vmap(func (r: f32[3]) {
+        r + r
+    })(m))
+    println(vmap(func (r: f32[3]) {
+        r + r
+    })(m))
+    println(row_vmap(func (r: f32[3]) {
+        c - r
+    })(m))
+    println(vmap(func (r: f32[3]) {
+        c - r
+    })(m))
+    println(row_vmap(func (r: f32[3]) {
+        r * r
+    })(m))
+    println(vmap(func (r: f32[3]) {
+        r * r
+    })(m))
+    println(row_vmap(func (r: f32[3]) {
+        c / r
+    })(m))
+    println(vmap(func (r: f32[3]) {
+        c / r
+    })(m))
+}

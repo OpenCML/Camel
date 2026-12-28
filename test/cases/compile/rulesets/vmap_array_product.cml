@@ -8,9 +8,10 @@
  * not a written golden -- the same shape `vmap_ruleset.cml` pins for the scalar arithmetic.
  *
  * `import rulesets.vmap` is the module the transform asks: the product of two arrays is filed there
- * under the key `mul_tensor` at two operands, and `tensor:multiply` is bound to that key where the
- * operator is declared (`modules/tensor/module.cpp`). The reading the plan asserts -- `asked=1
- * found=1 missing=0 rules=vmap_rule_mul_tensor` -- is the cell that says the rule was reached.
+ * under the call its law's left side is written with, `multiply(x, w)` at two operands, and the
+ * tensor module exports `multiply` under that name too (`tensor/module.cpp`). The reading the plan
+ * asserts -- `asked=1 found=1 missing=0 rules=vmap_rule_mul_tensor` -- is the cell that says the rule
+ * was reached.
  */
 import { vmap as row_vmap } from array
 import rulesets.vmap
