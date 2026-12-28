@@ -4,11 +4,6 @@ do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各�
 done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
 
 [[card]]
-id = "C-1216-906"
-do = "G2：linear/loops/zero_leaf_state 的 LOOP 状态值类型文本 `{}`、期望 `Nothing`（候选 ddfd53b2f5、dc4bc2e493、57800a5453，12-26 类型文本系列）；点名复现，二分 12-26 16:00..12-27 07:00 到引入提交，判是显示变更还是丢失别名。"
-done = "G2 归因到引入提交或证明期望陈旧；写明改哪边与规则29 依据；点名前后读数。"
-
-[[card]]
 id = "C-1216-908"
 do = "G5：fold 重载匹配失败（tutorial 05_map_order 传入 int[0] Range；mm/capacity perm_query_types）——候选 7088f223cbf（12-21 数组字面量按长度定型）、dd6a7dc7987（spread ranges）；点名复现、二分到引入提交，判匹配与定型哪边错。"
 done = "G5 二分到引入提交；修法一处（不双判）；点名前后读数。"
