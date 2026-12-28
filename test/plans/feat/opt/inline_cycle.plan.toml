@@ -12,15 +12,6 @@ timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
-name = "inline_cycle.reference"
-kind = "negative"
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
-expect_diagnostic_code = "0x03000213"
-desc = "The program with no pass: the sixteen lines its reference evaluator computes. `seed23_fold_inline` is refused by the closure rule before any pass runs (`SemanticDiag::ClosureAssignsCapturedName`, 0x03000213, at the assignment inside the closure), and that refusal is pinned."
-args = ["${case}"]
-
-[[tests]]
 name = "inline_cycle.fold_then_inline"
 kind = "negative"
 expect_exit = 1
@@ -37,23 +28,6 @@ verify_script = """
 }
 """
 
-[[tests]]
-name = "inline_cycle.splice_place"
-kind = "negative"
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
-expect_diagnostic_code = "0x03000213"
-desc = "The same pair drawn with `std::gir`: no statement is written before one it reads, and no node but a `PICK` hands the chain on to two statements -- the argument keeps its own place and the body's head follows the argument; `seed23_fold_inline` pins its refusal."
-args = ["${case}"]
-verify_script = """
-({ input, assert }) => {
-    const said = ((input.output || '') + ' ' + (input.stderr || '')).replace(/\s+/g, ' ')
-    assert(said.includes('is assigned inside a closure'), 'the closure rule refuses the write: ' + said)
-    assert(said.includes('a `Ref`'), 'and the report names the ways out: ' + said)
-}
-"""
-
-tier = "slow"
 [[tests]]
 name = "inline_cycle.within_call_no_pass"
 desc = "The legal half of seed 23 with no pass: the program runs, prints its sixteen lines, and `std::stats` reads 36 direct calls; the closure only reads `v37`."

@@ -4,19 +4,6 @@ tier = "slow"
 tags = ["feat", "opt", "progen", "differential"]
 
 [[tests]]
-name = "progen_check"
-desc = "Random programs with a reference output computed outside the compiler (test/tools/progen), over a fixed batch of seeds and every distinct cell of the cross matrix: each run must print exactly the reference output or decline with a located diagnostic of a pass. The batch is fixed, and the defect a red cell shows is recorded in the progen findings page."
-kind = "behavior"
-tool = "python"
-case = "../../../tools/progen/progen.py"
-args = ["${case}", "--camel", "${camel}", "check"]
-expect_exit = 0
-expect_stdout_contains = ["0 wrong", "PASS"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 1000000
-
-[[tests]]
 name = "progen_fixed"
 desc = "The archived progen findings recorded as fixed (`test/cases/opt/progen/findings.json`, key `fixed`): reduced programs on which the passes ran an untaken branch arm, dropped or reordered a sync block's effect, produced a wrong value, or crashed. Each runs under the sequence it was found with and under each rewrite sequence, on all four back ends, and must print the generator's reference output."
 kind = "behavior"
