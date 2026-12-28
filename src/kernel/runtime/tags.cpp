@@ -52,9 +52,12 @@ struct Registry {
     std::unordered_map<std::string, TagId> ids;
     // The display names (`module::ident`), each to the first declaration that took it: the
     // lookup a reader by written name makes (the core's tags, a standard tag named by its
-    // module, facts read back by their attribute key's name). Two same-named modules' tags
-    // share one display name and are told apart by their ids elsewhere, never by this map.
+    // module). Two same-named modules' tags share one display name and are told apart by their
+    // ids and by `byAttr`, never by this map.
     std::unordered_map<std::string, TagId> byName;
+    // The attribute key each tag stores its facts under, by the key itself: the facts of a key
+    // belong to the tag it was made for, never to a name two tags may share.
+    std::unordered_map<attr::AttrKey, TagId> byAttr;
 };
 
 Registry &registry() {
@@ -263,13 +266,16 @@ TagId declare(Decl decl) {
         const size_t sep = decl.name.rfind("::");
         decl.ident       = sep == std::string::npos ? decl.name : decl.name.substr(sep + 2);
     }
-    // Every tag but a group has one attribute key, named as the tag is qualified. On nodes it
-    // is where the facts are stored; on a declaration it names the fact in the set the module
-    // keeps. A C++ module registers the key with its kind (declareNodeTag) before declaring
-    // the tag, so the key it made is the one used.
+    // Every tag but a group has one attribute key: its identity is the machine key when the tag
+    // has one (its module's identity and its name), else the display name, and the name a reader
+    // sees is the display name. Two same-named modules' tags are two keys, and each key stores
+    // the tag's facts on its own. A C++ module registers the key with its kind (declareNodeTag)
+    // before declaring the tag, so the key it made is the one used.
     if (!decl.isGroup() && decl.key == attr::kNoKey) {
-        decl.key = attr::key(decl.name);
+        decl.key =
+            decl.machineKey.empty() ? attr::key(decl.name) : attr::key(decl.machineKey, decl.name);
     }
+    const attr::AttrKey attrKey = decl.key;
     Registry &r = registry();
     std::unique_lock lock(r.mutex);
     // A tag of a module is filed under its machine key, so two modules of one name each keep
@@ -279,12 +285,18 @@ TagId declare(Decl decl) {
     if (auto it = r.ids.find(key); it != r.ids.end()) {
         r.decls[it->second] = std::move(decl);
         r.byName.emplace(display, it->second);
+        if (attrKey != attr::kNoKey) {
+            r.byAttr[attrKey] = it->second;
+        }
         return it->second;
     }
     const auto id = static_cast<TagId>(r.decls.size());
     r.decls.push_back(std::move(decl));
     r.ids.emplace(key, id);
     r.byName.emplace(display, id);
+    if (attrKey != attr::kNoKey) {
+        r.byAttr[attrKey] = id;
+    }
     return id;
 }
 
@@ -321,6 +333,20 @@ std::optional<TagId> find(std::string_view name) {
 
 std::optional<TagId> find(std::string_view module, std::string_view ident) {
     return find(qualified(module, ident));
+}
+
+std::optional<TagId> findByAttrKey(attr::AttrKey key) {
+    if (key == attr::kNoKey) {
+        return std::nullopt;
+    }
+    declareStandardTags();
+    Registry &r = registry();
+    std::shared_lock lock(r.mutex);
+    auto it = r.byAttr.find(key);
+    if (it == r.byAttr.end()) {
+        return std::nullopt;
+    }
+    return it->second;
 }
 
 std::vector<TagId> coreParameterTagIds() {
@@ -453,11 +479,19 @@ void attachPermissionsToDeclaration(
 
 namespace {
 
-/// The numeric permissions the tags of a declaration grant: each permission tag in the set.
+/// The numeric permissions the tags of a declaration grant: each permission tag in the set,
+/// read through the tag its attribute key belongs to.
 sem::PermissionMask permissionsOfTags(attr::AttrSetId tags) {
     sem::PermissionMask mask = 0;
     for (const attr::Attr &entry : attr::entries(tags)) {
-        mask = static_cast<sem::PermissionMask>(mask | permissionOfName(attr::keyName(entry.key)));
+        const auto id = findByAttrKey(entry.key);
+        if (!id.has_value()) {
+            continue;
+        }
+        const Decl *decl = get(*id);
+        if (decl != nullptr && decl->permission != 0) {
+            mask = static_cast<sem::PermissionMask>(mask | decl->permission);
+        }
     }
     return mask;
 }

@@ -852,12 +852,12 @@ struct StaticExtentScope {
     }
 };
 
-/// The tag a fact on a field belongs to: its attribute key is the tag's qualified name, and the
+/// The tag a fact on a field belongs to: the attribute key is the tag's own key, and the
 /// declaration is where the name the program writes and the parameters its arguments were
 /// written for are read.
 const camel::core::tag::Decl *
 tagOf(camel::core::attr::AttrKey key, camel::core::tag::TagId *tagId) {
-    const auto id = camel::core::tag::find(std::string(camel::core::attr::keyName(key)));
+    const auto id = camel::core::tag::findByAttrKey(key);
     if (tagId != nullptr) {
         *tagId = id.has_value() ? *id : camel::core::tag::kNoTag;
     }

@@ -281,7 +281,7 @@ class Walker {
         h.str(node->dataType() != nullptr ? node->dataType()->mangle() : std::string_view{});
         h.u64(graph.nodePermissions(ref));
         if (const uint32_t attrs = graph.nodeAttrs(ref); attrs != 0) {
-            h.str("attrs:" + camel::core::attr::text(attrs));
+            h.str("attrs:" + camel::core::attr::identityText(attrs));
         }
         // A port node is a parameter, whatever kind the builder gave it: its identity is its
         // position in the signature it belongs to. Its payload does not say which parameter it is

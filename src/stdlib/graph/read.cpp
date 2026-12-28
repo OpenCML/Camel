@@ -1156,10 +1156,10 @@ std::vector<attr::Attr> ruleFactsOf(const GCGraph &graph) {
     return facts;
 }
 
-/// The tag a fact belongs to: its attribute key is the tag's qualified name, and that is how the
-/// declaration is found back (the name a program writes, `jvp`, is `Decl::ident`).
+/// The tag a fact belongs to: the fact's attribute key is the tag's own key, and that is how
+/// the declaration is found back (the name a program writes, `jvp`, is `Decl::ident`).
 const camel::core::tag::Decl *tagOf(const attr::Attr &fact) {
-    const auto id = camel::core::tag::find(std::string(attr::keyName(fact.key)));
+    const auto id = camel::core::tag::findByAttrKey(fact.key);
     return id.has_value() ? camel::core::tag::get(*id) : nullptr;
 }
 

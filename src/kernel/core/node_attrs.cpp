@@ -28,8 +28,10 @@ using Canonical = std::vector<std::pair<AttrKey, AttrValueId>>;
 
 struct Registry {
     std::shared_mutex mutex;
-    // Keys. A deque: views of the names stay valid.
+    // Keys. Two deques: the names (the identities keys are interned under) and the names a
+    // reader sees, which differ when two keys show one name. Both are deques: views stay valid.
     std::deque<std::string> names{std::string()};
+    std::deque<std::string> shown{std::string()};
     std::deque<std::optional<KeySpec>> specs{std::nullopt};
     std::unordered_map<std::string, AttrKey> keys;
     // Values, interned by an encoding of their content (process-local: Tuple items are ids).
@@ -328,6 +330,39 @@ AttrKey key(std::string_view name) {
     }
     const auto id = static_cast<AttrKey>(r.names.size());
     r.names.emplace_back(name);
+    r.shown.emplace_back(name);
+    r.specs.emplace_back(std::nullopt);
+    r.keys.emplace(std::string(name), id);
+    return id;
+}
+
+AttrKey key(std::string_view name, std::string_view shown) {
+    if (shown.empty()) {
+        return key(name);
+    }
+    if (!validName(shown)) {
+        throw std::invalid_argument(std::format("'{}' is not an attribute key name", shown));
+    }
+    if (name.empty()) {
+        throw std::invalid_argument("an attribute key has no identity");
+    }
+    Registry &r = registry();
+    {
+        std::shared_lock lock(r.mutex);
+        if (auto it = r.keys.find(std::string(name)); it != r.keys.end()) {
+            return it->second;
+        }
+    }
+    std::unique_lock lock(r.mutex);
+    if (auto it = r.keys.find(std::string(name)); it != r.keys.end()) {
+        return it->second;
+    }
+    if (r.names.size() > std::numeric_limits<AttrKey>::max()) {
+        throw std::length_error("too many attribute keys");
+    }
+    const auto id = static_cast<AttrKey>(r.names.size());
+    r.names.emplace_back(name);
+    r.shown.emplace_back(shown);
     r.specs.emplace_back(std::nullopt);
     r.keys.emplace(std::string(name), id);
     return id;
@@ -351,6 +386,15 @@ std::optional<AttrKey> findKey(std::string_view name) {
 }
 
 std::string_view keyName(AttrKey key) {
+    Registry &r = registry();
+    std::shared_lock lock(r.mutex);
+    if (key >= r.names.size()) {
+        return {};
+    }
+    return r.shown[key].empty() ? std::string_view(r.names[key]) : std::string_view(r.shown[key]);
+}
+
+std::string_view keyIdentity(AttrKey key) {
     Registry &r = registry();
     std::shared_lock lock(r.mutex);
     return key < r.names.size() ? std::string_view(r.names[key]) : std::string_view();
@@ -397,15 +441,25 @@ AttrSetId single(AttrKey key, AttrValueId value) {
 }
 
 std::vector<Attr> entries(AttrSetId set) {
-    std::vector<std::pair<std::string, Attr>> named;
+    struct Named {
+        std::string shown;
+        std::string identity;
+        Attr attr;
+    };
+    std::vector<Named> named;
     for (const auto &[k, v] : canonicalOf(set)) {
-        named.emplace_back(std::string(keyName(k)), Attr{k, v});
+        named.push_back(Named{std::string(keyName(k)), std::string(keyIdentity(k)), Attr{k, v}});
     }
-    std::ranges::sort(named, {}, &std::pair<std::string, Attr>::first);
+    std::ranges::sort(named, [](const Named &a, const Named &b) {
+        if (a.shown != b.shown) {
+            return a.shown < b.shown;
+        }
+        return a.identity < b.identity;
+    });
     std::vector<Attr> result;
     result.reserve(named.size());
-    for (auto &[name, a] : named) {
-        result.push_back(a);
+    for (Named &entry : named) {
+        result.push_back(entry.attr);
     }
     return result;
 }
@@ -465,6 +519,20 @@ std::string text(AttrSetId set) {
             out += ", ";
         }
         out += keyName(a.key);
+        if (value(a.value).kind != ValueKind::Unit) {
+            out += "=" + valueText(a.value);
+        }
+    }
+    return out;
+}
+
+std::string identityText(AttrSetId set) {
+    std::string out;
+    for (const Attr &a : entries(set)) {
+        if (!out.empty()) {
+            out += ", ";
+        }
+        out += keyIdentity(a.key);
         if (value(a.value).kind != ValueKind::Unit) {
             out += "=" + valueText(a.value);
         }
@@ -787,7 +855,7 @@ std::vector<std::string> registeredKeys() {
     std::vector<std::string> names;
     names.reserve(r.names.size());
     for (size_t i = 1; i < r.names.size(); ++i) {
-        names.push_back(r.names[i]);
+        names.push_back(r.shown[i].empty() ? r.names[i] : r.shown[i]);
     }
     return names;
 }

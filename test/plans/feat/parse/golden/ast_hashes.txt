@@ -2582,6 +2582,11 @@ a13eaa5e735cad65 ok test/cases/compile/surface/name_as_value_bound_operator.cml
 d560b141a8c74f61 ok test/cases/compile/surface/name_as_value_user_overloads.cml
 2480741b1ed332ca ok test/cases/compile/surface/reserved_function_name.cml
 5e8e150964857868 ok test/cases/compile/surface/self_import.cml
+15d92b6088a974a6 ok test/cases/compile/tag_same_name_attr_key/main.cml
+be82e6a3e151b8e1 ok test/cases/compile/tag_same_name_attr_key/a/lib.cml
+d2260a62dc9a4692 ok test/cases/compile/tag_same_name_attr_key/a/one.cml
+5d8df0d341d43080 ok test/cases/compile/tag_same_name_attr_key/b/lib.cml
+7ba71027b5344037 ok test/cases/compile/tag_same_name_attr_key/b/one.cml
 263bc30c0478f0d9 ok test/cases/compile/tag_same_name_module/bad.cml
 c33ea722da131f05 ok test/cases/compile/tag_same_name_module/main.cml
 283a791bedc238b7 ok test/cases/compile/tag_same_name_module/a/lib.cml

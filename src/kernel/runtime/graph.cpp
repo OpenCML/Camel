@@ -3379,7 +3379,7 @@ std::optional<GraphId> GCGraph::declaredRule(std::string_view tagName) const {
         const std::string_view key = camel::core::attr::keyName(fact.key);
         bool matches               = key == tagName;
         if (!matches) {
-            if (const auto id = camel::core::tag::find(std::string(key))) {
+            if (const auto id = camel::core::tag::findByAttrKey(fact.key)) {
                 const camel::core::tag::Decl *decl = camel::core::tag::get(*id);
                 matches                            = decl != nullptr && decl->ident == tagName;
             }
