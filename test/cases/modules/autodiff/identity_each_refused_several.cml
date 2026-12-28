@@ -1,0 +1,33 @@
+/**
+ * A pulled tuple space `(xs, s)` whose body hands out a stream component is an identity by the
+ * shape of its body: that component's name is bound to a stream port of the region, so the
+ * body's result is a port of the region itself. Its space is a tuple, not one array or stream:
+ * the space's cotangent is per component, and the rounds end at the shortest component, so a
+ * stream's later positions have no round to return to. No positional rule places that
+ * cotangent; refused by name at the EACH with the sentence a computing body over such a space
+ * gets, and no value is printed. The stream is a callee parameter built by the caller's loop
+ * from the differentiated value, so the gradient reaches this EACH.
+ */
+import { with_grad } from autodiff
+
+func sumArray(xs: float[]) => float {
+    return (loop s = 0.0 for x in xs do s + x)->last
+}
+
+func pairEach(xs: float[], s: float..) => float {
+    let zs = each for (x, y) in (xs, s) do y
+    let arr = zs->collect
+    return sumArray(arr)
+}
+
+with <w: float>
+func loss(a: float) => float {
+    let xs = [1.0, 2.0, 3.0]
+    let s = loop v = w while v < 10.0 do v * 2.0 + a
+    return pairEach(xs, s)
+}
+
+func main() sync {
+    let (v, g) = with_grad(loss)<2.0>(0.0)
+    println('loss {} grad {}'->format<v, g>)
+}

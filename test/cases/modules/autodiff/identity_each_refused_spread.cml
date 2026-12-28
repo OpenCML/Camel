@@ -1,0 +1,26 @@
+/**
+ * An `each` whose round hands out a run (`...row`) is an identity by the shape of its body: the
+ * body's result is the element port of its region. Its value is the space flattened, so the
+ * cotangent of the flat array would have to be split by each round's run length before it could
+ * reach the nested space's elements; no positional rule places it, and the identity transpose
+ * handed the nested element type the flat cotangent. Refused by name at the EACH over an array
+ * that carries a gradient, with the sentence a computing body of the same shape gets, and no
+ * value is printed.
+ */
+import { with_grad } from autodiff
+
+func sumArray(xs: float[]) => float {
+    return (loop s = 0.0 for x in xs do s + x)->last
+}
+
+with <w: float>
+func loss() => float {
+    let s = [[w, w * 2.0], [w * 4.0]]
+    let ys = each for row in s do ...row
+    return sumArray(ys)
+}
+
+func main() sync {
+    let (v, g) = with_grad(loss)<2.0>()
+    println('loss {} grad {}'->format<v, g>)
+}

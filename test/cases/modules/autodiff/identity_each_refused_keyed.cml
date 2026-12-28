@@ -1,0 +1,26 @@
+/**
+ * A keyed `each` whose body hands the key itself back is an identity by the shape of its body
+ * (the body's result is the key port of its region), yet its value is a Map: a Map has no
+ * tangent, and its keys are not the space the gradient would belong to, so the identity
+ * transpose has no channel to return a gradient through. The EACH lives in a callee whose array
+ * parameter the caller builds from the differentiated value, so the derivative reaches the
+ * EACH's own refusal instead of the stream readers the keyed form writes; refused by name at
+ * the EACH with the sentence a computing keyed body gets, and no value is printed.
+ */
+import { with_grad } from autodiff
+
+func keyedEach(xs: (float, float)[], key: float) => float {
+    let m = each for (k, v) in xs by k do k
+    return m->get<key> ?? 0.0
+}
+
+with <w: float>
+func loss(a: float) => float {
+    let xs = [(w, a), (w * 2.0, a * 3.0)]
+    return keyedEach(xs, w)
+}
+
+func main() sync {
+    let (v, g) = with_grad(loss)<2.0>(0.5)
+    println('loss {} grad {}'->format<v, g>)
+}
