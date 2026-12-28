@@ -597,3 +597,7 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 - **1047 绑 lane-frontend-typing**（1005 交回、该车道空出；D-1228-123 P132：给前端去重先空出来的那条；枝 `lane/C-1216-1047-delete-two` 从届时尖起，工作树 fn-values-r2）；已告知读 D-1228-113 七步、先回半页、第 1 步可与 1014 收尾并行但别碰同一处（1014 树 tidy-775 在编 overload_resolver.cpp/type_checker.cpp，未提交）。
 - **绑定更正**：1044 绑 83b8e0dd（moved-witness）、1046 绑 af1ded8c（exec-unify）、1045 绑 a2d94199（fact-layer）按**活 id**重绑成功（此前按名字绑成 stale 行；strays 清掉）。
 - **Q 批**（merge-seat-1 起 15:01:33，1025 重交 `d4bd01ddc2` + 1013 `7a3db8d6eb`，atomic，尖 a6c0f8597b00）；1013 落点出来后 lane-fact-layer 起 1045 枝。
+## 2026-12-28T07:42+08:00 1003 ① 带来两条新红（modules.tensor binary_roundtrip、modules.tiles returned_closure_captures）→ 开 C-1216-1049（frontend-dedup）；1013 的 -Changed 揭出
+- **来源**：1013 笔一 -Changed（run 20261228_145415_62268_zjq2，写底 b3fce52ab7，对 375）报 2 新红：modules.tensor binary_roundtrip（`Invalid call to 'from_bytes' … no tensor element of type 'void'`）、modules.tiles returned_closure_captures（`NoMatchingFunction tensor:add`）。lane-kernel-tidy bisect：fed8f273d5（375 树）/5db5b98b87/00b188af7e install 两例 rc=0；`b7f0ed7a90`（1003 ① 合并；src 同 b3fce52ab7）起两例 rc=1、不带 --cache-dir 也红；b7f0ed^1..b7f0ed 碰 src 只有 1003 三笔（c72585bf86/0e8e0e733f/a6b8fb1b6c）→ **归 1003 ①**。1013 自身读数干净。→ **开 C-1216-1049（frontend-dedup，挡发布）**：归因 1003 三笔、一处修、两例转绿、对 375 NEW 0。
+- **排**：无空车道，排下一空槽；已报决策者。**选 plan 缺口**：1003 ① 落地时其 -Changed（gir 改动）没选到 modules.tensor/modules.tiles 计划（与“gir→feat/modules 选择规则”同一族缺口，已报决策者，属他的规则）。
+- 另外：seats 已告知此两红进下批/晋级红表要带卡 1049。
