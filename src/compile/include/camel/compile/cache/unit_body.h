@@ -267,6 +267,27 @@ struct UnitBody {
     std::vector<UnitBodyGraph> graphs;
 };
 
+/// One graph of the body in unit-local order: the top-level graphs in body order, then the nested
+/// graphs in pre-order (for each top-level graph, the graphs it writes and the graphs they write,
+/// before the next top-level graph). `owner` is the unit-local id of the graph this one is written
+/// in (-1 for a top-level graph) and `ordinal` its position in that owner's nested list.
+struct UnitBodyFlatGraph {
+    const UnitBodyGraph *graph = nullptr;
+    std::int64_t owner         = -1;
+    std::uint32_t ordinal      = 0;
+};
+
+/// The body's graphs in unit-local order (`UnitBodyFlatGraph`). This is the one order every reader
+/// of the body uses: the format check, the callee resolver, the origin binder, the loader and the
+/// cache writer. False, with `detail`, when the body nests more graphs than `kBodyNestingDepth`
+/// or carries more graphs than a body of this format counts.
+bool flatGraphsOf(const UnitBody &body, std::vector<UnitBodyFlatGraph> &flat, std::string &detail);
+
+/// For each graph of `flat`, the flat ids of the graphs it writes inside itself, in the order of
+/// its `nested` list: `nestedOf[owner][ordinal]` is the flat id of the graph a nested callee
+/// naming (owner, ordinal) means. `flat` is the result of `flatGraphsOf`.
+std::vector<std::vector<std::size_t>> nestedFlatIdsOf(const std::vector<UnitBodyFlatGraph> &flat);
+
 /// A body as bytes, or the reason it has none.
 struct UnitBodyEncoding {
     bool encoded = false;

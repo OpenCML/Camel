@@ -55,49 +55,27 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         return refuse("the body holds no graphs");
     }
     // The graphs in unit-local order: the top-level graphs first (declared then instance), then
-    // the nested graphs in pre-order. A nested graph lives in its owner's `nested` list; its flat
-    // number is what its block references, a callee's (owner, ordinal) pair and the caller's
-    // nested number list all agree on.
+    // the nested graphs in pre-order, as the body reader numbers them. A nested graph lives in its
+    // owner's `nested` list; its flat number is what its block references, a callee's (owner,
+    // ordinal) pair and the caller's nested number list all agree on.
     const std::size_t topCount = body.graphs.size();
+    std::vector<UnitBodyFlatGraph> order;
+    std::string orderDetail;
+    if (!flatGraphsOf(body, order, orderDetail)) {
+        return refuse("the body nests graphs deeper than this format carries");
+    }
     std::vector<const UnitBodyGraph *> flat;
     std::vector<std::size_t> flatOwner;
     std::vector<std::uint32_t> flatOrdinal;
-    std::vector<std::vector<std::size_t>> nestedFlatIds;
-    flat.reserve(topCount);
-    flatOwner.reserve(topCount);
-    flatOrdinal.reserve(topCount);
-    nestedFlatIds.reserve(topCount);
-    for (const UnitBodyGraph &graph : body.graphs) {
-        flat.push_back(&graph);
-        flatOwner.push_back(kNoOwner);
-        flatOrdinal.push_back(0);
-        nestedFlatIds.emplace_back();
+    flat.reserve(order.size());
+    flatOwner.reserve(order.size());
+    flatOrdinal.reserve(order.size());
+    for (const UnitBodyFlatGraph &one : order) {
+        flat.push_back(one.graph);
+        flatOwner.push_back(one.owner < 0 ? kNoOwner : static_cast<std::size_t>(one.owner));
+        flatOrdinal.push_back(one.ordinal);
     }
-    {
-        std::function<bool(const UnitBodyGraph &, std::size_t, std::size_t)> addNested =
-            [&](const UnitBodyGraph &owner, std::size_t ownerFlat, std::size_t depth) -> bool {
-            if (depth > camel::compile::cache::kBodyNestingDepth) {
-                return false;
-            }
-            for (std::size_t ordinal = 0; ordinal < owner.nested.size(); ++ordinal) {
-                const std::size_t self = flat.size();
-                flat.push_back(&owner.nested[ordinal]);
-                flatOwner.push_back(ownerFlat);
-                flatOrdinal.push_back(static_cast<std::uint32_t>(ordinal));
-                nestedFlatIds.emplace_back();
-                nestedFlatIds[ownerFlat].push_back(self);
-                if (!addNested(owner.nested[ordinal], self, depth + 1)) {
-                    return false;
-                }
-            }
-            return true;
-        };
-        for (std::size_t i = 0; i < topCount; ++i) {
-            if (!addNested(body.graphs[i], i, 1)) {
-                return refuse("the body nests graphs deeper than this format carries");
-            }
-        }
-    }
+    const std::vector<std::vector<std::size_t>> nestedFlatIds = nestedFlatIdsOf(order);
     const std::size_t totalCount  = flat.size();
     const std::size_t nestedCount = totalCount - topCount;
     if (!resolvedCallees.empty() && resolvedCallees.size() != totalCount) {
@@ -326,11 +304,10 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
                 callee.localId >= flat[callee.nestedOwner]->nested.size()) {
                 return kInvalidGraphId;
             }
-            for (std::size_t i = topCount; i < totalCount; ++i) {
-                if (flatOwner[i] == callee.nestedOwner && flatOrdinal[i] == callee.localId) {
-                    return numbers[i];
-                }
-            }
+            // A nested graph's flat id is the owner's table entry: the graph the owner writes at
+            // that ordinal.
+            const std::size_t nested = nestedFlatIds[callee.nestedOwner][callee.localId];
+            return numbers[nested];
         }
         return kInvalidGraphId;
     };

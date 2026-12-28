@@ -116,38 +116,18 @@ std::string graphLabelOf(const camel::runtime::GCGraph *graph) {
                                  : "graph '" + graph->name() + "'";
 }
 
-/// One graph of a unit body in unit-local order: the top-level graphs (declared, then instance),
-/// then the nested graphs in pre-order. `owner` is the unit-local id of the graph that writes this
-/// one inside itself and -1 for a top-level graph; `ordinal` is the graph's place among the owner's
-/// nested graphs.
-struct BodyFlatGraph {
-    const camel::compile::cache::UnitBodyGraph *graph = nullptr;
-    std::int64_t owner                                = -1;
-    std::uint32_t ordinal                             = 0;
-};
+/// One graph of a unit body in unit-local order, as the body reader numbers it
+/// (`camel::compile::cache::UnitBodyFlatGraph`): the top-level graphs (declared, then instance),
+/// then the nested graphs in pre-order.
+using BodyFlatGraph = camel::compile::cache::UnitBodyFlatGraph;
 
+/// The body's graphs in that order. A body too deeply nested for the shared order was refused
+/// before it reached here and has no graph in it.
 void flattenUnitBodyGraphs(
     const camel::compile::cache::UnitBody &body, std::vector<BodyFlatGraph> &flat) {
-    flat.clear();
-    for (const camel::compile::cache::UnitBodyGraph &graph : body.graphs) {
-        BodyFlatGraph row;
-        row.graph = &graph;
-        flat.push_back(row);
-    }
-    std::function<void(const camel::compile::cache::UnitBodyGraph &, std::size_t)> addNested =
-        [&](const camel::compile::cache::UnitBodyGraph &owner, std::size_t ownerFlat) {
-            for (std::size_t ordinal = 0; ordinal < owner.nested.size(); ++ordinal) {
-                const std::size_t self = flat.size();
-                BodyFlatGraph row;
-                row.graph   = &owner.nested[ordinal];
-                row.owner   = static_cast<std::int64_t>(ownerFlat);
-                row.ordinal = static_cast<std::uint32_t>(ordinal);
-                flat.push_back(row);
-                addNested(owner.nested[ordinal], self);
-            }
-        };
-    for (std::size_t i = 0; i < body.graphs.size(); ++i) {
-        addNested(body.graphs[i], i);
+    std::string detail;
+    if (!camel::compile::cache::flatGraphsOf(body, flat, detail)) {
+        flat.clear();
     }
 }
 
