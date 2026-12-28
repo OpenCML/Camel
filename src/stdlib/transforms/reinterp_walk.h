@@ -329,12 +329,16 @@ class WalkHost {
 };
 
 /// The walk of one member: `source` lifted into `member`, whose signature is `signature`.
+/// `program` is the program the body's callees and function values are read from; a body a
+/// transform made at run time names its graphs in the program that transform built, not in the
+/// program the walk started in, so a walk of its code carries that program. Null is the build's
+/// own (`state.program`).
 class ReinterpWalk {
   public:
     ReinterpWalk(
         WalkState &state, WalkHost &host, const camel::runtime::GCGraph &source,
         camel::runtime::GraphId member, camel::core::type::FunctionType *signature,
-        const ::Tuple *captured);
+        const ::Tuple *captured, const camel::runtime::Program *program = nullptr);
 
     /// False, with `state().stop` filled, when the walk stops.
     bool run();
@@ -354,9 +358,12 @@ class ReinterpWalk {
 
     /// The lifted graph of a function of the program, made once per (graph, captured values): the
     /// callee table every member shares. A graph that captured nothing is one lifted graph.
+    /// `program` is the program the lifted body's own callees and function values are read from
+    /// (null: this walk's).
     std::optional<camel::runtime::GraphId> liftedFunction(
         const camel::runtime::GCGraph &graph, camel::runtime::GraphId graphId,
-        const ::Tuple *captured, camel::core::type::FunctionType *&signature, std::string &why);
+        const ::Tuple *captured, camel::core::type::FunctionType *&signature, std::string &why,
+        const camel::runtime::Program *program = nullptr);
 
   private:
     struct Impl;
@@ -366,6 +373,9 @@ class ReinterpWalk {
     camel::runtime::GraphId member_;
     camel::core::type::FunctionType *signature_;
     const ::Tuple *captured_;
+    /// The program this walk's body is read from: the build's, or the program a captured function
+    /// value names when its code is lifted (see the constructor).
+    const camel::runtime::Program *program_;
     std::vector<Lift> lift_;
     // the draft of the member, set by `run`
     std::unique_ptr<WalkDraft> draft_;

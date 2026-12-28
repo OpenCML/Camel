@@ -98,9 +98,9 @@ template <typename Draft> class DraftAdapter final : public WalkDraft {
 
 ReinterpWalk::ReinterpWalk(
     WalkState &state, WalkHost &host, const rt::GCGraph &source, GraphId member,
-    FunctionType *signature, const ::Tuple *captured)
+    FunctionType *signature, const ::Tuple *captured, const rt::Program *program)
     : state_(state), host_(host), source_(source), member_(member), signature_(signature),
-      captured_(captured) {}
+      captured_(captured), program_(program != nullptr ? program : state.program) {}
 
 void ReinterpWalk::stopAt(
     gc_node_ref_t node, std::string construct, std::string uri, std::string why) {
@@ -113,7 +113,7 @@ void ReinterpWalk::stopAt(
 
 std::optional<GraphId> ReinterpWalk::liftedFunction(
     const rt::GCGraph &graph, GraphId graphId, const ::Tuple *captured, FunctionType *&signature,
-    std::string &why) {
+    std::string &why, const rt::Program *program) {
     const bool closed  = captured == nullptr || captured->size() == 0;
     const uint64_t key = calleeKey(graphId);
     if (closed) {
@@ -144,7 +144,7 @@ std::optional<GraphId> ReinterpWalk::liftedFunction(
         const std::string name = std::string(host_.name()) + "_of_" + std::string(graph.name());
         member                 = state_.group.reserve(name, name, nameComesFromSource);
     }
-    ReinterpWalk inner(state_, host_, graph, member, signature, captured);
+    ReinterpWalk inner(state_, host_, graph, member, signature, captured, program);
     if (!inner.run()) {
         return std::nullopt;
     }
@@ -155,7 +155,7 @@ bool ReinterpWalk::run() {
     const rt::GCGraph *function = &source_;
     WalkState &st               = state_;
     WalkStop &stop              = st.stop;
-    const auto *program         = st.program;
+    const auto *program         = program_;
     auto &group                 = st.group;
     const std::vector<gc_node_ref_t> sourceParameters =
         function->view().ports(camel::graph::PortGroup::Normal);
@@ -511,25 +511,42 @@ bool ReinterpWalk::run() {
 
                 // A function value that is a graph of the program lifts to the value that names its
                 // lifted graph, with the captures it carries read as constants of that graph.
+                //
+                // The code graph a function value holds can live in the program a transform built
+                // at run time, which the walk's own program does not hold: the value's own table
+                // names that program (`Context::programOfRuntimeGraphForFacts`, the reading
+                // `jvp.cpp#JvpLift::liftedCapturedFunction` also takes). The group adopts it so the
+                // static references the lifted body writes into that program resolve at encode, and
+                // the body is walked with it so its callees and function values resolve there. A
+                // value whose graph no program names stops with the graph's name.
                 const auto liftFunctionValue = [&](gc_node_ref_t at,
-                                                   const rt::GCGraph *graph,
-                                                   GraphId graphId,
+                                                   const rt::GCGraph *named,
                                                    const ::Tuple *closure,
-                                                   std::string_view name = {}) -> bool {
+                                                   const camel::runtime::EnvTable *env) -> bool {
                     FunctionType *liftedSignature = nullptr;
                     std::string valueWhy          = "the value names no graph of the program";
-                    if (graph == nullptr && !name.empty()) {
-                        // The value names its own graph -- a function a transform made at run time
-                        // lives in the program that transform built, and the walk's program does
-                        // not hold it. Name the graph, so the reader knows which value stopped the
-                        // lift.
-                        valueWhy = "the value names graph `" + std::string(name) +
-                                   "`, which the program the walk builds in does not hold";
+                    const rt::Program *held       = nullptr;
+                    if (named != nullptr) {
+                        if (program_->graph(named->id()) != nullptr) {
+                            held = program_;
+                        } else if (st.context != nullptr) {
+                            held = st.context->programOfRuntimeGraphForFacts(*named, env);
+                        }
+                        if (held == nullptr) {
+                            valueWhy = "the value names graph `" + std::string(named->name()) +
+                                       "`, which the program the walk builds in does not hold";
+                        } else if (held != program_) {
+                            st.group.adopt(*held);
+                        }
                     }
-                    const std::optional<GraphId> lifted =
-                        graph != nullptr
-                            ? liftedFunction(*graph, graphId, closure, liftedSignature, valueWhy)
-                            : std::nullopt;
+                    const std::optional<GraphId> lifted = held != nullptr ? liftedFunction(
+                                                                                *named,
+                                                                                named->id(),
+                                                                                closure,
+                                                                                liftedSignature,
+                                                                                valueWhy,
+                                                                                held)
+                                                                          : std::nullopt;
                     if (!lifted.has_value()) {
                         // A walk of the value's code that stopped wrote its own place, construct
                         // and reason; keep them. Only a value whose code was never walked is
@@ -602,15 +619,9 @@ bool ReinterpWalk::run() {
                             auto *fn = fromSlot<::Function *>(value);
                             lifted   = liftFunctionValue(
                                 ref,
-                                fn != nullptr && fn->graph() != nullptr
-                                    ? program->graph(fn->graph()->id())
-                                    : nullptr,
-                                fn != nullptr && fn->graph() != nullptr ? fn->graph()->id()
-                                                                        : GraphId{},
+                                fn != nullptr ? fn->graph() : nullptr,
                                 fn != nullptr ? fn->tuple() : nullptr,
-                                fn != nullptr && fn->graph() != nullptr
-                                    ? std::string_view(fn->graph()->name())
-                                    : std::string_view{});
+                                fn != nullptr ? fn->envTable() : nullptr);
                         } else {
                             Lift out;
                             lifted = host_.liftConstant(*this, ref, type, value, out, why);
@@ -668,15 +679,9 @@ bool ReinterpWalk::run() {
                         auto *fn = fromSlot<::Function *>(*constant);
                         if (!liftFunctionValue(
                                 ref,
-                                fn != nullptr && fn->graph() != nullptr
-                                    ? program->graph(fn->graph()->id())
-                                    : nullptr,
-                                fn != nullptr && fn->graph() != nullptr ? fn->graph()->id()
-                                                                        : GraphId{},
+                                fn != nullptr ? fn->graph() : nullptr,
                                 fn != nullptr ? fn->tuple() : nullptr,
-                                fn != nullptr && fn->graph() != nullptr
-                                    ? std::string_view(fn->graph()->name())
-                                    : std::string_view{})) {
+                                fn != nullptr ? fn->envTable() : nullptr)) {
                             complete = false;
                             break;
                         }
@@ -802,7 +807,7 @@ bool ReinterpWalk::run() {
                             complete = false;
                             break;
                         }
-                        if (!liftFunctionValue(ref, named, named->id(), nullptr, named->name())) {
+                        if (!liftFunctionValue(ref, named, nullptr, nullptr)) {
                             complete = false;
                             break;
                         }
