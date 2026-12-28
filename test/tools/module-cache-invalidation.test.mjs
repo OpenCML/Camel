@@ -1775,9 +1775,17 @@ check(
 // interface lists are the rows the record wrote. The rows the read parses and the rows the
 // record lists are the hit row's `decls=K/M`: M the rows stating a name, F the single-name skip
 // operator rows that state their facts (the rows the reader takes as facts), K = M - F. A row's
-// signature is decoded the first time a rule made from it is asked its signature, once per row:
-// a program whose call asks no operator decodes none, and a program whose only operator is `+`
-// decodes that operator's rules, never the whole table. The number of decodes is the report's
+// signature is decoded the first time a rule made from it is asked its signature, once per row.
+// The prelude's own declarations are type-checked on every read -- its `when` conditions and
+// parameter defaults are resolved then -- cold against the declarations parsed from its source
+// and warm against the record's rows; the sites of that check take their candidates from the
+// declarations, and in the warm run from the facts that stand for them. A warm run therefore
+// decodes the facts the prelude's declarations name, the same set of candidates the cold run
+// reads from its declarations (the two runs' `typecheck.overload.candidates` agree), and a
+// program's own call adds no candidate beyond the prelude's declaration check: a program whose
+// only operator is `+` decodes no more than a program calling none, `+`'s sixteen rules being
+// among the facts the prelude's declarations read (103 of the 412 rows of this prelude, the
+// operator groups its conditions and defaults name). The number of decodes is the report's
 // `cache.claims.decoded` counter.
 const factDir = path.join(work, 'prelude_facts')
 const EMPTY_MAIN = `func main() sync {
@@ -1797,6 +1805,11 @@ const reportOf = (stderr) => {
     }
 }
 const decodedCount = (stderr) => (reportOf(stderr)?.counters ?? {})['cache.claims.decoded'] ?? 0
+/** The candidates the checker fitted, the reading the cold and warm runs must agree on. */
+const overloadCandidates = (stderr) =>
+    (reportOf(stderr)?.counters ?? {})['typecheck.overload.candidates'] ?? 0
+/** The facts the prelude's own declaration check names: the rows a warm read decodes. */
+const PRELUDE_DECLARATION_FACTS = 103
 /** The prelude's record rows as the run wrote them: all rows, the fact rows, and those of `+`. */
 const preludeRows = (dir) => {
     // The prelude is the install's own module: with no cache root its record is written beside
@@ -1844,13 +1857,14 @@ check(
 )
 const factEmptyWarm = runIn(factEmptyDir, ['--time-phases'])
 check(
-    'prelude facts: a program calling no operator declares the prelude from its rows and decodes no signature',
+    'prelude facts: a program calling no operator declares the prelude from its rows and decodes the facts its declarations name',
     factRows !== null &&
         factEmptyWarm.status === 0 &&
         factEmptyWarm.stdout === '' &&
         factEmptyWarm.stderr.includes(`prelude (decls=${factRows.total - factRows.facts}/${factRows.total})`) &&
-        decodedCount(factEmptyWarm.stderr) === 0,
-    `exit ${factEmptyWarm.status}, decoded ${decodedCount(factEmptyWarm.stderr)}, rows ${JSON.stringify(factRows)}, cache rows ${describe(cacheRows(factEmptyWarm.stderr))}, stderr ${JSON.stringify(factEmptyWarm.stderr).slice(-600)}`
+        overloadCandidates(factEmptyWarm.stderr) === overloadCandidates(factEmptyCold.stderr) &&
+        decodedCount(factEmptyWarm.stderr) === PRELUDE_DECLARATION_FACTS,
+    `exit ${factEmptyWarm.status}, decoded ${decodedCount(factEmptyWarm.stderr)}, candidates ${overloadCandidates(factEmptyCold.stderr)}/${overloadCandidates(factEmptyWarm.stderr)}, rows ${JSON.stringify(factRows)}, cache rows ${describe(cacheRows(factEmptyWarm.stderr))}, stderr ${JSON.stringify(factEmptyWarm.stderr).slice(-600)}`
 )
 const factAddDir = path.join(work, 'prelude_facts_add')
 writeFiles(factAddDir, { main: ADD_MAIN })
@@ -1858,13 +1872,14 @@ const factAddCold = runIn(factAddDir, ['--time-phases'])
 const factAddWarm = runIn(factAddDir, ['--time-phases'])
 const factAddRows = factAddCold.status === 0 ? preludeRows(factAddDir) : null
 check(
-    'prelude facts: a program whose only operator is `+` decodes the rules of `+` and no others',
+    'prelude facts: a program whose only operator is `+` decodes the facts the prelude\'s declarations read and no more',
     factAddRows !== null &&
         factAddWarm.status === 0 &&
         factAddWarm.stdout === factAddCold.stdout &&
         factAddWarm.stderr.includes(`prelude (decls=${factAddRows.total - factAddRows.facts}/${factAddRows.total})`) &&
         factAddRows.add > 0 &&
-        decodedCount(factAddWarm.stderr) === factAddRows.add,
+        overloadCandidates(factAddWarm.stderr) === overloadCandidates(factAddCold.stderr) &&
+        decodedCount(factAddWarm.stderr) === PRELUDE_DECLARATION_FACTS,
     `exit ${factAddWarm.status}, stdouts ${JSON.stringify(factAddCold.stdout)}/${JSON.stringify(factAddWarm.stdout)}, decoded ${decodedCount(factAddWarm.stderr)}, rows ${JSON.stringify(factAddRows)}, stderr ${JSON.stringify(factAddWarm.stderr).slice(-600)}`
 )
 

@@ -1963,6 +1963,23 @@ void Builder::exportDeclarations(bool decorated) {
     }
 }
 
+camel::core::type::FunctionType *Builder::ProgramState::decodeCatalogueOperatorSignature(
+    const std::shared_ptr<CatalogueOperatorSignature> &cell) {
+    GUARD(cell != nullptr, "a cached operator fact's signature has no cell");
+    std::call_once(cell->once, [cell] {
+        camel::core::type::Type *decoded = nullptr;
+        std::string why;
+        GUARD(
+            camel::core::type::decodeStableType(cell->encoded, decoded, why, nullptr) &&
+                decoded != nullptr,
+            "a cached operator fact's signature cannot be decoded");
+        cell->value = camel::core::type::asFunctionType(decoded);
+        GUARD(cell->value != nullptr, "a cached operator fact's signature is not a function type");
+        camel::utils::phase::count("cache.claims.decoded", 1);
+    });
+    return cell->value;
+}
+
 void Builder::declareCatalogueNativeOperators(const ModuleUnit &unit) {
     if (program_ == nullptr || context_ == nullptr || unit.module == nullptr ||
         currentUnit() == nullptr || currentUnit()->module != unit.module) {
@@ -2019,29 +2036,15 @@ void Builder::declareCatalogueNativeOperators(const ModuleUnit &unit) {
         }
         // The signature the row holds, and the one question that reads it: the rule that asks
         // first decodes it, every later rule and reader sees the same signature, and the decode
-        // is counted.
-        struct EncodedSignature {
-            std::string encoded;
-            std::once_flag once;
-            camel::core::type::FunctionType *value = nullptr;
-        };
-        auto cell     = std::make_shared<EncodedSignature>();
-        cell->encoded = bytesOfHexText(fact.signature);
+        // is counted. The cell is the fact's own, made when the row was read, so the checker's
+        // candidate for the row and the rule made from it ask the one cell.
+        std::shared_ptr<ProgramState::CatalogueOperatorSignature> cell = fact.signatureCell;
+        if (cell == nullptr) {
+            cell          = std::make_shared<ProgramState::CatalogueOperatorSignature>();
+            cell->encoded = bytesOfHexText(fact.signature);
+        }
         const camel::core::type::DeclaredSignatureSource source = [cell]() {
-            std::call_once(cell->once, [cell] {
-                camel::core::type::Type *decoded = nullptr;
-                std::string why;
-                GUARD(
-                    camel::core::type::decodeStableType(cell->encoded, decoded, why, nullptr) &&
-                        decoded != nullptr,
-                    "a cached operator fact's signature cannot be decoded");
-                cell->value = camel::core::type::asFunctionType(decoded);
-                GUARD(
-                    cell->value != nullptr,
-                    "a cached operator fact's signature is not a function type");
-                camel::utils::phase::count("cache.claims.decoded", 1);
-            });
-            return cell->value;
+            return ProgramState::decodeCatalogueOperatorSignature(cell);
         };
         table.declareCallForm(
             fact.uri,

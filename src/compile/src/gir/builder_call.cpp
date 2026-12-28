@@ -3202,11 +3202,31 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     ambiguousConditions = groupResolution->ambiguity;
                 }
             }
+            // A NoMatch the checker made with candidates is the answer: the candidates it fitted
+            // are the ones the group has, each refused for the operand types the call binds, and
+            // the group's resolver refuses the same call the same way (the element-wise tensor
+            // rule on an element type it has no kernel for, the scalar rules on a tuple or an
+            // array, a law instance at a program type). Fitting the group again changed the
+            // answer in none of the 527 tests. Two NoMatches are not the answer: one with no
+            // candidates at all (a body-less native group rule's row the checker's import row
+            // does not carry, `graph::name`), and one on a rule maker (`__rule`/`__rule_when`/
+            // `__rule_generic`, `__fact`), whose sides are functions the checker has no type
+            // for and whose kernel the builder binds; those still go through the group's own
+            // selection.
+            const camel::core::ConstructedOperators &makerOperators =
+                camel::core::constructedOperators();
+            const bool makerGroup = groupHasOperator(ops, makerOperators.ruleMaker) ||
+                                    groupHasOperator(ops, makerOperators.ruleWhenMaker) ||
+                                    groupHasOperator(ops, makerOperators.ruleGenericMaker) ||
+                                    groupHasOperator(ops, makerOperators.factMaker);
+            const bool noMatchUnanswered =
+                groupResolution != nullptr &&
+                groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch &&
+                (groupResolution->candidateCount == 0 || makerGroup);
             if (!res.has_value() &&
                 (groupResolution == nullptr ||
                  groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::Undecided ||
-                 groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch ||
-                 selectedUnresolved)) {
+                 noMatchUnanswered || selectedUnresolved)) {
                 // The checker left this call without a selected body: it never walked a
                 // compiler-made call, a candidate's type-layer condition is beyond its reading,
                 // its candidate source had nothing at all (a body-less native group rule such as
