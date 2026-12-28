@@ -343,11 +343,16 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         // What `Match<rule>` reads from the declaration: the rule's parameters in order, each a
         // handle, a constant or a function value. The type of a constant or function field is
         // kept as the declaration wrote it; a generic rule reads those fields as handles, because
-        // what the type parameter is becomes known only at a match.
+        // what the type parameter is becomes known only at a match. The shape is filed under the
+        // module identity the rule head above is filed under: a rule name means a rule of one
+        // module, so two modules of one name keep two tables and each `Match<rule>` reads the
+        // declaration of its own scope.
         camel::parse::ast::RuleMatchShape shape;
         shape.name      = name;
         shape.qualified = ref.toString();
-        shape.module    = diags_ ? diags_->moduleName() : std::string();
+        shape.module    = diags_ != nullptr && !diags_->moduleIdentity().empty()
+                              ? diags_->moduleIdentity()
+                              : (diags_ ? diags_->moduleName() : std::string());
         shape.generic   = !typeParams.empty();
         if (params) {
             const auto paired = params->get<cst::PairedParams>();

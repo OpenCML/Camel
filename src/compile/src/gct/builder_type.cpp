@@ -1437,43 +1437,25 @@ SpecType : Type base, RepeatedLoad typeOrData ;
 */
 namespace {
 
-const camel::parse::ast::RuleMatchShape *ruleShapeOf(const std::string &name) {
-    if (const auto *shape = camel::parse::ast::findRuleMatchShape(name); shape != nullptr) {
-        return shape;
-    }
-    const size_t split = name.rfind("::");
-    if (split != std::string::npos) {
-        return camel::parse::ast::findRuleMatchShape(name.substr(split + 2));
-    }
-    return nullptr;
+const camel::parse::ast::RuleMatchShape *
+ruleShapeOf(const camel::core::module::Module *module, const std::string &name) {
+    return module != nullptr ? camel::compile::ruleShapeInScope(*module, name) : nullptr;
 }
 
 } // namespace
 
 Type *Builder::matchTypeForRuleSet(
-    const std::vector<std::string> &ruleNames, bool single, const std::string &text,
+    const std::vector<const camel::parse::ast::RuleMatchShape *> &shapes, const std::string &text,
     const AST::node_ptr_t &ast) {
     ensureValueTypeFunctionsRegistered();
-    const camel::core::type::TypeValue value = ruleSetValue(ruleNames, single, text);
+    std::vector<std::string> elements;
+    elements.reserve(shapes.size());
+    for (const camel::parse::ast::RuleMatchShape *shape : shapes) {
+        elements.push_back(ruleSetNameOf(*shape));
+    }
+    const camel::core::type::TypeValue value = ruleSetValue(elements, shapes.size() == 1, text);
     if (Type *existing = findMatchType(value); existing != nullptr) {
         return existing;
-    }
-    std::vector<const camel::parse::ast::RuleMatchShape *> shapes;
-    shapes.reserve(ruleNames.size());
-    for (const std::string &name : ruleNames) {
-        const auto *shape = ruleShapeOf(name);
-        if (shape == nullptr) {
-            diags_->of(SemanticDiag::InvalidTypeArgument)
-                .at(ast->load()->tokenRange())
-                .commit(
-                    "Match",
-                    std::format(
-                        "no rule named '{}' is read; a rule set names a rule the program "
-                        "declares or imports",
-                        name));
-            throw BuildAbortException();
-        }
-        shapes.push_back(shape);
     }
 
     Type *nodeType         = nullptr;
@@ -1539,8 +1521,10 @@ Type *Builder::matchTypeForRuleSet(
 }
 
 void Builder::buildRuleMatchTypes(const AST::node_ptr_t &ast) {
+    const std::string moduleKey =
+        context_ != nullptr ? context_->moduleIdentity(*module_) : module_->name();
     const std::vector<const camel::parse::ast::RuleMatchShape *> shapes =
-        camel::parse::ast::ruleMatchShapesOfModule(module_->name());
+        camel::parse::ast::ruleMatchShapesOfModule(moduleKey);
     if (shapes.empty()) {
         // A Match record's own fields are the graph module's `Node` and `Graph`; a module that
         // does not read both has no record to build. A module that does read them and names a
@@ -1556,13 +1540,13 @@ void Builder::buildRuleMatchTypes(const AST::node_ptr_t &ast) {
             shape->qualified.empty() ? std::vector<std::string>{shape->name}
                                      : std::vector<std::string>{shape->qualified, shape->name};
         for (const std::string &name : names) {
-            // The table files a shape under its name and its qualified name and another module
-            // may have filed a rule of the same name later: only the name that still answers with
-            // this declaration is the one a Match<name> reads.
-            if (camel::parse::ast::findRuleMatchShape(name) != shape) {
+            // The table files a shape under its rule's name and its qualified name; a later
+            // declaration of this module may have taken one of the two names: only the name that
+            // still answers with this declaration is the one a Match<name> reads here.
+            if (camel::parse::ast::findRuleMatchShape(moduleKey, name) != shape) {
                 continue;
             }
-            matchTypeForRuleSet({name}, true, name, ast);
+            matchTypeForRuleSet({shape}, name, ast);
         }
     }
 }
@@ -1670,7 +1654,8 @@ Type *Builder::visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std:
             "names (`Match<rule>`, `Match<[rule,...]>`); a rule set held in a variable or "
             "computed is not supported");
     }
-    if (valueRef && ruleNames.size() == 1 && ruleShapeOf(ruleNames.front()) == nullptr) {
+    if (valueRef && ruleNames.size() == 1 &&
+        ruleShapeOf(module_.get(), ruleNames.front()) == nullptr) {
         // A name written as a value that is neither a rule nor a value parameter of the
         // declaration is a local variable (or another value computed at run time).
         return fail(
@@ -1679,9 +1664,11 @@ Type *Builder::visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std:
             "computed is not supported");
     }
     std::vector<std::string> canonical;
+    std::vector<const camel::parse::ast::RuleMatchShape *> shapes;
     canonical.reserve(ruleNames.size());
+    shapes.reserve(ruleNames.size());
     for (const std::string &written : ruleNames) {
-        const auto *shape = ruleShapeOf(written);
+        const auto *shape = ruleShapeOf(module_.get(), written);
         if (shape == nullptr) {
             return fail(
                 std::format(
@@ -1690,6 +1677,7 @@ Type *Builder::visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std:
                     written));
         }
         canonical.push_back(shape->name);
+        shapes.push_back(shape);
     }
     std::string display;
     if (canonical.size() == 1) {
@@ -1701,7 +1689,7 @@ Type *Builder::visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std:
         }
         display += "]";
     }
-    return matchTypeForRuleSet(canonical, canonical.size() == 1, display, ast);
+    return matchTypeForRuleSet(shapes, display, ast);
 }
 
 Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {

@@ -4,6 +4,7 @@
 #include "camel/compile/gct/value_type_functions.h"
 
 #include "camel/core/type/typecall.h"
+#include "camel/parse/ast/rule_match.h"
 
 #include <mutex>
 #include <unordered_map>
@@ -74,6 +75,11 @@ void ensureValueTypeFunctionsRegistered() {
                 return type;
             });
     });
+}
+
+std::string ruleSetNameOf(const camel::parse::ast::RuleMatchShape &shape) {
+    const std::string &rule = shape.qualified.empty() ? shape.name : shape.qualified;
+    return shape.module.empty() ? rule : shape.module + "::" + rule;
 }
 
 camel::core::type::TypeValue

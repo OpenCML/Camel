@@ -84,15 +84,9 @@ bool ruleCallsArgumentAt(const resolver_ptr_t &resolver, bool with, size_t index
     return parameter == nullptr || parameter->code() == TypeCode::Function;
 }
 
-const camel::parse::ast::RuleMatchShape *ruleShapeOfName(const std::string &name) {
-    if (const auto *shape = camel::parse::ast::findRuleMatchShape(name); shape != nullptr) {
-        return shape;
-    }
-    const size_t split = name.rfind("::");
-    if (split != std::string::npos) {
-        return camel::parse::ast::findRuleMatchShape(name.substr(split + 2));
-    }
-    return nullptr;
+const camel::parse::ast::RuleMatchShape *
+ruleShapeOfName(const camel::core::module::Module *module, const std::string &name) {
+    return module != nullptr ? camel::compile::ruleShapeInScope(*module, name) : nullptr;
 }
 
 /// Whether `type` still contains a `Match<rules>` whose rule set the call did not settle. A
@@ -148,7 +142,9 @@ bool containsDeferredMatch(const Type *type, int depth = 0) {
  * shape answers no static value. The value layer learns the call-time value from this literal and
  * resolves the declaration's deferred types (`Match<rules>`) before the arguments are matched.
  */
-bool ruleSetNamesOfData(const data_ptr_t &data, std::vector<std::string> &names) {
+bool ruleSetNamesOfData(
+    const data_ptr_t &data, const camel::core::module::Module *module,
+    std::vector<const camel::parse::ast::RuleMatchShape *> &shapes) {
     if (data == nullptr || data->type() == nullptr || data->type()->code() != TypeCode::Array) {
         return false;
     }
@@ -160,48 +156,50 @@ bool ruleSetNamesOfData(const data_ptr_t &data, std::vector<std::string> &names)
     if (refs.empty() || refs.size() != array->raw().size()) {
         return false;
     }
-    std::vector<std::string> resolved;
+    std::vector<const camel::parse::ast::RuleMatchShape *> resolved;
     resolved.reserve(refs.size());
     for (const std::string &name : refs) {
-        const auto *shape = ruleShapeOfName(name);
+        const auto *shape = ruleShapeOfName(module, name);
         if (shape == nullptr) {
             return false;
         }
-        resolved.push_back(shape->name);
+        resolved.push_back(shape);
     }
-    names.insert(names.end(), resolved.begin(), resolved.end());
+    shapes.insert(shapes.end(), resolved.begin(), resolved.end());
     return true;
 }
 
-bool literalRuleSetOf(const GCT::node_ptr_t &expr, std::vector<std::string> &names) {
+bool literalRuleSetOf(
+    const GCT::node_ptr_t &expr, const camel::core::module::Module *module,
+    std::vector<const camel::parse::ast::RuleMatchShape *> &shapes) {
     if (expr == nullptr) {
         return false;
     }
     // An array value holds its computed elements as names bound to their expressions and may put
     // a written conversion around one; both say nothing about the value and are read through.
     if (expr->type() == GCT::NodeKind::NREF || expr->type() == GCT::NodeKind::CAST) {
-        return expr->size() == 1 && literalRuleSetOf(expr->at(0), names);
+        return expr->size() == 1 && literalRuleSetOf(expr->at(0), module, shapes);
     }
     // A literal array of rule names is one DATA value: an `ArrayData` whose unresolved elements are
     // the references the GCT made for the names, in the order written. `refs()` answers those names
     // (not their display text); the hole count must cover the whole array, so a computed or
     // non-reference element makes the literal something other than a rule set this call gives.
     if (expr->type() == GCT::NodeKind::DATA) {
-        return ruleSetNamesOfData(expr->data(), names);
+        return ruleSetNamesOfData(expr->data(), module, shapes);
     }
     if (expr->type() == GCT::NodeKind::DREF) {
-        const auto *shape = ruleShapeOfName(expr->name());
+        const auto *shape = ruleShapeOfName(module, expr->name());
         if (shape == nullptr) {
             return false;
         }
-        names.push_back(shape->name);
+        shapes.push_back(shape);
         return true;
     }
     if (expr->type() != GCT::NodeKind::EXEC) {
         return false;
     }
     bool sawArray       = false;
-    const size_t before = names.size();
+    const size_t before = shapes.size();
     for (size_t i = 0; i < expr->size(); ++i) {
         const GCT::node_ptr_t child = expr->at(i);
         if (child == nullptr) {
@@ -213,23 +211,23 @@ bool literalRuleSetOf(const GCT::node_ptr_t &expr, std::vector<std::string> &nam
             continue;
         }
         if (child->type() == GCT::NodeKind::DREF) {
-            const auto *shape = ruleShapeOfName(child->name());
+            const auto *shape = ruleShapeOfName(module, child->name());
             if (shape == nullptr) {
                 return false;
             }
-            names.push_back(shape->name);
+            shapes.push_back(shape);
             continue;
         }
         if (child->type() == GCT::NodeKind::EXEC || child->type() == GCT::NodeKind::NREF ||
             child->type() == GCT::NodeKind::CAST) {
-            if (!literalRuleSetOf(child, names)) {
+            if (!literalRuleSetOf(child, module, shapes)) {
                 return false;
             }
             continue;
         }
         return false;
     }
-    return sawArray && names.size() > before;
+    return sawArray && shapes.size() > before;
 }
 
 } // namespace
@@ -246,23 +244,28 @@ void Builder::reportInternalError(const GCT::node_ptr_t &origin, const std::stri
  * (`[a, b]`, `a`) is read as written; a top-level constant array of rules is its constant value;
  * and `concat` of two such values is their concatenation. Every operand must be a full rule name:
  * the rule set selects the `Match<rules>` record the call's types are made with, so a value only
- * the program can compute has no answer here.
+ * the program can compute has no answer here. A name is read in the scope of the module whose
+ * code the call is in: a rule it declares, or a rule one of its imports binds the name to. That
+ * is the builder's module: the unit's own at its top level, and the module declaring a template
+ * for the body of its instance, whichever unit asked for the instance.
  */
 bool Builder::compileTimeRuleSetOf(
-    const GCT::node_ptr_t &expr, std::vector<std::string> &names, int depth) {
+    const GCT::node_ptr_t &expr, std::vector<const camel::parse::ast::RuleMatchShape *> &shapes,
+    int depth) {
     if (expr == nullptr || depth > 8) {
         return false;
     }
+    const camel::core::module::Module *ruleScope = module_.get();
     switch (expr->type()) {
     case GCT::NodeKind::NREF:
     case GCT::NodeKind::CAST:
-        return expr->size() == 1 && compileTimeRuleSetOf(expr->at(0), names, depth + 1);
+        return expr->size() == 1 && compileTimeRuleSetOf(expr->at(0), shapes, depth + 1);
     case GCT::NodeKind::DREF:
-        if (literalRuleSetOf(expr, names)) {
+        if (literalRuleSetOf(expr, ruleScope, shapes)) {
             return true;
         }
         if (data_ptr_t data = tagTopLevelConstant(expr->name()); data != nullptr) {
-            return ruleSetNamesOfData(data, names);
+            return ruleSetNamesOfData(data, ruleScope, shapes);
         }
         return false;
     case GCT::NodeKind::LINK: {
@@ -277,18 +280,18 @@ bool Builder::compileTimeRuleSetOf(
         if (!concat) {
             return false;
         }
-        std::vector<std::string> left;
-        std::vector<std::string> right;
+        std::vector<const camel::parse::ast::RuleMatchShape *> left;
+        std::vector<const camel::parse::ast::RuleMatchShape *> right;
         if (!compileTimeRuleSetOf(expr->at(1), left, depth + 1) ||
             !compileTimeRuleSetOf(expr->at(2), right, depth + 1)) {
             return false;
         }
-        names.insert(names.end(), left.begin(), left.end());
-        names.insert(names.end(), right.begin(), right.end());
+        shapes.insert(shapes.end(), left.begin(), left.end());
+        shapes.insert(shapes.end(), right.begin(), right.end());
         return true;
     }
     default:
-        return literalRuleSetOf(expr, names);
+        return literalRuleSetOf(expr, ruleScope, shapes);
     }
 }
 
@@ -326,11 +329,30 @@ FunctionType *Builder::resolveDependentSignature(
         if (name.empty()) {
             continue;
         }
-        std::vector<std::string> ruleNames;
-        if (!compileTimeRuleSetOf(writtenWith[i].expr, ruleNames)) {
+        std::vector<const camel::parse::ast::RuleMatchShape *> ruleShapes;
+        if (!compileTimeRuleSetOf(writtenWith[i].expr, ruleShapes)) {
             continue;
         }
-        const TypeValue value = camel::compile::gct::ruleSetValue(ruleNames, ruleNames.size() == 1);
+        std::vector<std::string> ruleNames;
+        std::vector<std::string> ruleElements;
+        ruleNames.reserve(ruleShapes.size());
+        ruleElements.reserve(ruleShapes.size());
+        for (const camel::parse::ast::RuleMatchShape *shape : ruleShapes) {
+            ruleNames.push_back(shape->name);
+            ruleElements.push_back(camel::compile::gct::ruleSetNameOf(*shape));
+        }
+        std::string display;
+        if (ruleNames.size() == 1) {
+            display = ruleNames.front();
+        } else {
+            display = "[";
+            for (size_t at = 0; at < ruleNames.size(); ++at) {
+                display += (at == 0 ? "" : ", ") + ruleNames[at];
+            }
+            display += "]";
+        }
+        const TypeValue value =
+            camel::compile::gct::ruleSetValue(ruleElements, ruleElements.size() == 1, display);
         // A set the program writes as a type somewhere has its record built already; one it only
         // hands to a call whose metrics never read it needs no type yet.
         Type *matchType = camel::compile::gct::findMatchType(value);

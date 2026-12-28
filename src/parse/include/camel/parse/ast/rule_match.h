@@ -32,22 +32,26 @@ struct RuleMatchField {
 /// handles, so no declared type is kept.
 struct RuleMatchShape {
     std::string name;
-    /// The rule's name as the declaration qualified it, and the module the declaration is in.
+    /// The rule's name as the declaration qualified it, and the identity of the module the
+    /// declaration is in (`Context::moduleIdentity`): a rule name means a rule of one module, so
+    /// two modules of one name keep two tables.
     std::string qualified;
     std::string module;
     bool generic = false;
     std::vector<RuleMatchField> fields;
 };
 
-/// Files `shape` under the rule's name, and under the qualified name its declaration wrote.
+/// Files `shape` in the table of the module `shape.module` names, under the rule's name and under
+/// the qualified name its declaration wrote.
 void registerRuleMatchShape(
     const std::string &name, const std::string &qualified, RuleMatchShape shape);
 
-/// The shape of the rule `name`, or nullptr when no such rule was read.
-const RuleMatchShape *findRuleMatchShape(const std::string &name);
+/// The shape the module `module` (its identity) filed under `name`, or nullptr when that module
+/// read no rule of that name.
+const RuleMatchShape *findRuleMatchShape(const std::string &module, const std::string &name);
 
-/// The shapes the module `module` declared, one per rule, in no particular order. The same shape
-/// is filed under its name and its qualified name; this answers each rule once.
+/// The shapes the module `module` (its identity) declared, one per rule, in no particular order.
+/// The same shape is filed under its name and its qualified name; this answers each rule once.
 std::vector<const RuleMatchShape *> ruleMatchShapesOfModule(const std::string &module);
 
 } // namespace camel::parse::ast
