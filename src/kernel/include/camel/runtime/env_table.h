@@ -251,38 +251,46 @@ class EnvTableSetBuilder {
     std::unique_ptr<Impl> impl_;
 };
 
-/// What the walk behind `remapEnvTableGraphs` reads of one graph: the graphs its content reaches
-/// and the by-name callees its nodes carry. A commit rebuilds the tables before it encodes the
-/// graph versions it made, so the content of a graph it replaces is the draft, not the copy no
-/// encoder has built yet: the session answers for those graphs, and a graph the program holds
-/// answers from itself. `content` is the graph the walk knows the content by (an entry graph, a
-/// reference target or a callee).
+/// What the walk behind `remapEnvTableGraphs` reads of one graph: the names it resolves through
+/// its environment table. A commit rebuilds the tables before it encodes the graph versions it
+/// made, so the content of a graph it replaces is the draft, not the copy no encoder has built
+/// yet: the session answers for those graphs, and a graph the program holds answers from itself.
+/// `content` is the graph the walk knows the content by.
 class EnvTableGraphContent {
   public:
     virtual ~EnvTableGraphContent() = default;
 
-    /// Visits every graph the content of `content` reaches: its references, its rule graphs and
-    /// the graph each of its nodes points at. A node whose callee is by name is not reached: the
-    /// name is read by `eachCalleeName` and names no graph.
-    virtual void eachReached(
-        const GCGraph *content, const std::function<void(const GCGraph *)> &visit) const = 0;
-
-    /// Visits the by-name callee of every node of `content` that carries one, as the symbol text
-    /// the reference table stores.
-    virtual void eachCalleeName(
+    /// Visits every name the content of `content` resolves through its environment table, as the
+    /// symbol text the reference table stores: a by-name callee and a by-name function value its
+    /// static area holds are both names the table has to answer (`GCGraph::forEachNamedReference`,
+    /// `GraphDraft::forEachNamedReference`). A table's import links cover every name its graphs
+    /// resolve, not only the ones a node calls.
+    virtual void eachNamedReference(
         const GCGraph *content, const std::function<void(std::string_view)> &visit) const = 0;
+};
+
+/// A graph of the program version a commit delivers, with the module of the table the graph reads
+/// its names in: the table that names it as an entry, else the table of the nearest graph its
+/// outer chain names, else the root table's module -- the rule `enclosingTableBy` states and
+/// `Program::enclosingTable` answers. The caller states it, because the tables the rebuild starts
+/// from are the old ones while the graphs it reads are the versions the commit delivers.
+struct EnvTableNamedGraph {
+    const GCGraph *graph = nullptr;
+    std::string homeModule;
 };
 
 /// A new table set with the same modules, entries and import links as `tables`, every entry whose
 /// graph is a key of `fresh` naming the mapped graph instead. A commit passes the graphs it
 /// encoded under their old versions; an entry of a graph the commit did not change keeps the
-/// graph `tables` already named. The walk reads the graphs through `content` when one is given
-/// (a commit's new versions are not encoded yet, see `EnvTableGraphContent`), and from the graph
-/// itself otherwise. The returned set is independent of `tables`; the old set and the old program
-/// stay as they were. Nullptr when the set cannot be rebuilt.
+/// graph `tables` already named. Every graph of `namedGraphs` brings the modules of its by-name
+/// references into the import links of the table it reads its names in (the graph is read through
+/// `content` when one is given -- a commit's new versions are not encoded yet -- and from the
+/// graph itself otherwise); an unchanged graph's names are already covered by the links `tables`
+/// carries. The returned set is independent of `tables`; the old set and the old program stay as
+/// they were. Nullptr when the set cannot be rebuilt.
 EnvTableSet *remapEnvTableGraphs(
     const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh,
-    const EnvTableGraphContent *content = nullptr);
+    std::span<const EnvTableNamedGraph> namedGraphs, const EnvTableGraphContent *content = nullptr);
 
 /// A new table set with the same modules, entries and import links as `tables`, every entry naming
 /// the same graph: one program's set under another program's name (a closure program, a working

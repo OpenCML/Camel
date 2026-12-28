@@ -470,38 +470,13 @@ namespace {
 /// `remapEnvTableGraphs` whose caller passes no content reads every graph this way.
 class GraphSelfContent final : public EnvTableGraphContent {
   public:
-    void eachReached(
-        const GCGraph *graph, const std::function<void(const GCGraph *)> &visit) const override {
+    void eachNamedReference(
+        const GCGraph *graph, const std::function<void(std::string_view)> &visit) const override {
         if (graph == nullptr) {
             return;
         }
-        for (const GCGraph *target : graph->refs()) {
-            visit(target);
-        }
-        for (const GCGraph *target : graph->ruleGraphs()) {
-            visit(target);
-        }
-        if (!graph->hasNodePayload()) {
-            return;
-        }
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            if (graph->calleeNameOf(it.ref()) == camel::core::kEmptySym) {
-                visit(graph->calleeGraphOf(it.ref()));
-            }
-        }
-    }
-
-    void eachCalleeName(
-        const GCGraph *graph, const std::function<void(std::string_view)> &visit) const override {
-        if (graph == nullptr || !graph->hasNodePayload()) {
-            return;
-        }
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            const camel::core::SymId name = graph->calleeNameOf(it.ref());
-            if (name != camel::core::kEmptySym) {
-                visit(camel::core::symbolText(name));
-            }
-        }
+        graph->forEachNamedReference(
+            [&](const camel::core::SymId name) { visit(camel::core::symbolText(name)); });
     }
 };
 
@@ -509,7 +484,7 @@ class GraphSelfContent final : public EnvTableGraphContent {
 
 EnvTableSet *remapEnvTableGraphs(
     const EnvTableSet &tables, const std::unordered_map<const GCGraph *, GCGraph *> &fresh,
-    const EnvTableGraphContent *content) {
+    std::span<const EnvTableNamedGraph> namedGraphs, const EnvTableGraphContent *content) {
     const GraphSelfContent self;
     const EnvTableGraphContent &read = content != nullptr ? *content : self;
     EnvTableSetBuilder builder;
@@ -529,60 +504,33 @@ EnvTableSet *remapEnvTableGraphs(
                 graph = mapped->second;
             }
             builder.addEntry(entry.key, graph);
-            // A graph a transform rewrote can now call a name its module did not import before
-            // (an inlined body from another module). The caller's table has to reach the table
-            // that owns the name, exactly as the load's import links do for the calls it read.
-            read.eachCalleeName(graph, [&](std::string_view callee) {
-                const std::string_view targetModule = envEntryKeyModule(callee);
-                if (targetModule.empty() || targetModule == table->moduleKey() ||
-                    tables.table(targetModule) == nullptr) {
-                    return;
-                }
-                builder.addImport(table->moduleKey(), std::string(targetModule));
-            });
         }
         for (const auto &[target, targetTable] : table->imports()) {
             (void)targetTable;
             builder.addImport(table->moduleKey(), target);
         }
     }
-    // A graph a transform made has no entry of its own: it reads its names in the table of the
-    // entry graph that holds it. Walk from every entry graph to the graphs it reaches, so a
-    // generated graph's by-name call also brings its name's module table into the table it
-    // reads in. Without this the graph is reached but the table it reads in cannot resolve its
-    // call.
-    std::unordered_map<const GCGraph *, const EnvTable *> graphHome;
-    std::vector<const GCGraph *> pending;
-    for (const EnvTable *table : tables.all()) {
-        if (table == nullptr) {
+    // A graph a transform rewrote or made can now name a function its table did not import
+    // before: an inlined body's by-name call, or a function value a specialization materialized
+    // from another module. The table the graph reads its names in -- the graph's own, not the one
+    // its caller or a by-value referrer reads in (a nested graph reads its names where its outer
+    // chain puts it, `EnvTableNamedGraph::homeModule`) -- has to reach the table that owns the
+    // name, exactly as the load's import links do for the names it read. The walk that lists the
+    // names is the one `EnvTableGraphContent::eachNamedReference` gives for both kinds of name, so
+    // a name a node calls and a function value its static area holds by name are read alike. A
+    // graph the walk does not read is unchanged, and the links `tables` carries already answer its
+    // names.
+    for (const EnvTableNamedGraph &named : namedGraphs) {
+        if (named.graph == nullptr || named.homeModule.empty()) {
             continue;
         }
-        for (const EnvEntry &entry : table->entries()) {
-            if (entry.graph == nullptr) {
-                continue;
-            }
-            if (graphHome.emplace(entry.graph, table).second) {
-                pending.push_back(entry.graph);
-            }
-        }
-    }
-    for (size_t at = 0; at < pending.size(); ++at) {
-        const GCGraph *graph = pending[at];
-        const EnvTable *home = graphHome.at(graph);
-        const auto push      = [&](const GCGraph *next) {
-            if (next == nullptr || graphHome.contains(next)) {
+        read.eachNamedReference(named.graph, [&](std::string_view callee) {
+            const std::string_view targetModule = envEntryKeyModule(callee);
+            if (targetModule.empty() || targetModule == named.homeModule ||
+                tables.table(targetModule) == nullptr) {
                 return;
             }
-            graphHome.emplace(next, home);
-            pending.push_back(next);
-        };
-        read.eachReached(graph, push);
-        read.eachCalleeName(graph, [&](std::string_view callee) {
-            const std::string_view targetModule = envEntryKeyModule(callee);
-            if (!targetModule.empty() && targetModule != home->moduleKey() &&
-                tables.table(targetModule) != nullptr) {
-                builder.addImport(home->moduleKey(), std::string(targetModule));
-            }
+            builder.addImport(named.homeModule, std::string(targetModule));
         });
     }
     return builder.build();

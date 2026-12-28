@@ -1668,6 +1668,19 @@ class GraphDraft : public camel::graph::Graph {
     /// entries, as the draft's own encode.
     std::vector<GCGraphRef> namedReferenceEntries(const std::vector<bool> *live = nullptr) const;
 
+    /// Visits every name this draft resolves through its environment table: the names its nodes
+    /// call by and the environment-table keys of the function values its live static slots hold
+    /// written by name, as `namedReferenceEntries`. One place answers "which names does this graph
+    /// resolve" beside `GCGraph::forEachNamedReference`, so a reader that follows names asks this
+    /// and not the nodes alone: a by-name function value is no node's callee. The visitor receives
+    /// the encoded key.
+    template <typename Visitor>
+    void forEachNamedReference(Visitor &&visit, const std::vector<bool> *live = nullptr) const {
+        for (const GCGraphRef &entry : namedReferenceEntries(live)) {
+            visit(entry.name);
+        }
+    }
+
   private:
     /// The reference table an `encode` of this draft builds, in its order: the entries a caller
     /// binds later (`bindForwardReferences`) take their ids from it.
