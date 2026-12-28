@@ -288,15 +288,20 @@ const char *loopCollectRefusal(const GCGraph &graph, const ExecPlan &plan, const
 }
 /// A repetition whose rounds join their results into the node's own value, one result per round
 /// at the round's place: the value's slot is the array the rounds write. Written when the space
-/// is one sequence, the body is straight at the top level, there is no condition, key, filter,
-/// delivery or spread, and the value is counted (a walk whose body gives nothing fills nothing).
+/// is one sequence, the body is straight at the top level, there is no key, filter, delivery or
+/// spread, and the value is counted (a walk whose body gives nothing fills nothing). A round that
+/// keeps its result when the condition holds (`keep`) is written too: the condition's rows stand
+/// before the test that pulls the element, and the rounds that fail the condition install nothing.
+/// The arrived each writes the same rows: only the numbering of the kept results differs, and its
+/// condition filters the rounds the same way.
 /// Anything else is refused by name, so the reading says which shape the graphs wait for.
-const char *eachPositionRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &loop) {
+const char *
+eachPositionRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &loop, bool keep) {
     const size_t count = plan.topo.size();
     if (loop.keyed) {
         return "each-keyed";
     }
-    if (loop.hasCond) {
+    if (loop.hasCond && !keep) {
         return "each-position-cond";
     }
     if (loop.hasFilter) {
@@ -317,8 +322,13 @@ const char *eachPositionRefusal(const GCGraph &graph, const ExecPlan &plan, cons
     if (loop.hasSpaceCap) {
         return "each-position-spacecap";
     }
-    if (loop.position >= count || loop.testAt != loop.begin || loop.begin > loop.testAt ||
-        loop.testAt >= loop.position || plan.topo[loop.position] >= graph.nodeCount()) {
+    if (loop.position >= count || loop.begin > loop.testAt || loop.testAt >= loop.position ||
+        plan.topo[loop.position] >= graph.nodeCount()) {
+        return "each-position-order";
+    }
+    // The test of a plain each stands at the body's start; a kept each tests after its condition
+    // and before the body that region's ports open.
+    if ((!keep && loop.testAt != loop.begin) || (keep && loop.testAt != loop.condEnd)) {
         return "each-position-order";
     }
     const auto norm = graph.normInputsOf(plan.topo[loop.position]);
@@ -418,25 +428,50 @@ const char *slotRowsRefusalOf(
         // delivers, one that collects in a shape its rows do not write, and a plain one the table
         // cannot write yet.
         for (const ExecLoop &loop : plan.loops) {
+            if (loop.guard) {
+                // The record a kept each writes of its condition for the guard pass is the same
+                // repetition once more: it stands after the real ones and names no rows of its own.
+                continue;
+            }
             if (loop.join != ExecLoop::Join::Loop) {
                 if (loop.delivers) {
                     // A repetition whose own value is a stream hands each round's result to its
-                    // consumer as the round ends: those rows are not written yet.
-                    return "each-delivers";
+                    // consumer as the round ends: the rows are the delivering repetition's, written
+                    // below, and an each writes them the same way as a loop. A keyed each keeps its
+                    // own refusal.
+                    if (loop.keyed) {
+                        return "each-keyed";
+                    }
+                    continue;
                 }
                 switch (loop.join) {
                 case ExecLoop::Join::Position: {
                     // An `each` whose rounds fill the node's own value by position is answered;
                     // its rows are written below with the other repetitions'.
-                    if (const char *why = eachPositionRefusal(graph, plan, loop)) {
+                    if (const char *why = eachPositionRefusal(graph, plan, loop, false)) {
                         return why;
                     }
                     continue;
                 }
-                case ExecLoop::Join::Keep:
-                    return "each-keep";
-                case ExecLoop::Join::Arrived:
-                    return "each-arrived";
+                case ExecLoop::Join::Keep: {
+                    // An `each` whose rounds keep the results the condition passes fill the node's
+                    // own value the same way: the rounds that fail the condition install nothing,
+                    // so their rows are the condition's own and the body's, under the round's
+                    // scope.
+                    if (const char *why = eachPositionRefusal(graph, plan, loop, true)) {
+                        return why;
+                    }
+                    continue;
+                }
+                case ExecLoop::Join::Arrived: {
+                    // An `each arrived` numbers the kept results by the order the rounds finish
+                    // instead of their place in the space: the shape and the rows are those of a
+                    // kept each, an `if` filtering the rounds the same way.
+                    if (const char *why = eachPositionRefusal(graph, plan, loop, true)) {
+                        return why;
+                    }
+                    continue;
+                }
                 default:
                     break;
                 }
@@ -1048,6 +1083,11 @@ void planSlotRows(
         const uint32_t armCount = static_cast<uint32_t>(plan.branchArmEntries.size());
         for (size_t li = 0; li < plan.loops.size(); ++li) {
             const ExecLoop &loop         = plan.loops[li];
+            if (loop.guard) {
+                // The kept each's guard record stands after the real repetitions and names no
+                // rows: the condition's rows are the walk's, under the repetition's own scopes.
+                continue;
+            }
             const uint32_t entryScope    = 1u + armCount + 3u * static_cast<uint32_t>(li);
             const uint32_t roundScope    = entryScope + 1u;
             const uint32_t exitScope     = roundScope + 1u;
@@ -1349,12 +1389,17 @@ void planSlotRows(
                     return;
                 }
                 const size_t lead = loop.iterates ? 1u : 0u;
-                if (norm.size() < lead + loop.stateCount ||
-                    norm.size() - lead - loop.stateCount > 1) {
+                // An EACH over a range names the interval's two bounds as its normal inputs after
+                // the space: the space is the pair of them, and the frame writes no row for an
+                // integer it does not count.
+                const size_t bounds =
+                    loop.join != ExecLoop::Join::Loop && loop.intervalIterates ? 2u : 0u;
+                if (norm.size() < lead + bounds + loop.stateCount ||
+                    norm.size() - lead - bounds - loop.stateCount > 1) {
                     refuseDeliver("loop-deliver-inputs");
                     return;
                 }
-                const size_t bound = norm.size() - lead - loop.stateCount;
+                const size_t bound = norm.size() - lead - bounds - loop.stateCount;
                 if ((bound != 0) != loop.hasSpaceCap) {
                     refuseDeliver("loop-deliver-inputs");
                     return;
@@ -1963,6 +2008,33 @@ void planSlotRows(
                 }
             }
             const auto ports = graph.view().regionParameters(loop.bodyRegion);
+            // The kept each's condition ports: the round binds them from its element and its round
+            // number at the repetition's head, before the condition's nodes read them. They are the
+            // repetition's own values like the body's ports, not the graph's to place.
+            std::vector<gc_node_ref_t> condPorts;
+            if (loop.join != ExecLoop::Join::Loop && loop.hasCond && loop.condPortCount != 0 &&
+                loop.slots != nullptr) {
+                for (uint32_t j = 0; j < loop.condPortCount; ++j) {
+                    const gc_data_idx_t slot = loop.slots[j];
+                    if (slot <= 0) {
+                        continue;
+                    }
+                    for (uint32_t at = loop.begin; at < loop.condEnd; ++at) {
+                        const gc_node_ref_t nodeAt = plan.topo[at];
+                        if (nodeAt < nodeCount &&
+                            graph.view().kindOf(nodeAt) == camel::graph::NodeKind::Port &&
+                            nodeAt < plan.dataIndexByRef.size() &&
+                            plan.dataIndexByRef[nodeAt] == slot) {
+                            condPorts.push_back(nodeAt);
+                            break;
+                        }
+                    }
+                }
+                for (const gc_node_ref_t port : condPorts) {
+                    loopPortMark[port] = 1;
+                    loopOwnedValues.push_back(port);
+                }
+            }
             if (ports.empty() && !loop.delivers) {
                 continue;
             }
@@ -3147,6 +3219,28 @@ void planSlotRows(
                     loopPortMark[filterElement] = 1;
                     loopOwnedValues.push_back(filterElement);
                 }
+            }
+            for (const gc_node_ref_t port : condPorts) {
+                // The condition's ports are made at the repetition's head, where the round binds
+                // them, and every use in the condition reads them; the last one empties them
+                // before the test, so the round leaves the port as it found it.
+                const gc_data_idx_t slot =
+                    port < plan.dataIndexByRef.size() ? plan.dataIndexByRef[port] : 0;
+                if (slot <= 0 || !valueIsCounted(graph.view(), port)) {
+                    continue;
+                }
+                makesAt[loop.begin].push_back(
+                    Row{.kind = Kind::Make, .to = slotRef(slot), .scope = roundScope});
+                portPlaces.push_back(
+                    PortPlace{
+                        .value     = port,
+                        .slot      = slot,
+                        .from      = loop.begin + 1,
+                        .to        = loop.condEnd - 1,
+                        .dropAt    = loop.begin,
+                        .dropScope = roundScope,
+                        .usedScope = roundScope,
+                    });
             }
         }
     }

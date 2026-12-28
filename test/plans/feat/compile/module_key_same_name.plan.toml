@@ -1,0 +1,24 @@
+id = "compile.module_key_same_name"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "Two directories hold a module named `lib`, each declaring the type `P`, the operator `+` of `P` and a pass named `edit` with different answers; each `one` unit imports the `lib` beside it and answers with that module's own declarations. A key a module gives its own names is the module's identity and the name, so the two modules' keys cannot meet: cold, warm and cache-off runs print the same two lines, and the warm run takes both `lib` units from the cache."
+
+build = ["release"]
+
+# The case is `test/tools/module-key-same-name.test.mjs`; the fixture is
+# `test/cases/compile/module_key_same_name/`. Each same-named `lib` module declares the same names
+# (`P`, `+`, `mk`, `edit`) with its own answers; the program prints `12100` and `22200` only when
+# each `one` unit's operator `+` and pass `edit` are the declarations of the `lib` beside it. The
+# case holds them apart through a cold run, a warm run and a run with the cache off.
+
+[[tests]]
+name = "same_name_keys.cold_and_warm"
+desc = "two `lib` units declaring the same operator `+` and the same pass `edit` each answer for their own module cold, warm and with the cache off, and the warm run hits both `lib` units without a refused entry"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-key-same-name.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-key-same-name: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000

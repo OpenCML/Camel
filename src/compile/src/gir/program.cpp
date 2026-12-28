@@ -1017,7 +1017,8 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
             for (const std::string &name : declaration.names) {
                 if (const auto cell = declaration.unit->nodeScope->get(name, false);
                     cell.has_value()) {
-                    moduleVariableResources_[*cell] = declaration.unit->module->name() + ":" + name;
+                    moduleVariableResources_[*cell] =
+                        camel::compile::name::moduleQualifiedKey(*declaration.unit->module, name);
                 }
             }
         }

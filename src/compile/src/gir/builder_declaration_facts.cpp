@@ -554,7 +554,9 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                           unit.tree->whenOf(node) == nullptr;
             if (usable) {
                 const auto named = nativeOperatorUri(node);
-                uri    = named.has_value() ? *named : unit.module->name() + ":" + node->name();
+                uri    = named.has_value()
+                             ? *named
+                             : camel::compile::name::moduleQualifiedKey(*unit.module, node->name());
                 usable = !uri.empty() && uri.find('*') == std::string::npos &&
                          uri.find(' ') == std::string::npos;
             }

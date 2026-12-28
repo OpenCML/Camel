@@ -1,18 +1,18 @@
 id = "compile.module_cache_constants"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "A unit whose declared graphs hold object constants is written and read back: the six standard-library units holding one compile cold and hit warm; a local library's string, tuple, struct and array literals print the same bytes cache-off, cold and warm; a fallible tagged tuple reads back; an earlier block format is a miss rewritten; a static function value is refused by the object-constant gate."
+desc = "A unit whose declared graphs hold object constants is written and read back: the six standard-library units holding one compile cold and hit warm; a local library's string, tuple, struct and array literals print the same bytes cache-off, cold and warm; a fallible tagged tuple reads back; an earlier block format is a miss rewritten; a function value in a static area is carried by the block as its reference and closure type, so the unit is written and its warm run hits."
 
 build = ["release"]
 
 [[tests]]
 name = "constants.readback"
-desc = "six standard-library units and a local library with object constants in their static areas write, read back and print the same bytes cache-off, cold and warm; a fallible tagged tuple in a function type or frame reads back; a container in the earlier block format is a miss that names the graph format and is rewritten; a function value in a static area is refused"
+desc = "six standard-library units and a local library with object constants in their static areas write, read back and print the same bytes cache-off, cold and warm; a fallible tagged tuple in a function type or frame reads back; a container in the earlier block format is a miss that names the graph format and is rewritten; a function value in a static area is written as its reference and closure type, so the cold run writes the unit and the warm run hits"
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/module-cache-constants.test.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["checks, 0 failed", "tensor_definitions", "fallible: the warm run", "old format: a container written under the earlier block format", "function value: the object constant gate"]
+expect_stdout_contains = ["checks, 0 failed", "tensor_definitions", "fallible: the warm run", "old format: a container written under the earlier block format", "function value: a function-typed static slot is written into its graph block, so the cold run writes the unit container"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000

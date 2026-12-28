@@ -68,13 +68,12 @@
  * type alias and a top-level value) is cached like any other unit. Its body carries no graph, the
  * record says it holds none, and a warm run reads it back and builds the value from its declaration.
  *
- * The row of a library function that writes a lambda is not an ordinary row either: the function
- * graph holds a nested graph, which a unit body does not carry (a body holds the unit's declared
- * function graphs and the graphs of the generic instances it built), so the library is refused by
- * name in every run and compiled from source, and its `--time-phases` row names the function graph
- * and the nested graph. A change to a constant inside the lambda leaves the library's interface
- * alone: the unit in between keeps its entry and the answer still follows the source, because the
- * library's function is built fresh on each run.
+ * A library function that writes a lambda is an ordinary row: the function graph holds a nested
+ * graph, which the unit body carries with the graph that writes it, so the library is written and
+ * read back like any other. A change to a constant inside the lambda moves the library's source
+ * key: its entry is refused (the source time moved, so the row is `cache.keymismatch`) and the
+ * library is written again, while the unit in between keeps its entry because the library's
+ * interface stands still and the answer follows the new source.
  *
  * Two checks hold what a record does with tags. A module that declares an exported tag and a
  * function beside it round-trips: the cold run misses the module, the warm run takes its body back
@@ -1208,22 +1207,23 @@ func main() sync {
     )
 }
 
-// ---- A library function that writes a lambda: the unit is refused, the answer follows the source --
+// ---- A library function that writes a lambda: the unit is cached with its nested graph ----
 //
-// The library function holds a nested graph: a body carries the unit's declared function graphs and
-// the graphs of the generic instances it built, not a nested graph, so the library is refused by
-// name in every run and compiled from source. Changing a constant inside the lambda leaves the
-// library's interface alone: the unit in between keeps its entry and the answer still follows the
-// source, because the library's function is built fresh on each run.
+// The library function holds a nested graph -- the lambda it writes, which captures nothing and so
+// the unit body carries it with the graph that writes it. The cold run compiles the library from
+// source and writes its container; the warm run reads the body back and prints the answer from the
+// cached graphs. A change to a constant inside the lambda moves the library's source key: the
+// library misses and is written again, while the unit in between keeps its entry and the answer
+// follows the new source.
 
 const NESTED_LIB = `export func add_shift(x: int, k: int) => int {
-    let f = func (v: int) => int { v + k }
-    return f(x)
+    let f = func (v: int) => int { v * 2 }
+    return f(x) + k
 }
 `
 const NESTED_LIB_CHANGED = `export func add_shift(x: int, k: int) => int {
-    let f = func (v: int) => int { v + k + 100 }
-    return f(x)
+    let f = func (v: int) => int { v * 3 }
+    return f(x) + k
 }
 `
 const NESTED_MID = `import { add_shift } from lib
@@ -1238,50 +1238,42 @@ func main() sync {
     println(twice(10))
 }
 `
-// The row of the nested-graph refusal: the library's graph, the nested graph it holds, that the
-// nested graph is a lambda or closure written inside that function, and why a body does not carry
-// it. Matched as the whole row's reason so a changed wording is a changed expectation.
-const NESTED_REFUSAL =
-    /^lib \(its graph 'lib::add_shift' refers to the nested graph '__g_\d+__' \(a lambda or closure written inside it\), which a unit body does not carry: a body holds the unit's declared function graphs and the graphs of the generic instances it built\)$/
 
 {
     const dir = path.join(work, 'nested')
     writeFiles(dir, { lib: NESTED_LIB, mid: NESTED_MID, main: NESTED_MAIN })
-    const refusalOf = (stderr) => rowsOf(stderr, 'lib').find((row) => NESTED_REFUSAL.test(row.detail))
     const cold = runIn(dir, ['--time-phases'])
-    const coldRefusal = refusalOf(cold.stderr)
     check(
-        '库里函数写 lambda（嵌套图）：冷运行从源编、答案对，lib 的行点名 lib::add_shift 与嵌套图，不写容器',
+        '库里函数写 lambda（嵌套图）：冷运行从源编、答案对，lib 与 mid 都 miss 并写出各自的容器',
         cold.status === 0 &&
-            cold.stdout === '23\n' &&
+            cold.stdout === '43\n' &&
             fateOf(cold.stderr, 'lib') === 'cache.miss' &&
-            coldRefusal !== undefined &&
-            !fs.existsSync(cacheFileOf(dir, 'lib')) &&
-            fateOf(cold.stderr, 'mid') === 'cache.miss',
+            fateOf(cold.stderr, 'mid') === 'cache.miss' &&
+            fs.existsSync(cacheFileOf(dir, 'lib')) &&
+            fs.existsSync(cacheFileOf(dir, 'mid')),
         `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(rowsOf(cold.stderr, 'lib'))}`
     )
     const warm = runIn(dir, ['--time-phases'])
     check(
-        '嵌套图单位的热运行：mid 命中，lib 的行与冷逐字同、仍是 miss，仍不写容器，答案不变',
+        '嵌套图单位的热运行：lib 与 mid 都命中，lib 不再开 gir 行，答案不变',
         warm.status === 0 &&
-            warm.stdout === '23\n' &&
+            warm.stdout === '43\n' &&
+            fateOf(warm.stderr, 'lib') === 'cache.hit' &&
             fateOf(warm.stderr, 'mid') === 'cache.hit' &&
-            fateOf(warm.stderr, 'lib') === 'cache.miss' &&
-            coldRefusal !== undefined &&
-            refusalOf(warm.stderr)?.detail === coldRefusal.detail &&
-            !fs.existsSync(cacheFileOf(dir, 'lib')),
+            !phaseRows(warm.stderr).some((row) => row.name === 'gir' && row.detail === 'lib'),
         `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(cacheRows(warm.stderr))}`
     )
     const off = runIn(dir, ['--no-cache'])
     check(
-        '嵌套图单位关缓存：输出与诊断和冷/热逐字同',
-        off.status === 0 && off.stdout === '23\n' && off.stderr === '',
+        '嵌套图单位关缓存：输出 43、无诊断',
+        off.status === 0 && off.stdout === '43\n' && off.stderr === '',
         `exit ${off.status}, stdout ${JSON.stringify(off.stdout)}, stderr ${JSON.stringify(off.stderr)}`
     )
 
     // Change a constant inside the lambda: the library's declared function signature and its
-    // arrangement facts stand still, so the middle unit's entry is kept; the answer moves because
-    // the library's function is compiled from source on this run.
+    // arrangement facts stand still, so the middle unit's entry is kept; the library's own entry
+    // is refused because its source time moved (the container exists, so the row is
+    // `cache.keymismatch`), the library is written from the new source, and the answer moves.
     const libSource = path.join(dir, 'lib.cml')
     const statBefore = fs.statSync(libSource)
     writeFiles(dir, { lib: NESTED_LIB_CHANGED })
@@ -1289,19 +1281,18 @@ const NESTED_REFUSAL =
     fs.utimesSync(libSource, stamp, stamp)
     const changed = runIn(dir, ['--time-phases'])
     check(
-        '改 lambda 体里的常量：mid 仍命中（接口没动），lib 仍按名拒绝并每次从源编，答案跟新源变成 223',
+        '改 lambda 体里的常量：mid 仍命中（接口没动），lib 旧条目按源时间被拒（keymismatch）并重写容器、回答新源（63）',
         changed.status === 0 &&
-            changed.stdout === '223\n' &&
+            changed.stdout === '63\n' &&
             fateOf(changed.stderr, 'mid') === 'cache.hit' &&
-            fateOf(changed.stderr, 'lib') === 'cache.miss' &&
-            refusalOf(changed.stderr) !== undefined &&
-            !fs.existsSync(cacheFileOf(dir, 'lib')),
+            fateOf(changed.stderr, 'lib') === 'cache.keymismatch' &&
+            fs.existsSync(cacheFileOf(dir, 'lib')),
         `exit ${changed.status}, stdout ${JSON.stringify(changed.stdout)}, rows ${describe(cacheRows(changed.stderr))}`
     )
     const offChanged = runIn(dir, ['--no-cache'])
     check(
-        '改进 lambda 体后关缓存：输出逐字同（223），无诊断',
-        offChanged.status === 0 && offChanged.stdout === '223\n' && offChanged.stderr === '',
+        '改进 lambda 体后关缓存：输出逐字同（63），无诊断',
+        offChanged.status === 0 && offChanged.stdout === '63\n' && offChanged.stderr === '',
         `exit ${offChanged.status}, stdout ${JSON.stringify(offChanged.stdout)}, stderr ${JSON.stringify(offChanged.stderr)}`
     )
 }
@@ -1313,12 +1304,14 @@ const NESTED_REFUSAL =
 // rule table of the program that registered it, since another program numbers its rules otherwise.
 // The cold run compiles the rule-declaring units from source and writes a record that lists their
 // rules; the warm run reads those records back, and the declarations register each unit's rules,
-// with their heads, in the rule table of the run without building a body. Not every rule-declaring
-// unit has a body the cache carries: one whose declared function graph holds a nested graph is
-// refused for that graph (module-cache-nested-graphs.test.mjs), and one whose static area holds a
-// function-typed constant is refused by the block format for that constant; such a unit is compiled
-// from source each run. `rulesets.probe_batch` is the fixture that writes a wrong rule on purpose:
-// its unit is in error, is never cached, and is not a defect.
+// with their heads, in the rule table of the run without building a body. A unit whose graph
+// holds a nested graph is written with the graphs it writes inside it, and one whose static area
+// holds a function-typed constant is written with that constant in its block;
+// `rulesets.probe_missing` holds both and hits. `opt`, `rulesets.transpose` and `rulesets.vmap`
+// still miss for reasons outside this card: `opt`'s graph holds a region whose form port is not a
+// node of the graph, and the other two hold a function value of `prelude::range_count`, a graph
+// of another unit. `rulesets.probe_batch` is the fixture that writes a wrong rule on purpose: its
+// unit is in error, is never cached, and is not a defect.
 
 const RULES_MAIN = `import opt
 import rules
@@ -1341,12 +1334,12 @@ const RULE_UNITS = [
     'rulesets.transpose',
     'rulesets.vmap',
 ]
-// The rule-declaring units whose record the cache writes and reads back: the unit `rules` and the
-// ruleset unit `rulesets.int8`. `opt` and `rulesets.probe_missing` hold a function-typed constant
-// in their static area, and `rulesets.jvp`, `rulesets.transpose` and `rulesets.vmap` hold a nested
-// graph; each is refused by that boundary and compiled from source every run.
-const HIT_RULE_UNITS = ['rules', 'rulesets.int8']
-const REFUSED_RULE_UNITS = RULE_UNITS.filter((unit) => !HIT_RULE_UNITS.includes(unit))
+// The rule-declaring units imported here whose body the cache carries: the cold run writes its
+// container and the warm run reads it back. The other three still miss (opt: a region's form port
+// is not a node of the graph; rulesets.transpose and rulesets.vmap: a function value names
+// prelude::range_count, a graph of another unit) and leave no container.
+const HIT_RULE_UNITS = ['rules', 'rulesets.int8', 'rulesets.jvp', 'rulesets.probe_missing']
+const MISS_RULE_UNITS = ['opt', 'rulesets.transpose', 'rulesets.vmap']
 
 const rulesDir = path.join(work, 'rules-units')
 const rulesCache = path.join(work, 'rules-units-cache')
@@ -1430,13 +1423,12 @@ check(
     fateLine(coldRules.stderr)
 )
 check(
-    'a cold run writes the containers of the rule-declaring units whose bodies it can carry and none of the units a boundary refuses',
+    'a cold run writes the container of every rule-declaring unit whose body the cache carries, the unit that holds a nested graph and a function-typed constant included',
     HIT_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 1) &&
-        REFUSED_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 0),
-    [
-        ...HIT_RULE_UNITS.map((unit) => `${unit}=${containersOf(rulesCache, unit).length}`),
-        ...REFUSED_RULE_UNITS.map((unit) => `${unit}=${containersOf(rulesCache, unit).length}`),
-    ].join(', ')
+        MISS_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 0),
+    [...HIT_RULE_UNITS, ...MISS_RULE_UNITS]
+        .map((unit) => `${unit}=${containersOf(rulesCache, unit).length}`)
+        .join(', ')
 )
 const warmRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry, 'std::nvm'], {
     cwd: rulesDir,
@@ -1457,13 +1449,61 @@ check(
         }),
     `exit ${warmRules.status}, stdout ${JSON.stringify(warmRules.stdout)}, warm ${fateLine(warmRules.stderr)}`
 )
+// `rulesets.probe_missing` is the unit whose static area holds function-typed constants and whose
+// graphs write lambdas: it is written and hit now, not compiled from source. `opt` and the two
+// rulesets that call `prelude::range_count` still miss, and none of the three misses for a rule
+// reason or for a nested graph: `opt` holds a region whose form port is not a node of the graph,
+// the two rulesets hold a function value that names a graph of another unit.
+check(
+    'rulesets.probe_missing：静态函数型常量与嵌套图都不再拦住写入，冷写容器、热运行命中；opt、rulesets.transpose、rulesets.vmap 仍 miss（缺的不是规则或嵌套图）',
+    ['rulesets.probe_missing'].every((unit) => {
+        const cold = rowOfUnit(coldRules.stderr, unit)
+        const warm = rowOfUnit(warmRules.stderr, unit)
+        return (
+            cold !== undefined &&
+            cold.name === 'cache.miss' &&
+            containersOf(rulesCache, unit).length === 1 &&
+            warm !== undefined &&
+            warm.name === 'cache.hit'
+        )
+    }) &&
+        MISS_RULE_UNITS.every((unit) => {
+            const cold = rowOfUnit(coldRules.stderr, unit)
+            const warm = rowOfUnit(warmRules.stderr, unit)
+            const rows = rowsOf(warmRules.stderr, unit)
+            return (
+                cold !== undefined &&
+                cold.name === 'cache.miss' &&
+                containersOf(rulesCache, unit).length === 0 &&
+                warm !== undefined &&
+                warm.name === 'cache.miss' &&
+                rows.length > 0 &&
+                rows.every(
+                    (row) =>
+                        !/declares the rule|registers the rule|rule identifier|rule set/.test(
+                            row.detail
+                        )
+                ) &&
+                rows.every((row) => !/nested graph/.test(row.detail))
+            )
+        }),
+    ['rulesets.probe_missing', ...MISS_RULE_UNITS]
+        .map((unit) => {
+            const rows = rowsOf(warmRules.stderr, unit)
+            return `${unit}: cold ${rowOfUnit(coldRules.stderr, unit)?.name ?? 'no row'}, warm ${describe(rows)}, containers ${containersOf(rulesCache, unit).length}`
+        })
+        .join('; ')
+)
 check(
     'no unit declaring rules misses for a rule reason in the warm run',
     RULE_UNITS.every((unit) => {
-        const warm = rowOfUnit(warmRules.stderr, unit)
+        const rows = rowsOf(warmRules.stderr, unit)
         return (
-            warm !== undefined &&
-            !/declares the rule|registers the rule|rule identifier|rule set/.test(warm.detail)
+            rows.length > 0 &&
+            rows.every(
+                (row) =>
+                    !/declares the rule|registers the rule|rule identifier|rule set/.test(row.detail)
+            )
         )
     }),
     `warm ${fateLine(warmRules.stderr)}`

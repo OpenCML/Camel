@@ -1,0 +1,25 @@
+/**
+ * Calls the declarations of the `lib` beside it: the maker of `P`, the operator `+` of `P` and the
+ * pass `edit`. The other directory's `lib` declares the same names with other answers; what this
+ * unit prints is the answer of the module it imports: the operator adds 20 and the pass answers
+ * 200, so `mk(1) + mk(1)` is `{ n: 22 }` and the applied pass answers 200.
+ */
+import lib
+import { is_function } from types
+
+func plus1(x: int) => int {
+    return x + 1
+}
+
+func apply::<F>(p: <F>(f: F) => F! when is_function::<F>(), f: F) => F! when is_function::<F>() {
+    return p(f)
+}
+
+export func go() => int sync {
+    let p = lib::mk(1)
+    let q = p + p
+    match apply(lib::edit, plus1) {
+        case error e => -1
+        case g => q.n * 1000 + g(3)
+    }
+}

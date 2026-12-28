@@ -54,7 +54,9 @@ using UnitBodyOriginIdentityForPath =
 
 /// Fills `body.origins` and the graphs' node, region and graph origin indices from `graphs`.
 ///
-/// `body.graphs` must hold the same graphs in the same order as `graphs`; the block bytes are
+/// `graphs` must hold every graph of the body in the body's unit-local order: the declared graphs
+/// (segment 0), the instance graphs (segment 1), and then the nested graphs in pre-order -- the
+/// same order `body.graphs` walks when it lists each graph's `nested` list. The block bytes are
 /// not read. Every origin reachable from a node, a region or a graph entity through `parent` and
 /// `inputs` is stored once in dependency order. A node, region or graph origin that this source
 /// context does not hold, or whose file has no R1 identity, is refused with `detail`; the caller

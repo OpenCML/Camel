@@ -63,11 +63,13 @@
 #include "camel/compile/cache/unit_interface.h"
 #include "camel/compile/cache/unit_link.h"
 #include "camel/compile/cache/unit_origins.h"
+#include "camel/compile/gir/static_function.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/tuple.h"
@@ -78,6 +80,7 @@
 #include "camel/init.h"
 #include "camel/parse/parse.h"
 #include "camel/passes/trans/json/gir.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
 #include "camel/runtime/install.h"
@@ -90,6 +93,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -406,6 +410,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
                     {false,
                      0,
                      0,
+                     0u,
                      "",
                      std::string(camel::core::symbolText(selected[i]->refName(r)))});
                 continue;
@@ -427,7 +432,8 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
                 allCalleesLocal = false;
                 break;
             }
-            unitGraph.callees.push_back({false, 0, static_cast<std::uint32_t>(local), ""});
+            unitGraph.callees.push_back(
+                {false, 0, static_cast<std::uint32_t>(local), 0u, "", ""});
         }
         if (!allCalleesLocal) {
             break;
@@ -1108,6 +1114,329 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     }
 }
 
+/// Static function constants: a function value in a graph's static area is written as the index of
+/// the graph's reference entry that holds the graph it names, then an empty closure marker
+/// (graph_block.h, "The static area", version 3.3). The check compiles a unit whose exported
+/// function passes a declared function as a value, freezes that function's block and reads it
+/// back: an encoder that does not say what function values are refuses the slot; a load builds the
+/// value over the graph its reference entry names, with an empty closure; a target the program
+/// does not hold yet defers the load, binds nothing and loads once the target is bound; a block
+/// that names its graph by name, names a reference or closure type outside the tables, or was
+/// written by version 3.2 is refused.
+void checkFunctionConstants(const std::filesystem::path &root) {
+    std::cout << "== static function constants\n";
+    camel::ScopedRuntime runtime;
+    camel::boot();
+    camel_install_compiler_provider();
+
+    const std::filesystem::path libPath  = root / "unitfn_lib.cml";
+    const std::filesystem::path mainPath = root / "unitfn_main.cml";
+    {
+        std::ofstream lib(libPath, std::ios::binary | std::ios::trunc);
+        lib << "func u_inc(x: int) => int { return x + 1 }\n"
+               "func u_twice(x: int) => int { return x + x }\n"
+               "func u_apply(f: (x: int) => int, x: int) => int { return f(x) }\n"
+               "export func u_quad(x: int) => int { return u_apply(u_inc, u_twice(u_twice(x))) }\n";
+    }
+    {
+        std::ofstream mainFile(mainPath, std::ios::binary | std::ios::trunc);
+        mainFile << "import { u_quad } from unitfn_lib\n"
+                    "func main() { println(u_quad(2)) }\n";
+    }
+
+    const std::string mainText = camel::utils::pathToUtf8(mainPath);
+    const std::string entryDir = camel::utils::pathToUtf8(root);
+    auto diagnostics = std::make_shared<camel::core::error::Diagnostics>(
+        "camel-unitcache", mainText);
+    auto parser  = std::make_shared<camel::parse::CamelParser>(diagnostics);
+    auto context = camel::core::context::Context::create(
+        camel::core::context::EntryConfig{
+            .entryDir    = entryDir,
+            .entryFile   = mainText,
+            .searchPaths = camel::utils::buildModuleSearchPaths(entryDir),
+        },
+        camel::core::error::DiagsConfig{});
+    auto mainModule = std::make_shared<camel::core::module::UserDefinedModule>(
+        camel::utils::moduleNameOfFile(mainText), mainText, context, parser);
+    context->setMainModule(mainModule);
+    std::ifstream sourceFile(mainPath);
+    if (!sourceFile) {
+        check(false, "the function-value fixture's source file can be opened");
+        return;
+    }
+    parser->parse(sourceFile);
+    sourceFile.close();
+    camel::core::module::compileForLoad(mainModule, camel::core::module::CompileStage::Done);
+    if (!mainModule->loaded()) {
+        diagnostics->dump(std::cerr, false);
+        check(false, "the function-value fixture compiles");
+        return;
+    }
+    check(true, "the function-value fixture compiles");
+
+    const camel::runtime::Program *source = context->entryProgram();
+    auto findGraph = [&](std::string_view suffix) -> camel::runtime::GCGraph * {
+        camel::runtime::GCGraph *found = nullptr;
+        for (camel::runtime::GCGraph *graph : source->graphs()) {
+            if (graph == nullptr || graph->name().size() < suffix.size() ||
+                graph->name().compare(graph->name().size() - suffix.size(), suffix.size(), suffix) !=
+                    0) {
+                continue;
+            }
+            if (found != nullptr) {
+                return nullptr;
+            }
+            found = graph;
+        }
+        return found;
+    };
+    camel::runtime::GCGraph *inc  = findGraph("::u_inc");
+    camel::runtime::GCGraph *quad = findGraph("::u_quad");
+    check(
+        inc != nullptr && quad != nullptr,
+        "the fixture's function graph holds a function value naming a declared function graph");
+    if (inc == nullptr || quad == nullptr || source->root() == nullptr) {
+        return;
+    }
+
+    camel::core::type::StableTypeTableWriter typeWriter;
+    camel::runtime::GraphBlockEncodeContext encodeContext;
+    const std::vector<const camel::runtime::GCGraph *> unitGraphs = {quad};
+    encodeContext.unitGraphs = std::span<const camel::runtime::GCGraph *const>(
+        unitGraphs.data(), unitGraphs.size());
+    encodeContext.unitRoot  = source->root();
+    encodeContext.typeTable = &typeWriter;
+
+    const camel::runtime::GraphBlockEncoding withoutValues =
+        camel::runtime::encodeGraphBlock(*quad, encodeContext);
+    check(
+        !withoutValues.encoded &&
+            withoutValues.detail.find("does not say what function values are") != std::string::npos,
+        "a function-typed static slot refuses an encoder that names no function values");
+    std::cout << "     encode without a function-value callback said: " << withoutValues.detail
+              << '\n';
+
+    encodeContext.functionConstant =
+        [](camel::core::rtdata::Object *object, const camel::core::type::Type *type,
+           const camel::runtime::GCGraph *&target, const camel::core::type::TupleType *&closure,
+           std::string &detail) -> bool {
+        (void)type;
+        if (object == nullptr || object->kind() != camel::core::rtdata::ValueKind::Function) {
+            detail = "the fixture holds a value that is not a runtime function value";
+            return false;
+        }
+        auto *func = static_cast<::Function *>(object);
+        if (func->targetKind() != ::FunctionTargetKind::Graph) {
+            detail = "the fixture holds a native function value";
+            return false;
+        }
+        target  = func->graph();
+        closure = func->closureType();
+        return target != nullptr;
+    };
+    const camel::runtime::GraphBlockEncoding written =
+        camel::runtime::encodeGraphBlock(*quad, encodeContext);
+    check(written.encoded, "the function value is written into its graph's block");
+    if (!written.encoded) {
+        std::cout << "     encode said: " << written.detail << '\n';
+        return;
+    }
+    const std::string block = written.bytes;
+
+    std::vector<camel::core::type::TypeId> typeIds;
+    typeIds.push_back(0);
+    for (const std::string &description : typeWriter.entries()) {
+        camel::core::type::TypeId id = 0;
+        std::string why;
+        if (!camel::core::type::internStableType(description, id, why)) {
+            check(false, "the block's type table entries intern in this process");
+            std::cout << "     type entry said: " << why << '\n';
+            return;
+        }
+        typeIds.push_back(id);
+    }
+    check(
+        typeIds.size() == typeWriter.entries().size() + 1,
+        "the block's type table entries intern in this process");
+
+    std::vector<camel::runtime::GraphId> refs;
+    for (std::size_t r = 0; r < quad->refs().size(); ++r) {
+        if (quad->isNamedRef(r)) {
+            refs.push_back(camel::runtime::kInvalidGraphId);
+            continue;
+        }
+        const camel::runtime::GCGraph *held = quad->refs()[r];
+        refs.push_back(held == inc ? camel::runtime::GraphId{1}
+                                   : camel::runtime::GraphId{
+                                         static_cast<std::uint32_t>(2 + r)});
+    }
+    check(
+        refs.size() == 3 && refs[2] == camel::runtime::GraphId{1},
+        "the function value names the reference entry whose graph is its target");
+
+    camel::runtime::Program &program = *context->reserveProgram();
+    const camel::runtime::GraphId blockId{10};
+    camel::runtime::GraphBlockLoadContext loadContext;
+    loadContext.program    = &program;
+    loadContext.id         = blockId;
+    loadContext.refs       = std::span<const camel::runtime::GraphId>(refs.data(), refs.size());
+    loadContext.unitRoot   = camel::runtime::GraphId{4};
+    loadContext.typeTable  = std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
+    std::vector<camel::core::SymId> refNames(refs.size(), camel::core::kEmptySym);
+    for (std::size_t r = 0; r < quad->refs().size(); ++r) {
+        if (quad->isNamedRef(r)) {
+            refNames[r] =
+                camel::core::internSymbol(std::string(camel::core::symbolText(quad->refName(r))));
+        }
+    }
+    loadContext.refNames = std::span<const camel::core::SymId>(refNames.data(), refNames.size());
+    // A bare block is loaded into a program that holds no tables: its function value is made with
+    // the one table this load names. A block loaded into a program whose tables are built later
+    // leaves the value empty and fills it with `fillGraphBlockFunctionValues` after the tables.
+    camel::runtime::EnvTableSetBuilder tableBuilder;
+    tableBuilder.addModule("unitfn");
+    camel::runtime::EnvTableSet *tableSet = tableBuilder.build();
+    check(
+        tableSet != nullptr && tableSet->table("unitfn") != nullptr,
+        "the bare block's function value has a table to carry");
+    loadContext.functionTable = tableSet != nullptr ? tableSet->table("unitfn") : nullptr;
+
+    {
+        const camel::runtime::GraphBlockLoad unbound =
+            camel::runtime::loadGraphBlock(block, loadContext);
+        check(
+            !unbound.loaded && !unbound.deferred &&
+                unbound.detail.find("does not hold yet") != std::string::npos,
+            "a load without a deferral refuses a function value whose target is not bound yet");
+        std::cout << "     the undeflected load said: " << unbound.detail << '\n';
+    }
+    {
+        int deferred = 0;
+        loadContext.deferFunctionTarget = [&deferred]() { ++deferred; };
+        const camel::runtime::GraphBlockLoad answer =
+            camel::runtime::loadGraphBlock(block, loadContext);
+        check(
+            !answer.loaded && answer.deferred && deferred == 1 && program.graph(blockId) == nullptr,
+            "a function value whose target is not bound defers the load and binds nothing");
+    }
+
+    program.bind(camel::runtime::GraphId{1}, inc);
+    camel::runtime::GCGraph *loaded = nullptr;
+    {
+        int deferred = 0;
+        loadContext.deferFunctionTarget = [&deferred]() { ++deferred; };
+        const camel::runtime::GraphBlockLoad answer =
+            camel::runtime::loadGraphBlock(block, loadContext);
+        check(
+            answer.loaded && !answer.deferred && deferred == 0 && answer.graph != nullptr,
+            "the deferred block loads once its target graph is bound");
+        loaded = answer.graph;
+    }
+    if (loaded != nullptr) {
+        const camel::core::type::TupleType *staticType = loaded->staticDataType();
+        const auto staticSlots                          = loaded->staticSlots();
+        ::Function *value                               = nullptr;
+        for (std::size_t i = 0; staticType != nullptr && i < staticSlots.size(); ++i) {
+            const camel::core::type::Type *slotType = staticType->typeAt(i);
+            if (slotType == nullptr || slotType->code() != camel::core::type::TypeCode::Function ||
+                staticSlots[i] == 0) {
+                continue;
+            }
+            value = camel::core::rtdata::fromSlot<::Function *>(staticSlots[i]);
+        }
+        check(
+            value != nullptr && value->targetKind() == ::FunctionTargetKind::Graph &&
+                value->graph() == inc && value->closureType() != nullptr &&
+                value->closureType()->size() == 0,
+            "the block reads back a function value that names the reference's graph and an empty "
+            "closure");
+    }
+    program.bind(blockId, nullptr);
+
+    // The tag's two words sit at the end of the static section: the graph's last static slot is
+    // the function value, so the closure type is the static section's final word and the reference
+    // index the one before it. Sections are 13 entries of tag, flags, offset and length from byte
+    // 48; the three after the static section (PERM, ATTR, RGNX) hold nothing for this fixture, so
+    // the static section is the last section with content and ends the block's bytes.
+    std::uint32_t statOffset = 0;
+    std::uint32_t statLength = 0;
+    {
+        const std::size_t entry = 48 + 9 * 16;
+        std::memcpy(&statOffset, &block[entry + 8], sizeof(statOffset));
+        std::memcpy(&statLength, &block[entry + 12], sizeof(statLength));
+        bool restEmpty = true;
+        for (std::size_t i = 10; i < 13; ++i) {
+            const std::size_t at = 48 + i * 16;
+            std::uint32_t offset = 0;
+            std::uint32_t length = 0;
+            std::memcpy(&offset, &block[at + 8], sizeof(offset));
+            std::memcpy(&length, &block[at + 12], sizeof(length));
+            if (length != 0 || offset != block.size()) {
+                restEmpty = false;
+            }
+        }
+        check(
+            restEmpty && statLength >= 16 && statOffset + statLength <= block.size(),
+            "the static section is the last section with content, so the function value is its "
+            "last word");
+    }
+    const auto patched = [&](std::size_t at, std::uint32_t value) {
+        std::string bytes = block;
+        std::memcpy(&bytes[at], &value, sizeof(value));
+        return bytes;
+    };
+    {
+        const camel::runtime::GraphBlockLoad outside = camel::runtime::loadGraphBlock(
+            patched(statOffset + statLength - 4, 999), loadContext);
+        check(
+            !outside.loaded && outside.detail.find("closure type names local type 999") !=
+                                   std::string::npos,
+            "a function value whose closure type is outside the body's type table is refused");
+        std::cout << "     the closure type outside the table said: " << outside.detail << '\n';
+    }
+    {
+        const camel::runtime::GraphBlockLoad outside = camel::runtime::loadGraphBlock(
+            patched(statOffset + statLength - 8, 7), loadContext);
+        check(
+            !outside.loaded &&
+                outside.detail.find("names reference 7") != std::string::npos,
+            "a function value whose reference is outside the block's reference table is refused");
+        std::cout << "     the reference outside the table said: " << outside.detail << '\n';
+    }
+    {
+        std::vector<camel::runtime::GraphId> namedRefs = refs;
+        namedRefs[2]                                   = camel::runtime::kInvalidGraphId;
+        loadContext.refs                               = std::span<const camel::runtime::GraphId>(
+            namedRefs.data(), namedRefs.size());
+        std::vector<camel::core::SymId> names = refNames;
+        names[2] = camel::core::internSymbol("unitfn_lib::u_inc");
+        loadContext.refNames =
+            std::span<const camel::core::SymId>(names.data(), names.size());
+        const camel::runtime::GraphBlockLoad refused =
+            camel::runtime::loadGraphBlock(block, loadContext);
+        check(
+            !refused.loaded && refused.detail.find("names its graph by name") != std::string::npos,
+            "a function value that names its graph by name is refused by a load");
+        std::cout << "     the by-name variant said: " << refused.detail << '\n';
+        loadContext.refs     = std::span<const camel::runtime::GraphId>(refs.data(), refs.size());
+        loadContext.refNames = std::span<const camel::core::SymId>(refNames.data(), refNames.size());
+    }
+    {
+        std::string oldVersion = block;
+        oldVersion[10]         = 2;
+        oldVersion[11]         = 0;
+        const camel::runtime::GraphBlockLoad refused =
+            camel::runtime::loadGraphBlock(oldVersion, loadContext);
+        check(
+            !refused.loaded &&
+                refused.detail.find("block version 3.2; this build reads 3.3") != std::string::npos,
+            "a block written by the version before the function value is refused as another "
+            "version");
+        std::cout << "     the version-3.2 block said: " << refused.detail << '\n';
+    }
+    program.bind(camel::runtime::GraphId{1}, nullptr);
+}
+
 /// Exports come from the program's export surface: an overloaded function in a namespace yields
 /// one interface entry per signature, both naming their module and qualified name, and each points
 /// at its own graph in the body.
@@ -1397,14 +1726,14 @@ int checkBody() {
     first.localId = 0;
     first.segment = 0;
     first.block   = "block-of-graph-0";
-    first.callees.push_back({false, 1, 0, "", ""});
+    first.callees.push_back({false, 1, 0, 0u, "", ""});
 
     camel::compile::cache::UnitBodyGraph second;
     second.localId = 1;
     second.segment = 0;
     second.block   = "block-of-graph-1";
-    second.callees.push_back({true, 0, 2, "math", ""});
-    second.callees.push_back({true, 0, 0, "app", ""});
+    second.callees.push_back({true, 0, 2, 0u, "math", ""});
+    second.callees.push_back({true, 0, 0, 0u, "app", ""});
 
     camel::compile::cache::UnitBodyGraph instance;
     instance.localId         = 0;
@@ -1417,7 +1746,7 @@ int checkBody() {
     instance.signature       = "(x: int) => int";
     instance.closedSignature = "(x: int) => int!";
     instance.block           = "block-of-graph-2";
-    instance.callees.push_back({false, 0, 0, "", ""});
+    instance.callees.push_back({false, 0, 0, 0u, "", ""});
 
     body.graphs = {first, second, instance};
 
@@ -1480,6 +1809,204 @@ int checkBody() {
         "the body read back is the body written, byte for byte");
     std::cout << "sha256 of the bytes written:    " << camel::utils::sha256Hex(once.bytes) << '\n';
     std::cout << "sha256 of the bytes re-encoded: " << camel::utils::sha256Hex(twice.bytes) << '\n';
+
+    // A body whose graphs carry graphs written inside them: the nested records sit in their
+    // owner's `nested` list, the owner lists them in its `subGraphs` in order, a nested graph may
+    // carry graphs of its own, and a callee of a nested graph names it by segment 2, the unit-local
+    // id of the graph that writes it and its ordinal inside that owner's list.
+    {
+        camel::compile::cache::UnitBody nestedBody;
+        nestedBody.unit           = body.unit;
+        nestedBody.interfaceBytes = body.interfaceBytes;
+        nestedBody.segmentCount   = 1;
+        nestedBody.typeTable      = body.typeTable;
+
+        camel::compile::cache::UnitBodyGraph grandchild;
+        grandchild.segment = 2;
+        grandchild.localId = 0;
+        grandchild.block   = "block-of-grandchild";
+        grandchild.callees.push_back({false, 0, 0, 0u, "", ""});
+
+        camel::compile::cache::UnitBodyGraph childA;
+        childA.segment = 2;
+        childA.localId = 0;
+        childA.block   = "block-of-child-a";
+        childA.callees.push_back({true, 0, 2, 0u, "math", ""});
+        childA.nested.push_back(grandchild);
+        childA.subGraphs.push_back({1u, 0u, 0u});
+
+        camel::compile::cache::UnitBodyGraph childB;
+        childB.segment = 2;
+        childB.localId = 1;
+        childB.block   = "block-of-child-b";
+
+        camel::compile::cache::UnitBodyGraph childC;
+        childC.segment = 2;
+        childC.localId = 0;
+        childC.block   = "block-of-child-c";
+        childC.callees.push_back({false, 0, 1, 0u, "", ""});
+
+        camel::compile::cache::UnitBodyGraph owner;
+        owner.segment = 0;
+        owner.localId = 0;
+        owner.block   = "block-of-owner";
+        owner.callees.push_back({false, 2, 0, 0u, "", ""});
+        owner.callees.push_back({false, 2, 0, 2u, "", ""});
+        owner.nested.push_back(childA);
+        owner.nested.push_back(childB);
+        owner.subGraphs.push_back({1u, 0u, 0u});
+        owner.subGraphs.push_back({1u, 0u, 1u});
+
+        camel::compile::cache::UnitBodyGraph secondOwner;
+        secondOwner.segment = 0;
+        secondOwner.localId = 1;
+        secondOwner.block   = "block-of-second-owner";
+        secondOwner.nested.push_back(childC);
+        secondOwner.subGraphs.push_back({0u, 0u, 0u});
+        secondOwner.subGraphs.push_back({1u, 0u, 0u});
+
+        nestedBody.graphs = {owner, secondOwner};
+
+        const camel::compile::cache::UnitBodyEncoding nestedOnce =
+            camel::compile::cache::encodeUnitBody(nestedBody);
+        check(nestedOnce.encoded, "the body with nested graphs encodes");
+        if (!nestedOnce.encoded) {
+            std::cout << "     encode said: " << nestedOnce.detail << '\n';
+        }
+        camel::compile::cache::UnitBody nestedRead;
+        std::string nestedWhy;
+        const bool nestedDecodes =
+            nestedOnce.encoded &&
+            camel::compile::cache::decodeUnitBody(nestedOnce.bytes, nestedRead, nestedWhy);
+        check(nestedDecodes, "the body with nested graphs decodes");
+        if (!nestedDecodes) {
+            std::cout << "     decode said: " << nestedWhy << '\n';
+        }
+        const camel::compile::cache::UnitBodyEncoding nestedTwice =
+            nestedDecodes ? camel::compile::cache::encodeUnitBody(nestedRead)
+                          : camel::compile::cache::UnitBodyEncoding{};
+        check(
+            nestedTwice.encoded && nestedTwice.bytes == nestedOnce.bytes,
+            "the body with nested graphs read back is the body written, byte for byte");
+        check(
+            nestedDecodes && nestedRead.graphs.size() == 2 &&
+                nestedRead.graphs[0].nested.size() == 2 &&
+                nestedRead.graphs[0].nested[0].nested.size() == 1 &&
+                nestedRead.graphs[0].nested[0].nested[0].block == grandchild.block &&
+                nestedRead.graphs[0].nested[1].block == childB.block &&
+                nestedRead.graphs[1].nested.size() == 1 &&
+                nestedRead.graphs[1].nested[0].block == childC.block,
+            "the nested graphs came back with their owners and their blocks");
+        check(
+            nestedDecodes && nestedRead.graphs[0].subGraphs.size() == 2 &&
+                nestedRead.graphs[0].subGraphs[0].kind == 1 &&
+                nestedRead.graphs[0].subGraphs[0].localId == 0 &&
+                nestedRead.graphs[0].subGraphs[1].localId == 1 &&
+                nestedRead.graphs[1].subGraphs.size() == 2 &&
+                nestedRead.graphs[1].subGraphs[0].kind == 0 &&
+                nestedRead.graphs[1].subGraphs[0].segment == 0 &&
+                nestedRead.graphs[1].subGraphs[0].localId == 0 &&
+                nestedRead.graphs[1].subGraphs[1].kind == 1 &&
+                nestedRead.graphs[0].nested[0].subGraphs.size() == 1 &&
+                nestedRead.graphs[0].nested[0].subGraphs[0].localId == 0,
+            "each graph's subGraphs list came back in the order it was written");
+        check(
+            nestedDecodes && nestedRead.graphs[0].callees.size() == 2 &&
+                nestedRead.graphs[0].callees[0].segment == 2 &&
+                nestedRead.graphs[0].callees[0].nestedOwner == 0 &&
+                nestedRead.graphs[0].callees[0].localId == 0 &&
+                nestedRead.graphs[0].callees[1].segment == 2 &&
+                nestedRead.graphs[0].callees[1].nestedOwner == 2 &&
+                nestedRead.graphs[0].callees[1].localId == 0 &&
+                !nestedRead.graphs[0].callees[1].external &&
+                nestedRead.graphs[0].nested[0].callees.size() == 1 &&
+                nestedRead.graphs[0].nested[0].callees[0].external &&
+                nestedRead.graphs[0].nested[0].callees[0].moduleKey == "math",
+            "a nested callee came back with its owner and its ordinal, and an external callee of a "
+            "nested graph with its unit's key");
+
+        // The same body resolved under a numbering: the nested graphs take the numbers the caller
+        // gives them, one per nested graph in the body's pre-order, and a nested callee lands on
+        // its own nested graph's number.
+        std::vector<camel::compile::cache::UnitNumbering> nestedNumberings(2);
+        nestedNumberings[0].moduleKey          = "unit_check";
+        nestedNumberings[0].graphCount         = 2;
+        nestedNumberings[0].firstGraphNumber   = 10;
+        nestedNumberings[1].moduleKey          = "math";
+        nestedNumberings[1].graphCount         = 4;
+        nestedNumberings[1].firstGraphNumber   = 20;
+        const std::vector<std::uint32_t> nestedNumbers = {101, 102, 103, 104};
+        std::vector<std::vector<camel::compile::cache::UnitBodyCalleeTarget>> nestedResolved;
+        std::string nestedResolveWhy;
+        const bool resolved = camel::compile::cache::resolveUnitBody(
+            nestedRead, nestedNumberings, nestedResolved, nestedResolveWhy, nestedNumbers);
+        check(resolved, "the body with nested graphs resolves its callees");
+        if (!resolved) {
+            std::cout << "     resolve said: " << nestedResolveWhy << '\n';
+        }
+        check(
+            resolved && nestedResolved.size() == 6 && nestedResolved[0].size() == 2 &&
+                nestedResolved[0][0].programGraphNumber == 101 &&
+                nestedResolved[0][1].programGraphNumber == 102 &&
+                nestedResolved[2].size() == 1 &&
+                nestedResolved[2][0].programGraphNumber == 22 &&
+                nestedResolved[3].size() == 1 &&
+                nestedResolved[3][0].programGraphNumber == 10 &&
+                nestedResolved[5].size() == 1 &&
+                nestedResolved[5][0].programGraphNumber == 11,
+            "a nested callee resolves to the number its nested graph was given");
+        check(
+            !resolved ||
+                (nestedResolved[0][0].moduleKey == "unit_check" &&
+                 nestedResolved[0][0].localId == 0 &&
+                 nestedResolved[0][1].moduleKey == "unit_check" &&
+                 nestedResolved[0][1].localId == 0),
+            "a nested callee's target names the unit, its owner's graph and its ordinal");
+
+        // A body whose nested entries or nested callees disagree with the records it carries is
+        // refused before it is written, so a corrupt nested record reads as no body at all.
+        camel::compile::cache::UnitBodyGraph reordered = owner;
+        reordered.subGraphs = {{1u, 0u, 1u}, {1u, 0u, 0u}};
+        camel::compile::cache::UnitBody outOfOrder = nestedBody;
+        outOfOrder.graphs[0]                       = reordered;
+        check(
+            !camel::compile::cache::encodeUnitBody(outOfOrder).encoded,
+            "a graph that lists its nested graphs out of order is refused");
+
+        camel::compile::cache::UnitBodyGraph shortList = owner;
+        shortList.subGraphs                            = {{1u, 0u, 0u}};
+        camel::compile::cache::UnitBody shortBody      = nestedBody;
+        shortBody.graphs[0]                            = shortList;
+        check(
+            !camel::compile::cache::encodeUnitBody(shortBody).encoded,
+            "a graph that holds two nested graphs and lists one in its subgraphs is refused");
+
+        camel::compile::cache::UnitBodyGraph wrongNumber = childB;
+        wrongNumber.localId                              = 5;
+        camel::compile::cache::UnitBody notNumbered      = nestedBody;
+        notNumbered.graphs[0].nested[1]                  = wrongNumber;
+        check(
+            !camel::compile::cache::encodeUnitBody(notNumbered).encoded,
+            "a nested graph not numbered by its position in its owner's list is refused");
+
+        camel::compile::cache::UnitBody outsideOwner = nestedBody;
+        outsideOwner.graphs[0].callees.push_back({false, 2, 0, 9u, "", ""});
+        check(
+            !camel::compile::cache::encodeUnitBody(outsideOwner).encoded,
+            "a nested callee whose owner is outside the body is refused");
+
+        camel::compile::cache::UnitBody outsideOrdinal = nestedBody;
+        outsideOrdinal.graphs[0].callees.push_back({false, 2, 5, 0u, "", ""});
+        check(
+            !camel::compile::cache::encodeUnitBody(outsideOrdinal).encoded,
+            "a nested callee whose ordinal the owner does not hold is refused");
+
+        camel::compile::cache::UnitBody topLevelOnTwo = nestedBody;
+        topLevelOnTwo.graphs[0].segment               = 2;
+        check(
+            !camel::compile::cache::encodeUnitBody(topLevelOnTwo).encoded,
+            "a top-level graph that says segment 2 is refused");
+    }
 
     camel::compile::cache::UnitInterface interfaceRead;
     std::string interfaceReadWhy;
@@ -1893,6 +2420,7 @@ int checkBody() {
     std::cout << "     write said: " << refused.detail << '\n';
 
     checkLoadedGraphs(root);
+    checkFunctionConstants(root);
     checkExportSurface(root);
     checkStableNativeTypes();
     checkStableTaggedTuples();

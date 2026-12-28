@@ -47,19 +47,22 @@ for (const line of lines) {
 // The units a cold build of the whole standard library caches: every one writes a record here,
 // and every operator and pass row of theirs is either compared with its declarations or named
 // as one whose facts a row cannot state.
-const stdlib = ['array','autodiff','bytes','ckpt','columns','debug','env','graph','hash','int8','io','jit','json','laws','math','nn','onnx','para','process','pyplot','python','rewrite','rules','schedule','sim','state','std','tensor','tensor_definitions','test_support','this','tiles','time','transforms','tree','types','vjp']
+const stdlib = ['array','autodiff','bytes','ckpt','columns','debug','env','graph','hash','int8','io','jit','json','jvp','laws','math','nn','onnx','optim','para','process','pyplot','python','re','rewrite','rules','schedule','sim','state','statistics','std','tensor','tensor_definitions','test_support','this','tiles','time','transforms','tree','types','vjp']
 for (const name of stdlib) {
     assert(units.has(name), 'the cold build wrote no checked record for the stdlib unit ' + name)
 }
-// The units a cold build does not cache are the units with nested function graphs, static
-// areas, the ambient prelude and the string module: their facts are not checked here. The
-// ruleset probes belong to the tests and are not imported.
-const uncached = ['analysis','fs','optim','statistics','perf','re','jvp','vmap','transpose','opt','hot','random','prelude','str']
+// The units a cold build does not cache are the units still refused for a reason a nested graph,
+// a static function-typed constant or the cache tables do not state: analysis (a constant of a
+// type the block does not carry), fs and opt (a region whose form port is not a node of the
+// graph), perf, rulesets.transpose and rulesets.vmap (a function value that names an external
+// graph), and the ambient prelude and string module (hot, random, prelude, str). Their facts are
+// not checked here. The ruleset probes belong to the tests and are not imported.
+const uncached = ['analysis','fs','perf','vmap','transpose','opt','hot','random','prelude','str']
 for (const name of uncached) {
     assert(!units.has(name), 'unit ' + name + ' has no record in this build and must not report a checked row')
 }
 assert(units.size === stdlib.length, 'the build checked ' + units.size + ' unit(s); the standard library has ' + stdlib.length + ' cached units here')
-assert(operator >= 454, 'the build checked ' + operator + ' operator row(s), fewer than the operator rows the standard library writes (454)')
+assert(operator >= 457, 'the build checked ' + operator + ' operator row(s), fewer than the operator rows the standard library writes (457)')
 assert(pass >= 63, 'the build checked ' + pass + ' pass row(s), fewer than the pass rows the standard library writes (63)')
 for (const [name, unit] of units) {
     assert(unit.compared + unit.unstated === unit.operator + unit.pass, name + ' accounts for ' + unit.compared + ' compared and ' + unit.unstated + ' unstated row(s) of ' + (unit.operator + unit.pass) + ' operator and pass row(s)')

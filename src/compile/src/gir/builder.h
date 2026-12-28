@@ -370,7 +370,10 @@ class Builder {
     bool loadHitUnitBodiesForProgram(
         camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
         std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> &preloaded,
-        std::string &why, std::string *failedUnit = nullptr);
+        std::string &why, std::string *failedUnit = nullptr,
+        const camel::runtime::EnvTable *functionTable = nullptr,
+        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *deferredFunctionValues =
+            nullptr);
 
     /// Encodes `roots` into `program`, a program of its own: one the context reserved for a rule
     /// instance (`publish`) or for a definition or pass library (`encodeProgram` with fresh
@@ -388,7 +391,8 @@ class Builder {
         camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
         const camel::runtime::EnvTable *table, std::vector<camel::runtime::GCGraph *> &encoded,
         std::string &why, std::string *failedUnit = nullptr,
-        std::unique_ptr<DeferredFunctionValues> *deferred = nullptr);
+        std::unique_ptr<DeferredFunctionValues> *deferred                            = nullptr,
+        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *loaderDeferred = nullptr);
 
     /// True when `graph` is one of this builder's program's graphs: the root or a root subgraph
     /// of the module units it declared. The builder that declares a graph is the one whose cache
@@ -588,7 +592,13 @@ class Builder {
     void fileRulesOfCachedUnit(ModuleUnit &unit);
     /// Loads the accepted cache bodies at the graph numbers their units already have, after the
     /// program is encoded. Every graph removed here was an empty placeholder the encode made.
-    void loadCachedUnitBodies(camel::runtime::Program &program);
+    /// The function values of the loaded blocks wait for the program's tables: when
+    /// `deferredFunctionValues` is given it receives them, to be filled with
+    /// `fillGraphBlockFunctionValues` once the tables are built.
+    void loadCachedUnitBodies(
+        camel::runtime::Program &program,
+        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *deferredFunctionValues =
+            nullptr);
     /// Writes the bodies of the units that were built from source, once the encoded graphs exist:
     /// the body is the runtime graph blocks of the unit, its interface and its record.
     void writeUnitsToCache(const camel::runtime::Program &program);
@@ -5023,16 +5033,20 @@ class Builder {
         const std::vector<GCT::node_ptr_t> &operands, const GCT::node_ptr_t &origin);
     /// The same, for an operator group the program may overload (`__eq__`): the overloads of
     /// every layer are the ones a written call of the name would use (design principles 10.2).
+    /// `operandTypes`, when given, is the type of each operand as the caller's own values know
+    /// it (the operands of this call have no record of the checker's): the group of many rules is
+    /// asked with them, and the rule it answers is written into the call.
     node_handle_t applyInternalOperator(
         const char *op, camel::core::type::Type *typeArgument,
-        const std::vector<GCT::node_ptr_t> &operands, const GCT::node_ptr_t &origin);
+        const std::vector<GCT::node_ptr_t> &operands, const GCT::node_ptr_t &origin,
+        const camel::core::type::type_vec_t *operandTypes = nullptr);
     /// The call with the given callee DREF: what both applyInternalOperator forms make. `group`
     /// is the operator group the callee names, written into the call's record
     /// (`recordMadeCallOperator`).
     node_handle_t applyInternalOperatorCall(
         const GCT::node_ptr_t &callee, const oper_group_ptr_t &group,
         camel::core::type::Type *typeArgument, const std::vector<GCT::node_ptr_t> &operands,
-        const GCT::node_ptr_t &origin);
+        const GCT::node_ptr_t &origin, const camel::core::type::type_vec_t *operandTypes = nullptr);
     /// The type of a node whose value is of enum type: its result slot is of that type too
     /// (the operator's placeholder type is not what the value is kept as; a slot of a type
     /// the collector does not trace would hide the value's references from it).

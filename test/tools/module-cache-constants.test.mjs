@@ -24,11 +24,14 @@
  * graph format, the unit is compiled from source and the container is written again under the
  * format this build reads.
  *
- * Something the format does not carry is still refused the same way: a function value in a declared
- * graph's static area is a constant whose type is the open signature of the graph it names, and the
- * object-constant gate refuses it by type -- the row says a constant of that type is not part of the
- * block format; the write leaves the unit unwritten, and it prints what a run with the cache off
- * prints.
+ * A function value in a declared graph's static area -- the name of a declared function graph of the
+ * same unit -- is written as the index of the block's by-value reference to that graph and its
+ * closure type (an empty closure for a constant value), so a unit that holds one is written and read
+ * back like the others: the cold run writes its container, the warm run hits and prints the same
+ * answer, and the cache-off, cold and warm runs print the same bytes. A function value that captures
+ * values, names a graph this unit's body does not carry (another unit's graph, a native function),
+ * or names no graph at all is refused by the write; the row says why, the unit is left unwritten,
+ * and it prints what a run with the cache off prints.
  *
  * Run with `node test/tools/module-cache-constants.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -284,14 +287,13 @@ const AGGREGATE_EXPECTED = 'one\n7\n8\nhere\n3\n6\n'
     )
 }
 
-// A function value in a declared graph's static area is a constant this format does not write: its
-// slot's type is the open signature of the graph the value names, and the object-constant gate
-// refuses a constant whose type it cannot write -- a function constant is not an object constant
-// (the function-value constant is its own card). The write refuses the unit -- not an error, the
-// unit is compiled from source on every run (the design's "a unit with something that cannot be
-// written back is not written") -- the run says why in its cache row, no container for the unit is
-// left (the ambient modules the program declares, the prelude and the types they reach, have
-// records of their own written), and the answer is the one a run with the cache off prints.
+// A function value in a declared graph's static area is written as the index of the block's
+// by-value reference to the graph it names and its closure type: the static slot holds a function
+// value whose graph is a declared graph of the same unit, so the cold run writes the unit's
+// container and the warm run reads the value back from the block. The unit is written and read
+// back like any other; a function value that captures values, names a native function or names a
+// graph the body does not carry is refused by the write (the nested-graph and constants tests hold
+// the capturing case), and the answer is the one a run with the cache off prints.
 const FUNC_VALUE_LIB = `func twice(x: int) => int {
     return x + x
 }
@@ -318,20 +320,16 @@ const FUNC_VALUE_EXPECTED = '9\n'
     const cold = run(dir, rowsCache, ['--time-phases'])
     const coldRows = rowsOf(cold.stderr, 'lib')
     check(
-        'function value: the object constant gate refuses a constant of type function, so the unit is not written and the row says why',
+        'function value: a function-typed static slot is written into its graph block, so the cold run writes the unit container',
         off.status === 0 &&
             off.stdout === FUNC_VALUE_EXPECTED &&
             cold.status === 0 &&
             cold.stdout === FUNC_VALUE_EXPECTED &&
             namesOf(coldRows).includes('gir') &&
+            namesOf(coldRows).includes('cache.miss') &&
             !namesOf(coldRows).includes('cache.hit') &&
-            coldRows.some(
-                (row) =>
-                    row.name === 'cache.miss' &&
-                    row.detail.includes('not part of this block format') &&
-                    row.detail.includes("(x: int) => int pure")
-            ) &&
-            !containersOf(rowsCache).some((name) => name.startsWith('lib-')),
+            !coldRows.some((row) => row.detail.includes('not part of this block format')) &&
+            containersOf(rowsCache).some((name) => name.startsWith('lib-')),
         `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, rows ${describe(coldRows)}, containers ${JSON.stringify(
             containersOf(rowsCache)
         )}`
@@ -339,13 +337,11 @@ const FUNC_VALUE_EXPECTED = '9\n'
     const warm = run(dir, rowsCache, ['--time-phases'])
     const warmRows = rowsOf(warm.stderr, 'lib')
     check(
-        'function value: the next run compiles it from source again and prints the same answer',
+        'function value: the next run reads the function value back from the container and prints the same answer',
         warm.status === 0 &&
             warm.stdout === FUNC_VALUE_EXPECTED &&
-            namesOf(warmRows).includes('gir') &&
-            !namesOf(warmRows).includes('cache.hit') &&
-            warmRows.some((row) => row.detail.includes('not part of this block format')) &&
-            !containersOf(rowsCache).some((name) => name.startsWith('lib-')),
+            namesOf(warmRows).includes('cache.hit') &&
+            !namesOf(warmRows).includes('gir'),
         `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, rows ${describe(warmRows)}`
     )
     const bytesCache = path.join(dir, 'bytes-cmc')
@@ -478,9 +474,10 @@ const FALLIBLE_EXPECTED = 'ok\n7\nsaved\nshown\nno pass\n99\nInvalidArgument\nba
 // header states the graph format the container was written under, and a reader of another format
 // answers a miss that names the graph format, compiles the unit from source and writes it again
 // under the format it reads. The header's graph word is the block format's version: 3.1 before the
-// static area carried object constants and a fallible tuple had a description, 3.2 after.
-const GRAPH_FORMAT_31 = 3 * 65536 + 1
+// static area carried object constants and a fallible tuple had a description, 3.2 after, and 3.3
+// after the static area could carry a function constant.
 const GRAPH_FORMAT_32 = 3 * 65536 + 2
+const GRAPH_FORMAT_33 = 3 * 65536 + 3
 {
     const dir = path.join(work, 'old-format')
     writeFiles(dir, {
@@ -500,8 +497,8 @@ func main() sync {
     const container = containersOf(cache).find((name) => name.startsWith('lib-'))
     const file = container === undefined ? '' : path.join(cache, container)
     const bytes = file === '' ? Buffer.alloc(0) : fs.readFileSync(file)
-    const written = Buffer.from(`graph ${GRAPH_FORMAT_32}`)
-    const earlier = Buffer.from(`graph ${GRAPH_FORMAT_31}`)
+    const written = Buffer.from(`graph ${GRAPH_FORMAT_33}`)
+    const earlier = Buffer.from(`graph ${GRAPH_FORMAT_32}`)
     const at = bytes.indexOf(written)
     check(
         'old format: a cold run writes the container under the graph format this build reads',

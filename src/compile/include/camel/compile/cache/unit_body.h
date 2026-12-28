@@ -79,18 +79,42 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// prints. A graph's `localId` is its ordinal inside its own segment, and a callee names the
 /// segment and the ordinal of the graph it calls. The instance identity of a declared graph is
 /// empty, and a body whose segment 1 is empty is a one-segment body. Version 11 gives the body one
-/// capture shape: every function graph it carries that captures values takes them as With
-/// parameters (the shape a direct call gives a function graph), never as closure ports; a body
-/// with a capturing graph in the other shape is refused by the reader, and a unit that has a
-/// function value of a capturing graph is not written, because that graph keeps the shape the
-/// value needs. Version 12 names the type arguments of an instance key by the type's identity text
+/// capture shape for the graphs it carries at the top: every graph in its top-level segments that
+/// captures values takes them as With parameters (the shape a direct call gives a function graph),
+/// never as closure ports; a body with a capturing top-level graph in the other shape is refused
+/// by the reader, and a unit that has a function value of such a capturing graph is not written,
+/// because that graph keeps the shape the value needs. Version 12 names the type arguments of an
+/// instance key by the type's identity text
 /// (`typeIdentityText`: a named type by its declaration's module identity and qualified name, not
 /// its printed name), so a cached body's instance keys are the keys a build of this version
 /// computes; a version 11 body names them by printed names and is refused. Version 13 names a unit,
 /// its interface entries and the named declarations of its type table by the module's identity
 /// (`Context::moduleIdentity`) rather than by the module's name, so two same-named modules are two
 /// units and two declarations; a version 12 body names them by module name and is refused.
-inline constexpr std::uint32_t kBodyVersion = 13;
+/// Version 14 carries the nested graphs a graph of the unit writes inside it: every
+/// graph record holds the list of the graphs written inside it (a lambda or closure body, a branch
+/// arm, a nested declaration, a generic instance built in its body), in the order the source built
+/// them, each entry either a top-level graph of the body or a graph record of its own that the
+/// record carries with it; a graph record carried inside another may carry graphs of its own the
+/// same way. The unit numbers its graphs in this order: its declared graphs (segment 0), its
+/// instance graphs (segment 1), and then the nested graphs in pre-order -- for each top-level graph
+/// in body order, the graphs it writes and the graphs they write, before the next top-level graph.
+/// A nested graph is numbered inside its owner's carry list (its ordinal among the entries the
+/// owner carries); a callee that is a nested graph names segment 2, the unit-local id of the graph
+/// it is written in (its owner: a top-level graph, or a nested graph before it) and its ordinal
+/// inside that owner's carry list; a block names a nested graph like any other graph of its unit,
+/// by its unit-local id. A nested graph
+/// that captures values keeps its capture ports: the value that holds it (a BIND) supplies the
+/// captured values in capture-port order and records nothing else, so the body carries their
+/// types and their order in the graph's closure type and resolves no nested capture by name. Only
+/// a capture of a top-level value by a top-level graph is named, by the module and the name the
+/// manifest gives it.
+inline constexpr std::uint32_t kBodyVersion = 14;
+
+/// How deep one graph may write graphs inside graphs: a unit whose nesting goes deeper is refused
+/// and compiles from source. The limit bounds the reader's recursion over the record; it is not a
+/// limit of the language.
+inline constexpr std::size_t kBodyNestingDepth = 64;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///
@@ -106,11 +130,17 @@ struct UnitBodyCallee {
     /// Whether the callee is another unit's graph (by value only).
     bool external = false;
     /// The segment the callee's graph is in when `external` is false: 0 for a declared graph, 1 for
-    /// an instance graph. Zero for an external or by-name callee.
+    /// an instance graph, 2 for a nested graph (a graph another graph of this unit writes inside
+    /// it). Zero for an external or by-name callee.
     std::uint32_t segment = 0;
     /// The graph's ordinal inside `segment` when `external` is false, and inside the unit
-    /// `moduleKey` names when it is true. Zero for a by-name callee.
+    /// `moduleKey` names when it is true. For a nested graph (segment 2) it is the ordinal inside
+    /// the nested list of the graph `nestedOwner` names. Zero for a by-name callee.
     std::uint32_t localId = 0;
+    /// For a nested callee (segment 2): the unit-local id of the graph that writes it inside
+    /// itself -- a top-level graph's body index, or the unit-local id of a nested graph earlier in
+    /// the body's pre-order. Zero for every other callee, and for a by-name callee.
+    std::uint32_t nestedOwner = 0;
     /// The unit the callee belongs to. Empty when `external` is false: a key here would be a
     /// second way to say "this unit", and the load would have to decide which one wins.
     std::string moduleKey;
@@ -145,15 +175,28 @@ struct UnitBodyOrigin {
     std::vector<std::uint32_t> inputs;
 };
 
+/// One entry of a graph's `subGraphs` list: a graph written inside another graph.
+struct UnitBodySubGraph {
+    /// 0 = a top-level graph of the body, named by `segment` (0 or 1) and `localId`; 1 = a nested
+    /// graph of the owner's `nested` list, named by `localId` as its ordinal there (`segment` is
+    /// 0).
+    std::uint32_t kind    = 0;
+    std::uint32_t segment = 0;
+    std::uint32_t localId = 0;
+};
+
 /// One graph of the unit's body.
 struct UnitBodyGraph {
     /// The graph's ordinal inside its segment: segment 0 holds the graphs the unit declares, in
     /// declaration order, and segment 1 holds the graphs of the unit's generic instances, in
     /// ascending instance-key order. A segment's graphs are numbered from 0 without gaps, which is
-    /// what lets a callee name one by segment and count alone.
+    /// what lets a callee name one by segment and count alone. A nested graph (segment 2) is
+    /// numbered by its ordinal inside its owner's `nested` list.
     std::uint32_t localId = 0;
-    /// The top-level segment the graph belongs to: 0 for a declared function graph, 1 for an
-    /// instance graph. A body holds at most these two segments.
+    /// The segment the graph belongs to: 0 for a declared function graph, 1 for an instance graph,
+    /// 2 for a nested graph (one written inside another graph, held in that graph's `nested`
+    /// list). A body's top-level `graphs` hold only segments 0 and 1; only nested records are on
+    /// segment 2.
     std::uint32_t segment = 0;
     /// The instance's key, exactly the text the unit's manifest instance row carries
     /// (`encodeInstanceKey` over the template's identity and its type and constant arguments).
@@ -179,6 +222,17 @@ struct UnitBodyGraph {
     std::vector<std::uint32_t> regionOrigins;
     /// Origin-table index of the graph entity's own source origin; 0 means none.
     std::uint32_t graphOrigin = 0;
+    /// The graph's own list of the graphs written inside it, in the order the source built them:
+    /// each entry is either a top-level graph of the body or one of the `nested` graphs below. The
+    /// list names the graphs the body carries with this one and the order their numbers follow; a
+    /// loaded graph answers `subGraphs()` from its block's role-0 references, as a source graph
+    /// does. Empty for a graph that writes none.
+    std::vector<UnitBodySubGraph> subGraphs;
+    /// The graphs this one writes inside itself that the body carries with it, in the order
+    /// `subGraphs` names them: each has segment 2 and `localId` equal to its position here,
+    /// carries a block and callees of its own, and may carry nested graphs of its own. Empty for a
+    /// graph that writes none, and a nested record's `instanceKey` and template fields are empty.
+    std::vector<UnitBodyGraph> nested;
 };
 
 /// The body of one compiled unit.
@@ -203,8 +257,9 @@ struct UnitBody {
     /// index 0 is no origin (not stored); entry `i` is body-local origin `i`. Every origin the
     /// graph maps below name, and their transitive parent/input closure, is in this table.
     std::vector<UnitBodyOrigin> origins;
-    /// The body's graphs: segment 0 in ascending `localId` order, then segment 1 in ascending
-    /// `localId` order.
+    /// The body's top-level graphs: segment 0 in ascending `localId` order, then segment 1 in
+    /// ascending `localId` order. The nested graphs are held by the graph that writes them inside
+    /// it, and numbered after these, in pre-order (see `kBodyVersion`).
     std::vector<UnitBodyGraph> graphs;
 };
 
@@ -264,21 +319,31 @@ struct UnitBodyCalleeTarget {
     std::string name;
 };
 
-/// Resolves every graph's callee table against `units`, in the body's order.
+/// Resolves every graph's callee table against `units`, one list per graph of the body in its
+/// unit-local order: the declared graphs (segment 0), the instance graphs (segment 1), and then
+/// the nested graphs in pre-order (segment 2). `nestedGraphNumbers` holds one program number per
+/// nested graph in that order (empty when the body carries none); a nested graph is one of this
+/// unit's own and its number is placed by the caller, not by the unit's declared base or by an
+/// instance's.
 ///
 /// The identity a callee resolves to -- the unit's key and the graph's id inside it -- is the same
 /// under every numbering; only the program number it lands on moves with the unit's base. That is
 /// what lets a cached body be loaded into a program that imports the same libraries in another
 /// order, and it is why the body stores the key rather than a number. A callee of this unit
 /// resolves through this unit's own numbering: a declared graph to the base plus its ordinal, an
-/// instance graph to the program number its instance took. A callee of another unit is always one
-/// of that unit's declared graphs.
+/// instance graph to the program number its instance took, a nested graph to the number its
+/// placement names. A callee of another unit is always one of that unit's declared graphs.
 ///
-/// False when a callee names a unit `units` does not hold or an ordinal its numbering does not
-/// place, with `detail` naming the graph and the key.
+/// A nested graph under an instance the program already holds takes no number (zero), and the
+/// callee of that held instance graph which names it resolves to zero: the load does not read the
+/// callees of a held instance graph, which keeps the callees it was built with.
+///
+/// False when a callee names a unit `units` does not hold, a nested owner its pre-order does not
+/// place or an ordinal its numbering does not place, with `detail` naming the graph and the key.
 bool resolveUnitBody(
     const UnitBody &body, std::span<const UnitNumbering> units,
-    std::vector<std::vector<UnitBodyCalleeTarget>> &resolved, std::string &detail);
+    std::vector<std::vector<UnitBodyCalleeTarget>> &resolved, std::string &detail,
+    std::span<const std::uint32_t> nestedGraphNumbers = {});
 
 /// Whether this build can turn a body into the graphs a program runs as part of its cache read: it
 /// can. The loading core is in `unit_body_load.h` and `unit_link.h` (it decodes the blocks, numbers

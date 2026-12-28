@@ -41,6 +41,25 @@ struct PendingOrigin {
 
 std::string originAt(std::size_t index) { return "source origin " + std::to_string(index + 1); }
 
+/// The body's graphs in unit-local order: the top-level graphs in body order, then the nested
+/// graphs in pre-order. `body.graphs` holds only the top-level graphs; a nested graph lives in its
+/// owner's `nested` list.
+void flatGraphsOf(UnitBody &body, std::vector<UnitBodyGraph *> &flat) {
+    flat.clear();
+    for (UnitBodyGraph &graph : body.graphs) {
+        flat.push_back(&graph);
+    }
+    std::function<void(UnitBodyGraph &)> addNested = [&](UnitBodyGraph &owner) {
+        for (UnitBodyGraph &nested : owner.nested) {
+            flat.push_back(&nested);
+            addNested(nested);
+        }
+    };
+    for (UnitBodyGraph &graph : body.graphs) {
+        addNested(graph);
+    }
+}
+
 const UnitBodyOriginSource *findSource(
     std::span<const UnitBodyOriginSource> sources, const std::string &identity,
     std::string &detail) {
@@ -59,40 +78,48 @@ bool attachUnitBodyOrigins(
     UnitBody &body, std::span<const camel::runtime::GCGraph *const> graphs,
     const camel::source::SourceContext &source,
     const UnitBodyOriginIdentityForPath &identityForPath, std::string &detail) {
-    if (body.graphs.size() != graphs.size()) {
-        detail = "the body has " + std::to_string(body.graphs.size()) +
-                 " graph(s) and the encoder " + "offered " + std::to_string(graphs.size());
+    std::vector<UnitBodyGraph *> flat;
+    flatGraphsOf(body, flat);
+    if (flat.size() != graphs.size()) {
+        detail = "the body has " + std::to_string(flat.size()) + " graph(s) and the encoder " +
+                 "offered " + std::to_string(graphs.size());
         return false;
     }
-    // The graphs are stored segment 0 first and then segment 1, each in ascending ordinal order;
-    // a segment's graphs are numbered from 0 without gaps (the order a load checks too). Origins
-    // are attached per graph, so the order is all that ties a graph's origins to the graph the
-    // encoder offers at the same position.
+    // The graphs are stored segment 0 first and then segment 1, each in ascending ordinal order,
+    // and the nested graphs follow in pre-order (the order a load checks too). Origins are
+    // attached per graph, so the order is all that ties a graph's origins to the graph the encoder
+    // offers at the same position.
     std::uint32_t segmentGraphs[2] = {0, 0};
     for (std::size_t index = 0; index < graphs.size(); ++index) {
         if (graphs[index] == nullptr) {
             detail = graphAt(index) + " has no runtime graph to take origins from";
             return false;
         }
-        const auto &graph = body.graphs[index];
-        if (graph.segment >= body.segmentCount) {
-            detail = graphAt(index) + " belongs to segment " + std::to_string(graph.segment) +
-                     " of " + std::to_string(body.segmentCount);
+        const UnitBodyGraph &graph = *flat[index];
+        if (index < body.graphs.size()) {
+            if (graph.segment >= body.segmentCount) {
+                detail = graphAt(index) + " belongs to segment " + std::to_string(graph.segment) +
+                         " of " + std::to_string(body.segmentCount);
+                return false;
+            }
+            if (index > 0 && graph.segment < body.graphs[index - 1].segment) {
+                detail = graphAt(index) + " is on segment " + std::to_string(graph.segment) +
+                         " after segment " + std::to_string(body.graphs[index - 1].segment) +
+                         ": a body stores its declared graphs and then its instance graphs";
+                return false;
+            }
+            if (graph.localId != segmentGraphs[graph.segment]) {
+                detail = graphAt(index) + " of segment " + std::to_string(graph.segment) +
+                         " is numbered " + std::to_string(graph.localId) +
+                         ": a segment's graphs are numbered from 0 without gaps";
+                return false;
+            }
+            ++segmentGraphs[graph.segment];
+        } else if (graph.segment != 2) {
+            detail = graphAt(index) + " is nested and says segment " +
+                     std::to_string(graph.segment) + " instead of 2";
             return false;
         }
-        if (index > 0 && graph.segment < body.graphs[index - 1].segment) {
-            detail = graphAt(index) + " is on segment " + std::to_string(graph.segment) +
-                     " after segment " + std::to_string(body.graphs[index - 1].segment) +
-                     ": a body stores its declared graphs and then its instance graphs";
-            return false;
-        }
-        if (graph.localId != segmentGraphs[graph.segment]) {
-            detail = graphAt(index) + " of segment " + std::to_string(graph.segment) +
-                     " is numbered " + std::to_string(graph.localId) +
-                     ": a segment's graphs are numbered from 0 without gaps";
-            return false;
-        }
-        ++segmentGraphs[graph.segment];
     }
 
     std::map<std::uint64_t, PendingOrigin> pending;
@@ -280,8 +307,8 @@ bool attachUnitBodyOrigins(
         }
         body.origins.push_back(std::move(out));
     }
-    for (std::size_t index = 0; index < body.graphs.size(); ++index) {
-        UnitBodyGraph &graph = body.graphs[index];
+    for (std::size_t index = 0; index < flat.size(); ++index) {
+        UnitBodyGraph &graph = *flat[index];
         graph.nodeOrigins.clear();
         graph.nodeOrigins.reserve(roots[index].nodeOrigins.size());
         for (const std::uint64_t old : roots[index].nodeOrigins) {

@@ -5968,6 +5968,13 @@ struct TypeChecker::Impl {
             }
             return;
         }
+        // A cast written with a `typeof`: its target is the type the operand has, and the node's
+        // record is that type, so the name or the position the cast hands a value to reads it
+        // (`let a: typeof(...) = ...`). The written target stays on the node for the builder.
+        if (target != nullptr && isConcrete(target) && written != nullptr &&
+            gct::hasTypeOfPlaceholder(written)) {
+            recordType(node, target);
+        }
         if (operand != nullptr) {
             walk(
                 operand,
@@ -6468,6 +6475,21 @@ struct TypeChecker::Impl {
         // all of them by the group path, so their calls are operator use sites here too.
         std::vector<const gct::Node *> localCandidates;
         const RowView row = rowForName(name, localCandidates);
+        // The module's own function holds the name: `func f16(x: int) => int` is that function,
+        // and a group of the same name in the prelude (the conversions are groups: `f16`, `int`)
+        // is shadowed -- the graph builder reads the call through the declaration as written.
+        // Only a name that is no operator of the language and no import row is read this way; a
+        // module's `operator ==` overload names an operator group (`__eq__`) and stays its rule.
+        if (row.own && row.owner == nullptr && !row.opened && !row.declarations.empty() &&
+            std::all_of(
+                row.declarations.begin(),
+                row.declarations.end(),
+                [](const name::Declaration *declaration) {
+                    return declaration != nullptr && declaration->node != nullptr &&
+                           declaration->node->isFunc();
+                })) {
+            return false;
+        }
         // The prelude's native functions (`println`, `len`) are ordinary calls that the builder
         // reaches through their written declarations; only a module's own native group and an
         // imported operator group are operator use sites here.
@@ -11960,8 +11982,31 @@ struct TypeChecker::Impl {
                 }
                 if (caseNode == selected) {
                     // The selected arm's value is its body's recorded type, read in the arm's
-                    // own round, and it is the type of the match the builder reads.
-                    if (Type *result = recordedTypeOf(caseNode->at(0)); isConcrete(result)) {
+                    // own round, and it is the type of the match the builder reads. A body that
+                    // ends in a `return` states no type of its own: the value it hands on is the
+                    // returned value's (`return` in an arm gives the arm's value, not only the
+                    // function's).
+                    Type *result = recordedTypeOf(caseNode->at(0));
+                    if (!isConcrete(result)) {
+                        gct::node_ptr_t tail = caseNode->at(0);
+                        while (tail != nullptr && tail->type() == gct::NodeKind::EXEC &&
+                               tail->size() > 0) {
+                            if (Type *recorded = recordedTypeOf(tail); isConcrete(recorded)) {
+                                result = recorded;
+                                break;
+                            }
+                            tail = tail->back();
+                        }
+                        Type *returned = nullptr;
+                        if (tail != nullptr && tail->type() == gct::NodeKind::EXIT &&
+                            tail->exitType() == ExitType::Return && tail->size() > 0) {
+                            returned = recordedValueTypeOf(tail->at(0));
+                        }
+                        if (isConcrete(returned)) {
+                            result = returned;
+                        }
+                    }
+                    if (isConcrete(result)) {
                         selectedResult = result;
                     }
                 }
@@ -12475,6 +12520,27 @@ struct TypeChecker::Impl {
                 gct::TypedTree::LoopStateFact{node, stateTypes[j], stated[j], false});
         }
         recordLoopFacts(node, std::move(facts), true, rangeRounds);
+        // A fold's value is its last state, or the states as a tuple when there are several. The
+        // body stays private, but the value's type is what an enclosing expression reads as an
+        // operand, so it is published where the builder looks -- as the sequence type is above.
+        if (stateCount > 0) {
+            bool statedValue = true;
+            for (size_t j = 0; j < stateCount; ++j) {
+                if (!isConcrete(stateTypes[j]) || containsTypeVar(stateTypes[j])) {
+                    statedValue = false;
+                    break;
+                }
+            }
+            if (statedValue) {
+                Type *valueType = stateCount == 1
+                                      ? stateTypes.front()
+                                      : camel::core::type::TupleType::create(stateTypes);
+                if (valueType != nullptr) {
+                    recordType(node, valueType);
+                    publishType(node, valueType);
+                }
+            }
+        }
     }
 
     /// A `static for` used by a comprehension: each round's body sees the walked entry under the

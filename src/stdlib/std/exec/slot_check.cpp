@@ -251,7 +251,9 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
             // walked is the one this call is for, and is not met again at its first position.
             const ExecLoop *loopHere = nullptr;
             for (const ExecLoop &loop : loops) {
-                if (&loop == skipLoop) {
+                if (&loop == skipLoop || loop.guard) {
+                    // A kept each's guard record is the same repetition once more, written for
+                    // the guard pass after the real ones: it stands for no repetition here.
                     continue;
                 }
                 if (loop.begin == position && loop.begin <= loop.testAt &&
