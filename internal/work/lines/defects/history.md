@@ -2192,3 +2192,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 决策者：**1101 先确认漏判例再修，同意；复用 1118 那条「一张图引用哪些名字」的遍历，不要另写一份；1118 没落之前只做确认。** 已转 lane-p6-audit（task-22 已更新）：现只读确认漏判例、不写实现不另写遍历；1118 第一笔落地后协调者告知再动手（在 1118 的遍历上复用）。
 
 ## 2026-12-29T06:38+08:00 关卡 C-1216-981（35901c1b82）：晋级认出加/去后端写法是同一用例（改名），不再报缺；promote.test.mjs:1191 钉住；红账照现规则（换了写法后仍红按新红报、有主不挡发布、不另做携带）。
+
+## 2026-12-29T06:52+08:00 1029 B 落点问决策者（A 已按准；B 实测撞 parameter-value-not-promised 与 linear PassEffectOrder）；先停手待判
+- **A 已按准**（lane-moved-witness）：`makeCopy` 的 refuseAt/`unreadableMemberAnswerOf` helper+声明+注释删净，unreadable member 走重造 lifted answer→split→linV。**只 A 时 cube**：`TRANSPOSE function=split_of_jvp_of___g_490____first_with_as_param_backward skip=call-no-transpose node=15 callee=none value=6:DATA with=14:OPER reason=not-a-data-node`。
+- **B 实测**（call_func computed carrier：非 Port carrier 若 forward 成功则 transpose 它；为 linV forward 成功沿 norm/with 递归 askForParameterValue；实验提交 `f28e390855`，未定稿、未改期望）：cube 过 not-a-data-node，但顶层 transpose 被拒 `ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float`（与 1031 记的 forwardCore askForParameterValue 登记 value port 同墙）；linear transpose graph 建成（graph=995 nodes=20）但跑时 `RuntimeDiag::PassEffectOrder`（transpose graph node 7 call 与 node 15 冲突效果无次序），**非** `call-value-missing`。B 若要 cube 过恐需 computed 函数值作 call-site value port / split_transpose 重写该 callee（动 split/transpose 结构，超卡面）。
+- **已问决策者**（问句+B 两段读数+默认）：B 有没有已定落点？若超卡面是否 A 交回+两堵墙原文报回、B 另开卡（跟 1031 墙）？**默认（10 分钟无回照做）**：B 不越墙、只到 call_func 那处；不动 split/transpose 结构、不改期望；枝上留 A-only 枝尖（B 实验分离/标注），交回 A 读数+B 墙原文，B 记新卡。已叫车道先停手待判（schedule 600 s 到期核对）。
