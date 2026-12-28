@@ -752,3 +752,10 @@
 - **382 publish 被拒**（seat-2）：`promote: a promotion is running (20261228-174412-eb866255): node scripts/promote.mjs status 20261228-174412-eb866255` exit=3（383 持晋级锁；非 found a new red）；未改 pin、未手推、未动 382 记录。
 - **fsh-dev 落成** seat-2：落点 `df9f332de02`（父 ff2fdfa5ae + 2d9d0c812fbc，同树空合并、0 文件差；e2b611983d 在其内 rc=0）；工具自测 probe-environment/run-tests-diagnostic-file/run-tests-gate 3/3 过；first push 被拒因尖动（6 笔无编译输入）→ 重并推；1092 的构建机 selftest 仍待 lane-moved-witness（排在 1091 答案后）。
 - **1072** f2c4e6c41d 正由 seat-2 快车道合（现尖 df9f332de02）；**974** 交回后放行（seat-1 待令，pin c08948aebc，8 笔）。
+
+## 2026-12-29T02:00+08:00 1072 落 55ec83ee34；1091 答案「没真丢」→ 383 照常发；1072 后在跑/待交
+- **1072 落 `55ec83ee34`**（`Merge lane/C-1216-1072-repeated-defaults into integration`；尖后我文档批 `323e709774`）；fsh-dev 落 `df9f332de02`（空合并、内容先由 ff2fdfa5ae 到）。
+- **1091 第一问：效应没真丢**（热缓存只丢 calls=0 函数值类型的 `uses var console` 事实；两调用探针三跑全对）→ **已告 seat-2 让 383 照常发**（不拦不 cancel；382 不必再 publish，383 pin eb866255e7 ≥ 16f7ffe05e 含 1028）。
+- **1086 设计问已报决策者**（lane-rule-engine-b：simplify 的 strict 是默认 with；只补记录+删 with 个数比较，实例图仍带 strict 端口；问是否「默认 with 也补全进值」；默认按此，等他答）。
+- lane-rule-engine-b：1058 等 1059 落点（落点即换底复测交回）；1086 只读准备。
+- seat-1：974 计 8 笔已对齐（先前 13 是把换底中间态算进）；等「974 放行」与批 5 名单，pin c08948aebc；seat 干净在 1176b9fa94，无批在跑。
