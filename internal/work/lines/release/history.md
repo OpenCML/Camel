@@ -552,3 +552,5 @@
 - 晋级 372（job `20261228-013941-2380de40`，钉 `2380de402162`）完成并发布：**develop = 2380de402162**（`git ls-remote origin develop` 核；promotion 目录 publish.exits/layer-summary 09:59-10:02 落）；seat-1 按 D-1228-75 接着对含 1001 的新尖起下一趟 `--publish`。下一批（1003 记录段[B 改好后]、991 阶段一、1012、971 换底、998、978 读数齐者）点名前以各枝实尖+交回为准。
 ## 2026-12-28T17:20+08:00 D-1228-78：下一趟 --publish 马上起、钉含 1001 的当前尖；下一批 1012/978/991/998/971（谁齐谁上）
 - **D-1228-78（决策者 10:05，已 ack taken）**：develop 已到 2380de4021；**下一趟 `--publish` 马上起，钉在含 1001（0722058805）的当前尖，不等下一批**——这一版把静默梯度 0 的修复送出去。**下一批**照预检组：**1012、978、991、998、971（换底后），谁读数齐谁上**（1003 记录段等 B 改好另交、不入本批）。已转 seat-1。
+## 2026-12-28T18:10+08:00 晋级 373 发布（job 20261228-020337-f97f33e2，钉 f97f33e2bc）：no new red；records 落 c1dc0c6b8be8；develop→f97f33e2bcb3（含 1001 静默梯度 0 修复）
+- 晋级 373（钉 `f97f33e2bcb3`，含 1001 落点 `0722058805`）：worker 收尾 `[done] no new red`；records 落 integration `c1dc0c6b8be8`（"the records of promotion 373 landed on integration as c1dc0c6b8be8"，02:18:53Z；retention 丢 371）；**develop = f97f33e2bcb35097acc5485e3301172f0de3471d**——静默梯度 0 的修复随此版发布（D-1228-78 目的达到）。372 已在前发（develop 2380de402162）。下一趟 `--publish` 等下一批（H）落点后再起。
