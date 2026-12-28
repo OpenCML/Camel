@@ -6391,17 +6391,25 @@ EachBodyPlan Engine::buildEachBody(rt::GraphTransaction &transaction, gc_node_re
     for (gc_node_ref_t port : bodyPorts) {
         plan.elementTypes.push_back(typeOf(transaction, port));
     }
-    const std::vector<gc_node_ref_t> external = externalInputsOf(transaction, bodyRegion);
-    refuseFunctionValuesReadAsData(transaction, bodyRegion, external);
-    plan.captureValues = external;
-    for (gc_node_ref_t value : external) {
-        plan.captureTypes.push_back(typeOf(transaction, value));
-    }
     plan.valueType = typeOf(transaction, draft.region(bodyRegion).result);
     plan.dyType =
         carriesGradient(plan.valueType) ? machineryTangentTypeOf(plan.valueType) : nullptr;
     if (plan.dyType == nullptr) {
         return plan;
+    }
+    // The calls and the nested loops of the body are differentiated in place, in the body region,
+    // before the captures are read: a call of a closure built outside the body becomes a direct
+    // call that reads what the closure captured, a value the body did not read before, and a
+    // capture list read before the rewrite would leave that value's cotangent out of the site
+    // (the arm rewrite collects its ports after its arms for the same reason).
+    const GraphScope scope{.role = GraphRole::LoopBody};
+    ForwardRewrite rewrite(*this, transaction, scope, bodyRegion);
+    rewrite.run();
+    const std::vector<gc_node_ref_t> external = externalInputsOf(transaction, bodyRegion);
+    refuseFunctionValuesReadAsData(transaction, bodyRegion, external);
+    plan.captureValues = external;
+    for (gc_node_ref_t value : external) {
+        plan.captureTypes.push_back(typeOf(transaction, value));
     }
     plan.portTypes = plan.captureTypes;
     plan.portTypes.insert(plan.portTypes.end(), plan.elementTypes.begin(), plan.elementTypes.end());
@@ -6411,10 +6419,6 @@ EachBodyPlan Engine::buildEachBody(rt::GraphTransaction &transaction, gc_node_re
         plan.name,
         makePlanTypes(plan.portTypes, plan.valueType, carriesGradient),
         plan.nameComesFromSource);
-
-    const GraphScope scope{.role = GraphRole::LoopBody};
-    ForwardRewrite rewrite(*this, transaction, scope, bodyRegion);
-    rewrite.run();
 
     const gc_node_ref_t value = draft.region(bodyRegion).result;
     auto pullbackOwner        = rt::GraphTransaction::open(plan.graphs.pullback);
@@ -6532,14 +6536,6 @@ LoopBodyPlan Engine::buildLoopBody(
     ASSERT(
         view.stateCount() == stateCount,
         "autodiff: a 'loop' body does not have the parameters the node says.");
-    // The values the body reads from outside it: the loop's captures, which are also the site's
-    // inputs before the initial states.
-    const std::vector<gc_node_ref_t> external = view.externalInputs(false);
-    refuseFunctionValuesReadAsData(transaction, bodyRegion, external);
-    plan.captureValues                        = external;
-    for (gc_node_ref_t value : external) {
-        plan.captureTypes.push_back(typeOf(transaction, value));
-    }
     for (size_t j = 0; j < stateCount; ++j) {
         plan.stateTypes.push_back(view.stateType(j));
     }
@@ -6576,6 +6572,28 @@ LoopBodyPlan Engine::buildLoopBody(
     if (plan.dyType == nullptr) {
         return plan; // nothing can flow through the loop: the caller leaves it alone
     }
+    // A loop the plan answers in place for its array state (`runtime::planLoopStateReuse`) has one
+    // array that every round writes into, so the tape this body is about to collect would hold
+    // the same final array in every entry. The loop needs the tape, so its body copies instead:
+    // a fallback, not a refusal — the program is legal either way, and the value and the
+    // gradients do not change (test/cases/modules/autodiff/loop_grad_in_place.cml).
+    rt::fallBackToCopyingUpdates(draft, bodyRegion);
+    // The calls and the nested loops of the body are differentiated in place, in the body
+    // region, before the captures are read: a call of a closure built outside the body becomes
+    // a direct call that reads what the closure captured, a value the body did not read before,
+    // and a capture list read before the rewrite would leave that value's cotangent out of the
+    // site (the arm rewrite collects its ports after its arms for the same reason).
+    const GraphScope scope{.role = GraphRole::LoopBody};
+    ForwardRewrite rewrite(*this, transaction, scope, bodyRegion);
+    rewrite.run();
+    // The values the body reads from outside it: the loop's captures, which are also the site's
+    // inputs before the initial states.
+    const std::vector<gc_node_ref_t> external = LoopView(draft, loop).externalInputs(false);
+    refuseFunctionValuesReadAsData(transaction, bodyRegion, external);
+    plan.captureValues = external;
+    for (gc_node_ref_t value : external) {
+        plan.captureTypes.push_back(typeOf(transaction, value));
+    }
     plan.portTypes = plan.captureTypes;
     plan.portTypes.insert(plan.portTypes.end(), plan.stateTypes.begin(), plan.stateTypes.end());
     // The element of an iterated array whose gradient the loop sends back: one more port of the
@@ -6603,18 +6621,6 @@ LoopBodyPlan Engine::buildLoopBody(
         plan.name,
         makePlanTypes(pullbackPorts, plan.stateValueType, carriesGradient),
         plan.nameComesFromSource);
-
-    // A loop the plan answers in place for its array state (`runtime::planLoopStateReuse`) has one
-    // array that every round writes into, so the tape this body is about to collect would hold
-    // the same final array in every entry. The loop needs the tape, so its body copies instead:
-    // a fallback, not a refusal — the program is legal either way, and the value and the
-    // gradients do not change (test/cases/modules/autodiff/loop_grad_in_place.cml).
-    rt::fallBackToCopyingUpdates(draft, bodyRegion);
-    // The calls and the nested loops of the body are differentiated in place, in the body
-    // region.
-    const GraphScope scope{.role = GraphRole::LoopBody};
-    ForwardRewrite rewrite(*this, transaction, scope, bodyRegion);
-    rewrite.run();
 
     // The body's result: the next state, followed by the collections the builder already gave
     // the loop (Builder::collectLoopAppends). They come first, before the tape; the gradient

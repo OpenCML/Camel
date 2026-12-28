@@ -185,3 +185,19 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["probe max_forward value=5.599999904632568 tangent=-0.9000000357627869 expected=-0.9000000357627869 diff=0.0 forward_ok=true"]
+
+# A closure handed to a user higher-order function carries its captures into the loop that calls
+# it: the library's forward transform, the engine's gradient and a central difference all read
+# the derivative in the captured parameter.
+[[tests]]
+name = "autodiff.capture_in_a_higher_order_call"
+desc = "A closure that captures the differentiated parameter is passed into a user higher-order function and called inside its loop: the library's `jvp` through the loop, the engine's `grad` of the same program and a central difference answer the same derivative of the captured value, on every backend."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_capture_higher_order.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "hof jvp value  15.0  tangent  15.0  engine  15.0  num  15.000000000000568  ok  true\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
