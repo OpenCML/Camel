@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 377,
-  "tip": "063abbe6398f14c3fd6ee83b0f02aaeb1ef5c474",
+  "promotion": 379,
+  "tip": "af07f088deca99d5d215c5b233ba1bbdd495935e",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/compile.h (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/fvm/hosted.h (fvm) and 11 more changed)",
-    "note": "1555 entries of the fast layer declare more than one back end (5220 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1555,
-    "copies": 5220,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm) and 237 more changed)",
+    "note": "1556 entries of the fast layer declare more than one back end (5224 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1556,
+    "copies": 5224,
     "names": [
       "fvm",
       "inline_fvm",
@@ -178,6 +178,7 @@
       "test/plans/feat/compile/struct_join.plan.toml",
       "test/plans/feat/compile/surface.plan.toml",
       "test/plans/feat/compile/tag_permissions.plan.toml",
+      "test/plans/feat/compile/tag_same_name_module.plan.toml",
       "test/plans/feat/compile/tagged.plan.toml",
       "test/plans/feat/compile/tags.plan.toml",
       "test/plans/feat/compile/transforms.plan.toml",
@@ -562,18 +563,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 533,
-    "hash": "88dbf11bb2f3913ad9dfb5617b02ffc28adeb95f923cabdb31bbc833832530e0"
+    "count": 534,
+    "hash": "5a9f55f1eabbce93b556f85d44f9d5d2ca99a18430573580c889297762a7f180"
   },
   "jobs": 16,
-  "measured_at": "2026-12-28T11:04:55.829Z",
+  "measured_at": "2026-12-28T15:48:01.562Z",
   "readings": {
-    "total": 10336,
-    "pass": 10226,
-    "fail": 47,
-    "red": 47,
+    "total": 10345,
+    "pass": 10246,
+    "fail": 39,
+    "red": 39,
     "not_run": 0,
-    "skip": 57,
+    "skip": 56,
     "known": 4,
     "host": "tangshan88",
     "known_names": [
@@ -584,7 +585,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-28-promotion-376-reds.tsv",
+    "against": "2026-12-28-promotion-378-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -592,7 +593,7 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 0,
+    "vanished_reds": 8,
     "unread_reds": 1,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case"
@@ -600,22 +601,39 @@
     "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-28-promotion-377-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "runtime.oper_shape runtime.oper_shape.the_operator_and_the_kind_answer_one_shape",
+        "card": "C-1216-1073"
+      },
+      {
+        "case": "tools.facts_compare facts.arrangeable_fill_access",
+        "card": "C-1216-1074"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "runtime.oper_shape runtime.oper_shape.the_operator_and_the_kind_answer_one_shape",
+        "card": "C-1216-1073"
+      },
+      {
+        "case": "tools.facts_compare facts.arrangeable_fill_access",
+        "card": "C-1216-1074"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-28-promotion-379-reds.tsv"
   },
   "gpu": {
     "read": true,
-    "reds": [
-      "[TREE]",
-      "c2_training_cpu_cuda",
-      "reshape_shape_metadata",
-      "returned_closure_captures"
-    ],
+    "reds": [],
     "not_run": [],
     "total": 211,
     "skipped": 57,
     "unread": [
+      "[TREE]",
+      "c2_training_cpu_cuda",
+      "reshape_shape_metadata",
+      "returned_closure_captures",
       "returned_loss_pullback",
       "softmax_operators"
     ],
@@ -623,59 +641,46 @@
       "total": 205,
       "skipped": 51
     },
-    "against": 376,
-    "new_reds": [
-      "c2_training_cpu_cuda"
-    ],
+    "against": 378,
+    "new_reds": [],
     "no_longer_red": []
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 19,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
-    "green": [
-      "opt.camel_optimize/camel_optimize.pass_word_rules_empty",
-      "opt.generic/simplify_growth_budget.table_is_not_an_owner",
-      "linear.var_reference/var_read_before_callee_write.simplify",
-      "modules.autodiff/each_computed_jvp.jit",
-      "modules.autodiff/each_computed_jvp.prl",
-      "modules.autodiff/vjp.cross_module.simplified.fvm",
-      "modules.onnx/export_train_step_branch_scalar",
-      "modules.onnx/export_train_step_branch_tensor.macro_simplify",
-      "modules.onnx/pass_export_grad_matmul_vector",
-      "modules.onnx/pass_export_var_compound",
-      "modules.onnx/pass_export_entry.bound_argument_is_initializer",
-      "opt.stream_fuse/stream_fuse.through_call.graph",
-      "opt.stream_fuse/stream_diff.consumed_in_loop.opt",
-      "opt.stream_fuse/stream_diff.for_consumes.opt",
-      "opt.stream_fuse/stream_diff.fanout_effects.opt",
-      "opt.stream_fuse/stream_diff.stream_of_sequence.opt",
-      "opt.stream_fuse/stream_diff.loop_value_stream_nvm.opt",
-      "transforms/vjp_arities.fvm",
-      "transforms/transforms.library_grad_is_the_composition"
-    ],
+    "green": [],
     "still_red_not_timeout": []
   },
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 3535
+    "seconds": 29
   },
-  "red_table": "internal/reports/2026-12-28-promotion-377-reds.tsv",
-  "red_table_rows": 47,
-  "durations_file": "internal/reports/2026-12-28-promotion-377-durations.tsv",
-  "durations_on": "record/promotion-377-063abbe6398f",
-  "next_promotion_compares_against": "internal/reports/2026-12-28-promotion-377-reds.tsv",
-  "cards_read_at": "063abbe6398f14c3fd6ee83b0f02aaeb1ef5c474",
+  "red_table": "internal/reports/2026-12-28-promotion-379-reds.tsv",
+  "red_table_rows": 39,
+  "durations_file": "internal/reports/2026-12-28-promotion-379-durations.tsv",
+  "durations_on": "record/promotion-379-af07f088deca",
+  "next_promotion_compares_against": "internal/reports/2026-12-28-promotion-379-reds.tsv",
+  "cards_read_at": "af07f088deca99d5d215c5b233ba1bbdd495935e",
   "cards_at_publish": {
-    "read_at": "063abbe6398f14c3fd6ee83b0f02aaeb1ef5c474",
-    "known_by_card": [],
+    "read_at": "af07f088deca99d5d215c5b233ba1bbdd495935e",
+    "known_by_card": [
+      {
+        "case": "runtime.oper_shape runtime.oper_shape.the_operator_and_the_kind_answer_one_shape",
+        "card": "C-1216-1073"
+      },
+      {
+        "case": "tools.facts_compare facts.arrangeable_fill_access",
+        "card": "C-1216-1074"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "759f34b44e3caf390406ff3460a06150f1db4a12",
-  "pushed_develop_sha": "063abbe6398f14c3fd6ee83b0f02aaeb1ef5c474",
+  "develop_before": "f62b2529219d1405ea85891e6f38a568f8e03f7e",
+  "pushed_develop_sha": "af07f088deca99d5d215c5b233ba1bbdd495935e",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
