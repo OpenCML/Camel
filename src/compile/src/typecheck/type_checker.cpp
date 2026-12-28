@@ -2060,7 +2060,7 @@ struct TypeChecker::Impl {
         // candidates or none does not choose the operator: the site keeps the literal layer's
         // reading of the conditions (the build below) and the builder's operator selection
         // decides, as before.
-        conditionOracle.operatorSite  = site.kind == UseSiteKind::Operator;
+        conditionOracle.operatorSite  = site.kind == UseSiteKind::Operator || site.operatorSite;
         const bool typeLayerCondition = site.kind == UseSiteKind::Call ||
                                         site.kind == UseSiteKind::ExplicitTypeApplication ||
                                         site.kind == UseSiteKind::Operator;
@@ -2203,7 +2203,10 @@ struct TypeChecker::Impl {
                                            : identity();
                 break;
             }
-            if (kind == UseSiteKind::Operator) {
+            // A call that reaches an operator group by its name (`print`, `slice`, `len`) keeps
+            // the group identity the graph builder and the shared evaluator read (the selected
+            // rule, its kernel, the null test); the site's kind says it is an ordinary call.
+            if (kind == UseSiteKind::Operator || site.operatorSite) {
                 selected.resolvedOperator = resolution.resolvedOperator;
             }
             selected.signature = resolution.selectedSignature;
@@ -2237,6 +2240,11 @@ struct TypeChecker::Impl {
         // generic instance's bindings from this record instead of resolving the site again.
         if (kind != UseSiteKind::Predicate || publishConditionRecords_) {
             auto facts = std::make_shared<gct::TypedTree::ResolutionRecord>();
+            // The parameter slots the selected declaration's written defaults filled for this
+            // call: the record states the selected declaration and each default's value and
+            // source (the declaration's written default), so the graph builder fills the call
+            // from the record and never looks a default up by name or URI.
+            facts->filledDefaults = resolution.filledDefaults;
             switch (resolution.status) {
             case Resolution::Status::NoMatch:
                 facts->status = gct::TypedTree::ResolutionRecord::Status::NoMatch;
@@ -2347,7 +2355,8 @@ struct TypeChecker::Impl {
                 }
             }
         }
-        if (kind == UseSiteKind::Operator && resolution.selectedCandidate() != nullptr) {
+        if ((kind == UseSiteKind::Operator || site.operatorSite) &&
+            resolution.selectedCandidate() != nullptr) {
             operatorIdentities_[node] = resolution.resolvedOperator;
         }
     }
@@ -8454,15 +8463,24 @@ struct TypeChecker::Impl {
         }
         const bool operatorCallee = isOperatorUse(named);
         const bool predicate      = conditionOwner_ != nullptr;
+        // A call written as an operator (its symbol, its subscript, a compound write) is the
+        // Operator use site. A call that writes by name a name an operator group is reached
+        // through (`debug::print`, `slice`, `len`, `f32`, a module's own native group) is an
+        // ordinary call of that name: its kind is Call so the name layers decide it (design
+        // principles 14.2: the module's own declaration wins over the prelude's), while
+        // `operatorSite` still gathers the group's rules for the fit.
+        const bool operatorWritten =
+            tree.operRefOf(named).has_value() || camel::core::isOverloadableOperatorGroup(name) ||
+            camel::core::isInequalityOperatorGroup(name) || name == "__slice__";
         // A `when` condition's operator call is the operator path's; a type test written with its
         // types (`is_plain::<T>()`) is a predicate site; a call of an ordinary function is the
         // call it names and is resolved like any other, so the record the shared evaluator reads
         // in the condition is the one this walk publishes (the condition's own answer stays the
         // builder's until the condition's records are republished for a candidate).
         UseSite site;
-        site.kind        = operatorCallee ? UseSiteKind::Operator
-                                          : (predicate && tapp != nullptr ? UseSiteKind::Predicate
-                                                                          : UseSiteKind::Call);
+        site.kind        = operatorWritten ? UseSiteKind::Operator
+                                           : (predicate && tapp != nullptr ? UseSiteKind::Predicate
+                                                                           : UseSiteKind::Call);
         site.node        = node;
         site.callee      = target;
         site.operatorRef = tree.operRefOf(named);
@@ -8554,7 +8572,10 @@ struct TypeChecker::Impl {
                     converted.localCandidates.clear();
                     converted.row              = rowForName(conversion, converted.localCandidates);
                     const bool convertedCallee = isOperatorUseName(conversion, false);
-                    converted.kind = convertedCallee ? UseSiteKind::Operator : UseSiteKind::Call;
+                    // A conversion is written by name (`T(x)`, `f32(x)`): the same ordinary call
+                    // a written `f32(0)` is, with the group's rules gathered through
+                    // `operatorSite`; the kind is Call, not Operator.
+                    converted.kind          = UseSiteKind::Call;
                     converted.operatorSite  = convertedCallee;
                     converted.subscriptRead = camel::core::isSubscriptOperatorGroup(conversion);
                     Resolution convertedResolution = resolveSite(converted);
