@@ -333,9 +333,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                         *asModule(module));
                 frontEnd->declarationCandidates =
                     std::make_shared<camel::compile::typecheck::DeclarationCandidates>(
-                        *module.context(),
-                        camel::compile::gir::Builder::of(module.context()).nameTables(),
-                        camel::compile::gir::Builder::of(module.context()).exports());
+                        camel::compile::gir::Builder::of(module.context()).nameTables());
                 frontEnd->declarationCandidates->setRest(frontEnd->overloadCandidates.get());
                 frontEnd->typeChecker = std::make_shared<camel::compile::typecheck::TypeChecker>(
                     built,
@@ -408,9 +406,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                         *asModule(module));
                 frontEnd->declarationCandidates =
                     std::make_shared<camel::compile::typecheck::DeclarationCandidates>(
-                        *module.context(),
-                        camel::compile::gir::Builder::of(module.context()).nameTables(),
-                        camel::compile::gir::Builder::of(module.context()).exports());
+                        camel::compile::gir::Builder::of(module.context()).nameTables());
                 frontEnd->declarationCandidates->setRest(frontEnd->overloadCandidates.get());
                 frontEnd->typeChecker = std::make_shared<camel::compile::typecheck::TypeChecker>(
                     *frontEnd->tree,

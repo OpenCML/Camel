@@ -434,13 +434,6 @@ camel::core::type::type_vec_t Builder::takeExplicitTypesOf(node_handle_t target)
     return taken;
 }
 
-camel::core::type::type_vec_t Builder::explicitTypesOf(node_handle_t target) const {
-    if (auto typed = explicitOperatorTypes_.find(target); typed != explicitOperatorTypes_.end()) {
-        return typed->second;
-    }
-    return {};
-}
-
 Type *Builder::editBlockResultType(Type *fallback) const {
     if (currGraph_ == nullptr || currGraph_->funcType() == nullptr ||
         !currGraph_->funcType()->hasExitType()) {

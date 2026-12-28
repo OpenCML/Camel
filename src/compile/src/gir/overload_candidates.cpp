@@ -194,7 +194,6 @@ bool OverloadCandidates::appendGraph(
     candidate.layer       = layer >= 0 ? layer : layerOf(owner);
     if (signature != nullptr) {
         candidate.restParams    = signature->hasRest();
-        candidate.constasParams = signature->hasConstas();
         candidate.withRest      = signature->hasWithRest();
     }
     out.push_back(std::move(candidate));
@@ -233,7 +232,6 @@ bool OverloadCandidates::appendTemplate(
     candidate.layer           = layer >= 0 ? layer : layerOf(owner);
     if (tmpl->funcType != nullptr) {
         candidate.restParams    = tmpl->funcType->hasRest();
-        candidate.constasParams = tmpl->funcType->hasConstas();
         candidate.withRest      = tmpl->funcType->hasWithRest();
     }
     out.push_back(std::move(candidate));
@@ -276,7 +274,6 @@ void OverloadCandidates::appendRuleGroup(
         Candidate candidate;
         candidate.form         = Candidate::Form::OperatorRule;
         candidate.native       = true;
-        candidate.nativeEntity = group.get();
         candidate.nativeRule   = rules[i].second.get();
         candidate.operGroup    = group.get();
         // The written declaration is the rule's signature where the rule itself has no fixed
@@ -366,7 +363,6 @@ bool OverloadCandidates::appendNativeDeclaration(
         }
     }
     candidate.restParams    = signature->hasRest();
-    candidate.constasParams = signature->hasConstas();
     candidate.withRest      = signature->hasWithRest();
     out.push_back(std::move(candidate));
     return true;
@@ -534,7 +530,6 @@ void OverloadCandidates::appendCatalogueOperatorFacts(
         candidate.layer           = layer;
         candidate.native          = true;
         candidate.restParams      = signature->hasRest();
-        candidate.constasParams   = signature->hasConstas();
         candidate.withRest        = signature->hasWithRest();
         out.push_back(std::move(candidate));
     }
@@ -739,7 +734,6 @@ bool OverloadCandidates::appendDeclaration(
     }
     if (signature != nullptr) {
         candidate.restParams    = signature->hasRest();
-        candidate.constasParams = signature->hasConstas();
         candidate.withRest      = signature->hasWithRest();
     }
     out.push_back(std::move(candidate));

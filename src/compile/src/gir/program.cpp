@@ -3062,9 +3062,6 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         fillUnitManifests(spliceUnits);
     }
     reportUnitNumbers();
-    if (ok) {
-        reportUnitRoots();
-    }
 
     std::vector<compile_graph_ptr_t> imported;
     for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
@@ -3984,33 +3981,6 @@ void Builder::reportProgramManifest() {
         return;
     }
     reportProgramManifestRows(programManifest());
-}
-
-void Builder::reportUnitRoots() const {
-    if (program_->rootGraph_ == nullptr) {
-        return;
-    }
-    std::uint32_t total = 0;
-    const auto &draft   = program_->rootGraph_->view();
-    for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
-        if (draft.alive(id)) {
-            ++total;
-        }
-    }
-    std::string line = std::format("root nodes {}", total);
-    for (const ModuleUnit *unit : program_->unitOrder_) {
-        if (unit == nullptr) {
-            continue;
-        }
-        const UnitManifest &manifest = unit->manifest;
-        line += std::format(
-            "; {} top nodes {} copied {} root nodes {}",
-            manifest.moduleKey,
-            manifest.topSegment.topNodes,
-            manifest.topSegment.copied,
-            manifest.topSegment.rootNodes);
-    }
-    CAMEL_LOG_INFO_S("Module", "UnitRoots {}", line);
 }
 
 } // namespace camel::compile::gir

@@ -577,7 +577,15 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
     }
 
     for (const char *required :
-         {"graph", "options", "size", "mtime", "digest", "imports", "compiler", "payload"}) {
+         {"graph",
+          "options",
+          "size",
+          "mtime",
+          "digest",
+          "imports",
+          "compiler",
+          "record",
+          "payload"}) {
         if (fields.find(required) == fields.end()) {
             return miss(
                 UnitCacheOutcome::Unreadable,
@@ -667,33 +675,23 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
         return miss(UnitCacheOutcome::Unreadable, "the payload count is not a number");
     }
 
-    // The record, when the container carries one, sits between the header and the unit's own bytes.
-    // A container without the field is one written before the record existed, or by hand; it is
-    // read as a unit and no record, which is what it is.
+    // The record sits between the header and the unit's own bytes.
+    std::int64_t recordBytes = 0;
+    if (!parseNumber(fieldOf(fields, "record"), recordBytes) || recordBytes <= 0) {
+        return miss(UnitCacheOutcome::Unreadable, "the record count is not a positive number");
+    }
     UnitRecord record;
-    bool recordPresent = false;
-    if (fields.find("record") != fields.end()) {
-        std::int64_t recordBytes = 0;
-        if (!parseNumber(fieldOf(fields, "record"), recordBytes) || recordBytes < 0) {
-            return miss(UnitCacheOutcome::Unreadable, "the record count is not a number");
-        }
-        if (recordBytes > 0) {
-            std::string text(static_cast<std::size_t>(recordBytes), '\0');
-            if (!input.read(text.data(), recordBytes)) {
-                return miss(UnitCacheOutcome::Unreadable, "the file ends inside the record");
-            }
-            if (!parseUnitRecord(text, record)) {
-                return miss(
-                    UnitCacheOutcome::Unreadable,
-                    "the record is not one this format writes");
-            }
-            recordPresent = true;
-        }
+    std::string recordText(static_cast<std::size_t>(recordBytes), '\0');
+    if (!input.read(recordText.data(), recordBytes)) {
+        return miss(UnitCacheOutcome::Unreadable, "the file ends inside the record");
+    }
+    if (!parseUnitRecord(recordText, record)) {
+        return miss(UnitCacheOutcome::Unreadable, "the record is not one this format writes");
     }
 
     UnitCacheReading reading;
     reading.record        = std::move(record);
-    reading.recordPresent = recordPresent;
+    reading.recordPresent = true;
     reading.importsKey    = fieldOf(fields, "imports");
     if (payload > 0) {
         // The unit's own bytes sit after the record: the body `unit_body.h` formats, which is what
@@ -735,34 +733,22 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
                               "the unit's function bodies is a miss and compiles its source";
             return reading;
         }
-        if (!unitBodyLoadable()) {
-            // Every key agrees and the body is there, and a body no load can take is not a hit:
-            // the compile that follows produces the answer, and the bytes are what the loading
-            // half, when it exists, will be checked against.
-            reading.outcome = UnitCacheOutcome::RecordOnly;
-            reading.detail  = "the keys agree, the record and the unit's body are there, and this "
-                              "build cannot load the body: the unit is compiled from its source";
-            return reading;
-        }
         reading.outcome = UnitCacheOutcome::Hit;
         reading.detail = "the keys agree, the record and a unit body this build can load are there";
         return reading;
     }
-    if (recordPresent) {
-        // Every key agrees and the unit's record is there. A record whose `bodies` flag says it
-        // carries the unit's bodies cannot stand without them: a container that says so and holds
-        // none is one no build wrote.
-        if (reading.record.hasBody) {
-            return miss(
-                UnitCacheOutcome::Unreadable,
-                "the record says the container carries the unit's bodies and it carries none");
-        }
-        reading.outcome = UnitCacheOutcome::RecordOnly;
-        reading.detail  = "the keys agree and the record is there; no unit body is written under "
-                          "these keys";
-        return reading;
+    // Every key agrees and the unit's record is there. A record whose `bodies` flag says it
+    // carries the unit's bodies cannot stand without them: a container that says so and holds
+    // none is one no build wrote.
+    if (reading.record.hasBody) {
+        return miss(
+            UnitCacheOutcome::Unreadable,
+            "the record says the container carries the unit's bodies and it carries none");
     }
-    return miss(UnitCacheOutcome::Unreadable, "the file holds a header and no unit");
+    reading.outcome = UnitCacheOutcome::RecordOnly;
+    reading.detail  = "the keys agree and the record is there; no unit body is written under "
+                      "these keys";
+    return reading;
 }
 
 UnitCacheReading readUnitCache(const UnitCacheKeys &keys) { return readUnitCacheWith(keys, true); }
@@ -972,20 +958,12 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
             std::string resourcesHex;
             std::string freelyText;
             std::string extra;
-            if (!(fields >> idText >> movedText >> signatureHex >> exitHex >> resourcesHex)) {
+            if (!(fields >> idText >> movedText >> signatureHex >> exitHex >> resourcesHex >>
+                  freelyText)) {
                 return false;
             }
-            // The freely-arranged fact is the sixth field; a record written before it was added
-            // has none and reads as not freely arranged. A compiler fingerprint that knows the
-            // fact refuses such a record before a caller can trust its graph.
-            const bool hasFreely = static_cast<bool>(fields >> freelyText);
-            if (hasFreely) {
-                if (freelyText != "0" && freelyText != "1") {
-                    return false;
-                }
-                if (fields >> extra) {
-                    return false;
-                }
+            if ((freelyText != "0" && freelyText != "1") || (fields >> extra)) {
+                return false;
             }
             std::int64_t localId = 0;
             if (!parseNumber(idText, localId) || localId < 0 ||
@@ -1003,7 +981,7 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
             UnitGraphEffect effect;
             effect.localId         = static_cast<std::uint32_t>(localId);
             effect.exitTypeChanged = movedText == "1";
-            effect.freelyArranged  = hasFreely && freelyText == "1";
+            effect.freelyArranged  = freelyText == "1";
             if (!hexField(signatureHex, effect.signature) || !hexField(exitHex, effect.exitType) ||
                 !hexField(resourcesHex, effect.resources)) {
                 return false;

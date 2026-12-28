@@ -241,7 +241,6 @@ Candidate candidateFromNode(const gct::Node *node, const ResolveEnv &env, int la
     }
     if (signature != nullptr) {
         candidate.restParams    = signature->hasRest();
-        candidate.constasParams = signature->hasConstas();
         candidate.withRest      = signature->hasWithRest();
     }
     return candidate;
@@ -309,7 +308,6 @@ candidateFromDeclaration(const Declaration &declaration, const ResolveEnv &env, 
         candidate.decorated = true;
     }
     candidate.restParams    = signature->hasRest();
-    candidate.constasParams = signature->hasConstas();
     candidate.withRest      = signature->hasWithRest();
     return candidate;
 }

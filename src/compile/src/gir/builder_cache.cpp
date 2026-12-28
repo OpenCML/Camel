@@ -1338,48 +1338,6 @@ void Builder::noteSourceRead(const camel::core::module::Module &module) {
 
 namespace {
 
-/// The kinds of declaration a unit can make. A record must carry every kind a unit makes or the
-/// unit is not written at all. `kRecordCarries` is indexed by this enum and its size is compared
-/// with `Count`: a kind added here without a row in the table does not compile, so every kind of
-/// declaration has a decided place in the record -- the bodies payload or the declaration-only
-/// body, the declared interface, the record's import rows, the record's rule rows, the record's tag
-/// rows -- or a refusal of the whole unit. The one kind whose rows are an identity and not a number
-/// is Rules: a rule is written by its module, its name, its operand count and its operator head
-/// URIs, and the hit re-registers it from the same declarations under the program's own numbers.
-enum class DeclaredKind : std::uint8_t {
-    /// The declared function graphs and their bodies (the payload, or the declaration-only body
-    /// that says the record carries none).
-    Bodies,
-    /// Generic functions (the declared interface's template facts).
-    Templates,
-    /// Type declarations (the declared interface).
-    Types,
-    /// Top-level values (the declared interface; a hit rebuilds them from their declarations).
-    Values,
-    /// Import facts (the record's import and import-unit rows).
-    Imports,
-    /// Rule declarations and registrations (the record's rule rows: each rule by identity, never
-    /// by the entry of the rule table this program registered it in).
-    Rules,
-    /// Tag declarations (the record's tag rows).
-    Tags,
-    Count,
-};
-
-constexpr bool kRecordCarries[] = {
-    true, // Bodies
-    true, // Templates
-    true, // Types
-    true, // Values
-    true, // Imports
-    true, // Rules
-    true, // Tags
-};
-static_assert(
-    std::size(kRecordCarries) == static_cast<std::size_t>(DeclaredKind::Count),
-    "every kind of declaration a unit can make says in kRecordCarries whether a record carries it; "
-    "a kind without a row does not compile");
-
 /// The tag declarations `module` makes, written as the record carries them: the name it writes,
 /// where the tag may be written, whether the module exports it (`names` says which names the
 /// module exports), its parameters' names and written types, the type parameters and the function
@@ -2172,8 +2130,7 @@ bool Builder::readCatalogueDeclarations(
             record.declaredInterfaceFingerprint) {
         return false;
     }
-    if (!record.genericInstances.empty() || !record.warnings.empty() ||
-        record.topLevelSegments != 0 || !declared.declarations.inferred.empty() ||
+    if (!record.warnings.empty() || !declared.declarations.inferred.empty() ||
         declared.declarations.rows.empty()) {
         return false;
     }
@@ -3449,8 +3406,7 @@ bool Builder::declareUnitBeforeParse(
     // state, and a record whose rows do not state them is answered after its source is read for
     // its declarations.
     const bool tagsOnly = record.imports.empty() && record.importUnits.empty() &&
-                          record.genericInstances.empty() && record.effects.empty() &&
-                          record.topLevelSegments == 0 && record.functionGraphs == 0 &&
+                          record.effects.empty() && record.functionGraphs == 0 &&
                           reading.body.graphs.empty() && !record.declaredInterface.empty() &&
                           !record.declaredInterfaceFingerprint.empty();
     if (!tagsOnly) {
@@ -3663,9 +3619,8 @@ bool Builder::declareUnitFromCatalogueFacts(
     if (!record.tags.empty()) {
         return decline("the record restores its tag declarations from its own table");
     }
-    if (!record.genericInstances.empty() || !record.warnings.empty() ||
-        record.topLevelSegments != 0) {
-        return decline("the record carries generic instances, warnings or top-level segments");
+    if (!record.warnings.empty()) {
+        return decline("the record carries warnings");
     }
     UnitInterface declared;
     std::string why;
@@ -4552,8 +4507,7 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     const bool ambientPrelude = preludeUnit && info.declaredFromCatalogue;
     // Only a record whose body carries no graph is answered here. A unit whose function graphs
     // are in the record is read at its build, when the units it imports have been built.
-    if ((!reading.body.graphs.empty() && !ambientPrelude) || record.topLevelSegments != 0 ||
-        !record.genericInstances.empty() || !record.warnings.empty()) {
+    if ((!reading.body.graphs.empty() && !ambientPrelude) || !record.warnings.empty()) {
         return false;
     }
     if (record.declaredInterfaceFingerprint != info.declaredInterfaceFingerprint ||
@@ -6322,29 +6276,9 @@ std::string Builder::cacheRecordRefusal(
             ++builtFunctions;
         }
     }
-    const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
-    const std::pair<DeclaredKind, bool> kinds[]         = {
-        {DeclaredKind::Bodies, !declared.empty()},
-        {DeclaredKind::Templates, !templateInterfaceFacts(unit).empty()},
-        {DeclaredKind::Types, !unit.typeDecls.empty()},
-        {DeclaredKind::Values, !unit.values.empty()},
-        {DeclaredKind::Imports, !importFactLines(*unit.module).empty()},
-        {DeclaredKind::Rules, unitRegistersRules(unit)},
-        {DeclaredKind::Tags, !unit.module->declaredTags().empty()},
-    };
-    std::string reason;
-    for (const auto &[kind, present] : kinds) {
-        if (!present || kRecordCarries[static_cast<std::size_t>(kind)]) {
-            continue;
-        }
-        reason = "its record cannot carry the declarations of this unit";
-        break;
-    }
-    if (reason.empty()) {
-        // A rule row is the rule's declared identity: a rule the body makes has none, and the
-        // writer leaves the whole unit unwritten naming it.
-        reason = ruleCacheReason(unit);
-    }
+    // A rule row is the rule's declared identity: a rule the body makes has none, and the writer
+    // leaves the whole unit unwritten naming it.
+    std::string reason = ruleCacheReason(unit);
     if (reason.empty() && ruleRows != nullptr) {
         *ruleRows = ruleRowsOf(unit);
     }
@@ -6928,7 +6862,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 continue;
             }
             camel::compile::cache::UnitRecord record = baseRecord();
-            record.topLevelSegments                  = 0;
             record.functionGraphs                    = 0;
             record.hasBody                           = false;
             const camel::compile::cache::UnitCacheWrite written =
@@ -7462,7 +7395,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             continue;
         }
         camel::compile::cache::UnitRecord record = baseRecord();
-        record.topLevelSegments                  = 0;
         record.functionGraphs                    = static_cast<std::uint32_t>(graphs.size());
         record.hasBody                           = true;
         const camel::compile::cache::UnitCacheWrite written =

@@ -38,9 +38,7 @@ namespace camel::compile::typecheck {
 
 class DeclarationCandidates final : public OverloadCandidateSource {
   public:
-    DeclarationCandidates(
-        const camel::core::context::Context &context, const camel::compile::name::NameTable &names,
-        const camel::core::module::ProgramExports &exports);
+    DeclarationCandidates(const camel::compile::name::NameTable &names);
 
     /// The adapter that supplies the candidates this source does not make itself.
     void setRest(OverloadCandidateSource *rest) { rest_ = rest; }
@@ -67,9 +65,7 @@ class DeclarationCandidates final : public OverloadCandidateSource {
     camel::core::type::Type *rangeArrayType() const override;
 
   private:
-    const camel::core::context::Context &context_;
     const camel::compile::name::NameTable &names_;
-    const camel::core::module::ProgramExports &exports_;
     OverloadCandidateSource *rest_ = nullptr;
 
     /// One candidate per declaration template of the entity's generic payload, in payload order.

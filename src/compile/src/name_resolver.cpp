@@ -255,24 +255,11 @@ Type *Builder::lookupTypeByRows(const Reference &ref, const AST::node_ptr_t &ast
         written,
         [&](auto &diag) { diag.at(ast->load()->tokenRange()); });
     if (answer.found.has_value()) {
-        NameResolution resolution;
-        resolution.kind = answer.found->type->code() == TypeCode::TypeFunc ? NameKind::TypeFunction
-                                                                           : NameKind::Type;
-        resolution.declaration = answer.found->type;
-        resolution.layer       = answer.row;
-        resolution.holds       = true;
-        resolution.candidates.push_back(
-            NameBinding{resolution.kind, answer.found->type, answer.row});
-        nameResolver_.record(ast->load()->origin(), std::move(resolution));
         if (!answer.found->reported) {
             return answer.found->type;
         }
         return report(answer.found->type, answer.found->declaredAt);
     }
-    NameResolution unresolved;
-    unresolved.layer = answer.row;
-    unresolved.gap   = NameGap::Unresolved;
-    nameResolver_.record(ast->load()->origin(), std::move(unresolved));
     if (wholeImportFailed_ || poisonedTypes_.contains(written)) {
         throw BuildAbortException();
     }
@@ -419,342 +406,13 @@ Builder::throughUsing(const std::string &written, const GCT::node_ptr_t &at) {
     return overloads;
 }
 
-namespace {
-
-void appendGraphBindings(
-    const graph_set_ptr_t &graphs, NameRow layer, std::vector<NameBinding> &bindings) {
-    if (graphs == nullptr) {
-        return;
-    }
-    for (const compile_graph_ptr_t &graph : *graphs) {
-        bindings.push_back(NameBinding{NameKind::Function, graph.get(), layer});
-    }
-}
-
-/// The rules of one operator group, each as its own candidate: a selector reads the signature
-/// of a rule, and which rule a call takes, not only that the name has a group.
-void appendOperatorRules(
-    const OperatorGroup *group, NameRow layer, std::vector<NameBinding> &bindings) {
-    if (group == nullptr) {
-        return;
-    }
-    for (const auto &[uri, rule] : group->resolvers()) {
-        if (rule) {
-            bindings.push_back(NameBinding{NameKind::Operator, rule.get(), layer});
-        }
-    }
-}
-
-/// The bindings an exported entity offers: every form the entity carries, each as its own
-/// declaration. An overload set's forms are all candidates; a plain entity is its one form.
-void appendEntityBindings(
-    const camel::core::module::entity &e, NameRow layer, std::vector<NameBinding> &bindings) {
-    using EntityAccess = camel::core::module::detail::EntityAccess;
-    if (const auto *set = EntityAccess::overloadSetOf(e)) {
-        if (set->ops) {
-            appendOperatorRules(set->ops.get(), layer, bindings);
-        }
-        if (set->graphs) {
-            appendGraphBindings(asCompileGraphSet(set->graphs), layer, bindings);
-        }
-        if (set->decorated) {
-            bindings.push_back(
-                NameBinding{NameKind::Decorated, asCompileGraph(set->decorated).get(), layer});
-        }
-        if (set->tmpls) {
-            for (const camel::compile::TemplatePtr &tmpl : camel::compile::templatesOfEntity(e)) {
-                bindings.push_back(NameBinding{NameKind::Generic, tmpl.get(), layer});
-            }
-        }
-        return;
-    }
-    if (EntityAccess::isNode(e)) {
-        auto *exported = static_cast<ExportedValue *>(EntityAccess::node(e));
-        bindings.push_back(
-            NameBinding{
-                NameKind::Value,
-                exported != nullptr ? exported->declaration : nullptr,
-                layer});
-        return;
-    }
-    if (EntityAccess::isDecoratedGraph(e)) {
-        auto decorated = asCompileGraph(EntityAccess::decoratedGraph(e));
-        bindings.push_back(NameBinding{NameKind::Decorated, decorated.get(), layer});
-    }
-    if (EntityAccess::isGraphSet(e)) {
-        appendGraphBindings(asCompileGraphSet(EntityAccess::graphSet(e)), layer, bindings);
-    }
-    if (EntityAccess::isGenericTemplate(e)) {
-        for (const camel::compile::TemplatePtr &tmpl : camel::compile::templatesOfEntity(e)) {
-            bindings.push_back(NameBinding{NameKind::Generic, tmpl.get(), layer});
-        }
-    }
-    if (e.isOperGroup()) {
-        appendOperatorRules(e.operGroup().get(), layer, bindings);
-    }
-    if (e.isValue()) {
-        bindings.push_back(NameBinding{NameKind::Value, nullptr, layer});
-    }
-}
-
-} // namespace
-
-void Builder::annotateBinding(NameBinding &binding) const {
-    if (binding.kind == NameKind::Function || binding.kind == NameKind::Decorated) {
-        auto *graph = static_cast<DraftGraphBuilder *>(const_cast<void *>(binding.declaration));
-        if (graph == nullptr) {
-            return;
-        }
-        binding.signature                      = graph->funcType();
-        const TopLevelDeclaration *declaration = nullptr;
-        if (binding.kind == NameKind::Decorated) {
-            // A decorated graph has no declaration of its own: the declaration is the function
-            // whose decorators made it, and that is the one whose `when` and defaults apply.
-            for (const auto &[base, candidate] : program_->topLevelFunctions_) {
-                auto made = decoratedOf_.find(base);
-                if (made != decoratedOf_.end() && made->second.get() == graph) {
-                    declaration = candidate;
-                    break;
-                }
-            }
-        } else {
-            if (auto known = program_->topLevelFunctions_.find(graph);
-                known != program_->topLevelFunctions_.end()) {
-                declaration = known->second;
-            }
-        }
-        if (declaration != nullptr && declaration->unit != nullptr &&
-            declaration->unit->tree != nullptr && declaration->gct != nullptr) {
-            binding.defaults = declaration->unit->tree->parameterDefaultsOf(declaration->gct);
-            binding.when     = declaration->unit->tree->whenOf(declaration->gct);
-        }
-        return;
-    }
-    if (binding.kind == NameKind::Generic) {
-        const auto *tmpl = static_cast<const camel::compile::Template *>(binding.declaration);
-        if (tmpl == nullptr) {
-            return;
-        }
-        binding.signature = tmpl->funcType;
-        binding.defaults  = tmpl->defaults;
-        binding.when      = tmpl->when;
-        return;
-    }
-    if (binding.kind == NameKind::Operator) {
-        const auto *rule =
-            static_cast<const camel::core::type::FuncTypeResolver *>(binding.declaration);
-        if (rule == nullptr) {
-            return;
-        }
-        binding.signature = rule->fixedSignature();
-        if (binding.signature == nullptr) {
-            binding.signature = rule->declaredSignature();
-        }
-        if (binding.signature == nullptr) {
-            binding.signature = rule->graftedSignature();
-        }
-    }
-}
-
-void Builder::recordOperatorResolution(
-    const std::string &written, const GCT::node_ptr_t &at, node_handle_t dref) {
-    const auto known = operatorOverloads_.find(dref);
-    const OperatorOverloads set =
-        known != operatorOverloads_.end() ? known->second : operatorOverloadsOf(written);
-    std::vector<NameBinding> bindings;
-    const auto layerOf = [&](const void *declaration) -> NameRow {
-        auto found = set.moduleOf.find(declaration);
-        if (found == set.moduleOf.end() || found->second.empty()) {
-            return NameRow::Module;
-        }
-        if (context_ != nullptr && context_->preludeModule() != nullptr &&
-            found->second == context_->preludeModule()->name()) {
-            return NameRow::Prelude;
-        }
-        // An operator takes its overloads from every binding an import brings, not from one
-        // import layer first (`name_layers.h`, EveryImport).
-        return NameRow::EveryImport;
-    };
-    for (const auto &graph : set.graphs) {
-        bindings.push_back(NameBinding{NameKind::Function, graph.get(), layerOf(graph.get())});
-    }
-    for (const auto &tmpl : set.templates) {
-        bindings.push_back(NameBinding{NameKind::Generic, tmpl->decl.get(), layerOf(tmpl.get())});
-    }
-    // The rules of the operator group. A group the program's own `from` declarations made is the
-    // own layer's; one an import brings (or the merged group of both) is the every-import layer.
-    const bool ownRules = [&] {
-        if (module_ == nullptr || !set.ops) {
-            return false;
-        }
-        if (auto own = ownNativeEntity(Reference(written));
-            own.has_value() && own->isOperGroup() && own->operGroup() == set.ops) {
-            return true;
-        }
-        return false;
-    }();
-    if (set.ops) {
-        for (const auto &[uri, rule] : set.ops->resolvers()) {
-            if (rule) {
-                bindings.push_back(
-                    NameBinding{
-                        NameKind::Operator,
-                        rule.get(),
-                        ownRules ? NameRow::Module : NameRow::EveryImport});
-            }
-        }
-    }
-    for (NameBinding &binding : bindings) {
-        annotateBinding(binding);
-    }
-    NameResolution resolution;
-    resolution.layer      = NameRow::EveryImport;
-    resolution.holds      = true;
-    resolution.candidates = bindings;
-    if (bindings.size() == 1) {
-        resolution.kind        = bindings.front().kind;
-        resolution.declaration = bindings.front().declaration;
-    } else if (bindings.size() > 1) {
-        resolution.kind = NameKind::OverloadSet;
-    }
-    nameResolver_.record(at->origin(), std::move(resolution));
-}
-
-void Builder::recordOverloadSet(
-    const GCT::node_ptr_t &at, const OperatorOverloads &set, NameRow layer, bool replace) {
-    std::vector<NameBinding> bindings;
-    for (const auto &graph : set.graphs) {
-        bindings.push_back(NameBinding{NameKind::Function, graph.get(), layer});
-    }
-    for (const auto &tmpl : set.templates) {
-        bindings.push_back(NameBinding{NameKind::Generic, tmpl->decl.get(), layer});
-    }
-    if (set.ops) {
-        appendOperatorRules(set.ops.get(), layer, bindings);
-    }
-    for (NameBinding &binding : bindings) {
-        annotateBinding(binding);
-    }
-    NameResolution resolution;
-    resolution.layer      = layer;
-    resolution.holds      = true;
-    resolution.candidates = bindings;
-    if (bindings.size() == 1) {
-        resolution.kind        = bindings.front().kind;
-        resolution.declaration = bindings.front().declaration;
-    } else if (bindings.size() > 1) {
-        resolution.kind = NameKind::OverloadSet;
-    }
-    if (replace) {
-        nameResolver_.replace(at->origin(), std::move(resolution));
-    } else {
-        nameResolver_.record(at->origin(), std::move(resolution));
-    }
-}
-
 Builder::ValueLookup Builder::resolveValueName(
     const std::string &written, const std::string &preludeName, const GCT::node_ptr_t &at) {
-    const camel::source::origin_id_t origin = at->origin();
     ValueLookup out;
 
-    const NameRow localLayer = declaredLocally(preludeName) ? NameRow::Local : NameRow::Module;
-
-    auto bindingsGap = [&](const std::vector<NameBinding> &bindings) -> NameGap {
-        for (const NameBinding &binding : bindings) {
-            if (binding.kind == NameKind::Generic) {
-                // The template is known; the instance a call chooses is built on demand.
-                return NameGap::LazyGraphInstance;
-            }
-            if (binding.kind == NameKind::Value && binding.declaration != nullptr) {
-                const auto *declaration =
-                    static_cast<const TopLevelDeclaration *>(binding.declaration);
-                if (declaration->state != BuildState::Built) {
-                    return NameGap::LazyGraphInstance;
-                }
-            }
-            if (binding.kind == NameKind::Function || binding.kind == NameKind::Decorated) {
-                auto *graph =
-                    static_cast<DraftGraphBuilder *>(const_cast<void *>(binding.declaration));
-                const auto known = program_->topLevelFunctions_.find(graph);
-                if (known != program_->topLevelFunctions_.end() &&
-                    known->second->state != BuildState::Built) {
-                    return NameGap::LazyGraphInstance;
-                }
-            }
-        }
-        return NameGap::None;
-    };
-
-    auto setGap = [&](ValueLookup &lookup, NameKind kind, NameGap gap, NameRow layer) {
-        NameResolution resolution;
-        resolution.kind   = kind;
-        resolution.layer  = layer;
-        resolution.gap    = gap;
-        resolution.holds  = gap != NameGap::Unresolved;
-        lookup.resolution = resolution;
-        nameResolver_.record(origin, std::move(resolution));
-    };
-
-    auto setResolution =
-        [&](ValueLookup &lookup, std::vector<NameBinding> bindings, NameRow layer, NameGap gap) {
-            if (gap == NameGap::None) {
-                gap = bindingsGap(bindings);
-            }
-            for (NameBinding &binding : bindings) {
-                annotateBinding(binding);
-            }
-            NameResolution resolution;
-            resolution.layer      = layer;
-            resolution.gap        = gap;
-            resolution.holds      = true;
-            resolution.candidates = bindings;
-            if (bindings.size() == 1) {
-                resolution.kind        = bindings.front().kind;
-                resolution.declaration = bindings.front().declaration;
-            } else if (bindings.size() > 1) {
-                resolution.kind = NameKind::OverloadSet;
-            }
-            lookup.resolution = resolution;
-            nameResolver_.record(origin, std::move(resolution));
-        };
-
-    auto addOverloads =
-        [&](const OperatorOverloads &set, NameRow layer, std::vector<NameBinding> &bindings) {
-            if (set.ops) {
-                appendOperatorRules(set.ops.get(), layer, bindings);
-            }
-            for (const auto &graph : set.graphs) {
-                bindings.push_back(NameBinding{NameKind::Function, graph.get(), layer});
-            }
-            for (const auto &tmpl : set.templates) {
-                bindings.push_back(NameBinding{NameKind::Generic, tmpl->decl.get(), layer});
-            }
-        };
-
-    auto addGeneric =
-        [&](const generic_ref_t &generic, NameRow layer, std::vector<NameBinding> &bindings) {
-            if (!generic.group()) {
-                return;
-            }
-            for (const auto &tmpl : *generic.group()) {
-                bindings.push_back(NameBinding{NameKind::Generic, tmpl->decl.get(), layer});
-            }
-        };
-
     if (auto optNode = nodeAt(preludeName); optNode.has_value()) {
-        out.form    = ValueLookup::Form::Node;
-        out.node    = optNode.value();
-        NameGap gap = NameGap::ParameterOrLet;
-        if (ssa_.find(nodeScope_, preludeName) != nullptr) {
-            gap = NameGap::SsaCurrentValue;
-        } else if (
-            const name::ModuleNames *names = currentNames();
-            names != nullptr && names->hasValue(preludeName)) {
-            // A value of the module's top level is built when first needed; the lookup may have
-            // built it just now, and the instance is what the later steps would have to see.
-            gap = NameGap::LazyGraphInstance;
-        }
-        setGap(out, NameKind::Value, gap, localLayer);
+        out.form = ValueLookup::Form::Node;
+        out.node = optNode.value();
         return out;
     }
 
@@ -783,18 +441,12 @@ Builder::ValueLookup Builder::resolveValueName(
     if (mergedOverloads.has_value()) {
         out.form      = ValueLookup::Form::Overloads;
         out.overloads = std::move(mergedOverloads);
-        std::vector<NameBinding> bindings;
-        addOverloads(*out.overloads, localLayer, bindings);
-        setResolution(out, std::move(bindings), localLayer, NameGap::None);
         return out;
     }
 
     if (auto optTemplate = genericAt(preludeName); optTemplate.has_value()) {
         out.form    = ValueLookup::Form::Generic;
         out.generic = optTemplate.value();
-        std::vector<NameBinding> bindings;
-        addGeneric(out.generic, localLayer, bindings);
-        setResolution(out, std::move(bindings), localLayer, NameGap::None);
         return out;
     }
 
@@ -821,9 +473,6 @@ Builder::ValueLookup Builder::resolveValueName(
     if (optDecorated.has_value()) {
         out.form      = ValueLookup::Form::Decorated;
         out.decorated = *optDecorated;
-        std::vector<NameBinding> bindings{
-            NameBinding{NameKind::Decorated, out.decorated.get(), localLayer}};
-        setResolution(out, std::move(bindings), localLayer, NameGap::None);
         return out;
     }
 
@@ -831,9 +480,6 @@ Builder::ValueLookup Builder::resolveValueName(
     if (optGraphs.has_value() && !optGraphs.value()->empty()) {
         out.form   = ValueLookup::Form::Graphs;
         out.graphs = *optGraphs;
-        std::vector<NameBinding> bindings;
-        appendGraphBindings(out.graphs, localLayer, bindings);
-        setResolution(out, std::move(bindings), localLayer, NameGap::None);
         return out;
     }
 
@@ -847,20 +493,9 @@ Builder::ValueLookup Builder::resolveValueName(
             if (!native.has_value()) {
                 continue;
             }
-            if (native->isOperGroup()) {
+            if (native->isOperGroup() || native->isValue()) {
                 out.form   = ValueLookup::Form::Native;
                 out.native = *native;
-                std::vector<NameBinding> bindings;
-                appendOperatorRules(native->operGroup().get(), NameRow::Module, bindings);
-                setResolution(out, std::move(bindings), NameRow::Module, NameGap::None);
-                return out;
-            }
-            if (native->isValue()) {
-                out.form   = ValueLookup::Form::Native;
-                out.native = *native;
-                std::vector<NameBinding> bindings{
-                    NameBinding{NameKind::Value, nullptr, NameRow::Module}};
-                setResolution(out, std::move(bindings), NameRow::Module, NameGap::None);
                 return out;
             }
         }
@@ -1020,7 +655,6 @@ Builder::ValueLookup Builder::resolveValueName(
     }();
 
     if (!answer.holds) {
-        setGap(out, NameKind::Unknown, NameGap::Unresolved, answer.row);
         return out;
     }
 
@@ -1030,26 +664,12 @@ Builder::ValueLookup Builder::resolveValueName(
         out              = std::move(*answer.found);
         out.importedName = true;
         out.builtinLayer = builtinLayer;
-        if (out.form == ValueLookup::Form::Opened) {
-            // A name of this module, opened by a `using namespace` of one of its namespaces.
-            setGap(out, NameKind::Namespace, NameGap::OpenedNamespace, answer.row);
-            return out;
-        }
-        std::vector<NameBinding> bindings;
-        if (out.entity.has_value()) {
-            appendEntityBindings(*out.entity, answer.row, bindings);
-        }
-        const NameGap gap = out.entity.has_value() && !bindings.empty()
-                                ? NameGap::None
-                                : NameGap::ImportWithoutExport;
-        setResolution(out, std::move(bindings), answer.row, gap);
         return out;
     }
 
     // A row that has the name stops the walk there, and an import of a name does not imply that
     // the imported module exported it (reported below).
     out.form = ValueLookup::Form::Entity;
-    setGap(out, NameKind::Unknown, NameGap::ImportWithoutExport, answer.row);
     return out;
 }
 
