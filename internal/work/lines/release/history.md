@@ -698,3 +698,7 @@
 - **AF 落点 `fb19bfaf24fb767b4e32123c10cccfa3e0ae34dc`**（00:50 推；父链 d6e8a5970d→c3d1942efd→fbf9aea9bb→073b21673f→fb19bfaf24）：`c3d1942efd`=1073（lane/C-1216-1073-fill-with-rest-signature）、`fbf9aea9bb`=1043（attr-key-identity）、`073b21673f`=1067（std-cpp-try-fault）、`fb19bfaf24`=1070（test-tidy-backends）；4 枝尖 is-ancestor rc=0；末条第二父 a4538354c1。关 1073/1043/1067/1070 四卡（用落点 sha、只 --remote origin）。
 - **下一步**：1060 单枝（0734768f1e，`--allow-revert` 只此枝；核 call_func.cpp blob==合并前尖）→ 1028 单独（换底到现尖，补 8 处 caller 已改成 enclosingTable，等 -Changed/点名读数）→ 974 换底 → 批 5（候选：974、1066 161775edc4、1068 d0539fcc5d（待换底重读）、908 954aa4264b、1080 603eb35e08、1082?、1085 两车道、1071 148a1ae7e05、679 5e4fa6561b、1028 新 sha）。
 - **批 5 纪律**：只收交回写明的 sha 且 -Changed 读数已出、无未登记新红；对届时尖重核 merge-tree。
+
+## 2026-12-29T01:05+08:00 文档批推 47f00d71de；一度提交在 docs-merge-tmp 上已恢复
+- 关 1073/1043/1067/1070 四卡 + AF 落点/1068/679/1085/1071 记录：docs/notes6（94b3942043、7a8ba7611f，cherry-pick 自误留在 docs-merge-tmp 上的 2a8fea7663/44ab3502e5）→ 合并形状推 integration = **47f00d71de**（00:57 左右）。起因：00:38 推后工作树停在 docs-merge-tmp，00:43/00:52 两笔提交落到那枝上；已 ff 回 docs/notes6 再 cherry-pick（文档内容相同、树净）；**以后每次推完即 `git checkout docs/notes6` 再动**。
+- 现尖 47f00d71de；1060 单枝（AG）00:52:2x 起、对 fb19bfaf24 编（`--allow-revert` 只此枝；唯一 RISK=call_func.cpp keptTip，seat 模拟已核；工具若报别的文件即停）；1028 已换底 d6e8、改 8 处 caller 为 enclosingTable、-Changed 在跑；974 换底随后。

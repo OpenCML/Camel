@@ -1905,3 +1905,10 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-29T00:53+08:00 1068 交回（lane-fact-layer）：644.7s→2.1s；待换底重读后进批 5
 - 枝 `lane/C-1216-1068-2@d0539fcc5d`（底 0dc0f72a66，1 笔 4 文件 +335/−46，树净）：`planStateComponents` 把只留最后一轮收集值的循环按状态分量规划、省 P/entry 两中间元组（轮末从状态槽写、退出用末状态重建）→ 1M 探针 644.713 s→2.075 s、前后都线性；四后端 1M 全 pass+golden（nvm 1631/fvm 1286/jit 1118/prl 1327 ms）；-Changed（底 0dc0f72a66，fast）1497 项 1470/3/24、NEW 0（3 红=378 既有）；ast-hashes/plan-fields/doc-links/guards/traces 全绿；tier/注释未动。**换底到 AF 落点 fb19bfaf24 后重跑 -Changed+四后端、交新 sha 进批 5**；`values.plan` slow 注释/tier 记 test-tidy 线；慢层 `value.deep_enum_chain.fvm`（2026-12-27 daily 慢层红 timeout）修后应转绿、等百读数不单跑。
+
+## 2026-12-29T00:56+08:00 关卡 C-1216-1074（c3d1942efd）：由 1073 同笔带修：arrangeable_fill_access 例 PASS 130.68 ms（与 oper_shape 同红例）；-Changed NEW 0。
+
+## 2026-12-29T01:10+08:00 1083 半页准做（lane-prl-each）：需求表整次共用、键带 program 序号、cut 只建一次
+- 回读（枝 lane/C-1216-1083-transpose-needs-once 从 511b ff 到 d6e8，6 文件未提交）：需求表原在 `TransposeState::calleeNeeds`（key=裸 GCGraph*+participates），只在 buildTransposeMember 两处 probe 循环（walk.cpp:241 `!inProbe`、291 `else if(needs==nullptr)`）写、真建 343 读、调用点 6 处；`buildReverseRuleMember` 清一次。键：图=GCGraph::id()+revision()、program 由 graphKeyOf 记序号并 ProgramHold（不写裸指针）、切半=源图键+half（原 buildSplitGraph 每次新建、state.callees 用 cut.backward 裸指针）。两处程序切换（call_func.cpp:101、walk.cpp:1898）读点都在恢复之后 → 键须显式带 program。
+- 方案：walk.h 增 `MemberGraphKey{id,revision,program 序号,half}`+needsOf/graphKeyOf/cutOf；walk.cpp 增 `TransposeShared`（needs/splits/programs+held/readWhileComputing），TransposeState 只留 shared_ptr；两 probe 循环合一（entry: computing/settled，轮内 seeded found 到不再增长；读 computing 计数→不记 settled，重跑 pass 到 readWhileComputing 不变且不增长）；cutOf 只建一次、log 存下命中回放同串；调用点换 needsOf。
+- **准做**（压到净增 ≤0）。**量具**：「报编译毫秒前后各一次」= `camel --time-phases` 的 compile 阶段 cpu_ns 在 `grad_vmap_f.cml` 基/枝各一次（计划条目墙钟可附不作判据）。**枝须换底到 47f00d71de 再重读**（现读数在 d6e8 底、不算数）；grad_vmap_f 仍 known fail(prints 2.0) 不变、期望不动。

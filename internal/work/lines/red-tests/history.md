@@ -1119,3 +1119,7 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 
 ## 2026-12-29T00:53+08:00 679 交回（lane-reds-448）：5e4fa6561b，批 5 候选；`->last` 限制待定
 - 枝 `lane/C-1216-679-tiles-loop-segments@5e4fa6561b7b`（底 3c868ff1afe，1 笔，树净；对 d6e8a5970d merge-tree 472375078d31 rc=0）：`graph_regions.cpp` insideLoop 只认整段降 LOOP、其余 LOOP 节点按自身资格+control 成段（含体内 PICK 臂）；非整段降 LOOP 的 norm+with 输入（条件结果/体结果/round）按区域上传下载；整段降路径与臂规未动。新用例 `test/cases/gpu/nofallback/loop_body.cml`（3 entry）；`loop.cml` 注释+AST 哈希；`gpu_scope.placement_*` 计数 7→12（规则 29 有原文新文依据）。读数：-Changed（底 3c868ff1afe，Check ast-hashes,doc-links）362 项 243/0/119、NEW 0、树净；慢层点名 14 条全 pass；before/after repeat 报告逐字节同（regions=1…输出 24.0,24.0）；guards/traces 过；RunCamel after run id 更正 20261229_004344_55236_zii0（不 004334）。**进批 5 候选**（对届时尖重核 merge-tree）。`->last` 流读/last_or 带常量 state 时 terminal lift 不适用、last_arr/append_arr/is_empty_arr 仍拒——**记此待定、不另开卡**（决策者要开再开）。
+
+## 2026-12-29T01:05+08:00 679 进批 5；1082 派 lane-reds-448
+- 679（5e4fa6561b）已交回进批 5；`->last`/`last_or` 带常量 state terminal-lift 限制记待定、不另开卡。
+- **1082**（std::cpp 流构造缺口：带流元组空间 take/first/zip、JOIN 几段接一条、流值进本机算子）派 lane-reds-448，先回半页（点名清单/同类/修法）；自绑 1082、从届时尖（47f00d71de）起枝；留意 1066 的 161775edc4 落没落。

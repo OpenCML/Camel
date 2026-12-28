@@ -561,3 +561,9 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - **1062 卡在 frontend-dedup**（原 1062 段 history 已挪回本线）。
 
 ## 2026-12-29T00:51+08:00 关卡 C-1216-1070（fb19bfaf24）：落 fb19bfaf24（lane/C-1216-1070-test-tidy-backends）：40 族删 52 条后端副本、每族加 backends；覆盖不变；净行数降幅与读数见 history；-Changed 无新红。
+
+## 2026-12-29T01:05+08:00 1071 交回（lane-moved-witness，45ec5d3df6）；覆盖边界 3 条按卡面删；1072 派
+- 枝 `lane/C-1216-1071-test-tidy-dups@45ec5d3df6`（底 fb19bfaf24，1 笔，只 6 个 test/plans +0/−84，树净）：删 7 条重复——`inline_cycle.reference`/`inline_cycle.splice_place`/`diffusion_step.seed7.twice`/`map_result_order.prl`/feat/compile `stream.interval_loop_not_materialised`/feat/opt `progen_check`/`rules.extract_keeps_no_unreachable_pure_node`；逐条 `loadPlanEntries` 合并 defaults 后核覆盖断言不弱（多条多 verify_script/normalizers），既有期望零改。净减 −84 行（非空 78+空 6），清单预估 −86 差 2 按实删报；moved-entries 8996→8989，0 added/7 removed/0 moved。
+- **覆盖边界 3 条（按卡面删；我默认照 1064 审计与卡面，已报决策者，未推翻）**：`rules.extract…` 唯一覆盖在 slow `stress/mm/gc`（该线暂停、快层不自动跑）；`stream.interval_loop…` 覆盖在 `perf/compile/stream`（不自动跑）；`progen_check` → `perf/opt/progen`（milestone，只点名/整层）。删后快层无自动覆盖，已记录。
+- 读数：-Changed（`-ChangedBase fb19bfaf24`，run 20261229_005218_41916_fc3o）447 项 302/1/144；`[NEW] 0`；唯一红 `opt.inline_cycle.within_call_no_pass` 在 379 表（非新红）；ast-hashes/plan-fields/doc-links 0、traces report-only、guards 0 above、树净；对届尖 merge-tree e8ac8106a5 rc=0。**进批 5 候选**。遗留空枝 `lane/C-1216-1071-redundant-entries`（0 commit）已令删。
+- **下一活 1072**（测试条目照抄固定字段提 [defaults]）派 lane-moved-witness，先回半页。

@@ -565,3 +565,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 批 4 第一次 EXIT=2：1060@0734768f1e would revert `src/stdlib/transforms/transpose/members/call_func.cpp`（keptTip；单公共祖先 14b08；merge-tree rc=0 树 70caaceb0893；diff 尖..合并树=26 文件、不含 call_func.cpp；因共享准备笔 8deba88ccd 的 include 行尖已有）。**D-1229-9 授权 `--allow-revert` 只 1060 只 call_func.cpp，放批 5，不换底**；落点后核该文件仍等于合并前尖。
 - 批 4 第二次 00:27:03 停前守卫 ratchet：`check-operator-uri-literals` 143→144（1066 的 `operator_rules.cpp` `std:op/stream` 字面量）；1066 出批，已问决策者豁免/改写法。
 - **974+1060 冲突**：`module_cache_interface_rows.plan.toml`（974 by-name vs 1060 删 para）→ 方案：1060 先单落（批 4 落点后；快车道若 no-compile 则快车道；--allow-revert 只此枝；核 call_func.cpp blob==合并前尖），然后 974 换底解冲突、-Changed 重读，再进批 5 主批。
+
+## 2026-12-29T00:59+08:00 关卡 C-1216-1060（f0eaa4b5dd）：落 f0eaa4b5dd：gate-static 12/13（只 document snippets 19/935 红→1080）；-Changed 2516 项、21 红全既有；26 文件 +189/−153（call_func.cpp 一枚 include 尖已有、blob==合并前 1dd0a3be）；Generate/guards/traces 过。
+
+## 2026-12-29T01:10+08:00 1060 落成 f0eaa4b5dd（AG）；1080 rebase 到它
+- 1060 单枝（AG，`--allow-revert`）00:52:2x 起、00:58 推 `f0eaa4b5dd`（父 47f00d71de+29320930e6；0734768f1e ancestor rc=0）；**call_func.cpp blob==合并前尖 `1dd0a3be69f5…`**；26 文件 +189/−153（call_func.cpp 如预期不在）；尖移动时并入我 3 笔文档后重并、只跑 doc-links；关 1060 卡。**1080 已 rebase 到 f0eaa4b5dd（`01fa6c340e`）**，-Generate→gate-static→-Changed→交回中。
