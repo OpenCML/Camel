@@ -1690,10 +1690,28 @@ class GCGraphManager {
 
     /// Registers an environment table set and its tables with the graph-space sweep: a set a
     /// Program attaches (`Program::setEnvTables`) is noted here, so the sweep can free the tables
-    /// and the set nothing marks. The attaching program is recorded as the owner of the set and
-    /// of each of its tables: the tables name no program themselves, and this record is how a
-    /// value's table names the program it was made in (`programForFacts`).
-    void noteEnvTableSet(const EnvTableSet *tables, const Program *program);
+    /// and the set nothing marks. The attaching program is recorded as the owner of the set, of
+    /// its root table and of each of its tables: the tables name no program themselves, and this
+    /// record is how a value's table names the program it was made in (`programForFacts`). The
+    /// program's root table is the table its entry value reads its names in: the graph of the
+    /// program's root is no entry of a module table, so the root table is recorded with the set
+    /// rather than looked up among the others.
+    void
+    noteEnvTableSet(const EnvTableSet *tables, const EnvTable *rootTable, const Program *program);
+    /// The table set the program `program` attached (`Program::setEnvTables`), or nullptr when it
+    /// attached none or has been freed. This is the one record a Program reads its table set from.
+    const EnvTableSet *envTableSetOf(const Program *program) const;
+    /// The root table recorded for `program` with its table set, or nullptr.
+    const EnvTable *envTableRootOf(const Program *program) const;
+    /// Drops the table-set record of `program`: called when the program takes another program's
+    /// place (an assigned copy attaches its own tables) or is freed.
+    void forgetEnvTableAttachment(const Program *program);
+    /// Traces the table set and root table `program` attached, as the program's own trace: the
+    /// program holds no pointer to them itself, so this is called from `Program::updateRefs` and
+    /// is how a program that no explicit root names (a closure program a graph version traces)
+    /// keeps its tables alive. A program that attached none is left alone.
+    void traceAttachedTables(
+        const Program *program, const camel::core::rtdata::Object::RefRelocator &relocate);
     /// The program that attached `tables` (`Program::setEnvTables`), or nullptr when no program
     /// did. A set belongs to one program; the returned program may have been freed since the
     /// attach (the set outlives it), so a caller compares the pointer or asks the graph space
@@ -1809,6 +1827,12 @@ class GCGraphManager {
     std::unordered_set<const EnvTable *> envTables_;
     std::unordered_map<const EnvTableSet *, const Program *> envTableSetOwners_;
     std::unordered_map<const EnvTable *, const Program *> envTableOwners_;
+    /// The table set and root table each program attached: what `Program::envTables` and
+    /// `Program::rootTable` read (one-line forwards to these rows). The set and its tables are
+    /// graph-space objects; while the program is rooted (it is in `programs_`) the manager marks
+    /// the set and its root table here, because a Program holds no table pointer of its own.
+    mutable std::unordered_map<const Program *, const EnvTableSet *> envTableSetOfProgram_;
+    mutable std::unordered_map<const Program *, const EnvTable *> envTableRootOfProgram_;
     /// Adds `program` to `queryable_` once; the caller holds `mutex_`.
     void publishLocked(const Program *program);
     /// The graphs that became readable (published or facts-visible) and the programs that hold

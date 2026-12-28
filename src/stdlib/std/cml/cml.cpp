@@ -782,7 +782,7 @@ class CmlPrinter {
             return;
         }
         entrySkip_.insert(ref);
-        auto *callee = program_.calleeOf(program_.tableForGraph(*root), *root, ref);
+        auto *callee = program_.calleeOf(program_.enclosingTable(*root), *root, ref);
         if (callee == nullptr) {
             return;
         }
@@ -829,7 +829,7 @@ class CmlPrinter {
                     }
                 } else if (node->kind == camel::runtime::GCNodeKind::Bind) {
                     GCGraph *target =
-                        program_.calleeOf(program_.tableForGraph(*graph), *graph, nodeView.ref);
+                        program_.calleeOf(program_.enclosingTable(*graph), *graph, nodeView.ref);
                     if (target != nullptr && lambdaGraphs_.contains(target)) {
                         ++lambdaClosureCount_[target];
                         lambdaSite_.try_emplace(target, nodeView.ref);
@@ -1313,7 +1313,7 @@ class CmlPrinter {
                                 node->kind != camel::runtime::GCNodeKind::Call)) {
             return nullptr;
         }
-        GCGraph *callee = program_.calleeOf(program_.tableForGraph(*graph), *graph, ref);
+        GCGraph *callee = program_.calleeOf(program_.enclosingTable(*graph), *graph, ref);
         if (callee == nullptr || callee->funcType() == nullptr) {
             return nullptr;
         }
@@ -4511,7 +4511,7 @@ class CmlPrinter {
 
     /// A closure: the lambda or function its bind names, with the captured values.
     Expr bindExpression(gc_node_ref_t ref) {
-        GCGraph *target = program_.calleeOf(program_.tableForGraph(*graph_), *graph_, ref);
+        GCGraph *target = program_.calleeOf(program_.enclosingTable(*graph_), *graph_, ref);
         if (target == nullptr) {
             fail(ref, "a closure whose function is not a graph of the program");
         }
@@ -5340,7 +5340,7 @@ class CmlPrinter {
     }
 
     Expr callExpression(gc_node_ref_t ref) {
-        GCGraph *callee = program_.calleeOf(program_.tableForGraph(*graph_), *graph_, ref);
+        GCGraph *callee = program_.calleeOf(program_.enclosingTable(*graph_), *graph_, ref);
         const camel::runtime::GCNode *node = graph_->node(ref);
         if (node->kind == camel::runtime::GCNodeKind::Call) {
             const auto with = graph_->withInputsOf(ref);

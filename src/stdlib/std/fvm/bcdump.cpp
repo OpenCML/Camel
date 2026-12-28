@@ -220,7 +220,7 @@ std::vector<ChainFacts> collectChainFacts(
                     if (it->second == Kind::Call) {
                         fact.calls.push_back(ref);
                         const auto *callee =
-                            program.calleeOf(program.tableForGraph(graph), graph, ref);
+                            program.calleeOf(program.enclosingTable(graph), graph, ref);
                         if (!fact.callees.empty())
                             fact.callees += ';';
                         fact.callees += callee != nullptr ? callee->mangledName() : "?";

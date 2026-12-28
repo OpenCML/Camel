@@ -349,16 +349,14 @@ class RuntimeGraphDraftSession {
     collectCommitClosure(bool withDrafts, size_t *rewrittenOut = nullptr) const;
     /// What a commit encodes: the graphs that get a new version (`fresh`, a graph -> its copy), the
     /// bytes allocated for each, the order they were allocated in, the graphs it asked for a
-    /// version (`changed`, the closure narrowed to what this commit changed), the function values
-    /// it cloned over graphs its program holds (`freshFunctions`), and the ids its table was bound
-    /// with so that the encoder could resolve them (`tableBound`).
+    /// version (`changed`, the closure narrowed to what this commit changed), and the ids its
+    /// table was bound with so that the encoder could resolve them (`tableBound`).
     struct CommitEncoding {
         std::vector<GCGraph *> changed;
         std::unordered_map<GCGraph *, GCGraph *> fresh;
         std::unordered_map<GCGraph *, size_t> bytes;
         std::vector<GCGraph *> order;
         std::vector<uint32_t> tableBound;
-        std::unordered_set<const ::Function *> freshFunctions;
     };
     /// The graphs this commit delivers: the closure, then what the program's holders reach beside
     /// it (`Program::holders`). `rewritten` is the count before the carry -- what this commit
@@ -379,17 +377,24 @@ class RuntimeGraphDraftSession {
     bool holdsGraphVersion(const GCGraph *graph) const;
     /// A version for every graph this commit changed, in the order they were allocated, and for
     /// every graph that reaches one: a function value names the program it resolves in, which must
-    /// hold that version too. The new program's environment tables are built here as well, before
-    /// the function values are bound, so every value that names a new graph version holds the
-    /// table of that version and the old program's values keep the old tables.
+    /// hold that version too. The new program's environment tables are built and attached here
+    /// before any graph is encoded: every function value the commit makes names its new graph
+    /// version and the table of that version from the start, and the old program's values keep
+    /// the old tables.
     void encodeChangedGraphs(
         Program *committed, const Program *base, const std::vector<GCGraph *> &closure,
         CommitEncoding &encoding);
     /// Builds the new program's environment tables from the old program's, with every entry whose
     /// graph this commit encoded naming the new version. The old program and its tables stay as
-    /// they were.
+    /// they were. The set is attached to `committed` here, before the encode: a static function
+    /// value the commit makes is made over the table this set derives for its graph.
     void rebuildCommittedEnvTables(
         Program *committed, const Program *base, const CommitEncoding &encoding);
+    /// The content of the graphs a commit is replacing, read from the drafts that hold it: the
+    /// tables are rebuilt before any graph is encoded, so the walk of the rebuild cannot read a
+    /// copy's graph. A graph with a draft answers from the draft, a graph the program holds from
+    /// itself (`EnvTableGraphContent`).
+    class CommitTableContent;
     /// The revision a copy carries: the one of the graph it was encoded from, or a new one when the
     /// content changed.
     void inheritDeliveredRevisions(const CommitEncoding &encoding) const;

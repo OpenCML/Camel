@@ -43,7 +43,7 @@ FoldLoop foldLoopOf(
             continue;
         }
         const rt::GCGraph *named =
-            program->calleeOf(program->tableForGraph(function), function, ref);
+            program->calleeOf(program->enclosingTable(function), function, ref);
         if (named != nullptr && named->name().rfind(kFoldInstancePrefix, 0) == 0) {
             fold = ref;
             break;

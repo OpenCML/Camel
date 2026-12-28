@@ -320,7 +320,7 @@ class CanonicalDocument {
                 }
                 if (graph->view().kindOf(ref) == camel::graph::NodeKind::Func) {
                     shape.callees.push_back(
-                        program_.calleeOf(program_.tableForGraph(*graph), *graph, ref));
+                        program_.calleeOf(program_.enclosingTable(*graph), *graph, ref));
                 } else if (
                     graph->view().contains(ref) &&
                     graph->view().kindOf(ref) == camel::graph::NodeKind::Data &&
@@ -1423,7 +1423,7 @@ class CanonicalDocument {
             break;
         }
         case camel::graph::NodeKind::Func: {
-            const auto *callee    = program_.calleeOf(program_.tableForGraph(*graph), *graph, ref);
+            const auto *callee    = program_.calleeOf(program_.enclosingTable(*graph), *graph, ref);
             value["callee"]       = callee == nullptr ? json(nullptr) : json(graphIds_.at(callee));
             break;
         }

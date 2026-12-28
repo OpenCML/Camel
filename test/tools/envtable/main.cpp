@@ -79,6 +79,21 @@ using camel::runtime::Program;
 
 int failures = 0;
 
+/// The entry some module table of `set` owns for the encoded key `encodedKey`, or nullptr: the
+/// key carries its module in its first field, so the set names the declaring table and the
+/// table answers for the entry.
+const EnvEntry *findEntry(const EnvTableSet *set, std::string_view encodedKey) {
+    if (set == nullptr) {
+        return nullptr;
+    }
+    const std::string_view module = camel::runtime::envEntryKeyModule(encodedKey);
+    if (module.empty()) {
+        return nullptr;
+    }
+    const EnvTable *table = set->table(module);
+    return table != nullptr ? table->lookup(encodedKey) : nullptr;
+}
+
 void check(bool condition, const std::string &what) {
     std::cout << (condition ? "ok   " : "FAIL ") << what << '\n';
     if (!condition) {
@@ -1069,10 +1084,10 @@ void checkCalleeRefs(const Program &program, const TableFacts &facts) {
                     graph->calleeIdOf(ref) == camel::runtime::kInvalidGraphId;
                 namedNodeResolves =
                     namedNodeResolves &&
-                    program.calleeOf(program.tableForGraph(*graph), *graph, ref) == hidden->graph;
+                    program.calleeOf(program.enclosingTable(*graph), *graph, ref) == hidden->graph;
                 namedNodeNameResolves =
                     namedNodeNameResolves &&
-                    program.calleeOfName(program.tableForGraph(*graph), name) == hidden->graph;
+                    program.calleeOfName(program.enclosingTable(*graph), name) == hidden->graph;
                 for (std::size_t i = 0; i < graph->refs().size(); ++i) {
                     if (graph->isNamedRef(i) && graph->refName(i) == name) {
                         namedRefInTable = true;
@@ -1156,10 +1171,10 @@ void checkTableCalls(const Program &program, const TableFacts &facts) {
                 const GCGraph *target = program.calleeOf(table, *caller, ref);
                 allResolve = allResolve && target != nullptr;
                 const EnvEntry *byKey =
-                    program.envTables()->findEntry(camel::core::symbolText(name));
+                    findEntry(program.envTables(), camel::core::symbolText(name));
                 allByKey = allByKey && byKey != nullptr && byKey->graph == target;
                 const EnvTable *targetTable =
-                    target != nullptr ? program.tableForGraph(target) : nullptr;
+                    target != nullptr ? program.enclosingTable(target) : nullptr;
                 const EnvTable *callerTable = table;
                 allCallersHaveTable = allCallersHaveTable && callerTable != nullptr;
                 allTablesMatch =
@@ -1193,7 +1208,7 @@ void checkFunctionTables(const Program &program, const TableFacts &facts) {
     auto *emptyClosure =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
     ::Function *fromProgram = ::Function::create(
-        hidden->graph, emptyClosure, heap, program.tableForGraph(hidden->graph));
+        hidden->graph, emptyClosure, heap, program.enclosingTable(hidden->graph));
     check(
         fromProgram->graph() == hidden->graph,
         "a function value made for an entry names that entry's graph");
@@ -1242,18 +1257,18 @@ void checkRebind(
     GCGraph *oldHidden = hidden->graph;
     const EnvTable *oldTable = facts.purelib;
     check(
-        program.calleeOf(program.tableForGraph(*caller), *caller, callRef) == oldHidden,
+        program.calleeOf(program.enclosingTable(*caller), *caller, callRef) == oldHidden,
         "before the change the caller's named call resolves to the old graph");
     auto &heap = camel::core::mm::autoSpace();
     auto *emptyClosure =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
     ::Function *oldFunction =
-        ::Function::create(oldHidden, emptyClosure, heap, program.tableForGraph(oldHidden));
+        ::Function::create(oldHidden, emptyClosure, heap, program.enclosingTable(oldHidden));
     check(
         oldFunction->graph() == oldHidden && oldFunction->envTable() == oldTable,
         "an old function value names the old graph and the old table");
     ::Function *oldCallerFunction =
-        ::Function::create(caller, emptyClosure, heap, program.tableForGraph(caller));
+        ::Function::create(caller, emptyClosure, heap, program.enclosingTable(caller));
     check(
         oldCallerFunction->graph() == caller && oldCallerFunction->envTable() == oldTable,
         "an old function value over the unchanged caller carries the old table");
@@ -1289,9 +1304,7 @@ void checkRebind(
         return;
     }
     const EnvEntry *newHiddenEntry =
-        next->envTables() != nullptr
-            ? next->envTables()->findEntry(camel::runtime::envEntryKey(hidden->key))
-            : nullptr;
+        findEntry(next->envTables(), camel::runtime::envEntryKey(hidden->key));
     GCGraph *newHidden = newHiddenEntry != nullptr ? newHiddenEntry->graph : nullptr;
     check(
         newHidden != nullptr && newHidden != oldHidden,
@@ -1302,28 +1315,28 @@ void checkRebind(
         "the caller graph is taken over unchanged, not re-encoded");
     check(
         newHidden != nullptr && newCaller != nullptr &&
-            next->calleeOf(next->tableForGraph(*newCaller), *newCaller, callRef) == newHidden,
+            next->calleeOf(next->enclosingTable(*newCaller), *newCaller, callRef) == newHidden,
         "the new program resolves the unchanged caller's named call to the new graph");
     check(
         newHidden != nullptr &&
-            next->calleeOfName(next->tableForGraph(*newCaller), hiddenName) == newHidden,
+            next->calleeOfName(next->enclosingTable(*newCaller), hiddenName) == newHidden,
         "the new program's named lookup answers the new graph");
     check(
-        program.calleeOf(program.tableForGraph(*caller), *caller, callRef) == oldHidden &&
-            program.calleeOfName(program.tableForGraph(*caller), hiddenName) == oldHidden,
+        program.calleeOf(program.enclosingTable(*caller), *caller, callRef) == oldHidden &&
+            program.calleeOfName(program.enclosingTable(*caller), hiddenName) == oldHidden,
         "the old program still resolves the caller's named call to the old graph");
     const EnvTable *newTable =
-        newHidden != nullptr ? next->tableForGraph(newHidden) : nullptr;
+        newHidden != nullptr ? next->enclosingTable(newHidden) : nullptr;
     check(
         newTable != nullptr && newTable != oldTable,
         "the new program's table is a new table");
     check(
-        program.tableForGraph(oldHidden) == oldTable &&
-            next->tableForGraph(caller) != nullptr,
+        program.enclosingTable(oldHidden) == oldTable &&
+            next->enclosingTable(caller) != nullptr,
         "the old program keeps its table and the caller has a table in the new program");
     ::Function *newFunction = newHidden != nullptr
                                   ? ::Function::create(
-                                        newHidden, emptyClosure, heap, next->tableForGraph(newHidden))
+                                        newHidden, emptyClosure, heap, next->enclosingTable(newHidden))
                                   : nullptr;
     check(
         newFunction != nullptr && newFunction->graph() == newHidden &&
@@ -1334,12 +1347,12 @@ void checkRebind(
         "the old function value still names the old graph and the old table");
     ::Function *newCallerFunction =
         newCaller != nullptr
-            ? ::Function::create(newCaller, emptyClosure, heap, next->tableForGraph(newCaller))
+            ? ::Function::create(newCaller, emptyClosure, heap, next->enclosingTable(newCaller))
             : nullptr;
     check(
         newCallerFunction != nullptr && newCallerFunction->graph() == newCaller &&
             newCallerFunction->envTable() != oldTable &&
-            newCallerFunction->envTable() == next->tableForGraph(newCaller),
+            newCallerFunction->envTable() == next->enclosingTable(newCaller),
         "a new function value over the unchanged caller carries the new table");
     check(
         newCallerFunction != nullptr && newHidden != nullptr &&
@@ -1438,7 +1451,7 @@ void checkValueRewrite(const Program &program, const context_ptr_t &context) {
     }
     check(
         namedCall != camel::runtime::kInvalidNodeRef &&
-            program.calleeOf(program.tableForGraph(*namedGraph), *namedGraph, namedCall) ==
+            program.calleeOf(program.enclosingTable(*namedGraph), *namedGraph, namedCall) ==
                 targetGraph,
         "the named caller calls target by name and the program resolves it to the old graph");
     if (namedCall == camel::runtime::kInvalidNodeRef) {
@@ -1558,10 +1571,10 @@ void checkValueRewrite(const Program &program, const context_ptr_t &context) {
         oldValue != nullptr && oldValue->graph() == targetGraph,
         "the old function value still names the old target graph");
     check(
-        next->calleeOf(next->tableForGraph(*namedGraph), *namedGraph, namedCall) == newTarget,
+        next->calleeOf(next->enclosingTable(*namedGraph), *namedGraph, namedCall) == newTarget,
         "the new program resolves the unchanged by-name caller to the new graph");
     check(
-        program.calleeOf(program.tableForGraph(*namedGraph), *namedGraph, namedCall) ==
+        program.calleeOf(program.enclosingTable(*namedGraph), *namedGraph, namedCall) ==
                 targetGraph &&
             program.graph(targetGraph->id()) == targetGraph,
         "the old program keeps its target and its resolution of the named call");

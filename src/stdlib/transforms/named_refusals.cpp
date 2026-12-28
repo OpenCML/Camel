@@ -92,7 +92,7 @@ camel::core::SequenceUse callSequenceUse(
                                : camel::core::SequenceUse::None;
     }
     if (node.kind == GCNodeKind::Func && program != nullptr && scope != nullptr && *scope) {
-        const GCGraph *callee = program->calleeOf(program->tableForGraph(function), function, ref);
+        const GCGraph *callee = program->calleeOf(program->enclosingTable(function), function, ref);
         if (callee != nullptr) {
             return scope->sequenceUseOf(*callee).value_or(camel::core::SequenceUse::None);
         }

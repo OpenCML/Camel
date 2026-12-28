@@ -185,7 +185,7 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // records the batched graphs in, and a call of the value cannot reach the lifted callees
     // recorded beside it (`Program::holdClosureOf`).
     const camel::runtime::EnvTable *table =
-        built.program != nullptr ? built.program->recordedTable(built.graph) : nullptr;
+        built.program != nullptr ? built.program->enclosingTable(built.graph) : nullptr;
     GUARD(table != nullptr, "the vmap value has no module table in the program it was made in");
     auto *result = ::Function::create(
         built.graph,

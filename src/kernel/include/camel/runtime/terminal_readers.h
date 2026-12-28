@@ -129,7 +129,7 @@ inline bool readsSequenceTerminally(
     return readsSequenceTerminallyWith(
         graph,
         [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+            return program != nullptr ? program->calleeOf(program->enclosingTable(at), at, node)
                                       : nullptr;
         },
         facts,
@@ -264,7 +264,7 @@ inline bool usesOfSequenceAreTerminal(
     return usesOfSequenceAreTerminalWith(
         graph,
         [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+            return program != nullptr ? program->calleeOf(program->enclosingTable(at), at, node)
                                       : nullptr;
         },
         facts,
@@ -386,7 +386,7 @@ inline bool loopDeliveredSequenceIsTerminal(
     return loopDeliveredSequenceIsTerminalWith(
         graph,
         [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+            return program != nullptr ? program->calleeOf(program->enclosingTable(at), at, node)
                                       : nullptr;
         },
         facts,
@@ -418,7 +418,7 @@ inline bool loopDeliveredSequenceAsksLastOrCount(
     return loopDeliveredSequenceAsksLastOrCountWith(
         graph,
         [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+            return program != nullptr ? program->calleeOf(program->enclosingTable(at), at, node)
                                       : nullptr;
         },
         facts,
@@ -454,7 +454,7 @@ inline bool loopDeliveredSequenceIsReadAtLast(
     return loopDeliveredSequenceIsReadAtLastWith(
         graph,
         [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+            return program != nullptr ? program->calleeOf(program->enclosingTable(at), at, node)
                                       : nullptr;
         },
         facts,
@@ -637,7 +637,7 @@ inline StreamConstruct firstStreamConstructForDerivative(
     return firstStreamConstructForDerivativeWith(
         graph,
         [program](const GCGraph &at, gc_node_ref_t node) -> const GCGraph * {
-            return program != nullptr ? program->calleeOf(program->tableForGraph(at), at, node)
+            return program != nullptr ? program->calleeOf(program->enclosingTable(at), at, node)
                                       : nullptr;
         },
         store,

@@ -249,11 +249,10 @@ void refuseInSaturateAction(const Handle *node, const char *site, const char *op
 /// Its closure is the opened function's, so the values it captured are captured still and a
 /// function that captures values commits like one that does not.
 ///
-/// Its type is the one the commit answers with (`F` of the `F!` the call's result type names), not
-/// the type `open` was given: a block head may write a function type of its own (graph-editing
-/// design, section 2: "when effects are added, the block head writes the new function type"), and
-/// the committed function is that type. The opened type is the fallback for the call that names
-/// none, where the two are the same type anyway.
+/// The value is answered with the type the commit answers with (`F` of the `F!` the call's result
+/// type names), not the type `open` was given: a block head may write a function type of its own
+/// (graph-editing design, section 2: "when effects are added, the block head writes the new
+/// function type"), and the committed function is that type.
 slot_t functionOf(TxnState &state, const Program *program, const TupleType *resultType) {
     auto *graph = program->root();
     if (graph == nullptr || state.function == nullptr) {
@@ -263,20 +262,15 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
             "the committed program has no root function",
             "<graph::commit>");
     }
-    // The program is held by no one but this call until the function is made.
+    // The program is held by no one but this call until the function is made. The value keeps the
+    // table its module has in the committed program; a root graph carries the committed program's
+    // root table.
     mm::NoCollectionScope noCollection;
-    const Type *declared = resultType != nullptr ? resultType->payloadType() : nullptr;
-    const FunctionType *committedType =
-        declared != nullptr && declared->code() == TypeCode::Function
-            ? static_cast<const FunctionType *>(declared)
-            : (state.functionType != nullptr ? static_cast<const FunctionType *>(state.functionType)
-                                             : nullptr);
-    auto *function =
-        static_cast<::Function *>(state.function->clone(mm::autoSpace(), committedType, false));
-    // The value keeps the table its module has in the committed program; a root graph carries the
-    // committed program's root table.
-    const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*program, graph);
-    function->rebind(graph, table);
+    auto *function = ::Function::createOver(
+        *state.function,
+        graph,
+        mm::autoSpace(),
+        camel::runtime::holderTableOf(*program, graph));
     return makeOkAt(std::source_location::current(), toSlot(function), resultType);
 }
 

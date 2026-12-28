@@ -5514,9 +5514,9 @@ CAMEL_FACT_KIND(
                                               : camel::core::SequenceUse::None;
                 };
                 // A plan is resolved for every by-name call the graph makes: the target is read
-                // through the environment table, which a commit may rebind without the caller
-                // graph moving. Reporting those names lets the store ask the same table again
-                // and drop this plan when a binding names another graph version.
+                // through the environment table, which a commit may replace with a new table
+                // without the caller graph moving. Reporting those names lets the store ask the
+                // same table again and drop this plan when a binding names another graph version.
                 if (access.name) {
                     for (size_t ref = 0; ref < frozen->nodeCount(); ++ref) {
                         const camel::core::SymId name =
