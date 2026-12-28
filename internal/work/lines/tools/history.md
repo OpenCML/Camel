@@ -609,3 +609,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 决策者：**386 只测了 fvm（6711 条），它的红表不含 nvm、jit、prl**。照它比，别的后端早有的 8 条会被误当新红。**已修并推上（fsh-dev `d524d19e02`）：红表没测的后端从最近一份「全后端」的表补；留存也总留住那一份。** 所以**基线说法改成「最近一份红表，工具自己补齐」，不要手工拿 386 表比；还没合到这笔的车道，非 fvm 的红对 385 表核。**
 - 已转两合并位与 13 条在飞车道（lane-fmt/kernel-tidy/loop-delivery/moved-witness/exec-unify/stream-s3-fuse/prl-each/nvm-residual/fact-layer/frontend-typing/rule-engine-b/reds-448 等）。
 - 另 [function-value] 1118：只补表重建没奏效→**下一步先查键本身**（`@stdlib#2/prelude.cml` + `range_count`；表里没有？还是表里有但模块身份/签名写法与键不同？），**把那张图自己的表、它的来源图的表各打印一次，对键比，半小时内报哪一种**；已转 lane-graph-fuse。
+
+## 2026-12-29T08:02+08:00 D-1229-79 [tools]：981 是晋级工具，决策者认领，不派车道
+- 决策者：**981 是晋级工具，我认领，不派车道。**（卡 C-1216-981 留在 defects；不派任何车道做；空槽另选 1101 已办。）
