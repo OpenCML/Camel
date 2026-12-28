@@ -756,6 +756,10 @@ void Builder::reportProgramReferences() const {
 
 void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnostics_ptr_t diags) {
     ensureRootGraph();
+    // A module's catalogue declaration facts were read from its record by the context's program
+    // (the only program whose declarations are read from records before parsing): a program of
+    // its own declares the same module from the same facts.
+    adoptCatalogueDeclarations(*module);
     // The tags and resources a record states outside the declaration catalogue are declared
     // before the module's names are read: a declaration row of the module may name one of them.
     declareCatalogueAuxRows(module);

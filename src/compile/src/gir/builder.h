@@ -618,6 +618,14 @@ class Builder {
     /// and a resource an atomic clause touches are looked up there. A unit's rows are installed
     /// once; a second call for the same module declares nothing.
     void declareCatalogueAuxRows(const camel::core::module::module_ptr_t &module);
+    /// Adopts the catalogue declaration facts the context's program read from this module's
+    /// record into the program this builder builds: the operator declarations a record states as
+    /// facts, the tag and resource rows it states and the declaration rows it carries are the
+    /// module's declaration data, and a program of its own that declares the module again reads
+    /// them here, so the second declaration is the one the first made. Called by `declareModule`
+    /// for the module it declares; the facts' signature cells are shared, so each row's signature
+    /// decodes once in the process.
+    void adoptCatalogueDeclarations(const camel::core::module::Module &module);
     /// Reads the record of a unit whose source is not parsed and rebuilds its declarations from
     /// the catalogue the record carries: every row slice is parsed as the source text the row
     /// names, lowered into one construction tree in the order the rows stand in the source, and

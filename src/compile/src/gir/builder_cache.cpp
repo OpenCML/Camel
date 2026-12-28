@@ -2101,6 +2101,42 @@ bool catalogueAuxRowStatesFacts(const CatalogueRow &row) {
 
 } // namespace
 
+void Builder::adoptCatalogueDeclarations(const camel::core::module::Module &module) {
+    if (program_ == nullptr || context_ == nullptr) {
+        return;
+    }
+    // A unit's record is read before its source only while the entry program is being compiled
+    // (`cacheEntryCompiling_`), and that program's builder is the context's own (`Builder::of`).
+    // The declaration data the record carries is the module's, not that program's: the builder
+    // that declares the module in a program of its own takes it from the context's builder.
+    if (!context_->graphBuildSession()) {
+        return;
+    }
+    const Builder &session = Builder::of(context_);
+    if (&session == this || session.program_ == nullptr) {
+        return;
+    }
+    const ProgramState &from = *session.program_;
+    if (const auto facts = from.catalogueNativeOperators_.find(&module);
+        facts != from.catalogueNativeOperators_.end()) {
+        program_->catalogueNativeOperators_.try_emplace(&module, facts->second);
+    }
+    if (const auto aux = from.catalogueAuxRows_.find(&module);
+        aux != from.catalogueAuxRows_.end()) {
+        program_->catalogueAuxRows_.try_emplace(&module, aux->second);
+    }
+    if (const auto rows = from.catalogueFactRows_.find(&module);
+        rows != from.catalogueFactRows_.end()) {
+        program_->catalogueFactRows_.try_emplace(&module, rows->second);
+    }
+    if (from.catalogueDeclaredModules_.contains(&module)) {
+        program_->catalogueDeclaredModules_.insert(&module);
+    }
+    if (from.catalogueFactModules_.contains(&module)) {
+        program_->catalogueFactModules_.insert(&module);
+    }
+}
+
 bool Builder::readCatalogueDeclarations(
     const camel::core::module::module_ptr_t &module,
     std::unique_ptr<camel::compile::gct::Tree> &tree,
