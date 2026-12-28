@@ -62,13 +62,13 @@ const home = path.dirname(path.dirname(camel))
 
 const UNITS = [
     'analysis', 'array', 'autodiff', 'bytes', 'ckpt', 'columns', 'debug', 'env', 'fs', 'graph',
-    'hash', 'hot', 'io', 'jit', 'json', 'laws', 'math', 'nn', 'onnx', 'opt', 'optim', 'para',
+    'hash', 'hot', 'io', 'jit', 'json', 'laws', 'math', 'nn', 'onnx', 'opt', 'optim',
     'perf', 'prelude', 'process', 'pyplot', 'python', 'random', 're', 'rewrite', 'rules',
     'schedule', 'sim', 'state', 'statistics', 'std', 'str', 'tensor', 'tensor_definitions',
     'test_support', 'this', 'tiles', 'time', 'transforms', 'tree', 'types', 'vjp',
     'rulesets.int8', 'rulesets.jvp', 'rulesets.transpose', 'rulesets.vmap', 'rulesets.probe_missing',
 ]
-if (UNITS.length !== 52) {
+if (UNITS.length !== 51) {
     throw new Error(`the unit list has ${UNITS.length} entries`)
 }
 

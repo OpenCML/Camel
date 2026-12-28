@@ -6,6 +6,12 @@
 // takes the program as an argument, so a fixture that imports one module must yield that one module,
 // whatever `src/stdlib` holds. The zero case is pinned too -- a module that declares nothing stays in
 // the set with a count of 0 instead of being dropped or raised over (the engine module `autodiff`).
+//
+// The last two tests read the other half of the same checker: a C++ export may name its operator by
+// the definition's own name (`exportEntity(Reference(std::string(definition->name)), group)`), and
+// the loop that binds the definition has to ask `isDeclaredOperator` for the same name before the
+// export, or a declared operator would be exported beside its declaration. A fixture with the guard
+// passes, one without it is reported.
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,7 +19,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { declarationModules } from '../../scripts/stdlib-declarations.mjs'
+import { analyseCpp, declarationModules, definitionNameExportProblems } from '../../scripts/stdlib-declarations.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const LOADED_BY = path.join(ROOT, 'test', 'cases', 'modules', 'stdlib', 'registry_all.cml')
@@ -86,5 +92,57 @@ test('a module that declares nothing is reported with 0, not dropped and not thr
     )
     for (const [name, count] of counts) {
         assert.ok(Number.isInteger(count) && count >= 0, `${name}: ${count} is not a count`)
+    }
+})
+
+// The shape of a module's `load`: a loop over the registry, a definition found for its group, and
+// the export under the definition's own name. `guard` writes the isDeclaredOperator clause of the
+// `if` around the export or leaves it out.
+const DEFINITION_NAME_FIXTURE = (guard) => `#include <string>
+
+void load(OpRegistry &registry) {
+    for (const auto &group : registry.operatorGroups("fixture")) {
+        const auto *definition = registry.find(group->name());
+        if (definition != nullptr && !definition->name.empty()${guard ? ' && !isDeclaredOperator(definition->name)' : ''}) {
+            exportEntity(Reference(std::string(definition->name)), group);
+        }
+    }
+}
+`
+
+function definitionNameFixture(guard) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-definition-name-'))
+    fs.writeFileSync(path.join(dir, 'module.cpp'), DEFINITION_NAME_FIXTURE(guard))
+    return dir
+}
+
+test('a definition-name export that asks isDeclaredOperator of the same name passes', () => {
+    const dir = definitionNameFixture(true)
+    try {
+        const analysis = analyseCpp(dir)
+        const call = analysis.exports.find((each) => each.definitionName === 'definition')
+        assert.ok(call, 'the export under the definition name was not read from the fixture')
+        assert.equal(call.loopVariable, 'definition', 'the definition-name export is not read as a loop variable')
+        assert.equal(call.guarded, true, 'the isDeclaredOperator guard before the export was not read')
+        assert.deepEqual(definitionNameExportProblems('fixture', analysis), [])
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true })
+    }
+})
+
+test('a definition-name export without isDeclaredOperator is reported', () => {
+    const dir = definitionNameFixture(false)
+    try {
+        const analysis = analyseCpp(dir)
+        const call = analysis.exports.find((each) => each.definitionName === 'definition')
+        assert.ok(call, 'the export under the definition name was not read from the fixture')
+        assert.equal(call.loopVariable, 'definition', 'the definition-name export is not read as a loop variable')
+        assert.equal(call.guarded, false, 'the fixture has no isDeclaredOperator guard, so none can be read')
+        const problems = definitionNameExportProblems('fixture', analysis)
+        assert.equal(problems.length, 1, `expected one problem, got ${problems.length}: ${problems.join('; ')}`)
+        assert.match(problems[0], /definition->name/)
+        assert.match(problems[0], /isDeclaredOperator/)
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true })
     }
 })

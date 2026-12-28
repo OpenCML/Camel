@@ -52,10 +52,7 @@ slot_t transposeFunctionValue(
 /// and asks here instead of naming the module.
 camel::core::RuleFamily transposeRuleFamily();
 
-/// The operator groups this module adds to `transforms:transpose`.
-const std::vector<oper_group_ptr_t> &transposeOperatorGroups();
-
-/// The kernels of those groups, merged into the module's table by `operatorKernels`.
+/// The kernel of `transforms:transpose`, merged into the module's table by `operatorKernels`.
 std::unordered_map<std::string, operator_t> transposeOperatorKernels();
 
 /// Files the reverse-mode rule set as a host of `reinterp`, so `reinterp<transpose_rules>(f)` is

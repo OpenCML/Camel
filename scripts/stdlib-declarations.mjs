@@ -44,7 +44,13 @@
 //      they may not export a declared name, and a computed entry with no exported group is a
 //      signature the declaration does not back. `git grep -n exportEntity modules/<module>`
 //      shows the calls; this check resolves the loops over `get*Groups()` so it also sees the
-//      groups exported by `exportEntity(group->name(), group)`.
+//      groups exported by `exportEntity(group->name(), group)`. An export may also name its
+//      operator by the definition's own name (`exportEntity(Reference(std::string(definition->name)),
+//      group)`), beside the group's name: that name is the table's, not a literal, so it is read
+//      as the loop variable's, and the loop has to have asked `isDeclaredOperator` for the same
+//      name before the export. With the declared names skipped, the name is a registered one,
+//      and `--verify-ops` holds every registered operator to the declarations and the computed
+//      signatures, so the name is a computed signature.
 //
 // And one check for the registry as a whole:
 //
@@ -828,6 +834,21 @@ function analyseCpp(dir) {
             loopFunctions.set(match[1], text.slice(open + 1, close))
         }
 
+        // Every `for (...)` body in the file. A name an export takes from a variable (`X->name`)
+        // is read from the loop around it, and the loop has to ask `isDeclaredOperator(X->name)`
+        // for that same name before the export, or a declared operator would be exported beside
+        // its declaration.
+        const loopsInFile = []
+        for (const match of text.matchAll(/\bfor\s*\(/g)) {
+            const close = matchDelimiter(text, match.index + match[0].length - 1)
+            if (close < 0) continue
+            const brace = text.indexOf('{', close)
+            if (brace < 0) continue
+            const end = matchDelimiter(text, brace)
+            if (end < 0) continue
+            loopsInFile.push({ start: match.index, bodyStart: brace, end })
+        }
+
         for (const match of text.matchAll(/\bexportEntity\s*\(/g)) {
             const open = match.index + match[0].length - 1
             const close = matchDelimiter(text, open)
@@ -836,16 +857,43 @@ function analyseCpp(dir) {
             const literal = body.match(/^\s*"([^"]*)"/)
             const reference = body.match(/^\s*Reference\s*\(\s*"([^"]*)"\s*\)/)
             const loop = body.match(/^\s*([A-Za-z_]\w*)\s*->\s*name\s*\(\s*\)/)
+            // `Reference(std::string(definition->name))`: the operator group exported under the
+            // name its definition gives it (`tensor` writes the sign's name, `__mul__`, and the
+            // definition's own, `multiply`). The name is the table's, not a literal, so it is
+            // read the way `group->name()` is: a loop variable's name.
+            const definition = body.match(
+                /^\s*Reference\s*\(\s*(?:std\s*::\s*)?string\s*\(\s*([A-Za-z_]\w*)\s*->\s*name\s*(?:\(\s*\))?\s*\)\s*\)/,
+            )
             // `Reference(std::vector<std::string>{"Tensor"}, ...)`: the same operator under a
             // type namespace (see the comment above).
             const alias = body.match(
                 /^\s*Reference\s*\(\s*(?:std\s*::\s*)?vector\s*<\s*(?:std\s*::\s*)?string\s*>\s*\{\s*"([^"]+)"\s*\}\s*,\s*(?:"([^"]+)"|([A-Za-z_]\w*)\s*->\s*name\s*\(\s*\))\s*\)/,
             )
+            // The guard a definition-name export needs: the `for` loop that binds the definition
+            // has to ask `isDeclaredOperator` for the same name before this call.
+            let guarded = null
+            if (definition) {
+                const variable = definition[1]
+                const enclosing = loopsInFile
+                    .filter(
+                        (each) =>
+                            each.start < match.index && match.index < each.end && each.bodyStart < match.index,
+                    )
+                    .sort((a, b) => b.start - a.start)[0]
+                const before = enclosing
+                    ? text.slice(enclosing.bodyStart, match.index)
+                    : text.slice(text.lastIndexOf('\n}\n', match.index) + 1, match.index)
+                guarded = new RegExp(
+                    `\\bisDeclaredOperators?\\s*\\(\\s*${variable}\\s*->\\s*name\\s*(?:\\(\\s*\\))?\\s*\\)`,
+                ).test(before)
+            }
             exports.push({
                 file: relativeFile,
                 line: lineAt(text, open),
                 name: literal ? literal[1] : reference ? reference[1] : null,
-                loopVariable: loop ? loop[1] : null,
+                loopVariable: loop ? loop[1] : definition ? definition[1] : null,
+                definitionName: definition ? definition[1] : null,
+                guarded,
                 alias: alias ? { prefix: alias[1], leaf: alias[2] || null } : null,
             })
         }
@@ -929,6 +977,26 @@ function loopGroupNames(loop, analysis) {
         if (analysis.factories.has(match[1])) names.push(match[2])
     }
     return names
+}
+
+// A name an export takes from a definition (`Reference(std::string(X->name))`): the loop that
+// binds `X` has to ask `isDeclaredOperator(X->name)` for the same name before the export, so the
+// groups a declaration names are not exported beside it. The rest is the registry loop's rule: a
+// name that is not declared is a registered one, and `--verify-ops` holds every registered
+// operator to the declarations and the computed signatures, so the name a definition gives is a
+// computed signature. Returns the problem lines so a fixture source can be checked without the
+// tree.
+function definitionNameExportProblems(moduleName, analysis) {
+    const problems = []
+    for (const exportedCall of analysis.exports) {
+        if (!exportedCall.definitionName || exportedCall.guarded) continue
+        problems.push(
+            `${exportedCall.file}:${exportedCall.line}: the migrated module '${moduleName}' exports ` +
+                `'${exportedCall.definitionName}->name' without first asking isDeclaredOperator for the same name; ` +
+                `a declared operator would be exported beside its declaration`,
+        )
+    }
+    return problems
 }
 
 // ---- the checks -----------------------------------------------------------------------------
@@ -1042,7 +1110,10 @@ function staticChecks() {
         }
 
         // (4) the export group is the declaration's: C++ may export only computed names, and a
-        // type-qualified alias (`Tensor.shape`) is not an export group of its own.
+        // type-qualified alias (`Tensor.shape`) is not an export group of its own. An export that
+        // names its operator by the definition's own name is read as the loop variable's, guarded
+        // by `isDeclaredOperator` for the same name (definitionNameExportProblems).
+        problems.push(...definitionNameExportProblems(module.name, analysis))
         const exported = new Set()
         for (const exportedCall of analysis.exports) {
             if (exportedCall.alias) continue
@@ -1253,4 +1324,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     main()
 }
 
-export { staticChecks, verifyOps, declarationModules, declarationFile, readDeclarations, readReferenceModules }
+export {
+    staticChecks,
+    verifyOps,
+    declarationModules,
+    declarationFile,
+    readDeclarations,
+    readReferenceModules,
+    analyseCpp,
+    definitionNameExportProblems,
+}

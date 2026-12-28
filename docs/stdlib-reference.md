@@ -69,7 +69,6 @@ Not in this reference: the profiler (`perf`).
 | [hash](#hash) | `import { ... } from hash` | C++ |
 | [state](#state) | `import { ... } from state` | C++ |
 | [re](#re) | `import { ... } from re` | C++ |
-| [para](#para) | `import { ... } from para` | C++ |
 | [test_support](#test_support) | `import { ... } from test_support` | C++ |
 | [this](#this) | `import { ... } from this` | C++ |
 | [graph](#graph) | `import { ... } from graph` | C++ |
@@ -112,7 +111,6 @@ Not in this reference: the profiler (`perf`).
 | [hash](#hash) | `import { ... } from hash` |  |
 | [state](#state) | `import { ... } from state` |  |
 | [re](#re) | `import { ... } from re` |  |
-| [para](#para) | `import { ... } from para` |  |
 | [test_support](#test_support) | `import { ... } from test_support` |  |
 | [this](#this) | `import { ... } from this` |  |
 | [graph](#graph) | `import { ... } from graph` |  |
@@ -9311,21 +9309,6 @@ no match.
 
 - Failure: fault `RegexInvalid` when pattern is not a regular expression.
 - Example: `'a1b22c'->split<'[0-9]+'>` gives `['a', 'b', 'c']`
-
-<a id="para"></a>
-
-## `para`: unordered iteration
-
-The module declares nothing: iteration whose rounds have no order among them is written by the
-program itself as `each`, and the fold family lives in the prelude. An `each` says at the
-repetition that the rounds have no order among them, that a round's effects are the callback's,
-and that a round's value is thrown away; a reader takes it from the node's kind rather than from
-a declaration.
-
-The module stays registered: a program may `import para`, the standard library's module list is
-its own answer, and a module that declares no name and registers no operator costs nothing. It
-keeps no kernel, no executor and no resource (the one operator that had a kernel here left for
-`test_support`).
 
 <a id="test_support"></a>
 

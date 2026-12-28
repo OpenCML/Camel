@@ -300,15 +300,6 @@ const MODULES = [
         declaration: true,
     },
     {
-        name: 'para',
-        title: '`para`: unordered iteration',
-        kind: 'cpp',
-        // The declarations of `rendezvous` and of the two names that take the element type of
-        // their array argument.
-        source: 'para.cml',
-        declaration: true,
-    },
-    {
         name: 'test_support',
         title: '`test_support`: the facilities of a test',
         kind: 'cpp',
@@ -370,12 +361,10 @@ const MODULES = [
         // 6.4): the kernels, the executor and the pass live in src/stdlib/jit/, and the module keeps
         // no signature file of its own -- a declaration cannot write a rest parameter with a type,
         // so `exec` names one parameter and the kernel reads the arguments as the function's list.
-        // The C++ side registers the pass and no operator, and this entry is why it is not an
-        // operator module; `passes_only` holds it to the two things such a module must have (a
-        // `registerModulePass` under its own directory and a declaration of it in `jit.cml`).
+        // The C++ side registers both names, so the declarations are checked against the operators
+        // a `#jit` call and a pipeline reach, like every other operator module's.
         source: 'jit.cml',
         declaration: true,
-        passes_only: true,
     },
     {
         name: 'pyplot',

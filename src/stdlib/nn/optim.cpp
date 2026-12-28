@@ -36,6 +36,7 @@
 #include <optional>
 #include <source_location>
 #include <span>
+#include <stdexcept>
 #include <string_view>
 
 namespace camel::nn {
@@ -853,22 +854,30 @@ const OptimizerKernel kOptimizerKernels[] = {
 
 std::string uriOf(std::string_view key) { return "nn:" + std::string(key); }
 
+/// The group one optimizer's declaration calls: the entry of that name carries the URI and the
+/// resolver, so a group and its kernel cannot drift apart. `optimizerOperatorGroups` writes the
+/// names out as literals, which is how the declarations of `nn.cml` are read against the groups
+/// the module exports.
+oper_group_ptr_t optimizerOperatorGroup(std::string_view key) {
+    for (const OptimizerKernel &entry : kOptimizerKernels) {
+        if (entry.key == key && entry.resolver) {
+            return OperatorGroup::create(
+                std::string(key),
+                {{uriOf(key), std::make_shared<OptimizerResolver>(*entry.resolver)}});
+        }
+    }
+    throw std::logic_error(
+        "nn: no optimizer kernel with a resolver is named '" + std::string(key) + "'");
+}
+
 } // namespace
 
 const std::vector<oper_group_ptr_t> &optimizerOperatorGroups() {
-    static const std::vector<oper_group_ptr_t> groups = [] {
-        std::vector<oper_group_ptr_t> made;
-        for (const OptimizerKernel &entry : kOptimizerKernels) {
-            if (!entry.resolver) {
-                continue;
-            }
-            made.push_back(
-                OperatorGroup::create(
-                    std::string(entry.key),
-                    {{uriOf(entry.key), std::make_shared<OptimizerResolver>(*entry.resolver)}}));
-        }
-        return made;
-    }();
+    static const std::vector<oper_group_ptr_t> groups = {
+        optimizerOperatorGroup("sgd"),
+        optimizerOperatorGroup("adam_state"),
+        optimizerOperatorGroup("adam"),
+    };
     return groups;
 }
 
