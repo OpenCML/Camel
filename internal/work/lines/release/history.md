@@ -715,3 +715,9 @@
 
 ## 2026-12-29T01:10+08:00 GitHub ssh 不通（01:05 起）：文档 push 与 1028 起批受阻
 - 01:05 起 seat-1 与我都 ssh git@github.com 超时（20.205.243.160:443；TCP 443 通）；`git push`/`ls-remote` 失败 `Could not read from remote repository`；88zjwei 构建机 ssh 正常。**影响**：我文档批（已本地合 docs-merge-tmp 对 16f7ffe05e，只 internal/work）push 待恢复；1028 单枝预核已过（对 16f7ffe05e merge-tree rc=0 树 95ea0e2bf217…、无 revertRisk），seat-1 每 ~1 分钟重试、一通即起。**默认：不绕路，等恢复；15 分钟仍不通再报决策者**（已报）。本地 origin/integration=16f7ffe05e 为各方共用参考。
+
+## 2026-12-29T01:16+08:00 1071 快车道落 ec9b0eb20e3d；SSH 恢复（01:11:4x）；文档批 46974387c7；1050 加一笔
+- **SSH 恢复**（seat-1 报 01:11:4x）；我 01:11:42 ssh 重试仍失败→按 D-1229-26 走 https 推文档批 16f7ffe05e→**46974387c7**（只 internal/work；hooks 照常；凭据 git 自取不打印；推后未改远端配置）；随后 ssh 复通，后续用 origin。
+- 1071 快车道落 **`ec9b0eb20e3d`**（01:15:49，第二父 3ddeaebbbb、父 46974387c7；4 文件 −62；no compile；moved-entries 0/5/0）；关 1071 卡。
+- **1028 单枝**（seat-1）01:12:3x 起（pin 7bebe7790735，--atomic）；**晋级 382**（pin 16f7ffe05e，run 20261229_010328_54824_sq2w）01:16 `phase measure 12m48s`。
+- **1050 加一笔准**（lane-exec-unify）：`typeof x` 在泛型实例体里问声明处操作数节点、记录覆盖层留上一体答案（首实例粘住；base 511bab 既有）——修 `type_checker.cpp typeOfExpression`（`InstanceRecord::covers` 才答，否则按实例绑定重走并丢旧 overlay 条目）、独立提交、带 `generics.typeof_instance_operand` 用例（四后端）；理由：is_plain 及 ckpt/json/python 多类型程序会错，不能绕开；须换底届尖后重读、旧坏枝留物证。

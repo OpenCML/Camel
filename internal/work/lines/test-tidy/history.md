@@ -576,3 +576,9 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - 1071 改后：`lane/C-1216-1071-test-tidy-dups@3ddeaebbbb`（从 45ec5d3df6 加一笔：恢复两条、对 fb19 5 删 −62 行）；-Changed 在跑（base fb19）。
 - **1072 准**：①496 plans 2,227 计划-字段（毛减 20,428）+ 已有 defaults 照抄 644 行 = 净约 20,394（tie 条目首见值，记）；verify_script/未全写/desc/name/tier 不动；②数组整块按原顺序提（含 `${}`），安全网=改前/改后 `loadPlanEntries` 展开结果深比全等（649 计划），一项不等该计划不提并报我；③先 feat/trans 样张（20 行）+ 等价读数，再按目录分笔；④枝从 1071 新 sha `3ddeaebbbb` 起（叠它上），`lane/C-1216-1072-*`；交回带等价 0 差、plan-fields/normalizers、moved-entries 0/0、-Changed fast、guards/AST/traces、树净；只动 test/plans。
 
+
+## 2026-12-29T01:16+08:00 关卡 C-1216-1071（ec9b0eb20e）：落 ec9b0eb20e3d（快车道 no compile）：留 rules.extract… 与 stream.interval_loop… 两条、删 5 条（−62 行）；-Changed NEW 0；moved-entries 0 added/5 removed/0 moved；覆盖边界判据入 line。
+
+## 2026-12-29T01:16+08:00 1071 落成 ec9b0eb20e3d（快车道，no compile）；1072 在半页后做
+- 1071 新版 `3ddeaebbbb` 已落 **`ec9b0eb20e3d`**（01:15:49，seat-2 快车道，`no compile`，第二父 3ddeaebbbb、父 46974387c7；diff 4 文件 −62；moved-entries 8996→8991：removed=inline_cycle.reference/inline_cycle.splice_place/progen_check/map_result_order.prl/diffusion_step.seed7.twice；-Changed run 20261229_010247_45380_jl9h 102 项 42/1/59，NEW 0，唯一红在 379 表；ast-hashes/plan-fields/doc-links 0、traces report-only）。关 1071 卡。
+- 1072 进行中（lane-moved-witness）：叠 1071 后严格可提 494 plans/2,218 字段/毛减 20,412、已有 defaults 644；先 feat/trans 样张 + `loadPlanEntries` 深比全等读数，再按目录分笔；只动 test/plans。
