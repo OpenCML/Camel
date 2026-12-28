@@ -134,6 +134,10 @@ struct UseSite {
     const gct::Node *node   = nullptr; // the node the choice is recorded on
     const gct::Node *callee = nullptr; // the DREF/TAPP of a call or application
     std::string name;                  // the written name, operator group name, or predicate name
+    /// The name a `let`-bound callee's value was written with (`let f = lib::bump; f(4)`): the
+    /// call chooses from the declarations of that name, as a call written with it does. Empty
+    /// when the callee is not a name-bound overload.
+    std::string boundName;
     const gct::Tree *tree = nullptr;   // the tree the site belongs to
     RowView row; // ordinary name: the first row holding it; unset for operators
     /// FUNC nodes of local declarations or a top-level expression block that the name table does

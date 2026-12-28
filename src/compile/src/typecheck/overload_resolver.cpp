@@ -528,6 +528,10 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
         return out;
     }
 
+    // A call through a name bound to an overloaded name (`let f = lib::bump; f(4)`) reads the
+    // names the bound value was written with: the same row and the same import and built-in
+    // layers a call written with that name asks.
+    const std::string &sourceName = site.boundName.empty() ? site.name : site.boundName;
     if (!site.localCandidates.empty()) {
         for (const gct::Node *node : site.localCandidates) {
             add(candidateFromNode(node, env, 0));
@@ -543,7 +547,7 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
     // A local scope or a top-level expression block's shadow answers for the name on its own;
     // a native entity of the module or a later import layer is not a candidate then.
     if (site.localCandidates.empty() && env.candidates != nullptr && env.user != nullptr &&
-        !site.name.empty()) {
+        !sourceName.empty()) {
         bool askImported  = site.row.imported;
         bool askBuiltin   = site.row.builtin;
         const bool askOwn = site.row.own;
@@ -560,7 +564,7 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
         }
         if (askImported || askBuiltin || askOwn) {
             for (Candidate &candidate :
-                 env.candidates->nameCandidates(*env.user, site.name, askImported, askBuiltin)) {
+                 env.candidates->nameCandidates(*env.user, sourceName, askImported, askBuiltin)) {
                 add(std::move(candidate));
             }
         }
@@ -573,7 +577,7 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
     // is empty, and only those modules' own layer: adding them beside a row that already answered
     // (`println` in the prelude) made the call ambiguous.
     if (out.empty() && site.kind == UseSiteKind::Call && !site.operatorSite &&
-        env.candidates != nullptr && env.user != nullptr && site.name != "") {
+        env.candidates != nullptr && env.user != nullptr && !sourceName.empty()) {
         camel::core::type::type_vec_t withTypes;
         withTypes.reserve(site.withArgs.size());
         for (const ArgView &arg : site.withArgs) {
@@ -590,7 +594,7 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
         // which is why an ordinary `println` (its declaration row is not empty) never sees the
         // group rule beside it. `add` still rejects operator rules for ordinary sites.
         std::vector<Candidate> declared =
-            env.candidates->declaringModuleNameCandidates(site.name, withTypes, normTypes);
+            env.candidates->declaringModuleNameCandidates(sourceName, withTypes, normTypes);
         const bool hasOrdinary =
             std::any_of(declared.begin(), declared.end(), [](const Candidate &c) {
                 return c.form != Candidate::Form::OperatorRule;
