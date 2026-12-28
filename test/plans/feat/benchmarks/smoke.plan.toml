@@ -111,7 +111,6 @@ name = "benchmarks.rq3.rnn_varlen"
 desc = "rq3 rnn_varlen in reading mode: the forward value and the same value from the engine's differentiated graph, and the effect the body writes is written once by each side (library and engine). The value is the sum of three squared residuals; the longest sequence takes six `tanh` steps bounded at 4 ulp each, and the arithmetic brings the declared bound to 64 ulp; the write effect stays exact."
 case = "../../../../benchmarks/rq3/autodiff/rnn_varlen.cml"
 args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
-expect_exit = 0
 verify_script = """
 const text = input.normalized.stdout
 const value = match(/^VALUE ([^ ]+)$/m, text)
@@ -163,7 +162,6 @@ args = ["--gc", "large_budget_mb=4,growth_percent=100", "${case}", "std::profile
 backends = ["fvm", "nvm", "jit", "prl"]
 tier = "fast"
 timeout_ms = 240000
-expect_exit = 0
 verify_script = """
 const text = input.normalized.stdout
 assert(/^RESIDUAL n=1 live_blocks=7 bytes=3584$/m.test(text), 'the n=1 pullback reading changed: ' + text)
@@ -187,7 +185,6 @@ name = "benchmarks.rq3.helper_call_in_recursion"
 desc = "rq3 helper_call_in_recursion: a call to a function of the program inside the body of a recursion that is cut as a loop -- differentiated as written. The library prints the value 1.743625 and the gradient 1.25375; a central difference over the same recurrence at a step of 1e-6 agrees to 1e-9, and the numbers are compared with a tolerance rather than pinned bit for bit."
 case = "../../../../benchmarks/rq3/autodiff/helper_call_in_recursion.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, approx }) => {
   assert(input.exit_code === 0)
@@ -203,7 +200,6 @@ name = "benchmarks.rq3.local_tensor_literal_argument"
 desc = "rq3 local_tensor_literal_argument: a tensor built from a literal and passed as the start of a recursion is differentiated."
 case = "../../../../benchmarks/rq3/autodiff/local_tensor_literal_argument.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 
 expect_output_contains = ["(1.7530000000000003, [2.43, 3.8400000000000007])"]
 
@@ -212,7 +208,6 @@ name = "benchmarks.rq3.loop_output_times_weight"
 desc = "rq3 loop_output_times_weight: the output of a loop over a tensor state multiplied by a weight read outside the loop -- differentiated as written. The library prints the value -0.018853277854908063, the four gradients of w in row order and the two of wo; a central difference at a step of 1e-6 agrees to 1e-9, and the numbers are compared with a tolerance."
 case = "../../../../benchmarks/rq3/autodiff/loop_output_times_weight.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, approx }) => {
   assert(input.exit_code === 0)
@@ -228,7 +223,6 @@ name = "benchmarks.rq3.nested_if_recursion"
 desc = "rq3 nested_if_recursion: a recursion under a branch nested in an arm is differentiated; the value and the gradient 3w^2 + 2w + 1 are printed."
 case = "../../../../benchmarks/rq3/autodiff/nested_if_recursion.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 
 expect_output_contains = ["(3.439, 5.23)"]
 
@@ -237,7 +231,6 @@ name = "benchmarks.rq3.or_in_stop_condition"
 desc = "rq3 or_in_stop_condition: the disjunction in the stop condition of a recursion -- differentiated as written. The library prints the value 3.439 and the gradient 5.23; a central difference at a step of 1e-6 agrees to 1e-9, and the numbers are compared with a tolerance."
 case = "../../../../benchmarks/rq3/autodiff/or_in_stop_condition.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, approx }) => {
   assert(input.exit_code === 0)
@@ -253,7 +246,6 @@ name = "benchmarks.rq3.tuple_state_while_loop"
 desc = "rq3 tuple_state_while_loop: a loop whose state is a tuple read under an effect -- differentiated as written. The library prints the value 0.8332879857347203 and the two gradients; a central difference at a step of 1e-6 agrees to 1e-9, and the numbers are compared with a tolerance."
 case = "../../../../benchmarks/rq3/autodiff/tuple_state_while_loop.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 0
 verify_script = """
 ({ input, assert, approx }) => {
   assert(input.exit_code === 0)
@@ -267,10 +259,8 @@ verify_script = """
 [[tests]]
 name = "benchmarks.parallel.prl_timing_params"
 desc = "`benchmarks/parallel/prl_timing.py --self-test`: the words its options give camel are in the order camel reads -- an option and its value before the program (`--camel-flag`), the program's `--arg` words after the file and before the passes, a `--pass-param` after the pass that takes it -- and the equivalence check's `std::nvm` reference keeps the camel flags without a pass parameter."
-kind = "behavior"
 tool = "python"
 case = "../../../../benchmarks/parallel/prl_timing.py"
 args = ["${case}", "--self-test"]
-expect_exit = 0
 expect_stdout_contains = ["prl_timing self-test: OK"]
 timeout_ms = 60000
