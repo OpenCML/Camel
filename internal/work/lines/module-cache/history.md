@@ -550,3 +550,8 @@
 ## 2026-12-29T05:29+08:00 答「rules.cml 4 个有体函数写侧为何没写事实」=rule 生成边函数、非漏写；甲做 (a)、(b) 按 D-1229-63；1115 甲-1 follow-up dcee2193d7e
 - **答决策者问（lane-nvm-residual）**：`array_log_softmax_of_softmax__lhs/__rhs`、`array_sigmoid_chain__lhs/__rhs` 是 **`rule` 生成的边函数**（parse/src/ast/builder_rule.cpp `side()`：FuncType 只有参数、返回类型槽空着，`=>` 与模式是体），**不是漏写**：写侧只在声明头写了返回类型时才写函数事实（builder_declaration_facts.cpp `described = hasExitType ? closed : nullptr`，used=false 落普通行）；它们的类型是声明后才推出来的（type_checker.cpp "rule's generated side function"）。「补写」=让行写推断出的封闭返回类型当 sig=，是写侧口径变化、另立笔；且 rules 还有 41 值行（含每个 `__rule(...)`）与 131 泛型行要按需解析，补这 4 行也不会让 rules 在甲成为事实命中。**默认：甲做 (a)；(b) 按 D-1229-63 键对上走；写侧补写另议（已报决策者）。**
 - **甲-1 follow-up 落笔 `dcee2193d7e`**（5 文件 +138/−54）：`ProgramExports::setMissingHook`——exportedEntity、exportedOperatorOverloads 缺失时先问 (module,name) 再重查；`importedOperatorOverloads` 改成先问各导入模块再读内建组（一次查名就能看到按需建出的组）；`Builder::installPendingHook` 在按记录声明单位前装上 `Builder::ensurePending`（单一入口，现在无待解析存储，空操作）；`docs/internals/modules-units.cn.md` §6 新增「未命中查名的一次问」一段。读数：profile 构建过；5 个程序冷/热 `std::opt std::nvm` exit 0、字节同（p_multi 12 B）；`std::gir` 冷热只差源节点 `origin=` 号（冷路多读源码，旧况）；三份 module_cache 计划（interface_rows/invalidation/same_name）在跑。下一步甲-2 types-only 引擎（待解析存储 + 名表内 ensurePending + 命中改动）。
+
+## 2026-12-29T05:34+08:00 D-1229-64：rules 4 个函数不另开卡、放进 (b)——写侧把推出返回类型记进「推出的事实」（units 4.3），读侧按限定名+签名认领
+- 决策者：**不另开卡**；units 4.3 已写「没写出的返回类型另记」——**推出的返回类型就进记录里「推出的事实」那一处，不改行里的声明文字**；**放在 (b) 里一起做**：写侧记下推出的返回类型，读侧按限定名加签名认领，这 4 个便不再待解析；41 条值行与泛型行照按需解析；**做完 rules 应走事实路**。甲-1 查名钩子放在名字表里——「对，就这样」，保持。
+- 已转 lane-nvm-residual：次序照旧 甲(a) 先交、紧接 (b)（写侧记推出返回类型 + 读侧键对；不重排并行数组）。
+- 另：晋级编号撞车已修（fsh-dev 8575f17589，快车道自合；旧两份 384 不改不补 tag、history 记清；386 取 385 不撞；seat-2 检出跟到含此笔的尖再起下一趟）。
