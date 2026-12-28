@@ -57,6 +57,19 @@ namespace camel::compile::gir {
 
 namespace {
 
+/// The name of a kernel in the module that declares it: a program may write it qualified with
+/// the module it is declared in (`impl_demo::add_kernel`), which means the same name there.
+std::string localKernelName(const std::string &written, const camel::core::module::Module &module) {
+    const std::string prefix = module.name();
+    if (!prefix.empty()) {
+        const std::string scope = prefix + "::";
+        if (written.starts_with(scope)) {
+            return written.substr(scope.size());
+        }
+    }
+    return written;
+}
+
 /// The signature comparison `#impl` makes at a declaration whose resources are still open: the
 /// parameters and the result are already concrete, so the tag is refused there; which resources
 /// an instance carries is read when that instance chooses its rule. Two signatures that differ
@@ -1344,6 +1357,138 @@ bool Builder::declaredRuleApplies(
            RuleVerdict::Applies;
 }
 
+void Builder::registerImplKernel(
+    const compile_graph_ptr_t &body, const std::string &declaredName, const std::string &kernelName,
+    const std::string &uri, const camel::core::type::type_vec_t &types,
+    const camel::core::type::resolver_ptr_t &executor, const std::string &groupName,
+    camel::core::module::module_ptr_t declaringModule) {
+    if (program_ == nullptr || body == nullptr || executor == nullptr) {
+        return;
+    }
+    // A direct call resolves in the kernel's own one-rule group: the operator path then picks the
+    // type, the conversions and the execution the kernel declares.
+    ImplKernel record;
+    record.name  = kernelName;
+    record.uri   = uri;
+    record.types = types;
+    record.group = OperatorGroup::create(
+        groupName,
+        std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>>{{uri, executor}});
+    // What the kernel's declaration grants (design principles 8.8, contract 6): the declaration is
+    // the one place a module says its implementation's result may change with the schedule, and a
+    // call of this function is a call of that implementation. The check reads the permission
+    // there, not a copy of the answer here.
+    record.declaringModule = std::move(declaringModule);
+    // A call of the function is a call of this kernel, so a message about the call says the name
+    // the function is declared under, never the kernel's own (design principles 8.8: the kernel is
+    // private to the module that writes it).
+    program_->implDeclaredNames_[uri]  = declaredName;
+    program_->implKernels_[body.get()] = std::move(record);
+    // The graph stays the semantic body: expanding the function means reading this graph, and a
+    // consumer that asks for it (autodiff, fusion, export, a rule) gets exactly the graph the
+    // compiler built for the Camel body.
+    body->edit().setFlags(
+        static_cast<uint8_t>(body->view().flags() | camel::runtime::kGraphFlagImplBody));
+    // The body names the kernel it implements. A direct call of the function is one OPER of that
+    // kernel, so this is the only link back from such a call site to the semantics (design
+    // principles 8.8): a consumer that must see inside the function follows it, rather than
+    // reading the kernel's own derivative or lowering rule.
+    body->edit().setImplKernelUri(std::string(uri));
+}
+
+void Builder::declareRecordedImplKernel(const GCT::node_ptr_t &child) {
+    const ModuleUnit *unit = currentUnit();
+    if (program_ == nullptr || unit == nullptr || unit->module == nullptr || child == nullptr) {
+        return;
+    }
+    const auto facts = program_->implKernelRecordFacts_.find(unit->module.get());
+    if (facts == program_->implKernelRecordFacts_.end()) {
+        return;
+    }
+    // The record states a non-generic function's kernel: the declaration is matched by its name
+    // and the closed signature its row states, since overloads share a name.
+    FunctionType *funcType = child->size() > 0 && child->at(0) != nullptr
+                                 ? asFunctionType(child->at(0)->dataType())
+                                 : nullptr;
+    if (funcType == nullptr || !funcType->hasExitType()) {
+        return;
+    }
+    FunctionType *closed = asFunctionType(funcType->closed());
+    if (closed == nullptr || camel::core::type::containsTypeVar(closed)) {
+        return;
+    }
+    const std::string signature      = closed->toString();
+    const ImplKernelRecordFact *fact = nullptr;
+    for (const ImplKernelRecordFact &candidate : facts->second) {
+        if (candidate.function == child->name() && candidate.signature == signature) {
+            fact = &candidate;
+            break;
+        }
+    }
+    if (fact == nullptr) {
+        return;
+    }
+    // The kernel's own operator group, declared from the record's operator rows like every other
+    // body-less declaration of the unit: the rule the record names is its executor.
+    const std::string kernelName = localKernelName(fact->kernel.kernel, *unit->module);
+    const auto declared          = unit->nativeOperatorGroups.find(kernelName);
+    if (declared == unit->nativeOperatorGroups.end()) {
+        return;
+    }
+    compile_graph_ptr_t body;
+    if (const auto graphs = graphScope_->get(child->name(), false); graphs.has_value()) {
+        for (const auto &graph : **graphs) {
+            if (graph != nullptr && graph->funcType() == funcType) {
+                body = graph;
+                break;
+            }
+        }
+    }
+    if (body == nullptr) {
+        return;
+    }
+    const ImplKernelDeclaration &kernel = fact->kernel;
+    // The row of the function states the kernel's facts: the declaration resolved them here, so
+    // the interface the unit states is the one the record names.
+    program_->implKernelDeclarations_[body.get()] = kernel;
+    if (!kernel.executor) {
+        // The record states that the kernel's rule is not the executor (a rule's condition
+        // narrowed it): the function runs its body, which is the semantics, and a direct call of it
+        // is a call of the graph rather than of a kernel.
+        body->edit().setFlags(
+            static_cast<uint8_t>(body->view().flags() | camel::runtime::kGraphFlagImplBody));
+        body->edit().setImplKernelUri(std::string(kernel.uri));
+        return;
+    }
+    // The executor is the rule of the kernel's declaration the record names: the URI and the
+    // signature the record states. Which rule runs is the record's answer, so no condition is
+    // asked here.
+    camel::core::type::resolver_ptr_t executor;
+    for (const auto &[ruleUri, resolver] : declared->second->resolvers()) {
+        if (resolver == nullptr || ruleUri != kernel.uri) {
+            continue;
+        }
+        FunctionType *fixed = resolver->fixedSignature();
+        if (fixed != nullptr && kernel.signature != nullptr &&
+            sameImplSignature(kernel.signature, fixed)) {
+            executor = resolver;
+            break;
+        }
+    }
+    if (executor == nullptr) {
+        return;
+    }
+    registerImplKernel(
+        body,
+        child->name(),
+        kernel.kernel,
+        kernel.uri,
+        {},
+        executor,
+        declared->second->name(),
+        unit->module);
+}
+
 void Builder::adoptImplKernel(
     const generic_template_ptr_t &tmpl, const compile_graph_ptr_t &graph, FunctionType *funcType,
     const camel::core::type::type_bindings_t &bindings) {
@@ -1418,19 +1563,17 @@ void Builder::adoptImplKernel(
         // then shows the body's own operators and none of the kernel's.
         return;
     }
-    ImplKernel adopted;
-    adopted.name  = kernel.name;
-    adopted.uri   = uri;
-    adopted.types = statedTypes;
     // The instance calls the same implementation the template's declaration describes, so it
     // reads the answer where that declaration wrote it (design principles 8.8, contract 6).
-    adopted.declaringModule  = kernel.declaringModule;
-    adopted.group            = OperatorGroup::create(
+    registerImplKernel(
+        graph,
+        tmpl->name,
+        kernel.name,
+        uri,
+        statedTypes,
+        executor,
         kernel.group->name(),
-        std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>>{{uri, executor}});
-    // A call of the instance resolves in this group, and what it says is the function's name.
-    program_->implDeclaredNames_[uri]   = tmpl->name;
-    program_->implKernels_[graph.get()] = std::move(adopted);
+        kernel.declaringModule);
 }
 
 bool Builder::insideImplBody() const {
@@ -1456,14 +1599,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
     // The name of the kernel as a name of this module: a program may write it qualified with
     // the module it is declared in (`impl_demo::add_kernel`), which means the same name here.
     const auto localName = [&](const std::string &written) {
-        const std::string prefix = currentUnit()->module->name();
-        if (!prefix.empty()) {
-            const std::string scope = prefix + "::";
-            if (written.starts_with(scope)) {
-                return written.substr(scope.size());
-            }
-        }
-        return written;
+        return localKernelName(written, *currentUnit()->module);
     };
     for (size_t i = 0; i < root->size(); ++i) {
         const GCT::node_ptr_t &child = root->at(i);
@@ -1479,6 +1615,10 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
             continue;
         }
         if (!tag.has_value()) {
+            // A unit declared from its record's facts has no declaration text to write the tag
+            // in: the kernel a non-generic `#impl` function runs is one of the facts the record
+            // states (units.cn.md 4.1), and is registered from them.
+            declareRecordedImplKernel(child);
             continue;
         }
         try {
@@ -1693,6 +1833,21 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
             if (body == nullptr) {
                 continue; // its declaration was refused, and that error is reported
             }
+            // What the row of the function states as its kernel (units.cn.md 4.1): the kernel's
+            // name, the URI and the fixed signature of the rule its signature selected, the
+            // module that declares it, and whether that rule is its executor. A kernel rule with
+            // no fixed signature (a generic rule implementing this function) has no signature a
+            // row states, so the row stays plain. The declaration that read the text and the
+            // facts a record states both resolve the kernel here and go through one registration
+            // (`registerImplKernel`).
+            ImplKernelDeclaration declaration;
+            declaration.kernel    = tag->kernel;
+            declaration.uri       = uri;
+            declaration.signature = kernel != nullptr ? kernel->fixedSignature() : nullptr;
+            declaration.declaringModule =
+                camel::core::type::moduleIdentityText(currentUnit()->module.get());
+            declaration.executor                          = executor != nullptr;
+            program_->implKernelDeclarations_[body.get()] = declaration;
             if (executor == nullptr) {
                 // No executor for these types: this instance runs the body, which is the
                 // semantics and gives the same result, and a direct call of the function is a
@@ -1704,35 +1859,15 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                 body->edit().setImplKernelUri(std::string(uri));
                 continue;
             }
-            // A direct call resolves in the kernel's own one-rule group: the operator path
-            // then picks the type, the conversions and the execution the kernel declares.
-            ImplKernel record;
-            record.name  = tag->kernel;
-            record.uri   = uri;
-            record.group = OperatorGroup::create(
+            registerImplKernel(
+                body,
+                functionName,
+                tag->kernel,
+                uri,
+                {},
+                executor,
                 group->name(),
-                std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>>{
-                    {uri, executor}});
-            // What the kernel's declaration grants (design principles 8.8, contract 6): the
-            // declaration is the one place a module says its implementation's result may change
-            // with the schedule, and a call of this function is a call of that implementation. The
-            // check reads the permission there, not a copy of the answer here.
-            record.declaringModule = currentUnit()->module;
-            // A call of the function is a call of this kernel, so a message about the call says
-            // the name the function is declared under, never the kernel's own (design principles
-            // 8.8: the kernel is private to the module that writes it).
-            program_->implDeclaredNames_[uri]  = functionName;
-            program_->implKernels_[body.get()] = std::move(record);
-            // The graph stays the semantic body: expanding the function means reading this
-            // graph, and a consumer that asks for it (autodiff, fusion, export, a rule) gets
-            // exactly the graph the compiler built for the Camel body.
-            body->edit().setFlags(
-                static_cast<uint8_t>(body->view().flags() | camel::runtime::kGraphFlagImplBody));
-            // The body names the kernel it implements. A direct call of the function is one OPER
-            // of that kernel, so this is the only link back from such a call site to the
-            // semantics (design principles 8.8): a consumer that must see inside the function
-            // follows it, rather than reading the kernel's own derivative or lowering rule.
-            body->edit().setImplKernelUri(std::string(uri));
+                currentUnit()->module);
         } catch (const BuildAbortException &) {
             // Reported at the tag; the other declarations are still read.
         } catch (Diagnostic &d) {
