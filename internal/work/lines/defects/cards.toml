@@ -57,5 +57,6 @@ done = "复现→归因（谁记 module、闭包程序为何 none）→修法一
 
 [[card]]
 id = "C-1216-1031"
-do = "批 J 回归（982 d64947ebd9/c1b69cc27e）：9 条 slow 红（hessian 两例×4/×1、mixed_loop_answer_gradient×4）；parameter-value-not-promised：transpose(闭包 backward) 承诺 1 端口而成员体读参数值；374 表 5 条 pass。修/回退。"
+do = "9 条 slow 红（hessian 两例×4/×1、mixed_loop_answer_gradient×4）在 1000 枝（底 f4c90555bf 含批 J）读得；归因未定：先在含批 J、不含 1000 的尖上点名，尖上红再按批 J 合并链逐枝（982/1011/1026）查。读数见 history。"
 done = "9 条慢红转绿（对 374/373 表 NEW 0）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
