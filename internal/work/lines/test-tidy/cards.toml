@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-1012"
+do = "按 line.next：合并手写的各引擎展开与完全重复的项——同计划同 tier、除 name/desc 全同的并成 backends，完全重复的去重（留一项、改保留名说明）；先交清单（计划:组/用例、合并组、让行、删项）再动；展开前后 --list-cases 名/参/期望逐条相同。"
+done = "合并/去重落枝；展开前后用例名/参/期望逐条对（--list-cases）；-Changed 对 371 NEW 0；规则 29 单列（desc/说明改动）；guards/AST/traces；树净/枝尖/merge-tree。"
