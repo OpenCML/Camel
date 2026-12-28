@@ -519,3 +519,10 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 - 键逐段（env_table.cpp:58 envEntryKey 格式）：module `@stdlib#2/prelude.cml`；qualifiedName `prelude::range_count`；signature `(r: Range) => int`（声明签名、带形参名，与 prelude.cml:1454 同形）；overload 0；typeArguments 空；constArguments 空；kind plain（无 expandedArguments/declarationIdentity/enclosingInstance）。
 - 之前诊断（fe57f627ad 前、同错）：**home=enclosingTable(graph)=`@stdlib#2/vjp.cml`**，imports=[`@stdlib#2/laws.cml`, `@stdlib#2/rulesets/transpose.cml`, `@stdlib#2/transforms.cml`, `@stdlib#2/types.cml`]（**无 prelude**）；set 里 `tables.table("@stdlib#2/prelude.cml")` 存在（inSet=true）；home->lookup(key) 失败、owner=-。
 - 两种之一：**prelude 表里没有该条（或键字段异）**，或**prelude 表有逐字相同但 home 缺 import 链接**。打印已备（graph.cpp 校验失败处：home 表自有 range_count 条、set 里每表所有含 range_count 的全键、外层链每级图与表、root、inSet），只改 graph.cpp 一个文件，临时笔 `8adb2153d1d`（诊断完即撤）；**卡在主机 build slot 队列**（run `20261229-062310_61256_2fkk`，等了 9 分钟，前面 5 个 run）。跑完即报；若表里有而 home 解不到→看谁该把 prelude 写进 home import、修在产出处。
+
+## 2026-12-29T07:40+08:00 D-1229-78 [function-value]：1118 根因=两套归属定义（enclosingTable vs remapEnvTableGraphs 先到先得）；先一行打印证实，修法统一规则+按名静态函数值；另答一问
+- 决策者读代码：一张图「在哪张表里读名字」现在有**两套定义**——校验/运行时用 `Program::enclosingTable`（自己是条目就用那张表，否则沿 outer 链往外找，再没有用根表）；**补表用 `remapEnvTableGraphs`（env_table.cpp 约 555 行起）：从所有条目图出发，谁先走到就算谁的（graphHome.emplace 先到先得）**。`$closure10` 的 outer 链归 vjp，但遍历可能先从别的表走到它 → prelude 的 import 加到了那张表，vjp 仍缺；与「vjp imports 无 prelude、prelude 表在 set 里」吻合。
+- **打印只需一行**：`$closure10` 在补表遍历里的 graphHome 与 `enclosingTable` 各是哪张表。若两者相同，判断不对，把打印贴给决策者。
+- **修法**：补表时用与 `enclosingTable` 同一条规则求归属——**把那条规则提成一个函数、两边共用（条目图按 fresh 映射），再加上按名静态函数值也算名字；不许各留一套**。
+- **修好后另答一问（不动码）**：键里已写明模块、set 里按模块就能找到表，按名解析为什么还要看 home 的 import？若只为让单独拿出来的函数值带上够用的表，**这些补 import 的遍历能不能整段删掉、改成取函数值时一次算清**？
+- 已转 lane-graph-fuse；临时诊断笔撤净、第一笔格林才交回。
