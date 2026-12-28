@@ -567,3 +567,7 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - **覆盖边界 3 条（按卡面删；我默认照 1064 审计与卡面，已报决策者，未推翻）**：`rules.extract…` 唯一覆盖在 slow `stress/mm/gc`（该线暂停、快层不自动跑）；`stream.interval_loop…` 覆盖在 `perf/compile/stream`（不自动跑）；`progen_check` → `perf/opt/progen`（milestone，只点名/整层）。删后快层无自动覆盖，已记录。
 - 读数：-Changed（`-ChangedBase fb19bfaf24`，run 20261229_005218_41916_fc3o）447 项 302/1/144；`[NEW] 0`；唯一红 `opt.inline_cycle.within_call_no_pass` 在 379 表（非新红）；ast-hashes/plan-fields/doc-links 0、traces report-only、guards 0 above、树净；对届尖 merge-tree e8ac8106a5 rc=0。**进批 5 候选**。遗留空枝 `lane/C-1216-1071-redundant-entries`（0 commit）已令删。
 - **下一活 1072**（测试条目照抄固定字段提 [defaults]）派 lane-moved-witness，先回半页。
+
+## 2026-12-29T01:20+08:00 D-1229-23：1071 留两条删五条；判重复新判据入 line
+- **1071 改**：留下 `rules.extract_keeps_no_unreachable_pure_node`（fast）与 `stream.interval_loop_not_materialised`（feat/compile slow）两条，删其余五条（`inline_cycle.reference`、`inline_cycle.splice_place`、`diffusion_step.seed7.twice`、`map_result_order.prl`、`progen_check`；progen_check 两边都只点名跑，删掉不丢）。理由：覆盖它们的在暂停的 stress 和不自动跑的 perf，等于没有覆盖。已令 lane-moved-witness 从 45ec5d3df6 加一笔恢复两条、重读重交（新 sha）。
+- **判据写入 line.toml done**：判重复多一个条件——留下那条所在的层，自动跑的频率不低于删掉的那条。
