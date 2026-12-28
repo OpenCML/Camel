@@ -49,3 +49,8 @@ done = "该例 fvm 不再崩（与 cpp 一致或按名拒）；一例钉住；10
 id = "C-1216-1107"
 do = "1091 交回披露（D-1229-37）：defun 输出图的 enum/wrapper 命名与顺序仍随 TypeId 序（FnValue_<variant>_<index> 的 index、wraps 向量与 wrap$<tag> 标签、accepted 的 TypeId 遍历）；报告文本已与 TypeId 无关。先只读列牵连容器，改成程序序（GraphId）并钉一例。"
 done = "enum/wrapper 的命名与顺序不再随 TypeId 序（按程序序/GraphId）；一例钉住；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1110"
+do = "nested.confusion.nvm/.fvm 仍 XFAIL：jvp 拒体内造的函数值调用（jvp.cpp:4925–4941 JvpLift::liftCall；blame 39643240c5 卡 668）；known_fail_ends_when 已改 {prints…}、owner lane-defects。修到过或按名拒并摘 known_fail。"
+done = "nested.confusion nvm/fvm 通过或按名拒并记行；摘 known_fail 后 -Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

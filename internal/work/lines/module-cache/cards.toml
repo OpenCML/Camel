@@ -60,3 +60,8 @@ done = "三单位命中；规则 29/30；guards/AST/traces；树净/枝尖/底/m
 id = "C-1216-1088"
 do = "产出封闭（二）：①带捕获函数常量（拒绝删、捕获值须表内常量）；③C++ 函数值写 URI/签名/语义键；④图捕获只看自身声明与函数体、valueHoldsClosureShape 删；⑤函数体里规则=函数引用+序号、装载换编号（ruleCacheReason/ruleNumberInBody 删）；⑥宏函数体带标记照写照读；②（974）、#impl（1078）不重做；落后起。"
 done = "每类一例放在同一用例（被导入的用户模块）、冷写热读命中输出相同；cacheRecordRefusal 只剩有错误的单位、其余拒绝分支删净；净行数减少；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1108"
+do = "D-1229-50 Q2 界线（顶层函数按名、无名图按值）核实：六处（graph_encode:142/314/885、builder_env:126、builder_cache:7869、unit_link.h:137、unit_body_load:618、graph_block:930）加一次性计数，编译标准库+全部用例，看按值引用有无指向顶层声明；有就改按名至 0，再删能删分支。先交计数。"
+done = "按值引用指向顶层声明的计数已交（标准库+全部用例）；改为按名到 0（或说明无）；能删分支已删；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
