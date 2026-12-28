@@ -85,37 +85,21 @@ void Program::print(std::ostream &os, const camel::core::type::Type *type) const
 }
 
 const EnvTable *Program::enclosingTable(const GCGraph *graph) const {
-    // A graph's table is the table that owns it as an entry, else the table of the graph that
-    // holds it through its outer chain, and the program's root table answers for the root and for
-    // every graph the tables do not name (a graph a transform or the compile side made to read
-    // names where its caller reads them). The set records its entry graphs' tables when it is
-    // built (`EnvTableSet::tableOwning`), so one level's table is one lookup; the outer chain is
-    // walked only for a graph no entry names.
+    // The rule is one place (`enclosingTableBy`): a commit's table rebuild asks it of the graphs
+    // it delivers, so a table's links cover the names its graphs read there. The set records its
+    // entry graphs' tables when it is built (`EnvTableSet::tableOwning`), so one level's table is
+    // one lookup; the outer chain is walked only for a graph no entry names.
     const EnvTableSet *tables = envTables();
     if (tables == nullptr) {
         return nullptr;
     }
-    const GCGraph *current = graph;
-    for (size_t depth = 0; current != nullptr && depth < 1024; ++depth) {
-        if (current->hasNodePayload()) {
-            if (const EnvTable *table = tables->tableOwning(current)) {
-                return table;
-            }
-        }
-        if (current == root_) {
-            return rootTable();
-        }
-        const GraphId outer = current->outerGraphId();
-        if (!isValid(outer) || outer == current->id()) {
-            break;
-        }
-        const GCGraph *parent = this->graph(outer);
-        if (parent == nullptr || parent == current) {
-            break;
-        }
-        current = parent;
-    }
-    return rootTable();
+    return enclosingTableBy(
+        rootTable(),
+        root_ != nullptr ? root_->id() : kInvalidGraphId,
+        graph,
+        [&](const GCGraph *candidate) { return tables->tableOwning(candidate); },
+        [&](GraphId id) { return static_cast<const GCGraph *>(this->graph(id)); },
+        [](const GCGraph *current) { return current->outerGraphId(); });
 }
 
 void Program::updateRefs(
