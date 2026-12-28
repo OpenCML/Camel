@@ -8,25 +8,22 @@ desc = "A loop's array state that the round hands to another value keeps the val
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 timeout_ms = 20000
+kind = "behavior"
+case = "../../../cases/consistency/new_values/snapshot_state.cml"
+expect_exit = 0
 
 [[tests]]
 name = "snapshot_state.four_back_ends"
 desc = "`seen = seen->append<acc>` in a counted `loop ... for` keeps the array `acc` held at the time, so the three entries are `[0]`, `[0, 1]` and `[0, 1, 2]`; a write into a slot (`seen[i] = acc`) keeps them the same way. Alike on the four back ends."
-kind = "behavior"
-case = "../../../cases/consistency/new_values/snapshot_state.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[[0], [0, 1], [0, 1, 2]]\n[[0], [0, 1], [0, 1, 2]]\n"
 
 [[tests]]
 name = "snapshot_state.in_place_kept"
 desc = "The two states of `snapshots` are decided apart, read off the plan's decisions: the state whose value goes into `seen` is answered Copy and its append row says `copied`, and the state nothing else holds is answered in place and its append row says `in-place`, with the hand-off its first value needs (`initial=reused`) and the two answers agreeing with each other. The decision is the plan's, and the graph does not name it by retargeting a node: the copying form and the in-place form are two words of the reading, and a form name in the graph states the operator, not the form. The numbers count rows: the summary counts the graph's update rows (`updates 2`) and partitions them by form (`in-place 1`, `copied 1`, `undecided 0`), and a `LOOPSTATE` row is one value of the loop's state."
-kind = "behavior"
-case = "../../../cases/consistency/new_values/snapshot_state.cml"
 args = ["inspect", "--loop-state", "--copies", "${case}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.split('\n').map((l) => l.trim()).filter((l) => l.length > 0)

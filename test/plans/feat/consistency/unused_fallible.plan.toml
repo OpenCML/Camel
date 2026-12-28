@@ -8,17 +8,18 @@ desc = "A `T!` that nothing uses is a compile-time warning, in a sync block and 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 timeout_ms = 20000
+kind = "behavior"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 0
 
 [[tests]]
 name = "unused_fallible.statements"
 build = ["release"]
 desc = "A statement, a `let` whose name is never used and the arm of an `if` without `else` are warned about; two `let _` are not; the program runs alike on the four back ends."
-kind = "behavior"
 case = "../../../cases/consistency/unused_fallible/unused.cml"
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_starts_with = "12\n-1\n"
 verify_script = """
 const lines = input.stderr.split('\n').filter((l) => l.includes("[Warn]: This value has type 'int!'"))
@@ -31,19 +32,14 @@ for (const line of [':11:', ':12:', ':16:']) {
 [[tests]]
 name = "unused_fallible.main_undeclared"
 desc = "A `main` without a declared return type that ends in an error value: warned at compile time, nothing at run time, exit code 0."
-kind = "behavior"
 case = "../../../cases/consistency/unused_fallible/main_undeclared.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "start\n"
 expect_stderr_contains = ["name=SemanticDiag::UnusedFallibleValue", "'main' declares no return type"]
 
 [[tests]]
 name = "unused_fallible.main_declared"
 desc = "The same body under a declared `int!`: no warning; the error reaches the exit of `main`."
-kind = "behavior"
 case = "../../../cases/consistency/unused_fallible/main_declared.cml"
-args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_stdout_starts_with = "start\n"
 expect_stderr_contains = ["RuntimeDiag::UnhandledError"]
@@ -52,20 +48,15 @@ expect_output_not_contains = ["UnusedFallibleValue"]
 [[tests]]
 name = "unused_fallible.used"
 desc = "`!!`, `->`, `match`, an argument and a return use the value: no warning."
-kind = "behavior"
 case = "../../../cases/consistency/unused_fallible/used.cml"
 args = ["${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "1\n4\nok 3 failed\n4\n"
 expect_output_not_contains = ["UnusedFallibleValue"]
 
 [[tests]]
 name = "unused_fallible.outside_sync"
 desc = "A `let` whose name is never used, outside a sync block: what it would hold is a `T!`, so the error it may hold is lost there too, and the warning is UnusedFallibleValue. The statement it is does not run either, and the one warning says both."
-kind = "behavior"
 case = "../../../cases/consistency/unused_fallible/outside_sync.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 0
 expect_stdout_starts_with = "1\n"
 expect_stderr_contains = ["name=SemanticDiag::UnusedFallibleValue"]
 
@@ -73,12 +64,10 @@ expect_stderr_contains = ["name=SemanticDiag::UnusedFallibleValue"]
 name = "unused_fallible.if_arms"
 build = ["release"]
 desc = "The arm of an `if` without `else` whose `T!` nothing uses is warned about in every form: a narrowing `if`, a block arm, the end of a longer block; a value used by `!!` or dropped with `let _` is not (design principles 3.6)."
-kind = "behavior"
 case = "../../../cases/consistency/unused_fallible/if_arms.cml"
 args = ["--diag-format", "short", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_starts_with = "2\n"
 verify_script = """
 const lines = input.stderr.split('\n').filter((l) => l.includes("[Warn]: This value has type 'int!'"))

@@ -444,7 +444,6 @@ kind = "behavior"
 backends = false
 case = "../../../cases/consistency/attempt/refuse_translate.cml"
 args = ["${case}", "std::cpp", "std::nop"]
-expect_exit = 0
 # A `try` block's exit is the boundary the program's own runtime carries (design principles 3.6;
 # docs/design/targets/cpp.cn.md 6): the call of the block's body is the marked call `rt::attempt`,
 # which counts the call, catches the faults the body raises and gives the error value of the
@@ -508,7 +507,6 @@ kind = "behavior"
 backends = false
 case = "../../../cases/consistency/attempt/in_macro.cml"
 args = ["${case}", "std::macro"]
-expect_exit = 0
 expect_output_contains = ["-1", "25"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "Macro cannot call non-macro function"]
 

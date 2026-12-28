@@ -743,7 +743,6 @@ assert(lines[2] === lines[3], JSON.stringify(lines))
 [[tests]]
 name = "limit.node_inputs.exceeds"
 desc = "A node with 65536 inputs is RuntimeDiag::NodeInputLimitExceeded at the node's own origin (the println call), not a pass defect; the over-limit graph never runs."
-kind = "behavior"
 case = "../../../cases/runtime/node_input_limit/over_limit.cml"
 args = ["${case}", "test::node_input_limit", "${backend}"]
 # The commit stops before a back end runs; naming the default back end keeps the reading in the
@@ -755,4 +754,3 @@ expect_diagnostic_line = 5
 expect_output_contains = ["past the 65535 a node record can address"]
 expect_output_not_contains = ["PassInternalError", "NODE_INPUT_LIMIT MISSING", "NODE_INPUT_LIMIT UNEXPECTED", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000

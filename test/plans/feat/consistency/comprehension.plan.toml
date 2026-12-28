@@ -58,7 +58,6 @@ backends = ["nvm"]
 golden = "golden/comprehension_values.txt"
 
 [[tests]]
-cores = 4
 name = "comprehension.values.macro_opt"
 tier = "slow"
 desc = "The same program through std::macro, std::opt, std::prl."
@@ -181,9 +180,7 @@ desc = "The condition of a repetition runs only for a round that exists: over an
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_empty_space.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "[]\n[]\n[]\n[]\n[]\n[[3]]\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "DivisionByZero", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -196,9 +193,7 @@ case = "../../../cases/consistency/comprehension/shadowed.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 # The four back ends print the same two lines; `backends_agree` is the second claim -- that they
 # agree -- carrying the exit code, the normalised stdout and every diagnostic, in order.
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "[4, 16] [2, 3, 4, 5]\nmy map my filter\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -216,11 +211,9 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/conflicting_rounds.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "element 1\nelement 2\nelement 3\n[1!, 2!, 3!]\n[2, 3, 4]\n[2, 4, 6]\nelement 2\nelement 3\n[2!, 3!]\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 [[tests]]
 name = "each.forms"
@@ -245,7 +238,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_head_wildcard.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 expect_stdout_exact = "[1]\n[2]\n[103]\n[9]\n"
 
@@ -256,7 +248,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_zip_unequal.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 expect_stdout_exact = "[11, 22, 33]\n[11]\n"
 
@@ -267,7 +258,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_zip_empty.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 expect_stdout_exact = "[]\n[]\n0\n"
 
@@ -278,7 +268,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_zip_array_and_range.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 expect_stdout_exact = "[10, 21]\n[10, 21]\n[11, 22]\n"
 
@@ -289,7 +278,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_zip_with_a_string.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 expect_stdout_exact = "[a, b]\n2\n[a, b, c]\n[ax, by]\n[]\n0\n[h, €]\n"
 
@@ -371,7 +359,6 @@ kind = "positive"
 case = "../../../cases/consistency/comprehension/fault_stops_rounds_above.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 expect_output_contains = ["reported: round 0 faults", "round 32 call completed", "the node after the call did not run"]
 expect_output_not_contains = ["a round above the fault ran on", "round 32 call did not complete", "unexpected", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -390,10 +377,8 @@ tool = "node"
 case = "../../../cases/consistency/comprehension/fault_stops_rounds_above_thirty.mjs"
 args = ["${case}", "--camel", "${camel}"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_contains = ["same report in 30/30 runs: reported: round 0 faults", "PASS"]
 expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 600000
 
 [[tests]]
@@ -404,7 +389,6 @@ kind = "positive"
 case = "../../../cases/consistency/comprehension/fault_stops_rounds_above_starts.cml"
 args = ["--threads", "${cores}", "${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["reported: round 60 faults", "started rounds: 61"]
 expect_output_not_contains = ["a round above the fault started", "reported: no fault", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -417,7 +401,6 @@ kind = "positive"
 case = "../../../cases/consistency/comprehension/fault_stops_rounds_above_starts.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 expect_output_contains = ["reported: round 60 faults"]
 expect_output_not_contains = ["reported: no fault", "reported: a round above the fault started", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -430,7 +413,6 @@ kind = "positive"
 case = "../../../cases/consistency/comprehension/atomic_round_finishes_region.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 expect_output_contains = ["the resource holds both writes or neither"]
 expect_output_not_contains = ["one of the two writes", "unexpected", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -486,7 +468,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_body_gives_no_value.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n3\n"
 expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
 
@@ -497,7 +478,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_body_gives_no_value_with_condition.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "2\n4\n"
 expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
 
@@ -507,9 +487,7 @@ desc = "A comprehension whose element gives no value keeps nothing either: it is
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/subscript_body_gives_no_value.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "1\n2\n3\n"
 expect_output_not_contains = ["[Error]", "error[", "Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
 
@@ -524,7 +502,6 @@ desc = "A round that assigns to a name declared outside the body is reported by 
 kind = "negative"
 case = "../../../cases/consistency/comprehension/err_each_writes_outside.cml"
 args = ["--diag-format", "short", "${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code"]
 expect_exit = 1
 expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error", "branch-arm"]
@@ -537,7 +514,6 @@ desc = "The same write through an arm of an `if`: the report is the same report,
 kind = "negative"
 case = "../../../cases/consistency/comprehension/err_each_writes_outside_arm.cml"
 args = ["--diag-format", "short", "${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code"]
 expect_exit = 1
 expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error", "branch-arm"]
@@ -554,7 +530,6 @@ desc = "A block in the body declares `total` of its own while the statement besi
 kind = "negative"
 case = "../../../cases/consistency/comprehension/err_each_writes_outside_through_a_shadow.cml"
 args = ["--diag-format", "short", "${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code"]
 expect_exit = 1
 expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error", "branch-arm"]
@@ -570,11 +545,8 @@ desc = "A round declares `total` of its own under the name of a `total` declared
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_body_shadowing_is_legal.cml"
 backends = ["nvm", "fvm", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "0\n[101, 102, 103]\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "EachRoundWritesOutside"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 # The repair that keeps the rounds unordered: one indivisible access on a resource, inside the
@@ -586,12 +558,8 @@ desc = "The rounds of an `each` accumulate on a resource with `fetch_add` while 
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_accumulates_through_a_resource.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "[[0, 1, 3], [0, 1, 3], [0, 1, 3]]\n18\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "EachRoundWritesOutside"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -600,11 +568,9 @@ desc = "The first kept round of an `each` and the first answering round of an ar
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_zero_is_a_value.cml"
 backends = ["nvm", "fvm", "prl"]
-expect_exit = 0
 expect_stdout_exact = "0\n1\n20\nfalse\n1\n0\nnull\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 # The join a repetition is written under, for the rounds that print: an EACH says its rounds have no
 # order among them, and nothing else, so a repetition written with one of the three shapes keeps
 # that shape whatever its rounds write, and the join alone decides what the rounds' results become.
@@ -617,7 +583,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_effect_joins.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // An EACH says its rounds have no order among them (design principles 4.2), so the lines the rounds
@@ -640,7 +605,6 @@ assert(count('[10, 20, 30, 40]') === 1, `each, expected the rounds' values by po
 """
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 
 # A range counted by a LOOP, and read by an EACH. `for i in 0 .. 4` counts instead of building the
 # array; an effectful each over a range keeps its EACH and takes a round's element from the two bounds
@@ -659,7 +623,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/range_rounds.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // The prints are the rounds' effects and carry no order; the values do, one statement after another.
@@ -681,7 +644,6 @@ assert(values[i] === expected[i], `value ${i + 1} is ${values[i]}, expected ${ex
 """
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
 # The arrived shape over a counted space with `->first`, and the first two readings below are the same
 # program at two thread counts: the arm written first spins for tens of milliseconds in a plain
 # (non-recursive) function and answers its sum, the arm written second answers 987 at once, and the
@@ -707,7 +669,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // At eight threads the second arm answers at once and the first one spins, so every line is the fast
@@ -719,8 +680,6 @@ const allowed = ['987']
 for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, and at eight threads the fast arm answers 987 every time: ${lines.join(' ')}`)
 }
 """
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
@@ -731,7 +690,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
@@ -740,8 +698,6 @@ const allowed = ['987']
 for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, and at sixteen threads the fast arm answers 987 every time: ${lines.join(' ')}`)
 }
 """
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
@@ -752,7 +708,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // One thread: no round can finish before the round started earlier, so the first completion is the arm
@@ -763,8 +718,6 @@ const allowed = ['1124999250000']
 for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, and on one thread the arm written first answers 1124999250000 every time: ${lines.join(' ')}`)
 }
 """
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 # A recursive arm is not an unnameable one: `fib` closes a cycle whose least fixed point is the empty
@@ -778,7 +731,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["EACH[arrived]"]
 expect_output_not_contains = ["LOOP for-while", "repetition.ordered", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -796,7 +748,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_a_fast_arm_releases_the_slow_one.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // With workers the slow arm is held until the fast arm has answered: `fib(16)` is 987 and the
@@ -807,8 +758,6 @@ const allowed = ['987']
 for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, and at eight threads the fast arm answers 987: ${lines.join(' ')}`)
 }
 """
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
@@ -819,7 +768,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // One thread: arrival order is program order, and the arm written first is `fib(26)` = 121393.
@@ -829,8 +777,6 @@ const allowed = ['121393']
 for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, and on one thread the arm written first answers 121393: ${lines.join(' ')}`)
 }
 """
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 # An arrived `each` whose arm calls a function value: the repetition keeps its `EACH[arrived]`. An
@@ -843,7 +789,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ['EACH[arrived]']
 expect_output_not_contains = ["LOOP for-while", "repetition.ordered", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -856,9 +801,7 @@ desc = "The same program at `-t 8`: an arrived `each` answers with the round tha
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each_fast.cml"
 args = ["--threads", "8", "${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // Which round answers is not promised: the rounds of a repetition have no order and a race takes the
@@ -869,8 +812,6 @@ const allowed = ['986', '7199940000']
 for (const line of lines) assert(allowed.includes(line), `a repetition answered ${line}, which is not one of the arms: ${lines.join(' ')}`)
 }
 """
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
@@ -879,13 +820,7 @@ name = "each.race_answers_the_non_null_arm"
 desc = "An arrived `each` whose condition keeps only the non-null offer: a round that offers `null` is not kept, so it cannot answer however early it finishes, and the answer is the other arm's -- a first-kept read whose condition no element meets hands out a real `null` beside an arm that computes its value at run time. The entry pins that value and not which arm finished first: that half is the timing, and `each.race_with_a_function_value_arm_takes_one_of_the_arms` is the entry that leaves it open. Four back ends, because the rule is the join's and not a scheduler's."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_non_null_arm_wins.cml"
-args = ["--threads", "${cores}", "${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "4498500\n4498500\n4498500\n"
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 # --- `each` over the iteration spaces `for` gives beyond an array (design principles 4.3) ---
@@ -896,12 +831,9 @@ desc = "`each for c in s`: a string's code points are the rounds, the one-charac
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_over_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "[hh, €€, aa]\n[h, a]\n[1, 1, 1]\n[a, b]\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -910,12 +842,9 @@ desc = "`each for p in m`: a map's `(key, value)` pairs are the rounds, in key o
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_over_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "[a, b, c]\n[10, 20, 30]\n[b=2, c=3]\n3\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -924,12 +853,9 @@ desc = "One string walked by `for` and by `each` answers the same array: the two
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_vs_for_over_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "[] [] true\n1 true\n3 true\n[h, i] [h, i] true\n[1, 1, 1] [1, 1, 1] true\n2 true\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -938,12 +864,9 @@ desc = "One map walked by `for` and by `each` answers the same pairs: the two ha
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_vs_for_over_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "3 true\n[a, b, c] [a, b, c] true\n[b, c] [b, c] true\n0 true\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -952,12 +875,9 @@ desc = "The order `each` gives a string's rounds: by code point, one round per c
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_order_over_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "[c, b, a]\n3\n[a, €, b]\n3\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -966,12 +886,9 @@ desc = "The order `each` gives a map's rounds: its pairs in key order, not in th
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_order_over_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "[a, m, z]\n3\n[1, 13, 26]\n3\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -980,12 +897,9 @@ desc = "The sequence space of `each` on the four back ends: the program of `each
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_forms.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "[30, 40]\n[2, 4]\n[2, 3, 4, 5]\n[3, 5]\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1020,12 +934,9 @@ desc = "`each` over a stream space: the space is a stream a repetition delivered
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_over_stream.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "[2, 3, 4]\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1033,12 +944,9 @@ name = "each.arrived"
 desc = "`each arrived for x in xs` keeps only the results whose condition holds and numbers them by the order their rounds finish. The sequential back ends finish rounds in index order, so their array is the index order; the parallel back end may finish the rounds in another order. The program prints the sorted values and the lengths, so the set and the filtering are the same on all four back ends; an `if` that keeps exactly one round also prints the arrived array itself. A round that spreads a run contributes its elements together, in the run's order; a round that spreads an empty run contributes none."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_arrived.cml"
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "[1, 4, 9, 16]\n4\n[20, 40, 60]\n3\n[40]\n[1, 2, 3, 4, 10, 20, 30, 40]\n8\n[1, 3, 10, 30]\n4\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1049,7 +957,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_arrived_completion_order.cml"
 args = ["--threads", "3", "${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
@@ -1069,7 +976,6 @@ assert(JSON.stringify(arrived) === JSON.stringify(markers), `the arrived array $
 }
 """
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 15000
 
 [[tests]]
@@ -1079,7 +985,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_arrived_completion_order.cml"
 args = ["--threads", "16", "${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
@@ -1099,7 +1004,6 @@ assert(JSON.stringify(arrived) === JSON.stringify(markers), `the arrived array $
 }
 """
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 15000
 
 # `->first` is a value read after the EACH, not a join: the graph keeps the EACH and reads its
@@ -1113,12 +1017,9 @@ desc = "`->first` answers the first element of a sequence and null when there is
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/first_over_sequence.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "9\n9\nb\n€\nnull\nnull\nnull\nnull\nnull\n3\nnull\n3\nnull\ntrue\nfalse\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1128,10 +1029,8 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/first_stops_and_array_is_eager.cml"
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "1\n1\n1\n2\n3\n1\n1\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1140,10 +1039,8 @@ desc = "An `each arrived` over an array keeps the arrival order and `->first` re
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/first_arrived_array.cml"
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_exact = "900\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1154,7 +1051,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/first_arrived_array_semantic.cml"
 args = ["--threads", "3", "${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
@@ -1175,7 +1071,6 @@ assert(lines[5] === String(arrived[0]), `->first is ${lines[5]} but the first ar
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 15000
 
 [[tests]]
@@ -1186,7 +1081,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/first_arrived_array_semantic.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
@@ -1207,7 +1101,6 @@ assert(lines[5] === String(arrived[0]), `->first is ${lines[5]} but the first ar
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 15000
 
 # prl is left out: a stream EACH whose early round faults fails with PassInternalError there even
@@ -1222,7 +1115,6 @@ backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
 expect_output_contains = ["a round before the first hit faults"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1231,12 +1123,9 @@ desc = "`find`, `any`, `all` and `first_of` have one definition over an array an
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/first_library.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "9\n-1\n9\nnull\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\n10\n10\nnull\nnull\n1\n1\ntrue\nfalse\n10\n10\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1245,12 +1134,9 @@ desc = "A first-kept `each` over a string walks the space `each` and `for` walk 
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "€\nnull\n€\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 # A map is a space the by-position and first-kept shapes share, and the first-kept and arrived shapes
@@ -1263,12 +1149,9 @@ desc = "A first-kept `each` over a map walks the pairs of a map in key order and
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "b\nnull\n3\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1277,12 +1160,9 @@ desc = "The arrived shape over a map's iteration space walks the same pairs and 
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_over_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "c\nnull\n1\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 # The values are what the four back ends have to agree on, and they are compared as stdout: a
@@ -1296,13 +1176,10 @@ desc = "The arrived shape over a string's code points walks the space `for` and 
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_over_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "€\nnull\n1\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 # The settlement of an arrived read that answers with one round, and the stop it makes: the condition
@@ -1314,13 +1191,10 @@ desc = "Three arrived `each` readings over the same three rounds, with a conditi
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_settlement.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "error Bad\nvalue the one answer\nnone\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1329,12 +1203,10 @@ desc = "A round that faults ends the `each` read by `->first`: the fault is not 
 kind = "negative"
 case = "../../../cases/consistency/comprehension/find_fault_propagates.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 1
 expect_output_contains = ["the round whose condition holds faults"]
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1345,10 +1217,8 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_early_stop_and_full_walk.cml"
 args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "found\nfound\n4\n32\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1359,10 +1229,8 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_early_stop_and_full_walk.cml"
 args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "answered\nanswered\n1\n32\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1373,10 +1241,8 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_early_stop_and_full_walk.cml"
 args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "found\nfound\n4\n32\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1387,10 +1253,8 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_early_stop_and_full_walk.cml"
 args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "answered\nanswered\n1\n32\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1399,12 +1263,8 @@ desc = "`for` over a type imported from another module: the import brings the mo
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/imported_stream/for_over_an_imported_stream.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
-expect_exit = 0
 expect_stdout_exact = "234\n3\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
 
 # An interval comprehension is fused: the LOOP takes the pair of its two bounds and a round takes
 # `from + round`, so no array of the interval is ever built (design principles 6.2). The values are
@@ -1415,10 +1275,8 @@ name = "comprehension.interval.is_the_loop_its_bounds_are"
 desc = "A comprehension over an interval is the loop over the two bounds it was written with: `[x for x in 0 .. 5]` is `[0, 1, 2, 3, 4]`, `3 .. 4` is one round, `5 .. 5` and `10 .. 0` name none (left closed, right open), a thousand rounds give 1000 elements, a condition keeps every hundredth, and two hundred thousand rounds that keep one element cost the result's blocks and not the space's."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/interval_values.cml"
-expect_exit = 0
 expect_output_contains = ["[0, 1, 2, 3, 4]", "[3]", "[]", "1000 0 999", "10 900", "1 199999 interval-costs-no-blocks"]
 expect_output_not_contains = ["interval-materialized", "[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 # The graph, not the values: the loop's space is the pair its bounds make and not the array the
@@ -1431,7 +1289,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/interval_values.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-expect_exit = 0
 expect_output_contains = ["LOOP for"]
 expect_output_not_contains = ["to_array", "range/ints", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -1449,11 +1306,8 @@ desc = "A round that hands out an error value has answered: the error value is a
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_error_value_is_a_value_fast.cml"
 backends = ["nvm", "fvm", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "error Early\nvalue 44999850007\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1464,10 +1318,8 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_error_value_is_a_value_fast.cml"
 args = ["--threads", "8", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "error Early\nerror Late\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1477,11 +1329,8 @@ desc = "An `each` read by `->first` stops at the lowest round that answers, so t
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
 backends = ["nvm", "fvm", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n4\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1492,10 +1341,8 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
 args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "3\n4\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1505,11 +1352,8 @@ desc = "An arrived `each` read by `->first` stops after the first round hands ov
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml"
 backends = ["nvm", "fvm", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "100\n1\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1520,10 +1364,8 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml"
 args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "100\n1\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1534,10 +1376,8 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_runs_every_round.cml"
 args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "31\n32\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1548,7 +1388,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each_fast.cml"
 args = ["--threads", "8", "${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // The round that answers is the one that answers at once: `double(493)` = 986. The spinning arm's
@@ -1560,7 +1399,6 @@ for (const line of lines) assert(allowed.includes(line), `a call answered ${line
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
@@ -1571,7 +1409,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each_fast.cml"
 args = ["--threads", "1", "${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // One thread: the arm written first answers, so the fast arm's 986 cannot appear.
@@ -1582,7 +1419,6 @@ for (const line of lines) assert(allowed.includes(line), `a call answered ${line
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
@@ -1593,7 +1429,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_direct_arms_answers_every_call_fast.cml"
 args = ["--threads", "8", "${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // Same answer as the function-value shape at this thread count: the fast arm's 986.
@@ -1604,7 +1439,6 @@ for (const line of lines) assert(allowed.includes(line), `a call answered ${line
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 
@@ -1617,10 +1451,8 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml"
 args = ["--threads", "8", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "error Early\nerror Late\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1632,7 +1464,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
 args = ["--threads", "8", "${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // The round that answers is the one that answers at once: `double(493)` = 986. The spinning arm's
@@ -1644,7 +1475,6 @@ for (const line of lines) assert(allowed.includes(line), `a call answered ${line
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
@@ -1656,7 +1486,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml"
 args = ["--threads", "8", "${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // Same answer as the function-value shape at this thread count: the fast arm's 986.
@@ -1667,7 +1496,6 @@ for (const line of lines) assert(allowed.includes(line), `a call answered ${line
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "exhausted"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 
@@ -1686,12 +1514,9 @@ name = "each.rounds_read_their_own_element"
 desc = "At `-t 8` an `each` runs its rounds as parallel ranges on the pool: each round's frame binds the round's own element (and the round's number when the body or the condition declares one), so a body that reads its own element reads it from the round, while a value the round only reads -- a local of the frame the repetition is in -- is carried in. Judged on the Debug build, whose pool marks a slot never written and whose `Frame::get` refuses it: a carry that copied the element too read the marker."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_rounds_read_their_own_element.cml"
-args = ["--threads", "${cores}", "${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "[0, 2, 4, 6, 8, 10, 12, 14]\n[0, 2, 4, 6]\n[11, 21, 31, 41, 51, 61, 71, 81]\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "uninitialized slot"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 # A repetition written as a statement of a body is one of the writes of the region it stands in when
@@ -1705,12 +1530,7 @@ name = "each.nested_repetition_in_a_find_round"
 desc = "The answering round of an `each` read by `->first` runs the `each` written in it: the condition holds for one round of four, so the nested repetition runs its three rounds once and the box holds 1 + 2 + 3. A round whose element expression is the round's own value and whose statements are a repetition and that value is the shape: the repetition has no value anybody reads, and what it owes the region is the write its rounds make."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_round_runs_its_nested_each.cml"
-args = ["--threads", "${cores}", "${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "3\n6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1720,9 +1540,7 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_round_runs_its_nested_each.cml"
 args = ["--threads", "1", "${case}", "${backend}"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "3\n6\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1732,9 +1550,7 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_round_runs_its_nested_each.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-expect_exit = 0
 expect_stdout_contains = ["EACH[keep]", "EACH[collect]", "state:fetch_add"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 [[tests]]
@@ -1742,12 +1558,8 @@ name = "each.nested_repetition_in_a_loop_round"
 desc = "The body of a `loop for` is a region like any other: the `each` written in it as a statement runs once per round of the loop and adds the sum of its source to the box, eight rounds of 1 + 2 + 3. The loop's state carries a value the body gives, and the repetition beside it is a write of the same region, so both are the body's."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/loop_round_runs_its_nested_each.cml"
-args = ["--threads", "${cores}", "${case}", "${backend}"]
 backends = ["fvm", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_exact = "48\n"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
 # Two layers of unordered repetition, read from the values they leave: both the outer and the inner
@@ -1762,10 +1574,7 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/nested_each_marks_from_every_round.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "48\n"
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
@@ -1776,7 +1585,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
@@ -1787,8 +1595,6 @@ assert(lines[3] === '3', `the answering round is ${lines[3]}, expected 3`)
 assert(lines[4] === '6', `the shared count is ${lines[4]}, expected 6`)
 }
 """
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
@@ -1799,7 +1605,6 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_nested_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
@@ -1808,7 +1613,6 @@ assert(out[1] === "counted", `the answering round's repetition left nothing behi
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "handle->disposed"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 # A `try` block's fault domain is the call of the block's own graph, not a node of the caller: the
@@ -1824,11 +1628,7 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/a_try_block_answers_each_element.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "[50, fault, 20, fault, 10]\n"
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
 
 # The same program on one thread. The graph whose exit is a fault boundary is never handed off
 # (`handoff.cpp`, "its own exit is a fault boundary"): an interpreter is a run of its own with no
@@ -1842,11 +1642,7 @@ kind = "behavior"
 case = "../../../cases/consistency/comprehension/a_try_block_answers_each_element.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "[50, fault, 20, fault, 10]\n"
-expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
 
 # A space of several sequences one of which is a stream: every round takes one element of each --
 # the counted component on the graph at the round's number, the streamed one as it arrives -- and
@@ -1863,8 +1659,6 @@ desc = "`each` over `(stream, array)`: one element of each component a round, th
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_over_tuple_with_stream.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 verify_script = """
 ({ input, assert }) => {
@@ -1881,5 +1675,3 @@ for (let i = 0; i < expected.length; ++i) {
 }
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 30000
