@@ -59,3 +59,8 @@ done = "analysis 与 opt 能写能读；标准库各单位交出零诊断；开�
 id = "C-1216-1043"
 do = "同名模块同名 tag 共用一个 AttrKey（Decl.key=attr::key(decl.name) 按显示名）：按 attr 键名反查（tagOf/graph.cpp:3380/stdlib/graph/read.cpp:1162/tagAnswerForType 读声明 facts）两 tag 并存时分不清；attr 键改身份、打印回显示名；另卡（1010 残留）。"
 done = "两同名 tag 的 attr 键分开、facts 各归各家；显示名/golden 按规则 29 说明；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1041"
+do = "1003 ① 落点后 module_cache_interface_rows/all_stdlib.rows 红：writer 不再写带参数默认的 operator 声明事实行，checker 仍当 usable；1013 笔一内同处修：writesParameterDefault 提为 builder.h static、writer 与 checker 共用，红转绿不改期望。"
+done = "all_stdlib.rows 绿；口径一处共用；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
