@@ -68,10 +68,11 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
         h.u64(static_cast<uint64_t>(static_cast<int64_t>(node.dataIndex)));
         h.str(mangled(node.dataType()));
         h.u64(graph.nodePermissions(ref));
-        // Attributes by their names (the interned ids differ between processes); nothing for a
-        // node without any, so that the hash of a graph without attributes is unchanged.
+        // Attributes by their identities (the interned ids differ between processes, and two keys
+        // showing one name must stay two); nothing for a node without any, so that the hash of a
+        // graph without attributes is unchanged.
         if (const uint32_t attrs = graph.nodeAttrs(ref); attrs != 0) {
-            h.str("attrs:" + camel::core::attr::text(attrs));
+            h.str("attrs:" + camel::core::attr::identityText(attrs));
         }
         h.refs(graph.normInputsOf(ref));
         h.refs(graph.withInputsOf(ref));
@@ -148,7 +149,7 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
             continue;
         }
         h.u64(r);
-        h.str("region_attrs:" + camel::core::attr::text(region.attrs));
+        h.str("region_attrs:" + camel::core::attr::identityText(region.attrs));
     }
     return h.h;
 }

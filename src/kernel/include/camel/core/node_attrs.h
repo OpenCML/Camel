@@ -130,12 +130,22 @@ CombineRule chain();
 /// key's id. std::invalid_argument when `name` is not a key name: a non-empty run of letters,
 /// digits, '_', '.', ':' and '-'.
 AttrKey registerKey(std::string_view name, KeySpec spec);
-/// The key of `name`, interned on first use (without a spec, until it is registered).
+/// The key of `name`, interned on first use (without a spec, until it is registered): its
+/// identity and the name a reader sees are both `name`.
 AttrKey key(std::string_view name);
-/// The key of `name` when it was interned before.
+/// The key whose identity is `name`, interned on first use: the identity is what canonical forms
+/// and hashes compare (a tag's is its module's identity and its name, `@entry/a/lib.cml:t`), so
+/// it need not be a key name; the name a reader sees (`keyName`) is `shown`, which is. Two keys
+/// may show one name. A key already interned keeps the name it was first shown with.
+AttrKey key(std::string_view name, std::string_view shown);
+/// The key whose identity is `name` when it was interned before.
 std::optional<AttrKey> findKey(std::string_view name);
-/// The name of `key`; empty for kNoKey or an unknown key.
+/// The name of `key` a reader sees: the one it was interned with, else its identity; empty for
+/// kNoKey or an unknown key. Dumps, diagnostics and the fate table name keys by it.
 std::string_view keyName(AttrKey key);
+/// The identity `key` was interned under: unique to the key and the same in every process; empty
+/// for kNoKey or an unknown key.
+std::string_view keyIdentity(AttrKey key);
 /// The spec of `key`; nullopt when nobody registered it.
 std::optional<KeySpec> specOf(AttrKey key);
 
@@ -153,7 +163,8 @@ struct Attr {
 AttrSetId intern(std::span<const Attr> attrs);
 /// The set with one attribute.
 AttrSetId single(AttrKey key, AttrValueId value);
-/// The attributes of `set`, ordered by key name (the same order in every process).
+/// The attributes of `set`, ordered by the name a reader sees and then by identity (the same
+/// order in every process).
 std::vector<Attr> entries(AttrSetId set);
 /// The value of `key` in `set`, kNoValue when it has none.
 AttrValueId valueOf(AttrSetId set, AttrKey key);
@@ -163,9 +174,13 @@ AttrSetId unite(AttrSetId outer, AttrSetId inner);
 /// nullopt when a key refuses (the nodes must not be merged).
 std::optional<AttrSetId> merge(AttrSetId a, AttrSetId b);
 
-/// "name" for a Unit value, "name=<valueText>" otherwise, separated by ", ", ordered by name;
-/// empty for the empty set. Process-independent: caches, hashes and dumps use it.
+/// "name" for a Unit value, "name=<valueText>" otherwise, separated by ", ", ordered by the name
+/// a reader sees; empty for the empty set. Process-independent: dumps use it. Two keys showing
+/// one name print alike here; a cache or a hash compares `identityText`.
 std::string text(AttrSetId set);
+/// Like `text`, but each key by its identity instead of the name a reader sees: unique, and the
+/// same in every process. Caches and hashes use it, where two keys showing one name stay two.
+std::string identityText(AttrSetId set);
 
 // ---- Fates in the consumers ---------------------------------------------------------------
 

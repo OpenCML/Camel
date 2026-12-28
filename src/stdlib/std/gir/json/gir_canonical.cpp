@@ -308,11 +308,12 @@ class CanonicalDocument {
                 }
                 if (const auto facts = camel::core::tag::factsOf(*graph, ref);
                     facts.tags != attr::kNoAttrs) {
-                    // The tag's name and value, not the atom: the atoms are numbered in the order
-                    // the document writes the nodes, which is not decided yet.
+                    // The tag's identity and value, not the atom: the atoms are numbered in the
+                    // order the document writes the nodes, which is not decided yet. The identity
+                    // is the key's, so two tags showing one name stay two tags here.
                     for (const auto &entry : attr::entries(facts.tags)) {
                         shape.base += "a";
-                        shape.base += attr::keyName(entry.key);
+                        shape.base += attr::keyIdentity(entry.key);
                         shape.base += "=";
                         shape.base += attr::valueText(entry.value);
                     }
@@ -546,12 +547,13 @@ class CanonicalDocument {
 
     void noteTags(uint32_t attrs) {
         for (const auto &entry : attr::entries(attrs)) {
-            const std::string name(attr::keyName(entry.key));
-            if (tagIdOf_.contains(name))
+            // A tag atom is the key's identity: two tags showing one name are two atoms.
+            const std::string identity(attr::keyIdentity(entry.key));
+            if (tagIdOf_.contains(identity))
                 continue;
             const std::string id = std::format("t{}", tagNameToId_.size());
-            tagIdOf_[name]       = id;
-            tagNameToId_.emplace_back(name, id);
+            tagIdOf_[identity]   = id;
+            tagNameToId_.emplace_back(identity, id);
         }
     }
 
@@ -593,7 +595,7 @@ class CanonicalDocument {
     json attrsJson(uint32_t attrs) {
         json out = json::object();
         for (const auto &entry : attr::entries(attrs)) {
-            auto found = tagIdOf_.find(std::string(attr::keyName(entry.key)));
+            auto found = tagIdOf_.find(std::string(attr::keyIdentity(entry.key)));
             if (found != tagIdOf_.end())
                 out[found->second] = tagValueJson(entry.value);
         }

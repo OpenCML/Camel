@@ -115,9 +115,11 @@ struct Decl {
     /// An alias group (`tag finite_math = [no_nans, ...]`): the member tags, qualified. A use
     /// of the group is a use of each member. Empty for an ordinary tag.
     std::vector<Reference> aliases;
-    /// The attribute key of the tag, named as it is qualified (attr::kNoKey for a group). On
-    /// nodes it is where the facts are stored; on a declaration it names the fact in the set the
-    /// module keeps. Grouped facts combine by the key's rules.
+    /// The attribute key of the tag (attr::kNoKey for a group): its identity is the tag's
+    /// `machineKey` when it has one, else its display name, so two same-named modules' tags are
+    /// two keys, while the name a reader sees stays the display name. On nodes it is where the
+    /// facts are stored; on a declaration it names the fact in the set the module keeps. Grouped
+    /// facts combine by the key's rules.
     attr::AttrKey key = attr::kNoKey;
     /// A standard numeric-permission tag (design principles 8.2): the permission it grants, as
     /// a `sem::PermissionMask`; 0 when the tag grants no permission. Writing the tag on a
@@ -166,6 +168,10 @@ std::optional<TagId> find(std::string_view name);
 /// The tag `ident` of the module `module` by display name (empty for the core's own), when one
 /// is declared: the display lookup, as `find(name)`.
 std::optional<TagId> find(std::string_view module, std::string_view ident);
+/// The tag whose attribute key is `key`, when one registered it: the tag a fact stored under
+/// `key` belongs to, by the key's identity and never by a display name two tags may share.
+/// Nullopt for kNoKey, for a group, and for a key no tag registered.
+std::optional<TagId> findByAttrKey(attr::AttrKey key);
 /// The tags the core declares whose parameters carry written types (`from`, `impl`, `on`). The
 /// compiler resolves their written types once, while the prelude is built; the tags of a module
 /// are not here.
