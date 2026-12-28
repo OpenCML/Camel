@@ -657,3 +657,17 @@
 
 ## 2026-12-28T22:35+08:00 D-1228-185：1073/1074 先只读排查（0182 六支 src 改动）；1075 tools 新卡；380 钉 1052 落点
 - 1073（oper_shape）→ lane-frontend-typing、1074（facts_compare）→ lane-reds-448：只读看 0182 批六支（1038/1048/1047×2/1014/1053）src 改动，起 build/run 不做；结论报 lead；修复验证等落点；两会先做其等换底的 1047-A / 1067。380 等落点起（不等 develop）；1051/912/1028/974 等换底。1052 落点估 23:10–23:20。
+
+## 2026-12-28T23:36+08:00 AA3 落点 41d3a1daf0e9（1047-A）；380 判词 new red、381 先跑；1052 关；1078 开卡派车道
+- **AA3 落 `41d3a1daf0e9e7a00819391ad6c637e06ae6f70f`**（23:32:51，EXIT=0；tree 7647e96efc7745fe74c4be8995ed6308e4b903da，parents af07f088deca+`e53c8c823c3a`；diff 2 文件 +77/−28；`--allow-revert` 由 lead 据 merge-tree rc=0 核过授权一次（AA2 EXIT=2 是 1052 继承的 3 文件 would-revert 误报）；钩子 traces 3 笔 1 read/2 merge、moved 0/0/0；staging 同步 41d3；seat-1 随后删 1047-A@e53c8c82、1052@7a3195f2 两枝）。1047-A 落，1047 卡仍开（D=1058、E=1059、第四步删除归 lane-frontend-typing）。
+- **380 判词 new red，未发布**（10345 cases、41 red、1 new=`impl_body_effect.body_within_declaration`、0 new crash、3/3 re-run timeouts green；3 带卡红 1077/1073/1074；grad_vmap_f×4 known；develop 未动、记录未落）。D-194：此例是算错数，不归一般带卡红；D-195：不放行 380、不手工发；381 于 23:29:42（STOP 到达前）已起（job 20261228-152942-af07f088，pin af07f088deca，--publish），按「已起即跑完」不停。
+- **C-1216-1052 关**（commit f0b31136c9cb）。
+- **1078 开卡**（defects；红表行 `feat.modules.impl_body_effect_beyond_type impl_body_effect.body_within_declaration C-1216-1078`，docs 批 af07f088deca 进尖）→ 派 lane-prl-each（D-194：先单例，红则打印 #impl 选中体/谁选的、0182 五 src 提交点名查；根因先报再修在选择处）；1073 修法 D-192 落 80cd18209a（resolver.cpp:169 与 typevar/retype/defunctionalize 传元素类型、删 sameSignatureShape 省槽容错两支、新例 fill_with_pack）——1078 单例在 80cd18209a 上仍红。
+
+## 2026-12-28T23:35+08:00 关卡 C-1216-1052（f0b31136c9）：1052 落 f0b31136c9cb（22:49:46 单枝批）；重录的生成物与 ast_hashes 随尖；它带来的 when 行号红已由 1077 修。
+
+## 2026-12-28T23:55+08:00 381 判词 no new red：develop→af07f088deca、记录 379 落 1c86bca0694f；批 3 落 3c868ff1afe（6 枝，6 卡关）
+- **381**（job 20261228-152942-af07f088，pin af07f088deca，--publish）verdict = `no new red` → develop 快进到 af07f088deca（+109 笔）；记录枝 record/promotion-379-af07f088deca（f841c61439，记录改名 379）落尖 `1c86bca0694f`（parents 0dc0f72a66+f841c61439；diff 只 internal/reports 2 文件改名）。**按 D-195：381 是 STOP 到达前已起、照跑完；放行 380/手工发布未做。**
+- **批 3 落 `3c868ff1afe3c13e1064378dee07097dc874f7a2`**（23:53:17；parents `1c86bca0694f`+`415ca7df79d0`；diff 60 文件 +4063/−635；6 枝 1051@159634e99a、1017@cc1f46bb54、949@dba274ff3e、912@a82b938d80、922@23716528c6、1013@632657da7f 全是其祖先）——不含 --allow-revert。首推被拒（1c86bca0694f 记录合并先到），merge-batch 自动并入新尖（2 笔新提交不碰构建输入：只重跑 reports-index、跳生成物/测试）后重推成功；moved-entries 9040→9044（5 added：runtime.indirect_entry 4 条、transforms/transpose 闭包 2 条；1 removed：each.closure_capture_refused）。
+- **关 6 卡**：defects 1051、1017；refcount-default 949；red-tests 912、922；module-cache 1013。
+- 381 期间（0dc0f72a66）**fsh 修复合并** `0dc0f72a66`（parents 41d3a1daf0+930c5d1059，tree 21c2a43a48；4c44fe1d0f revertRisks 按真三方合并结果）；seat-2 的 16 个 merge-batch 自测当时只跑 6 个；其本地重复合并 f70e57958b 未推。

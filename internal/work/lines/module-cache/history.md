@@ -363,3 +363,11 @@
 
 ## 2026-12-28T21:52+08:00 883 旧探针枝判「不合」：06:56 的 probe 笔、落后 823 笔、无交回读数；883 新做等 1013 落点起新枝
 - `lane/C-1216-883-template-units-readback` @ `5d96e04358`（2026-12-28 06:56:55；subject `probe: read template units from the catalogue and show which units take that read`；只 2 文件 `src/compile/src/gir/builder_cache.cpp`、`test/tools/module-cache-graph-compare.test.mjs`，+18/−25；落后 integration 823 笔、无 handback 读数）→ **不合**（探针笔，不是 883 的实现；883 卡 after 970、等 1013 落点后由车道从新尖起枝重做）。旧枝留本地，等新枝做完/车道明说不要再清；不算待合枝。
+
+## 2026-12-28T23:54+08:00 关卡 C-1216-1013（3c868ff1af）：批 3 落 3c868ff1afe；声明事实读回统一，3 条工具测转绿；-Changed 4822 项 7 红全既有/基红。
+
+## 2026-12-28T23:55+08:00 1013 关（3c868ff1afe）；1023 裁（步三现在、步四等 974 落点；与 883 分界）；974 读数、1043 跑中
+- 1013 关（3c868ff1afe）。
+- **1023 裁**（lane-kernel-tidy 只读查明）：1013 已落、966 已落；步三（prelude 切）从 3c868ff1afe 起现在做（四类行事实：泛型 native 算子/泛型重载/opaque 类型/结构值；放开 :3699、ambient prelude 特例；删 readCatalogueDeclarations 切片路/buildSlices/presetExports/module_source.cpp:631 回退点）；**步四（规则单位）等 974 落点**（`is-ancestor a3510eeb7c` rc=0；步四前置 974 实测被 `graph '__g_383__' constant of type Graph` 挡）；**与 883 分界：prelude 的泛型/类型/值行事实归 1023；883 收窄为 prelude 之外带模板单位（含 types）的记录与读回 + types 提前声明**（lane-fmt 1063 后接；若已被 1023 覆盖再调卡面/关法）。
+- 974（lane-graph-fuse）换底后读数：`-Changed -ChangedBase 915bb9114a` 5228 项 5199/10/19，`[NEW] 1`=when 基红（1077 已修），另 9 红 377/378 表内；10 笔不压；交回入批 4。
+- 1043（lane-fmt）：换底 10 笔后只读 AST run exit 0（不 stale 无新 commit）、doc-links exit 0、build 1637.7 s；`-ChangedBase 915bb9114a` 跑中（run 10912-20261228234107，test 539 s@23:49）；交回后接 1063。

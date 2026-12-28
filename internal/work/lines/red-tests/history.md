@@ -1081,3 +1081,15 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 - **974**：0885fefc89 交回（全量 -Changed 5227/5199/9/skip 19/skipped 16、[NEW] 0 vs 378、9 红全在表、点名复读 256/256）；不在 8c60021806 入批，等落点 rebase（10 笔不压）→ 新底重录 + 点名复读 → 交回入下一批。
 - **1051（lane-rule-engine-b）**：尖 d84a011893+ee29c2e5b0（基 8c60021806，10 文件 +297/−3，树净、merge-tree rc=0）；目标 12/12 四后端 PASS（iller_reused_old_pc=1 rebuilt=1）；阴性对照 4/4 红（ebuilt=0、一次 MAIN）；-Changed 7699/7634/25/skip 40/skipped 35、[NEW] 0 vs 378、25 红逐名在 376 表；宿主安装被阴性对照弄脏（dirty:2）需重建；等落点换底 → 重建 → 新底 -Changed + 点名 + 检查 → 交回入下一批。
 - **1073/1074**：卡面更正为「378 时绿（用例与计划自 378 前未变）；查 378→379 间哪笔代码改动/哪两支交互把它弄红并修」——非期望不合、非用例相碰（378→379 代码回退）；docs cb12d20fbc。
+
+## 2026-12-28T23:37+08:00 912 交回（进批 3）；派 908（G5 fold 重载匹配）
+- **912 交回（lane-moved-witness）**：`lane/C-1216-912-g16-debugger-fusion@a82b938d80`，基 915bb，1 笔 `src/tools/debugger/src/core/program_index.cpp` +113/−5；目标 `debugger.dap_fusion_group` 30 项：旧底修前 9/30 败、修后 30/30，新底 30/30（run 20261228_223828_70600_ilve，binary 19a70a27753c）；bisect 引入提交 `7026e52abf`（随 721 0873432632；programs_→published queryable_；gradient graph 由 GraphDraftGroup 持有无 published program）；-Changed（base 8c60021806，8236 项）`pass 8138, fail 40, skip 56, known 2`；`[NEW] 3`=when(1077)/oper_shape(1073)/facts_compare(1074)，本枝新红 0；GPU 锁等约 8–10 min 未截断；对尖 41d3a1daf0 merge-tree rc=0 树 23095665e6ac → **进批 3**。下一件 **C-1216-908**（G5 fold 重载匹配失败；候选 7088f223cbf/dd6a7dc7987；先只读定位再改；新枝从届时尖起）。
+
+## 2026-12-28T23:53+08:00 关卡 C-1216-912（3c868ff1af）：批 3 落 3c868ff1afe；debugger 融合组从 GraphView 补节点索引；30/30 过；-Changed 本枝新红 0（除已卡/基红）。
+
+## 2026-12-28T23:53+08:00 关卡 C-1216-922（3c868ff1af）：批 3 落 3c868ff1afe；agree_with_fvm 181 same（含 box 指名与 var 结果包、5 例按规则 29 改写）；-Changed NEW 0。
+
+## 2026-12-28T23:55+08:00 912、922 关（3c868ff1afe）；1067 进批 4；1068/1066/679 派；908 在做
+- 912、922 关（3c868ff1afe）。
+- 1067 交回（f9e04cd5137）→ 批 4 候选；1068（deep_enum_chain 85×）派 lane-fact-layer（自绑；只读先量测，修在产出处）；1066（流类型拼写缺口）派 lane-stream-s3-fuse（枝 8026ca6aa7 底 af07；净 398 行按净行继续；主机 release 构建+三例验证中）；679（Tiles LOOP 体与臂）派 lane-reds-448（先只读报现状/设计依据；新枝从届时尖起）。
+- 974 读数：`[NEW] 1` = compile.when 基红（1077 已修；底 915bb 早于它），非它引入；交回即入批 4。

@@ -745,3 +745,11 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 38 NEW 进展：`compile.single_writing_entry` 7→0、`consistency.faults` 14→0、`modules.rules` 12→2、`compile.rulesets` 2→1、`modules.tiles` 1→0（f32_gemm_dispatch_plans 过）、`mm.writings` 1→0、`tools.envtable` 1→1。
 - 余 5：KNOWN `modules.tiles gpu_scope.placement_without_a_device`（377 表同文）；NEW 4：① `modules.rules rules.check_named_with_argument`（stdout `false\nfalse\ntrue\n`，named vs positional check 报告文字不同）② `modules.rules rules.check_program_parameter`（verify 仅 allDefaults === left 败：`add_zero` refuted at x=-2147483648，sides -41663 与 -2147483648）③ **`compile.rulesets vmap_refuses_an_answer_of_one_row` SIGABRT `assertGraphTable`: graph `prelude::range_count` (#5) two tables in program `__root__`（recorded `@stdlib#2/prelude.cml`，expected `@stdlib#2/rulesets/vmap.cml`；上游 `378cc0eef0` 在 base）** ④ `tools.envtable 1c.value_rewrite_two_graphs` 自家新期望错（根也新版本；将恢复原 3-version 期望、保 by-name 检查，规则 29 逐条列）。
 - 已令：继续定位 ①②③（③ 崩必须定位；探针不提交）；换底到现尖 `1bcc742abd` rebuild 后**全量 `-Changed`**；交回带规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。
+
+## 2026-12-28T23:37+08:00 949 交回（进批 3）；接 1066
+- **949 交回（lane-stream-s3-fuse）**：`lane/C-1216-949-join@dba274ff3e47`，基 915bb，1 笔 `src/stdlib/std/exec/slot_rows.cpp` +180/−5；-Changed exit 0 `total 1406, pass 1387, fail 0, skip 19`、`[NEW] 0 new red(s) against promotion 378`；5 例 agree 如旧（narrow_argmax 仍拒归 1066）；sweep exit 0 `cases=5843 read=4165 graphs=182540 checked=182249 passed=182249 failed=0 uncovered=291`；merge-tree 对 14b0898 rc=0 树 3bd7cc276a（对底 rc=0）→ **进批 3**（等 fsh-dev 的 merge-batch revertRisks 真三方合并修复进尖；各枝不带 --allow-revert）。下一件 1066（新枝从届时尖起，先 narrow_argmax+shapes 后其余三例，>400 行停问）。
+
+## 2026-12-28T23:53+08:00 关卡 C-1216-949（3c868ff1af）：批 3 落 3c868ff1afe；join 步 slot_rows.cpp +180/−5；-Changed 1406 项 fail 0、NEW 0；sweep failed 0 uncovered 291。
+
+## 2026-12-28T23:55+08:00 949 关（3c868ff1afe）；1066 接着做
+- 949 关（3c868ff1afe；slot_rows.cpp +180/−5）。1066 由 lane-stream-s3-fuse 做（枝 8026ca6aa7 底 af07，1 笔 11 文件 +449/−51 净 398——按净行继续不压注释）；主机 release 构建+三例验证中。
