@@ -12,3 +12,8 @@ done = "删 52 条后全计划读数覆盖不变（同命令同断言）；净�
 id = "C-1216-1071"
 do = "1064 第一批卡2：同一 run 冗余条目删 7 条（−86 行含空行），清单与覆盖关系见 test-tidy history 2026-12-28T21:04 段；删前逐条核 desc/verify_script 意图，覆盖条目的断言不弱于被删条。"
 done = "7 条删除后覆盖条目的断言不弱于被删条；净行数降幅报数；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1072"
+do = "测试条目照抄的固定字段提到 [defaults]（脚本 D:\\Temp；每计划每字段取最常见值、仅当每条都写才提、并入已有 defaults；tier 不提）；loadPlanTests 两树 9039 条深比较全同 + check-plan-fields/normalizers/doc-links；按目录分笔快车道；先 feat/trans 样张 20 行给决策者看。"
+done = "9039 条 loadPlanTests 深比较全同；check-plan-fields/normalizers/doc-links 过；净减行数（约 2.3 万）报数；未动计划与原因；脚本路径；快车道落点/树净/枝尖/merge-tree。"
