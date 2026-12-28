@@ -519,3 +519,6 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 ## 2026-12-28T12:55+08:00 924 批 4 换底重读交回（ac12f749b1）；960 关后 rule-engine-b 转 1009
 - **924 批 4**：`lane/C-1216-924-op-slots` @ `ac12f749b1`（底 d29d4a662f）；换底修 933 语义相交（`madeCallsWithoutRecord_.erase(call)`）；class3 325→110、fallback 18 处降 0；-Changed 4614/4597/5/12 NEW 0 对 370；clean 25 计划 873/688/0/185；merge-tree 对 7b740326b9 rc=0。排 F+1（F=987/999/985/990/972 已起）。
 - **960** 已关（class2 归零、未改代码）；同测量 class1 `__rule_generic`=2024 另开 **C-1216-1009**，rule-engine-b 已绑（先只读半页归因：933 实例拷贝/956 走查未覆盖？还是预期）。
+## 2026-12-28T13:00+08:00 1003（批 5）派 nvm-residual；1009 归 rule-engine-b；960 关
+- **1003（批 5 余量）已派 nvm-residual**（924 批 4 交回后）：B1 66/B3 2/A4 3/351 1 + debug::print（:38 有 with、:39 无 with 真声明；候选筛选未按 with 排掉 38；不删 39）；枝 `lane/C-1216-1003-fallback-entries`。**1005（批 6：A6/B2 + 删 resolveUnrecordedGroupedCall）** 仍待排（1003 落点后；A6 `madeCallsWithoutRecord_.erase` 陷阱已移交）。
+- **1009**（class1 `__rule_generic` 回高 14→2024）已派 rule-engine-b（defects，先只读半页）；924 批 4 裸树同值 2024 已写进其读数。
