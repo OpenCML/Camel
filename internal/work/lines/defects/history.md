@@ -1834,3 +1834,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **958 起手核实**（lane-moved-witness，34e70 树净）：直接 `-RunCamel grad_vjp_g_linear.cml std::nvm` 落到 946 的 split 拒句（`jvp_of___g_567____first_with_as_param`、cause=backward、the tangent of a call through a function member of a lifted answer…），不是 pick_at；plan 的 known_fail_reason 也写 split 拒句在前。另：`jvp_pick_at` 规则在（jvp.cml:1477），但左侧/闭包参数是 T[]（秩 1）、`linear_read:1243` 传 reshape_stated 的 T[...]（开秩），疑似不匹配，待开秩探针确认（只读）。
 - **判**：946 裁 A 已恢复新拒句、pick_at 墙改回；真修 = **1029**（after 1000）。**958 的「split 越切口之后」前提当前不成立** → 958 `after` 改 `["C-1216-1029"]` 挂起；958 **不包含**修 1029 的 backward 拒句（不在 958 枝动 split/transpose、不绕拒句、不改宽 known_fail）；开秩探针结论作 1029 落点后 958 起点。
 - **lane-moved-witness 转 912**（red-tests；`lane/C-1216-912-g16-debugger-fusion` 从 `90441281a9`）：G16 debugger vjp_div_neg 融合组停点不报（dap_fusion_group 30 项 9 败；候选 e9fc2badd3）——二分到引入提交、判 VJP 标签还是 debugger 读法。
+
+## 2026-12-28T20:03+08:00 关卡 C-1216-1030（a4753d5f42）：泛型 helper 深≥3 层 holdClosureOf abort 134：归因（泛型实例表模块）并一处修；新用例 vmap_closures.deep_helper_chain；A 批落点 5b9bc4ef01（合并提交 a4753d5f4214）。
+
+## 2026-12-28T20:03+08:00 关卡 C-1216-1030（5b9bc4ef01）：A 批落；1030 关；958 探针真错配
+- 1030 随 A 批 `5b9bc4ef01` 落（合并提交 `a4753d5f4214`；5 笔：深链测试、泛型实例表模块、vmap 加法经泛型 helper、runtime 采纳保留图记录、AST；6 文件 +101/−17；新用例 `vmap_closures.deep_helper_chain` 进 moved）；**1030 关**。
+- **958 开秩探针**（lane-moved-witness，只读、探针已删、958 枝净）：**真错配**——`jvp_pick_at` 左/闭包 T[]（jvp.cml:1477）vs `linear_read:1243` 开秩 T[...]；open-rank f32 报 `no rule (rule takes (f32[], int, int), operator has (f32[...]))`、closed rank-1 对照 value=2.0 tangent=0.25。拟改点（优先 `linear_read` f32/f16/bf16 分支 `as T[]` 收秩 1，照 `jvp_elements` 先例）留作 1029 落点后 958 起点；958 已 after 1029；moved-witness 先做 1053 换底再回 912。

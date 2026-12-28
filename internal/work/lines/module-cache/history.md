@@ -346,3 +346,10 @@
 - **1047-① 收下**（lane-frontend-typing）：`lane/C-1216-1047-user-overload-2@a0a091d908`（基 d3ee、1 文件 1 行：`fitCandidate` 去掉 `candidate.decorated ||`，装饰过载按声明签名 fit、不改自选）；run 190229_70224（fn-values-r2，exit 1 因 8 外部旧红；build 968.3 s、plan 1086.7 s、total 2113 s；本地日志有 SUMMARY 4806/4786/8/12 与 [NEW] 0；summary scp 未回传）；10 plan 全绿（22 红转）、8 外部红均 376 表、ast-hashes/rule-proofs/doc-links exit 0、merge-tree 对 34e70b85cd rc 0。**入 B 批**。
 - **B 批清单（seat-1，A 落点后）**：1052（等 handback）、1038 `38e5b40c1f`、tiles `86f25bed3b`、1047-①、949 `281b9e0dab`、1053 `342aeccbf8`；就绪再加 974/1014/1017/1028；1060 在 1052 之后另批；fsh-dev 等决策者；883 不合。
 - **958 派 lane-moved-witness**（defects）：`lane/C-1216-958-jvp-pick-at` 从届时尖；补 `tensor:pick_at` jvp 前向规则（或按规格给出不该如此）；四后端绿摘 known_fail；不靠放宽；与 1017 同区冲突即报。
+
+## 2026-12-28T20:03+08:00 关卡 C-1216-1010（5fdabba6a6）：tag 注册键改机器身份、显示名不变，两同名模块同名 tag 各得不同 TagId；A 批落点 5b9bc4ef01（合并提交 5fdabba6a6fe；build 48.8 s、regenerate 82.9 s、moved 9104→9109）。
+
+## 2026-12-28T20:03+08:00 关卡 C-1216-1010（5b9bc4ef01）：A 批落；1010 关、1043 换底；883 仍挂起
+- **A 批（第四趟 batchX）落 `5b9bc4ef0161`**：base `46b9a3d29e`；parents `8ec4148d2b11` + `738193f64841`；四条合并提交：1010 `5fdabba6a6fe`（枝 `74a564f998`）→ 1044 `9c184d7bfeb8`（枝 `fd8a23321b`）→ 1030 `a4753d5f4214`（枝 `9c82d843d8`）→ 1049 `738193f64841`（枝 `f366fb3d4e`），四枝 is-ancestor 全 rc=0；`builds 1, 48.8 s`（同源 retained：`nothing is compiled`、`BUILD_SECONDS=0.0`、**未占槽/无 `build slot returned` 行**，host-slots build 空）、`regenerate on the host 82.9 s exit 0`、moved `9104→9109`（+5/0/0：`compile.tag_same_name_module/same_name_tags.{bad_arity,cold_and_warm,inspect,run}`、`vmap_closures.deep_helper_chain`）、traces 13 笔/8 读/5 合并不读/0 trace、guards 全 0/0、check-plan-fields 0、format 40 路径 0 改；total 484.6 s；推被拒两次（尖动 `3e7d5d7afb60`（docs 4 笔）、`8ec4148d2b11`（1061 3 笔），均无 build 输入→并入不重编）后第三次成功；`EXIT=0 end=19:58:24`；`MERGE_BATCH_RESULT` pushed yes；seat-1 删 4 条已合枝（`D:\Temp\merge-seat-1\landed-A-branches.txt`）。
+- **1010 关**。**1043 换底**：1010 落点已到，lane-fmt 换底到届时尖、重录 5 AST、`-Changed` 只量 2 笔、merge-tree rc=0 → 交回后送 seat-2 快车道。
+- **883 提醒再报**：仍按四问挂起（after 970=步二 1013 在办；枝上只 1 笔只读 probe），不排批不删枝。
