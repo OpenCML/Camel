@@ -42,3 +42,8 @@ done = "① 甲类逐条修、乙类记录原文；④ 甲类算出再选、乙�
 id = "C-1216-1100"
 do = "1047 第 4 步收尾 D（D-1229-45）：最后一笔把三段选择连同只为它活着的辅助函数整段删掉，净行数为负；期望文字若变只许更具体、逐条列给决策者。"
 done = "三段选择与只为它活的辅助函数删净、净行数为负；期望文字改动若有序表逐条（只许更具体）；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1111"
+do = "1076 余族：when !is_array::<T>()（array.cml:80、prelude.cml:1497）的 __not__ 算子站点在 tb=[T=int[]] 已定处仍 U（c=1 cands=[std:op/not] undec=[0]）；oracle 自己按 __not__ 折（type_checker:1750–1757），外围 when/flatten 仍答对。先只读。"
+done = "该族站点已定处答得出（或按规格注明理由）；外围判定不变；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
