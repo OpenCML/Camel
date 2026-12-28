@@ -6727,106 +6727,8 @@ class RewriteModule final : public BuiltinModule {
         exportValue(
             Reference("coverage_table"),
             std::make_shared<camel::core::data::StringData>(camel::verify::coverageTable()));
-        exportEntity(
-            "__rule",
-            OperatorGroup::create(
-                "__rule",
-                {{"rewrite:rule",
-                  DynamicFuncTypeResolver::create(
-                      {{0, {}}, {-1, {}}},
-                      "(name: string, two_way: bool, needs: int, consts: int, lhs: F, rhs: F, "
-                      "...) => Rule",
-                      [](const type_vec_t &, const type_vec_t &norm) -> std::optional<Type *> {
-                          // Six arguments, or seven with the trailing `true` that says the right
-                          // side is a block the engine runs over the draft.
-                          if (norm.size() != 6 && norm.size() != 7)
-                              return std::nullopt;
-                          if (norm[0]->code() != TypeCode::String ||
-                              norm[1]->code() != TypeCode::Bool ||
-                              norm[2]->code() != TypeCode::Int64 ||
-                              norm[3]->code() != TypeCode::Int64 ||
-                              norm[4]->code() != TypeCode::Function ||
-                              norm[5]->code() != TypeCode::Function)
-                              return std::nullopt;
-                          if (norm.size() > 6 && norm[6]->code() != TypeCode::Bool)
-                              return std::nullopt;
-                          return RuleType::get();
-                      })}}));
-        exportEntity(
-            "__rule_when",
-            OperatorGroup::create(
-                "__rule_when",
-                {{"rewrite:rule_when",
-                  DynamicFuncTypeResolver::create(
-                      {{0, {}}, {-1, {}}},
-                      "(name: string, two_way: bool, needs: int, consts: int, lhs: F, rhs: F, "
-                      "when: F, ...) => Rule",
-                      [](const type_vec_t &, const type_vec_t &norm) -> std::optional<Type *> {
-                          // Seven arguments, or eight with the trailing `true` that says the right
-                          // side is a block the engine runs over the draft.
-                          if (norm.size() != 7 && norm.size() != 8)
-                              return std::nullopt;
-                          if (norm[0]->code() != TypeCode::String ||
-                              norm[1]->code() != TypeCode::Bool ||
-                              norm[2]->code() != TypeCode::Int64 ||
-                              norm[3]->code() != TypeCode::Int64 ||
-                              norm[4]->code() != TypeCode::Function ||
-                              norm[5]->code() != TypeCode::Function ||
-                              norm[6]->code() != TypeCode::Function)
-                              return std::nullopt;
-                          const auto *when = static_cast<const FunctionType *>(norm[6]);
-                          if (when->exitType() == nullptr ||
-                              when->exitType()->code() != TypeCode::Bool)
-                              return std::nullopt;
-                          if (norm.size() > 7 && norm[7]->code() != TypeCode::Bool)
-                              return std::nullopt;
-                          return RuleType::get();
-                      })}}));
-        // `__rule_generic`: the maker of a rule that is instantiated -- one whose head declares
-        // type parameters or `with` parameters. The front end writes it instead of `__rule` /
-        // `__rule_when`: the sides are generic functions (or functions of a `constas` parameter),
-        // which have no value, so the maker is given the key of the module that declares the rule
-        // after `consts`, and then the value of each `with` parameter, one argument per parameter.
-        // The rule value resolves the pair (module key, name) in the table of the program it runs
-        // in (`genericRuleKernel`), so no number of that table is ever written into a body. A maker
-        // call written by hand may pass a number of the table there instead; the compiler does
-        // not, and a body that carries one is refused by the writer (`builder_cache.cpp`).
-        exportEntity(
-            "__rule_generic",
-            OperatorGroup::create(
-                "__rule_generic",
-                {{"rewrite:rule_generic",
-                  DynamicFuncTypeResolver::create(
-                      {{0, {}}, {-1, {}}},
-                      "(name: string, two_way: bool, needs: int, consts: int, module: string, ...) "
-                      "=> Rule",
-                      [](const type_vec_t &, const type_vec_t &norm) -> std::optional<Type *> {
-                          if (norm.size() < 5 || norm[0]->code() != TypeCode::String ||
-                              norm[1]->code() != TypeCode::Bool ||
-                              norm[2]->code() != TypeCode::Int64 ||
-                              norm[3]->code() != TypeCode::Int64 ||
-                              (norm[4]->code() != TypeCode::String &&
-                               norm[4]->code() != TypeCode::Int64))
-                              return std::nullopt;
-                          // The values after the module key are the `with` values: each is a
-                          // compile-time value of the kind an instance can be keyed by.
-                          for (size_t i = 5; i < norm.size(); ++i) {
-                              switch (norm[i]->code()) {
-                              case TypeCode::Int32:
-                              case TypeCode::Int64:
-                              case TypeCode::Float32:
-                              case TypeCode::Float64:
-                              case TypeCode::Float16:
-                              case TypeCode::BFloat16:
-                              case TypeCode::Bool:
-                              case TypeCode::String:
-                                  break;
-                              default:
-                                  return std::nullopt;
-                              }
-                          }
-                          return RuleType::get();
-                      })}}));
+        // The rule makers (`__rule`, `__rule_when`, `__rule_generic`) are declared in
+        // `stdlib/rewrite.cml` like the other callable operators; the compiler writes their calls.
         // `__fact` (rewrite design 7.5): the compiled form of a `fact` declaration. Its arity is
         // 8 + w + k + 3n: the name, the fact's type arguments (empty for a fact whose head declares
         // none), the five functions the fact is made of (initial, join, meet, widen, narrow), the
@@ -6878,9 +6780,10 @@ class RewriteModule final : public BuiltinModule {
                           }
                           return initial->exitType();
                       })}}));
-        // The callable operators (`rewrite`, `saturate`, `extract`, `check`, `run` and the four
-        // rule readers) are declared in `stdlib/rewrite.cml`; the declarations are the one source
-        // of their signatures, so the module exports none of them itself.
+        // The callable operators (`rewrite`, `saturate`, `extract`, `check`, `run`, the four rule
+        // readers and the three rule makers) are declared in `stdlib/rewrite.cml`; the
+        // declarations are the one source of their signatures, so the module exports none of them
+        // itself.
     }
 
     bool load() override {

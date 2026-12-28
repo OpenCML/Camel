@@ -5373,6 +5373,42 @@ struct TypeChecker::Impl {
         return count == 1 ? value : nullptr;
     }
 
+    /// The value type of a rule's generated side function (`name__lhs`, `name__rhs`, the condition
+    /// of a rule with a guard): the parser writes these as top-level FUNC nodes, not DECL nodes,
+    /// and the maker call refers to them before their bodies are walked. Their written signatures
+    /// are the functions the maker's sides stand for; a generic side or a with-parameter side is
+    /// left to the instance that binds its type variables, and answers null here.
+    Type *ruleSideFunctionValueType(const std::string &written) {
+        const gct::node_ptr_t root = tree.root();
+        if (root == nullptr) {
+            return nullptr;
+        }
+        const std::string name = lastSegmentOf(written);
+        size_t count           = 0;
+        Type *value            = nullptr;
+        for (size_t i = 0; i < root->size(); ++i) {
+            const gct::node_ptr_t &child = root->at(i);
+            if (child == nullptr || child->type() != gct::NodeKind::FUNC ||
+                child->ruleSide() == gct::RuleSide::None || lastSegmentOf(child->name()) != name) {
+                continue;
+            }
+            if (child->size() < 1 || child->at(0) == nullptr ||
+                child->at(0)->type() != gct::NodeKind::TYPE) {
+                return nullptr;
+            }
+            Type *declared = child->at(0)->dataType();
+            auto *funcType = camel::core::type::asFunctionType(declared);
+            if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
+                funcType->hasConstas() || funcType->hasWithRest() ||
+                tree.headTypeParamsOf(child) != nullptr) {
+                return nullptr;
+            }
+            ++count;
+            value = declared;
+        }
+        return count == 1 ? value : nullptr;
+    }
+
     /// The value type of a generic function written as a value (`let f = id`, an element of
     /// `[id, keep]`, the partial application `f<w>`): the template's signature under its type
     /// parameters, with its `when` text, the type the graph builder states for the same name
@@ -8097,17 +8133,35 @@ struct TypeChecker::Impl {
                 (callee->type() != gct::NodeKind::DREF && callee->type() != gct::NodeKind::NREF)) {
                 continue;
             }
-            const std::string makerName = lastSegmentOf(callee->name());
-            if (makerName == "__rule_generic") {
+            // The rule and its maker are identified by the native implementation the call
+            // selected, not by the maker's written name: the three makers are ordinary native
+            // declarations now, and a generic rule's sides are templates this declaration check
+            // leaves to their instances.
+            const gct::TypedTree::TypedNode *record = findRecord(const_cast<gct::Node *>(node));
+            const std::string makerUri =
+                record != nullptr ? record->selected.nativeUri : std::string();
+            const camel::core::type::FunctionType *makerSignature =
+                record != nullptr ? record->selected.signature : nullptr;
+            if (makerUri == camel::core::kRuleGenericOperatorUri) {
                 continue;
             }
-            if (makerName != "__rule" && makerName != "__rule_when") {
-                continue;
+            if (!makerUri.empty()) {
+                if (makerUri != camel::core::kRuleOperatorUri &&
+                    makerUri != camel::core::kRuleWhenOperatorUri) {
+                    continue;
+                }
+            } else {
+                // A native declaration's candidate can carry no implementation URI. The two
+                // ordinary makers take their sides and a condition as typed parameters; the
+                // generic maker is the one whose declared tail is a rest parameter.
+                if (makerSignature == nullptr || makerSignature->hasRest()) {
+                    continue;
+                }
             }
             // The marker of an action rule is the true bool its maker carries after the sides (and
             // the condition): its right side is a block over the draft, not a value of the left
             // type. An action rule refuses type or `with` parameters (`RuleActionUnsupported`), so
-            // it is not a generic instance and reaches no `__rule_generic` maker.
+            // it is not a generic instance and reaches no generic maker.
             bool action = false;
             for (size_t i = maker.rightAt + 1; i < node->size(); ++i) {
                 const gct::Node *argument = node->at(i);
@@ -8439,18 +8493,6 @@ struct TypeChecker::Impl {
             return static_cast<int64_t>(intValue->data());
         }
         return std::nullopt;
-    }
-
-    /// The type a rule's maker call gives its value (`__rule`, `__rule_when`, `__rule_generic`):
-    /// the library's `Rule` type, which the rewrite module registers under its own name
-    /// (`stdlib/rewrite/module.cpp`, `registerNativeType("rewrite", "Rule", ...)`). Null for any
-    /// other builtin name and when the rule library is not loaded.
-    Type *ruleMakerValueType(const std::string &name) const {
-        const std::string tail = lastSegmentOf(name);
-        if (tail != "__rule" && tail != "__rule_when" && tail != "__rule_generic") {
-            return nullptr;
-        }
-        return camel::core::type::findNativeType("rewrite", "Rule");
     }
 
     /// A call of a template taken from a container of generic function values at a constant
@@ -8799,16 +8841,6 @@ struct TypeChecker::Impl {
             }
         }
         recordResolution(node, site, resolution);
-        // A rule's maker call (`__rule`, `__rule_when`, `__rule_generic`) makes the library's
-        // `Rule` value the rule's name is bound to (`let int_add_zero = __rule(...)`,
-        // stdlib/rewrite/module.cpp): the native declaration's open argument list gives the fit no
-        // result type, so the maker's own record states the `Rule` type -- the name bound to it
-        // (`let rules = [int_add_zero]`) reads the type from its initializer's record.
-        if (resolution.resultType == nullptr) {
-            if (Type *rule = ruleMakerValueType(name); rule != nullptr) {
-                recordType(node, rule);
-            }
-        }
         if (site.kind == UseSiteKind::Call || site.kind == UseSiteKind::Operator) {
             completeDeferredLambdaArguments(node, withNode, site, resolution);
         }
@@ -9153,6 +9185,10 @@ struct TypeChecker::Impl {
         if (valueType == nullptr || !typeStageStated(valueType)) {
             if (Type *own = ownFunctionValueType(written); own != nullptr) {
                 valueType = own;
+            } else if (Type *side = ruleSideFunctionValueType(written); side != nullptr) {
+                // A side function the rule maker refers to: its type is the declaration's written
+                // function type before the side's own body has been walked.
+                valueType = side;
             } else if (
                 Type *named = bareNameValueType(written, !place.withArgument); named != nullptr) {
                 // A generic function's template (`let f = id`, an element of `[id, keep]`) or a
@@ -11233,9 +11269,9 @@ struct TypeChecker::Impl {
         walkExtentCalls(node);
         // A rule's binding function (`with <tile: int> rule ...`) is a function like any other
         // one: its `with` parameters are bound to the types it writes, and its body -- the maker
-        // call that makes the rule value (`__rule_generic`) -- is walked and recorded here like
-        // any other body. The graph builder builds the rule's value from the maker call's record;
-        // without this walk the call had none and the builder answered it from the rule's maker.
+        // call that makes the rule value -- is walked and recorded here like any other body. The
+        // graph builder builds the rule's value from the maker call's record; without this walk
+        // the call had none and the builder answered it from the rule's maker.
         if (node->nativeDeclaration() || node->size() < 2) {
             walkConditionOf(node);
             return;

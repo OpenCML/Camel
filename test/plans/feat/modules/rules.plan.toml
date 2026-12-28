@@ -2237,3 +2237,42 @@ expect_diagnostic_line = 9
 expect_output_contains = ["The rule 'local_mark_not_a_ruleset' has two sides of different result types", "the left side gives 'int'", "the right side gives '(dx: int) => int pure'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "rules.rule_maker_lhs_is_a_function"
+desc = "The `__rule` maker takes any function value as its fifth parameter (`lhs`), and its declaration states that with a condition on the parameter type: a hand-written call that passes a number there leaves every candidate's condition false (WhenConditionUnmet). The argument list keeps the fifth position as an int, and the message prints the declaration's condition `is_function::<F>()`."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_maker_lhs.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
+expect_diagnostic_line = 10
+expect_output_contains = ["No candidate of '__rule' applies to", "(string, bool, int, int, int, (x: int, y: int) => int pure)", "is_function::<F>() && is_function::<G>()"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.rule_when_guard_is_a_function"
+desc = "The `__rule_when` maker takes any function value as its seventh parameter (`guard`), and its declaration states that with a condition on the parameter type: a hand-written call that passes a number there leaves every candidate's condition false (WhenConditionUnmet). The argument list keeps the seventh position as an int, and the message prints the declaration's condition `is_function::<H>()`."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_when_guard.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
+expect_diagnostic_line = 10
+expect_output_contains = ["No candidate of '__rule_when' applies to", "(string, bool, int, int, (x: int, y: int) => int pure, (x: int, y: int) => int pure, int)", "is_function::<F>() && is_function::<G>() && is_function::<H>()"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.rule_generic_two_way_is_a_bool"
+desc = "The `__rule_generic` maker fixes its second parameter (`two_way`) as a bool before its untyped tail: a hand-written call that passes a number there matches no candidate (NoMatchingFunction). The message prints the declaration's fixed positions, including the rest parameter, and the argument list keeps the second position as an int."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_generic_two_way.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_line = 7
+expect_output_contains = ["No matching function found for argument types: <> (string, int, int, int)", "(name: string, two_way: bool, needs: int, consts: int, ...args) => Rule"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

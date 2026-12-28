@@ -10937,9 +10937,10 @@ on random instances. `explain` prints the shortest chain between two values of a
 value (rewrite design 8.7). A rule that stops a rewrite without changing the function is a
 fault, and `strict` restricts the float rules to the ones that hold bit for bit.
 
-The module also exports the reserved groups the language's own `rule`, `rule` with `when`, and
-`fact` declarations compile to (`rewrite:rule`, `rewrite:rule_when`, `rewrite:fact`). They have
-no callable Camel name, so they are not declared here.
+The module also exports the groups the language's own `rule`, `rule` with `when`, generic `rule`,
+and `fact` declarations compile to (`rewrite:rule`, `rewrite:rule_when`,
+`rewrite:rule_generic`, `rewrite:fact`). The three rule makers are declared here with the other
+operators; `fact` has no callable Camel name and is declared by the C++ side.
 
 ### The passes
 

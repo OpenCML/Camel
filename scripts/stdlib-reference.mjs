@@ -342,9 +342,10 @@ const MODULES = [
         name: 'rewrite',
         title: '`rewrite`: rules applied to a program',
         kind: 'cpp',
-        // The declarations, not a signature file: they are what the module compiles.
-        // The three reserved groups the `rule`/`analysis` declarations compile to have no
-        // callable Camel name, so they are neither declared nor listed.
+        // The declarations, not a signature file: they are what the module compiles. The three
+        // rule makers are declared for the compiler and the checker to select; a call is written
+        // by the compiler, not by a program, so the reference page leaves their internal `__`
+        // names out.
         source: 'rewrite.cml',
         declaration: true,
     },
@@ -1306,10 +1307,16 @@ out.push('Not in this reference: the profiler (`perf`).')
     out.push('')
     out.push('| Module | Import | Written in |')
     out.push('|---|---|---|')
-    const parsed = MODULES.filter((module) => pendingReason(module) === null).map((module) => ({
-        module,
-        entries: parseDeclarations(module, { registered }),
-    }))
+    const parsed = MODULES.filter((module) => pendingReason(module) === null).map((module) => {
+        const entries = parseDeclarations(module, { registered })
+        // A compiler-internal `__` name is verified against its operator but is not a
+        // user-facing entry the reference page lists. The array's section order and notes
+        // stay on the visible list.
+        const visible = entries.filter((entry) => !entry.name.startsWith('__'))
+        visible.sections = entries.sections
+        visible.sectionNotes = entries.sectionNotes
+        return { module, entries: visible }
+    })
     for (const { module, entries } of parsed) {
         const anchor = module.name === 'globals' ? 'built-in-functions' : module.name
         out.push(
@@ -2069,6 +2076,9 @@ function docProblems(entries) {
     const problems = []
     const seen = new Set()
     for (const entry of entries) {
+        // A compiler-internal `__` name is not an entry the reference page prints; its
+        // declaration is verified against the operator, not documented as a public name.
+        if (entry.name.startsWith('__')) continue
         if (seen.has(entry.name)) continue
         seen.add(entry.name)
         const where = `${entry.file}:${entry.line}`
@@ -3452,6 +3462,8 @@ const EXCEPTIONS = {
             // whose pack would have to be read, and the declaration's `...rest` is the operator's.
             'inline (graph:inline)#parameter':
                 'the rule writes `(at: Node, fn: G, ...args) => Node uses var at`, a pack with no type, so no position maps to the declaration',
+            '__rule_generic (rewrite:rule_generic)#parameter':
+                'the declaration writes a pack with no type (`...args`), because the settled tail is the module key and the `with` values, which have no one type; its four leading positions are compared',
         },
         'function-typed parameter': {
             'grad (autodiff:grad)#parameter':
@@ -3985,8 +3997,20 @@ function verifyOps() {
         // Every operator the module registers and a declaration may name. A type-qualified alias
         // (`Tensor.shape`) is the same operator under a type namespace, so it is not a name a
         // declaration must write: it is checked below, against the plain name.
+        // A `__` name the module declares as a native function is an operator with an internal
+        // name (the compiler writes its calls), not one of the reserved operator groups
+        // (`__eq__`, `__add__`, ...) that no declaration names; it is verified like any other
+        // declared operator.
+        const declaredNativeNames = new Set(
+            parseDeclarations(module)
+                .filter((entry) => !entry.value && entry.native && !entry.operator)
+                .map((entry) => entry.name),
+        )
         const allOps = registered.filter(
-            (op) => op.module === registeredName && !op.name.startsWith('__') && (!module.only || module.only.includes(op.name)),
+            (op) =>
+                op.module === registeredName &&
+                (!op.name.startsWith('__') || declaredNativeNames.has(op.name)) &&
+                (!module.only || module.only.includes(op.name)),
         )
         const ops = allOps.filter((op) => !op.name.includes('::'))
         // The declarations the page reads, bodies included: a name's comment sits on its first
@@ -4407,6 +4431,11 @@ function verifyOps() {
             const hit = allOps.some((op) => op.name === entry.name && uriMatches(entry.uri, op.uri))
             if (!hit) {
                 problems.push(`${entry.file}:${entry.line}: '${entry.name}' (${entry.uri}) is declared but no such operator is registered`)
+            }
+            // A `__` name is compiler-internal and the reference page lists no entry for it; it
+            // is verified as an operator above, but it is not documented as a public name.
+            if (entry.name.startsWith('__')) {
+                continue
             }
             // One comment documents a section's overloads of a name, and it sits on the first of
             // them (the handle's body, when there is one). The native form is read against that

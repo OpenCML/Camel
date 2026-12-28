@@ -749,7 +749,7 @@ f77d94100757ea7b ok src/stdlib/process.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
 18d89361f1e7a127 ok src/stdlib/random.cml
 d494e6e86b5c3b81 ok src/stdlib/re.cml
-a9174bb27760db83 ok src/stdlib/rewrite.cml
+c6751ad05b99ca5c ok src/stdlib/rewrite.cml
 b2e928b15bc1a229 ok src/stdlib/rules.cml
 5e963f7005b9eb2c ok src/stdlib/schedule.cml
 6d1c767615a06425 ok src/stdlib/sim.cml
@@ -5007,10 +5007,13 @@ e45b21b1330f3dd5 ok test/cases/modules/rules/err_local_ruleset_tag.cml
 a258eb5b7408c886 no test/cases/modules/rules/err_requires_not_permission.cml
 db514888d12570b3 ok test/cases/modules/rules/err_requires_on_func.cml
 9651487634f35272 no test/cases/modules/rules/err_requires_unknown.cml
+83e1fdb193a25cf6 ok test/cases/modules/rules/err_rule_generic_two_way.cml
+0d78ae2db29e6b61 ok test/cases/modules/rules/err_rule_maker_lhs.cml
 0cde8eb0f32622ac ok test/cases/modules/rules/err_rule_rhs_closure_prints.cml
 40c8b9747f3a0d1c ok test/cases/modules/rules/err_rule_rhs_static_access_range.cml
 3ce55774b6f31127 ok test/cases/modules/rules/err_rule_sides_result.cml
 2caa49c8cdeb21ba no test/cases/modules/rules/err_rule_tag.cml
+6caf1f6600f4111f ok test/cases/modules/rules/err_rule_when_guard.cml
 fc693ff74652add0 ok test/cases/modules/rules/err_rule_with_call_effect.cml
 d70d5d4dba688464 ok test/cases/modules/rules/err_rule_with_call_runtime.cml
 5a1c22e899c13806 ok test/cases/modules/rules/err_rule_with_not_constant.cml
