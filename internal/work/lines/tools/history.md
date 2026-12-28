@@ -502,3 +502,9 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-28T20:03+08:00 关卡 C-1216-1061（8ec4148d2b11）：快车道落；1061 关；合后第一趟真运行读数补上
 - **1061** 快车道落 `8ec4148d2b11`（seat-2 19:57:14 exit 0；起跑尖 `90441281a938`；parents `3e7d5d7afb60` + `d27c6b6ea715`；首合 `d27c6b6ea715` 第二父=枝尖 `944bffdafc`；批 diff 4 文件 +72/−1：camel-remote.ps1 +13/−1、attach.ps1 新 30、attach.test.ps1 新 27、push-retry.test.ps1 +3；`no compile`、guards 全 0/0、moved 9104→9104、total 273.9 s）；跑中尖被推前 `90441281a938`→`3e7d5d7afb60`（docs 2 笔、无 build 输入）→ 自动 re-merge 重推。
 - 自测 20 个全 exit 0（含 attach 6 s、push-retry 5 s、check-tail 74 s 67/0——印证「基上 67/1」是 pwsh7 `ConvertFrom-Json` 整数读回 Int64 的壳差异，winps 5.1 下 67/0 绿）；**`host run on the merged tree: exit 0, the program ended with 0`**（`-RunCamel test/cases/modules/graph_pass/typed_target.cml`）= 合后第一趟真运行读数（builds 0、不带计划）；staging 镜像随推到 `8ec4148d2b11`；**1061 关**。
+
+## 2026-12-28T20:44+08:00 fsh-dev 有 8 笔未合（提醒）：不是 docs-only、有实冲突 → 不走快车道；开 1065 把未落 4 笔 cherry-pick 后随编译批落
+- 20:41 seat-2 核：`origin/fsh-dev`=`d5b5bc9732`；`merge-tree` 对 `da6c46ad90` **rc=1**（`CONFLICT test/plans/feat/modules/graph_facts.plan.toml`：`60a2686d1a` 8 行 vs 1048 的 331 行收短版）；base..fsh-dev 2992 文件 +9305/−52409，含 src 685/test 1838/scripts 31（build 输入）→ **非「只碰文档/internal/工具」，停手未合、未推**。
+- 8 笔自有提交：4 笔内容已 cherry-pick 在 integration（`d5b5bc9732`→1061 `d27c6b6ea7`、`abf89742dc`→1057 `d3eeecd952`、`6289f82cb0`→1055 `dd3719e762`、`c2efd6e345`→1054 `7a7c1171c4`）；**未落 4 笔**：`aceca5afcb` docs 重组（275 文件 +1459/−41092，全 docs/）、`60a2686d1a` 全仓引用改写（2820 文件 +7962/−11499；test=1839 src=685 docs=210 scripts=31；`graph_facts.plan.toml` 8 行、`vjp-parity-exemptions.tsv` 6 行）、`e95e642cb7` comments（34 文件）、`a1db112c8f` test plans（`graph_pass_function.plan.toml` 1 行）；`git cherry`：7 `+`、`d5b5bc` `-`。
+- **决定**：整枝合不做（重叠 4 笔+冲突）；**开 1065**（tools）派 **lane-p6-audit**（等 1052 落点空档）把未落 4 笔 cherry-pick 到届时尖、解冲突（1048 331 行版+套 `60a2686d1a` 引用改法）、跑读数，**随下一个编译批（B 之后）落**；已报决策者（加塞，规则 5：10 分钟无回按默认开工）。
+- 378 晋级（20:36:24，pin `f62b2529219d`）未受影响。
