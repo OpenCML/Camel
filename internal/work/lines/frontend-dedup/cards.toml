@@ -4,12 +4,6 @@ do = "删 src 重选兜底：resolveUnrecordedGroupedCall、callTypeBindings（�
 done = "分批落选中后 resolveUnrecordedGroupedCall 删除（进入 0 次）；点名前后读数；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
 
 [[card]]
-id = "C-1216-960"
-do = "模板层开放实参的类型转换（原写 194 条、出处已找不到）：实例拷贝由 checker 按具体类型走查写 Selected 记录、builder 读实例记录不走 fallback；956 落点后按 520 集重测为定，已归零则直接关。"
-done = "956 落点后重测：已归零则关；否则余量归零或点名归族；527/527、exit 不变、NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-after = ["C-1216-956"]
-
-[[card]]
 id = "C-1216-1003"
 do = "924 批 4 余量：B1 66（348/349/498 向量逐元素）与 B3 2（277/283 负例）——checker 补元素级规则面/记录；A4 3+351 1——类型层 when/谓词求值：谓词从建图器提成一份、checker 与 builder 同调（先交半页）；『或』一支真即定；debug::print 无 with 调用应落后一条，核两候选为何都在（一处可修随此卡）。"
 done = "B1 66/B3 2/A4 3/351 1 归零或点名归族；527/527、exit 不变、NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
