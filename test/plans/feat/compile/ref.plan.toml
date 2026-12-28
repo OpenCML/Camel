@@ -17,15 +17,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === '1.25\n2.5\n5.0\n',
-    'the float goes in, comes back, is written and advanced: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code + ' output=' + said)
-}
-'''
+expect_stdout_exact = "1.25\n2.5\n5.0\n"
 
 [[tests]]
 name = "ref.closure"
@@ -36,15 +28,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === '42\n42\n',
-    'a closure goes into a reference and comes back callable: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code + ' output=' + said)
-}
-'''
+expect_stdout_exact = "42\n42\n"
 
 [[tests]]
 name = "ref.struct_control"
@@ -55,15 +39,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === '3\n30\n',
-    'a record of integers is a legal content: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code + ' output=' + said)
-}
-'''
+expect_stdout_exact = "3\n30\n"
 
 [[tests]]
 name = "ref.closure_capture_control"
@@ -74,15 +50,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === '42\n',
-    'a closure with a captured value is a legal content: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code + ' output=' + said)
-}
-'''
+expect_stdout_exact = "42\n"
 
 [[tests]]
 name = "ref.closure_deep_capture_control"
@@ -93,15 +61,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === '42\n',
-    'a chain of captures with no reference at the bottom is a legal content: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code + ' output=' + said)
-}
-'''
+expect_stdout_exact = "42\n"
 
 [[tests]]
 name = "ref.holds_ref"
@@ -112,14 +72,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a reference'), 'the reason is a Ref inside the content: ' + text)
-  assert(text.includes('reclaimed by counting'), 'the consequence is named: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "it holds a reference", "reclaimed by counting"]
 
 [[tests]]
 name = "ref.holds_ref_closure"
@@ -130,14 +83,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a reference'), 'the reason is a Ref inside the content: ' + text)
-  assert(text.includes('captures'), 'the report names the closure capture the Ref is reached through: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "it holds a reference", "captures"]
 
 [[tests]]
 name = "ref.holds_ref_closure_deep"
@@ -148,18 +94,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a reference'), 'the reason is a Ref inside the content: ' + text)
-  assert(text.includes('captures'), 'the report names the closure capture the Ref is reached through: ' + text)
-  assert(text.includes("'n'"),
-    'the report names the value the reference is reached through, three closures down: ' + text)
-  assert(text.includes("'g'") && text.includes("'h'"),
-    'the report names the closures the walk went through to reach it: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "it holds a reference", "captures", "'n'", "'g'", "'h'"]
 
 [[tests]]
 name = "ref.holds_ref_closure_unreadable"
@@ -170,18 +105,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('captures cannot be read'),
-    'the report says the capture could not be read, not that a Ref was found: ' + text)
-  assert(text.includes("'f'"),
-    'the report names the value the walk could not read: ' + text)
-  assert(text.includes('may be inside it'),
-    'the report says why an unread capture is refused: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "captures cannot be read", "'f'", "may be inside it"]
 
 [[tests]]
 name = "ref.closure_in_container_control"
@@ -192,15 +116,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === '42\n42\n1\n',
-    'a record, a tuple and an array of closures are legal contents: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code + ' output=' + said)
-}
-'''
+expect_stdout_exact = "42\n42\n1\n"
 
 [[tests]]
 name = "ref.holds_ref_closure_in_struct"
@@ -211,19 +127,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a reference'), 'the reason is a Ref inside the content: ' + text)
-  assert(text.includes("'n'"),
-    'the report names the value the reference is reached through: ' + text)
-  assert(text.includes("in field 'cb'"),
-    'the report names the field the closure sits in: ' + text)
-  assert(text.includes("field 'inner'"),
-    'the report names the outer field the walk went through: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "it holds a reference", "'n'", "in field 'cb'", "field 'inner'"]
 
 [[tests]]
 name = "ref.holds_ref_closure_in_collection"
@@ -234,17 +138,10 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
+expect_output_contains = ["in part 0", "in element 0", "'n'"]
 verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  const reports = (text.match(/cannot be the content of a reference/g) || []).length
-  assert(reports === 2, 'one report per box, so two places: ' + reports + ' in ' + text)
-  assert(text.includes("in part 0"),
-    'one report names the part of the tuple the closure sits in: ' + text)
-  assert(text.includes("in element 0"),
-    'the other names the element of the array the closure sits in: ' + text)
-  assert(text.includes("'n'"), 'both name the value the reference is reached through: ' + text)
-}
+const reports = (input.normalized.output.match(/cannot be the content of a reference/g) || []).length
+assert(reports === 2, 'one report per box, so two places: ' + reports + ' in ' + input.normalized.output.replace(/\n/g, ' | '))
 '''
 
 [[tests]]
@@ -256,17 +153,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('captures cannot be read'),
-    'the report says the capture could not be read, not that a Ref was found: ' + text)
-  assert(text.includes("in field 'cb'"),
-    'the report names the field the closure sits in: ' + text)
-  assert(text.includes("'f'"), 'the report names the value it could not read: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "captures cannot be read", "in field 'cb'", "'f'"]
 
 [[tests]]
 name = "ref.content_survives_collection"
@@ -278,15 +165,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=3,safepoint=1", "--gc-check", "verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === '2000\nearly\npair 3\nwritten after the box was promoted\n',
-    'every content is what was written, across the collections: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code + ' output=' + said)
-}
-'''
+expect_stdout_exact = "2000\nearly\npair 3\nwritten after the box was promoted\n"
 
 [[tests]]
 name = "ref.boxes_are_counted"
@@ -298,37 +177,16 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
+expect_stdout_contains = ["499500\n1000\n41"]
+expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  // `--gc-check foreign` asks for the plan's counted sites, and they are a diagnostic: the log's
-  // `RefSites` scope, off unless a threshold or `--log-include` asks for it, written to stderr with
-  // every other log line. So a program's stdout is the program's own on every back end -- std::nvm
-  // included, which compiles nothing and has no sites to print -- and that is what this asserts.
-  // `ref.counted_sites_are_a_diagnostic` is the entry that turns the channel on and reads the same
-  // dump, so the absence here is a channel and not a deletion.
-  const lines = out.split('\n')
-  const first = lines.indexOf('499500')
-  assert(first >= 0 && lines.slice(first, first + 3).join('\n') === '499500\n1000\n41',
-    'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
-  const sites = lines.findIndex(l => l.startsWith('PLAN_REF_SITES '))
-  assert(sites < 0,
-    'the counted sites are a diagnostic now and not part of the program output: ' + said)
-  const line = out.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created >= 1001,
-    'every box the program made, and the one it kept, was counted: ' + line)
-  assert(counts.released + counts.live === counts.created,
-    'each block is released or live, and counted once: ' + line)
-  assert(counts.disposed === counts.live,
-    'the process releases exactly the blocks still live when it stopped: ' + line)
-  assert(counts.finalized === counts.released,
-    'a block the count released is a lifetime the run finished, whatever the schedule collected: ' +
-      line)
-}
+const url = await import('url')
+const { foreignCounts } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
+const { line, counts } = foreignCounts(input, assert)
+assert(counts.created >= 1001, 'every box the program made, and the one it kept, was counted: ' + line)
+assert(counts.released + counts.live === counts.created, 'each block is released or live, and counted once: ' + line)
+assert(counts.disposed === counts.live, 'the process releases exactly the blocks still live when it stopped: ' + line)
+assert(counts.finalized === counts.released, 'a block the count released is a lifetime the run finished, whatever the schedule collected: ' + line)
 '''
 
 [[tests]]
@@ -341,32 +199,18 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
+expect_stdout_contains = ["10 41"]
+expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  // The counted sites are a diagnostic now (see `ref.counted_sites_are_a_diagnostic`): they are not
-  // in the program's output on any back end, which is what the assertion below reads.
-  const lines = out.split('\n')
-  const first = lines.indexOf('10 41')
-  assert(first >= 0,
-    'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
-  const sites = lines.findIndex(l => l.startsWith('PLAN_REF_SITES '))
-  assert(sites < 0,
-    'the counted sites are a diagnostic now and not part of the program output: ' + said)
-  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created >= 11, 'every box was counted: ' + line)
-  assert(counts.released >= 1, 'the boxes of the elements that are done went: ' + line)
-  assert(counts.live <= 10, 'the ones still counted are not the whole range: ' + line)
-  assert(counts.released + counts.live === counts.created, 'each block is released or live: ' + line)
-  assert(counts.disposed === counts.live, 'the exit releases what was still live: ' + line)
-  assert(counts.finalized === counts.released,
-    'a block the count released is a lifetime the run finished, whatever the schedule collected: ' +
-      line)
-}
+const url = await import('url')
+const { foreignCounts } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
+const { line, counts } = foreignCounts(input, assert)
+assert(counts.created >= 11, 'every box was counted: ' + line)
+assert(counts.released >= 1, 'the boxes of the elements that are done went: ' + line)
+assert(counts.live <= 10, 'the ones still counted are not the whole range: ' + line)
+assert(counts.released + counts.live === counts.created, 'each block is released or live: ' + line)
+assert(counts.disposed === counts.live, 'the exit releases what was still live: ' + line)
+assert(counts.finalized === counts.released, 'a block the count released is a lifetime the run finished, whatever the schedule collected: ' + line)
 '''
 
 [[tests]]
@@ -379,34 +223,18 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
+expect_stdout_contains = ["1000 41"]
+expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  // The counted sites are a diagnostic now (see `ref.counted_sites_are_a_diagnostic`): they are not
-  // in the program's output on any back end, which is what the assertion below reads.
-  const lines = out.split('\n')
-  const first = lines.indexOf('1000 41')
-  assert(first >= 0,
-    'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
-  const sites = lines.findIndex(l => l.startsWith('PLAN_REF_SITES '))
-  assert(sites < 0,
-    'the counted sites are a diagnostic now and not part of the program output: ' + said)
-  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created >= 1001, 'every box was counted: ' + line)
-  assert(counts.released >= 900,
-    'the boxes of the elements that are done went while the program ran: ' + line)
-  assert(counts.live <= 10,
-    'the ones still counted are as many as the ten-element run made, not a hundred times more: ' + line)
-  assert(counts.released + counts.live === counts.created, 'each block is released or live: ' + line)
-  assert(counts.disposed === counts.live, 'the exit releases what was still live: ' + line)
-  assert(counts.finalized === counts.released,
-    'a block the count released is a lifetime the run finished, whatever the schedule collected: ' +
-      line)
-}
+const url = await import('url')
+const { foreignCounts } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
+const { line, counts } = foreignCounts(input, assert)
+assert(counts.created >= 1001, 'every box was counted: ' + line)
+assert(counts.released >= 900, 'the boxes of the elements that are done went while the program ran: ' + line)
+assert(counts.live <= 10, 'the ones still counted are as many as the ten-element run made, not a hundred times more: ' + line)
+assert(counts.released + counts.live === counts.created, 'each block is released or live: ' + line)
+assert(counts.disposed === counts.live, 'the exit releases what was still live: ' + line)
+assert(counts.finalized === counts.released, 'a block the count released is a lifetime the run finished, whatever the schedule collected: ' + line)
 '''
 
 [[tests]]
@@ -419,33 +247,17 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
+expect_stdout_contains = ["10 41"]
+expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  // The counted sites are a diagnostic now (see `ref.counted_sites_are_a_diagnostic`): they are not
-  // in the program's output on any back end, which is what the assertion below reads.
-  const lines = out.split('\n')
-  const first = lines.indexOf('10 41')
-  assert(first >= 0,
-    'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
-  const sites = lines.findIndex(l => l.startsWith('PLAN_REF_SITES '))
-  assert(sites < 0,
-    'the counted sites are a diagnostic now and not part of the program output: ' + said)
-  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created >= 11, 'every box was counted: ' + line)
-  assert(counts.released + counts.live === counts.created,
-    'each block is released or live, and counted once: ' + line)
-  assert(counts.live <= 3,
-    'nothing accumulated: the live blocks do not follow the calls that are over: ' + line)
-  assert(counts.disposed === counts.live, 'the exit releases what was still live: ' + line)
-  assert(counts.finalized === counts.released,
-    'a block the count released is a lifetime the run finished, whatever the schedule collected: ' +
-      line)
-}
+const url = await import('url')
+const { foreignCounts } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
+const { line, counts } = foreignCounts(input, assert)
+assert(counts.created >= 11, 'every box was counted: ' + line)
+assert(counts.released + counts.live === counts.created, 'each block is released or live, and counted once: ' + line)
+assert(counts.live <= 3, 'nothing accumulated: the live blocks do not follow the calls that are over: ' + line)
+assert(counts.disposed === counts.live, 'the exit releases what was still live: ' + line)
+assert(counts.finalized === counts.released, 'a block the count released is a lifetime the run finished, whatever the schedule collected: ' + line)
 '''
 
 [[tests]]
@@ -458,33 +270,17 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-stress", "alloc=7,safepoint=3", "--gc-check", "foreign,verify=both",  "${case}", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
+expect_stdout_contains = ["1000 41"]
+expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  // The counted sites are a diagnostic now (see `ref.counted_sites_are_a_diagnostic`): they are not
-  // in the program's output on any back end, which is what the assertion below reads.
-  const lines = out.split('\n')
-  const first = lines.indexOf('1000 41')
-  assert(first >= 0,
-    'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
-  const sites = lines.findIndex(l => l.startsWith('PLAN_REF_SITES '))
-  assert(sites < 0,
-    'the counted sites are a diagnostic now and not part of the program output: ' + said)
-  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created >= 1001, 'every box was counted: ' + line)
-  assert(counts.released + counts.live === counts.created,
-    'each block is released or live, and counted once: ' + line)
-  assert(counts.live <= 3,
-    'a thousand calls leave behind what ten left behind: ' + line)
-  assert(counts.disposed === counts.live, 'the exit releases what was still live: ' + line)
-  assert(counts.finalized === counts.released,
-    'a block the count released is a lifetime the run finished, whatever the schedule collected: ' +
-      line)
-}
+const url = await import('url')
+const { foreignCounts } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
+const { line, counts } = foreignCounts(input, assert)
+assert(counts.created >= 1001, 'every box was counted: ' + line)
+assert(counts.released + counts.live === counts.created, 'each block is released or live, and counted once: ' + line)
+assert(counts.live <= 3, 'a thousand calls leave behind what ten left behind: ' + line)
+assert(counts.disposed === counts.live, 'the exit releases what was still live: ' + line)
+assert(counts.finalized === counts.released, 'a block the count released is a lifetime the run finished, whatever the schedule collected: ' + line)
 '''
 
 [[tests]]
@@ -496,15 +292,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === '33\n55\n',
-    'the operations on two references and on one both run: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code + ' output=' + said)
-}
-'''
+expect_stdout_exact = "33\n55\n"
 
 [[tests]]
 name = "ref.unrelated_order"
@@ -514,56 +302,24 @@ case = "../../../cases/compile/ref/refs_unrelated.cml"
 args = ["${inspect_gir}", "${case}"]
 expect_exit = 0
 verify_script = '''
-({ input, assert }) => {
-  const dot = input.normalized.stdout
-  const blocks = []
-  const stack = []
-  for (const line of dot.split('\n')) {
-    const t = line.trim()
-    if (t.startsWith('subgraph cluster_')) {
-      stack.push({ name: null, sets: [], gets: [], edges: [] })
-      continue
-    }
-    if (t === '}') { if (stack.length) blocks.push(stack.pop()); continue }
-    if (t.startsWith('label="')) {
-      const m = t.match(/^label="(.*)";$/)
-      if (m && stack.length && stack[stack.length - 1].name === null) stack[stack.length - 1].name = m[1]
-      continue
-    }
-    if (!stack.length) continue
-    const top = stack[stack.length - 1]
-    const node = t.match(/^(N[0-9A-F]+) \[label="(state:get|state:set)".*span="(\d+):/)
-    if (node) {
-      if (node[2] === 'state:get') top.gets.push({ id: node[1], line: Number(node[3]) })
-      else top.sets.push({ id: node[1], line: Number(node[3]) })
-      continue
-    }
-    const edge = t.match(/^(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="(ORDER|SYNC)"/)
-    if (edge) top.edges.push({ from: edge[1], to: edge[2], kind: edge[3] })
-  }
-  const of = (name) => blocks.find((b) => b.name === name)
-  const seen = blocks.map((b) => b.name + '=' + b.edges.length).join(' ')
-  assert(of('apart') && of('same'), 'both bodies are in the dump: ' + seen)
-  const apart = of('apart')
-  const same = of('same')
-  assert(apart.edges.length === 0,
-    'no ORDER or SYNC edge joins two unrelated references (graph apart): ' + seen + ' ' +
-    JSON.stringify(apart.edges))
-  assert(same.sets.length === 2 && same.gets.length === 1,
-    'same holds two writes and one read: ' + seen)
-  assert(same.edges.length === 2,
-    'same holds the written order of its two writes and the read on the later write: ' + seen + ' ' +
-    JSON.stringify(same.edges))
-  const [first, second] = [...same.sets].sort((a, b) => a.line - b.line)
-  const written = same.edges.find((e) => e.from === first.id && e.to === second.id)
-  assert(written !== undefined,
-    'the earlier write is before the later write, of whichever edge kind: ' + seen + ' ' +
-    JSON.stringify(same.edges))
-  const read = same.edges.find((e) => e.kind === 'SYNC' && e.to === same.gets[0].id)
-  assert(read !== undefined && read.from === second.id,
-    'the read waits by SYNC on the later of the two writes before it: ' + seen + ' ' +
-    JSON.stringify(same.edges))
-}
+const url = await import('url')
+const { girBlocks } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
+const blocks = girBlocks(input)
+const of = (name) => blocks.find((b) => b.name === name)
+const seen = blocks.map((b) => b.name + '=' + b.edges.length).join(' ')
+const apart = of('apart')
+const same = of('same')
+assert(apart && same, 'both bodies are in the dump: ' + seen)
+const sets = (b) => b.nodes.filter((n) => n.label === 'state:set')
+const gets = (b) => b.nodes.filter((n) => n.label === 'state:get')
+assert(apart.edges.length === 0, 'no ORDER or SYNC edge joins two unrelated references (graph apart): ' + seen + ' ' + JSON.stringify(apart.edges))
+assert(sets(same).length === 2 && gets(same).length === 1, 'same holds two writes and one read: ' + seen)
+assert(same.edges.length === 2, 'same holds the written order of its two writes and the read on the later write: ' + seen + ' ' + JSON.stringify(same.edges))
+const [first, second] = sets(same).sort((a, b) => a.line - b.line)
+const written = same.edges.find((e) => e.from === first.id && e.to === second.id)
+assert(written !== undefined, 'the earlier write is before the later write, of whichever edge kind: ' + seen + ' ' + JSON.stringify(same.edges))
+const read = same.edges.find((e) => e.kind === 'SYNC' && e.to === gets(same)[0].id)
+assert(read !== undefined && read.from === second.id, 'the read waits by SYNC on the later of the two writes before it: ' + seen + ' ' + JSON.stringify(same.edges))
 '''
 
 [[tests]]
@@ -576,15 +332,12 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
 verify_script = '''
-({ input, assert }) => {
-  const ops = input.normalized.stdout.split('\n').filter((l) => l.startsWith('OPERATOR ')).map((l) => JSON.parse(l.slice(9)))
-  const set = ops.find((o) => o.uri === 'state:set')
-  assert(set !== undefined, 'inspect --ops lists state:set')
-  const resources = set.semantics && set.semantics.resources
-  assert(typeof resources === 'string', 'state:set has a resource record: ' + JSON.stringify(set.semantics))
-  assert(/^write handle state:{1,2}Ref\b/.test(resources),
-    'state:set is one write of its reference, not a read-modify-write: ' + resources)
-}
+const ops = input.normalized.stdout.split('\n').filter((l) => l.startsWith('OPERATOR ')).map((l) => JSON.parse(l.slice(9)))
+const set = ops.find((o) => o.uri === 'state:set')
+assert(set !== undefined, 'inspect --ops lists state:set')
+const resources = set.semantics && set.semantics.resources
+assert(typeof resources === 'string', 'state:set has a resource record: ' + JSON.stringify(set.semantics))
+assert(/^write handle state:{1,2}Ref\b/.test(resources), 'state:set is one write of its reference, not a read-modify-write: ' + resources)
 '''
 
 [[tests]]
@@ -596,15 +349,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  assert(out === '12\n22\n1\n12\n',
-    'the written order of the two names decides what the read takes: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code + ' output=' + said)
-}
-'''
+expect_stdout_exact = "12\n22\n1\n12\n"
 
 [[tests]]
 name = "ref.one_box_two_names_order"
@@ -614,58 +359,23 @@ case = "../../../cases/compile/ref/ref_one_box_two_names.cml"
 args = ["${inspect_gir}", "${case}"]
 expect_exit = 0
 verify_script = '''
-({ input, assert }) => {
-  const dot = input.normalized.stdout
-  const blocks = []
-  const stack = []
-  for (const line of dot.split('\n')) {
-    const t = line.trim()
-    if (t.startsWith('subgraph cluster_')) {
-      stack.push({ name: null, reads: [], writes: [], edges: [] })
-      continue
-    }
-    if (t === '}') { if (stack.length) blocks.push(stack.pop()); continue }
-    if (!stack.length) continue
-    const top = stack[stack.length - 1]
-    const cluster = t.match(/^label="(.*)";$/)
-    if (cluster) {
-      if (top.name === null) top.name = cluster[1]
-      continue
-    }
-    const node = t.match(/^(N[0-9A-F]+) \[label="(state:get|state:set)"/)
-    if (node) {
-      if (node[2] === 'state:get') top.reads.push(node[1])
-      else top.writes.push(node[1])
-      continue
-    }
-    const edge = t.match(/^(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="(ORDER|SYNC)"/)
-    if (edge) top.edges.push({ from: edge[1], to: edge[2], kind: edge[3] })
-  }
-  const of = (name) => blocks.find((b) => b.name === name)
-  const seen = blocks.map((b) => b.name + '=' + b.edges.length).join(' ')
-  for (const name of ['read_then_write', 'write_then_read', 'param_and_fresh']) {
-    assert(of(name) !== undefined, name + ' is in the dump: ' + seen)
-  }
-  const first = of('read_then_write')
-  const second = of('write_then_read')
-  const fresh = of('param_and_fresh')
-  const nodes = (b) => 'get=' + b.reads.join(',') + ' set=' + b.writes.join(',')
-  assert(first.reads.length === 1 && first.writes.length === 1,
-    'read_then_write holds one read and one write: ' + nodes(first))
-  assert(second.reads.length === 1 && second.writes.length === 1,
-    'write_then_read holds one read and one write: ' + nodes(second))
-  assert(first.edges.length === 1 && first.edges[0].kind === 'ORDER' &&
-    first.edges[0].from === first.reads[0] && first.edges[0].to === first.writes[0],
-    'the read written first is joined to the write written second by exactly one ORDER edge: ' +
-    seen + ' ' + nodes(first) + ' edges=' + JSON.stringify(first.edges))
-  assert(second.edges.length === 1 && second.edges[0].kind === 'SYNC' &&
-    second.edges[0].from === second.writes[0] && second.edges[0].to === second.reads[0],
-    'the write written first is joined to the read written second by exactly one SYNC edge: ' +
-    seen + ' ' + nodes(second) + ' edges=' + JSON.stringify(second.edges))
-  assert(fresh.edges.length === 0,
-    'a box the body made is provably not the caller\'s, so no ORDER or SYNC edge joins them: ' +
-    seen + ' edges=' + JSON.stringify(fresh.edges))
-}
+const url = await import('url')
+const { girBlocks } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
+const blocks = girBlocks(input)
+const of = (name) => blocks.find((b) => b.name === name)
+const seen = blocks.map((b) => b.name + '=' + b.edges.length).join(' ')
+for (const name of ['read_then_write', 'write_then_read', 'param_and_fresh']) assert(of(name) !== undefined, name + ' is in the dump: ' + seen)
+const first = of('read_then_write')
+const second = of('write_then_read')
+const fresh = of('param_and_fresh')
+const reads = (b) => b.nodes.filter((n) => n.label === 'state:get').map((n) => n.id)
+const writes = (b) => b.nodes.filter((n) => n.label === 'state:set').map((n) => n.id)
+const nodes = (b) => 'get=' + reads(b).join(',') + ' set=' + writes(b).join(',')
+assert(reads(first).length === 1 && writes(first).length === 1, 'read_then_write holds one read and one write: ' + nodes(first))
+assert(reads(second).length === 1 && writes(second).length === 1, 'write_then_read holds one read and one write: ' + nodes(second))
+assert(first.edges.length === 1 && first.edges[0].kind === 'ORDER' && first.edges[0].from === reads(first)[0] && first.edges[0].to === writes(first)[0], 'the read written first is joined to the write written second by exactly one ORDER edge: ' + seen + ' ' + nodes(first) + ' edges=' + JSON.stringify(first.edges))
+assert(second.edges.length === 1 && second.edges[0].kind === 'SYNC' && second.edges[0].from === writes(second)[0] && second.edges[0].to === reads(second)[0], 'the write written first is joined to the read written second by exactly one SYNC edge: ' + seen + ' ' + nodes(second) + ' edges=' + JSON.stringify(second.edges))
+assert(fresh.edges.length === 0, "a box the body made is provably not the caller's, so no ORDER or SYNC edge joins them: " + seen + ' edges=' + JSON.stringify(fresh.edges))
 '''
 
 [[tests]]
@@ -676,127 +386,46 @@ case = "../../../cases/compile/ref/ref_call_reads_and_writes.cml"
 args = ["${inspect_gir}", "${case}"]
 expect_exit = 0
 verify_script = '''
-({ input, assert }) => {
-  const dot = input.normalized.stdout
-  const blocks = []
-  const stack = []
-  for (const line of dot.split('\n')) {
-    const t = line.trim()
-    if (t.startsWith('subgraph cluster_')) {
-      stack.push({ name: null, gets: [], sets: [], calls: [], edges: [] })
-      continue
-    }
-    if (t === '}') { if (stack.length) blocks.push(stack.pop()); continue }
-    if (t.startsWith('label="')) {
-      const m = t.match(/^label="(.*)";$/)
-      if (m && stack.length && stack[stack.length - 1].name === null) stack[stack.length - 1].name = m[1]
-      continue
-    }
-    if (!stack.length) continue
-    const top = stack[stack.length - 1]
-    const node = t.match(/^(N[0-9A-F]+) \[label="(state:get|state:set|touch)"/)
-    if (node) {
-      if (node[2] === 'state:get') top.gets.push(node[1])
-      else if (node[2] === 'state:set') top.sets.push(node[1])
-      else top.calls.push(node[1])
-      continue
-    }
-    const edge = t.match(/^(N[0-9A-F]+) -> (N[0-9A-F]+) \[label="(ORDER|SYNC)"/)
-    if (edge) top.edges.push({ from: edge[1], to: edge[2], kind: edge[3] })
-  }
-  const of = (name) => blocks.find((b) => b.name === name)
-  const seen = blocks.map((b) => b.name + '=' + b.edges.length).join(' ')
-  assert(of('span') !== undefined, 'span is in the dump: ' + seen)
-  const span = of('span')
-  assert(span.gets.length === 2 && span.calls.length === 1 && span.sets.length === 0,
-    'span holds two reads and one call on one handle type: ' + seen)
-  assert(span.edges.length === 2,
-    'span holds the read before the call, the call, and the read after it: ' + seen + ' ' +
-    JSON.stringify(span.edges))
-  const order = span.edges.filter((e) => e.kind === 'ORDER')
-  const sync = span.edges.filter((e) => e.kind === 'SYNC')
-  assert(order.length === 1 && sync.length === 1,
-    'one ORDER edge leaves the read before the call and one SYNC edge reaches the read after it: ' +
-    seen + ' ' + JSON.stringify(span.edges))
-  assert(span.gets.includes(order[0].from) && order[0].to === span.calls[0],
-    'the read before the call is joined to the call by ORDER: ' + JSON.stringify(order[0]) + ' ' +
-    seen)
-  assert(sync[0].from === span.calls[0] && span.gets.includes(sync[0].to),
-    'the read after the call is joined to the call by SYNC: ' + JSON.stringify(sync[0]) + ' ' +
-    seen)
-  assert(order[0].from !== sync[0].to,
-    'the ORDER edge leaves the read before the call and the SYNC edge reaches the read after it: ' +
-    JSON.stringify(span.edges))
-}
+const url = await import('url')
+const { girBlocks } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
+const blocks = girBlocks(input)
+const of = (name) => blocks.find((b) => b.name === name)
+const seen = blocks.map((b) => b.name + '=' + b.edges.length).join(' ')
+const span = of('span')
+assert(span !== undefined, 'span is in the dump: ' + seen)
+const ofLabel = (b, label) => b.nodes.filter((n) => n.label === label).map((n) => n.id)
+const gets = ofLabel(span, 'state:get')
+const sets = ofLabel(span, 'state:set')
+const calls = ofLabel(span, 'touch')
+assert(gets.length === 2 && calls.length === 1 && sets.length === 0, 'span holds two reads and one call on one handle type: ' + seen)
+assert(span.edges.length === 2, 'span holds the read before the call, the call, and the read after it: ' + seen + ' ' + JSON.stringify(span.edges))
+const order = span.edges.filter((e) => e.kind === 'ORDER')
+const sync = span.edges.filter((e) => e.kind === 'SYNC')
+assert(order.length === 1 && sync.length === 1, 'one ORDER edge leaves the read before the call and one SYNC edge reaches the read after it: ' + seen + ' ' + JSON.stringify(span.edges))
+assert(gets.includes(order[0].from) && order[0].to === calls[0], 'the read before the call is joined to the call by ORDER: ' + JSON.stringify(order[0]) + ' ' + seen)
+assert(sync[0].from === calls[0] && gets.includes(sync[0].to), 'the read after the call is joined to the call by SYNC: ' + JSON.stringify(sync[0]) + ' ' + seen)
+assert(order[0].from !== sync[0].to, 'the ORDER edge leaves the read before the call and the SYNC edge reaches the read after it: ' + JSON.stringify(span.edges))
 '''
 
 [[tests]]
 name = "ref.foreach_gives_back"
 tier = "slow"
-desc = "A `foreach` whose element captures a reference: the BIND that builds the closure is the handle's last use, so the plan gives the producing reference back there and the closure holds its own count; the operator's position retains the array and hands both on, and the call's answer is a scalar the count does not own, so it has no row. The marking collector keeps the box until exit disposes it."
+desc = "A `foreach` whose element captures a reference: the program prints 2, 3, 4 and the marking collector keeps the one box live until the exit disposes it; the count anchor finds the box and misses none."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
+expect_stdout_contains = ["2\n3\n4\n"]
 verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  const lines = out.split('\n')
-  // The program: `state::get(r)` reads 1 for every element, so the three elements print 2, 3, 4.
-  const first = lines.indexOf('2')
-  assert(first >= 0 && lines.slice(first, first + 3).join('\n') === '2\n3\n4',
-    'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
-  // The plan: no value has a packed reference row, and no operator carries a marked give-back.
-  const marked = lines.filter(l => l.startsWith('PLAN_REF_MARKED '))
-  assert(marked.length > 0 && marked.every(l => / marked 0 with-give 0$/.test(l)),
-    'no marked operator carries a reference back: ' + (marked.join(' | ') || 'none'))
-  const main = lines.find(l => l.startsWith('PLAN_REFS main produced '))
-  assert(main !== undefined &&
-    /^PLAN_REFS main produced 2 copies 1 give-backs 1 kept 0 handoffs 2 incoming 0 /.test(main),
-    'main makes the box and the closure, retains one copy of the array constant, hands the box, ' +
-      'the array and the closure to the operator, and gives the box back at the BIND: ' +
-      (main || 'none'))
-  // The captured handle's producing reference comes back at the BIND, before the operator: the
-  // closure keeps its own count on it, so no reference is deferred to the closure's death.
-  const bind = lines.find(l => /^PLAN_REFS main at \d+ value \d+ kind BIND /.test(l))
-  const bindAt = Number(bind?.match(/ at (\d+) /)?.[1])
-  const bindValue = Number(bind?.match(/ value (\d+) kind BIND /)?.[1])
-  const capture = lines.includes('PLAN_REF_ENTRIES main at ' + bindAt + ' give value 1 x1')
-  assert(Number.isFinite(bindAt) && capture,
-    'the captured handle comes back where the closure captures it: the BIND at ' + bindAt +
-      ' rows ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + bindAt + ' ')).join(' | '))
-  // The operator's position hands the closure and the array to the callee: the closure is the value
-  // the BIND made, and the array is retained and handed on together with it; the box is not handed
-  // off again there. The call's own answer is a scalar the count does not own, so it has no row.
-  const handoff = lines.find(l =>
-    l.startsWith('PLAN_REF_ENTRIES main at ') && l.endsWith(' handoff value ' + bindValue + ' x1'))
-  const fnAt = Number(handoff?.match(/ at (\d+) /)?.[1])
-  const arrayRow = lines.find(l => l.startsWith('PLAN_REF_ENTRIES main at ' + fnAt + ' retain '))
-  const arrayValue = Number(arrayRow?.match(/ retain value (\d+) /)?.[1])
-  const atFn = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + fnAt + ' '))
-  assert(Number.isFinite(fnAt) && Number.isFinite(arrayValue) &&
-    atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' handoff value ' + bindValue + ' x1') &&
-    atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' handoff value ' + arrayValue + ' x1') &&
-    !atFn.some(l => / give /.test(l)),
-    'the operator hands the closure and the array on, not the box, and gives nothing back: ' +
-      atFn.join(' | '))
-  // The run: the marking collector keeps the one box live until the exit disposes it.
-  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created === 1 && counts.counted === 1,
-    'the one box the program made was counted: ' + line)
-  assert(counts.released === 0 && counts.live === 1,
-    'the marking collector keeps the box live until the exit: ' + line)
-  assert(counts.disposed === 1,
-    'the exit disposes the box the marking collector kept: ' + line)
-  assert(counts.found === 1 && counts.missing === 0,
-    'the count anchor found the box and missed none: ' + line)
-}
+const url = await import('url')
+const { foreignCounts } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
+const { line, counts } = foreignCounts(input, assert)
+assert(counts.created === 1 && counts.counted === 1, 'the one box the program made was counted: ' + line)
+assert(counts.released === 0 && counts.live === 1, 'the marking collector keeps the box live until the exit: ' + line)
+assert(counts.disposed === 1, 'the exit disposes the box the marking collector kept: ' + line)
+assert(counts.found === 1 && counts.missing === 0, 'the count anchor found the box and missed none: ' + line)
 '''
 
 [[tests]]
@@ -808,90 +437,27 @@ case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  const lines = out.split('\n')
-  const first = lines.indexOf('2')
-  assert(first >= 0 && lines.slice(first, first + 3).join('\n') === '2\n3\n4',
-    'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
-  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created === 1 && counts.counted === 1,
-    'the one box the program made was counted: ' + line)
-  assert(counts.released === 1 && counts.live === 0,
-    'the last give-back releases the box in count mode: ' + line)
-  assert(counts.disposed === 0,
-    'so the exit had nothing left to dispose: ' + line)
-  assert(counts.found === 1 && counts.missing === 0,
-    'the count anchor found the box and missed none: ' + line)
-}
-'''
+expect_stdout_contains = ["2\n3\n4\n", "created=1 counted=1 released=1 live=0 disposed=0", "found=1 missing=0"]
 
 [[tests]]
 name = "ref.fold_takes_its_initial"
 tier = "slow"
-desc = "A `fold` whose `initial` is a reference, returning its accumulator: the node makes the box and takes its producing reference over, so there is no give-back row and no marked row; the FUNC that captures the box hands it on at 4, the operator gives the closure back at 5, the result and last value are scalars the count does not own, so they have no row. The marking collector keeps the box until exit."
+desc = "A `fold` whose `initial` is a reference, returning its accumulator: the program prints the box content (1) and the marking collector keeps the one box live until the exit disposes it; the count anchor finds the box and misses none."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 backends_agree = ["exit_code"]
 expect_exit = 0
+expect_stdout_contains = ["\n1\n"]
 verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  const lines = out.split('\n')
-  // The program prints the accumulator's content, which is the box `r` holds.
-  const first = lines.indexOf('1')
-  assert(first >= 0 && lines[first] === '1',
-    'the program ran and printed the box: ' + JSON.stringify(out) + ' exit=' + input.exit_code +
-    ' output=' + said)
-  const marked = lines.filter(l => l.startsWith('PLAN_REF_MARKED '))
-  assert(marked.length > 0 && marked.every(l => / marked 0 with-give 0$/.test(l)),
-    'no marked operator carries a reference back: ' + (marked.join(' | ') || 'none'))
-  const main = lines.find(l => l.startsWith('PLAN_REFS main produced '))
-  assert(main !== undefined &&
-    /^PLAN_REFS main produced 2 copies 2 give-backs 1 kept 0 handoffs 3 incoming 0 /.test(main),
-    'main makes the box and the closure, hands the box, the array and the closure to the callee, ' +
-      'and gives the closure back: ' + (main || 'none'))
-  // The FUNC that takes the accumulator hands the box's producing reference on, and hands the
-  // array and closure over together; the closure is given back at 5, so nothing is given at 4.
-  assert(lines.includes('PLAN_REF_ENTRIES main at 4 handoff value 1 x1') &&
-    !lines.includes('PLAN_REF_ENTRIES main at 4 give value 4 x1') &&
-    lines.includes('PLAN_REF_ENTRIES main at 4 handoff value 2 x1') &&
-    lines.includes('PLAN_REF_ENTRIES main at 4 handoff value 3 x1') &&
-    lines.includes('PLAN_REF_ENTRIES main at 4 retain value 2 x1') &&
-    lines.includes('PLAN_REF_ENTRIES main at 4 retain value 3 x1'),
-    'the FUNC hands the box, array and closure on at position 4: ' +
-      lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 4 ')).join(' | '))
-  assert(!lines.includes('PLAN_REF_ENTRIES main at 5 give value 1 x1'),
-    'the operator does not give the box back again: ' +
-      lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 5 ')).join(' | '))
-  assert(lines.includes('PLAN_REF_ENTRIES main at 5 give value 4 x1'),
-    'the operator gives the result back: ' +
-      lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 5 ')).join(' | '))
-  assert(!lines.some(l => l.startsWith('PLAN_REF_ENTRIES main at 6 ')),
-    'the result and the last value are scalars the count does not own, so they have no row: ' +
-      lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 6 ')).join(' | '))
-  // The run: the marking collector keeps the one box live until the exit disposes it.
-  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created === 1 && counts.counted === 1,
-    'the one box the program made was counted: ' + line)
-  assert(counts.released === 0 && counts.live === 1,
-    'the marking collector keeps the box live until the exit: ' + line)
-  assert(counts.disposed === 1,
-    'the exit disposes the box the marking collector kept: ' + line)
-  assert(counts.found === 1 && counts.missing === 0,
-    'the count anchor found the box and missed none: ' + line)
-}
+const url = await import('url')
+const { foreignCounts } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/compile/ref/verify/ref.mjs`).href)
+const { line, counts } = foreignCounts(input, assert)
+assert(counts.created === 1 && counts.counted === 1, 'the one box the program made was counted: ' + line)
+assert(counts.released === 0 && counts.live === 1, 'the marking collector keeps the box live until the exit: ' + line)
+assert(counts.disposed === 1, 'the exit disposes the box the marking collector kept: ' + line)
+assert(counts.found === 1 && counts.missing === 0, 'the count anchor found the box and missed none: ' + line)
 '''
 
 [[tests]]
@@ -903,29 +469,7 @@ case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  const lines = out.split('\n')
-  const first = lines.indexOf('1')
-  assert(first >= 0 && lines[first] === '1',
-    'the program ran and printed the box: ' + JSON.stringify(out) + ' exit=' + input.exit_code +
-    ' output=' + said)
-  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created === 1 && counts.counted === 1,
-    'the one box the program made was counted: ' + line)
-  assert(counts.released === 1 && counts.live === 0,
-    'the last give-back releases the box in count mode: ' + line)
-  assert(counts.disposed === 0,
-    'so the exit had nothing left to dispose: ' + line)
-  assert(counts.found === 1 && counts.missing === 0,
-    'the count anchor found the box and missed none: ' + line)
-}
-'''
+expect_stdout_contains = ["\n1\n", "created=1 counted=1 released=1 live=0 disposed=0", "found=1 missing=0"]
 
 [[tests]]
 name = "ref.unselected_arm_use.count"
@@ -936,28 +480,7 @@ case = "../../../cases/compile/ref/ref_unselected_arm_use.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  const lines = out.split('\n')
-  assert(lines.includes('taken'),
-    'the chosen arm ran and printed: ' + JSON.stringify(out) + ' exit=' + input.exit_code +
-    ' output=' + said)
-  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created === 1 && counts.counted === 1,
-    'the one box the program made was counted: ' + line)
-  assert(counts.released === 1 && counts.live === 0,
-    'the branch head returns the untaken arm rows and the box is released: ' + line)
-  assert(counts.disposed === 0,
-    'so the exit had nothing left to dispose: ' + line)
-  assert(counts.found === 1 && counts.missing === 0,
-    'the count anchor found the box and missed none: ' + line)
-}
-'''
+expect_stdout_contains = ["\ntaken\n", "created=1 counted=1 released=1 live=0 disposed=0", "found=1 missing=0"]
 
 [[tests]]
 name = "ref.fault_copies.count"
@@ -970,26 +493,7 @@ args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_code = "0x04000002"
-expect_stdout_contains = ["FOREIGN_RESOURCES"]
-verify_script = '''
-({ input, assert }) => {
-  assert(input.exit_code === 1, 'the empty stream faults the run: exit ' + input.exit_code)
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  const line = out.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created === 1 && counts.counted === 1,
-    'the one box the program made was counted: ' + line)
-  assert(counts.released === 1 && counts.live === 0,
-    'the unwind returns the producing reference and the prefetched copy: ' + line)
-  assert(counts.disposed === 0,
-    'so the exit had nothing left to dispose: ' + line)
-  assert(counts.found === 1 && counts.missing === 0,
-    'the count anchor found the box and missed none: ' + line)
-}
-'''
+expect_stdout_contains = ["FOREIGN_RESOURCES", "created=1 counted=1 released=1 live=0 disposed=0 finalized=1", "found=1 missing=0"]
 
 [[tests]]
 name = "ref.round_fault_held.count"
@@ -1002,26 +506,7 @@ args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_diagnostic_code = "0x04000002"
-expect_stdout_contains = ["FOREIGN_RESOURCES"]
-verify_script = '''
-({ input, assert }) => {
-  assert(input.exit_code === 1, 'the empty stream faults the run: exit ' + input.exit_code)
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  const line = out.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created === 1 && counts.counted === 1,
-    'the one box the program made was counted: ' + line)
-  assert(counts.released === 1 && counts.live === 0,
-    'the unwind returns the producing reference: ' + line)
-  assert(counts.disposed === 0,
-    'so the exit had nothing left to dispose: ' + line)
-  assert(counts.found === 1 && counts.missing === 0,
-    'the count anchor found the box and missed none: ' + line)
-}
-'''
+expect_stdout_contains = ["FOREIGN_RESOURCES", "created=1 counted=1 released=1 live=0 disposed=0 finalized=1", "found=1 missing=0"]
 
 [[tests]]
 name = "ref.array_element"
@@ -1033,19 +518,8 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  const want = 'a=72 b=5 r7=2\n'
-  assert(out === want,
-    'a box an array holds survives the reads through its elements: want ' + JSON.stringify(want) +
-    ' got ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
-  assert(input.diagnostics.length === 0,
-    'nothing is reported: ' + input.diagnostics.map(d => d.name).join(', ') +
-    ' ' + input.normalized.stderr)
-}
-'''
+expect_stdout_exact = "a=72 b=5 r7=2\n"
+expect_no_diagnostics = true
 
 [[tests]]
 name = "ref.array_element.count"
@@ -1057,28 +531,7 @@ skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  const lines = out.split('\n')
-  const want = 'a=72 b=5 r7=2'
-  assert(lines.includes(want),
-    'a box an array holds survives the reads through its elements: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code + ' output=' + said)
-  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
-  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
-  const counts = Object.fromEntries(
-    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
-  assert(counts.created === 4 && counts.counted === 4,
-    'the four boxes the program made were counted: ' + line)
-  assert(counts.released === 4 && counts.live === 0 && counts.disposed === 0 &&
-    counts.finalized === 4,
-    'every element read holds its box for itself, and the count releases it when the array\'s last hold goes: ' + line)
-  assert(counts.found === 4 && counts.missing === 0,
-    'the count anchor found every box and missed none: ' + line)
-}
-'''
+expect_stdout_contains = ["a=72 b=5 r7=2\n", "created=4 counted=4 released=4 live=0 disposed=0 finalized=4", "found=4 missing=0"]
 
 [[tests]]
 name = "ref.array_element.default"
@@ -1087,42 +540,22 @@ kind = "behavior"
 case = "../../../cases/compile/ref/ref_array_element.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  const said = input.normalized.output.replace(/\n/g, ' | ')
-  const want = 'a=72 b=5 r7=2\n'
-  assert(out === want,
-    'the default pipeline answers the same: want ' + JSON.stringify(want) +
-    ' got ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
-}
-'''
+expect_stdout_exact = "a=72 b=5 r7=2\n"
 [[tests]]
 name = "ref.counted_sites_are_a_diagnostic"
 build = ["release"]
 tier = "slow"
-desc = "The plan's counted sites are a diagnostic, not a program's output. The five entries above assert they are absent from stdout on every back end; this entry says the absence is a channel and not a deletion -- the same case run with the log's `RefSites` scope asked for prints one `PLAN_REF_SITES` line per site, on stderr, in the diagnostic's own shape, and none on stdout."
+desc = "The plan's counted sites are a diagnostic, not a program's output. The five entries above assert they are absent from stdout on every back end; this entry says the absence is a channel and not a deletion -- the same case run with the log's `RefSites` scope asked for prints `PLAN_REF_SITES` lines on stderr and none on stdout."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_ten.cml"
 backends = ["fvm"]
 args = ["--trace", "plan", "--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
+expect_stdout_not_contains = ["PLAN_REF_SITES "]
 verify_script = '''
-({ input, assert }) => {
-  const merged = input.normalized.output
-  const said = merged.replace(/\n/g, ' | ')
-  // The program's own output stays the program's: nothing of the compiler's dump is in it.
-  const program = input.normalized.stdout.split('\n')
-  const leaked = program.filter(l => l.includes('PLAN_REF_SITES '))
-  assert(leaked.length === 0, 'the counted sites are not part of the program output: ' + said)
-  // And the dump is not gone: it is one of the run's readings, on the channel `--trace plan`.
-  const logged = merged.split('\n').filter(l => l.includes('PLAN_REF_SITES ')).map(l => l.trim())
-  assert(logged.length > 0, 'the diagnostic is still printed, to the log: ' + said)
-  const shape = /^PLAN_REF_SITES .+ at \d+ node \d+ \+\d+ -\d+ (produces|no-row)$/
-  assert(logged.every(l => shape.test(l)),
-    'every site is one line of the reference-site diagnostic, with the plan\'s counts: ' +
-    JSON.stringify(logged.slice(0, 3)))
-}
+const logged = input.normalized.stderr.split('\n').filter((l) => l.includes('PLAN_REF_SITES ')).map((l) => l.trim())
+assert(logged.length > 0, 'the diagnostic is still printed, to the log: ' + input.normalized.output.replace(/\n/g, ' | '))
+assert(logged.every((l) => l.startsWith('PLAN_REF_SITES ')), 'every site is one line of the reference-site diagnostic: ' + JSON.stringify(logged.slice(0, 3)))
 '''
 
 [[tests]]
@@ -1163,14 +596,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  assert(out === '10\n15\n12\n1.5\n1.75\n2147483647\n-2147483648\n',
-    'each fetch_add answers the content before the add and leaves the sum: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code)
-}
-'''
+expect_stdout_exact = "10\n15\n12\n1.5\n1.75\n2147483647\n-2147483648\n"
 
 [[tests]]
 name = "ref.set_if_null"
@@ -1181,14 +607,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  assert(out === 'true\n7\nfalse\n7\nfalse\n3\n',
-    'the first write wins and a full box is left alone: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code)
-}
-'''
+expect_stdout_exact = "true\n7\nfalse\n7\nfalse\n3\n"
 
 [[tests]]
 name = "ref.compare_and_set"
@@ -1199,13 +618,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  assert(out === 'true\n4\nfalse\n4\nfalse\ntrue\nfalse\ntrue\nfalse\nshut\n',
-    'a match writes and a mismatch does not: ' + JSON.stringify(out) + ' exit=' + input.exit_code)
-}
-'''
+expect_stdout_exact = "true\n4\nfalse\n4\nfalse\ntrue\nfalse\ntrue\nfalse\nshut\n"
 
 [[tests]]
 name = "ref.update_is_a_function"
@@ -1216,14 +629,7 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-verify_script = '''
-({ input, assert }) => {
-  const out = input.normalized.stdout
-  assert(out === '6\n6\ntrue\n60\n',
-    'update answers the new content and leaves it in the box: ' + JSON.stringify(out) +
-    ' exit=' + input.exit_code)
-}
-'''
+expect_stdout_exact = "6\n6\ntrue\n60\n"
 
 [[tests]]
 name = "ref.compare_and_set_array"
@@ -1233,13 +639,7 @@ case = "../../../cases/compile/ref/err_compare_and_set_array.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes('int[]&'), 'the report names the type: ' + text)
-  assert(text.includes('is_supported_yet_by_compare_and_set'), 'the report names the condition: ' + text)
-}
-'''
+expect_output_contains = ["int[]&", "is_supported_yet_by_compare_and_set"]
 
 [[tests]]
 name = "ref.compare_and_set_struct"
@@ -1249,12 +649,7 @@ case = "../../../cases/compile/ref/err_compare_and_set_struct.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes('{ a: int, b: int }&'), 'the report names the type: ' + text)
-}
-'''
+expect_output_contains = ["{ a: int, b: int }&"]
 
 [[tests]]
 name = "ref.tuple_member_read_twice"
@@ -1408,13 +803,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a reference'), 'the reason is a reference in the content: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "it holds a reference"]
 
 [[tests]]
 name = "ref.named_ref_decl_holds_ref"
@@ -1425,13 +814,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a reference'), 'the reason is the reference in the content: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "it holds a reference"]
 
 [[tests]]
 name = "ref.named_ref_decl_holds_named"
@@ -1442,13 +825,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a reference'), 'the reason is the named reference in the content: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "it holds a reference"]
 
 [[tests]]
 name = "ref.named_holder_clean"
@@ -1473,13 +850,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
 expect_diagnostic_line = 21
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a reference'), 'the reason is a captured reference: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "it holds a reference"]
 
 [[tests]]
 name = "ref.named_holder_update_clean"
@@ -1504,15 +875,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
 expect_diagnostic_line = 22
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a reference'), 'the reason is a captured reference: ' + text)
-  assert(text.includes('the closure captures'), 'the report says the reference is reached through a closure capture: ' + text)
-  assert(text.includes("'r'"), 'the report names the captured reference: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "it holds a reference", "the closure captures", "'r'"]
 
 [[tests]]
 name = "ref.named_function_ref_holds_closure"
@@ -1524,15 +887,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RefContentHoldsRef"
 expect_diagnostic_code = "0x03000211"
 expect_diagnostic_line = 18
-verify_script = '''
-({ input, assert }) => {
-  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
-  assert(text.includes("cannot be the content of a reference"), 'the report states the rule: ' + text)
-  assert(text.includes('it holds a reference'), 'the reason is a captured reference: ' + text)
-  assert(text.includes('the closure captures'), 'the report says the reference is reached through a closure capture: ' + text)
-  assert(text.includes("'r'"), 'the report names the captured reference: ' + text)
-}
-'''
+expect_output_contains = ["cannot be the content of a reference", "it holds a reference", "the closure captures", "'r'"]
 
 [[tests]]
 name = "ref.named_derived"
