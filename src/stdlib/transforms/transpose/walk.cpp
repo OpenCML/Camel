@@ -2328,6 +2328,7 @@ bool buildTransposeMember(
                 };
                 const RuleChoice armChoice = chooseTransposedRule(
                     *state.context,
+                    state.program,
                     state.family,
                     body->uri(),
                     inputs,

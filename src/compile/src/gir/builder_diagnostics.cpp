@@ -2709,7 +2709,15 @@ std::string Builder::SpeculativeInstantiation::reason() const {
             return error->message;
         }
     }
-    return {};
+    // The body was tried at these types before and failed; its failure memo has the reason this
+    // build does not repeat.
+    return memoFailure_;
+}
+
+void Builder::SpeculativeInstantiation::noteFailedMemo(const std::string &why) {
+    if (memoFailure_.empty()) {
+        memoFailure_ = why;
+    }
 }
 
 camel::core::error::Diagnostics *Builder::SpeculativeInstantiation::sinkForTheProgram() const {

@@ -88,6 +88,10 @@ struct GenericInstance {
     compile_graph_ptr_t graph;
     // An error was found in the body: later calls with the same types fail quietly.
     bool failed = false;
+    // What the first build of the body said when it failed: the memo of the failure keeps the
+    // reason as well as the fact, so another program or another ask at the same types is answered
+    // with the same reason instead of an empty one.
+    std::string failureWhy;
 };
 
 /// The generic functions of one name declared in one block. They are told apart by their

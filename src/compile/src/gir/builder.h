@@ -2885,6 +2885,9 @@ class Builder {
         /// the attempt as one that did not come about keeps this as its reason, and `why_not` is
         /// where a reader gets it (nothing is reported where the body said it).
         std::string reason() const;
+        /// Keeps the reason a body gave when it failed the first time, for a later ask at the same
+        /// types that its template answers from the failure memo without building the body again.
+        void noteFailedMemo(const std::string &why);
         /// The sink the user reads: the outermost sink this scope replaced. A verdict about the
         /// program itself is reported here even while a scope is open, so that holding what one
         /// attempt at one type tuple said cannot swallow it.
@@ -2896,6 +2899,7 @@ class Builder {
         SpeculativeInstantiation *previous_ = nullptr;
         camel::core::error::diagnostics_ptr_t outer_;
         camel::core::error::diagnostics_ptr_t inner_;
+        std::string memoFailure_;
         bool settled_ = false;
     };
     /// The function value of the generic function `node` names, instantiated for the type

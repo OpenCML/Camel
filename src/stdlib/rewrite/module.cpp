@@ -813,23 +813,31 @@ std::vector<Type *> programValueTypes(const camel::runtime::Program &program) {
 }
 
 /// The compiled rules of one instance of a generic rule, made now if this is the first read and
-/// kept in the entry: the instance is compiled once, so a second application of the same rule at
-/// the same types pays nothing.
-const std::vector<camel::runtime::Rule> &
-instanceRules(Context &ctx, const RuleObject &rule, GenericRuleEntry &entry, size_t index) {
+/// kept for the program that runs it: the instance is compiled once, so a second application of
+/// the same rule at the same types in the same program pays nothing. A second program has its own
+/// instance and its own compiled rules.
+const std::vector<camel::runtime::Rule> &instanceRules(
+    Context &ctx, const camel::runtime::Program *program, uint64_t ruleId, const RuleObject &rule,
+    size_t index) {
     static const std::vector<camel::runtime::Rule> none;
-    if (entry.compiled == nullptr) {
-        entry.compiled = std::make_shared<CompiledInstances>();
+    std::shared_ptr<void> &state =
+        camel::compile::gir::genericRuleCompiledState(ctx, program, ruleId);
+    if (state == nullptr) {
+        state = std::make_shared<CompiledInstances>();
     }
-    auto *compiled = static_cast<CompiledInstances *>(entry.compiled.get());
-    compiled->perInstance.resize(entry.instances.size());
-    compiled->made.resize(entry.instances.size(), false);
-    if (index >= entry.instances.size()) {
+    auto *compiled = static_cast<CompiledInstances *>(state.get());
+    const GenericRuleInstance *found =
+        camel::compile::gir::genericRuleInstanceAt(ctx, program, ruleId, index);
+    if (found == nullptr) {
         return none;
+    }
+    if (compiled->perInstance.size() <= index) {
+        compiled->perInstance.resize(index + 1);
+        compiled->made.resize(index + 1, false);
     }
     if (!compiled->made[index]) {
         camel::utils::phase::count("rules.compiled", 1);
-        const GenericRuleInstance &instance = entry.instances[index];
+        const GenericRuleInstance &instance = *found;
         std::shared_ptr<WhenCall> call;
         if (instance.when != nullptr) {
             call              = std::make_shared<WhenCall>();
@@ -861,8 +869,8 @@ instanceRules(Context &ctx, const RuleObject &rule, GenericRuleEntry &entry, siz
 /// answers nothing and says why; the engine abandons the application and `why_not` reports the
 /// reason.
 void installBoundSpecialization(
-    Context &ctx, const RuleObject &ruleObject, GenericRuleEntry &entry,
-    const std::vector<Type *> &types, camel::runtime::Rule &rule) {
+    Context &ctx, const camel::runtime::Program *program, const RuleObject &ruleObject,
+    GenericRuleEntry &entry, const std::vector<Type *> &types, camel::runtime::Rule &rule) {
     if (entry.boundParams.empty() || rule.specialize) {
         return;
     }
@@ -878,7 +886,7 @@ void installBoundSpecialization(
     const uint64_t ruleId                       = ruleObject.ruleId();
     camel::compile::gir::RuleWithArguments with = ruleObject.withValues();
     std::vector<Type *> boundTypes              = rule.paramTypes;
-    rule.specialize = [rooted, context, ruleId, types, with, boundTypes](
+    rule.specialize = [rooted, context, program, ruleId, types, with, boundTypes](
                           const camel::runtime::Match &match,
                           std::string &why) -> std::shared_ptr<const camel::runtime::Rule> {
         const camel::compile::gir::StaticBindingProvider provider =
@@ -900,6 +908,7 @@ void installBoundSpecialization(
         size_t index = 0;
         if (camel::compile::gir::genericRuleInstanceBound(
                 *context,
+                program,
                 ruleId,
                 types,
                 with,
@@ -909,8 +918,8 @@ void installBoundSpecialization(
                 &index) == nullptr) {
             return nullptr;
         }
-        GenericRuleEntry *currentEntry = camel::compile::gir::genericRuleEntry(*context, ruleId);
-        if (currentEntry == nullptr || index >= currentEntry->instances.size()) {
+        if (camel::compile::gir::genericRuleInstanceAt(*context, program, ruleId, index) ==
+            nullptr) {
             why = "the rule's bound instance could not be built";
             return nullptr;
         }
@@ -920,7 +929,7 @@ void installBoundSpecialization(
             return nullptr;
         }
         const std::vector<camel::runtime::Rule> &compiled =
-            instanceRules(*context, *current, *currentEntry, index);
+            instanceRules(*context, program, ruleId, *current, index);
         if (compiled.empty()) {
             why = "the bound instance compiles to no rule";
             return nullptr;
@@ -1043,7 +1052,8 @@ std::string ruleSetKey(Context &ctx, ArgsView &norm, size_t argument) {
 /// which the collector keeps up to date, each time. A generic rule contributes a descriptor: at
 /// each node its head can root at, the engine asks the descriptor for the concrete instances the
 /// node's types make and matches those with the ordinary matcher.
-std::vector<camel::runtime::Rule> buildEngineRules(Context &ctx, ArgsView &norm, size_t argument) {
+std::vector<camel::runtime::Rule> buildEngineRules(
+    Context &ctx, const camel::runtime::Program *program, ArgsView &norm, size_t argument) {
     std::vector<camel::runtime::Rule> out;
     auto vm            = std::make_shared<NodeVMSchedPass>(ctx.shared_from_this());
     uint16_t next      = 1;
@@ -1122,8 +1132,8 @@ std::vector<camel::runtime::Rule> buildEngineRules(Context &ctx, ArgsView &norm,
                 "rewrite.rule");
             Context *context           = &ctx;
             const std::string headText = head.head;
-            descriptor.materialize =
-                [root, context, ruleId, name, headText](const camel::runtime::RuleNodeTypes &node)
+            descriptor.materialize     = [root, context, program, ruleId, name, headText](
+                                             const camel::runtime::RuleNodeTypes &node)
                 -> std::shared_ptr<const camel::runtime::RuleBatch> {
                 RuleObject *current = root->getAs<RuleObject>();
                 if (current == nullptr) {
@@ -1162,6 +1172,7 @@ std::vector<camel::runtime::Rule> buildEngineRules(Context &ctx, ArgsView &norm,
                     }
                     const size_t index = camel::compile::gir::genericRuleInstance(
                         *context,
+                        program,
                         ruleId,
                         types,
                         current->withValues());
@@ -1169,8 +1180,13 @@ std::vector<camel::runtime::Rule> buildEngineRules(Context &ctx, ArgsView &norm,
                     // from the context and the value from its root, after it.
                     GenericRuleEntry *entry =
                         camel::compile::gir::genericRuleEntry(*context, ruleId);
-                    if (entry == nullptr || index >= entry->instances.size() ||
-                        !entry->instances[index].made) {
+                    const GenericRuleInstance *instance =
+                        camel::compile::gir::genericRuleInstanceAt(
+                            *context,
+                            program,
+                            ruleId,
+                            index);
+                    if (entry == nullptr || instance == nullptr || !instance->made) {
                         // A type tuple the rule cannot be written for says nothing: the rule keeps
                         // a failed instantiation quiet, and `why_not` is where the reason is read.
                         continue;
@@ -1183,7 +1199,7 @@ std::vector<camel::runtime::Rule> buildEngineRules(Context &ctx, ArgsView &norm,
                                 name));
                     }
                     const std::vector<camel::runtime::Rule> &compiled =
-                        instanceRules(*context, *current, *entry, index);
+                        instanceRules(*context, program, ruleId, *current, index);
                     current = root->getAs<RuleObject>();
                     if (current == nullptr) {
                         throw camel::runtime::RuleCompileError(
@@ -1193,7 +1209,13 @@ std::vector<camel::runtime::Rule> buildEngineRules(Context &ctx, ArgsView &norm,
                     }
                     for (const camel::runtime::Rule &one : compiled) {
                         camel::runtime::Rule candidate = one;
-                        installBoundSpecialization(*context, *current, *entry, types, candidate);
+                        installBoundSpecialization(
+                            *context,
+                            program,
+                            *current,
+                            *entry,
+                            types,
+                            candidate);
                         batch->rules.push_back(std::move(candidate));
                     }
                 }
@@ -1240,16 +1262,24 @@ std::vector<camel::runtime::Rule> buildEngineRules(Context &ctx, ArgsView &norm,
 /// The rules an engine runs, compiled: the first call for a set of values and a program compiles
 /// them, and every call after it reads the same rules again.
 const std::vector<camel::runtime::Rule> &
-engineRules(Context &ctx, ArgsView &norm, size_t argument) {
+engineRules(Context &ctx, const camel::runtime::Program *program, ArgsView &norm, size_t argument) {
     camel::utils::phase::count("rules.engineCalls", 1);
     CompiledRuleSets &sets = compiledRuleSetsOf(ctx);
-    const std::string key  = ruleSetKey(ctx, norm, argument);
+    std::string key        = ruleSetKey(ctx, norm, argument);
+    // The rules of a generic rule are compiled from the instances of the program they run in, so
+    // two programs that apply the same rule values keep separate compiled sets. The root graph id
+    // is the program's own and the context never hands the same id out twice.
+    key += "|p";
+    key += std::to_string(
+        program != nullptr && program->root() != nullptr
+            ? camel::runtime::toValue(program->root()->id())
+            : 0);
     if (const std::vector<camel::runtime::Rule> *known = sets.find(key)) {
         camel::utils::phase::count("rules.fromCache", 1);
         return *known;
     }
     camel::utils::phase::count("rules.compiledSets", 1);
-    return sets.keep(key, buildEngineRules(ctx, norm, argument));
+    return sets.keep(key, buildEngineRules(ctx, program, norm, argument));
 }
 
 // ---------------------------------------------------------------------- the proof
@@ -2658,7 +2688,7 @@ slot_t matchesKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     const auto *arrayType                             = static_cast<const ArrayType *>(resultType);
     Type *matchType                                   = arrayType->elemType();
-    const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
+    const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, base, with, 0);
     // The rewrite visits every graph the function reaches, and so does the match: a view block
     // names the function's own graph, and the matches in a graph it calls are matches of the same
     // function. A view block's graph is published, so each graph is read through a transaction that
@@ -2726,10 +2756,11 @@ slot_t applyKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             "<rewrite::apply>",
             "the node is not in the draft of an edit block");
     }
-    const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
     auto &transaction = *node->mutableTransaction();
     camel::runtime::RuntimeGraphDraftSession &session =
         camel::graphmod::draftSessionOf(node, "<rewrite::apply>");
+    const std::vector<camel::runtime::Rule> &compiled =
+        engineRules(ctx, session.program(), with, 0);
     camel::runtime::DraftWritings writings(transaction);
     writings.setStaticCallExpander(makeStaticCallExpander(ctx, session, transaction, writings));
     writings.setMadeGraphHook([&](camel::runtime::GCGraph *made) {
@@ -2756,7 +2787,7 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     camel::runtime::ProgramHold baseHold(ctx, base);
     const bool strict           = with.size() > 1 && with.get<Bool>(1);
     try {
-        const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
+        const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, base, with, 0);
         const auto *subjectGraph                          = subjectOf(norm)->graph();
         const auto picks                                  = atPicksOf(
             with,
@@ -2852,7 +2883,7 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const TupleType *resultType = TupleType::fallible(runType);
     try {
         const auto start                                  = std::chrono::steady_clock::now();
-        const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
+        const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, base, with, 0);
         RewriteRecord record;
         record.strict                 = strict;
         record.ordered                = with.get<Bool>(6);
@@ -3367,16 +3398,19 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 ++tried;
                 const size_t index = camel::compile::gir::genericRuleInstance(
                     ctx,
+                    programNow(),
                     ruleId,
                     tuple,
                     ruleNow()->withValues());
                 // Making an instance can collect: the rule value, the entry and the types are read
                 // from where they live, again.
                 entry = camel::compile::gir::genericRuleEntry(ctx, ruleId);
-                if (entry == nullptr || index >= entry->instances.size()) {
+                const GenericRuleInstance *found =
+                    camel::compile::gir::genericRuleInstanceAt(ctx, programNow(), ruleId, index);
+                if (entry == nullptr || found == nullptr) {
                     continue;
                 }
-                const GenericRuleInstance &instance = entry->instances[index];
+                const GenericRuleInstance &instance = *found;
                 if (!instance.made) {
                     if (firstWhy.empty()) {
                         // The tuple, not the instance's whole name: the sentence says which type
@@ -3390,12 +3424,12 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 // names it and says why it did not fire at this value.
                 const std::string instanceText = instanceNameOf(*ruleNow(), instance);
                 const std::vector<camel::runtime::Rule> &compiled =
-                    instanceRules(ctx, *ruleNow(), *entry, index);
+                    instanceRules(ctx, programNow(), ruleId, *ruleNow(), index);
                 if (compiled.empty()) {
                     return answer(std::format("`{}` compiles to no rule", instanceText));
                 }
                 camel::runtime::Rule probe = compiled.front();
-                installBoundSpecialization(ctx, *ruleNow(), *entry, tuple, probe);
+                installBoundSpecialization(ctx, programNow(), *ruleNow(), *entry, tuple, probe);
                 const camel::runtime::RuleMiss miss = writings.whyNot(probe, *draftNode);
                 return answer(
                     std::format(
@@ -3496,7 +3530,7 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const int64_t rounds        = with.get<Int64>(1);
     const bool strict           = with.size() > 2 && with.get<Bool>(2);
     try {
-        const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0);
+        const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, base, with, 0);
         camel::runtime::RuntimeGraphDraftSession session(
             ctx.shared_from_this(),
             base,
@@ -6460,16 +6494,20 @@ void checkGenericRule(
         tuples.push_back(std::move(tuple));
     }
     for (const std::vector<Type *> &tuple : tuples) {
-        const size_t place =
-            camel::compile::gir::genericRuleInstance(ctx, ruleId, tuple, rule.withValues());
-        // Making an instance builds a body and encodes graphs: the entry is read again, and the
-        // rule object again from its root, after it.
-        GenericRuleEntry *current = camel::compile::gir::genericRuleEntry(ctx, ruleId);
-        if (current == nullptr || place >= current->instances.size() ||
-            !current->instances[place].made) {
+        const size_t place = camel::compile::gir::genericRuleInstance(
+            ctx,
+            nullptr,
+            ruleId,
+            tuple,
+            rule.withValues());
+        // Making an instance builds a body and encodes graphs: the instance is read again, after
+        // it. A check runs nothing, so it asks for the unexecuted instance (no program).
+        const GenericRuleInstance *found =
+            camel::compile::gir::genericRuleInstanceAt(ctx, nullptr, ruleId, place);
+        if (found == nullptr || !found->made) {
             continue;
         }
-        const GenericRuleInstance &instance = current->instances[place];
+        const GenericRuleInstance &instance = *found;
         const std::string instanceName      = std::format("{}<{}>", name, instance.typeText);
         const auto *lhsType                 = instance.lhs->funcType();
         // The seed follows the instance's identity, not its place in the array the caller passed.

@@ -172,8 +172,8 @@ uint64_t ruleIdOf(camel::core::context::Context &context, const std::string &nam
 /// them with neither narrower are refused by name rather than picked by filing order.
 std::optional<camel::core::RuleMatch> chooseRuleOfUri(
     const camel::core::RuleFamily &family, camel::core::context::Context &context,
-    const camel::graph::GraphView &function, gc_node_ref_t ref, const std::string &uri,
-    std::string &why) {
+    const camel::runtime::Program *program, const camel::graph::GraphView &function,
+    gc_node_ref_t ref, const std::string &uri, std::string &why) {
     const std::vector<camel::core::RuleMatch> candidates = family.rulesOf(uri);
     if (candidates.empty()) {
         // One law, or no key, or no law: `ruleOfUri` says which, in the two reasons it already
@@ -204,6 +204,7 @@ std::optional<camel::core::RuleMatch> chooseRuleOfUri(
     // value (so no lower bound is asked for here: `dataOperandCount` 0).
     const RuleChoice choice = chooseRuleAmong(
         context,
+        program,
         candidates,
         std::vector<Type *>{elementType},
         actual,
@@ -520,7 +521,7 @@ class VmapHost final : public WalkHost {
         ++stop.asked;
         std::string why;
         const auto match =
-            chooseRuleOfUri(st_.family, *st_.context, function.view(), ref, uri, why);
+            chooseRuleOfUri(st_.family, *st_.context, st_.program, function.view(), ref, uri, why);
         if (!match.has_value() || match->status != camel::core::RuleLookup::Found) {
             walk.stopAt(
                 ref,
@@ -777,22 +778,24 @@ class VmapHost final : public WalkHost {
         }
         const size_t at = camel::compile::gir::genericRuleInstance(
             *context,
+            st_.program,
             ruleId,
             std::vector<Type *>{elementType},
             {});
         const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
-        if (entry == nullptr || at >= entry->instances.size() || !entry->instances[at].made) {
+        const camel::compile::gir::GenericRuleInstance *found =
+            camel::compile::gir::genericRuleInstanceAt(*context, st_.program, ruleId, at);
+        if (entry == nullptr || found == nullptr || !found->made) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
-            refused.why    = entry != nullptr && at < entry->instances.size() &&
-                                     !entry->instances[at].why.empty()
-                                 ? entry->instances[at].why
+            refused.why    = found != nullptr && !found->why.empty()
+                                 ? found->why
                                  : "no instance of the rule at this type";
             return rt::kInvalidNodeRef;
         }
         std::string calleeWhy;
-        auto *callee = ruleCalleeOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
-        if (callee == nullptr || entry->instances[at].program == nullptr) {
+        auto *callee = ruleCalleeOf(*found, match.rule.rhsCallee, calleeWhy);
+        if (callee == nullptr || found->program == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
             refused.why    = calleeWhy;
@@ -803,7 +806,7 @@ class VmapHost final : public WalkHost {
             callee,
             closureType,
             mm::autoSpace(),
-            camel::runtime::holderTableOf(*entry->instances[at].program, callee));
+            camel::runtime::holderTableOf(*found->program, callee));
         if (functionValue == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -873,22 +876,24 @@ class VmapHost final : public WalkHost {
         }
         const size_t at = camel::compile::gir::genericRuleInstance(
             *context,
+            st_.program,
             ruleId,
             std::vector<Type *>{elementType},
             {});
         const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
-        if (entry == nullptr || at >= entry->instances.size() || !entry->instances[at].made) {
+        const camel::compile::gir::GenericRuleInstance *found =
+            camel::compile::gir::genericRuleInstanceAt(*context, st_.program, ruleId, at);
+        if (entry == nullptr || found == nullptr || !found->made) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
-            refused.why    = entry != nullptr && at < entry->instances.size() &&
-                                     !entry->instances[at].why.empty()
-                                 ? entry->instances[at].why
+            refused.why    = found != nullptr && !found->why.empty()
+                                 ? found->why
                                  : "no instance of the rule at this type";
             return rt::kInvalidNodeRef;
         }
         std::string calleeWhy;
-        auto *callee = ruleCalleeOf(entry->instances[at], match.rule.rhsCallee, calleeWhy);
-        if (callee == nullptr || entry->instances[at].program == nullptr) {
+        auto *callee = ruleCalleeOf(*found, match.rule.rhsCallee, calleeWhy);
+        if (callee == nullptr || found->program == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
             refused.why    = calleeWhy;
@@ -899,7 +904,7 @@ class VmapHost final : public WalkHost {
             callee,
             closureType,
             mm::autoSpace(),
-            camel::runtime::holderTableOf(*entry->instances[at].program, callee));
+            camel::runtime::holderTableOf(*found->program, callee));
         if (functionValue == nullptr) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;

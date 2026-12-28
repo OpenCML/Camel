@@ -156,3 +156,19 @@ expect_exit = 0
 expect_stdout_contains = ["SHARED programs=2 same-graph=1 same-table=1 tables-differ=1 graph=inc", "first= 2", "second= 11"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+# A rule module compiled as two programs of one context. The first program and its table are
+# released after its rule instance was made; the second program's instance uses a table of its
+# own program, and the rule is applied in the second program, whose right side reads the module's
+# helper through a function value. Each backend prints the second program's answer.
+[[tests]]
+name = "runtime.held_function_values.rule_tables_two_programs"
+desc = "A rule module's two programs in one context: the first program and its table are released after its rule instance is made, the second program's rule instance uses the second program's own table, and applying the rule in the second program answers with the second program's helper (first-alive=0, first-table-alive=0, second-own=1, first-used=0, answer= 9; the unrewritten target would answer 8)."
+kind = "behavior"
+case = "../../../cases/runtime/held_function_values/rule_tables_two_programs.cml"
+args = ["${case}", "test::ruletwoprograms", "${backend}"]
+backends = ["fvm", "nvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["RULEPROGRAMS programs=2 first-alive=0 first-table-alive=0 second-own=1 first-used=0", "answer= 9"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
