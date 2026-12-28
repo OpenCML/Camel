@@ -239,7 +239,12 @@ void GenerationalAllocatorWithGC::collectGraphSpace() {
 
 void GenerationalAllocatorWithGC::requestMajorCollection(std::string_view reason) {
     std::lock_guard<std::mutex> lock(mutex_);
+    explicitCollectionPending_.store(true, std::memory_order_relaxed);
     requestCollectionAtSafepointUnlocked(CollectionKind::Major, reason);
+}
+
+bool GenerationalAllocatorWithGC::explicitCollectionPending() const noexcept {
+    return explicitCollectionPending_.load(std::memory_order_relaxed);
 }
 
 void GenerationalAllocatorWithGC::registerExternalRootTracer(
@@ -359,6 +364,7 @@ void GenerationalAllocatorWithGC::safepoint(std::string_view reason) {
 
         requested                       = pendingSafepointCollection_;
         pendingSafepointCollection_     = CollectionKind::None;
+        explicitCollectionPending_.store(false, std::memory_order_relaxed);
         const std::string_view gcReason = reason.empty() ? std::string_view{"safepoint"} : reason;
         collectAtSafepointUnlocked(requested, gcReason);
         pendingCause_ = {};
@@ -385,6 +391,7 @@ void GenerationalAllocatorWithGC::majorGC() {
         requestCollectionAtSafepointUnlocked(CollectionKind::Major, "manual major GC");
         CollectionKind requested    = pendingSafepointCollection_;
         pendingSafepointCollection_ = CollectionKind::None;
+        explicitCollectionPending_.store(false, std::memory_order_relaxed);
         collectAtSafepointUnlocked(requested, "manual major GC");
         pendingCause_ = {};
         publishSafepointSlowPathUnlocked();
