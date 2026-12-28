@@ -4569,8 +4569,9 @@ void Builder::declareCatalogueAuxRows(const camel::core::module::module_ptr_t &m
         if (row.kind == "tag") {
             if (!module->declaredTag(row.name).has_value()) {
                 camel::core::tag::Decl decl;
-                decl.module = module->name();
-                decl.ident  = row.name;
+                decl.module     = module->name();
+                decl.ident      = row.name;
+                decl.machineKey = camel::core::tag::machineKey(*module, row.name);
                 decl.name   = decl.module.empty() ? decl.ident : decl.module + "::" + decl.ident;
                 decl.on     = static_cast<camel::core::tag::Positions>(row.on);
                 decl.typeParams         = row.typeParams;
