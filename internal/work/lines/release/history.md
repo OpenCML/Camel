@@ -703,11 +703,12 @@
 - 关 1073/1043/1067/1070 四卡 + AF 落点/1068/679/1085/1071 记录：docs/notes6（94b3942043、7a8ba7611f，cherry-pick 自误留在 docs-merge-tmp 上的 2a8fea7663/44ab3502e5）→ 合并形状推 integration = **47f00d71de**（00:57 左右）。起因：00:38 推后工作树停在 docs-merge-tmp，00:43/00:52 两笔提交落到那枝上；已 ff 回 docs/notes6 再 cherry-pick（文档内容相同、树净）；**以后每次推完即 `git checkout docs/notes6` 再动**。
 - 现尖 47f00d71de；1060 单枝（AG）00:52:2x 起、对 fb19bfaf24 编（`--allow-revert` 只此枝；唯一 RISK=call_func.cpp keptTip，seat 模拟已核；工具若报别的文件即停）；1028 已换底 d6e8、改 8 处 caller 为 enclosingTable、-Changed 在跑；974 换底随后。
 
-## 2026-12-29T01:20+08:00 1060 落成 f0eaa4b5dd（seat 报）；文档批 6f7f73f4b0；883 提醒判读
+## 2026-12-29T01:03+08:00 1060 落成 f0eaa4b5dd（seat 报）；文档批 6f7f73f4b0；883 提醒判读
 - 1060 落成（00:58:27，EXIT=0，`--allow-revert` 只此枝；树 cdfffd1948；父 47f00d71de+29320930e6；diff 47f0..落点=26 文件 +189/−153，call_func.cpp 不在内、blob 1dd0a3be 核对 ✓；would-revert 只一条 call_func.cpp keptTip；首推被拒因尖动了并入文档 3 笔后重并、只跑 doc-links；build 134.5s、regenerate 44.9s、traces 7 commit 0 traces、moved-entries 8996→8996；Rule 18 已删 5 条已合车道枝：1073/1043/1067/1070/1060；1028/1066/1050 枝未动）。
 - 文档批推 **`6f7f73f4b0`**（含 1073/1043/1067/1070/1060/1074 卡关闭、AF/1060 落点记录、772 根因与 D-1229-24 518 改、1071 改、1068 补问、test-tidy 判据）。每批推后已回 `docs/notes6`。
 - **883 提醒（18.1h/163 behind）判读**：`lane/C-1216-883-template-units-readback` 是旧 probe 枝（06:56 单笔、无交回读数，已判不合）；883 是 lane-fmt 在 1063 之后排队重起新枝的卡（旧枝留作物证不删），不是没人做的活——提醒里的「合并跟不上」按排队卡看待，无需合它。
 
-## 2026-12-29T01:35+08:00 D-1229-25：批一落点即起晋级；新一趟已起（pin 16f7ffe05e、job 20261228-170317-16f7ffe0、run 20261229_010328_54824_sq2w）
+## 2026-12-29T01:05+08:00 D-1229-25：批一落点即起晋级；新一趟已起（pin 16f7ffe05e、job 20261228-170317-16f7ffe0、run 20261229_010328_54824_sq2w）
 - 决策者：批 4 落点 fb19 到 00:59 仍没晋级在跑、develop 停在 af07；**现在就钉当前尖起（seat-2 `promote.mjs start --publish`），不等 1028/974/批 5**；以后批一落点就起下一趟，前一趟在跑除外。已回执 taken 并令 seat-2。
 - seat-2 已起：01:03:17 `promote.mjs start --publish --tip 16f7ffe05e0e…`（rc=0），pin=`16f7ffe05e`（含 1073/1043/1067/1070/1060 与文档批）；job `20261228-170317-16f7ffe0`（会 publish develop）；run name `20261229_010328_54824_sq2w`（build slot 0，01:04 `phase measure`）；起前无别的晋级在跑（最近 381 已 done）；座位树 checkout 到 pin、净。照原节奏读。
+
