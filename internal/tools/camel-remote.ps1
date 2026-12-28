@@ -9028,8 +9028,10 @@ exit `$code
             # The gpu observation's reading: one machine-readable line, kept apart from the checks
             # because it is not one of them, and kept at all because its `red=[...]` is what the
             # ratchet below compares with the recorded red set. The line still falls through to the
-            # tail below, because it is one of the lines a lane reads.
-            if ($cleanLine -match '^check=([A-Za-z0-9._-]+) total=(\S+) pass=(\S+) fail=(\S+) skip=(\S+) refused=(\S+) red=\[([^\]]*)\] red_more=(\d+) seconds=(\S+) state=(\S+) mode=report$') {
+            # tail below, because it is one of the lines a lane reads. A name in the list may hold brackets
+            # of its own (the runner reports a file left in the checkout as `[TREE]`), so each list ends at
+            # the last bracket the line's fixed text allows and not at the first one.
+            if ($cleanLine -match '^check=([A-Za-z0-9._-]+) total=(\S+) pass=(\S+) fail=(\S+) skip=(\S+) refused=(\S+) red=\[(.*)\] red_more=(\d+) seconds=(\S+) state=(\S+) mode=report$') {
                 if ($Matches[1] -eq $gpuObservationName) {
                     # The groups are copied out first, because `$Matches` is one variable for the whole
                     # scope: the `if` on `refused` below matches again, and a second `-match` replaces
@@ -9055,19 +9057,19 @@ exit `$code
                     }
                 }
             }
-            if ($cleanLine -match ('^check=' + [regex]::Escape($gpuObservationName) + '-refused \[([^\]]*)\]$')) {
+            if ($cleanLine -match ('^check=' + [regex]::Escape($gpuObservationName) + '-refused \[(.*)\]$')) {
                 $gpuRefused = @($Matches[1] -split ';' | Where-Object { $_.Trim() } | ForEach-Object {
                         $parts = $_.Split('|', 2)
                         [pscustomobject]@{ name = $parts[0].Trim(); why = if ($parts.Count -eq 2) { $parts[1].Trim() } else { '' } }
                     })
             }
-            if ($cleanLine -match ('^check=' + [regex]::Escape($gpuObservationName) + '-skipped \[([^\]]*)\]$')) {
+            if ($cleanLine -match ('^check=' + [regex]::Escape($gpuObservationName) + '-skipped \[(.*)\]$')) {
                 $gpuSkipped = @($Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             }
             # The failures whose reading was the window's and not the code's -- the runner's own CPU
             # margin, in a window the comparability line calls not comparable. A third answer beside
             # red and refused, and read as its own list so the row can say which cases it was.
-            if ($cleanLine -match ('^check=' + [regex]::Escape($gpuObservationName) + '-incomparable \[([^\]]*)\]$')) {
+            if ($cleanLine -match ('^check=' + [regex]::Escape($gpuObservationName) + '-incomparable \[(.*)\]$')) {
                 $gpuIncomparable = @($Matches[1] -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             }
             # The reason line that follows the reading: `<name>|<reason>` per red, `;` between them.
