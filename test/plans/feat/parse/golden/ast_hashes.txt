@@ -775,7 +775,7 @@ d9204cb00f0ab8aa ok src/stdlib/vjp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
 9def20f7395300fb ok src/stdlib/rulesets/transpose.cml
-a366538a56e13744 ok src/stdlib/rulesets/vmap.cml
+3ebe8f3fa1826174 ok src/stdlib/rulesets/vmap.cml
 957eee9814bdc397 no src/stdlib/tensor/signatures/tensor.cml
 ea1151f7383fedad ok src/stdlib/tiles/signatures/tiles.cml
 ec0eba8f4a42700f no src/stdlib/transforms/signatures/transforms.cml
@@ -2264,7 +2264,8 @@ a41092a6989cb970 ok test/cases/compile/rulesets/rulesets.uses_its_own_generic_ru
 0f08a0ac68817eaa ok test/cases/compile/rulesets/rulesets_lookup.cml
 a2edbe6fbfb9ba17 ok test/cases/compile/rulesets/rulesets_missing.cml
 8b6e88062d662e66 ok test/cases/compile/rulesets/rulesets_signature_interned.cml
-27e458e0faaf5e04 ok test/cases/compile/rulesets/vmap_array_product.cml
+c428c6846733b5aa ok test/cases/compile/rulesets/vmap_array_arithmetic.cml
+dfab67c74003fc2f ok test/cases/compile/rulesets/vmap_array_product.cml
 e575a82be54debd9 ok test/cases/compile/rulesets/vmap_row_element.cml
 351ae67ab3ca23ba ok test/cases/compile/rulesets/vmap_ruleset.cml
 73a0253d2fcff8e4 ok test/cases/compile/semantic/assign_to_temporary.cml
@@ -3071,7 +3072,7 @@ b6fd69c6abe5c988 ok test/cases/compile/transforms/vmap_calls_a_function.cml
 2e27f460b27889d2 ok test/cases/compile/transforms/vmap_row_reductions.cml
 b2a472d34d305600 ok test/cases/compile/transforms/vmap_rule_outer_variable.cml
 e63739368b01e230 ok test/cases/compile/transforms/vmap_tuples_lift_by_component.cml
-08b78523f901d363 ok test/cases/compile/transforms/vmap_where_condition.cml
+cdca4cea7d624c30 ok test/cases/compile/transforms/vmap_where_condition.cml
 cc43a6a1b9463fe1 ok test/cases/compile/transforms/vmap_whole_argmax.cml
 0d59d68a6a90f722 ok test/cases/compile/transforms/vmap_whole_extrema.cml
 c4d64025e5f917f1 ok test/cases/compile/transforms/vmap_whole_reduction.cml
@@ -6468,6 +6469,7 @@ c1195c1b181d6243 ok test/cases/trans/split/split_two_nested_cuts.cml
 d52200219ae40408 ok test/cases/trans/transpose/floatgate_f32_pick_array.cml
 228a3023117175f6 ok test/cases/trans/transpose/floatgate_f32_scalar.cml
 cb7b7bddb4705a52 ok test/cases/trans/transpose/residuals_in_the_closure.cml
+8befc2b465755369 ok test/cases/trans/vmap_broadcast/array_operand_broadcast.cml
 4a77af61263f88b3 ok test/cases/trans/vmap_broadcast/constant_on_either_side.cml
 4832ca7876862b7f ok test/conformance/cases/unused_effect_not_executed.cml
 70b21eafea47985d ok test/exemplars/01_scalar_boundary/program.cml
