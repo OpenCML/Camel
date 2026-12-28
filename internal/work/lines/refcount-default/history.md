@@ -825,3 +825,18 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-29T02:36+08:00 949 旧枝判词（不合、不删）
 - `lane/C-1216-949-uncovered-zero` @ 281b9e0dab（12-28 14:37，ahead 3；"plan slots: write the rows of loops inside a loop"）：卡已不在卡表（后续 849-b 等取代），旧枝物证不合不删、不挡新车道。
+
+## 2026-12-29T03:28+08:00 D-1229-48：分级分配器先做（接计数模式），从 518 第②笔拆出 → 1105 半页 / 1106 代码；派 lane-fact-layer
+- 决策者：**分级分配器先做，接到计数模式**；从 518 第②笔拆出，**现在就做，不等 1085、850**。理由：证据齐（20 万轮 0.84 s、40 万轮 190 s，三次采样都在 free_list.h 的 FreeListAllocator::alloc 空闲链上）；这是用户程序一大就掉下去的断崖，新分配器不依赖别的步骤。
+- **做什么**：按 `docs/internals/values-memory.cn.md` 第 5 节写值空间的分配器：按大小分级、每线程一份缓存、别的线程释放的对象经延迟队列回到所属线程、大对象另走。**先只接计数模式**（该模式不扫堆、不需要按地址遍历）；标记清除模式照旧用老的、不为它写适配（随 518 删掉）。
+- **先交半页（1105）**：分级表与每级一页放多少、页从哪来、页何时还给系统、对齐到 64 字节的数组数据怎么走、线程退出时缓存归谁、ASan 构建怎么标毒；写明每次分配与释放最多碰几次内存。**决策者看过再写代码**。
+- **判据（1106）**：计数模式活对象 10 万/20 万/40 万/100 万每次分配耗时持平；单线程小对象分配不慢于现在；多线程一边造一边别线程放不涨内存；退出时无泄漏；用例只加钉住这几条的最少几个。**518 第②笔随之删掉（剩①③）**。
+- 处置：**518 卡改为两笔（①删 MarkSweep ③默认改计数，②拆出）**；开 1105/1106（refcount-default）；**派空出的 lane-fact-layer 先交半页**（不等 1085/850）；半页由我转决策者。
+
+## 2026-12-29T03:31+08:00 1085 交回（lane-stream-s3-fuse；39f4950b80，底 ecc235e463）→ 批 7
+- 枝 `lane/C-1216-1085-slot-rows-packed-join` @ **39f4950b80**（1 笔；换底自 47f00d71de@29085c422a → 底 ecc235e463；range-diff `1: 29085c422a = 1: 39f4950b80`；树净；3 文件 +172/−35：exec_plan.h +4/−1、exec_plan.cpp +5/−1、slot_rows.cpp +163/−33）。换底对：旧底落后 148（>100）。
+- **-Changed -Backends all**（run `20261229_030930_28116_kb1v`；provenance tip 39f4950b80、binary built 03:12:30 sha 1ce3ed8be0eb、tree refcount-base）：`total 1495, pass 1468, fail 3, skip 24, skipped by build 21`；**`[NEW] 0 against promotion 381`**；3 fail 全既有红（runtime.graph_draft_ledger.never_rises、runtime.block_scheduler.the_block_answers_through_a_scheduler、runtime.block_identity.a_body_names_its_content，均 expected exit 0 got exit 1）；受影响快照 0。
+- **sweep**（-Check plan-slots,ast-hashes,process-traces；run `20261229_032051_70052_tpv1`；exit 0；checks 4 run 0 failed 1 report-only）：`PLAN_SLOTS_SWEEP cases=5852 read=4177 graphs=183239 checked=183055 passed=183055 failed=0 uncovered=184 skipped=1675 silent=0`；族：loop-nested 66、loop-deliver-spacecap 27、each-position-spacecap 24、loop-deliver-consumed 22、loop-components 13、loop-deliver-state-slots 12、each-position-run 7、loop-plain-run 3、loop-plain-state-init 3、loop-plain-states 2、each-keyed 2、loop-collect-nonfor 1、join-nested 1、loop-deliver-filter 1。**四族：packed 89→0、branch-result 10→0、join-inputs 5→0、join-terminal 6→0（5 checked + 1 join-nested），failed 0**（基 47f00d71de 291 上四族 110→0；余 184 = loop/each 183 + join-nested 1 = followed_by.cml，另一车道）。口径：同二进制两趟 183236/183051/185(spacecap 28) vs 183239/183055/184(spacecap 27)；差 = graphs −3、checked −4、uncovered +1，与 20 s 超时截断（949 记过 −3 图）+ 1 图 checked→loop-deliver-spacecap 翻转一致，翻转未归因；183239 为最大且最新两趟一致，按它报。ast-hashes `6517 file(s) checked, 0 stale`；process-traces report-only 既有；doc-links 962/962；guards 0。
+- **规则 29**：无期望改、无 docs/说明改（0 doc edits）；只有 3 处代码注释（slotRowsRefusalOf 名单去 packed、planSlotRows 头注释、arm-result 注释 "a further use"→"member read like any other"）；无放宽：grep 'packed' / 'join-terminal' 0 命中。**规则 30**：①共享链写处 `exec_plan.cpp#recordShared` 从组内号改 `region.chainBegin + c`，两读者照旧读 plan 链列；槽表/join 捕获「计数所有」一处 `valueIsCounted`；②旧路：4 条 refusal 路径删（join-terminal 全局、packed×2、arm-result further），旧行 `planRefRows` 未动（850 才删）；③sweep 183239 图 checked、-Changed NEW 0 → 受影响快照 0。
+- 枝/树：树净；枝尖 39f4950b80、底 ecc235e463；merge-tree 对 67864c06f7 rc=0（树 ab9105e449；落后 27 笔，届时尖动过 exec_plan.h/.cpp 无 slot_rows.cpp、无文本冲突）；工具 camel-remote.ps1 sha C2C5…（与尖同内容）用了 -AllowStaleTool。
+- **处置：进批 7**（批 6 = 1093+1078 在编，估 03:38–03:42 落；批 7 候 974 r9、1058、1050、1096、1091、1082、1095、1085）。

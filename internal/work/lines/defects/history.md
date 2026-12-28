@@ -1986,3 +1986,27 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **处置：进批 6，pin `8aa818df92`（读数 A 的 7c12121dc1 补丁等价 + 新底点名 5 条 B 绿）；交回后解绑。**
 - **1082（lane-reds-448）现状**：R3 run 20261229_025629_34012_6xk8 尖 cebeeab0ee：8 pass / 4 fail / 28 skip；FAIL 两类根因已定：① agree_with_fvm 唯一 `spread_literal_join.cml` — fvm 在 `[0, ...stream(xs), 9]->followed_by<func(st: ()){[7]}>` 上 SIGABRT（NodeVM onJoin：node type 17 到 dispatch，nodevm.cpp:1473；探针前 3 句 fvm 与 cpp 一致）；② refuse_print/compare/format_stream 三 negative：裸流进 println/==/format 值位置语义层先拒（SemanticDiag::StreamInValuePosition 0x03000242），没到 std::cpp；string(stream) 例已按 C 规则在 std::op/atos 拒（PASS）。正在：3 例改「含流元组」(s,1) 让语义放行、转译按 holdsStream 拒（cpp.cn.md §7）；join 例删 followed_by 句；重录 AST；amend C；重跑点名+agree+AST；再 -Changed；预计 20–30 分钟，**批 6 不等**。另报 origin/integration 到 a19b96df3c（自 ccaf 起 15 src 文件 + 计划树搬条/删条 + ast_hashes；**1066 仍未落**）——那是我 docs 批+批 5/1094 落点，非 force；届时尖再验 merge-tree。
 - **开卡 C-1216-1104（defects）**：fvm onJoin 崩溃（上述例；先只读定位：修到与 cpp 同结果或按名拒）；已报决策者。
+
+## 2026-12-29T03:21+08:00 1091 现状（未齐）；批 6 = 1093+1078 已点名；974 r9 将完
+- lane-moved-witness（1091）：585d7c1c3d 的 -Changed（基 ccaf）跑完：`total 4125, pass 4109, fail 7, skip 9`；**`[NEW] 2`**：`compile.cpp_timed timed`（test0 没带工具编译器环境 CXX=clang++/PATH/LD_LIBRARY_PATH，单独重跑已 PASS——环境事故、非新红）与 `defun defun.native_map.kept`（reported `(item: int)` 期望 `(x: int)`；旧 `members.front()` 在 ccaf 也是 item → 族成员选取，非期望改动）。正在改「无变体族的报告成员选记录拒绝的声明成员（而非 front/文本/首见）」；当前尖 `edec9e16a2`（基 ccaf）已重建，等 test0 跑 4 个点名条目（test0 现由 fn-values-r2/1095 占，03:19:15 起）；确认后冷热同形 + 全量 -Changed → 交回。**批 6 不等它；进批 7。**
+- **批 6 已点名 seat-1 起（2 枝）**：1093@aa540948fc + 1078@8aa818df92（974 r9 若在起前交回可加第 3 枝）；只编译、对届时尖 67864c06f7 重核 merge-tree。**批 7 候**：974 r9、1058、1050、1096、1091、1082、1095。
+- 观察：origin/integration 出现 `1754b522eb Merge the batch built at fead07faf6af: fsh-dev`（fsh-dev 按快车道合的，仅 docs/internal/tools；非我起；随后我 docs 推 67864c06f7 覆盖其上）。
+
+## 2026-12-29T03:24+08:00 关卡 C-1216-1068（5b17507d84）：1068 落 5b17507d845b（合并 075d32bd0d46）：修复 4/4；D-1229-22 探针 200k→400k 悬崖 200k–250k，400k 3/3 在 free_list.h 空闲链（记 518，不另开卡）。
+
+## 2026-12-29T03:26+08:00 D-1229-22 探针结果（lane-fact-layer，run 49308，03:22 PROBE_DONE）；1068 关
+- 探针：基于 **937a82ff68 源码**（4 文件 revert 成 pre-fix 的 dirty 树）、pre-fix 二进制 02:47 建、base=830337c780 内容；**200k/400k 两行**：
+  - **200k（0.84 s，线性段末）**：gdb 采样落在 **VM 循环**（positionReleasesProducedValue ← FastVMSchedPass::callBorrowed ← callBorrowed ← FastVMSchedPass::call ← applyPassesDetailed）；**无分配器帧**——分配没走空闲链。
+  - **400k（190.4 s）**：**3/3 采样落在 `camel::core::mm::FreeListAllocator::alloc`**（← GrowableFreeListAllocator::alloc ← GenerationalAllocatorWithGC::allocElderUnlocked ← GenerationalAllocatorWithGC::alloc ← makeSizedAt<Tuple>；1M@3s 那次是 makeSizedAt<Variant>，6s 是 <Tuple>）→ **与 772 的 free_list.h 空闲链同类 → 记 518、不另开卡**。
+- 旁证曲线（plain std::fvm，墙钟 s）：100k 0.386 / 150k 1.334 / 200k 0.838 / **250k 22.681** / 300k 148.649 / 400k 190.417（exit 0、未超时；load 66–82，小 n 有噪声）。**悬崖在 200k–250k 之间（≈22 万轮；250k 已跳 27×）**——与「第一次 major GC 前 bump 线性、之后走地址序空闲链」一致。
+- 如实说明：① 200k 的 25%/50% 样本 gdb 启动偏移标定偏小、采在 ld.so 启动，只有 75%（delay 0.64s）是真样本（VM 循环）；400k 三个（95.22/189.93/190.28s）都是真样本。② 本趟 std::profile 的 gc: 行没进 stdout，未抓 major 计数（函数归属不依赖；若决策者要可再补 200k/300k 两点 profile ~2min）。
+- 落点核：**5b17507d845b**（第二父 f1798b2958ae）；树净；无跑着的 job；探针文件不在树里（host 副本 camel-work/.tmp/C-1216-1068/cliff_probe.out、本地 D:\Temp\c922\cliff_probe.host.out）。**1068 已关（落点=提交）。**
+
+## 2026-12-29T03:28+08:00 空槽派卡：1076 给 lane-kernel-tidy；1105/1106（分级分配器）给 lane-fact-layer；1086/1097–1100 仍归 lane-rule-engine-b 队列；1102/1103 lane-prl-each
+- 面板：开发槽在跑 12/14、空 2。lane-kernel-tidy（1078 已交）→ **C-1216-1076**（frontend-dedup；先只读查清 441 range(r)/name 谓词 0 候选根因与代码行再动手）；lane-fact-layer（1068 已交）→ **C-1216-1105/1106**（refcount-default 分级分配器，先半页）。**1090** 等 1096/1050 同段（type_checker）后再派；**1101**（tiles 静态引用视图，974 同域）与 **1104**（fvm onJoin SIGABRT）排队；**1084** 等 1078/974 落。
+
+## 2026-12-29T03:27+08:00 关卡 C-1216-1000（67864c06f7）：1000 重核（D-1229-47）：each 行 11 条全在且全绿；转置后仍 each 有例；捕获闭包按名拒随 1017 撤；vmap_grad_f known_fail 已摘（998/1011）；grad_vmap_f 归 1102/1103。each-keyed 钉例在 1102 枝补一笔。
+
+## 2026-12-29T03:30+08:00 1000 复核结论（只读，尖 67864c06f76；6fef 读数 43852）：each 行全绿，关 1000；each-keyed 钉例在 1102 枝补一笔
+- lane-prl-each：each 行 11 条用例全在且全绿（each.array_and_counted / nested / capture_and_empty / by_name_with / inner_product / graph_stays_each + filtered/arrived/space/results/shape 五个按名拒，cause 与句子齐）；转置后仍 each 图读数有例；带捕获闭包的按名拒已随 1017 撤掉（枚举无 each-closure，用例与计划无残留）；vmap_grad_f 的 known_fail 已摘（998/1011）；**grad_vmap_f 在 67864c0 仍是四后端 known_fail（1102/1103 的判据，不阻 1000）**。**唯一缺口**：each-keyed 只有 cause/句子/语法（EachBy）、无钉例（计划头注释提到但无用例）。
+- 处置：**关 1000**（按现状；11 条绿 + 按名拒机制在）；**each-keyed 钉例作为 1102 枝上一笔小提交补**（新 case + 计划条 + AST 重录 + 读数；不挡 1102 判据、交回单列）——已告 lane-prl-each；1102 已开始（枝从 origin/integration 67864c06f76 起、绑卡换 1102）。

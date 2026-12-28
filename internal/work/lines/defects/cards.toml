@@ -10,20 +10,10 @@ do = "两趟间 entry 改 backends 形状（加/去）时 promote.mjs 缺席分�
 done = "同类形状变化不再假报 missing、红账不漂；promote.test 覆盖；文档；下一趟读数干净。"
 
 [[card]]
-id = "C-1216-1000"
-do = "each 转置（库版求导入口前提）：按 skeleton.cn.md EACH 行——各轮各自转置、余切按位分给各轮；每轮元素余切按位收成数组；各轮都读的外部值（捕获、不变输入）余切按合并树相加不串行；体内闭包调用（捕获作额外参数）归 1017。首步普通 collect each；带键/带过滤按名拒进形态表；转置后仍是 each 不降循环；split-each 见 1002。"
-done = "each 行全部交回（直接/捕获外部值/两层嵌套/内积/空序列/转置后仍 each 图读数/按名拒）；转置遇带捕获闭包且捕获需收余切→点名拒绝+用例钉住（1017 落时撤）；grad_vmap_f 四后端转绿归 1017（vmap_grad_f 归 998/1011）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1029"
 do = "scalar 立方体/梯度真修：运行期 split(V) 的捕获方向项进切线函数，或 transpose 补 call 规则（call_func.cpp not-a-data-node）；对齐 1000-each-transpose 落点后做；摘新拒句。"
 done = "grad_vjp_g_cube_scalar 四后端正确值（12）；新拒句删净（一处）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 after = ["C-1216-1000"]
-
-[[card]]
-id = "C-1216-1068"
-do = "deep_enum_chain 变慢（约 85×）：① 构建机同二进制量 n=1/10/20/100 万（线性或平方；注明本地 429.7 构建类型）② 平方则 callgrind/perf 前几函数、四后端各 20 万 ③ 对照 loop…while…else 无流同 n；修在产出处；查每日慢层该条近况与用时、早超时未登记则补；修好前 agree 记 not a program。"
-done = "100 万节点回到个位数秒；用例与预算不动；四后端 20 万对照；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1086"
