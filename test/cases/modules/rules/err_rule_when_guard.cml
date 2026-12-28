@@ -1,0 +1,11 @@
+// A hand-written guarded rule maker call whose guard argument (the seventh parameter) is a
+// number: `__rule_when` declares that position as an arbitrary function value, so the condition
+// on that parameter does not hold and the call is refused where it is written.
+
+import { __rule_when } from rewrite
+
+func add(x: int, y: int) => int { x + y }
+
+func main() sync {
+    let rule = __rule_when('bad_guard', false, 0, 0, add, add, 7)
+}
