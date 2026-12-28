@@ -439,3 +439,5 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 
 ## 2026-12-28T11:35+08:00 交回摘要：交回摘要
 - **1006 交回（快车道）**：`lane/C-1216-1006-conformance-matrix` @ `e1a1154c2f`（基 a23ad745e3，3 文件 +187/−54：`scripts/check-conformance.mjs`、`test/conformance/README.md`、`cases.json`；无 src/无编译）。检查器按**多重集**核 stderr（观测通道不排序，规格）：每条文本次数+文本+place 须落在该 case 文件；修前 a23ad745e3 4 of 7 红（before+after），修后 `gate.conformance_matrix` PASS 1/1、RUN_EXIT=0、TREE_STATE clean（run 44564-20261228081226）；guards/doc-links/traces/plan-fields/AST 干净；merge-tree 对 d29d4a662f rc=0。**范围：含 conformance 门自身检查器（scripts/）**——默认收（不改它做不到"逐条核内容与次数"、不改 src/语义）；**已报决策者复核**（否就回退那层）。→ **seat-2 在 E 落后按快车道合**；1006 卡在落点关。
+## 2026-12-28T12:00+08:00 1006 快车道被 doc-links 前置拒（注释路径断行）；待作者改注释重交
+- **1006 快车道被拒、未推**（见 release history 同刻）：`scripts/check-conformance.mjs:156 'tutorial/10_effects_and_order.cn.md': no such file`（注释路径断行导致 `--citations` 当成路径；1 unverified citation；exit=2、nothing pushed）。**已令 lane-fact-layer 把 155-156 注释写成一行完整路径 `docs/design/release/tutorial/10_effects_and_order.cn.md`**，重跑 check-doc-links（0 unverified citation）+ 便宜检查/被改工具自测，amend 或新笔，树净后交新尖；seat-2 收到后按快车道合。1006 不在 job 20261228-002400-91713a13 的 pin 内。
