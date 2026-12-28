@@ -854,3 +854,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
   - **七**：超过 4 KiB 的值现在走 largeObjSpace（一把锁 + 一张哈希表）：**先照旧**，但把 **std::prl 八线程各造放大值的耗时量一行**给他，慢就另说。
   - 其余按半页写的做；**半页改好后放进 `docs/internals/values-memory.cn.md` 第 5 节（只写定下来的规则），随代码同一笔**。
 - 处置：**1105 关**（半页六问交了、看过、意见已给）；**1106 承接代码**（do/done 更新：加造放 100 万次锁次数常数、数组块 64 对齐档、values-memory §5 同笔）；已原样转 lane-fact-layer（含两问：标记清除下数据块释放方式 → 若计数归零则数组块排第一笔；std::prl 八线程放大值耗时一行）。
+
+## 2026-12-29T03:40+08:00 382 已发布（develop 5b17507d845b；记录枝合入 integration）；批 6 落 2c364a21a0
+- 晋级 382（job 20261228-191315-5b17507d，pin 5b17507d845b，run 20261229_031319_42012_m4kz）：publish 完成——`record/promotion-382-5b17507d845b` 推到 origin；tag promotion/382；develop = **5b17507d845b733598fe16cdf5ad1cd2b00c9cca**；publish-records 把 45ae918336822efda0afe943b0bf72e862277fe9 推上 integration（02:37:10 UTC，即 03:37:10+08；记录枝两笔：7a2ea91037 records、35027ff875 durations）。**382 已发布。**
+- 批 6（1093+1078）落 **2c364a21a0**（03:36:10，EXIT=0，pushed；25 文件 +841/−171；moved-entries 8984→8985 1 added；BUILD_SECONDS 446.7、ccache 252/134、regenerate 123.8 s；traces 5 笔 2 读 0 traces；guards 300/300、83880/85000；1093 合入 81826d2bc8、1078 合入 5c1d68b78e1a；两枝已删）。关 1093、1078。
