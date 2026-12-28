@@ -589,3 +589,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 
 ## 2026-12-29T01:52+08:00 1072 换底 f2c4e6c41d（对 eb866255e7）；交 seat-2 快车道
 - lane-moved-witness：rebase 到 eb866255e7 → tip **f2c4e6c41d**（33 笔，494 files +2488/−20886 净 −18,398）；唯一冲突 `test/plans/feat/runtime/held_function_values.plan.toml` 解为保 1028 注释/desc/`expect_stdout_contains`（own-table=1）+ 保 defaults 折叠；全树 649/8991/13893 深比 0 差、plan-fields 0、normalizers PASS、moved 0/0/0；对 ec00d8099f merge-tree clean 树 44fe339c2c26。已交 seat-2（fsh-dev 快车道后合）。换底未重跑 host -Changed（旧底 NEW 2 已归卡）。
+
+## 2026-12-29T02:26+08:00 1064 盘点派给 lane-frontend-typing（补 test-tidy 常驻线空位）
+- test-tidy 常驻线该有 1 条车道、空了 32 分钟（1071 借位归还后）；**1064（只读盘点）派给 lane-frontend-typing**（1059 收工空出，绑 test-tidy/dev/C-1216-1064）。卡 1064 见 test-tidy/cards.toml（按四条 done 扫 test/plans 与用例，列重复用例/无断言/known_fail 无卡或期限/目录与计划不对应/字段不一致，排序+首批 2–3 卡建议；只读不改树；期望改动照 29 单列）。
