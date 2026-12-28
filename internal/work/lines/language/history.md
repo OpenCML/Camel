@@ -336,3 +336,6 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 决策者：**不能对齐成 NoMatch**。规格正相反：数字数组有逐元素算术与比较，因为数字有算术与比较（`docs/design/values/arrays.cn.md:143`；参考 `expressions.cn.md:48`、`types.cn.md:212-213`），**数字包括全部整数宽度** → 整数数组做不了 + - * / % ^ 一元负和比较是**没做完**，不是设计如此。
 - **卡 C-1216-1089 从 defects 移到 language**（并入任务池 P14，不另写一份；do 196/done 153）：①先核：小例有没有 `import tensor`；`int[…]` 导前导后各什么结果（`tensor/dtype.cpp:32` 表本就收 i32、i64；若运行时已能算，缺的只是签名）；②签名与规则一次写对：同元素两数组、数组与标量（字面量取元素型）结果元素型不变；不混类型、不升浮点；比较得 bool 数组；③运行时语义与标量一处来：回绕、向零截断、除零故障，不另立规则；归约既有整数规则照旧；④八种整数宽度同一模板不逐型抄；四后端+转 C+++ONNX 各一例，另除零一例、回绕一例；求导只浮点；⑤检查器写 Selected 不留 Undecided。**不急，排 1063、1050 之后**；1063 那 24 条数组算术仍留着、标明等这张卡。
 - 已告 lane-fmt：先回核句答案，1063 照序列继续。
+
+## 2026-12-29T02:53+08:00 1089 核句结果（卡面已改）：小例无 import tensor；带 import 后 int/i32 通、i8/i16/u* 仍 NoMatch
+- lane-fmt 核（run 20261229_023048_40172_mn5t，check）：kb 小例**没有** `import tensor`；无 import 时 `*` 候选只有 14 个标量 std:op/mul_*、tensor 算子不在候选 → int[…] 也 NoMatch。带 import：`import { multiply } from tensor` + `int[...] * 1` **exit 0 通**（任何 import 带出 tensor 导出的算子）、直接 `multiply(x,1)` 通；`i8[...] * 1` 带 import 仍 **NoMatch**（qa4）。→ **int/i32 已能过检查器；缺的是 i8/i16/u* 等宽度**；kb 6 例应标无 import。**1089 卡面经 `lines.mjs move C-1216-1089 language --do/--done` 更新**（已核：小例无 import，带 import int/i32 通、i8/i16/u* 仍 NoMatch；补 i8/i16/u* 等宽度签名/规则、回绕/向零/除零同标量、八宽度一模板、四后端+转 C+++ONNX+除零+回绕例、求导只浮点、写 Selected；排 1050 后）。

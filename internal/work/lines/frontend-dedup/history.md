@@ -785,3 +785,9 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - **五个退路口子（逐个关，每关写明在检查器哪一处补的）**：①NoMatch 不读（理由：循环导入的模块里函数类型还没建好）→ 检查器该先把签名定下来再选，不是让 builder 重答；②同一签名多个声明、记录节点与构建树不是同一棵 → 记录改存**声明稳定身份（模块 + 声明序号）**，不比指针/签名；`writtenMatches` 整段删；③记录选中但构建的类型不收 → 两边对同一声明类型读法不同即缺陷，**报内部错误并点名，不许改选**；④条件未定、实参类型只由位置决定 → 检查器有期望类型时应能答，答不了的列出；⑤没有记录的调用点 → 列出是哪几类。**另小处**：未满足条件从「名字: 签名」文本按冒号/括号截名字 → 记录里名字、签名、条件各存一栏。
 - **先只读量一次**：全部用例里每个口子各走到多少次、各举一例，**随 1058 的交回一起给决策者**；走到 0 次的口子连同代码直接删。
 - 卡 1058 done 已加：交回附五口子只读计数+各一例（0 次连代码删）；三段选择整段删掉才算第 4 步完。已告 lane-rule-engine-b。
+
+## 2026-12-29T02:52+08:00 关卡 C-1216-1063（cea71fd08d）：无代码可落：fillExplicitTypes 代换为 no-op（U 4857→4857、ov 逐项同 18/113/4/4646/76），66 条 is_* 的 T=Match<rules>[]、evaluateTypeLayer 对 containsGuardedTypeMatch 按设计 nullptr、match type T 未求值 → 应然 Undecided；转 1047 第 4 步；分析见 frontend-dedup/history
+
+## 2026-12-29T02:53+08:00 1063 交回（无代码，A）；卡 1063 闭；883 开新枝
+- lane-fmt 按裁 A：树留 `cea71fd08d`（枝 lane/C-1216-1063-instance-reselect），探针删、type_checker 回尖、零提交、builder_call.cpp 未动。**before**（run 20261229_011841_29292_t1v8，7 例）：RESPROBE 总 4958、U 总 **4857**（ov=0 inst=0 18、ov=0 inst=1 113、ov=0 inst=2 4、ov=1 inst=0 4646、ov=1 inst=1 76；ov=0 inst≥1=117）；**after**（run 20261229_021456_41804_3kyk）：U 仍 4857、分布逐项同；放宽门到 TypeFunc 绑定（run 20261229_023048_40172_mn5t）：66 条 explicit `[T]`→`[Match<rules>[]]` 仍 U（c=1 undec=[0] cands=[G]）。**真因**：T 绑定 `Match<rules>[]`（读编译期值的类型函数），`evaluateTypeLayer` 对 containsGuardedTypeMatch 按设计返回 nullptr（type_oracle.cpp），!isConcrete → Undecided；`is_integer::<T>` 体是 `match type T` 未求值挑不出 case → 应然 Undecided，等 1047 第 4 步（builder 落成具体 Match 记录）。**66 条**：stdlib/rules.cml 33 对 tapp+call（is_real 9、is_float 16、is_integer 8；行:列见交回）。117 中另 24 条数组 op（留给 1089）、4 条 T=never op、23 条穿值调用未动。**卡 C-1216-1063 已 close（--commit cea71fd08d）**，结论记本段。
+- **883 新枝**：lane-fmt 已在 ccaf 起 `lane/C-1216-883-template-units-readback-2`（绑定 dev/C-1216-883；旧枝 @5d96e04358 物证不动不删）；已告卡面与判据。

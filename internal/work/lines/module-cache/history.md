@@ -435,3 +435,7 @@
 
 ## 2026-12-29T02:18+08:00 1068 换底到 830337c780 → 937a82ff68；R11 点名等槽；1028 路径 ∩ 89 计划只 held_function_values
 - lane-fact-layer：rebase 到 830337c780 → 尖 **937a82ff68**（1 笔、树净、4 文件 +335/−46）。R11 点名 `runtime.held_function_values/shared_table_two_programs.*`（四后端）+ `-Check ast-hashes,plan-fields,check-doc-links` 已构建、等 test slot 8 min（宿主 load 79–82）。1028 test 路径 ∩ R10 89 计划 = 只 held_function_values.plan（+case +ast_hashes.txt；期望 same-table=1→own-table=1）→ 点读这一条即覆盖。D-1229-22 探针排 R11 后。
+
+## 2026-12-29T02:53+08:00 883 新枝起（lane-fmt，从 ccaf）；1079① 从 ccaf 切
+- 883 旧枝 @5d96e04358 物证不动；lane-fmt 新枝 `lane/C-1216-883-template-units-readback-2`（从 ccafcffc2d）已绑 dev/C-1216-883；卡面：带模板单位（含 types）从缓存读回，与整源解析等价；-Changed -ChangedBase 枝底 -Build release NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。
+- 1079①：等 1093 交回后从届尖（ccafcffc2d 起）切枝；因 1059 落了，1093 需换底 ccaf 重跑 -Changed。
