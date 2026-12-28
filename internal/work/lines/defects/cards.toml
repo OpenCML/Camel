@@ -54,3 +54,8 @@ done = "constant_behind_a_projection 旁加一例（载荷是 with 函数值）�
 id = "C-1216-1020"
 do = "vmap 按元素数组规则两边每行秩不同→静默错值：f(x)=c*x（x 标量、c 常量数组、xs 批）应 3 行×3 数、现一行；因标量批 [n] vs 数组批 [1,k]，a*b 广播从尾对齐把批维对到数据维。规则：批维恒最前、秩低一边批维后补 1 到同秩；所有按元素规则同此、补齐一处；tensor:add/subtract/divide 无批规则同卡补，写法同 multiply。"
 done = "标量×常量数组、常量数组×标量，k=n 与 k≠n 各一，四后端，对照逐行 map；tensor:add/subtract/divide 批规则（拒绝→真算）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1019"
+do = "指令位置表随代码一起释放：807 把 DebugMap pcOrigins_ 从整表替换改成按行累加（同图编进几个程序旧代码仍报对位置）；口子=旧代码释放、地址区间被新代码复用后，新代码无来源指令读到旧行报错位置；反复编译只增不减。行按代码映像分组、映像释放整组删、查询先定映像再查行（src/kernel/core/source/manager.cpp）。"
+done = "同一图编两次、释放第一份、复用区间后查无来源指令答「没有」；长跑反复编译行数不增长；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"

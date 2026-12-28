@@ -51,3 +51,8 @@ done = "两同名模块同名 tag 各得不同 TagId、用户可见名不变；�
 id = "C-1216-1013"
 do = "970 步二：普通单位切——declareUnitBeforeParse 成唯一的路（源文件只在报错/模板体/求值取体时开、只解析该声明跨度）；非泛型行事实读侧、泛型模板、operator/pass 放开、导出 generic 回退去掉；declareCatalogueAuxRows 登记 aux 行；版本抬一档。"
 done = "命中单位 parse/gct 零；cache.aux.rows 差==aux 行数；五程序热命中 parse/gct 两项对 794ab5a42c 组（gct 约 1004ms）报；用到它的计划冷热；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1016"
+do = "规则头池按短名：collectRuleHead(moduleName)→rule_index collected[module]/ruleHeads(module)→builder_cache:887/905 与 program.cpp:2375 computeResolvedRuleHeads；两同名且都声明 rule 的模块互读规则头（记录行还挂到别家 moduleKey）。"
+done = "池键改模块身份（parser 现只有 moduleName，需带身份）；两同名模块各声明 rule 的用例冷热命中、规则头各归各家；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
