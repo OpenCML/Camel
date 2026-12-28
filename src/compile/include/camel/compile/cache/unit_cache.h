@@ -348,6 +348,11 @@ struct UnitCacheReading {
     std::string bodyBytes;
     UnitBody body;
     bool bodyPresent = false;
+    /// The header's `imports` field as the container states it: the imports key the container
+    /// claims, whether or not this read computed the imports to check it against. A read that
+    /// takes the record's facts before its imports are known compares the field with the closure
+    /// rows the record carries.
+    std::string importsKey;
     /// For a hit: how many of the unit's declaration rows were rebuilt from the record's catalogue
     /// rows, and how many rows the record lists (`decls=K/M`). A unit declared from its record's
     /// rows rebuilds all of them before its source is read; a unit declared from its source

@@ -20,9 +20,13 @@
 
 #include "builder_support.h"
 #include "camel/compile/gir/ruleset_tag.h"
+#include "camel/core/data/primary.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/tags.h"
+#include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
+#include "camel/core/type/native.h"
 #include "camel/core/type/stable.h"
 #include "camel/core/type/typevar.h"
 #include "camel/parse/ast/resource_modifiers.h"
@@ -232,9 +236,65 @@ bool holdsRule(const camel::compile::gct::node_ptr_t &node) {
     return false;
 }
 
-/// Whether the declaration writes a default on one of its parameters. A parameter without one
-/// keeps its place in the list with a null expression, so the list being there says nothing.
-bool writesParameterDefault(const camel::compile::gct::Tree::ParameterDefaults *defaults) {
+/// The shape a row's `variants` fact writes for one enum variant: `u` unit, `t` tuple, `s` struct.
+char enumVariantShapeWord(camel::core::type::VariantShape shape) {
+    switch (shape) {
+    case camel::core::type::VariantShape::Tuple:
+        return 't';
+    case camel::core::type::VariantShape::Struct:
+        return 's';
+    case camel::core::type::VariantShape::Unit:
+    default:
+        return 'u';
+    }
+}
+
+/// The `data` fact of a scalar top-level constant: the kind word and the value's bytes in hex (a
+/// float by its bits, so a NaN payload and a signed zero each keep their identity). Empty for a
+/// constant this encoding does not state: the row stays plain and is parsed from its text.
+std::string scalarDataFact(const camel::core::data::data_ptr_t &data) {
+    using camel::core::type::TypeCode;
+    if (data == nullptr || data->type() == nullptr) {
+        return {};
+    }
+    const auto bytesOf = [](const void *address, std::size_t size) {
+        return hexOfBytes(std::string_view(static_cast<const char *>(address), size));
+    };
+    switch (data->type()->code()) {
+    case TypeCode::Bool: {
+        const auto *value = static_cast<const camel::core::data::BoolData *>(data.get());
+        return value->data() ? std::string("b:1") : std::string("b:0");
+    }
+    case TypeCode::Int32: {
+        const auto *value = static_cast<const camel::core::data::IntData *>(data.get());
+        return "i32:" + std::to_string(value->data());
+    }
+    case TypeCode::Int64: {
+        const auto *value = static_cast<const camel::core::data::LongData *>(data.get());
+        return "i64:" + std::to_string(value->data());
+    }
+    case TypeCode::Float32: {
+        const auto *value = static_cast<const camel::core::data::FloatData *>(data.get());
+        const float bits  = value->data();
+        return "f32:" + bytesOf(&bits, sizeof(bits));
+    }
+    case TypeCode::Float64: {
+        const auto *value = static_cast<const camel::core::data::DoubleData *>(data.get());
+        const double bits = value->data();
+        return "f64:" + bytesOf(&bits, sizeof(bits));
+    }
+    case TypeCode::String: {
+        const auto *value = static_cast<const camel::core::data::StringData *>(data.get());
+        return "s:" + hexOfBytes(value->data());
+    }
+    default:
+        return {};
+    }
+}
+
+} // namespace
+
+bool Builder::writesParameterDefault(const camel::compile::gct::Tree::ParameterDefaults *defaults) {
     if (defaults == nullptr) {
         return false;
     }
@@ -250,14 +310,23 @@ bool writesParameterDefault(const camel::compile::gct::Tree::ParameterDefaults *
     return anyDefault(defaults->with) || anyDefault(defaults->norm);
 }
 
-} // namespace
-
 camel::compile::cache::UnitDeclarations
 Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
     camel::compile::cache::UnitDeclarations facts;
     if (program_ == nullptr || unit.module == nullptr || unit.tree == nullptr ||
         context_ == nullptr) {
         return facts;
+    }
+    // A unit declared from its record's facts keeps the rows the record states: they are the
+    // declarations themselves, and its tree carries no declaration text their spans could be
+    // read from. The settled interface is still read from the tree: a unit declared this way
+    // carries no value whose initializer a body settles.
+    if (!settled) {
+        if (const std::vector<std::string> *stored = program_->catalogueStoredRows(*unit.module);
+            stored != nullptr) {
+            facts.rows = *stored;
+            return facts;
+        }
     }
     const camel::compile::name::ModuleNames *names = nameTableFor(*unit.module);
     const camel::source::source_context_ptr_t sourceContext = context_->sourceContext();
@@ -362,6 +431,38 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         }
         groupOf[key].push_back(declaration);
     }
+
+    // A type a non-generic declaration's row states names an entry of the unit's type table: the
+    // row carries the entry's index, so a reader that has the table and its stable description
+    // needs no type text of the row. A fact is written only when the description of the type
+    // decodes again to the type it was written from (named types among this program's units
+    // included), so a reader never has a fact it cannot intern.
+    const auto *tagScopes       = unit.tree->namespaceTagScopes();
+    const bool unitHasTagScopes = tagScopes != nullptr && !tagScopes->empty();
+    std::optional<camel::core::type::StableTypeContext> factsTypeContext;
+    const auto typeEntry = [&](camel::core::type::Type *type, std::uint32_t &index) -> bool {
+        if (type == nullptr || typeTable == nullptr) {
+            return false;
+        }
+        if (!factsTypeContext) {
+            factsTypeContext = stableTypeContext();
+        }
+        std::string encoded;
+        std::string detail;
+        camel::core::type::Type *decoded = nullptr;
+        if (!camel::core::type::encodeStableType(type, encoded, detail) ||
+            !camel::core::type::decodeStableType(encoded, decoded, detail, &*factsTypeContext) ||
+            decoded == nullptr || decoded->toString() != type->toString()) {
+            return false;
+        }
+        return typeTable->indexOf(type->typeId(), index, detail) && index != 0;
+    };
+    const auto exactlyNamed = [](const camel::compile::gct::node_ptr_t &gctNode) {
+        const auto *uses = gctNode != nullptr && camel::compile::gct::Tree::of(gctNode) != nullptr
+                               ? camel::compile::gct::Tree::of(gctNode)->tagUsesOf(gctNode)
+                               : nullptr;
+        return uses == nullptr || uses->empty();
+    };
 
     for (const camel::compile::name::Declaration *first : order) {
         const camel::compile::gct::node_ptr_t node                          = first->node;
@@ -620,6 +721,155 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                 if (kind == "operator") {
                     factFields += " arity=" + std::to_string(described->normTypesCount()) +
                                   " with=" + std::to_string(described->withTypesCount());
+                }
+            }
+        }
+        // The facts of an ordinary declaration: a non-generic function's signature entry, a type's
+        // structure (or the name of the native type it is), a top-level value's type and scalar
+        // constant. A declaration whose row does not state it completely stays a plain row and is
+        // parsed from its text: a declaration under a tag or in a namespace block that writes one,
+        // a condition or a default argument, a signature or type the stable description does not
+        // decode again, a constant that is not a scalar, and every generic, which is its template.
+        const bool tagged = unitHasTagScopes || !exactlyNamed(node);
+        if (factFields.empty() && rowNames.size() == 1 && node != nullptr && !tagged) {
+            camel::core::type::Type *declaredType =
+                node->size() > 0 && node->at(0) != nullptr ? node->at(0)->dataType() : nullptr;
+            if (kind == "function" && node->type() == camel::compile::gct::NodeKind::DECL &&
+                node->isFunc() && !node->nativeDeclaration() && declaredType != nullptr) {
+                camel::core::type::FunctionType *funcType =
+                    camel::core::type::asFunctionType(declaredType);
+                // The signature the declaration states is the closed form of its head; a head
+                // whose result it does not state yet has no closed form to record.
+                camel::core::type::FunctionType *described =
+                    funcType != nullptr && funcType->hasExitType()
+                        ? camel::core::type::asFunctionType(funcType->closed())
+                        : nullptr;
+                const auto *defaults = unit.tree->parameterDefaultsOf(node);
+                // The defaults are aligned with the parameters: an entry whose expression is null
+                // is a parameter that writes no default, and a default the declaration writes is
+                // an expression the rows would have to carry.
+                const bool usable = described != nullptr && unit.tree->whenOf(node) == nullptr &&
+                                    !writesParameterDefault(defaults) &&
+                                    !camel::core::type::containsTypeVar(described);
+                std::uint32_t sigIndex = 0;
+                if (usable && typeEntry(described, sigIndex)) {
+                    factFields = " sig=" + std::to_string(sigIndex);
+                }
+            } else if (
+                kind == "type" && node->type() == camel::compile::gct::NodeKind::DECL &&
+                !node->isFunc() && !node->nativeDeclaration() && declaredType != nullptr) {
+                const auto *fieldTags = unit.tree->fieldTagUsesOf(node);
+                const bool usable     = fieldTags == nullptr || fieldTags->empty();
+                const auto local      = unit.typeDecls.find(Reference(node->name()));
+                const bool localType =
+                    local != unit.typeDecls.end() && local->second == declaredType;
+                const auto typeCode = declaredType->code();
+                if (usable && typeCode == camel::core::type::TypeCode::Struct && localType) {
+                    auto *structType = static_cast<camel::core::type::StructType *>(declaredType);
+                    if (structType->named() && structType->decl() != nullptr &&
+                        structType->decl()->module() == unit.module.get() &&
+                        !structType->decl()->generic() &&
+                        structType->decl()->name() == node->name() &&
+                        structType->decl()->defined()) {
+                        std::string fields;
+                        bool ok = true;
+                        for (const auto &[fieldName, fieldType] : structType->decl()->fields()) {
+                            std::uint32_t fieldIndex = 0;
+                            if (!typeEntry(fieldType, fieldIndex)) {
+                                ok = false;
+                                break;
+                            }
+                            if (!fields.empty()) {
+                                fields += ',';
+                            }
+                            fields += fieldName + ":" + std::to_string(fieldIndex);
+                        }
+                        if (ok) {
+                            factFields =
+                                " struct=1 fields=" + (fields.empty() ? std::string("-") : fields);
+                        }
+                    }
+                } else if (
+                    usable && camel::core::type::asEnumType(declaredType) != nullptr && localType) {
+                    auto *enumType = camel::core::type::asEnumType(declaredType);
+                    if (enumType->decl() != nullptr &&
+                        enumType->decl()->module() == unit.module.get() &&
+                        !enumType->decl()->generic() && enumType->decl()->name() == node->name() &&
+                        enumType->decl()->defined() && enumType->complete() &&
+                        !enumType->pending()) {
+                        std::string variants;
+                        bool ok = true;
+                        for (const auto &variant : enumType->variants()) {
+                            std::string item = variant.name;
+                            item += ':';
+                            item += enumVariantShapeWord(variant.shape);
+                            if (variant.shape != camel::core::type::VariantShape::Unit) {
+                                item += ':';
+                            }
+                            for (std::size_t i = 0; i < variant.fieldTypes.size(); ++i) {
+                                std::uint32_t fieldIndex = 0;
+                                if (!typeEntry(variant.fieldTypes[i], fieldIndex)) {
+                                    ok = false;
+                                    break;
+                                }
+                                if (i > 0) {
+                                    item += ',';
+                                }
+                                if (variant.shape == camel::core::type::VariantShape::Struct &&
+                                    i < variant.fieldNames.size()) {
+                                    item += variant.fieldNames[i] + "=";
+                                }
+                                item += std::to_string(fieldIndex);
+                            }
+                            if (!ok) {
+                                break;
+                            }
+                            if (!variants.empty()) {
+                                variants += ';';
+                            }
+                            variants += item;
+                        }
+                        if (ok) {
+                            factFields = " enum=1 variants=" +
+                                         (variants.empty() ? std::string("-") : variants);
+                        }
+                    }
+                } else if (
+                    usable &&
+                    declaredType ==
+                        camel::core::type::findNativeType(unit.module->name(), node->name())) {
+                    factFields = " native=1";
+                } else if (usable) {
+                    std::uint32_t typeIndex = 0;
+                    if (typeEntry(declaredType, typeIndex)) {
+                        factFields = " alias=1 type=" + std::to_string(typeIndex);
+                    }
+                }
+            } else if (
+                kind == "value" && !load && node->type() == camel::compile::gct::NodeKind::NREF) {
+                if (node->size() == 0) {
+                    camel::core::type::Type *valueType = unit.tree->nativeValueTypeOf(node);
+                    std::uint32_t typeIndex            = 0;
+                    if (valueType != nullptr && typeEntry(valueType, typeIndex)) {
+                        factFields = " value=1 type=" + std::to_string(typeIndex) + " init=none";
+                        if (node->declaresType()) {
+                            factFields += " declared=1";
+                        }
+                    }
+                } else if (
+                    node->size() == 1 && node->at(0) != nullptr &&
+                    node->at(0)->type() == camel::compile::gct::NodeKind::DATA &&
+                    node->at(0)->data() != nullptr) {
+                    camel::core::type::Type *valueType = node->at(0)->data()->type();
+                    const std::string dataFact         = scalarDataFact(node->at(0)->data());
+                    std::uint32_t typeIndex            = 0;
+                    if (!dataFact.empty() && typeEntry(valueType, typeIndex)) {
+                        factFields =
+                            " value=1 type=" + std::to_string(typeIndex) + " data=" + dataFact;
+                        if (node->declaresType()) {
+                            factFields += " declared=1";
+                        }
+                    }
                 }
             }
         }

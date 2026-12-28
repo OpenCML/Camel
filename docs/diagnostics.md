@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-387 diagnostics: 362 errors, 25 warnings. 15 carry a machine-applicable edit, 372 say why they carry none.
+388 diagnostics: 363 errors, 25 warnings. 15 carry a machine-applicable edit, 373 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -115,6 +115,7 @@ prints one entry.
 | `0x030000F2` | [SemanticDiag::OperatorOverloadInvalid](#operatoroverloadinvalid) | Error | no |
 | `0x030000F3` | [SemanticDiag::OperatorOverloadConflict](#operatoroverloadconflict) | Error | no |
 | `0x030000F4` | [SemanticDiag::AmbiguousCall](#ambiguouscall) | Error | no |
+| `0x030000F5` | [SemanticDiag::ModuleCacheBodyMissing](#modulecachebodymissing) | Error | no |
 | `0x03000110` | [SemanticDiag::DeclaredTypeMismatch](#declaredtypemismatch) | Error | no |
 | `0x03000111` | [SemanticDiag::ModuleTypeCycle](#moduletypecycle) | Error | no |
 | `0x03000112` | [SemanticDiag::InvalidAnnotation](#invalidannotation) | Error | no |
@@ -3490,6 +3491,28 @@ func main() sync {
     println('never printed')
 }
 ```
+
+### ModuleCacheBodyMissing
+
+`0x030000F5` · Error · `SemanticDiag::ModuleCacheBodyMissing`
+
+**Fix**
+
+None: internal: the cache record is the compiler's own data, and no source text is at fault
+
+**Message**
+
+```text
+Module '{0}' was declared from the facts in its cache record, and its body could not be read from the cache.
+```
+
+**Help**
+
+```text
+A record whose declarations are read as facts gives the unit's body too: a record that states the declarations and not the body leaves the module no declaration text to build its bodies from. Removing the cache entry lets the module be compiled from its source.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### DeclaredTypeMismatch
 

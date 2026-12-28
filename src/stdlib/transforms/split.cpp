@@ -5364,10 +5364,12 @@ namespace {
 /// What one cut keeps of the closures it reads: the code of each, regrouped
 /// (`closureCodeAsParams`), and the programs those graphs were made in, held until the cut ends. A
 /// cut is one transform call and a nested cut is made inside it, so the scope is the outermost
-/// call's and the nested ones read it.
+/// call's and the nested ones read it. The program the cut reads in is held as a root for the
+/// cut: the scope's own `program()` is the one the outer call handed, rooted here so a graph of
+/// it the cut reads stays alive while the cut runs.
 struct ClosureScope {
     camel::core::context::context_ptr_t context;
-    const rt::Program *program = nullptr;
+    rt::ProgramHold program;
     std::unordered_map<GraphId, const rt::GCGraph *> codes;
     std::vector<rt::ProgramHold> holds;
 };
@@ -5380,7 +5382,9 @@ struct ClosureScopeGuard {
         const camel::core::context::context_ptr_t &context, const rt::Program *program) {
         if (gClosureScope == nullptr) {
             scope.context = context;
-            scope.program = program;
+            if (context != nullptr && program != nullptr) {
+                scope.program = rt::ProgramHold(*context, program);
+            }
             gClosureScope = &scope;
             owner         = true;
         }

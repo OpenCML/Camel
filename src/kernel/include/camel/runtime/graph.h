@@ -1641,15 +1641,15 @@ class GCGraphManager {
     /// The program a fact resolves for `graph`: the newest published program, encoded group or
     /// closure program that holds it. A draft or a session's working copy is skipped, so a
     /// committed graph copied into one still answers its committed program. When `valueTable` is
-    /// given, the table names the program it belongs to (`EnvTable::owner`): two program versions
-    /// can hold the same graph while only the value's own program carries the table it was made
-    /// with, so that owner answers when it is facts-visible and holds the graph -- a published
-    /// program, a closure program, or the program a pass runs on while it runs. Only the
-    /// graph-only answer is used when the owner is not facts-visible or does not hold the graph.
-    /// The graph-only answer is the newest holder the manager indexed for that graph when the
-    /// program became readable (`publish`, `noteFactsProgram`), in the order the programs became
-    /// readable; no list of programs is walked for it. A graph the manager never indexed has no
-    /// holder to name.
+    /// given, the manager records the program that attached the table's set
+    /// (`Program::setEnvTables`, `programOfEnvTable`): two program versions can hold the same graph
+    /// while only the value's own program carries the table it was made with, so that owner answers
+    /// when it is facts-visible and holds the graph -- a published program, a closure program, or
+    /// the program a pass runs on while it runs. Only the graph-only answer is used when the owner
+    /// is not facts-visible or does not hold the graph. The graph-only answer is the newest holder
+    /// the manager indexed for that graph when the program became readable (`publish`,
+    /// `noteFactsProgram`), in the order the programs became readable; no list of programs is
+    /// walked for it. A graph the manager never indexed has no holder to name.
     const Program *
     programForFacts(const camel::graph::Graph &graph, const EnvTable *valueTable = nullptr) const;
     /// Visits every published program the manager holds, newest first, under one hold of the graph
@@ -1687,8 +1687,18 @@ class GCGraphManager {
 
     /// Registers an environment table set and its tables with the graph-space sweep: a set a
     /// Program attaches (`Program::setEnvTables`) is noted here, so the sweep can free the tables
-    /// and the set nothing marks.
-    void noteEnvTableSet(const EnvTableSet *tables);
+    /// and the set nothing marks. The attaching program is recorded as the owner of the set and
+    /// of each of its tables: the tables name no program themselves, and this record is how a
+    /// value's table names the program it was made in (`programForFacts`).
+    void noteEnvTableSet(const EnvTableSet *tables, const Program *program);
+    /// The program that attached `tables` (`Program::setEnvTables`), or nullptr when no program
+    /// did. A set belongs to one program; the returned program may have been freed since the
+    /// attach (the set outlives it), so a caller compares the pointer or asks the graph space
+    /// before reading it.
+    const Program *envTableSetOwner(const EnvTableSet *tables) const;
+    /// The program that attached the set `table` is in, or nullptr when no program did. The table
+    /// names no program of its own; the returned program may have been freed since the attach.
+    const Program *programOfEnvTable(const EnvTable *table) const;
 
     /// The graph-space roots this manager owns: every program it roots (the entry program, the
     /// detached and provisional lists, the programs an explicit holder pinned), the environment
@@ -1787,9 +1797,15 @@ class GCGraphManager {
     /// until the last one lets go.
     std::unordered_map<const Program *, uint32_t> rooted_;
     /// The environment tables and table sets a Program attached (noteEnvTableSet): the graph-space
-    /// sweep frees the ones nothing marks.
+    /// sweep frees the ones nothing marks. The owner maps record which program attached each set
+    /// and table: a table names no program, and a value's table names the program it was made in
+    /// through this record (`programForFacts`). A row stays while the set or table is alive: a
+    /// freed program's row is no answer (`programForFacts` checks the space), and a row leaves
+    /// with the set or table the sweep frees.
     std::unordered_set<const EnvTableSet *> envTableSets_;
     std::unordered_set<const EnvTable *> envTables_;
+    std::unordered_map<const EnvTableSet *, const Program *> envTableSetOwners_;
+    std::unordered_map<const EnvTable *, const Program *> envTableOwners_;
     /// Adds `program` to `queryable_` once; the caller holds `mutex_`.
     void publishLocked(const Program *program);
     /// The graphs that became readable (published or facts-visible) and the programs that hold

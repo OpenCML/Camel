@@ -520,8 +520,14 @@ class VmapHost final : public WalkHost {
         }
         ++stop.asked;
         std::string why;
-        const auto match =
-            chooseRuleOfUri(st_.family, *st_.context, st_.program, function.view(), ref, uri, why);
+        const auto match = chooseRuleOfUri(
+            st_.family,
+            *st_.context,
+            st_.program(),
+            function.view(),
+            ref,
+            uri,
+            why);
         if (!match.has_value() || match->status != camel::core::RuleLookup::Found) {
             walk.stopAt(
                 ref,
@@ -778,13 +784,13 @@ class VmapHost final : public WalkHost {
         }
         const size_t at = camel::compile::gir::genericRuleInstance(
             *context,
-            st_.program,
+            st_.program(),
             ruleId,
             std::vector<Type *>{elementType},
             {});
         const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
         const camel::compile::gir::GenericRuleInstance *found =
-            camel::compile::gir::genericRuleInstanceAt(*context, st_.program, ruleId, at);
+            camel::compile::gir::genericRuleInstanceAt(*context, st_.program(), ruleId, at);
         if (entry == nullptr || found == nullptr || !found->made) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -876,13 +882,13 @@ class VmapHost final : public WalkHost {
         }
         const size_t at = camel::compile::gir::genericRuleInstance(
             *context,
-            st_.program,
+            st_.program(),
             ruleId,
             std::vector<Type *>{elementType},
             {});
         const auto *entry = camel::compile::gir::genericRuleEntry(*context, ruleId);
         const camel::compile::gir::GenericRuleInstance *found =
-            camel::compile::gir::genericRuleInstanceAt(*context, st_.program, ruleId, at);
+            camel::compile::gir::genericRuleInstanceAt(*context, st_.program(), ruleId, at);
         if (entry == nullptr || found == nullptr || !found->made) {
             refused.origin = static_cast<camel::source::origin_id_t>(function->nodeOrigin(ref));
             refused.uri    = uri;
@@ -1021,7 +1027,7 @@ std::optional<gc_node_ref_t> loopOf(const rt::GCGraph &function) {
 
 // The reading of the ruleset's answers lives with the member that stopped; see `readStop`.
 
-VmapGraph buildVmapGraph(
+static VmapGraph buildVmapGraphInProgram(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
     camel::runtime::GCGraph *function, const ::Tuple *captured, std::ostream &os,
     const camel::core::RuleFamily &family, FunctionType *signature) {
@@ -1096,7 +1102,7 @@ VmapGraph buildVmapGraph(
         "vmap_of_" + std::string(function->name()),
         "vmap_of_" + std::string(function->name()),
         function->nameComesFromSource());
-    WalkState state{context, program, group, os, {}, {}, {}, {}, family};
+    WalkState state{context, group, os, {}, {}, {}, {}, family};
     VmapHost host(state);
     ReinterpWalk walk(state, host, *function, member, signature, captured);
     const auto asGraph = [&]() {
@@ -1158,7 +1164,7 @@ VmapGraph buildVmapGraph(
     // graphs, so every direct call keeps its target in the program the value is run with. A
     // closure copy holds only the graphs the value reaches and leaves the call target out, and
     // the node VM refuses a direct call whose graph the program does not hold.
-    return buildVmapGraph(
+    return buildVmapGraphInProgram(
         context,
         function != nullptr && function->graph() != nullptr
             ? context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable())

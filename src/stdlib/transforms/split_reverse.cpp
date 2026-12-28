@@ -150,7 +150,7 @@ Ref stagePullback(
         if (table == nullptr) {
             table = camel::runtime::holderTableOf(*transposed.program, transposed.graph);
         }
-        session.adoptProgram(*transposed.program, transposed.graph, table);
+        session.adoptProgram(transposed.graph, table);
     }
     auto &reverse          = session.edit(transposed.graph).edit();
     const auto transposeOp = transposeOperator();
@@ -250,7 +250,7 @@ rt::ProgramHold stageSplitPullback(Context &ctx, const SplitGraph &built) {
                     *linearGroup->program(),
                     linearGroup->encoded(linear));
             }
-            session.adoptProgram(*linearGroup->program(), linearGroup->encoded(linear), table);
+            session.adoptProgram(linearGroup->encoded(linear), table);
         }
         for (const Ref call : selfCalls) {
             draft.setCalleeGraph(call, linear);

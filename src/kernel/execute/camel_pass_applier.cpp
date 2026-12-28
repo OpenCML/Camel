@@ -191,13 +191,11 @@ class CamelPassApplier final : public GraphIRPass {
             if (function == nullptr || function->graph() == nullptr) {
                 return;
             }
-            // A direct call that names a graph of the value's program (a rule instance, a
-            // rewritten graph) resolves only with that program at hand; the value's table names
-            // it, and a value made in a closure program names the closure program.
-            const camel::runtime::Program *owner =
-                context_->programOfRuntimeGraphForFacts(*function->graph(), function->envTable());
+            // The graphs the value reaches are its closure: the graph it names and the tables its
+            // names resolve in (`collectReachableGraphs(const Function &)`), not every graph the
+            // program the value was made in happens to hold.
             for (camel::runtime::GCGraph *graph :
-                 camel::runtime::collectReachableGraphs(*function, owner)) {
+                 camel::runtime::collectReachableGraphs(*function)) {
                 if (graph != nullptr) {
                     givenGraphIds_.push_back(camel::runtime::toValue(graph->id()));
                 }
@@ -205,19 +203,16 @@ class CamelPassApplier final : public GraphIRPass {
         };
         if (tool->program != nullptr && tool->graph != nullptr) {
             camel::core::mm::NoCollectionScope noCollection;
-            // The graphs the library function reaches: the graph it names and the table its names
-            // resolve in, walked as the function value's closure is walked, without making a
-            // function value to carry them -- the value would be a heap value outside the pools
-            // after the walk, with no one to give it back. The table is the one a value over the
-            // graph would carry: the table of the graph that holds it.
+            // The graphs the library function reaches are read from the function value the pass
+            // is handed: the graph it names and the table its names resolve in. The value is made
+            // for the walk only (the library function itself is looked up as a program, see
+            // below) and given back after it, as the subject value is.
             const camel::runtime::EnvTable *table =
                 camel::runtime::holderTableOf(*tool->program, tool->graph);
-            for (camel::runtime::GCGraph *graph :
-                 camel::runtime::collectReachableGraphs(*tool->program, tool->graph, table)) {
-                if (graph != nullptr) {
-                    givenGraphIds_.push_back(camel::runtime::toValue(graph->id()));
-                }
-            }
+            ::Function *value =
+                ::Function::create(tool->graph, noClosure, camel::core::mm::autoSpace(), table);
+            collectGivenProgram(value);
+            value->releaseCount();
         }
         // The subject is the function value the pipeline holds, with the captures it was made
         // with; its closure is given to the pass, not an edit the pass made.

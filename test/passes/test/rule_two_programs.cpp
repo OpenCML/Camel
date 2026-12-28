@@ -195,10 +195,10 @@ const Function *RuleTwoProgramsTestPass::apply(const Program *program, std::ostr
         // The module table an instance's graphs read is a copy made for the instance's own
         // program from the second program's table for that module, not the first program's table.
         // (A program of its own carries its tables as a rebuilt set, so the tables are compared
-        // by identity and owner, not by address.)
+        // by identity and the program that attached their set, not by address.)
         secondOwn = secondInstanceTable != nullptr &&
                     secondInstanceTable != firstTable &&
-                    secondInstanceTable->owner() == secondInstance->program;
+                    context_->programOfEnvTable(secondInstanceTable) == secondInstance->program;
         firstUsed = secondInstanceTable == firstTable;
         for (const EnvTable *table : secondInstance->program->envTables()->all()) {
             if (table == nullptr) {

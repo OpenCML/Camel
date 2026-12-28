@@ -171,12 +171,12 @@ class RuntimeGraphDraftSession {
     /// (`GCGraph::madeByPass`), so it stays the pass's own edit here; an inherited graph brings
     /// none.
     void adoptProgram(const Function &function) const;
-    /// Takes in the graphs `collectReachableGraphs` reaches from `graph` and `table` (the graph and
-    /// the table a value names, `program` being the program that owns the graph): the same walk
-    /// `adoptProgram(const Function &)` runs, for a caller that holds the graph and its table and
-    /// makes no function value to carry them. A carrier value would be a heap value outside the
-    /// pools after the adoption, which the graph-space root rule reads as a holder of the program.
-    void adoptProgram(const Program &program, GCGraph *graph, const EnvTable *table) const;
+    /// The same walk for a caller that holds the graph and the table a value carries and makes no
+    /// function value to carry them: the program the pair names is the value's program
+    /// (`programOfRuntimeGraphForFacts`), and the walk takes in the graphs the pair reaches. A
+    /// carrier value would be a heap value outside the pools after the adoption, which the
+    /// graph-space root rule reads as a holder of the program.
+    void adoptProgram(GCGraph *graph, const EnvTable *table) const;
     /// Takes `graph`, made by this session, into the work table. A specialization or lifted
     /// version names `base` (the graph it was made from) and reads its names in `base`'s recorded
     /// table; a graph made with no base reads its names in the table of the session's root.

@@ -1,7 +1,7 @@
 id = "modules.module_cache_interface_rows"
 tier = "fast"
 tags = ["feat","modules","module-cache"]
-desc = "The declaration rows a cold build of the whole standard library writes state each operator's and pass's URI, signature entry and call form the way its declarations do, and each tag's and resource's facts the way its declaration states them."
+desc = "The declaration rows a cold build of the whole standard library writes state each operator's and pass's URI, signature entry and call form the way its declarations do, and each tag's and resource's facts the way its declaration states them; a unit whose rows state every declaration as facts is declared from them without parsing its source."
 
 build = ["release"]
 
@@ -119,3 +119,16 @@ assert(auxTag > 0, 'the build checked ' + auxTag + ' tag row(s); the cached stan
 assert(auxResource > 0, 'the build checked ' + auxResource + ' resource row(s); the cached standard library declares some')
 assert(auxGaps.length === 0, 'the build printed ' + auxGaps.length + ' aux gap line(s); every tag and resource row states its declaration')
 '''
+
+[[tests]]
+name = "facts.declared"
+desc = "a unit whose rows state their facts is written cold, declared from those facts warm, and opens no parse or gct row for it"
+kind = "behavior"
+tool = "node"
+case = "../../../tools/module-cache-declared-facts.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-declared-facts:"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
