@@ -100,7 +100,11 @@ export let rules: RuleSet = {}
 //
 // The two operands of a primitive are not always two batches of the same length. A constant of the
 // body lifts to a batch of one row (`[2.0]`), and it stands for that value at every row of the
-// batch it meets, which is what `at` below reads: one element is that element everywhere.
+// batch it meets, which is what `at` below reads: one element is that element everywhere. The
+// rule's answer is the length of the batch the operands meet in (`batch_length`), no matter which
+// side the one-row operand is on: a constant written on the left is a constant too, and a rule that
+// counted `len(a)` alone would cut the answer to the constant's one row whenever the left operand
+// was the one lifted.
 
 /// The element of `xs` that the `i`th row of a batch takes: the element itself when `xs` is one row,
 /// the `i`th one otherwise.
@@ -108,10 +112,17 @@ func at::<T>(xs: T[], i: int) => T {
     return if len(xs) == 1 then xs[0] else xs[i]
 }
 
+/// The length of the batch two operands meet in: the length of the longer one, since a one-row
+/// operand stands for its element at every row of the other (`at`). Two full batches (or two one-row
+/// ones) meet at the same length.
+func batch_length::<T>(a: T[], b: T[]) => int {
+    return if len(a) == 1 then len(b) else len(a)
+}
+
 /// `x + w` of one row, batched: the same addition, element by element.
 /// @example vmap_add([1.0, 2.0], [3.0, 4.0])    // [4.0, 6.0]
 func vmap_add::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
-    return range(0, len(a), 1)->map<func (i: int) => T {
+    return range(0, batch_length(a, b), 1)->map<func (i: int) => T {
         at(a, i) + at(b, i)
     }>
 }
@@ -119,7 +130,7 @@ func vmap_add::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
 /// `x - w` of one row, batched.
 /// @example vmap_sub([3.0, 4.0], [1.0, 2.0])    // [2.0, 2.0]
 func vmap_sub::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
-    return range(0, len(a), 1)->map<func (i: int) => T {
+    return range(0, batch_length(a, b), 1)->map<func (i: int) => T {
         at(a, i) - at(b, i)
     }>
 }
@@ -127,7 +138,7 @@ func vmap_sub::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
 /// `x * w` of one row, batched.
 /// @example vmap_mul([1.0, 2.0], [3.0, 4.0])    // [3.0, 8.0]
 func vmap_mul::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
-    return range(0, len(a), 1)->map<func (i: int) => T {
+    return range(0, batch_length(a, b), 1)->map<func (i: int) => T {
         at(a, i) * at(b, i)
     }>
 }
@@ -135,7 +146,7 @@ func vmap_mul::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
 /// `x / w` of one row, batched.
 /// @example vmap_div([3.0, 8.0], [3.0, 4.0])    // [1.0, 2.0]
 func vmap_div::<T>(a: T[], b: T[]) => T[] when is_numeric::<T>() {
-    return range(0, len(a), 1)->map<func (i: int) => T {
+    return range(0, batch_length(a, b), 1)->map<func (i: int) => T {
         at(a, i) / at(b, i)
     }>
 }

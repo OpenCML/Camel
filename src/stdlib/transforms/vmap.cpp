@@ -88,10 +88,23 @@ Type *rowsOfType(Type *type) {
     return ArrayType::create(array->elemType(), forms, array->packName());
 }
 
-/// `Lift<T>` for a type the batch is read from: a tuple lifts to the tuple of its members' lifts
-/// (the batch of a pair is a pair of batches), and everything else is `RowsOf<T>`.
+/// The signature a lifted function has: every ordinary parameter, every `with` parameter and the
+/// result take the batch (`Lift<T>`), and a function-valued place takes its lifted self (a function
+/// on rows), never a row of functions.
+FunctionType *vmapMemberSignature(FunctionType *function);
+
+/// `Lift<T>` for a type a value place takes: a tuple lifts to the tuple of its members' lifts (the
+/// batch of a pair is a pair of batches), a function value lifts to its lifted self -- its own
+/// signature lifted (`vmapMemberSignature`), which is what a lifted closure holds in the place of
+/// the source's function -- and everything else is `RowsOf<T>`.
 Type *liftedTypeOf(Type *type) {
-    if (type == nullptr || type->code() != TypeCode::Tuple) {
+    if (type == nullptr) {
+        return nullptr;
+    }
+    if (type->code() == TypeCode::Function) {
+        return vmapMemberSignature(tt::as_ptr<FunctionType>(type));
+    }
+    if (type->code() != TypeCode::Tuple) {
         return rowsOfType(type);
     }
     const auto *tuple = tt::as_ptr<camel::core::type::TupleType>(type);
@@ -105,6 +118,16 @@ Type *liftedTypeOf(Type *type) {
         members.push_back(member);
     }
     return camel::core::type::TupleType::create(members);
+}
+
+/// The type a port of a lifted signature takes: `RowsOf<T>`, and a function-valued port its lifted
+/// self -- a function value a lifted body holds is a lifted closure, not one row of a batch of
+/// functions.
+Type *liftedPortType(Type *type) {
+    if (type == nullptr) {
+        return nullptr;
+    }
+    return type->code() == TypeCode::Function ? liftedTypeOf(type) : rowsOfType(type);
 }
 
 /// The rule `family` files for `uri`, or nullptr and why not. The key -- the spelling the rule's
@@ -269,12 +292,6 @@ bool inArmRegion(const rt::GCGraph &function, gc_node_ref_t ref) {
 
 } // namespace
 
-namespace {
-/// The signature a lifted function has: every ordinary parameter, every `with` parameter and the
-/// result take the batch (`RowsOf`, and the tuple of batches for a tuple).
-FunctionType *vmapMemberSignature(FunctionType *function);
-} // namespace
-
 FunctionType *vmapSignature(FunctionType *function) {
     if (function == nullptr) {
         return nullptr;
@@ -296,7 +313,7 @@ FunctionType *vmapSignature(FunctionType *function) {
     if (function->normTypesCount() != 1) {
         return nullptr;
     }
-    Type *parameter = rowsOfType(function->normTypeAt(0));
+    Type *parameter = liftedPortType(function->normTypeAt(0));
     Type *result    = liftedTypeOf(function->exitType());
     if (parameter == nullptr || result == nullptr) {
         return nullptr;
@@ -327,7 +344,7 @@ FunctionType *vmapMemberSignature(FunctionType *function) {
     }
     camel::core::type::param_vec_t params;
     for (size_t i = 0; i < function->normTypesCount(); ++i) {
-        Type *parameter = rowsOfType(function->normTypeAt(i));
+        Type *parameter = liftedPortType(function->normTypeAt(i));
         if (parameter == nullptr) {
             return nullptr;
         }
@@ -338,7 +355,7 @@ FunctionType *vmapMemberSignature(FunctionType *function) {
         if (function->withIsVarAt(i)) {
             return nullptr;
         }
-        Type *with = rowsOfType(function->withTypeAt(i));
+        Type *with = liftedPortType(function->withTypeAt(i));
         if (with == nullptr) {
             return nullptr;
         }

@@ -98,9 +98,10 @@ template <typename Draft> class DraftAdapter final : public WalkDraft {
 
 ReinterpWalk::ReinterpWalk(
     WalkState &state, WalkHost &host, const rt::GCGraph &source, GraphId member,
-    FunctionType *signature, const ::Tuple *captured, const rt::Program *program)
+    FunctionType *signature, const ::Tuple *captured, const rt::Program *program, bool capturePorts)
     : state_(state), host_(host), source_(source), member_(member), signature_(signature),
-      captured_(captured), program_(program != nullptr ? program : state.program) {}
+      captured_(captured), program_(program != nullptr ? program : state.program),
+      capturePorts_(capturePorts) {}
 
 void ReinterpWalk::stopAt(
     gc_node_ref_t node, std::string construct, std::string uri, std::string why) {
@@ -144,11 +145,51 @@ std::optional<GraphId> ReinterpWalk::liftedFunction(
         const std::string name = std::string(host_.name()) + "_of_" + std::string(graph.name());
         member                 = state_.group.reserve(name, name, nameComesFromSource);
     }
-    ReinterpWalk inner(state_, host_, graph, member, signature, captured, program);
+    // The callee's body is read in the program this walk reads its own body in: a body of a program
+    // a transform built at run time (a transpose's graph, a split's) calls the graphs of that
+    // program, and the build's own program holds none of them (`Program::calleeOf` resolves a call
+    // in the program that holds the caller).
+    ReinterpWalk inner(
+        state_,
+        host_,
+        graph,
+        member,
+        signature,
+        captured,
+        program != nullptr ? program : program_);
     if (!inner.run()) {
         return std::nullopt;
     }
     return member;
+}
+
+std::optional<GraphId> ReinterpWalk::liftedClosureCode(
+    const rt::GCGraph &code, GraphId codeId, FunctionType *&signature, std::string &why,
+    const rt::Program *program) {
+    if (code.funcType() == nullptr) {
+        why = "the code graph of the closure has no signature";
+        return std::nullopt;
+    }
+    const rt::Program *const readFrom = program != nullptr ? program : program_;
+    signature                         = host_.liftedSignature(code.funcType());
+    if (signature == nullptr) {
+        why = "the rule set has no lifted signature for the closure's code";
+        return std::nullopt;
+    }
+    // The lifted code graph depends on the code graph alone: its capture ports are the lifted
+    // closure's, typed by the lift (skeleton 6.1, a closure's captures lift like a tuple's
+    // members). One member per code graph, keyed apart from the closed callees and from a lift of
+    // the same code reached through a value's closure, whose captures are constants.
+    const std::string key = "bind|" + std::to_string(rt::toValue(codeId));
+    const WalkState::LiftedCallee once =
+        state_.closureCalleeOnce(key, host_.name(), code.name(), code.nameComesFromSource());
+    if (once.fresh) {
+        ReinterpWalk inner(state_, host_, code, once.member, signature, nullptr, readFrom, true);
+        if (!inner.run()) {
+            return std::nullopt;
+        }
+    }
+    return once.member;
 }
 
 bool ReinterpWalk::run() {
@@ -291,6 +332,40 @@ bool ReinterpWalk::run() {
 
     bool complete = true;
     std::string why;
+
+    // A closure's code graph: its capture ports are the lifted closure's. The closure lifts a
+    // capture like a tuple lifts a member (skeleton 6.1), so the lifted code graph declares one
+    // capture port per source capture, typed by the host's lift, and the closure's layout is the
+    // tuple of those lifted types. The caller binds the lifted captures to them (`addBindNode`).
+    // A graph reached through a function value's closure reads those slots as constants instead
+    // (the ports are not declared, and each is lifted from the closure tuple the value carries).
+    if (capturePorts_) {
+        std::vector<Type *> closureMembers;
+        closureMembers.reserve(captures.size());
+        for (const gc_node_ref_t capturedPort : captures) {
+            const rt::GCNode *const portNode = function->node(capturedPort);
+            Type *const liftedType =
+                portNode != nullptr ? host_.liftedType(const_cast<Type *>(portNode->dataType()))
+                                    : nullptr;
+            if (liftedType == nullptr) {
+                stopAt(
+                    capturedPort,
+                    "a capture",
+                    "",
+                    "the rule set has no lifted type for a capture of the closure");
+                complete = false;
+                break;
+            }
+            const gc_node_ref_t port =
+                draft.addPortNode(liftedType, draft.allocateRuntimeSlot(liftedType));
+            draft.appendClosureNode(port);
+            lift_[capturedPort] = Lift{port};
+            closureMembers.push_back(liftedType);
+        }
+        if (complete && !closureMembers.empty()) {
+            draft.setClosureType(TupleType::create(closureMembers));
+        }
+    }
 
     // What a node needs before it can be lifted is a lift for each of its normal inputs. A node
     // that reads a branch is such a node, and one that is not ready yet is put aside rather than
@@ -889,7 +964,15 @@ bool ReinterpWalk::run() {
                         liftedFunction(*callee, callee->id(), nullptr, liftedSignature, calleeWhy);
                     if (!lifted.has_value()) {
                         if (stop.origin == camel::source::kInvalidOriginId) {
-                            stopAt(ref, "a call", callee->name(), calleeWhy);
+                            // The callee's body stopped without a place of its own (a graph a
+                            // transform built at run time has no source): this call is the place,
+                            // and the reason it gave is kept when the callee's lift left none.
+                            const std::string bodyWhy = stop.why;
+                            stopAt(
+                                ref,
+                                "a call",
+                                callee->name(),
+                                calleeWhy.empty() ? bodyWhy : calleeWhy);
                         }
                         complete = false;
                         break;
@@ -1164,16 +1247,101 @@ bool ReinterpWalk::run() {
                     stopAt(ref, "a loop", "", "the elementwise tier lifts straight-line bodies");
                     complete = false;
                     break;
-                case camel::graph::NodeKind::Bind:
-                    stopAt(
-                        ref,
-                        "a closure",
-                        "",
-                        "a closure made in the body captures values the lifted function would have "
-                        "to take "
-                        "as ports of its own; the elementwise tier lifts none");
-                    complete = false;
+                case camel::graph::NodeKind::Bind: {
+                    // A closure the body made: `Bind` names a static code graph and the values it
+                    // closes it over. Skeleton 6.1: the code lifts to the code's handler lift with
+                    // its capture ports typed by the lift, the captures lift like a tuple's
+                    // members, and the closure becomes a bind of the lifted captures over that
+                    // lifted code. The captures are this layer's own values, so each binds its
+                    // lifted node; a capture the walk kept as the source wrote it has no lifted
+                    // form, and the bind states no row to spread it with, so it stops by name.
+                    const std::optional<rt::BindPayload> bound = rt::bindOf(*function, ref);
+                    Type *const valueType                      = function->node(ref)->dataType();
+                    Type *const liftedValueType =
+                        valueType != nullptr && valueType->code() == TypeCode::Function
+                            ? host_.liftedType(const_cast<Type *>(valueType))
+                            : nullptr;
+                    if (!bound.has_value() || bound->target == rt::kInvalidGraphId) {
+                        stopAt(ref, "a closure", "", "the closure names no code graph");
+                        complete = false;
+                        break;
+                    }
+                    if (liftedValueType == nullptr ||
+                        liftedValueType->code() != TypeCode::Function) {
+                        stopAt(
+                            ref,
+                            "a closure",
+                            "",
+                            "the rule set has no lifted type for the closure");
+                        complete = false;
+                        break;
+                    }
+                    const rt::GCGraph *const code = program->graph(bound->target);
+                    if (code == nullptr) {
+                        stopAt(
+                            ref,
+                            "a closure",
+                            "",
+                            "the code graph the closure names is not in the program");
+                        complete = false;
+                        break;
+                    }
+                    FunctionType *liftedSignature = nullptr;
+                    std::string closureWhy;
+                    const std::optional<GraphId> liftedCode = liftedClosureCode(
+                        *code,
+                        bound->target,
+                        liftedSignature,
+                        closureWhy,
+                        program);
+                    if (!liftedCode.has_value()) {
+                        if (stop.why.empty() && stop.construct.empty() && stop.uri.empty()) {
+                            stopAt(ref, "a closure", "", closureWhy);
+                        }
+                        complete = false;
+                        break;
+                    }
+                    if (liftedSignature == nullptr || !liftedValueType->equals(liftedSignature)) {
+                        stopAt(
+                            ref,
+                            "a closure",
+                            "",
+                            "the lifted closure's type is not the lifted signature of its code "
+                            "graph");
+                        complete = false;
+                        break;
+                    }
+                    std::vector<gc_node_ref_t> liftedCaptures;
+                    liftedCaptures.reserve(bound->captures.size());
+                    for (const gc_node_ref_t captured : bound->captures) {
+                        if (captured >= function->nodeCount() || !lift_[captured].valid()) {
+                            stopAt(ref, "a closure", "", "a capture of the closure was not lifted");
+                            complete = false;
+                            break;
+                        }
+                        if (lift_[captured].unlifted) {
+                            stopAt(
+                                ref,
+                                "a closure",
+                                "",
+                                "a capture does not vary with the batch and the walk kept it as "
+                                "the source wrote it: the lifted closure has no lifted capture to "
+                                "bind");
+                            complete = false;
+                            break;
+                        }
+                        liftedCaptures.push_back(lift_[captured].chain);
+                    }
+                    if (!complete) {
+                        break;
+                    }
+                    const gc_node_ref_t made =
+                        draft.addBindNode(*liftedCode, liftedValueType, liftedCaptures);
+                    draft.addDependency(*liftedCode);
+                    lift_[ref] = Lift{made};
+                    ++copiedKinds;
                     break;
+                }
                 default:
                     stopAt(
                         ref,

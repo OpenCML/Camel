@@ -293,11 +293,14 @@ export type Jvp<F, constas m: int = 0>
 /// @example is_same::<JvpTangent<(x: float, w: float) => float, (float, float)>, (x: float, w: float, dx: float, dw: float) => float>()    // true
 export type JvpTangent<F, T, constas m: int = 0>
 
-/// The batching transform's type: every parameter and the result take one dimension of unknown length
-/// in front (`RowsOf`), so `f: (f32) => f32` batches to `(f32[]) => f32[]`. Answered by the
-/// transforms module, like `Jvp<F>`.
+/// The batching transform's type: every ordinary parameter and the result take one dimension of
+/// unknown length in front (`RowsOf`), so `f: (f32) => f32` batches to `(f32[]) => f32[]`. A
+/// function-valued place is not spread over rows: it lifts to its lifted self -- the same lift of
+/// its own type, `Vmap<G>` for a function `G` -- a function that takes and answers batches.
+/// Answered by the transforms module, like `Jvp<F>`.
 /// @example-context import { vmap } from transforms
 /// @example is_same::<Vmap<(x: f32) => f32>, (xs: f32[]) => f32[]>()    // true
+/// @example is_same::<Vmap<(x: f32) => (y: f32) => f32>, (xs: f32[]) => (ys: f32[]) => f32[]>()    // true
 export type Vmap<F>
 
 /// The transpose of a linear function: the cotangent of the result, and one cotangent per parameter

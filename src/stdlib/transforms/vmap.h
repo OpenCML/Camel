@@ -6,8 +6,10 @@
  *
  * `reinterp` produces a *new function*, not a rewritten graph (the same rule `jvp`
  * follows): the transform builds a graph of its own and hands it to the call site as
- * a function value. The ruleset is `stdlib/rulesets/vmap.cml`, whose `Lift<T>` is `RowsOf<T>`: a
- * value with one dimension of unknown length in front of it (`f32` holds a batch of `f32` rows).
+ * a function value. The ruleset is `stdlib/rulesets/vmap.cml`, whose `Lift<T>` is `RowsOf<T>` for a
+ * value: one dimension of unknown length in front of it (`f32` holds a batch of `f32` rows). A
+ * function value lifts to its lifted self rather than to rows of functions (`liftedTypeOf`,
+ * vmap.cpp).
  *
  * Why this reads a rule differently from `jvp`, and why that is not a second mechanism: a rule's
  * right side is two arrows, the outer one taking the primitive's operands and the inner one taking
@@ -82,11 +84,12 @@ struct VmapGraph {
     std::vector<std::string> rules;
 };
 
-/// The signature `reinterp<vmap>(f)` has for `function`: `(RowsOf<T>) => RowsOf<U>` for a function
-/// `(T) => U` of one ordinary parameter, or nullptr when the function is outside what the transform
-/// builds (a `with` parameter, a function of another shape, or a body it cannot lift). A function a
-/// forward transform lifted batches over the lifted signature itself: every port the lift gives it
-/// takes rows, and its lifted answer's members take rows of their own.
+/// The signature `reinterp<vmap>(f)` has for `function`: `(Lift<T>) => Lift<U>` for a function
+/// `(T) => U` of one ordinary parameter -- `RowsOf` for a value place, the lifted self for a
+/// function place (`Lift` is `liftedTypeOf`, vmap.cpp) -- or nullptr when the function is outside
+/// what the transform builds (a `with` parameter, a function of another shape, or a body it cannot
+/// lift). A function a forward transform lifted batches over the lifted signature itself: every
+/// port the lift gives it takes rows, and its lifted answer's members take rows of their own.
 camel::core::type::FunctionType *vmapSignature(camel::core::type::FunctionType *function);
 
 /// Builds the batched graph of `function` and prints what it built.
