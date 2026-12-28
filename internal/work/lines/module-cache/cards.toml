@@ -62,3 +62,8 @@ after = ["C-1216-970"]
 id = "C-1216-1007"
 do = "同名模块机器键：现尖按 module->name() 拼键五处（builder.cpp:1192、builder_modules.cpp:641、program.cpp:1020、name_table.cpp:196/474）先收成一个函数再换口径，用 moduleIdentityText；只换机器键（声明 from 不动、人看的仍写名、同名同现才区分）；身份含本机绝对路径不进跨机文本/金值。"
 done = "五处收成一个函数、机器键换身份、人看的仍写名；两同名模块各声明同名变换或算子、各调各的冷热两次都对（改前跑错如实报）；五程序或 991 aux 同口径；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1010"
+do = "同名模块各声明同名 tag 撞同一 TagId：visitTagDecl 令 tag.module=module name、tag.name=module name::ident，tags.cpp#declare 以 decl.name 为键；resource 走模块内 map 不撞；按 1007 同口径把 tag 注册键改机器身份、显示名仍人看名；两同名模块各声明同名 tag 的用例。"
+done = "两同名模块同名 tag 各得不同 TagId、用户可见名不变；同名模块计划不退；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
