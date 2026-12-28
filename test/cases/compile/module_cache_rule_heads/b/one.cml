@@ -1,0 +1,5 @@
+import lib
+
+export func report_b() => int {
+    return lib::fb_own(20)
+}

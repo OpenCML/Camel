@@ -1,0 +1,24 @@
+id = "compile.module_cache_same_name_rules"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "Two modules named `lib` each declare a generic rule named `add_zero` whose condition calls `guard` of its own module; one guard accepts an `int` and its rule adds 10, the other accepts a `string` and its rule adds 20. Each of two units rewrites its own `lib`'s redex through its own `lib`'s rule, and the cache-off, cold and warm runs print the same two answers on every back end."
+build = ["release"]
+
+# The case is `test/tools/module-cache-same-name-rules.test.mjs`; the fixture is
+# `test/cases/compile/module_cache_same_name_rules/`. A cached body and a rule instance reach a
+# function of another unit by name through the environment tables; the table's module key is the
+# module's identity, so the two `lib` units stay two and each rule's condition calls its own
+# module's guard. A cached body whose by-name callee names no unit of the program is a miss with a
+# reason, never a body quietly loaded without the callee.
+
+[[tests]]
+name = "same_name_rules.cold_and_warm"
+desc = "two same-named modules' generic rules stay two rules with their own guards: the cache-off, cold and warm runs print 17 and 7 on the fvm, nvm, jit and prl back ends, the warm run takes both `lib` units from the cache and refuses no entry"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-same-name-rules.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-same-name-rules: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 240000

@@ -472,12 +472,17 @@ encodeMeta(const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTab
     }
     appendU32(meta, static_cast<std::uint32_t>(captures.size()));
     appendU32(meta, graph.nameComesFromSource() ? 1u : 0u);
-    for (const SymId capture : captures) {
+    for (std::size_t index = 0; index < captures.size(); ++index) {
+        const SymId capture = captures[index];
         if (capture >= SymbolTable::instance().size()) {
             fail("a captured name is not in the symbol table");
         }
-        // The name itself, not its id: a symbol id means a symbol of this process only.
-        appendText(meta, camel::core::symbolText(capture));
+        // The name itself, not its id: a symbol id means a symbol of this process only. What the
+        // text means is the caller's; the context may answer another spelling of the name.
+        const std::string_view written = camel::core::symbolText(capture);
+        const std::string named =
+            context.captureText ? context.captureText(graph, index, written) : std::string();
+        appendText(meta, named.empty() ? written : std::string_view(named));
     }
     appendText(meta, graph.mangledName());
     appendText(meta, graph.name());

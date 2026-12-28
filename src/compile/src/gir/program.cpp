@@ -2369,10 +2369,12 @@ std::vector<camel::core::RuleObject> Builder::computeResolvedRuleHeads(const Mod
     if (unit.failed || unit.module == nullptr) {
         return rules;
     }
-    // The module's name is the name its diagnostics carry: a module's diagnostics are made with the
-    // module's own name and nothing renames them afterwards, so the pool the reader filed its heads
-    // in is this module's.
-    rules = camel::core::ruleHeads(unit.module->name());
+    // The pool is keyed by the module's identity (`Context::moduleIdentity`), the key a unit's
+    // record rows carry and the one the parser's diagnostics name their module by: two modules
+    // called `lib` are two entries, and each is handed only its own heads.
+    const std::string moduleKey =
+        context_ != nullptr ? context_->moduleIdentity(*unit.module) : unit.module->name();
+    rules = camel::core::ruleHeads(moduleKey);
     if (rules.empty()) {
         return rules;
     }

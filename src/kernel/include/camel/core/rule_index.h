@@ -140,22 +140,23 @@ struct RuleMatch {
 // --- the writer's side: the compiler files what it read off a declaration ---------------------
 
 /// Records one rule of a ruleset while its declarations are read. The module is named by the
-/// caller: the index is keyed by module, never by an ambient "current module". `rule` (the rule's
-/// name), `head`, `arity`, `rhsCallee` and `variables` are the five facts a transform will read
-/// back; `shape` and `outerUses` are what the module build judges the declaration by. The other
-/// one -- `parameterTypes` -- is not here: it is a type, a declaration read as
-/// syntax has none, and it is filed from the compiled sides when the module is built
-/// (`camel/compile/gir/rule_templates.h#compiledRuleTypes`).
+/// caller through its identity (`Context::moduleIdentity`): the pool is keyed by that identity,
+/// never by an ambient "current module" and never by the short module name, which two modules of
+/// one program can share. `rule` (the rule's name), `head`, `arity`, `rhsCallee` and `variables`
+/// are the five facts a transform will read back; `shape` and `outerUses` are what the module
+/// build judges the declaration by. The other one -- `parameterTypes` -- is not here: it is a
+/// type, a declaration read as syntax has none, and it is filed from the compiled sides when the
+/// module is built (`camel/compile/gir/rule_templates.h#compiledRuleTypes`).
 void collectRuleHead(
-    const std::string &module, std::string head, std::string rule, std::string rhsCallee,
+    const std::string &moduleKey, std::string head, std::string rule, std::string rhsCallee,
     std::string shape, std::string variables, std::string outerUses, uint32_t arity,
     uint32_t tokenStart, uint32_t tokenEnd);
 
-/// The rules collected for `module`, read and not removed: the same module answers the same batch
-/// every time it is asked, so a module built a second time in one process files its rules again
-/// rather than nothing. Filing the same rule twice is not a duplicate -- `indexRule` answers the
-/// empty string for a name the family already holds.
-std::vector<RuleObject> ruleHeads(const std::string &module);
+/// The rules collected for the module whose identity is `moduleKey`, read and not removed: the
+/// same module answers the same batch every time it is asked, so a module built a second time in
+/// one process files its rules again rather than nothing. Filing the same rule twice is not a
+/// duplicate -- `indexRule` answers the empty string for a name the family already holds.
+std::vector<RuleObject> ruleHeads(const std::string &moduleKey);
 
 /// Files `rule` in `family`'s index under each operator its head resolved to
 /// (`RuleObject::lhsOperatorUris`) and that operator's operand count. A head that resolved to

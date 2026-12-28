@@ -1,0 +1,251 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * Two directories hold a module named `lib`, each declaring a rule of its own: `a/lib.cml` declares
+ * `probe_rule_a` over its own function `fa_own`, `b/lib.cml` declares `probe_rule_b` over `fb_own`.
+ * Each `one` unit imports the `lib` beside it and reports what that module's function makes. The
+ * rule heads one `lib` declares are that module's: a head pool keyed by the module's name hands a
+ * later `lib` the earlier `lib`'s rule as well, so the later unit's cache record would list the
+ * other module's rule (under its own module key), and a hit check would judge the unit by rules
+ * its module never declared.
+ *
+ * The fixture sits under `test/cases/compile/module_cache_rule_heads/` and is copied to a scratch
+ * directory: a cold run on a fresh cache writes both `lib` containers, each record listing exactly
+ * the one rule its module declares under that module's identity as the record's unit names it;
+ * a warm run on the same cache hits both `lib` units and both `one` units without a refused entry
+ * and prints the same report; a run with the cache off prints it too.
+ *
+ * Run with `node test/tools/module-cache-rule-heads.test.mjs`. It needs an install (this tree's
+ * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
+ * built the tree has measured nothing and a check that answers nothing must not read as a pass.
+ */
+
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
+const camel =
+    process.env.CAMEL_BIN ??
+    path.join(repoRoot, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
+
+if (!fs.existsSync(camel)) {
+    process.stdout.write(
+        `module-cache-rule-heads: no camel binary at ${camel}, so nothing was measured and nothing is judged\n`
+    )
+    process.exit(3)
+}
+const home = path.dirname(path.dirname(camel))
+const fixtureDir = path.join(repoRoot, 'test', 'cases', 'compile', 'module_cache_rule_heads')
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'module-cache-rule-heads-'))
+for (const relative of ['main.cml', 'a/lib.cml', 'a/one.cml', 'b/lib.cml', 'b/one.cml']) {
+    const target = path.join(work, relative)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.copyFileSync(path.join(fixtureDir, relative), target)
+}
+const cacheDir = path.join(work, '__cache__')
+const want = ['21', '40'].join('\n')
+
+const checks = []
+function check(name, holds, detail) {
+    checks.push({ name, holds: Boolean(holds), detail: detail ?? '' })
+}
+
+/** One run of the fixture entry under the given arguments, its streams trimmed to LF lines. */
+function run(extra) {
+    const r = spawnSync(camel, [...extra, path.join(work, 'main.cml'), 'std::nvm'], {
+        cwd: work,
+        encoding: 'utf-8',
+        env: { ...process.env, CAMEL_HOME: home },
+        timeout: 120000,
+    })
+    const stdout = (r.stdout || '').replace(/\r\n/g, '\n').trim()
+    const stderr = (r.stderr || '').replace(/\r\n/g, '\n')
+    return { status: r.status, stdout, stderr }
+}
+
+/** Every phase row a report holds: its name and its detail. */
+function phaseRows(stderr) {
+    const rows = []
+    const pattern = /"name":"((?:[^"\\]|\\.)*)","detail":"((?:[^"\\]|\\.)*)"/g
+    let found
+    while ((found = pattern.exec(stderr)) !== null) {
+        rows.push({ name: found[1], detail: found[2] })
+    }
+    return rows
+}
+
+/** The rows a run recorded for one unit: its own phases and its own cache fate. */
+function rowsOf(stderr, unit) {
+    return phaseRows(stderr).filter((row) => row.detail === unit || row.detail.startsWith(`${unit} `))
+}
+
+/** The cache rows a run recorded for the modules named `lib`: both units share the detail text. */
+function libCacheRows(stderr) {
+    return phaseRows(stderr).filter(
+        (row) =>
+            (row.name === 'cache.hit' || row.name === 'cache.miss' || row.name === 'cache.keymismatch') &&
+            (row.detail === 'lib' || row.detail.startsWith('lib '))
+    )
+}
+
+/** The containers a run wrote for units of one stem under the cache root. */
+function containersOf(dir, stem) {
+    if (!fs.existsSync(dir)) return []
+    return fs.readdirSync(dir).filter((name) => name.startsWith(`${stem}-`) && name.endsWith('.cmc'))
+}
+
+/**
+ * The unit a container names and its rule rows: the record's `unit` field as written, and each
+ * `rule` row's module key, rule name and head, hex fields decoded.
+ */
+function readRecord(dir, fileName) {
+    const text = fs.readFileSync(path.join(dir, fileName), 'latin1')
+    const headerEnd = text.indexOf('\n\n')
+    const fields = {}
+    for (const line of text.slice(0, headerEnd).split('\n')) {
+        if (!line || line.startsWith('CAMELCMC ')) continue
+        const space = line.indexOf(' ')
+        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
+    }
+    const record = text.slice(headerEnd + 2, headerEnd + 2 + Number(fields.record ?? 0))
+    const decode = (token) => (token === '-' ? '' : Buffer.from(token, 'hex').toString('utf8'))
+    let unit = ''
+    const rules = []
+    for (const line of record.split('\n')) {
+        if (line.startsWith('unit ')) {
+            unit = line.slice(5)
+        } else if (line.startsWith('rule ')) {
+            const [, module, name, head] = line.split(' ')
+            rules.push({ module: decode(module), name: decode(name), head: decode(head) })
+        }
+    }
+    return { unit, rules }
+}
+
+function describeRules(record) {
+    return `${record.unit} -> ${record.rules.map((r) => `${r.name}@${r.module}/${r.head}`).join(', ') || 'no rule'}`
+}
+
+// `--cache-root-only` keeps every container under the scratch cache, so the cache directory is the
+// whole cache the run can read.
+const cold = run(['--cache-root-only', '--cache-dir', cacheDir, '--time-phases'])
+const coldLib = libCacheRows(cold.stderr)
+const coldLibFiles = containersOf(cacheDir, 'lib')
+const coldOneFiles = containersOf(cacheDir, 'one')
+const coldRecords = coldLibFiles.map((name) => ({ file: name, ...readRecord(cacheDir, name) }))
+const coldOneA = rowsOf(cold.stderr, 'a.one')
+const coldOneB = rowsOf(cold.stderr, 'b.one')
+const recordOf = (suffix) => coldRecords.find((record) => record.unit.endsWith(suffix))
+
+check(
+    'cold: the program prints its two reports from source',
+    cold.status === 0 && cold.stdout === want,
+    `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}`
+)
+check(
+    'cold: both `lib` units are named as misses, not hits, and both containers are written',
+    coldLib.length === 2 &&
+        coldLib.every((row) => row.name === 'cache.miss') &&
+        coldLibFiles.length === 2 &&
+        coldOneFiles.length === 2,
+    `rows ${JSON.stringify(coldLib)}, lib containers ${JSON.stringify(coldLibFiles)}, one containers ${JSON.stringify(coldOneFiles)}`
+)
+check(
+    'cold: both `one` units are named as misses, not hits',
+    coldOneA.length > 0 &&
+        coldOneB.length > 0 &&
+        ![coldOneA, coldOneB].some((rows) => rows.some((row) => row.name === 'cache.hit')),
+    `a.one ${JSON.stringify(coldOneA)}, b.one ${JSON.stringify(coldOneB)}`
+)
+
+const recordA = recordOf('/a/lib.cml')
+const recordB = recordOf('/b/lib.cml')
+check(
+    'cold: each `lib` record lists only the rule that `lib` declares, under that `lib` identity',
+    recordA !== undefined &&
+        recordB !== undefined &&
+        recordA.rules.length === 1 &&
+        recordA.rules[0].name === 'probe_rule_a' &&
+        recordA.rules[0].head === 'fa_own' &&
+        recordA.rules[0].module === recordA.unit &&
+        recordB.rules.length === 1 &&
+        recordB.rules[0].name === 'probe_rule_b' &&
+        recordB.rules[0].head === 'fb_own' &&
+        recordB.rules[0].module === recordB.unit,
+    coldRecords.map(describeRules).join('; ')
+)
+
+// `-v` lets the compiler report a cache entry it refused and recompiled from source. A clean
+// warm run has no such line; a silent miss is a failure even when the program prints right.
+const warm = run(['--cache-root-only', '--cache-dir', cacheDir, '--time-phases', '-v'])
+const warmLib = libCacheRows(warm.stderr)
+const warmOneA = rowsOf(warm.stderr, 'a.one')
+const warmOneB = rowsOf(warm.stderr, 'b.one')
+
+check(
+    'warm: the program prints the same report from the cache',
+    warm.status === 0 && warm.stdout === want && warm.stdout === cold.stdout,
+    `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}`
+)
+check(
+    'warm: both `lib` units are taken from the cache and neither misses',
+    warmLib.length === 2 && warmLib.every((row) => row.name === 'cache.hit'),
+    `rows ${JSON.stringify(warmLib)}`
+)
+check(
+    'warm: both `one` units are taken from the cache and neither misses',
+    [warmOneA, warmOneB].every(
+        (rows) =>
+            rows.some((row) => row.name === 'cache.hit') &&
+            !rows.some((row) => row.name === 'cache.miss' || row.name === 'cache.keymismatch')
+    ),
+    `a.one ${JSON.stringify(warmOneA)}, b.one ${JSON.stringify(warmOneB)}`
+)
+check(
+    'warm: no cache entry of the program was refused and recompiled from source',
+    !warm.stderr.includes('cache entry cannot be loaded') &&
+        phaseRows(warm.stderr).every((row) => row.name !== 'cache.keymismatch'),
+    `stderr ${JSON.stringify(warm.stderr.split('\n').filter((line) => line.trim() !== '').slice(-4))}`
+)
+const warmRecords = containersOf(cacheDir, 'lib').map((name) => readRecord(cacheDir, name))
+check(
+    'warm: each `lib` record still lists only its own rule, under its own identity',
+    warmRecords.length === 2 &&
+        warmRecords.some(
+            (record) =>
+                record.unit.endsWith('/a/lib.cml') &&
+                record.rules.length === 1 &&
+                record.rules[0].name === 'probe_rule_a' &&
+                record.rules[0].module === record.unit
+        ) &&
+        warmRecords.some(
+            (record) =>
+                record.unit.endsWith('/b/lib.cml') &&
+                record.rules.length === 1 &&
+                record.rules[0].name === 'probe_rule_b' &&
+                record.rules[0].module === record.unit
+        ),
+    warmRecords.map(describeRules).join('; ')
+)
+
+const off = run(['--no-cache'])
+check(
+    'cache off: the program prints the same report as the cold and warm runs',
+    off.status === 0 && off.stdout === want && off.stdout === cold.stdout,
+    `exit ${off.status}, stdout ${JSON.stringify(off.stdout)}`
+)
+
+fs.rmSync(work, { recursive: true, force: true })
+
+let failed = 0
+for (const one of checks) {
+    if (!one.holds) failed += 1
+    process.stdout.write(`${one.holds ? 'ok  ' : 'FAIL'}  ${one.name}${one.holds ? '' : `\n      ${one.detail}`}\n`)
+}
+process.stdout.write(`module-cache-rule-heads: ${checks.length} checks, ${failed} failed\n`)
+process.stdout.write(failed === 0 ? 'module-cache-rule-heads: ok\n' : 'module-cache-rule-heads: failed\n')
+process.exit(failed === 0 ? 0 : 1)

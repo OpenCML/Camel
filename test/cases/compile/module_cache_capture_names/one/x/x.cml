@@ -1,0 +1,12 @@
+/**
+ * A generic function whose instance another unit builds: the instance's graph captures this
+ * module's own import `lib` (7) under the display name `lib::bias`, while the unit that builds the
+ * instance captures the other `lib`'s `bias` (3) under the same display name.
+ */
+
+import lib
+
+export func bias_plus::<T>(v: T) => T {
+    println(lib::bias)
+    return v
+}

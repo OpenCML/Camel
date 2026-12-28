@@ -1,0 +1,10 @@
+/**
+ * One of two modules named `lib`: here `probe_rule_a` is the one rule this module declares, and
+ * its head names the function `fa_own` this module declares too.
+ */
+
+export func fa_own(a: int) => int {
+    return a + 1
+}
+
+rule probe_rule_a(a: int) { fa_own(a) => fa_own(a) }

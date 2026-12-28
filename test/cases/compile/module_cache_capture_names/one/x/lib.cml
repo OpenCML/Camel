@@ -1,0 +1,7 @@
+/**
+ * The other module named `lib`. It exports the same-named top-level value `bias`, with 7. A cache
+ * body that names a capture by its value's module name records both modules' `bias` as `lib::bias`;
+ * only the value's module identity keeps the two apart.
+ */
+
+export let bias = 7

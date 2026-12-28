@@ -1,0 +1,27 @@
+id = "compile.module_cache_rule_heads"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "Two directories hold a module named `lib`, each declaring a rule of its own; each `one` unit imports the `lib` beside it and reports what that module's function makes. The rule heads one `lib` declares stay that module's: a head pool keyed by the module's name would hand a later `lib` the earlier `lib`'s rule as well and write both rules into that unit's cache record under its own module key, and each `lib`'s record now lists only its own rule under its own module identity."
+
+build = ["release"]
+
+# The case is `test/tools/module-cache-rule-heads.test.mjs`; the fixture is
+# `test/cases/compile/module_cache_rule_heads/`. The parser records a rule's head against the
+# module being read by its identity (`Context::moduleIdentity`), the pool in `rule_index` is keyed
+# by that identity, and the compiler asks for a unit's heads under the same identity its record
+# rows name: the two `lib` modules each declare and keep their own rule. The case holds the two
+# rules apart through a cold run, a warm run and a run with the cache off: each `lib` record lists
+# exactly the one rule its module declares, under that module's identity as the record's unit
+# names it, and the warm run takes both `lib` units and both `one` units from the cache.
+
+[[tests]]
+name = "rule_heads.cold_and_warm"
+desc = "two `lib` units, each declaring a rule of its own, write records that list only their own rule under their own module identity, print the same report cold, warm and with the cache off, and the warm run hits both `lib` units and both `one` units with no refused entry"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-rule-heads.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-rule-heads: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
