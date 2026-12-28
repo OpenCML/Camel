@@ -1916,3 +1916,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T01:03+08:00 D-1229-22：1068 进批 5；补问 20 万轮后陡升原因（先看是否同一空闲链）
 - 1068 收、进批 5（换底到 fb19bfaf24/47f00d71de 后重读交回新 sha）。**补问**：修法绕开了悬崖——20 万轮以内线性、之后陡升的原因？用修前二进制或手写照样逐轮造元组的程序，取 200k/400k 两点采样，看时间落哪个函数，**回两行**；先看是否同一条 `free_list.h` 空闲链（默认模式老年代也走它；772 根因=值空间地址序空闲链）→ 是则记 518、不另开卡。
 
+
+## 2026-12-29T01:10+08:00 1083 净增 +68 准（规则 30 三条，不删注释）；底 16f7ffe05e
+- lane-prl-each：已提交 975bfa1e7c 换底到 16f7ffe05e → **c5af7402af**（walk.cpp 165+/116−、walk.h 33+/14−、其余 ±0-3；代码 +57、注 +1、空 +10）。旧两段 probe 116 行→合一 99 行，新表/键/cut 缓存 60 行（MemberGraphKey{id,revision,program 序号,half}、TransposeShared、graphKeyOf/needsOf/cutOf）。**裁：接受 +68，按规则 30 三条验收（同一件事一处：旧 241/291 两段→新 305-383 一段、calleeNeeds 全仓 0；旧路没了；图与诊断逐例 NEW 0）；不删旧注释、不砍 unsettled/cut 回放；我先前「净增 ≤0」作废（与规则 30 冲突）**。底 16f7ffe05e（现尖）；量具 `--time-phases` compile cpu_ns 基/枝各一次 + 墙钟附；读数在跑。

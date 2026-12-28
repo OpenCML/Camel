@@ -712,3 +712,6 @@
 - 决策者：批 4 落点 fb19 到 00:59 仍没晋级在跑、develop 停在 af07；**现在就钉当前尖起（seat-2 `promote.mjs start --publish`），不等 1028/974/批 5**；以后批一落点就起下一趟，前一趟在跑除外。已回执 taken 并令 seat-2。
 - seat-2 已起：01:03:17 `promote.mjs start --publish --tip 16f7ffe05e0e…`（rc=0），pin=`16f7ffe05e`（含 1073/1043/1067/1070/1060 与文档批）；job `20261228-170317-16f7ffe0`（会 publish develop）；run name `20261229_010328_54824_sq2w`（build slot 0，01:04 `phase measure`）；起前无别的晋级在跑（最近 381 已 done）；座位树 checkout 到 pin、净。照原节奏读。
 
+
+## 2026-12-29T01:10+08:00 GitHub ssh 不通（01:05 起）：文档 push 与 1028 起批受阻
+- 01:05 起 seat-1 与我都 ssh git@github.com 超时（20.205.243.160:443；TCP 443 通）；`git push`/`ls-remote` 失败 `Could not read from remote repository`；88zjwei 构建机 ssh 正常。**影响**：我文档批（已本地合 docs-merge-tmp 对 16f7ffe05e，只 internal/work）push 待恢复；1028 单枝预核已过（对 16f7ffe05e merge-tree rc=0 树 95ea0e2bf217…、无 revertRisk），seat-1 每 ~1 分钟重试、一通即起。**默认：不绕路，等恢复；15 分钟仍不通再报决策者**（已报）。本地 origin/integration=16f7ffe05e 为各方共用参考。
