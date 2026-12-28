@@ -159,15 +159,14 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                   "function-of-several-tangents\n";
             return false;
         }
+        ArmLevel branchLevel{stops, {}, nullptr};
         if (answeredStops.size() > 1) {
-            armStopAnswers   = answeredStops;
-            branchAnswerType = camel::core::type::TupleType::create(answeredTypes);
+            branchLevel.answered = answeredStops;
+            branchLevel.joinType = camel::core::type::TupleType::create(answeredTypes);
         } else {
-            branchAnswerType = answeredTypes.front();
+            branchLevel.joinType = answeredTypes.front();
         }
-        const gc_node_ref_t placed = transposeBranchInRegion(ref, ctJoin, stops);
-        branchAnswerType           = nullptr;
-        armStopAnswers.clear();
+        const gc_node_ref_t placed = transposeBranchInRegion(ref, ctJoin, branchLevel);
         if (placed == rt::kInvalidNodeRef) {
             return false;
         }
@@ -208,11 +207,11 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     if (answeredStops.size() > 1) {
         // Each arm answers one cotangent per tangent port that has a space, as a tuple;
         // the join is theirs to merge, and each port takes its member of it.
-        armStopAnswers                = answeredStops;
-        branchAnswerType              = camel::core::type::TupleType::create(answeredTypes);
-        const gc_node_ref_t tupleJoin = transposeBranchInRegion(ref, ctJoin, stops);
-        armStopAnswers.clear();
-        branchAnswerType = nullptr;
+        const ArmLevel branchLevel{
+            stops,
+            answeredStops,
+            camel::core::type::TupleType::create(answeredTypes)};
+        const gc_node_ref_t tupleJoin = transposeBranchInRegion(ref, ctJoin, branchLevel);
         if (tupleJoin == rt::kInvalidNodeRef) {
             return false;
         }
@@ -227,14 +226,8 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         }
         return true;
     }
-    Type *const previousAnswerType = branchAnswerType;
-    if (singleAnswer) {
-        branchAnswerType = answeredTypes.front();
-    }
-    const gc_node_ref_t join = transposeBranchInRegion(ref, ctJoin, stops);
-    if (singleAnswer) {
-        branchAnswerType = previousAnswerType;
-    }
+    const ArmLevel branchLevel{stops, {}, singleAnswer ? answeredTypes.front() : level.joinType};
+    const gc_node_ref_t join = transposeBranchInRegion(ref, ctJoin, branchLevel);
     if (join == rt::kInvalidNodeRef) {
         return false;
     }
