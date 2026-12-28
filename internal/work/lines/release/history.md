@@ -807,3 +807,7 @@
 
 ## 2026-12-29T02:58+08:00 D-1229-43：1063 重开为 1096（match type 三态挑臂）；1089 追加无 import 现状+prelude 耗时读数
 - 1063 重开：卡 1063 已闭 → 新卡 **C-1216-1096**（frontend-dedup）；lane-fmt 1096 优先、883 暂缓；与 1050（lane-exec-unify，同段代码「守卫值定臂」）对齐不写两份。语言 1089 追问答数：不 import 时 f32/int/i32 与各宽度各运算符现状 + 把声明放进 prelude 的空程序启动毫秒；先报不改。详见 frontend-dedup / language 段。
+
+## 2026-12-29T03:00+08:00 晋级 381 发布（tag promotion/381 = acbca0880099；no new red）；下一趟 382 等批 5 落点
+- job `20261228-182854-acbca088`（pin `acbca08800`，worker 02:28 起）：02:56 `phase=publish verdict=no new red`；record `4041fcc4442b` on `record/promotion-381-acbca0880099`；develop `eb866255e7` → **`acbca08800`**；tag `promotion/381` = `acbca08800`（02:58:04；「the next promotion counts from it」）。**4 known** 照旧收（compositions.grad_vmap_f fvm/jit/nvm/prl）。worker 在 gpu-plans 等锁约 10 分钟（同 383 情形，照原节奏读）；tree total 1652s（build 81.3 + plan 1538.8，load min 55.04）。**主检出**已 ff 到 develop acbca08800。
+- **下一趟 382**：等批 5 落点（974/1068/1083/1093/1078/1091/1094/1095/1082…）起，pin 届时尖；`promote.mjs start --publish --tip <sha>`。批 5 候选承规则 16：底在 1059 前的先在 ccaf 重读（1068/1083/1093/1078/1091），974 底 f836 已含 1059，1082 换底 ccaf（R3 在跑），1080 换底 acbca。
