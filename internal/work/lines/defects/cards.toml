@@ -54,8 +54,3 @@ done = "rnn_residual.prl 四后端绿（期望 0）；对 374 表 NEW 0；规则
 id = "C-1216-1034"
 do = "benchmarks/resnetbn/model.cml 与生成器不一致（gen_model_cml.py --check exit 1；main/run_benchmark 体）；最近改 benchmarks/resnetbn 为 0fec1561296 / ee550f53dc8 → 重生成或改回，model-generators 转绿。"
 done = "model-generators 转绿；重生成一次核 0 差；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1035"
-do = "test/cases/compile/rulesets/ruleset_index_bodies.cml 头注仍写 mul_tensor/2（键已改 multiply/2，基上旧债）；改注释为 multiply/2 并重录 ast_hashes/相关读数。"
-done = "头注与键一致；ast-hashes 0 stale；-Changed 点名 NEW 0；规则 29/30；树净/枝尖/merge-tree。"
