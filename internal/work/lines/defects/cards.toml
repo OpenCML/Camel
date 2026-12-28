@@ -26,11 +26,6 @@ do = "974 同类隐患：src/stdlib/tiles/src/shape_metadata.cpp:34 everyDirectC
 done = "tiles everyDirectCall 对 by-name 静态引用不漏判（program-aware 静态视图或复用 reachable）；一例钉住；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1104"
-do = "1082 R3：`[0, ...stream(xs), 9]->followed_by<func(st: ()){[7]}]` 上 fvm SIGABRT（NodeVM onJoin，nodevm.cpp:1473）；前 3 句 fvm 与 cpp 一致、仅 followed_by 接 JOIN 字面量崩。先只读定位，修到与 cpp 同结果或按名拒。"
-done = "该例 fvm 不再崩（与 cpp 一致或按名拒）；一例钉住；1082/1066 的 agree 可在含该句时转绿或按名记；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1107"
 do = "1091 交回披露（D-1229-37）：defun 输出图的 enum/wrapper 命名与顺序仍随 TypeId 序（FnValue_<variant>_<index> 的 index、wraps 向量与 wrap$<tag> 标签、accepted 的 TypeId 遍历）；报告文本已与 TypeId 无关。先只读列牵连容器，改成程序序（GraphId）并钉一例。"
 done = "enum/wrapper 的命名与顺序不再随 TypeId 序（按程序序/GraphId）；一例钉住；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
