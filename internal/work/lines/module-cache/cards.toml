@@ -50,3 +50,8 @@ id = "C-1216-1045"
 do = "1016 笔二（承接 1016）：换底到含 1013 的尖；补 Builder::readCatalogueDeclarations 的 moduleIdentity 一行（builder_cache.cpp:2548）；unitcache.plan.toml 的 sha 以 run 真值为准；重跑 19 个 module-cache 计划+unitcache 检查并点名；规则 29/30。"
 done = "两同名模块各声明 rule 的用例冷热命中、规则头各归各家；19 计划+unitcache 绿点名；guards/AST/traces；树净/枝尖/merge-tree。"
 after = ["C-1216-1013"]
+
+[[card]]
+id = "C-1216-1079"
+do = "1013 余三处收：①删 module_source.cpp 的 declarationChoiceText/dumpDeclarationChoices 与 CAMEL_TEST_DECLARATION_CHOICES，不新增环境变量；②记录事实未过检查单独计「记录被拒」单位与原因；③写清还有哪些单位离不开「行」读法及去掉条件，记进 1019 或 1023 done。"
+done = "三处收完；命中统计单列记录被拒；行读法余量写进 1019/1023 的 done；与量数同一车道一笔；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"

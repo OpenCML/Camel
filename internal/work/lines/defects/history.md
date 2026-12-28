@@ -1873,3 +1873,10 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 1078（lane-prl-each）根因在查（#impl 选中体/谁选的 + 0182 五 src 提交点名；1073 尖单例仍红）。1073（lane-frontend-typing）`-Changed` 跑中（run 2820-20261228234407）。
 - 1067 交回（f9e04cd5137，底 915bb，3 文件 +91/−26；慢读 attempt.translate.cpp 过、agree_with_fvm differs 2→0（tagged/fail_program 转 same）；-Changed（`-ChangedBase 915bb9114a`）161 项 159/1/1、`[NEW] 0`；对尖 0dc0f72a66 merge-tree rc=0 树 8c87c474c0；已知边界两点）→ 批 4 候选。
 - 908（lane-moved-witness，枝 41d3 起）：只读判匹配/绑定顺序错（overload_resolver.cpp:1387-1392 跳过含 FoldItem 的 f 位→initial U 先绑 int[0]；builder_generics.cpp:3456-3474 同；回归源 2de80972b6、7088f223cbf 暴露）；裁：旧枝 e3b0abf96d 修法落新枝（overload_resolver +18/−4、builder_generics +16/−6）；tutorial 05_map_order 已被 1052 删、不加回，点名改 mm.capacity/capacity.perm_query_types + 补 live 用例；交回写明「修法一处/不双判」的边界。
+
+## 2026-12-29T00:03+08:00 D-198：1078 第一件（候选中）；1073 批 4 首位；908 修法落新枝；1075 关
+- **1078**（prl-each）根因进度（到 23:50）：1073 尖 `80cd18209a` 单例仍红（forward=4.0、jvp y=4.0 dy=4.0）→ 非 1073 回归；候选收窄到 0182 五 src 提交；假设 `resolveImplDeclarations` 的 `declaredRuleApplies` 为 false → executor 空 → 体 4.0；下一步 `#impl` 选中体（Decorated vs Graphs）/`implKernelOf`/谁选的。决策者：1078 修复第一件，00:15 等不到就带 1073 起批 4；之后 1078 根因→修复→P137（已放行）→1000。
+- **1073**（lane-frontend-typing）：枝头 `df5291591f`（23:52，mb 14b08）对 `485e9485a6` merge-tree rc=0 树 `0b0e1671eb`；交回后接 1059（E）；D（1058）改派 lane-rule-engine-b。
+- **908**（moved-witness）：只读判匹配/绑定顺序错（overload_resolver.cpp:1387-1392 跳过含 FoldItem 的 f 位 → initial U 先绑 int[0]；builder_generics.cpp:3456-3474 同；回归源 2de80972b6、7088f223cbf 暴露）；裁：旧枝 e3b0abf96d 修法落新枝（从 41d3 起；overload_resolver +18/−4、builder_generics +16/−6）；tutorial 05_map_order 被 1052 删、不加回；点名改 mm.capacity/capacity.perm_query_types + 补 live 用例；交回写明「修法一处/不双判」边界。
+- 1067 交回 → 批 4 候选（8 枝：1073/1043/1067/1070/1060/1050/1028/1066）；1064 已是尖祖先。
+- 1075 关（3578495cace，tools）。
