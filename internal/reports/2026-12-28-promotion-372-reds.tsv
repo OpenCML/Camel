@@ -1,4 +1,4 @@
-# 44 failed in this layer; 4 taken in as known; 41 left in this table, 1 not read here and carried from the baseline
+# 42 failed in this layer; 4 taken in as known; 39 left in this table, 1 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 defun	defun.nested_signature.lowered	assertion	verification exited 1
@@ -12,8 +12,6 @@ loop_gradient	loop_gradient.two_states.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_branch.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.loop_branch.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
 modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_names	assertion	stdout does not contain '[commit] refused:'
