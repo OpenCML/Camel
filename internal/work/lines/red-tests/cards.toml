@@ -32,3 +32,8 @@ done = "归因写明批/提交；修或改期望并转绿或写明余项；规�
 id = "C-1216-1037"
 do = "gpu.transformer.reshape_shape_metadata 红（362 后出现）；先看是不是期望过时，再归因到 362 后哪批；修或改期望（规则 29）；GPU 红只报告不挡发布。"
 done = "归因写明批/提交；修或改期望并转绿或写明余项；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1038"
+do = "376 gpu-plans 时 gpu.transformer/one_sgd_update 往检出写了 1 个乱码名文件（[TREE] 红、411 s 在跑）；名字像未初始化/已释放内存；查谁打开、取原始字节、单独复现、一处修因；只报告不挡发布。"
+done = "点名打开点与根因；一处修；原始字节与复现记录；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
