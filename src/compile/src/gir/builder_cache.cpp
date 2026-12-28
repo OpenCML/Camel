@@ -56,6 +56,7 @@
 #include "camel/core/type/typevar.h"
 #include "camel/graph/graph_view.h"
 #include "camel/parse/ast/builder.h"
+#include "camel/parse/ast/resource_modifiers.h"
 #include "camel/parse/syntax/lexer.h"
 #include "camel/parse/syntax/parser.h"
 #include "camel/parse/syntax/report.h"
@@ -1515,6 +1516,23 @@ bool restoreTagDecls(
 
 namespace {
 
+/// One parameter of a tag row's `params` field: the name it is written with, the kind it
+/// resolves to, and -- for a Value parameter -- the entry of its type in the unit's type table
+/// (1 based, the table a signature index names). The written type text is never a field.
+struct AuxParamFact {
+    std::string name;
+    camel::core::tag::ParamTypeKind kind = camel::core::tag::ParamTypeKind::Unresolved;
+    bool hasTypeIndex                    = false;
+    std::size_t typeIndex                = 0;
+    /// The stable description of the Value type the parameter names (bytes, not hex); empty
+    /// for the other kinds. It is what the table entry the row names must hold.
+    std::string typeEntry;
+
+    bool sameKindAs(const AuxParamFact &other) const {
+        return name == other.name && kind == other.kind;
+    }
+};
+
 /// One declaration row the record's declared interface carries: the names it binds, its kind
 /// and export forms, the span its declaration text occupies in the source, and the hashes it
 /// states. A reader rebuilds the declaration from the text the span names.
@@ -1549,6 +1567,25 @@ struct CatalogueRow {
     std::string whenHex;
     bool hasWhenRoot = false;
     bool whenRoot    = false;
+    // The facts a tag or resource row states (the auxiliary rows): a tag's places it applies
+    // to, its parameters with the kind each resolves to, its type parameters, the function type
+    // parameters its condition selects, its aliases and its condition; a resource's modifiers
+    // and the members of its group. Each field is recorded with whether the row states it, so a
+    // field the row lost is compared as missing rather than as an empty set.
+    bool hasOn      = false;
+    std::uint8_t on = 0; ///< camel::core::tag::Positions bits
+    bool hasParams  = false;
+    std::vector<AuxParamFact> params;
+    bool hasTypeParams = false;
+    std::vector<std::string> typeParams;
+    bool hasFparams = false;
+    std::vector<std::string> fparams;
+    bool hasAliases = false;
+    std::vector<std::string> aliases;
+    bool hasMods      = false;
+    std::uint8_t mods = 0; ///< bits in the resource modifier word order
+    bool hasMembers   = false;
+    std::vector<std::string> members;
 
     /// The export form the row states for `name`, or "none" when it states none.
     std::string formOf(const std::string &name) const {
@@ -1752,6 +1789,105 @@ bool parseCatalogueRow(const std::string &line, CatalogueRow &row) {
         }
         row.hasWhenRoot = true;
         row.whenRoot    = at->second == "1";
+    }
+    // The facts of a tag or resource row, each field optional and read when the row states it.
+    // `on` and `mods` are word lists (`-` for none) mapped back to the bits the declaration
+    // states; `params` is `name:kind[:index]` items separated by `;`, the index present only on
+    // a Value parameter; the other lists name their members as written. A word no table names,
+    // or a badly formed item, makes the row unreadable.
+    if (const auto at = fields.find("on"); at != fields.end()) {
+        if (at->second != "-") {
+            for (const std::string &word : splitCatalogueField(at->second, ',')) {
+                const std::optional<camel::core::tag::Position> position =
+                    camel::core::tag::positionFromName(word);
+                if (!position.has_value()) {
+                    return false;
+                }
+                row.on |= static_cast<std::uint8_t>(*position);
+            }
+        }
+        row.hasOn = true;
+    }
+    if (const auto at = fields.find("params"); at != fields.end()) {
+        if (at->second != "-") {
+            for (const std::string &item : splitCatalogueField(at->second, ';')) {
+                const std::size_t colon = item.find(':');
+                if (colon == std::string::npos || colon == 0) {
+                    return false;
+                }
+                AuxParamFact param;
+                param.name               = item.substr(0, colon);
+                const std::string rest   = item.substr(colon + 1);
+                const std::size_t second = rest.find(':');
+                const std::string kindWord =
+                    second == std::string::npos ? rest : rest.substr(0, second);
+                const std::optional<camel::core::tag::ParamTypeKind> kind =
+                    tagParamKindFromWord(kindWord);
+                if (!kind.has_value()) {
+                    return false;
+                }
+                param.kind = *kind;
+                if (second != std::string::npos) {
+                    const std::string indexText = rest.substr(second + 1);
+                    if (param.kind != camel::core::tag::ParamTypeKind::Value || indexText.empty() ||
+                        !std::all_of(indexText.begin(), indexText.end(), [](char c) {
+                            return c >= '0' && c <= '9';
+                        })) {
+                        return false;
+                    }
+                    try {
+                        param.typeIndex = std::stoull(indexText);
+                    } catch (const std::exception &) {
+                        return false;
+                    }
+                    if (param.typeIndex == 0) {
+                        return false;
+                    }
+                    param.hasTypeIndex = true;
+                } else if (param.kind == camel::core::tag::ParamTypeKind::Value) {
+                    return false;
+                }
+                row.params.push_back(std::move(param));
+            }
+        }
+        row.hasParams = true;
+    }
+    const auto readNameList =
+        [&](const char *key, bool &has, std::vector<std::string> &items) -> bool {
+        const auto at = fields.find(key);
+        if (at == fields.end()) {
+            return true;
+        }
+        has = true;
+        if (at->second == "-") {
+            return true;
+        }
+        items = splitCatalogueField(at->second, ',');
+        for (const std::string &item : items) {
+            if (item.empty()) {
+                return false;
+            }
+        }
+        return !items.empty();
+    };
+    if (!readNameList("typeparams", row.hasTypeParams, row.typeParams) ||
+        !readNameList("fparams", row.hasFparams, row.fparams) ||
+        !readNameList("aliases", row.hasAliases, row.aliases) ||
+        !readNameList("members", row.hasMembers, row.members)) {
+        return false;
+    }
+    if (const auto at = fields.find("mods"); at != fields.end()) {
+        if (at->second != "-") {
+            for (const std::string &word : splitCatalogueField(at->second, ',')) {
+                const std::optional<std::size_t> index =
+                    camel::parse::ast::resourceModifierIndex(word);
+                if (!index.has_value()) {
+                    return false;
+                }
+                row.mods |= static_cast<std::uint8_t>(1u << *index);
+            }
+        }
+        row.hasMods = true;
     }
     row.hasFacts = row.hasUri && row.hasSig && row.hasArity && row.hasWith;
     return true;
@@ -2829,6 +2965,404 @@ void Builder::checkInterfaceRowFacts(const ModuleUnit &unit) {
         declared.declarations.rows.size(),
         operatorRows,
         passRows,
+        compared,
+        gaps.size());
+}
+
+void Builder::checkInterfaceAuxFacts(const ModuleUnit &unit) {
+    if (program_ == nullptr || context_ == nullptr || unit.module == nullptr ||
+        unit.tree == nullptr) {
+        return;
+    }
+    const auto found = program_->cacheUnits_.find(&unit);
+    if (found == program_->cacheUnits_.end() || !found->second.interfaceTypes) {
+        return;
+    }
+    const auto &info                               = found->second;
+    const std::vector<std::string> &typeTable      = info.interfaceTypes->entries();
+    const camel::compile::name::ModuleNames *names = nameTableFor(*unit.module);
+    if (names == nullptr) {
+        return;
+    }
+    camel::compile::cache::UnitInterface declared;
+    std::string why;
+    if (!camel::compile::cache::decodeUnitInterface(info.declaredInterfaceBytes, declared, why)) {
+        throw std::runtime_error(
+            "interface auxiliary rows of unit '" + unit.module->name() +
+            "' cannot be decoded: " + why);
+    }
+    const auto joinWith = [](const std::vector<std::string> &items, const char *separator) {
+        std::string out;
+        for (const std::string &item : items) {
+            if (!out.empty()) {
+                out += separator;
+            }
+            out += item;
+        }
+        return out;
+    };
+    const auto keyOf = [&](const std::string &namesJoined,
+                           const std::string &kind,
+                           const std::vector<std::string> &forms) {
+        return namesJoined + "|" + kind + "|" + joinWith(forms, ",");
+    };
+    std::unordered_map<std::string, camel::compile::name::ExportForm> exportFormOf;
+    for (const camel::compile::name::ExportEntry &entry : names->exports) {
+        exportFormOf[entry.name] = entry.form;
+    }
+    // What the unit's declarations state for each tag or resource row: the tag's places it
+    // applies to, its parameters with the kind each resolves to (a Value one names the entry of
+    // its type in the unit's type table, with the stable description that entry must hold), its
+    // type parameters and function type parameters, the aliases of an alias group and its
+    // condition; the resource's modifiers and the members of its group. The written type text is
+    // never a fact: a reader renders a Value parameter's type from the table entry.
+    struct ExpectedAux {
+        std::string name;
+        std::string kind;
+        bool usable = false;
+        std::string gap;
+        std::uint8_t on   = 0;
+        std::uint8_t mods = 0;
+        std::vector<AuxParamFact> params;
+        std::vector<std::string> typeParams;
+        std::vector<std::string> fparams;
+        std::vector<std::string> aliases;
+        std::vector<std::string> members;
+        bool hasWhen = false;
+        std::string whenHex;
+        bool consumed = false;
+    };
+    std::unordered_map<std::string, std::vector<ExpectedAux>> expectedByKey;
+    const auto expectedRowForm = [&](const std::string &name) {
+        const auto form = exportFormOf.find(name);
+        return name + ":" +
+               std::string(exportFormWord(
+                   form == exportFormOf.end() ? camel::compile::name::ExportForm::None
+                                              : form->second));
+    };
+    for (const auto &[ident, tagId] : unit.module->declaredTags()) {
+        ExpectedAux expected;
+        expected.name                     = ident;
+        expected.kind                     = "tag";
+        expected.usable                   = true;
+        const camel::core::tag::Decl *tag = camel::core::tag::get(tagId);
+        if (tag == nullptr) {
+            expected.usable = false;
+            expected.gap    = "its declaration is not in the tag registry";
+        } else {
+            expected.on         = static_cast<std::uint8_t>(tag->on);
+            expected.typeParams = tag->typeParams;
+            expected.fparams    = tag->functionTypeParams;
+            for (const Reference &alias : tag->aliases) {
+                expected.aliases.push_back(alias.toString());
+            }
+            expected.hasWhen = !tag->when.empty();
+            expected.whenHex = hexOfBytes(tag->when);
+            const std::vector<camel::core::tag::ParamType> *resolved =
+                unit.module->tagParameterTypes(tagId);
+            if (!tag->params.empty() &&
+                (resolved == nullptr || resolved->size() != tag->params.size())) {
+                expected.usable = false;
+                expected.gap    = "its parameter types were not resolved";
+            }
+            for (std::size_t i = 0; expected.usable && i < tag->params.size(); ++i) {
+                AuxParamFact param;
+                param.name = tag->params[i].name;
+                param.kind = (*resolved)[i].kind;
+                if (param.kind == camel::core::tag::ParamTypeKind::Value) {
+                    camel::core::type::Type *type = (*resolved)[i].type;
+                    std::string encoded;
+                    std::string detail;
+                    camel::core::type::Type *decoded = nullptr;
+                    if (type == nullptr ||
+                        !camel::core::type::encodeStableType(type, encoded, detail) ||
+                        !camel::core::type::decodeStableType(encoded, decoded, detail, nullptr) ||
+                        decoded == nullptr || decoded->toString() != type->toString()) {
+                        expected.usable = false;
+                        expected.gap    = "the stable type grammar cannot state its parameter '" +
+                                          param.name + "': " + detail;
+                        break;
+                    }
+                    std::uint32_t index = 0;
+                    if (!info.interfaceTypes->indexOf(type->typeId(), index, detail) ||
+                        index == 0) {
+                        expected.usable = false;
+                        expected.gap    = "its parameter '" + param.name +
+                                          "' has no entry in the unit's type table: " + detail;
+                        break;
+                    }
+                    param.hasTypeIndex = true;
+                    param.typeIndex    = index;
+                    param.typeEntry    = std::move(encoded);
+                }
+                expected.params.push_back(std::move(param));
+            }
+        }
+        expectedByKey[keyOf(ident, "tag", {expectedRowForm(ident)})].push_back(std::move(expected));
+    }
+    for (const auto &[name, resource] : unit.module->resources()) {
+        ExpectedAux expected;
+        expected.name   = name;
+        expected.kind   = "resource";
+        expected.usable = true;
+        for (std::size_t i = 0; i < camel::parse::ast::kResourceModifierCount; ++i) {
+            if (resource.modifiers.hasModifier(i)) {
+                expected.mods |= static_cast<std::uint8_t>(1u << i);
+            }
+        }
+        for (const Reference &member : resource.members) {
+            expected.members.push_back(member.toString());
+        }
+        expectedByKey[keyOf(name, "resource", {expectedRowForm(name)})].push_back(
+            std::move(expected));
+    }
+    const auto positionsText = [](std::uint8_t bits) {
+        std::string out;
+        for (int bit = 0; bit < 5; ++bit) {
+            const auto position = static_cast<camel::core::tag::Position>(1u << bit);
+            if ((bits & static_cast<std::uint8_t>(position)) == 0) {
+                continue;
+            }
+            if (!out.empty()) {
+                out += ",";
+            }
+            out += std::string(camel::core::tag::positionName(position));
+        }
+        return out.empty() ? std::string("-") : out;
+    };
+    const auto modifiersText = [](std::uint8_t bits) {
+        std::string out;
+        for (std::size_t i = 0; i < camel::parse::ast::kResourceModifierCount; ++i) {
+            if ((bits & static_cast<std::uint8_t>(1u << i)) == 0) {
+                continue;
+            }
+            if (!out.empty()) {
+                out += ",";
+            }
+            out += std::string(camel::parse::ast::kResourceModifierWords[i]);
+        }
+        return out.empty() ? std::string("-") : out;
+    };
+    const auto paramsText = [](const std::vector<AuxParamFact> &params) {
+        std::string out;
+        for (const AuxParamFact &param : params) {
+            if (!out.empty()) {
+                out += ";";
+            }
+            out += param.name + ":" + tagParamKindWord(param.kind);
+            if (param.hasTypeIndex) {
+                out += ":" + std::to_string(param.typeIndex);
+            }
+        }
+        return out.empty() ? std::string("-") : out;
+    };
+    std::vector<std::string> problems;
+    std::vector<std::string> gaps;
+    std::size_t tagRows      = 0;
+    std::size_t resourceRows = 0;
+    std::size_t compared     = 0;
+    const auto reportProblem = [&](const std::string &names,
+                                   const std::string &kind,
+                                   const std::string &item,
+                                   const std::string &got,
+                                   const std::string &want) {
+        problems.push_back(
+            "row [" + names + " kind=" + kind + "] " + item + ": the row states '" + got +
+            "', the declaration states '" + want + "'");
+    };
+    const auto compareList = [&](const std::string &names,
+                                 const std::string &kind,
+                                 const char *item,
+                                 bool has,
+                                 const std::vector<std::string> &got,
+                                 const std::vector<std::string> &want) {
+        if (!has || got != want) {
+            reportProblem(
+                names,
+                kind,
+                item,
+                has ? (got.empty() ? std::string("-") : joinWith(got, ",")) : std::string("(none)"),
+                want.empty() ? std::string("-") : joinWith(want, ","));
+        }
+    };
+    for (const std::string &line : declared.declarations.rows) {
+        CatalogueRow row;
+        if (!parseCatalogueRow(line, row)) {
+            throw std::runtime_error(
+                "interface rows of unit '" + unit.module->name() +
+                "': a row cannot be read: " + line);
+        }
+        if (row.kind != "tag" && row.kind != "resource") {
+            continue;
+        }
+        (row.kind == "tag" ? tagRows : resourceRows) += 1;
+        auto &bucket = expectedByKey[keyOf(row.names, row.kind, row.forms)];
+        if (bucket.empty()) {
+            // A tag or resource row no declaration of the unit states facts for: a row a reader
+            // parses from its source span. It is counted as unstated so a lost declaration is not
+            // read as a plain row.
+            gaps.push_back(
+                "row [" + row.names + " kind=" + row.kind +
+                "]: no declaration states facts for it, so a reader parses its source span");
+            continue;
+        }
+        ExpectedAux *match = nullptr;
+        for (ExpectedAux &expected : bucket) {
+            if (!expected.consumed) {
+                match = &expected;
+                break;
+            }
+        }
+        if (match == nullptr) {
+            problems.push_back(
+                "row [" + row.names + " kind=" + row.kind + "] states facts no declaration states");
+            continue;
+        }
+        match->consumed           = true;
+        const std::string rowKind = row.kind;
+        if (!match->usable) {
+            gaps.push_back("declaration [" + row.names + " kind=" + rowKind + "]: " + match->gap);
+            continue;
+        }
+        ++compared;
+        if (rowKind == "tag") {
+            if (!row.hasOn || row.on != match->on) {
+                reportProblem(
+                    row.names,
+                    rowKind,
+                    "on",
+                    row.hasOn ? positionsText(row.on) : "(none)",
+                    positionsText(match->on));
+            }
+            bool paramsAgree = row.hasParams && row.params.size() == match->params.size();
+            if (paramsAgree) {
+                for (std::size_t i = 0; i < match->params.size(); ++i) {
+                    if (!row.params[i].sameKindAs(match->params[i]) ||
+                        row.params[i].hasTypeIndex != match->params[i].hasTypeIndex ||
+                        row.params[i].typeIndex != match->params[i].typeIndex) {
+                        paramsAgree = false;
+                        break;
+                    }
+                }
+            }
+            if (!paramsAgree) {
+                reportProblem(
+                    row.names,
+                    rowKind,
+                    "params",
+                    row.hasParams ? paramsText(row.params) : std::string("(none)"),
+                    paramsText(match->params));
+            }
+            // A Value parameter's type index names an entry of the unit's type table: the entry
+            // must hold the type the declaration resolved (the same comparison a signature index
+            // gets), so a row naming another entry is not read as the right type.
+            for (std::size_t i = 0;
+                 row.hasParams && i < row.params.size() && i < match->params.size();
+                 ++i) {
+                const AuxParamFact &want = match->params[i];
+                if (!want.hasTypeIndex || !row.params[i].hasTypeIndex) {
+                    continue;
+                }
+                const std::string rowEntry =
+                    row.params[i].typeIndex >= 1 && row.params[i].typeIndex <= typeTable.size()
+                        ? hexOfBytes(typeTable[row.params[i].typeIndex - 1])
+                        : std::string("(no entry)");
+                const std::string wantEntry = hexOfBytes(want.typeEntry);
+                if (rowEntry != wantEntry) {
+                    reportProblem(
+                        row.names,
+                        rowKind,
+                        "param " + want.name + " type",
+                        "index " + std::to_string(row.params[i].typeIndex) + " " + rowEntry,
+                        "index " + std::to_string(want.typeIndex) + " " + wantEntry);
+                }
+            }
+            compareList(
+                row.names,
+                rowKind,
+                "typeparams",
+                row.hasTypeParams,
+                row.typeParams,
+                match->typeParams);
+            compareList(row.names, rowKind, "fparams", row.hasFparams, row.fparams, match->fparams);
+            compareList(row.names, rowKind, "aliases", row.hasAliases, row.aliases, match->aliases);
+            if (match->hasWhen) {
+                if (!row.hasWhen || row.whenHex != match->whenHex) {
+                    reportProblem(
+                        row.names,
+                        rowKind,
+                        "when",
+                        row.hasWhen ? row.whenHex : "(none)",
+                        match->whenHex);
+                }
+                // A tag declaration lowers to no node, so it has no condition root flag: a row
+                // states `whenroot=0` and a reader reads it as false.
+                if (!row.hasWhenRoot || row.whenRoot) {
+                    reportProblem(
+                        row.names,
+                        rowKind,
+                        "whenroot",
+                        row.hasWhenRoot ? (row.whenRoot ? "1" : "0") : "(none)",
+                        "0");
+                }
+            } else if (row.hasWhen || row.hasWhenRoot) {
+                reportProblem(
+                    row.names,
+                    rowKind,
+                    "when",
+                    row.hasWhen ? row.whenHex : "(none)",
+                    "(none)");
+            }
+        } else {
+            if (!row.hasMods || row.mods != match->mods) {
+                reportProblem(
+                    row.names,
+                    rowKind,
+                    "mods",
+                    row.hasMods ? modifiersText(row.mods) : "(none)",
+                    modifiersText(match->mods));
+            }
+            compareList(row.names, rowKind, "members", row.hasMembers, row.members, match->members);
+        }
+    }
+    // Declarations no row answered: every tag or resource declaration the rows do not state is
+    // one the catalogue lost.
+    for (auto &[key, bucket] : expectedByKey) {
+        for (ExpectedAux &expected : bucket) {
+            if (!expected.consumed) {
+                problems.push_back(
+                    "declaration [" + expected.name + " kind=" + expected.kind +
+                    "] has no row that states it");
+            }
+        }
+    }
+    if (!problems.empty()) {
+        std::string message = "interface auxiliary rows of unit '" + unit.module->name() +
+                              "' disagree with its declarations:";
+        for (const std::string &problem : problems) {
+            std::fprintf(
+                stderr,
+                "interface-aux-rows-problem: unit=%s %s\n",
+                unit.module->name().c_str(),
+                problem.c_str());
+            message += " " + problem + ";";
+        }
+        throw std::runtime_error(message);
+    }
+    for (const std::string &gap : gaps) {
+        std::fprintf(
+            stderr,
+            "interface-aux-rows-gap: unit=%s %s\n",
+            unit.module->name().c_str(),
+            gap.c_str());
+    }
+    std::fprintf(
+        stderr,
+        "interface-aux-rows: unit=%s rows=%zu tag=%zu resource=%zu compared=%zu unstated=%zu\n",
+        unit.module->name().c_str(),
+        declared.declarations.rows.size(),
+        tagRows,
+        resourceRows,
         compared,
         gaps.size());
 }
@@ -5278,6 +5812,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             declarationOnly.segmentCount   = 0;
             if (getEnvIfSet("CAMEL_TEST_INTERFACE_ROWS").has_value()) {
                 checkInterfaceRowFacts(*unit);
+                checkInterfaceAuxFacts(*unit);
             }
             // The declaration rows name their signatures by the unit's type table even when the
             // record carries no body graph: the table is what a reader resolves those indices in.
@@ -5732,6 +6267,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         body.operatorTable       = std::move(operatorUris);
         if (getEnvIfSet("CAMEL_TEST_INTERFACE_ROWS").has_value()) {
             checkInterfaceRowFacts(*unit);
+            checkInterfaceAuxFacts(*unit);
         }
         body.typeTable           = typeWriter.entries();
         const auto sourceContext = context_ ? context_->sourceContext() : nullptr;

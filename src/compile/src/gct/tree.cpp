@@ -144,6 +144,19 @@ void Tree::addTagDeclaration(DeclaredAux declaration) {
     tagDeclarations_.push_back(std::move(declaration));
 }
 
+void Tree::setTagParamTypes(
+    const std::string &name, const std::vector<camel::core::tag::ParamType> &types) {
+    for (DeclaredAux &declaration : tagDeclarations_) {
+        if (declaration.name != name) {
+            continue;
+        }
+        for (size_t i = 0; i < declaration.tagParams.size() && i < types.size(); ++i) {
+            declaration.tagParams[i].type = types[i];
+        }
+        return;
+    }
+}
+
 void Tree::addResourceDeclaration(DeclaredAux declaration) {
     resourceDeclarations_.push_back(std::move(declaration));
 }

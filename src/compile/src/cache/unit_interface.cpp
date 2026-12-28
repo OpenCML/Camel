@@ -235,7 +235,10 @@ namespace {
 
 /// One catalogue row as the fingerprint reads it: the fields that count, in their written order.
 /// The facts a row states for its rule are part of the row's interface -- a change in them is a
-/// change in what the record declares -- so they count beside the name, kind, form and hash.
+/// change in what the record declares -- so they count beside the name, kind, form and hash. A
+/// tag or resource row's facts count the same way: a reader rebuilds the declaration from them,
+/// and a change in what the declaration holds is a change in the interface. The condition text
+/// (`when`) is no counted field: it is part of the declaration text the row's hash states.
 std::string catalogueRowForFingerprint(const std::string &row) {
     std::string out;
     std::size_t begin = 0;
@@ -249,7 +252,10 @@ std::string catalogueRowForFingerprint(const std::string &row) {
                              field.starts_with("forms=") || field.starts_with("hash=") ||
                              field.starts_with("load=") || field.starts_with("uri=") ||
                              field.starts_with("sig=") || field.starts_with("arity=") ||
-                             field.starts_with("with=");
+                             field.starts_with("with=") || field.starts_with("on=") ||
+                             field.starts_with("params=") || field.starts_with("typeparams=") ||
+                             field.starts_with("fparams=") || field.starts_with("aliases=") ||
+                             field.starts_with("mods=") || field.starts_with("members=");
         if (counted) {
             if (!out.empty()) {
                 out += ' ';

@@ -25,6 +25,20 @@
  * none of these fields carries none of them, and a declaration whose signature names a type
  * variable or whose rule applies under a condition is stated plain and read from its source span.
  *
+ * A tag or resource declaration's row also states the facts of its declaration instead of its
+ * text. A tag's row carries the places it applies to (`on`, the words `func`, `type`, `field`,
+ * `nodes`, `param` in that order, `-` for none), its parameters (`params`: `name:kind` items
+ * separated by `;`, the kind one of `value`, `function`, `type-parameter`, `unresolved`; a `value`
+ * parameter names the entry of its type in the unit's type table as a third segment, 1 based, the
+ * same table a signature index names), its type parameters (`typeparams`), the function type
+ * parameters its condition selects (`fparams`), the member tags of an alias group (`aliases`), its
+ * condition (`when`, the text's hex) and whether that condition applies to the root function
+ * (`whenroot`, always 0: a tag declaration lowers to no node). A resource's row carries its
+ * modifiers (`mods`, the source words in the order `unordered`, `idempotent`, `overwriting`,
+ * `readonly`, `observed`, `exclusive`, `-` for none) and the members of its group (`members`). The
+ * written type text is not a field: a reader renders a value parameter's type from the table entry.
+ * A declaration whose facts cannot be stated stays a plain row and is read from its source span.
+ *
  * A plain declaration's text hash is taken over its tokens in order, each followed by a newline:
  * the comments and the white space between them are no part of it (units.cn.md 4.2: positions and
  * comments are not part of the interface fingerprint). A template (a generic function) and a rule
@@ -43,8 +57,9 @@
  *
  * The row's span and its parsed text's hash are carried by the interface but are no part of the
  * fingerprint (they are grouped with the parser's other inputs, the namespace and the `using`
- * bindings). The fingerprint counts a row's `names`, `kind`, `forms`, `hash` and `load`, the type
- * facts its row states, and every inferred fact.
+ * bindings). The fingerprint counts a row's `names`, `kind`, `forms`, `hash` and `load`, the facts
+ * its row states (a native declaration's type facts, a tag's or resource's declaration facts), and
+ * every inferred fact.
  *
  * The inferred facts (`inferred`) are what a declaration does not write and a consumer reads:
  * the result type a body inferred, the effect summary, the arrangement fact, the top-level values a
@@ -73,8 +88,12 @@ inline constexpr std::string_view kDeclarationsMagic = "CAMELCMD";
 /// added. Version 3 is the catalogue and the inferred facts, a native declaration's row naming its
 /// signature by the stable description's hex. Version 5: a row's `sig` is an index into the unit's
 /// type table, which the record carries with the rows, and the row states the URI and call form of
-/// a native declaration; a record written before it is read from the unit's source.
-inline constexpr std::uint32_t kDeclarationsVersion = 5;
+/// a native declaration; a record written before it is read from the unit's source. Version 6: a
+/// tag's or resource's row states the facts of its declaration (`on`, `params`, `typeparams`,
+/// `fparams`, `aliases`, `when` for a tag; `mods`, `members` for a resource), and a `params` item
+/// names a value parameter's type by its entry in the unit's type table; a record written before
+/// it is read from the unit's source.
+inline constexpr std::uint32_t kDeclarationsVersion = 6;
 
 /// The declaration facts of one unit.
 struct UnitDeclarations {
