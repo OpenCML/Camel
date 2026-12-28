@@ -2183,3 +2183,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **第一笔 `fe57f627ad` 未绿、未交回**：表重建改用新遍历后，`autodiff_library_reverse+envtable`、`-Backends all`、`-Check ast-hashes,process-traces,check-doc-links`：`[SUMMARY] total: 167, pass: 162, fail: 5`；RUN_EXIT=1；5 红 = grad_after_inline nvm/fvm/jit（同一错误，key 仍解析不到）+ two_loops nvm/fvm（表内已知红）。**现判：表重建遍历从旧表条目按值走，走不到「只有按名静态值才指到的新图」**，所以表仍缺 prelude 链接；正加诊断确认「没走到新图」还是「home 表算错（外层链 vs 同表继承）」。
 - `e051691937e` = 临时诊断笔（在 fe57f627ad 上只加打印），诊断完即撤、不作交付；1108 仍 parked @85f7cc61c0；第二笔不动，第一笔绿并交回后再另起枝。
 - 我答：诊断方向同意；若遍历走不到新图，**遍历从图节点出发（by-name 调用 + 静态区 by-name 函数值都收），不从旧表条目按值走**；第一笔格林才交回；**批 14 不等它、先单枝 1115 甲-1 起**（已告 seat-1）。
+
+## 2026-12-29T07:50+08:00 空槽补 1101：lane-p6-audit 复用接 C-1216-1101（tiles everyDirectCall 按名静态引用漏判）；树 tangent-tuple @7189876615
+- 提醒：dev 槽 13/14、空 1；27 张卡没人做。按线次序挑 **C-1216-1101**（defects，974 同类隐患）：`shape_metadata.cpp:34 everyDirectCall` 用 `graph->staticGraphRefs()`（by-value 视图）判「是否被当函数值持有」，by-name 静态引用会漏；需 program-aware 静态视图（或复用 reachable 按名解析）；**先只读确认漏判例再修**；done：不漏判、一例钉住、`-Changed` NEW 0、规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。基线按 D-1229-77（工具自己补齐；不含 d524d19e02 则非 fvm 红对 385 表核）。
+- 工作树：把 1119 已交回的 `tangent-tuple` 池位复用（旧租约过期接管；`-Reuse ... -Branch lane/C-1216-1101-tiles-by-name -Base origin/integration`；现 @7189876615、树净、hooks ready）；1119 枝未合仍在（批 15 pin 151415e53510）。车道 lane-p6-audit（inactive→复用）接 task-22，绑 dev/C-1216-1101。卡 1119 待批 15 落点后关。
