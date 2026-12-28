@@ -868,3 +868,7 @@
 - **1104 后续**：1104 车道报 agree_with_fvm 失败因 cpp 还不译流类型（5 条旧 cpp 红本在底）；撤 expect.txt 行 → 新尖 d1fd8098a61（但**从 7d5 重写、5960 不是其祖先**）→ **合进 integration 不会删批 10 带进的 5 行** → 已令做成 `5960adfbf5` 的子提交（树同 3269ceca49），交回尖待定，进批 11。**`feat/trans/cpp.agree_with_fvm` 是 tier=slow**，所以该 5 行只影响 slow 读数、不进晋级快层红表。
 - **384**（pin 4ad7e85a0d，job 20261228-202322-4ad7e85a）在跑；**385** 已叫 seat-2 排 watcher（384 done → 取届时最新批落点，**不预钉 1b2611159eff**，可能批 11 先落）。
 - **批 11 候**：1104 交回尖（5960 之上）、1050（只编过+点名三计划+自己新用例）、1096（在 47016a50b 上合成）、1062（换底解 builder_cache/builder_call 冲突后点名）、1082/1066、1086、1024、1107。
+
+## 2026-12-29T04:38+08:00 385 已排队（seat-2 watcher；不预钉 1b2611159eff）；384 在跑（04:35 measure 12m10s）
+- **385 排队**：watcher job `pwsh-8c2959ee891d4999`、脚本 `D:\Temp\merge-seat-2\queue-385.ps1`、日志 queue-385.log；逻辑：每 20 s `promote.mjs status 20261228-202322-4ad7e85a --allow-stale-tool` → `phase done` → fetch → 等尖含 4ad7e85a0d（is-ancestor rc=0）→ 尖本身是批落点（`Merge lane/… into integration`/`Merge the batch built at …`，两父）就取尖，否则取 first-parent 链上最新批落点 → 核 pin 两父、is-ancestor 4ad7e85a0d、tool diff pin..tip=0 → 座位树 checkout 到尖 → `promote.mjs start --publish --tip <pin>`（rc=3 锁未放 20 s 重试）。批 10 落点 1b2611159eff 只是「届时含它即取」之一，不硬钉。
+- **384**：job 20261228-202322-4ad7e85a、pin 4ad7e85a0d、run 20261229_042326_47608_byog、build slot 0；04:35 phase measure elapsed 12m10s；现尖 1b2611159eff（批 10）。
