@@ -621,3 +621,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-29T07:30+08:00 fsh-dev 修复已落 `c2234dbe6f`/`33d4bcd2e20d`；先合者=fast-lane watcher；带 check-node-kind-switch 的运行仍待观察
 - 决策者 D-1229-85 的修复（`facf46ecd1`，读编译树的检查改到编译刚完、放位前跑）已进 integration：`06e8d02f54e6`（07:14:03）→ `c2234dbe6f`（07:19:15）；后 seat-1 重并空合并 `33d4bcd2e20d`（树同 `a8f82fd7f2ab`）。**先合者不是席位而是 fast-lane watcher**（pid 67352，`scripts/fast-lane.mjs --seat fast-lane --watch`，自动合 fsh-dev），不是 2 号位（2 号位在跑 390）。
 - **头一趟带 `check-node-kind-switch` 的运行还没看到**：批次 AW 的最小运行没带 `-Check`（`slotCheckList` 空），所以没跑；等下一趟正常批或点名带该检查的车道；到时记占位多久、那几行检查结果是否照常出现在汇总里，回报决策者。
+
+## 2026-12-29T07:34+08:00 D-1229-87：不等换底，用含 bdebf77f7b 的工具 + -Path 跑自己的树；先由 lane-prl-each 试一趟
+- 决策者（07:30）：**仍有 4 条车道在排编译位、最久 15 分钟**——各车道用的是自己树里的旧工具，编完仍占着位跑测试。**不用等换底**：从下一趟起用**已含 `bdebf77f7b` 的那份 `camel-remote.ps1`（合并位或主线尖的检出）加 `-Path` 指向自己的树**来跑，马上能编完放位；**先由一条车道试一趟**，确认读的是自己的树和提交、检查结果行照常出现，再告诉其余车道；若 `-Path` 这样用不成，贴报错原文；**在跑的不要停**。
+- 我：已派 **lane-prl-each** 试（其下一趟 `-Changed`）：`pwsh -NoProfile -File "D:\Projects\Camel-wt\docs\internal\tools\camel-remote.ps1" -Path "D:\Projects\Camel-wt\prl-each" -Build release -Changed -Tier fast -Check …`（备选 `merge-seat-1` 检出；两份检出都含修复：docs 尖含 `33d4bcd2e20d` 内容，merge-seat-1 检出于 `33d4bcd2e20d`）；要它贴：读自己的树/提交原文、`check-node-kind-switch` 等检查结果行是否照常进汇总、编译位拿到→放出时长与放位时测试是否已起、-Path 报错原文（若有）。成功即广播其余车道。
+- **07:32:47 快照**：build 0=tree-debug-info（390，保留位）、1=agree-red（1090，07:28:41 起）、2=fn-values（1115，07:30:34）、3=fn-values-r2（1024，07:29:36）；test 1=debug-assertions（1098 中间读数）、2=call-record（1106，07:31:43）；队列已消化。带 `check-node-kind-switch` 的一趟仍未出现（prl-each 试跑即第一趟）。
