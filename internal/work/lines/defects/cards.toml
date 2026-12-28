@@ -64,3 +64,8 @@ done = "9 条慢红转绿（对 374/373 表 NEW 0）；规则 29/30；guards/AST
 id = "C-1216-1033"
 do = "375 唯一新红 benchmarks.rq3.rnn_residual.prl：forward_only 实跑 live_blocks=-1 bytes=-524288（期望 0）；fvm/nvm/jit 过；374 过；批 J 后出现，疑 1026 pullback LoopReaders 默认 true→false，次查 1011/982；复现、定因、修或回退。"
 done = "rnn_residual.prl 四后端绿（期望 0）；对 374 表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1034"
+do = "benchmarks/resnetbn/model.cml 与生成器不一致（gen_model_cml.py --check exit 1；main/run_benchmark 体）；最近改 benchmarks/resnetbn 为 0fec1561296 / ee550f53dc8 → 重生成或改回，model-generators 转绿。"
+done = "model-generators 转绿；重生成一次核 0 差；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
