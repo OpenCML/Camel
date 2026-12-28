@@ -1192,3 +1192,10 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 - **拟改（kernel 头注释）**：loop.h:21-25（值=末状态→限定无槽；有槽 `(state…, array…)`）；loop.h:25-26（Collection slots 段：源码会给、producer 也可给）；loop.h:141-142（0 unless…→有槽条件）；draft.h:1391-1393（setLoopCollectionCount：前端建图器就调）；graph.h:419-421（GCLoopRef 0 仅指不收集的 loop）；stored_kinds.h:60-67（值加无槽限定、给槽者写前端或 producer）。
 - **设计/内部页**：repetition.cn.md:36、design/structures/repetition.cn.md、internals/exec-relation.cn.md:52/54 与 GIR 一致不动；**frontend.cn.md:125 只写族 1（不假不全）→ 补半句「按序列读的声明状态与体尾 ... 摊开同样给槽」**，同笔改。
 - **答**：边界准——只改 5 处注释+frontend.cn.md:125 半句；语义/代码/markTerminalRecord 不动；探针可选（只读、host 特性目录、三族 collectionCount 一致作 evidence，不入枝）；卡 1119 已在 0e8e4663d0a；**679 落点闭卡后起 1119**（从届时尖切、自绑 dev/C-1216-1119；读数 -Changed 对届时尖 + guards/ast-hashes/traces）。
+
+## 2026-12-29T05:23+08:00 关卡 C-1216-1117（1b29108012）：批 12 落 1b291080128e；-Changed run 20261229_045834_33924_qkc2 74/71/0/3，NEW 0 对 380；点名 agree_with_fvm 253.59 s PASS、frontend.ast_record_changed PASS；AST 6523 行 0/0；expect.txt 462→470、field_name_missing.cml 删+11 行理由、cpp.plan 192→191；转 1090。
+
+## 2026-12-29T05:23+08:00 关卡 C-1216-679（1b29108012）：批 12 落 1b291080128e（ast_hashes 行在、无生成物冲突；moved-entries +3）；-Changed run 20261229_050113_57348_yvwh 365/245/1/119，NEW 0 对 383，唯一红=383 表旧 placement_without_a_device；新 3 条+jgir 1 条 PASS；开 1119。
+
+## 2026-12-29T05:27+08:00 批 12 落 1b291080128e：1117（8e8a39b96886）与 679（497167d02e71）已关；1113 候批 13
+- 1117 落 8e8a39b96886（第二父 6ea7ef4b6d），679 落 497167d02e71（第二父 6546e87245），同批 1104 落 04f9affa8ba9；整批 1b291080128e（05:21:48）。**679 moved-entries +3**（三个 gpu_scope.loop_body* 条目）。两卡已关。1113 d56682b950 候批 13。
