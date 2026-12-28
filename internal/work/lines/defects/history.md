@@ -2078,3 +2078,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **1062（lane-loop-delivery）**：已提交 cbb23ef92d（底 4d23dd8353，9 文件 +446/−191）；fast -Changed run 033902_26796_dzoz total 4818 pass 4800 fail 6（全 379 表内）、NEW 0 对 379、目标两例 PASS；慢层 -Changed (82 计划/752 条) 在跑；**merge-tree 对 0ab82b0df0 rc=1：`builder_call.cpp` 非生成物冲突**（integration 侧 1058 的 decide 段 vs 它的默认/调用位）→ 按 D-1229-44 **换底到含 974 的届时尖（估 04:18–04:22）后解冲突（两边语义都留）、range-diff、新底重跑 -Changed 逐名 [NEW]、pin=新读数 sha → 交回进批 10**。
 - **1102（lane-prl-each）**：枝尖 3ebb1d7720（ee7af5656a + (c) 笔 each.plan 头注释删 keyed 提法）；**按原基 7d5ccafd06 交回不换底**（22 笔 <100、382 表未变；merge-tree 对届时尖交回前算）；交回后按 D-1229-54 先答 1103 四问。**进批 10**。
 - **1080（lane-p6-audit）**：枝已合入 f1798b2958a 而卡还开；已问现状；若只剩等 1086 → 关 1080、开 1114（after=1086），车道转 679。
+
+## 2026-12-29T04:20+08:00 批 9 落 4ad7e85a0d（974 关）；批 10 候 1050/1096、1102、1104、1062、1082/1066、1086；1108 可起
+- 批 9 落 **4ad7e85a0d181982ed18525a7254873438c4fb1d**（04:19:13，EXIT=0；父 83de5a710d7 + e32ff9130e35；pin f056383e7a rc=0；builds 1、603.6 s；total 880.3 s；moved-entries 8984→8984）。关 974。
+- 1080 关（f1798b2958a；16/19 @example 绿、3 红全等 1086）→ 1114（red-tests，after 1086，gate-static 13/13）；lane-p6-audit 转 679（同线）。
+- **1108（lane-graph-fuse）现在可起**：974 已落 4ad7e85a0d → 从该尖切 `lane/C-1216-1108-<描述>`（树 rules-actions 或届时换树）、临时计数诊断、六处计数+tableOwning 准数、跑一趟 -Tier fast、**先交计数**。
+- **批 10 候**：1050（等换底到含 974 尖 4ad7e85a0d 重命名）+1096 合成；1102 步 1 @3ebb1d7720（原基 7d5ccafd06，交回即进）；1104 @5960adfbf5（原基 7d5ccafd06）；1062（换底到 4ad7e85a0d 解 builder_call.cpp 冲突后重测）；1082/1066（lane-reds-448）；1086（lane-rule-engine-b）。**已叫 seat-1 排批 10。**
