@@ -1139,6 +1139,15 @@ void GenerationalAllocatorWithGC::forEachLiveValueUnlocked(
     largeObjSpace_.iterateObjects(visit);
 }
 
+bool GenerationalAllocatorWithGC::valueSpaceHolds(void *pointer) const {
+    // The question the mark walks ask of each space, asked once for the mode: a word a type does
+    // not name is an object when a space that holds this mode's values holds it.
+    if (largeObjSpace_.contains(pointer)) {
+        return true;
+    }
+    return countMode_ ? countValues_.contains(pointer) : elderGenSpace_.contains(pointer);
+}
+
 GradedReadings GenerationalAllocatorWithGC::countSpaceReadings() const {
     return countValues_.readings();
 }

@@ -7,7 +7,8 @@
 // it is wholly empty and the pool is over its cap, a new thread takes an old cache off the table
 // before it makes one, a tight make-and-drop loop takes no process-wide lock, the cost of a
 // value does not grow with the number of values kept alive, a block released by another thread
-// does not grow the space, and a block is the allocation itself, 64-byte aligned.
+// does not grow the space, a word's space is answered without the pool's lock, and a block is
+// the allocation itself, 64-byte aligned.
 
 #include "camel/core/mm.h"
 #include "camel/core/mm/alloc/graded.h"
@@ -632,6 +633,53 @@ TEST(ValueSpace, a_value_released_by_another_thread_does_not_grow_the_space) {
     // The segments the space already had mapped (the pool of the cases before) stay; the run may
     // take at most one more, never one per batch.
     EXPECT_LE(maxMappedBytes, baseline.mappedBytes + mm::GradedAllocator::kSegmentBytes);
+}
+
+TEST(ValueSpace, contains_answers_from_the_segment_table_without_the_pool_lock) {
+    // A slot with no static type is classified by asking whether a space holds the word
+    // (rtdata's contentOfSlot, which the return of a call whose result is dropped runs); in
+    // Count mode that question goes to the count space on every such call, so its answer must
+    // not take the pool's lock the way the page and segment operations do. The table it reads
+    // is the mapped segments: an address in an unmapped segment is not in the space, and the
+    // segments that stay mapped keep answering after the one over the pool's cap went.
+    mm::GradedAllocator space(spaceConfig({64, 4096}));
+    const size_t capacity = space.classAt(1).capacity;
+    ASSERT_EQ(capacity, (mm::GradedAllocator::kPageBytes - 128) / 4096);
+
+    // Six segments' worth of blocks: one segment keeps the cache's retained empty page, the
+    // pool keeps four whole ones, and the last is unmapped.
+    const size_t perSegment = capacity * mm::GradedAllocator::kPagesPerSegment;
+    std::vector<void *> blocks;
+    blocks.reserve(6 * perSegment);
+    for (size_t i = 0; i < 6 * perSegment; ++i) {
+        void *block = space.alloc(4096, alignof(slot_t));
+        ASSERT_NE(block, nullptr);
+        blocks.push_back(block);
+    }
+    ASSERT_EQ(space.readings().segments, 6u);
+
+    const uint64_t locksBefore = space.readings().lockEntries;
+    size_t inSpace             = 0;
+    for (void *block : blocks) {
+        inSpace += space.contains(block) ? 1 : 0;
+    }
+    int outside = 0;
+    EXPECT_FALSE(space.contains(&outside));
+    EXPECT_EQ(space.readings().lockEntries, locksBefore);
+    EXPECT_EQ(inSpace, blocks.size());
+
+    for (void *block : blocks) {
+        space.free(block, 4096);
+    }
+    const mm::GradedReadings r = space.readings();
+    ASSERT_EQ(r.segments, 5u); // the retained page's segment and the pool's four
+    ASSERT_EQ(r.pooledSegments, 4u);
+    size_t stillInSpace = 0;
+    for (void *block : blocks) {
+        stillInSpace += space.contains(block) ? 1 : 0;
+    }
+    EXPECT_EQ(stillInSpace, 5 * perSegment);
+    EXPECT_EQ(space.readings().lockEntries, r.lockEntries);
 }
 
 TEST(ValueSpace, exit_gives_the_count_space_back) {

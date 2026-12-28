@@ -185,6 +185,15 @@ class GradedAllocator final : public IAllocator {
     std::vector<PageHeader *> freePages_;
     std::vector<Segment *> pooledSegments_;
 
+    // The mapped segment bases, dense from slot 0 and zero after the last one: the lock-free
+    // answer `contains` gives, the question a slot's content classification asks of every call
+    // whose result is dropped (camel/core/rtdata/slot_contract.cpp). Written under poolMutex_ (a
+    // mapped segment takes the first empty slot, an unmapped one gives the last slot's base to
+    // its own and clears that last slot); read without the lock. A reader that sees a base just
+    // cleared only compares addresses -- never dereferences -- so a stale entry says "inside a
+    // segment that was unmapped", which no live block is.
+    std::atomic<uintptr_t> segmentBases_[kMaxSegments]{};
+
     // Under cachesMutex_.
     ThreadCache *parkedCaches_ = nullptr;
     ThreadCache *liveCaches_   = nullptr;

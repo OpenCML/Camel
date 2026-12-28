@@ -300,6 +300,11 @@ class GenerationalAllocatorWithGC : public IAllocator {
     // Debugger / profiler: expose sub-regions (e.g. memory visualization).
     const GrowableFreeListAllocator &elderGenSpace() const { return elderGenSpace_; }
     const LargeObjectAllocator &largeObjSpace() const { return largeObjSpace_; }
+    /// Whether `pointer` is inside a space this mode's values live in: the count space in Count
+    /// mode, the elder space otherwise, and the large-object space in both. A caller that has a
+    /// word and no type asks this to classify it (rtdata's `contentOfSlot`); a caller naming a
+    /// space (the debugger, a sweep) asks that space.
+    bool valueSpaceHolds(void *pointer) const;
 
     // Major GC: collect the entire heap.
     void majorGC();

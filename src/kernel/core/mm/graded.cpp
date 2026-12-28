@@ -360,10 +360,42 @@ GradedAllocator::Segment *GradedAllocator::mapSegmentLocked() {
     }
     segments_.push_back(segment);
     mappedBytes_.fetch_add(kSegmentBytes, std::memory_order_relaxed);
+    // The table `contains` reads without the lock: the first empty slot, since the mapped bases
+    // stay dense from slot 0 (the count of segments is below kMaxSegments, checked above).
+    for (size_t i = 0; i < kMaxSegments; ++i) {
+        if (segmentBases_[i].load(std::memory_order_relaxed) == 0) {
+            segmentBases_[i].store(
+                reinterpret_cast<uintptr_t>(segment->base),
+                std::memory_order_release);
+            break;
+        }
+    }
     return segment;
 }
 
 void GradedAllocator::unmapSegmentLocked(Segment *segment) {
+    // The table gives the base's slot back: the last mapped base moves into the hole and the last
+    // slot is cleared, so the bases stay dense from slot 0 and a reader stops at the first empty
+    // slot. The moved base is published before the last slot is cleared; a reader that sees
+    // either order compares addresses only.
+    const uintptr_t base = reinterpret_cast<uintptr_t>(segment->base);
+    size_t count         = 0;
+    while (count < kMaxSegments && segmentBases_[count].load(std::memory_order_relaxed) != 0) {
+        ++count;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        if (segmentBases_[i].load(std::memory_order_relaxed) != base) {
+            continue;
+        }
+        const size_t last = count - 1;
+        if (i != last) {
+            segmentBases_[i].store(
+                segmentBases_[last].load(std::memory_order_relaxed),
+                std::memory_order_release);
+        }
+        segmentBases_[last].store(0, std::memory_order_release);
+        break;
+    }
     const auto it = std::find(segments_.begin(), segments_.end(), segment);
     if (it != segments_.end()) {
         segments_.erase(it);
@@ -918,10 +950,15 @@ void GradedAllocator::freeBulk(const std::vector<FreeRequest> &requests) {
 }
 
 bool GradedAllocator::contains(void *ptr) const {
+    // One address range check per mapped segment, on the dense base table: no lock, as the
+    // one-arena spaces' contains is (a dropped call result asks this question on the way out,
+    // camel/core/rtdata/slot_contract.cpp).
     const uintptr_t address = reinterpret_cast<uintptr_t>(ptr);
-    std::lock_guard<std::mutex> lock(poolMutex_);
-    for (const Segment *segment : segments_) {
-        const uintptr_t base = reinterpret_cast<uintptr_t>(segment->base);
+    for (size_t i = 0; i < kMaxSegments; ++i) {
+        const uintptr_t base = segmentBases_[i].load(std::memory_order_acquire);
+        if (base == 0) {
+            return false;
+        }
         if (address >= base && address < base + kSegmentBytes) {
             return true;
         }
