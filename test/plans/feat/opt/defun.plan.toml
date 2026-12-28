@@ -443,7 +443,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "defun.nested_signature.lowered"
-desc = "A program whose signatures hold one another is lowered in one pass: the outer signature says the middle family's enum where it wrote its function type, the middle says the inner one's, the call in the outer function dispatches over the tag, and the program prints what it prints without the pass."
+desc = "A program whose signatures hold one another is lowered in one pass: the signature of `twice` says the middle family's enum where it wrote its function type, the middle says the inner one's, and the call in `twice` dispatches over the tag. The outer function type has no family of its own: its only value is folded away before the freeze, and a dead value is not counted; the program prints what it prints without the pass."
 kind = "behavior"
 case = "../../../cases/opt/defun/nested_signature.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::opt", "std::stats", "std::nvm"]
@@ -451,9 +451,9 @@ expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
-assert(/^DEFUNCTIONALIZE types=3 values=6 calls=5 refused=0$/.test(summary), 'three families, together, nothing refused: ' + summary)
+assert(/^DEFUNCTIONALIZE types=2 values=5 calls=5 refused=0$/.test(summary), 'two families, together, nothing refused: ' + summary)
 const families = lines.filter((line) => line.startsWith("DEFUNCTIONALIZE type='"))
-assert(families.length === 3, 'three families: ' + JSON.stringify(families))
+assert(families.length === 2, 'two families: ' + JSON.stringify(families))
 const middle = families.find((line) => line.includes('(f: (x: int) => int, x: int) => int'))
 assert(middle !== undefined && middle.includes("variants='apply,apply_twice'"), 'the middle family holds its own two functions: ' + middle)
 assert(families.every((line) => !line.includes('wrap$')), 'no wrapper is made for any of them: ' + JSON.stringify(families))
