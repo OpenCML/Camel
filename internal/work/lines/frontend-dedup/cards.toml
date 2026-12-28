@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-1003"
-do = "两笔就关：① 缓存读回的选择与现走查不一致那一处（正确性问题，单独一笔，修好就进最近一批，不等记录段）；② NoMatch 即终局的记录段；其余 Undecided 不留在 1003（归 1014）。"
-done = "两笔各交回；-Changed 对 373 NEW 0（13 NEW 全消）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1005"
 do = "924 余 A6 1（429 op(n)!=null）：x==null 不是 == 组规则——记录写成对标签的测试、取反写在记录里、builder 照记录造，不留 nullComparison 自判；随批 6 删兜底一并定。"
 done = "429 归零；记录与建图一致；兜底默认路关闭、失效重问删净；①②③ 点名机制另卡；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"

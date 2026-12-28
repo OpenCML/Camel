@@ -435,3 +435,5 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-28T07:52+08:00 1025 的 -Changed 大跑（454 plan/6130 项）被 lane-nvm-residual 停掉让 1042 构建；不补跑（Q 批 + 晋级整层覆盖）
 - lane-nvm-residual：1025 的 -Changed 大跑（-Changed 规则选中 454 plan/6130 项，实际跑 7569 项）已跑 2168 pass/0 fail，但它占着 fn-values 的 host checkout，1042 的构建被 noslot（checkout held）挡住，用 `-Cancel -CancelCheckout` 停掉（state=cancelled，checkout 已释放）→ 1042 的 b5f869c500 构建在跑。**处置**：不补跑；Q 批已带 1025（seat-1 树 15:03 合入 3f5c2e825e），其余由晋级整层覆盖；已跑段写进交回；1042 读数可改点名计划 + 对 375 逐名比。
+
+## 2026-12-28T15:29+08:00 关卡 C-1216-1025（20bf13eb0c）：S5 续落 20bf13eb0cb8（合并 3f5c2e825e）；-Changed 大跑停于 2168 pass/0 fail，由晋级覆盖
