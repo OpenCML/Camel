@@ -13,3 +13,8 @@ after = ["C-1216-1086"]
 id = "C-1216-1119"
 do = "679 只记不改：src/kernel/include/camel/runtime/loop.h:141-142 注释称源码 loop 值不带 collection slot，与 GIR 矛盾（源码 loop 值带 collection slot，679 第一层根因）。改注释对齐 GIR，核 loop.h 与设计页同类说法。"
 done = "注释与 GIR/设计一致、无同类残留；编过+便宜检查（guards/AST/traces/doc-links）；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1122"
+do = "1066 改名漏声明：test/selection/moved-entries.json 补一行 refuses_a_stream_type→stream_value_translates（同程序 arms_consume_once.cml，派生行 split:false，why=1066 让流可译 D-1228-179 A）；只动声明表。"
+done = "声明行补上（derived、split:false、带 why）；check-moved-entries 与 scripts 自测绿；树净/枝尖/底/merge-tree；只动 moved-entries.json。"
