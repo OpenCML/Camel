@@ -677,3 +677,8 @@
 - **批 4 第二次（00:22:10，7 枝；1050 已令拿下但批次自身先 EXIT=2）**：00:27:03 停在前守卫 **ratchet**：`check-operator-uri-literals` 143→144（NEW FINDING），lane=1066：`src/stdlib/std/cpp/operator_rules.cpp` 加 `r["std:op/stream"]` 字面量、不在豁免名单；未推、席复位 88b5418a42；1050 只在丢弃的本地树。**1066 原样再进会被同 ratchet 拒**；已问决策者：`operator_rules.cpp` 属脚本自述「a module's lowering table」大族→加豁免名单+理由，还是 1066 改写法不用字面量；默认等决策者点头（工具行为归决策者）。期间 1066 车道做 1085 半页。
 - **批 4 第三次起（00:29:0x 实际起；00:28 那次起批命令 PowerShell 双引号串内 `"std:op/stream"` ParserError 未跑）**：**5 枝**（1073@df5291591f、1043@fb5ad1d68f、1067@f9e04cd5137、1070@a4538354c190、1028@f6efd542d2），现尖 `511bab92da`（fsh-dev docs 一笔 `Merge fsh-dev into integration`，父 88b5418a42+ab28af6af0，只 docs/design/modules/units.cn.md；fsh-dev c21f8d04a0），5 枝对现尖 merge-tree 全 rc=0 树 1c7404656e64/99b6f53fe13c/8595d8f148ad/25e8602d546a/567d9656f982；无 --allow-revert；1050/1066 出、1060 冻。
 - **批 5 计划**：974（bb36e32acf）与 1060（0734768f1e，授权）同批会在 `test/plans/feat/modules/module_cache_interface_rows.plan.toml` 冲突（974 by-name 文本 vs 1060 删 para；两种次序都冲，`--merge-base 14b08` 模拟）→ 默认：1060 先单独落（快车道判 no-compile 则快车道，否则单枝小批；--allow-revert 调用里只放 1060；落点后核 call_func.cpp blob==合并前尖）→ 974 换底到含 1060 的尖解那处、-Changed 新底重读 → 974 进批 5 主批。
+
+## 2026-12-29T00:55+08:00 D-1229-17：1066 用 kStreamOperatorUri；入批纪律；1066 豁免问结束
+- **1066 不加豁免**：内核已有 `kStreamOperatorUri`（`src/kernel/include/camel/core/operator_names.h:292`），`operator_rules.cpp` 改 `r[std::string(kStreamOperatorUri)]`，计数回 143；改一行 + 车道自跑 `node scripts/guards.mjs` + 重跑 std::cpp 流点名计划 → 新 sha 入批 5，**不跑整份 -Changed**。
+- **入批纪律**：入批只收交回里写明的那个 sha、且该 sha 的 -Changed 读数已出、无未登记新红；**1050 漏点 = 读数未出就按 pin 入批**（只核 merge-tree）。
+- 1060 单枝先落、974 换底解冲突再进批 5；1084 等 974 后起；1066 修好进批 5；1050 修好另排。

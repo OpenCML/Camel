@@ -40,12 +40,3 @@ id = "C-1216-1074"
 do = "查 379 新红 facts.arrangeable_fill_access（arrangeable_fill_access.cml，期望 exit 0 得 1）；378 时绿（用例与计划自 378 前未变）；查 378→379 间哪笔代码改动/哪两支交互把它弄红并修。"
 done = "该用例 exit 0；-Changed 对 379 逐名 NEW 0；规则 29（改期望带依据）/30；guards/AST/traces；树净、枝尖/底/merge-tree。"
 
-[[card]]
-id = "C-1216-1078"
-do = "同一源码同一例（impl_body_effect.body_within_declaration）有时跑内核（forward=1.0）有时跑体（forward=4.0）；体本就是语义、无合适内核时跑体允许、不改那行不加报错。40 次×四条件（基线/关缓存/setarch -R/并发 8）查不确定来源；四组不红就对比 380 与 80cd 两次红运行的构建与环境，写清后关到观察。"
-done = "根因写明（或四组不红时两次红运行的构建/环境对比）；按普通缺陷排、不压最前；观察后关。"
-
-[[card]]
-id = "C-1216-1083"
-do = "转置需求只算一次：需求表移出 TransposeState 成整次共用、probe 与真建读写；键=已提交图 GraphId+版本，切半用源图键+哪一半+参与位置（禁裸指针）；buildSplitGraph 切半同键共用、放长命草稿组；未定条目不当已定、递归互求到不再增长；两处 probe 循环合一。"
-done = "grad(vmap(sq)) 每（图,参与位置）需求只求一次、草稿图随不同成员线性；转置/vmap/jvp/nn 计划读数不变（期望不动）；报编译毫秒前后各一次；净行数不增；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
