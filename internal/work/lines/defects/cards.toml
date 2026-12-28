@@ -15,12 +15,6 @@ done = "grad_vjp_g_linear 四后端绿摘 known_fail（原负例→正例）；�
 after = ["C-1216-946"]
 
 [[card]]
-id = "C-1216-964"
-do = "grad_vmap_f 收尾（946 换墙后）：vmap 批提升过，transpose 拒 component（vjp.cml:192；被批提升的值里有函数成员，函数成员没有余切空间）。方向先核：函数作成员无余切时其余切位是空元组 ()，同函数作参数切向写 () 的规则（nested-transforms 2.5）；该按此给「没有东西要传」。"
-done = "核准方向并修：grad_vmap_f 四后端绿摘 known_fail（原负例→正例）；不靠放宽期望；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-after = ["C-1216-951", "C-1216-958"]
-
-[[card]]
 id = "C-1216-971"
 do = "过滤 computing each 过活动 stream/数组（p15/p18/p19）运行期 IndexOutOfRange，无点名拒绝（703 称已点名拒）；根因：pullback.cpp:2363 eachIsTheElement 把体=元素的 EACH 放进 identityEaches_，:2387 跳过 rewriteEach（:3503 过滤点名拒）；判该点名拒绝或补位置规则。"
 done = "定位并修或按 9.9 点名拒绝；点名用例；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
@@ -29,11 +23,6 @@ done = "定位并修或按 9.9 点名拒绝；点名用例；规则 29/30；guar
 id = "C-1216-972"
 do = "过滤 loop 收流/数组（p4/p13/p16）报 PassInternalError「Runtime graph 'X.fwd' has region 1 whose result is not a node of the graph」，无点名拒绝；for-clause 过滤（builder_control.cpp:2617 Keep）建图后区域结果不在图里；判图造错还是该点名拒绝。"
 done = "定位并修或按 9.9 点名拒绝；点名用例；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-977"
-do = "transforms::vjp_loop_state_unread_answers_zero.jit 间歇性红（917 发现）：无 917 的基 eb8c5ed41c 也红；同 binary 五跑 fail×3/pass/fail；15 跑 9 过 6 红全 .jit（prl 从不过）；stderr RuntimeDiag::IndexOutOfRange；同 744 症状类。"
-done = "定因并修或钉口径（何因使 .jit 间歇）；点名字例多跑稳定绿；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-981"
@@ -50,11 +39,6 @@ after = ["C-1216-959"]
 id = "C-1216-983"
 do = "966 回归（861 换底见 27 条 rules/RuleInvalid：modules.rules 23 + compile.rulesets 1 + transforms 3；float_combine condition 5 参 vs sides 5(2 const)）——查 966 登记路（with 参数从类型数 vs 声明；when/lhs 模板未定型）并修或 1 小时内撤 966。"
 done = "modules.rules/compile.rulesets/modules.rules_quant 点名绿；27 条逐条；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree；单独一批先合。"
-
-[[card]]
-id = "C-1216-986"
-do = "973 另见：p6j loop ... ->fold 直读 grad 撞 PassInternalError（order edge 进 region 的几何不变量 1 violation）；判归因并修或按名拒。"
-done = "按规格修或按名拒；四后端；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-987"
