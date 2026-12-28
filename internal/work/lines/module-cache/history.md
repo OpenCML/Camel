@@ -408,7 +408,7 @@
 
 ## 2026-12-29T00:51+08:00 关卡 C-1216-1043（fbf9aea9bb）：落 fbf9aea9bb（lane/C-1216-1043-attr-key-identity）：attr 键按身份、显示名回原名；两同名 tag 的 ATTR 键分开、facts 各归各家；-Changed 5401 项 NEW 0；AST 0 stale；guards/traces/doc-links 过；树净。
 
-## 2026-12-29T01:56+08:00 D-1229-29：1079① 即做（lane-moved-witness）；1091 开卡并改口径
+## 2026-12-29T01:52+08:00 D-1229-29：1079① 即做（lane-moved-witness）；1091 开卡并改口径
 - 1079 卡：①删 `module_source.cpp` 的 declarationChoiceText/dumpDeclarationChoices/CAMEL_TEST_DECLARATION_CHOICES 整段导出（601/606/688 调用点）；**现在就单独做一小笔**，②③留卡后做；原「三条读路径同声明」改由现有冷热对照用例看输出（规则 29 单列）；不往 check-env-switches ledger 添条目。派 lane-moved-witness（新枝从届尖；-Changed fast 期望 `registry.no_env_switches` 转绿）。
 - 新红 `defun.family_shape.by_structure` → **开 `C-1216-1091`**（module-cache；do 改口径：先读哪条断言不过/实际输出；嫌疑 1073 或闭包那几笔（1013 不排除）；若只是图上闭包数/间接调用数随建图变了说清为什么变，不直接改期望；派 lane-moved-witness 排在 1079 后）。
 - 卡表加两行 `compositions grad_vmap_f.fvm → C-1216-1083`、`compositions grad_vmap_f.prl → C-1216-1084`（与已册 .jit/.nvm 同一件事：grad(vmap(f)) 末尾停在被捕获的闭包）。
@@ -417,7 +417,7 @@
 ## 2026-12-29T01:54+08:00 D-1229-31：1091 最前、嫌疑 13c760ea65；383 发布等 1091 第一问
 - 决策者：1091 排 1079 前；嫌疑已定 1013 的 13c760ea65（「由树给出的行」定接口时效应未推/未推回；units.cn.md 4.1）；先答「效应有没有真的丢」（函数值存写 console 函数、调两次结果不用过 std::opt 看打印次数；与另一处写 console 交错看次序；no-cache/冷/热 各贴输出）；真丢立刻报、383 不发布；不改用例期望。修法在产出处：记录路径与源码路径读同一处。1092（两个 selftest）排 1091 答案后；1079① 排后。
 
-## 2026-12-29T02:00+08:00 1091 第一问答案：运行时效应没真丢；热缓存下 calls=0 函数值类型丢 `uses var console`（类型事实缺失，record 路径）
+## 2026-12-29T01:55+08:00 1091 第一问答案：运行时效应没真丢；热缓存下 calls=0 函数值类型丢 `uses var console`（类型事实缺失，record 路径）
 - 探针（lane-moved-witness；构建机 88zjwei，树/安装 `/home/zjwei/retained/tree-2724191469/latest` install rev eb866255e7，`git diff eb866255e7..f9e192c91a -- src` 空；探针 `/home/zjwei/camel-work/.tmp/C-1216-1091`；命令 `camel [--no-cache|--cache-root-only --cache-dir <dir>] probe.cml std::opt std::nvm`）：
   - ①函数值存写 console 函数、调两次结果不用：no-cache/冷/热 均 `PROBE1 announce`×2，EXIT=0。
   - ②与另一处写 console 交错：三跑均 `PROBE2 first / middle / first`，EXIT=0。
