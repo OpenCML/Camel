@@ -11710,91 +11710,144 @@ struct TypeChecker::Impl {
         return false;
     }
 
-    /// The case a value-level `match type` selects for a concrete subject. Returns null when the
-    /// subject is still open or a case this reading cannot answer (a guard that needs a value or a
-    /// tag whose answer is absent) leaves the selection open: an open selection records no type
-    /// rather than guessing one. A guard that is a predicate of type constants is answered here
-    /// the way a declaration's `when` condition is, so the arm it selects has a type like any
-    /// other. Shape and identity patterns are the type layer's; pack and array patterns this
-    /// reading does not spell and leave no case selected.
+    /// The three answers a `match type` case gives about a subject: it selects it, it does not,
+    /// or a part of the subject the case reads has not been settled yet -- and then this case
+    /// and every case after it wait. A shape pattern reads only the type's outside, a tag reads
+    /// the declaration the subject names, an identity reads the whole type; a part the case does
+    /// not name is never read, so a wildcard answers even for a subject nothing is known of.
+    enum class CaseAnswer { No, Yes, Wait };
+
+    /// The answer one case gives for a subject whose outside and inside may still hold
+    /// unevaluated parts (`Match<rules>[]` is an array whose element the type layer does not
+    /// compute here). A wildcard, or a shape the outside states, selects the case; a shape the
+    /// outside rules out does not; a shape with no stated outside waits. A tag is answered from
+    /// the subject's declaration, a subject that names none waits; an identity selects on an
+    /// equal type, does not when both types are settled and differ or when their stated outsides
+    /// differ, and waits when the subject may still become the pattern. An identity pattern whose
+    /// array rank or length is left open is read by the same spelling `Builder::typeCaseMatches`
+    /// uses (`T[..]` and `T[?]`).
+    CaseAnswer caseAnswerFor(const gct::node_ptr_t &caseNode, Type *subject) {
+        const uint16_t shapes    = camel::core::type::typeShapeBits(subject);
+        const uint16_t patterns  = caseNode->typeCasePatterns();
+        const bool outsideStated = typeOutsideStated(subject);
+        if ((patterns & shapes) != 0) {
+            return CaseAnswer::Yes;
+        }
+        bool wait = patterns != 0 && !outsideStated;
+        for (size_t tag = 0; tag < caseNode->typeCaseTagCount(); ++tag) {
+            const std::optional<bool> answer =
+                tagAnswerForType(caseNode->typeCaseTagAt(tag), subject);
+            if (!answer.has_value() || !outsideStated) {
+                wait = true;
+                continue;
+            }
+            if (*answer) {
+                return CaseAnswer::Yes;
+            }
+        }
+        for (size_t identity = 0; identity < caseNode->typeCaseTypeCount(); ++identity) {
+            Type *pattern = substituteTypeVars(caseNode->typeCaseTypeAt(identity), typeBindings_);
+            if (pattern == nullptr || containsTypeVar(pattern)) {
+                // A pattern that still names a type this instance does not bind is not read
+                // here: the selection stays open rather than skipping the arm, which would read
+                // as "this case does not select the subject".
+                return CaseAnswer::Wait;
+            }
+            // An identity pattern is exact (`case f32` does not select `f64`), except for an
+            // array whose rank or length the pattern leaves open: `T[..]` selects an array of
+            // any rank of that element type, the zero rank (the element itself) included, and
+            // `T[?]` a rank-one array of that element type whatever its length. This is the
+            // spelling `Builder::typeCaseMatches` reads.
+            if (pattern->openRank()) {
+                auto *want = static_cast<ArrayType *>(pattern);
+                if (subject->equals(want->elemType())) {
+                    return CaseAnswer::Yes;
+                }
+                if (subject->code() == TypeCode::Array) {
+                    auto *have = static_cast<ArrayType *>(subject);
+                    if (have->elemType()->equals(want->elemType())) {
+                        return CaseAnswer::Yes;
+                    }
+                    if (isConcrete(have->elemType())) {
+                        // The element is settled and differs: no rank makes it the pattern.
+                        continue;
+                    }
+                    wait = true;
+                    continue;
+                }
+                if (isConcrete(subject)) {
+                    continue;
+                }
+                wait = true;
+                continue;
+            }
+            if (pattern->code() == TypeCode::Array) {
+                auto *want = static_cast<ArrayType *>(pattern);
+                if (!want->anyRank() && want->rank() == 1 && want->extents()[0].isUnknown() &&
+                    subject->code() == TypeCode::Array) {
+                    auto *have = static_cast<ArrayType *>(subject);
+                    if (!have->anyRank() && have->rank() == 1 &&
+                        have->elemType()->equals(want->elemType())) {
+                        return CaseAnswer::Yes;
+                    }
+                }
+            }
+            if (subject->equals(pattern)) {
+                return CaseAnswer::Yes;
+            }
+            if (!outsideStated || !typeOutsideStated(pattern)) {
+                wait = true;
+                continue;
+            }
+            if (isConcrete(subject) && isConcrete(pattern)) {
+                // Both types are settled and they are not equal: this pattern cannot match.
+                continue;
+            }
+            if (subject->code() != pattern->code()) {
+                // The stated outsides differ, so the pattern cannot match whichever way the
+                // open parts fall.
+                continue;
+            }
+            wait = true;
+        }
+        return wait ? CaseAnswer::Wait : CaseAnswer::No;
+    }
+
+    /// The case a value-level `match type` selects. Returns null when the selection is still
+    /// open -- a case whose answer waits, or one this reading cannot answer (a guard that needs
+    /// a value, a tag whose answer is absent) -- so an open selection records no type rather
+    /// than guessing one. A subject whose type layer evaluation stops at an unevaluated part
+    /// (`Match<rules>[]` whose element is the build's) is read by what its outside states. A
+    /// guard that is a predicate of type constants is answered here the way a declaration's
+    /// `when` condition is, so the arm it selects has a type like any other. Shape and identity
+    /// patterns are the type layer's; pack and array patterns this reading does not spell and
+    /// leave no case selected.
     const gct::Node *selectedTypeMatchCase(const gct::node_ptr_t &node) {
         if (node == nullptr || node->size() < 2 || node->at(0) == nullptr) {
             return nullptr;
         }
         Type *subject = resolveTypeOf(node->at(0)->dataType(), node->at(0));
-        if (subject == nullptr || containsTypeVar(subject) || !isConcrete(subject)) {
-            return nullptr;
+        if (subject == nullptr) {
+            // The type layer states none of it: what is written here, with this walk's bindings
+            // applied, is what the cases are read against when it holds no `typeof` the walk
+            // could not name. A `typeof` placeholder left open is a type this stage does not
+            // state, not an unevaluated one.
+            Type *written = substituteTypeVars(node->at(0)->dataType(), typeBindings_);
+            if (written == nullptr || gct::hasTypeOfPlaceholder(written)) {
+                return nullptr;
+            }
+            subject = written;
         }
-        const uint16_t shapes = camel::core::type::typeShapeBits(subject);
         for (size_t i = 1; i < node->size(); ++i) {
             const gct::node_ptr_t &caseNode = node->at(i);
             if (caseNode == nullptr || caseNode->type() != gct::NodeKind::TCASE) {
                 continue;
             }
-            bool selected = (caseNode->typeCasePatterns() & shapes) != 0;
-            if (!selected) {
-                for (size_t tag = 0; tag < caseNode->typeCaseTagCount(); ++tag) {
-                    const std::optional<bool> answer =
-                        tagAnswerForType(caseNode->typeCaseTagAt(tag), subject);
-                    if (!answer.has_value()) {
-                        return nullptr;
-                    }
-                    if (*answer) {
-                        selected = true;
-                        break;
-                    }
-                }
+            const CaseAnswer answer = caseAnswerFor(caseNode, subject);
+            if (answer == CaseAnswer::Wait) {
+                return nullptr;
             }
-            if (!selected) {
-                for (size_t identity = 0; identity < caseNode->typeCaseTypeCount(); ++identity) {
-                    Type *pattern =
-                        substituteTypeVars(caseNode->typeCaseTypeAt(identity), typeBindings_);
-                    if (pattern == nullptr || containsTypeVar(pattern)) {
-                        // A pattern that still names a type this instance does not bind is not
-                        // read here: the selection stays open rather than skipping the arm, which
-                        // would read as "this case does not select the subject".
-                        return nullptr;
-                    }
-                    // An identity pattern is exact (`case f32` does not select `f64`), except for
-                    // an array whose rank or length the pattern leaves open: `T[..]` selects an
-                    // array of any rank of that element type, the zero rank (the element itself)
-                    // included, and `T[?]` a rank-one array of that element type whatever its
-                    // length. This is the spelling `Builder::typeCaseMatches` reads for the
-                    // cases this reading leaves open to the builder.
-                    if (pattern->openRank()) {
-                        auto *want = static_cast<ArrayType *>(pattern);
-                        if (subject->equals(want->elemType())) {
-                            selected = true;
-                            break;
-                        }
-                        if (subject->code() == TypeCode::Array) {
-                            auto *have = static_cast<ArrayType *>(subject);
-                            if (have->elemType()->equals(want->elemType())) {
-                                selected = true;
-                                break;
-                            }
-                        }
-                        continue;
-                    }
-                    if (pattern->code() == TypeCode::Array) {
-                        auto *want = static_cast<ArrayType *>(pattern);
-                        if (!want->anyRank() && want->rank() == 1 &&
-                            want->extents()[0].isUnknown() && subject->code() == TypeCode::Array) {
-                            auto *have = static_cast<ArrayType *>(subject);
-                            if (!have->anyRank() && have->rank() == 1 &&
-                                have->elemType()->equals(want->elemType())) {
-                                selected = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (subject->equals(pattern)) {
-                        selected = true;
-                        break;
-                    }
-                }
-            }
-            if (!selected) {
+            if (answer == CaseAnswer::No) {
                 continue;
             }
             if (const gct::node_ptr_t caseGuard = tree.caseGuardOf(caseNode);

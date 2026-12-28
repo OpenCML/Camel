@@ -34,6 +34,7 @@
 #include "const_eval_sequence.h"
 #include "gct/const_value.h"
 #include "typecheck/generics.h"
+#include "typecheck/type_oracle.h"
 
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/composite.h"
@@ -831,11 +832,17 @@ class ConstantEvaluator {
                 {},
                 "it asks a 'match type' about a type that is not known yet");
         }
-        // A type that still holds a type variable can often be read by its outside: `T[]` is an
-        // array whatever `T` becomes, and a case that names `Range` cannot match it. An arm is
-        // taken only when it matches for every type its variables can still become; an arm that
-        // may match some of them and not others stops the fold as Unknown, never as the `_` arm.
-        const bool subjectIsVariable = subject->code() == TypeCode::TypeVar;
+        // A type can often be read by its outside even when a part inside it is not settled:
+        // `T[]` is an array whatever `T` becomes, `Match<rules>[]` is an array whose element the
+        // build computes, and a case that names a shape reads only the outside. A case that
+        // names a type reads the whole type. An arm is taken only when it matches for every
+        // type the open parts can still become; an arm that may match some of them stops the
+        // fold as Unknown, never at the `_` arm after it.
+        const bool outsideStated = typecheck::typeOutsideStated(subject);
+        const auto settled       = [](Type *type) {
+            return type != nullptr && !containsTypeVar(type) && !containsTypeCall(type) &&
+                   !GCT::hasTypeOfPlaceholder(type);
+        };
         uint16_t shape = 0;
         if (subject->code() == TypeCode::Struct) {
             shape = GCT::typeCaseBit(GCT::TypeCaseKind::Struct);
@@ -867,11 +874,11 @@ class ConstantEvaluator {
             bool definitely            = (patterns & wildcard) != 0;
             bool maybe                 = false;
             if (!definitely) {
-                if (subjectIsVariable) {
-                    // A variable may turn into any type a shape pattern names.
-                    maybe = patterns != 0;
-                } else {
-                    definitely = (patterns & (shape | extra)) != 0;
+                definitely = (patterns & (shape | extra)) != 0;
+                if (!definitely && patterns != 0 && !outsideStated) {
+                    // The arm names a shape and the subject's outside is not settled yet: the
+                    // arm may still match what the open subject becomes.
+                    maybe = true;
                 }
             }
             for (size_t k = 0; !definitely && k < arm->typeCaseTypeCount(); ++k) {
@@ -882,16 +889,22 @@ class ConstantEvaluator {
                 }
                 if (typeEquals(subject, pattern)) {
                     definitely = true;
-                } else if (subjectIsVariable || containsTypeVar(pattern)) {
-                    // The two may still become one type; nothing here says which.
+                } else if (
+                    !outsideStated || !typecheck::typeOutsideStated(pattern) ||
+                    containsTypeVar(pattern)) {
+                    // The subject, the pattern or a part of either is not settled: the two may
+                    // still become one type, and nothing here says which.
                     maybe = true;
-                } else if (subject->code() == pattern->code() && containsTypeVar(subject)) {
-                    // Same outside shape, open inside (`T[]` against `int[]`): whether the
-                    // variables make them the same is not decided by the outside.
+                } else if (settled(subject) && settled(pattern)) {
+                    // Both types are settled and they are not equal: this pattern cannot match.
+                } else if (subject->code() != pattern->code()) {
+                    // The stated outsides differ: this pattern cannot match, whatever the open
+                    // parts become.
+                } else {
+                    // Same outside, open inside (`T[]` against `int[]`): whether the open parts
+                    // make them the same is not decided by the outside.
                     maybe = true;
                 }
-                // Otherwise the outside shapes differ: this pattern cannot match, whatever the
-                // variables are.
             }
             if (definitely) {
                 RoundGuard round(*this, node, armRound);
@@ -902,7 +915,7 @@ class ConstantEvaluator {
                     EvalProblem::TypeNotConcrete,
                     {},
                     "it asks a 'match type' about " + subject->toString() +
-                        ", which still has a type variable and a case that may match it");
+                        ", which is not settled yet and a case may match it");
             }
         }
         fail(

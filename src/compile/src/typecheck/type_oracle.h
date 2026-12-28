@@ -44,4 +44,11 @@ class TypeOracle {
 /// caller then leaves the type undecided. No graph builder is asked and nothing is recorded.
 camel::core::type::Type *evaluateTypeLayer(camel::core::type::Type *type);
 
+/// Whether a type's outside is known even when a part inside it is not: `Match<rules>[]` is an
+/// array whatever its element becomes, and a scalar says what it is. A type variable, an
+/// unevaluated type application, a guarded `match type`, a type constructor and a static error
+/// leave the outside open. A match-type case that names a shape reads only the outside; a case
+/// that names a type reads the whole type and waits for the open part.
+bool typeOutsideStated(const camel::core::type::Type *type);
+
 } // namespace camel::compile::typecheck

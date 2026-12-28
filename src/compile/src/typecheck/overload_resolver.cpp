@@ -815,6 +815,20 @@ ConditionAnswer checkWhen(
     return ConditionAnswer::Unknown;
 }
 
+/// The type a written type argument states, resolved as far as this stage can. A part that
+/// needs a compile-time value the checker does not hold (`Match<rules>` whose rule set is a
+/// value) leaves the type as it was written: what the type is outside that part is still stated
+/// (`Match<rules>[]` is an array), so the application is decided on it. A type whose outside is
+/// a type variable or an unevaluated application is not stated at all and leaves the candidate
+/// undecided.
+Type *statedTypeArgument(const ResolveEnv &env, Type *written, const gct::Node *writtenAt) {
+    Type *resolved = env.types != nullptr ? env.types->resolveType(written, writtenAt) : nullptr;
+    if (resolved == nullptr) {
+        resolved = written;
+    }
+    return typeOutsideStated(resolved) ? resolved : nullptr;
+}
+
 bool explicitTypeArguments(
     const UseSite &site, const Candidate &candidate, const ResolveEnv &env, Fit &fit,
     bool requireExplicit) {
@@ -842,11 +856,9 @@ bool explicitTypeArguments(
         return false;
     }
     for (size_t i = 0; i < site.explicitTypes.types.size(); ++i) {
-        Type *written = site.explicitTypes.types[i];
-        Type *resolved = env.types != nullptr
-                             ? env.types->resolveType(written, explicitTypeWrittenAt(site, i))
-                             : written;
-        if (!isConcrete(resolved)) {
+        Type *resolved =
+            statedTypeArgument(env, site.explicitTypes.types[i], explicitTypeWrittenAt(site, i));
+        if (resolved == nullptr) {
             fit.state = Fit::State::Undecided;
             return false;
         }
@@ -2230,11 +2242,8 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
         }
     }
     for (size_t i = 0; i < site.explicitTypes.types.size(); ++i) {
-        Type *written  = site.explicitTypes.types[i];
-        Type *resolved = env.types != nullptr
-                             ? env.types->resolveType(written, explicitTypeWrittenAt(site, i))
-                             : written;
-        if (!isConcrete(resolved)) {
+        if (statedTypeArgument(env, site.explicitTypes.types[i], explicitTypeWrittenAt(site, i)) ==
+            nullptr) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
@@ -2599,11 +2608,9 @@ Fit fitPredicate(const UseSite &site, const Candidate &candidate, const ResolveE
         return fit;
     }
     for (size_t i = 0; i < site.explicitTypes.types.size(); ++i) {
-        Type *resolved = env.types != nullptr ? env.types->resolveType(
-                                                    site.explicitTypes.types[i],
-                                                    explicitTypeWrittenAt(site, i))
-                                              : site.explicitTypes.types[i];
-        if (!isConcrete(resolved)) {
+        Type *resolved =
+            statedTypeArgument(env, site.explicitTypes.types[i], explicitTypeWrittenAt(site, i));
+        if (resolved == nullptr) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
