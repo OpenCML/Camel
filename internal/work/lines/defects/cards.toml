@@ -44,3 +44,8 @@ done = "全写明 with 的泛型函数作值/作 with 实参成立且记录写�
 id = "C-1216-1089"
 do = "tensor 原生算子（neg/multiply/subtract/add）在元素型 i8/i16/u8/u16/u32/u64 的候选判定与结果推断：int/f32 等能选，i8/u* Undecided/NoMatch（array_neg_neg 等 24 条，1063 的 2a）；签名 float[...]|number 是占位；先只读定位再修，不动 1063 参数路径。"
 done = "六元素型数组算术四例选定并推断出结果型；24 条转绿或逐条归既有；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1091"
+do = "1091：defun 报 family 类型取了同族纯端口（members.front() 按 TypeId 先到），冷热 TypeId 序不同→输出不同。修：族类型取各变体效应并集（原则 7.2，用文件里分派处已有那份；无变体族按声明）；报告与诊断共用小函数，members.front()->type->toString() 几处换掉；不改期望；另列 TypeId/指针次序影响输出图处。"
+done = "冷热同形、family_shape 转绿；效应并集只由程序决定；报告/诊断同一小函数；TypeId/指针次序影响输出图的处清单；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

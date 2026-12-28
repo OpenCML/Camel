@@ -1944,3 +1944,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T02:04+08:00 D-1229-34：1086 做法收简（检查器从期望具体函数型定类型实参写记录；建图器取具体实例后走普通函数部分应用）
 - 决策者：1086 那半允许做，**做法收简**——期望是具体函数类型时，检查器**从期望类型把类型实参定出来**（F 就是期望里的那个）写进记录；建图器照记录**先取出具体实例**，再对这个实例做与普通函数完全相同的部分应用；`partialApplicationOf` 只见到普通函数，「拒 generic」对具体实例自然不再碰到，**不用给泛型另写模板调用路**。期望是泛型函数类型（`Pass`）照 `docs/design/types/generics.cn.md` 5.2 仍模板值、不动。**若具体实例此时取不到**，查清哪一步拦着先回决策者。1058 先做、不挡。
 - **1068 口径（release）**：换底后只点名重读那几条、对；以后同类情形都这样，不整份重跑。
+
+## 2026-12-29T02:12+08:00 D-1229-37：1091 移到 defects，修法取并集；另列 TypeId/指针次序影响输出图处；1086 普通函数也拒（等负责人）
+- **D-1229-37**：1091 证据收；此前归到缓存记录是判错、那条口径作废；**卡 1091 从 module-cache 移到 defects**（已移动；do/done 按新修法改）。读了代码：`members.front()` 只用在报告与诊断文字上、不进改写结果。**修法取并集，不取「第一个有值的成员」**：一族类型按族定义写——同样的形参与返回，**效应是这一族各变体效应的并集**（原则 7.2；文件里分派处已这样算，用那一份）；没有变体的族按声明写。**报告与诊断共用一个小函数**，`members.front()->type->toString()` 几处都换掉。结果只由程序决定、与 TypeId 次序无关。**再核一句**：同文件或别的遍里有没有让 TypeId 或指针次序影响输出图的地方（按 TypeId 排序的容器被依次写进图）→ 有就列出来。不改用例期望。
+- **1086 顺手一问答**（lane-rule-engine-b，探针 D:\Temp\probe-plain-default.cml）：普通非泛型函数带默认 with 放同位置**也拒绝**：`caml probe-plain-default.cml std::gir` exit 1，`error[SemanticDiag::DynamicCastForbidden]: Dynamic cast from '<rounds: int> (x: int) => int pure' to '(x: int) => int' is not allowed.`（本地旧 Release ce04d8；1058 构建后复核）→ 与参考一致；1086 等负责人答复再动，只做规则允许的半（D-1229-34 简化做法）。
+- lane-reds-448 进展：1082 B 已提交 8925838d8d（stream.h Ending/rt::ending、lowerEach/lowerLoop 写终点、lowerJoin 走 followed_by 与字面量 spread 的 JOIN、operator_rules std:op/ending、expect.txt +14 例、spread_literal_join.cml、三个 fast 译法项）；A 三项 fast 新底跑被主机一次 -Cancel 取消（exit 10，排队 795 s，无读数）；B 在 host 跑（-Entry 4 项 -Tier all）；两个邻接缺口（lowerLoop 流值重复收集轮次拒 旧 1950-1962、终点记录型拒 旧 1927、LOOP 生产者跑计数数组发出无循环可 break 的 break;）不修、记下。
