@@ -402,6 +402,19 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
 
 [[tests]]
+name = "defun.wrap_order"
+desc = "A parameter family that gains wrappers for two widened values is named and ordered by the program: the lowered families follow the first graph and the first widening, so the enum names, wrapper tags and wrapper graph order are the same in a cold, warm and cache-off run."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/defun-output-order.test.mjs"
+args = ["${case}"]
+build = ["release"]
+expect_exit = 0
+expect_stdout_contains = ["defun-output-order: 12 checks, 0 failed", "defun-output-order: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 240000
+
+[[tests]]
 name = "defun.nested_signature.lowered"
 desc = "A program whose signatures hold one another is lowered in one pass: the signature of `twice` says the middle family's enum where it wrote its function type, the middle says the inner one's, and the call in `twice` dispatches over the tag. The outer function type has no family of its own: its only value is folded away before the freeze, and a dead value is not counted; the program prints what it prints without the pass."
 case = "../../../cases/opt/defun/nested_signature.cml"
