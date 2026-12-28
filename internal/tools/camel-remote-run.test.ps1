@@ -329,6 +329,27 @@ Check 'the refusal stands before the -Clean branch: no route reaches the clean w
         $toolText.IndexOf('so it is an action of its own') -lt $toolText.IndexOf('exit $cleanExit'))
 Remove-Item -LiteralPath $cfgDir -Recurse -Force -ErrorAction SilentlyContinue
 
+# The scratch earlier runs left on this workstation: only a run's own directory, a day old, goes.
+$sweepRoot = Join-Path ([IO.Path]::GetTempPath()) ('camel-sweep-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $sweepRoot | Out-Null
+try {
+    $old = (Get-Date).AddDays(-2)
+    foreach ($entry in @(
+            @('camel-remote-tree-999999999-20260101000000', $old), @("camel-remote-tree-$PID-20260101000000", $old),
+            @('camel-remote-notes', $old), @('camel-remote-tree-999999998-20260101000000', (Get-Date)))) {
+        $made = Join-Path $sweepRoot $entry[0]
+        New-Item -ItemType Directory -Path $made | Out-Null
+        [IO.File]::WriteAllText((Join-Path $made 'run.sh'), 'x')
+        [IO.Directory]::SetLastWriteTime($made, $entry[1])
+    }
+    $gone = Clear-CamelLocalScratch -Root $sweepRoot
+    $left = @(Get-ChildItem -LiteralPath $sweepRoot -Directory | ForEach-Object { $_.Name })
+    Check 'an old run directory goes; a fresh one, a live run and any other name stay' `
+        ($gone -eq 1 -and $left.Count -eq 3 -and $left -notcontains 'camel-remote-tree-999999999-20260101000000') ($left -join ', ')
+} finally {
+    Remove-Item -Recurse -Force $sweepRoot
+}
+
 if ($script:failed -gt 0) {
     Write-Host ("{0} checks, {1} failed, {2} skipped" -f $script:checked, $script:failed, $script:skipped)
     exit 1

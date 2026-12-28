@@ -4063,6 +4063,7 @@ try {
     $scratch = Join-Path $env:TEMP "camel-remote-$name-$($run.runId)"
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
     New-Item -ItemType Directory -Path $scratch | Out-Null
+    [void](Clear-CamelLocalScratch -Root $env:TEMP)
     $patchFile = Join-Path $scratch 'changes.patch'
     $untrackedTar = Join-Path $scratch 'untracked.tar'
 
