@@ -6572,6 +6572,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // The modules whose declaration catalogue was read from a record that states the
         // declarations as facts: their rows are the record's and none of them is parsed.
         std::unordered_set<const camel::core::module::Module *> catalogueFactModules_;
+        // The declaration rows a unit declared from its record leaves to the unit's text, and
+        // the declarations made from them so far: held by the module a lookup names the pending
+        // name in (builder_cache.cpp, `PendingUnits`). The rows are the record's, carried as the
+        // cache's own row type, which this header does not name.
+        std::shared_ptr<void> pendingUnits_;
         // A tag or resource row a record states as facts: the declaration it stands for, in the
         // form its row gives. The rows are read before the module's names are read and their
         // declarations made there (`declareCatalogueAuxRows`), the place the source path makes

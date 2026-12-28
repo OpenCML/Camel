@@ -3909,6 +3909,19 @@ bool enumShapeOfFactWord(char word, camel::core::type::VariantShape &shape) {
     }
 }
 
+/// The rows of a unit's record that state its declaration in text, and the lookups that have
+/// made a declaration from one of them so far: by module, the rows in record order with the
+/// names each holds and whether that name's declaration has been made (the pending store,
+/// units.cn.md 6). A unit declared from its record fills this when it reads the record; a name a
+/// lookup misses is answered from the row its text makes, once.
+struct PendingUnits {
+    struct Row {
+        CatalogueRow row;
+        bool built = false;
+    };
+    std::unordered_map<const camel::core::module::Module *, std::vector<Row>> rows;
+};
+
 } // namespace
 
 bool Builder::declareUnitFromCatalogueFacts(
@@ -3969,12 +3982,6 @@ bool Builder::declareUnitFromCatalogueFacts(
     if (declared.declarations.rows.empty()) {
         return decline("the record's catalogue states no declaration row", "no-rows");
     }
-    if (!declared.declarations.inferred.empty()) {
-        return decline("the record carries inferred facts", "inferred");
-    }
-    if (!declared.templates.empty()) {
-        return decline("the unit declares generic templates", "templates");
-    }
     // Every row states its declaration as facts: a function's closed signature, a type's
     // structure or native identity or alias, a value's type and constant, an operator's rule.
     // A row that does not is a declaration the record leaves to its text, and the unit is
@@ -3988,6 +3995,63 @@ bool Builder::declareUnitFromCatalogueFacts(
                !row.declaredType;
     };
     std::size_t functionRows = 0;
+    // A row the record states no facts of is left pending: its declaration is read from the row's
+    // own text when a lookup asks for one of its names (units.cn.md 6). Until that read exists a
+    // unit that has such a row is declared from its source, and the miss names the kinds the
+    // record left pending: a bodied function first (a body is what a pending row cannot state),
+    // then a value, an operator, a pass, a generic function and a type.
+    std::vector<std::string> pendingKinds;
+    std::size_t pendingRowCount = 0;
+    const auto kindKey          = [](const std::string &kind) -> const char          *{
+        if (kind == "function") {
+            return "pending-function-body";
+        }
+        if (kind == "generic") {
+            return "pending-generic";
+        }
+        if (kind == "value") {
+            return "pending-value";
+        }
+        if (kind == "operator") {
+            return "pending-operator";
+        }
+        if (kind == "pass") {
+            return "pending-pass";
+        }
+        if (kind == "type") {
+            return "pending-type";
+        }
+        return nullptr;
+    };
+    const auto pending = [&](const char *key) {
+        ++pendingRowCount;
+        if (std::find(pendingKinds.begin(), pendingKinds.end(), key) == pendingKinds.end()) {
+            pendingKinds.emplace_back(key);
+        }
+    };
+    const auto pendingRow = [&](const CatalogueRow &row) -> bool {
+        const char *key = kindKey(row.kind);
+        if (key == nullptr) {
+            return false;
+        }
+        pending(key);
+        return true;
+    };
+    const auto pendingKey = [&]() -> const char * {
+        static const char *const order[] = {
+            "pending-function-body",
+            "pending-value",
+            "pending-operator",
+            "pending-pass",
+            "pending-generic",
+            "pending-type"};
+        for (const char *key : order) {
+            if (std::find(pendingKinds.begin(), pendingKinds.end(), key) != pendingKinds.end()) {
+                return key;
+            }
+        }
+        return "declined";
+    };
     for (std::size_t rowIndex = 0; rowIndex < declared.declarations.rows.size(); ++rowIndex) {
         const std::string &line = declared.declarations.rows[rowIndex];
         CatalogueRow row;
@@ -4006,6 +4070,9 @@ bool Builder::declareUnitFromCatalogueFacts(
         }
         if ((row.hasWhen || row.hasWhenRoot) &&
             (row.kind != "tag" || (row.hasWhenRoot && row.whenRoot))) {
+            if (pendingRow(row)) {
+                continue;
+            }
             return decline(where + " states a condition", "row");
         }
         if ((row.hasOn || row.hasParams || row.hasTypeParams || row.hasFparams || row.hasAliases ||
@@ -4018,12 +4085,13 @@ bool Builder::declareUnitFromCatalogueFacts(
             return decline(where + " states a kernel fact its declaration cannot have", "row");
         }
         if (row.kind == "function") {
-            if (!row.hasSig || row.sigIndex == 0 || row.sigIndex > typeTable.size() || row.hasUri ||
-                row.hasArity || row.hasWith || !plainFacts(row)) {
-                return decline(where + " states no complete signature fact", "row");
-            }
             if (form != "functions" && form != "none") {
                 return decline(where + " has export form '" + form + "'", "row");
+            }
+            if (!row.hasSig || row.sigIndex == 0 || row.sigIndex > typeTable.size() || row.hasUri ||
+                row.hasArity || row.hasWith || !plainFacts(row)) {
+                pending("pending-function-body");
+                continue;
             }
             if (row.hasImpl) {
                 // The kernel a non-generic function runs (units.cn.md 4.1): the rule the row
@@ -4071,6 +4139,15 @@ bool Builder::declareUnitFromCatalogueFacts(
             }
             ++functionRows;
         } else if (row.kind == "type") {
+            if (plainFacts(row) && !row.hasSig && !row.hasUri && !row.hasArity && !row.hasWith) {
+                // No type fact at all: a declaration the record leaves to its text, such as a type
+                // whose parameters keep its type entry out of the fact table.
+                if (form != "type" && form != "none") {
+                    return decline(where + " has export form '" + form + "'", "row");
+                }
+                pending("pending-type");
+                continue;
+            }
             const int shapes = (row.hasStruct ? 1 : 0) + (row.hasEnum ? 1 : 0) +
                                (row.hasNative ? 1 : 0) + (row.hasAlias ? 1 : 0);
             if (row.hasSig || row.hasUri || row.hasArity || row.hasWith || row.hasValue ||
@@ -4083,6 +4160,14 @@ bool Builder::declareUnitFromCatalogueFacts(
                 return decline(where + " has export form '" + form + "'", "row");
             }
         } else if (row.kind == "value") {
+            if (plainFacts(row) && !row.hasSig && !row.hasUri && !row.hasArity && !row.hasWith) {
+                // A value whose type the record states as an inferred fact carries no value fact.
+                if (form != "value" && form != "none") {
+                    return decline(where + " has export form '" + form + "'", "row");
+                }
+                pending("pending-value");
+                continue;
+            }
             if (!row.hasValue || !row.hasType || row.hasSig || row.hasUri || row.hasArity ||
                 row.hasWith || row.hasStruct || row.hasEnum || row.hasNative || row.hasAlias ||
                 row.hasFields || row.hasVariants || row.hasInit == row.hasData) {
@@ -4096,14 +4181,14 @@ bool Builder::declareUnitFromCatalogueFacts(
                 // A pass is a declaration with a condition (`when is_function::<F>()`); the row
                 // states its rule's facts but no condition, so the declaration is read from its
                 // text.
-                return decline(
-                    where + " is a pass declaration, whose condition is in its text",
-                    "row");
+                pending("pending-pass");
+                continue;
             }
             if (!row.hasFacts || row.uri.empty() || row.uri.find('*') != std::string::npos ||
                 row.uri.find(' ') != std::string::npos || row.sigIndex == 0 ||
                 row.sigIndex > typeTable.size() || !plainFacts(row)) {
-                return decline(where + " states no complete rule fact", "row");
+                pending("pending-operator");
+                continue;
             }
             // A rule is asked its signature with no declaration table to resolve a named type
             // in, so the entry must read back as a signature that way.
@@ -4124,10 +4209,32 @@ bool Builder::declareUnitFromCatalogueFacts(
             if (form != row.kind && form != "none") {
                 return decline(where + " has export form '" + form + "'", "row");
             }
+        } else if (row.kind == "generic") {
+            // A generic function's declaration is its template, which the type check makes from
+            // the declaration: the row states no facts, the template is made where the name is
+            // first asked for.
+            pending("pending-generic");
+            continue;
         } else {
             return decline(where + " states its declaration in text", "row");
         }
         rows.push_back(std::move(row));
+    }
+    if (pendingRowCount != 0) {
+        return decline(
+            "the unit's record leaves " + std::to_string(pendingRowCount) +
+                " declaration row(s) to the unit's text",
+            pendingKey());
+    }
+    // Facts the rows above do not state: a fact read off a declaration whose row states its
+    // declaration as facts (a result type or effect summary the body inferred) or the templates
+    // a type check made from generic declarations. A unit whose rows accounted for every one of
+    // them is answered by the rows; one that keeps any is declared from its source.
+    if (!declared.declarations.inferred.empty()) {
+        return decline("the record carries inferred facts", "inferred");
+    }
+    if (!declared.templates.empty()) {
+        return decline("the unit declares generic templates", "templates");
     }
     // A kernel fact names a rule of a body-less declaration of the unit: the record's operator
     // rows state that rule, so a row whose kernel they do not name is not one this read can

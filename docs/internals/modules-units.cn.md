@@ -67,6 +67,8 @@
 
 **未命中查名的一次问**：导出表给查名留了一个未命中钩子（`src/kernel/include/camel/core/module/module.h#ProgramExports::setMissingHook`）：`exportedEntity`、`exportedOperatorOverloads` 找不到名字或算子组时，先把模块与名字（算子组名）交给它，再查一次；导入名的合并只缓存非空结果，算子组向各导入模块现查，所以一次查名不会在表里留下未命中的缓存。建图器在按记录声明单位之前把 `Builder::ensurePending`（`src/compile/src/gir/builder_cache.cpp`）装在这里；它是记录里没有事实的行被查到时建出声明的唯一入口，名字表与导出表的查名都经它，查名处不各写一遍。
 
+**待解析的行**：记录里没有事实的声明行不由记录声明，留在待解析存储里（`Builder::pendingUnits_`）按行自己的文本按需建：泛型函数、没有类型事实的类型（带参数的类型别名）、类型由推出事实记下的值、没有完整规则事实的算子、`pass`、没有完整签名事实的函数与带条件的函数。行按记录的次序存，带记录里的跨度、命名空间与 `using`；第一次有查名问到该行的名字时，`Builder::ensurePending` 用那一行自己的文本建声明，并只导出该行绑定的名字。待解析的读取接通之前，带这些行的单位照旧从源码声明，`--time-phases` 的未命中按该单位的行类记一条 `cache.miss.facts.pending-<kind>`，`kind` 取 `function-body`、`value`、`operator`、`pass`、`generic`、`type` 中按此序最先的一类。
+
 ## 7. 与相邻组件
 
 [overview.cn.md](overview.cn.md)、[frontend.cn.md](frontend.cn.md)（建图器、泛型实例、按单位诊断）、[graph-store.cn.md](graph-store.cn.md)（冻结图块格式）、[operators.cn.md](operators.cn.md)、[values-memory.cn.md](values-memory.cn.md)、[host-tools.cn.md](host-tools.cn.md)；设计出处 [`../design-principles.cn.md`](../design-principles.cn.md) 第 8.8、14.1–14.3 节、[`../modules/units.cn.md`](../design/modules/units.cn.md)、[`../modules/cache.cn.md`](../design/modules/cache.cn.md)。
