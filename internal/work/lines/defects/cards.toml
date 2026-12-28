@@ -49,3 +49,8 @@ done = "runSeeded 自写各支删净、改调顶层同一份；差异清单已�
 id = "C-1216-1113"
 do = "D-1229-54 裁：删 EachKeyed 死拒例（cause、句子、each.cpp:307、walk.cpp:141 两处代码、计划头行）；skeleton 第 5、7 节同一笔改成「带键的 each 结果是映射，映射没有切空间，按类型拒绝」；确认那句报错点得出是哪个值、什么类型；先只读列牵连。"
 done = "死拒例与 skeleton §5/§7 对齐（按裁删拒例/字段/句/头行，或文档改实情）；牵连列清；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1118"
+do = "promotion 384 新红 3 条（unattributed）：modules.autodiff_library_reverse / autodiff.grad_after_inline.{fvm,jit,nvm}；383 pin → 384 pin 只多批 9（974、lane/C-1216-974-b-value-graph-ref）；先定来源，修到绿或按名拒；卡表已填→1118。"
+done = "3 条转绿或按名拒并写进卡表；-Changed/点名对届时表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

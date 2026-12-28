@@ -225,3 +225,7 @@
 ## 2026-12-27 internal 留存清理：一份无引用报点页（为今日红卡表让出文件上限）
 
 文件帽已到 301/300：`internal/reports/2026-12-27-promotion-reds-cards.tsv`（367 新崩 limit.raised.option 归 C-1216-940）是新加的 1 个文件。按留存表清一份无引用页：`reports/2026-12-25-coordinator.cn.md`（最后写 12-25，全树除 `reports/README.md` 索引外 0 命中，内容在提交历史）。`reports-index` 重生成；清完 `internal/` 回到 300 文件以内。晋级 367 的 4 条新红（consistency.limits/limit.raised.option.nvm/.fvm/.jit/.prl）归 C-1216-940；新崩是 911 的 `RuntimeFault::errorLocation_` 增大栈帧（4000 帧、--native-stack-guard off），nvm SIGSEGV，另三后端只 exit_code 差异。
+## 2026-12-29 internal 留存清理：一份无引用的读数原件（为 12-29 红卡表让出文件上限）
+
+文件帽已到 300/300（integration 尖 300）：`internal/reports/2026-12-29-promotion-reds-cards.tsv`（384 的三条新红 `modules.autodiff_library_reverse` / `autodiff.grad_after_inline.{fvm,jit,nvm}` 归 C-1216-1118）是新加的 1 个文件 → 301。按留存表清一份无引用的读数原件：`reports/2026-12-27-daily-all-8826c7d331.record.json`（全树只有它自己与 README 索引提过这行；被引用的是 `-reds.tsv`，那份留着）。原件原样进归档目录 `D:\Projects\Camel-Archive\internal\reports\`（同路径），本目录删那一份（内容在提交历史）。另 docs 枝上两份 12-28 的 record 原件（`2026-12-28-promotion-378.record.json`、`-379.record.json`，integration 里本来就没有）同路径移走，免得再被 `git add -A` 带回来。清完 `internal/` 回到 300 文件；`reports/README.md` 只索引 `.cn.md` 页，json 不在索引内，不用重生成。
+

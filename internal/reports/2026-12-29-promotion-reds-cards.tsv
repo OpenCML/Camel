@@ -1,0 +1,9 @@
+# The card that owns a red
+#
+# Three columns, tab separated: plan, entry, item. item is the work item that owns the fix
+# (a C-... card), never a decision number.
+#
+# New reds of promotion 384 at 4ad7e85a0d (unattributed; the only change between the 383 pin 572c49a50a and this pin is batch 9, card 974, lane/C-1216-974-b-value-graph-ref): to C-1216-1118.
+modules.autodiff_library_reverse	autodiff.grad_after_inline.fvm	C-1216-1118
+modules.autodiff_library_reverse	autodiff.grad_after_inline.jit	C-1216-1118
+modules.autodiff_library_reverse	autodiff.grad_after_inline.nvm	C-1216-1118
