@@ -529,3 +529,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 
 ## 2026-12-28T19:56+08:00 C-1216-1048 关（快车道落 90441281a9）：graph_facts 第 5 份收短，五份齐
 - 1048 五份：onnx/compile-ref/nn/autodiff 已落、graph_facts `ffc912b51a` 由 seat-2 快车道落 **`90441281a9`**（exit 0；parents `46b9a3d29e` + `ffc912b51a`；+269/−579 与交回一致；staging 镜像随推到 90441281a9，1039 的 exit 8 镜像债同趟清）；tiles `86f25bed3b` 在 B 批。卡 **1048 关**。
+
+## 2026-12-28T20:25+08:00 test-tidy 常驻线空 33 分钟（提醒）：开 1064 只读盘点卡，lane-loop-delivery 顶名额
+- 提醒「test-tidy：该有 1 条车道，只有 0 条，已 33 分钟」：1048 五份齐后线无开卡，`line.next` 仍是 1027 的旧文字（字段不一致 26 族已由 1027 落）；原 test-tidy 名额持有者 lane-fmt 已改绑 1043。**默认**：开 **1064**（只读盘点：按线四条 done 扫余下整理债、给排序与首批卡建议），派 **lane-loop-delivery**（1014 已交回在 B 候）自绑 test-tidy 名额；决策者若有下一张正式卡照他的来。
