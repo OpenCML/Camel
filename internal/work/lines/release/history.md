@@ -848,3 +848,17 @@
 ## 2026-12-29T04:08+08:00 D-1229-55：排队晋级不预钉 0ab82b0df0 → 383 结束时取当时最新批落点（一趟读两批）
 - 决策者（D-1229-55，release）：**排队的那趟晋级不要预先钉 0ab82b0df0**——383 结束时取**当时最新的批落点**（多半已含 974），一趟读完两批；1106 的临时小例口径同意。
 - 处置：已叫合并位 2 改 queue watcher：383 `phase done` 放锁后 fetch origin/integration、取届时尖（核 `is-ancestor 0ab82b0df0 <tip>` rc=0、tip subject 为 `Merge lane/… into integration`、两父）作 `--tip`、`--publish`；若届时批 9 已落则钉批 9 落点，未落则仍 0ab82b0df0，照起。383 在跑（04:05 时 measure PASS 连出）；批 9（974 单枝，batchAO-974）在编。
+
+## 2026-12-29T04:24+08:00 D-1229-56：批 10 现在用 1102、1104 起（不等）；1050/1062 不再全量、不再换底；1096 不叫 1050 等
+- 决策者（D-1229-56，language）：**1050 已换底三次、每次全量 40–60 分钟，一直没合进去。这次不再全量**：上一底若已有读完、无新红的 -Changed → 新底**只编过 + 点名跑 static_expansion、generics、types 与它自己新加的用例**，绿了就进批 10；**没有读完的，这趟跑完即交，不再换底，有冲突由合并位解**。**1062 同样处理**，冲突解完点名跑。**1096 等 1050 合进主线再合成，或两枝先后进同一批，不要让 1050 等它。**
+- 决策者（D-1229-56，release）：**批 10 现在就用 1102、1104 起，不等**。旧枝归档打标签后删，同意。
+- 处置：已令 seat-1 起批 10（1102@3ebb1d7720 + 1104@5960adfbf5，起前 merge-tree 对现尖 1af7ae27ad、只编译、--atomic --push；4–5 分钟内两枝交回读数未到的以枝尖/读数 sha 为准）；已发 lane-exec-unify（1050 只编过+点名三计划+自己新用例；别再换底）、lane-loop-delivery（1062 换底解冲突后点名跑）、lane-fmt（1096 等 1050 先入/先后同批）；`lane/C-1216-1050-static-loop-sequence-bad` @6426726db4 → tag `archive/…-bad-6426726db4` 后删。
+
+## 2026-12-29T04:23+08:00 晋级 383 发布（develop 572c49a50a35）；记录枝合上 integration 1042c80250；主检出快进
+- 晋级 383（job 20261228-195822-572c49a5、pin 572c49a50a35、run 20261229_035827_67848_3jwk、build slot 2）：**已发布**（记录枝 `record/promotion-383-572c49a50a35` → `47c68bbbf0 promotion 383: records of the whole fast layer on 572c49a50a35`，合并到 integration = **1042c80250**，父 1af7ae27ad + 47c68bbbf0；红表 `2026-12-29-promotion-383-reds.tsv`、record json 已落）。
+- **origin/develop = 572c49a50a35**（572c49a50a ancestor rc=0；tag promotion/383 在）。主检出 `D:\Projects\Camel`（develop、干净、5b17507d84）`--ff-only` → 572c49a50a35。
+- **384 排队**（watcher：383 完 → 取届时最新批落点；届时最新批落点 = 4ad7e85a0d（批 9，已含 974），因 1042c80250 是记录合并、非批落点 → watcher 应 pin 4ad7e85a0d）；**批 10（1102+1104）04:23:2x 起（batchAP）**。
+
+## 2026-12-29T04:26+08:00 晋级 384 已起（watcher 触发 04:23:22，按 D-1229-55 取最新批落点 4ad7e85a0d，含 974）；383 判词 no new red
+- **383 判词（done 24m35s；02:23:17）**：`verdict: no new red`，自动发布（`published 572c49a50a35 to origin/develop`）；记录落 integration `1042c80250d6…`；`[records] 2026-12-29-promotion-383: 10365 cases, 38 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；gpu 0 red/0 new；known 4 例（compositions grad_vmap_f.fvm/.jit/.nvm/.prl）；debug-information compile exit 0、1234 s；对比 2026-12-29-promotion-382-reds.tsv。
+- **384（watcher 排队后起，04:23:22）**：`tip=1042c80250d6…`（383 记录批，tipIsLanding=False）→ 沿 first-parent 找最新批落点 **`4ad7e85a0d181982ed18525a7254873438c4fb1d`**（批 9、含 974；ancBase=0；**不是 0ab82b0df0**，按 D-1229-55）；tool diff pin..tip=0；**job `20261228-202322-4ad7e85a`**、**run `20261229_042326_47608_byog`**、build slot 0、elapsed 起点 04:23:22；日志 queue-384.log、promotion/20261228-202322-4ad7e85a/worker.log；watcher 后台 job 已收。
