@@ -9,7 +9,7 @@ import { Run, run } from rewrite
 
 func total(xs: int[], x: int) => int {
     let ys = [...xs, 7]
-    return x + (static loop acc = 0 for j in 0 .. 3 do acc + ys[j])
+    return x + ((static loop acc = 0 for j in 0 .. 3 do acc + ys[j])->last_or<0>)
 }
 
 func keep(xs: int[], x: int) => int {

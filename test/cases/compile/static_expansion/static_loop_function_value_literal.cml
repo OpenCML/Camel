@@ -9,6 +9,6 @@ func main() sync {
     let step = func (n: int) => int {
         return n
     }
-    let total = static loop acc = 0 for x in [step(0), step(1), step(2)] do acc + t.[x]
+    let total = (static loop acc = 0 for x in [step(0), step(1), step(2)] do acc + t.[x])->last_or<0>
     println(total)
 }

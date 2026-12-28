@@ -8,17 +8,22 @@
 
 import { rewrite } from rewrite
 
-rule unroll(const k: int, x: int) { x * k => static loop acc = 0 for i in 0 .. k do acc + x }
+rule unroll(const k: int, x: int) { x * k => (static loop acc = 0 for i in 0 .. k do acc + x)->last_or<0> }
 rule unroll_generic::<T>(x: T, const k: int) {
-    x * k => static loop acc = 0 for i in 0 .. k do acc + x
+    x * k => (static loop acc = 0 for i in 0 .. k do acc + x)->last_or<0>
 }
 
 func target(a: int) => int {
     return a * 3
 }
 
+func unfolded(a: int) => int {
+    return ((0 + a) + a) + a
+}
+
 func main() sync {
     println(target(2))
+    target(3) - unfolded(3)
 }
 
 export func apply_mono::<F>(p: F) => F! {

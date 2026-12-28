@@ -1411,7 +1411,7 @@ A head names the parts of the element, in order, and may name fewer of them, nev
 
 ```camel
 func bad(t: (int, int)) => int {
-    return static loop acc = 0 for j, F in indices t do acc + t.[j]
+    return (static loop acc = 0 for j, F in indices t do acc + t.[j])->last_or<0>
 }
 
 func main() {
@@ -3664,7 +3664,7 @@ The initial state fixes the state type. Return that type after 'do', or change t
 
 ```camel
 func bad(t: { a: int }) => int {
-    return static loop acc = 0 for n, F in fields { a: int } do 'not an int'
+    return (static loop acc = 0 for n, F in fields { a: int } do 'not an int')->last_or<0>
 }
 
 func main() {
@@ -3754,7 +3754,7 @@ The names of a loop's state and the name 'for' binds to the element are declared
 
 ```camel
 func bad(t: { a: int }) => int {
-    return static loop n = 0 for n, F in fields { a: int } do n + 1
+    return (static loop n = 0 for n, F in fields { a: int } do n + 1)->last_or<0>
 }
 
 func main() {
@@ -5182,7 +5182,7 @@ None: choice: the repair is a decision only the writer can make
 
 ```camel
 func bad(t: { a: int, b: int }) => int {
-    return static loop acc = 0 for j in indices t do acc + 1
+    return (static loop acc = 0 for j in indices t do acc + 1)->last_or<0>
 }
 
 func main() {
@@ -5316,7 +5316,7 @@ The rest argument '..{0}' must be the last positional argument.
 
 ```camel
 func sum(...ts) => int {
-    return static loop acc = 0 for j in indices ts do acc + ts.[j]
+    return (static loop acc = 0 for j in indices ts do acc + ts.[j])->last_or<0>
 }
 
 func main() sync {
@@ -5348,7 +5348,7 @@ The rest argument '..{0}' is not a compile-time tuple.
 
 ```camel
 func sum(...ts) => int {
-    return static loop acc = 0 for j in indices ts do acc + ts.[j]
+    return (static loop acc = 0 for j in indices ts do acc + ts.[j])->last_or<0>
 }
 
 func main() sync {
@@ -5380,7 +5380,7 @@ A function with a rest parameter has no runtime arity, so it has no function val
 
 ```camel
 func sum(...ts) => int {
-    return static loop acc = 0 for j in indices ts do acc + ts.[j]
+    return (static loop acc = 0 for j in indices ts do acc + ts.[j])->last_or<0>
 }
 
 func main() sync {
@@ -7766,7 +7766,7 @@ The integers of `range(a, b, step)` are `a`, `a + step`, ... below `b`, so the s
 
 ```camel
 func sum() => int {
-    return static loop acc = 0 for i in range(0, 9, 0) do acc + i
+    return (static loop acc = 0 for i in range(0, 9, 0) do acc + i)->last_or<0>
 }
 
 func main() {
@@ -7798,7 +7798,7 @@ A 'static loop' is unrolled where it stands, so how many rounds it has must be k
 
 ```camel
 func sumTo(n: int) => int {
-    return static loop acc = 0 for i in 0 .. n do acc + i
+    return (static loop acc = 0 for i in 0 .. n do acc + i)->last_or<0>
 }
 ```
 
@@ -7910,7 +7910,7 @@ tag width(w: int) on field
 type Box = { #width(1) #tags_second_width::width(2) marked: int }
 
 func read(b: Box) => int {
-    return static loop acc = 0 for n, F, tags in fields Box do acc + 1
+    return (static loop acc = 0 for n, F, tags in fields Box do acc + 1)->last_or<0>
 }
 
 func main() sync {
@@ -7954,10 +7954,10 @@ type Box = {
 }
 
 func read(b: Box) => int {
-    return static loop acc = 0 for n, F, tags in fields Box do acc + (match type typeof (tags) {
+    return (static loop acc = 0 for n, F, tags in fields Box do acc + (match type typeof (tags) {
         case {width:{w:int}} => tags.width.w
         case _ => 0
-    })
+    }))->last_or<0>
 }
 
 func main() sync {

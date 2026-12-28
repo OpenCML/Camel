@@ -6,7 +6,7 @@
 
 func sum(t: (int, int, int)) => int {
     let idx = func (i: int) => int { return i }
-    return static loop acc = 0 for i in 0 .. 3 do acc + t.[idx(i)]
+    return (static loop acc = 0 for i in 0 .. 3 do acc + t.[idx(i)])->last_or<0>
 }
 
 func main() sync {

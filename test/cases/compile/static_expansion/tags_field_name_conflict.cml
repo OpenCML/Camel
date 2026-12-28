@@ -12,7 +12,7 @@ tag width(w: int) on field
 type Box = { #width(1) #tags_second_width::width(2) marked: int }
 
 func read(b: Box) => int {
-    return static loop acc = 0 for n, F, tags in fields Box do acc + 1
+    return (static loop acc = 0 for n, F, tags in fields Box do acc + 1)->last_or<0>
 }
 
 func main() sync {

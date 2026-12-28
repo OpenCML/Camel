@@ -6,8 +6,8 @@
  */
 
 func sum(t: (int, int, int)) => int {
-    let (_, total) = static loop idx = 0, total = 0 for i in 0 .. 3 do
-        (i, total + t.[idx])
+    let (_, total) = (static loop idx = 0, total = 0 for i in 0 .. 3 do
+        (i, total + t.[idx]))->last_or<(0, 0)>
     return total
 }
 

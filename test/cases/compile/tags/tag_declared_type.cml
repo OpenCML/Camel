@@ -11,7 +11,7 @@ type Site = {
 }
 
 func read(s: Site) => int {
-    return static loop acc = 0 for n, F, tags in fields Site do acc + tags.where.p
+    return (static loop acc = 0 for n, F, tags in fields Site do acc + tags.where.p)->last_or<0>
 }
 
 func main() sync {

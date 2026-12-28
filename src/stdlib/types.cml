@@ -506,8 +506,23 @@ export func is_plain::<T>() => bool {
 // Every field of a struct or tuple is pure data. The walk over the fields is static, like every
 // other walk over a known shape: the answer is a constant of the instantiation and no field is read
 // when the program runs, so a type whose fields are pure data is settled when the call is compiled.
+//
+// The walk is written as a comprehension rather than as a `static loop` taken for its last state:
+// this module is compiled before the prelude's declarations are read, so its body can name neither
+// `last_or` nor the array readers the prelude declares. Each round writes a value whose type is the
+// field's answer -- an `int` when the field is pure data, a `string` when it is not -- and the
+// tuple of the answers has the all-`int` shape of the fields exactly when every field is pure data.
+// A type without fields gives the empty tuple on both sides and is pure data, as was the loop's
+// initial `true` for no round.
 func every_field_plain::<T>() => bool {
-    return static loop every = true for n, F in fields T do every && is_plain::<F>()
+    let marks = (static for n, F in fields T do
+        match type F {
+            case _ when is_plain::<F>() => 0
+            case _ => ''
+        }
+    )
+    let all_plain = (static for n, _ in fields T do 0)
+    return is_same::<typeof marks, typeof all_plain>()
 }
 
 /// A value lifted into its batch: one row of `T` in front, so a batched function takes the value it

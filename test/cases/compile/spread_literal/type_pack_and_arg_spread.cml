@@ -4,7 +4,7 @@
  * (`count(...xs)`). One member per argument, in order, and an empty pack is no argument.
  */
 func count(...ts) => int {
-    return static loop acc = 0 for _ in indices ts do acc + 1
+    return (static loop acc = 0 for _ in indices ts do acc + 1)->last_or<0>
 }
 
 func forward::<...T>(...xs: ...T) => int {

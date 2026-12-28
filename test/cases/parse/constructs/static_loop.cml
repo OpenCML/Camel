@@ -2,26 +2,27 @@
  * `static loop`. `static loop <state> for (n, F) in fields <type> do <body>` walks
  * the fields of the type at instantiation and advances the state once per field; the trip count
  * is the arity, so a `T` that comes from an enclosing generic counts only at instantiation. The
- * value is the last state, and two states are a tuple.
+ * value is the sequence of the states after the rounds, and two states are a tuple; the last
+ * state is taken with `->last_or<init>`.
  */
 
 func sum_of::<T>(t: T) => int {
-    return static loop acc = 0 for n, F in fields T do acc + t.[n]
+    return (static loop acc = 0 for n, F in fields T do acc + t.[n])->last_or<0>
 }
 
 func total_and_max(t: { a: int, b: int, c: int }) => (int, int) {
-    return static loop total = 0, best = 0 for n, F in fields { a: int, b: int, c: int } do {
+    return (static loop total = 0, best = 0 for n, F in fields { a: int, b: int, c: int } do {
         let v: F = t.[n]
         (total + v, if best < v then v else best)
-    }
+    })->last_or<(0, 0)>
 }
 
 func sum_tuple(t: (int, int)) => int {
-    return static loop acc = 0 for n, F in fields (int, int) do acc + t.[n]
+    return (static loop acc = 0 for n, F in fields (int, int) do acc + t.[n])->last_or<0>
 }
 
 func empty(t: {}) => int {
-    return static loop acc = 7 for n, F in fields {} do acc + 1
+    return (static loop acc = 7 for n, F in fields {} do acc + 1)->last_or<7>
 }
 
 func main() sync {

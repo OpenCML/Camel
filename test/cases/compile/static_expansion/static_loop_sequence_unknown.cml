@@ -6,5 +6,5 @@
  */
 
 func sumTo(n: int) => int {
-    return static loop acc = 0 for i in 0 .. n do acc + i
+    return (static loop acc = 0 for i in 0 .. n do acc + i)->last_or<0>
 }

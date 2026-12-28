@@ -39,7 +39,7 @@
  * The other direction, Python calling Camel, is the package `camel` (`pip install camel-lang`).
  */
 
-import { ElementOf } from types
+import { ElementOf, is_same } from types
 
 /// A Python object seen from Camel; the module provides the type.
 export type PyObject
@@ -58,9 +58,20 @@ func has_python_form::<T>() => bool {
     }
 }
 
-// Every member of a struct or tuple has a Python form; the walk is static.
+// Every member of a struct or tuple has a Python form; the walk is static. It is a comprehension
+// marking each member with the type of its answer -- an `int` when the member has the form, a
+// `string` when it does not -- and the tuple of marks has the all-`int` shape of the members
+// exactly when every member has the form; a struct or tuple without members gives the empty tuple
+// on both sides.
 func every_member_python::<T>() => bool {
-    return static loop every = true for n, F in fields T do every && has_python_form::<F>()
+    let marks = (static for n, F in fields T do
+        match type F {
+            case _ when has_python_form::<F>() => 0
+            case _ => ''
+        }
+    )
+    let all_python = (static for n, _ in fields T do 0)
+    return is_same::<typeof marks, typeof all_python>()
 }
 
 /// Runs Python statements in the interpreter. Definitions and assignments stay visible to later

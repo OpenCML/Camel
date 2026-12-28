@@ -6,7 +6,7 @@
  */
 
 func bad(t: (int, int)) => int {
-    return static loop acc = 0 for j, F in indices t do acc + t.[j]
+    return (static loop acc = 0 for j, F in indices t do acc + t.[j])->last_or<0>
 }
 
 func main() {

@@ -1,0 +1,25 @@
+/**
+ * A `typeof` written in a generic body asks about its operand as that body holds it. Each
+ * instance answers with its own bindings: `show<T>` asks about its parameter and `row<T>` about
+ * its local, once at `int` and once at `string`, in both orders. The answer of the first
+ * instance does not stand for the second one.
+ */
+
+import { is_same } from types
+
+func show::<T>(x: T) {
+    println(is_same::<typeof x, T>())
+}
+
+func row::<T>(x: T) => bool {
+    let v = x
+    return is_same::<typeof v, T>()
+}
+
+func main() sync {
+    println(row::<int>(1), row::<string>('a'))
+    println(row::<string>('b'), row::<int>(2))
+    show::<int>(1)
+    show::<string>('a')
+    show::<int>(3)
+}

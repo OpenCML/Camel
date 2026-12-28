@@ -19,7 +19,7 @@
  * trade.
  */
 
-import { is_numeric, ElementOf } from types
+import { is_numeric, is_same, ElementOf } from types
 
 // Whether a value of type `T` can be held by a checkpoint: the leaf types the files are written
 // in, and a struct or a tuple of such. Asked where the call is compiled, so a tree with any other
@@ -33,9 +33,20 @@ func has_ckpt_form::<T>() => bool {
     }
 }
 
-// Every member of a struct or tuple can be held by a checkpoint.
+// Every member of a struct or tuple can be held by a checkpoint. The walk over the members is a
+// comprehension marking each member with the type of its answer -- an `int` when the member has
+// the form, a `string` when it does not -- and the tuple of marks has the all-`int` shape of the
+// members exactly when every member has the form; a struct or tuple without members gives the
+// empty tuple on both sides.
 func every_member_ckpt::<T>() => bool {
-    return static loop every = true for n, F in fields T do every && has_ckpt_form::<F>()
+    let marks = (static for n, F in fields T do
+        match type F {
+            case _ when has_ckpt_form::<F>() => 0
+            case _ => ''
+        }
+    )
+    let all_ckpt = (static for n, _ in fields T do 0)
+    return is_same::<typeof marks, typeof all_ckpt>()
 }
 
 /// Saves a tree to a directory, one file per leaf named by its path (`blocks.0.w.npy` for an

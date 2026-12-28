@@ -150,4 +150,19 @@ Type *evaluateTypeLayer(Type *type) {
     return nullptr;
 }
 
+bool typeOutsideStated(const Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    const TypeCode code = type->code();
+    if (code == TypeCode::TypeVar || code == TypeCode::TypeFunc || code == TypeCode::EnumHole) {
+        return false;
+    }
+    if (code == TypeCallType::typeCode() || code == camel::core::type::MatchTypeType::typeCode() ||
+        code == camel::core::type::StaticErrorType::typeCode()) {
+        return false;
+    }
+    return true;
+}
+
 } // namespace camel::compile::typecheck

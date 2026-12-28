@@ -13,11 +13,11 @@ func values(xs: int[3]) => (int, int, int) {
 }
 
 func sumIndices(xs: int[3]) => int {
-    return static loop acc = 0 for j in indices xs do acc + j
+    return (static loop acc = 0 for j in indices xs do acc + j)->last_or<0>
 }
 
 func sumValues(xs: int[3]) => int {
-    return static loop acc = 0 for j in indices xs do acc + xs[j]
+    return (static loop acc = 0 for j in indices xs do acc + xs[j])->last_or<0>
 }
 
 func main() sync {

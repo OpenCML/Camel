@@ -717,6 +717,83 @@ node_handle_t Builder::visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::no
     return joinNode;
 }
 
+std::optional<node_handle_t> Builder::foldStaticLoopLastOr(const GCT::node_ptr_t &gct) {
+    // `(static loop …)->last_or<init>`: the sequence the fold hands out is taken for its last
+    // state alone. The fold expands where it stands and the last round's state is the value; no
+    // sequence is built and the call runs nowhere (design principles 4.3; the reference, types
+    // 8.2: the states no one takes stay off the graph). Only the prelude's own `last_or` -- the
+    // selected template's declaration in the prelude module -- with one `with` argument and the
+    // static fold as its one ordinary argument is this pattern; any other call is built as
+    // written.
+    if (gct == nullptr || gct->size() != 2 || gct->at(1) == nullptr ||
+        gct->at(1)->type() != GCT::NodeKind::SLOOP) {
+        return std::nullopt;
+    }
+    std::vector<GCT::node_ptr_t> withArgs;
+    GCT::node_ptr_t callee = gct->at(0);
+    while (callee != nullptr && callee->type() == GCT::NodeKind::WITH) {
+        for (size_t i = 1; i < callee->size(); ++i) {
+            withArgs.push_back(callee->at(i));
+        }
+        callee = callee->at(0);
+    }
+    if (callee != nullptr && callee->type() == GCT::NodeKind::TAPP && callee->size() > 0) {
+        callee = callee->at(0);
+    }
+    if (callee == nullptr || callee->type() != GCT::NodeKind::DREF || callee->name() != "last_or") {
+        return std::nullopt;
+    }
+    const GCT::TypedTree::TypedNode *typed = typedRecordOf(gct);
+    const GCT::TypedTree::ResolutionRecord *resolution =
+        typed != nullptr ? typed->resolution.get() : nullptr;
+    if (typed == nullptr || resolution == nullptr ||
+        resolution->status != GCT::TypedTree::ResolutionRecord::Status::Selected) {
+        return std::nullopt;
+    }
+    const auto *tmpl = static_cast<const camel::compile::Template *>(resolution->selectedTemplate);
+    if (tmpl == nullptr || tmpl->name != "last_or" || context_ == nullptr ||
+        context_->preludeModule() == nullptr || tmpl->module != context_->preludeModule().get()) {
+        return std::nullopt;
+    }
+    const FunctionType *signature = typed->selected.signature;
+    if (signature == nullptr || signature->withTypesCount() != 1 ||
+        signature->normTypesCount() != 1 || withArgs.size() != 1 || withArgs.front() == nullptr) {
+        return std::nullopt;
+    }
+    Type *resultType = typed->type;
+    if (resultType == nullptr) {
+        return std::nullopt;
+    }
+    const GCT::node_ptr_t &initExpr = withArgs.front();
+    const StaticLoopLastOnly saved  = staticLoopLastOnly_;
+    staticLoopLastOnly_.loop        = gct->at(1);
+    staticLoopLastOnly_.init        = &initExpr;
+    staticLoopLastOnly_.type        = resultType;
+    node_handle_t value             = nullptr;
+    try {
+        value = valueNodeOf(visit(gct->at(1)));
+    } catch (...) {
+        staticLoopLastOnly_ = saved;
+        throw;
+    }
+    staticLoopLastOnly_ = saved;
+    if (value == nullptr) {
+        return std::nullopt;
+    }
+    Type *valueType = nodeTypeOf(value) != nullptr ? valueTypeOf(nodeTypeOf(value)) : nullptr;
+    if (valueType != nullptr && valueType->code() == TypeCode::Never) {
+        // A rule's right side whose fold could not be done: the refusal node faults where the
+        // rule is applied, as it does for the fold without the call around it.
+        return value;
+    }
+    if (valueType != nullptr && !valueType->equals(resultType)) {
+        if (node_handle_t coerced = checkValue(value, resultType, gct); coerced != nullptr) {
+            return coerced;
+        }
+    }
+    return value;
+}
+
 node_handle_t
 Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::AssignmentForm> store) {
     // A call. `store` says this call is the store a write makes: the two arguments are the cell
@@ -755,6 +832,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         node_handle_t result = visitFollowedBy(gct, gct->at(0));
         LEAVE("LINK");
         return result;
+    }
+    // `(static loop …)->last_or<init>`: the fold hands out the state after its last round where
+    // the call stands, without the sequence in between.
+    if (const std::optional<node_handle_t> folded = foldStaticLoopLastOr(gct); folded.has_value()) {
+        LEAVE("LINK");
+        return *folded;
     }
     // A range with an end left out names no integers, and the prelude's two readers of a range's
     // ends are `to_array` and `len`: each of them is written over the value it reads, so the

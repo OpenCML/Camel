@@ -6,7 +6,7 @@
  */
 
 func sum(xs: int[]) => int {
-    return static loop acc = 0 for x in xs do acc + x
+    return (static loop acc = 0 for x in xs do acc + x)->last_or<0>
 }
 
 func main() {
