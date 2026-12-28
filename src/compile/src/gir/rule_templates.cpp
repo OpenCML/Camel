@@ -137,109 +137,108 @@ void publish(
     camel::runtime::Program *program = context.reserveProgram();
     GUARD(program != nullptr, "The context reserves the program an instance is published in.");
     program->setContext(context.handle());
-    const camel::runtime::EnvTable *table = homeTable;
+    const bool rhsIsLhs = rhs != nullptr && rhs == lhs;
+    std::vector<compile_graph_ptr_t> roots;
+    if (lhs != nullptr) {
+        roots.push_back(lhs);
+    }
+    if (rhs != nullptr && !rhsIsLhs) {
+        roots.push_back(rhs);
+    }
+    if (when != nullptr) {
+        roots.push_back(when);
+    }
+    std::vector<camel::runtime::GCGraph *> encoded;
+    std::unique_ptr<DeferredFunctionValues> deferred;
+    std::vector<camel::runtime::GraphBlockDeferredFunctionValue> loaderDeferred;
     if (owner != nullptr) {
         // A side that reaches a declaration graph of a unit the cache served reaches a
         // placeholder the hit left without a body: the load of the hit units' bodies and the
         // encode are the one call a program of its own takes (`encodeOwnProgramRoots`), so
         // nothing is encoded from a placeholder. A unit body that cannot be loaded leaves the
         // instance unpublished and `why` names the unit and the reason.
-        std::vector<compile_graph_ptr_t> roots;
-        if (lhs != nullptr) {
-            roots.push_back(lhs);
-        }
-        const bool rhsIsLhs = rhs != nullptr && rhs == lhs;
-        if (rhs != nullptr && !rhsIsLhs) {
-            roots.push_back(rhs);
-        }
-        if (when != nullptr) {
-            roots.push_back(when);
-        }
-        std::vector<camel::runtime::GCGraph *> encoded;
-        std::unique_ptr<DeferredFunctionValues> deferred;
-        std::vector<camel::runtime::GraphBlockDeferredFunctionValue> loaderDeferred;
         std::string why;
-        const bool encodedRoots =
-            table != nullptr ? owner->encodeOwnProgramRoots(*program, roots, table, encoded, why)
-                             : owner->encodeOwnProgramRoots(
-                                   *program,
-                                   roots,
-                                   table,
-                                   encoded,
-                                   why,
-                                   nullptr,
-                                   &deferred,
-                                   &loaderDeferred);
-        if (!encodedRoots) {
+        if (!owner->encodeOwnProgramRoots(
+                *program, roots, encoded, why, nullptr, &deferred, &loaderDeferred)) {
             instance.why = why;
             return;
-        }
-        if (deferred != nullptr) {
-            // The rule was published before its program had tables: the static function values
-            // wait for the tables the program takes in, then take the table of their graphs.
-            instance.deferredFunctionValues = std::shared_ptr<void>(std::move(deferred));
         }
         if (!loaderDeferred.empty()) {
             // The function values of the cache bodies this program loaded wait for the same
             // tables; they are made beside the deferred static values once the tables are
-            // attached (`materializeDeferredRuleInstances`).
+            // attached.
             instance.deferredGraphFunctionValues =
                 std::make_shared<std::vector<camel::runtime::GraphBlockDeferredFunctionValue>>(
                     std::move(loaderDeferred));
         }
-        instance.program = program;
-        std::size_t at   = 0;
-        if (lhs != nullptr) {
-            instance.lhs = encoded[at++];
-        }
-        // A rule whose right side reads matched values has a matching shell whose right side is
-        // its left side as a placeholder: the engine replaces it by the bound instance's right
-        // side before it applies anything, so the placeholder is never applied and is not encoded
-        // a second time.
-        if (rhs != nullptr) {
-            if (rhsIsLhs) {
-                instance.rhs        = instance.lhs;
-                instance.rhsBuilder = rhs;
-            } else {
-                instance.rhs = encoded[at++];
-                // The builder of the graph just encoded, kept on the instance: a function value
-                // that names the graph is made from the builder (`StaticFunction::create`,
-                // static_function.h#StaticFunction::create), and a transform that runs after this
-                // point has only the instance. Nothing new is kept alive -- the graph is already
-                // in the pinned program above -- only the handle is handed on.
-                instance.rhsBuilder = rhs;
-            }
-        }
-        if (when != nullptr) {
-            instance.when      = encoded[at++];
-            instance.whenArity = static_cast<uint32_t>(when->funcType()->normTypesCount());
-        }
-        // The graphs an instance is made of are the context's from here on, like the definition
-        // graphs of an operator: nothing of the pass that asked for them is left in them.
-        context.pinRuntimeProgram(program);
-        camel::runtime::attachModuleTable(context, instance.program, moduleKey, homeTable);
-        return;
+    } else {
+        // Without the builder that declared the rule there is no hit body to load here: the
+        // encode is the rule instance's own, and a placeholder reaching it is the compiler's own
+        // error. The static function values wait for the tables attach makes, as in both other
+        // programs of their own.
+        deferred = encodeToRuntimeProgramDeferringFunctionValues(
+            roots,
+            *program,
+            &context.graphIds(),
+            nullptr,
+            nullptr,
+            false,
+            &encoded);
     }
-    // Without the builder that declared the rule there is no hit body to load here: the encode
-    // is the rule instance's own, and a placeholder reaching it is the compiler's own error.
-    instance.program = program;
-    encodeToRuntimeProgram(lhs, *program, &context.graphIds(), nullptr, {}, table, nullptr);
-    instance.lhs = program->root();
-    if (rhs != nullptr && rhs == lhs) {
-        instance.rhs        = instance.lhs;
-        instance.rhsBuilder = rhs;
-    } else if (rhs != nullptr) {
-        encodeToRuntimeProgram(rhs, *program, &context.graphIds(), nullptr, {}, table, nullptr);
-        instance.rhs        = program->root();
-        instance.rhsBuilder = rhs;
+    // The rule's sides were encoded without their static function values: the value of each
+    // function slot is made once the program has the table its graph reads its names in.
+    instance.deferredFunctionValues = std::shared_ptr<void>(std::move(deferred));
+    instance.program                = program;
+    std::size_t at                  = 0;
+    if (lhs != nullptr) {
+        instance.lhs = encoded[at++];
+    }
+    // A rule whose right side reads matched values has a matching shell whose right side is
+    // its left side as a placeholder: the engine replaces it by the bound instance's right
+    // side before it applies anything, so the placeholder is never applied and is not encoded
+    // a second time.
+    if (rhs != nullptr) {
+        if (rhsIsLhs) {
+            instance.rhs        = instance.lhs;
+            instance.rhsBuilder = rhs;
+        } else {
+            instance.rhs = encoded[at++];
+            // The builder of the graph just encoded, kept on the instance: a function value
+            // that names the graph is made from the builder (`StaticFunction::create`,
+            // static_function.h#StaticFunction::create), and a transform that runs after this
+            // point has only the instance. Nothing new is kept alive -- the graph is already
+            // in the pinned program above -- only the handle is handed on.
+            instance.rhsBuilder = rhs;
+        }
     }
     if (when != nullptr) {
-        encodeToRuntimeProgram(when, *program, &context.graphIds(), nullptr, {}, table, nullptr);
-        instance.when      = program->root();
+        instance.when      = encoded[at++];
         instance.whenArity = static_cast<uint32_t>(when->funcType()->normTypesCount());
     }
+    // The graphs an instance is made of are the context's from here on, like the definition
+    // graphs of an operator: nothing of the pass that asked for them is left in them.
     context.pinRuntimeProgram(program);
-    camel::runtime::attachModuleTable(context, instance.program, moduleKey, homeTable);
+    if (homeTable != nullptr) {
+        camel::runtime::attachModuleTable(context, instance.program, moduleKey, homeTable);
+        if (instance.deferredFunctionValues != nullptr) {
+            auto *pending =
+                static_cast<DeferredFunctionValues *>(instance.deferredFunctionValues.get());
+            materializeDeferredFunctionValues(*instance.program, *pending);
+            instance.deferredFunctionValues.reset();
+        }
+        if (instance.deferredGraphFunctionValues != nullptr) {
+            auto *values =
+                static_cast<std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *>(
+                    instance.deferredGraphFunctionValues.get());
+            const std::string detail =
+                camel::runtime::fillGraphBlockFunctionValues(*instance.program, *values);
+            GUARD(
+                detail.empty(),
+                "the function values of the rule instance's loaded bodies cannot be made: " +
+                    detail);
+            instance.deferredGraphFunctionValues.reset();
+        }
+    }
 }
 
 } // namespace

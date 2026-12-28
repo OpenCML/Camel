@@ -379,19 +379,17 @@ class Builder {
     /// instance (`publish`) or for a definition or pass library (`encodeProgram` with fresh
     /// numbers). The bodies of the hit units the roots reach are loaded into `program` before
     /// anything is encoded, so a declaration graph a cache hit left a placeholder is never
-    /// encoded from its empty draft; `table` is the environment table the encode names direct
-    /// callees by (a rule instance's sides pass the entry program's table, a program of its own
-    /// passes none); `encoded` receives the runtime graph of each root in `roots` order. False,
-    /// with `why` (and the unit whose body was refused, when one is named), when a reached unit's
-    /// body cannot be loaded; nothing is encoded then. A placeholder the encode reaches outside
-    /// the preloaded bodies is the compiler's own error. When `deferred` is given, the encode
-    /// leaves the static function values for the caller to make after the program's tables are
-    /// attached, with `materializeDeferredFunctionValues`.
+    /// encoded from its empty draft; `encoded` receives the runtime graph of each root in `roots`
+    /// order. False, with `why` (and the unit whose body was refused, when one is named), when a
+    /// reached unit's body cannot be loaded; nothing is encoded then. A placeholder the encode
+    /// reaches outside the preloaded bodies is the compiler's own error. When `deferred` is given,
+    /// the encode leaves the static function values for the caller to make after the program's
+    /// tables are attached, with `materializeDeferredFunctionValues`.
     bool encodeOwnProgramRoots(
         camel::runtime::Program &program, const std::vector<compile_graph_ptr_t> &roots,
-        const camel::runtime::EnvTable *table, std::vector<camel::runtime::GCGraph *> &encoded,
-        std::string &why, std::string *failedUnit = nullptr,
-        std::unique_ptr<DeferredFunctionValues> *deferred                            = nullptr,
+        std::vector<camel::runtime::GCGraph *> &encoded, std::string &why,
+        std::string *failedUnit                           = nullptr,
+        std::unique_ptr<DeferredFunctionValues> *deferred = nullptr,
         std::vector<camel::runtime::GraphBlockDeferredFunctionValue> *loaderDeferred = nullptr);
 
     /// True when `graph` is one of this builder's program's graphs: the root or a root subgraph

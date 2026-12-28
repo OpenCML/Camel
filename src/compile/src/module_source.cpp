@@ -762,7 +762,6 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             if (!owner->encodeOwnProgramRoots(
                     program,
                     {root},
-                    nullptr,
                     encoded,
                     why,
                     &failedUnit,
