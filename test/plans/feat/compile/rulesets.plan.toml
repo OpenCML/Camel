@@ -549,7 +549,7 @@ tool = "node"
 case = "../../../cases/compile/rulesets/ruleset_index_agrees_with_the_transform.mjs"
 args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
-expect_stdout_exact = "keys=178 looked=178 hit=25 six_eights=8 first=argmax/1 last=where/3\n"
+expect_stdout_exact = "keys=184 looked=184 hit=25 six_eights=8 first=add/2 last=where/3\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 
