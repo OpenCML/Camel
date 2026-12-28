@@ -260,3 +260,5 @@
 ## 2026-12-28T21:20+08:00 374 唯一新红=all_stdlib.rows 期望错（810 改清单漏 random）；开 C-1216-1022；970 余步开 C-1216-1023
 - **C-1216-1022**：`modules.module_cache_interface_rows :: all_stdlib.rows` 期望错——810 加 fs/hot/random/str 进 stdlib 清单、auxCounts 漏 random [0,1]、auxResource 7→8、auxCompared 16→17（实际 tag 9、resource 8）；改 plan 一处；快车道单枝；派 fact-layer（810 作者），落点绿由 seat-1 重起 --publish。
 - **C-1216-1023**：970 余两步——三 prelude 切并删 buildSlices/presetExports；四 规则单位（等 966 已落）；承接 970（步一已落、步二=1013）；排 kernel-tidy 1013→1010→1019→1023。
+
+## 2026-12-28T11:14+08:00 关卡 C-1216-970（794ab5a42c）：批 D 落 794ab5a42ce3（970 枝 interface-rows：步一接口缺行+名字表==源码名字表检查过标准库）；步二=1013 在办；余步三/步四→C-1216-1023
