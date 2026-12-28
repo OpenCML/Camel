@@ -9,6 +9,12 @@ desc = "std::profile reports the device and time of operators, the numbers of a 
 # its numbers (they differ per machine). The numbers of a run are what a person reads; the shape
 # is what a test can hold still.
 
+[defaults]
+kind = "behavior"
+case = "../../cases/gpu/profile/host_loop.cml"
+expect_exit = 0
+timeout_ms = 60000
+
 # These four entries read the report's sections out of stdout, and a profile build prints them. A
 # build that keeps no counts prints, instead of the report, the line that names what it did not keep
 # (src/kernel/profile/profile.cpp, "profile not recorded"); the counts are folded out of Release by
@@ -19,10 +25,7 @@ desc = "std::profile reports the device and time of operators, the numbers of a 
 [[tests]]
 name = "host_loop.nvm"
 desc = "The profile report on `std::nvm`: a profile build prints the sections (the back end, the operators per step, the compilation's phase split, `parse`, and the host-loop hints), and a Release build prints the line that says the counts were not kept instead; the entry reads exactly one of the two."
-kind = "behavior"
-case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", "std::profile", "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
@@ -38,15 +41,11 @@ async ({ input, assert }) => {
     assert(printed.includes('hints - loops that run on the host element by element'), `the report has "hints - loops that run on the host element by element": ${printed}`)
 }
 """
-timeout_ms = 60000
 
 [[tests]]
 name = "host_loop.fvm"
 desc = "The profile report on `std::fvm`: a profile build prints the sections (the back end, the operators per step, the compilation's phase split, `parse`, and the host-loop hints), and a Release build prints the line that says the counts were not kept instead; the entry reads exactly one of the two."
-kind = "behavior"
-case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", "std::profile", "std::fvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
@@ -62,7 +61,6 @@ async ({ input, assert }) => {
     assert(printed.includes('hints - loops that run on the host element by element'), `the report has "hints - loops that run on the host element by element": ${printed}`)
 }
 """
-timeout_ms = 60000
 
 # The premise of this entry is a back end of its own: `std::jit` reports itself as one only in a
 # build that has a native code generator. With `ENABLE_FASTVM_JIT` off (cmake/Options.cmake -- every
@@ -78,10 +76,7 @@ timeout_ms = 60000
 name = "host_loop.jit"
 desc = "The profile report on `std::jit`: a profile build prints the sections (the back end, the operators per step, the compilation's phase split, `parse`, and the host-loop hints), and a Release build prints the line that says the counts were not kept instead; the entry reads exactly one of the two. The entry needs a build with the native JIT (`have-native-jit.mjs`) and is skipped without one; it gets twice the other entries' timeout."
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-kind = "behavior"
-case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", "std::profile", "std::jit"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
@@ -102,10 +97,7 @@ timeout_ms = 120000
 # The report as JSON, into the test's own directory: the pass writes it when the run ends.
 [[tests]]
 name = "json.nvm"
-kind = "behavior"
-case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", 'std::profile json="${test_tmp}/profile.json"', "std::nvm"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -125,7 +117,6 @@ async ({ input, assert }) => {
     assert(Array.isArray(report.hints) && report.hints.length >= 1, 'the JSON report has the host loop hints')
 }
 """
-timeout_ms = 60000
 
 # The device side: a region run through `tiles`, whose kernels, bytes and waits the report counts.
 # This case explicitly uses the device and checks the result on every build. The report sections
@@ -137,12 +128,10 @@ timeout_ms = 60000
 # card that is chosen and then runs out of memory is still this test's own failure.
 [[tests]]
 name = "device_region.nvm"
-kind = "behavior"
 case = "../../cases/gpu/profile/device_region.cml"
 args = ["--devices", "0", "${case}", "std::profile", "std::nvm"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
     const printed = input.normalized.stdout
@@ -159,13 +148,11 @@ timeout_ms = 120000
 
 [[tests]]
 name = "readonly_scalar_cache"
-kind = "behavior"
 desc = "A single kernel is called six times with an ordinary dynamic f32 coefficient and a resident array. Exact scalar bits determine reuse, including opposite zero signs."
 case = "../../cases/modules/tiles/readonly_scalar_cache.cml"
 args = ["--devices", "0", "--arg", "value=2.0", "${case}", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
-expect_exit = 0
 verify_script = """
 async ({input, assert}) => {
     const fs = await import('node:fs')
@@ -178,51 +165,39 @@ async ({input, assert}) => {
            work.transfers === 10, JSON.stringify(work))
 }
 """
-timeout_ms = 60000
 
 # The whole-program profile is not printed twice: without the pass, nothing changes.
 [[tests]]
 name = "off.nvm"
-kind = "behavior"
-case = "../../cases/gpu/profile/host_loop.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 0
 expect_stdout_not_contains = ["PROFILE camel", "hints - loops"]
-timeout_ms = 60000
 
 [[tests]]
 name = "explicit_device_synchronization"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/synchronize.py"
 args = ["${case}", "--camel", "${camel}", "gpu"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 expect_stdout_contains = ["Tiles synchronize passed on gpu"]
 timeout_ms = 30000
 
 [[tests]]
 name = "type_only_parameter_upload"
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/type_only_parameters.py"
 args = ["${case}", "--camel", "${camel}"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
-expect_exit = 0
 expect_stdout_contains = ["CUDA type-only and mixed-use parameter checks passed"]
-timeout_ms = 60000
 
 [[tests]]
 name = "forward_input_exports"
 desc = "A private pullback reuses the unchanged allocation of a forward input already read on CUDA."
-kind = "behavior"
 case = "../../cases/modules/tiles/forward_input_exports.cml"
 args = ["--devices", "0", "--arg", "n=4", "${case}", "std::macro", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::gir", "std::fvm"]
 cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
-expect_exit = 0
 expect_stdout_contains = ["27.0\n{ a: [[2.0, 2.0], [3.0, 3.0]], b: [[11.0, 11.0], [16.0, 16.0]] }", 'value_type="((f32[...], f32[...]), f32[...], f32[...])"']
 verify_script = """
 async ({ input, assert }) => {
@@ -231,4 +206,3 @@ async ({ input, assert }) => {
     assert(work.kernels > 0 && work.to_device_bytes <= 60 && work.to_host_bytes === 40, JSON.stringify(work))
 }
 """
-timeout_ms = 60000

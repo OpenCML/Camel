@@ -8,24 +8,22 @@ tags = ["gpu", "modules", "tiles"]
 # co-tenant usually fills, and an out-of-memory context on a shared host reads as our defect.
 [defaults]
 cuda_free_device = true
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 60000
 
 [[tests]]
 name = "tree_expansion_autodiff_and_device_update"
-kind = "behavior"
 case = "../../cases/modules/tree_training.cml"
 args = ["${case}", "std::macro", "std::fvm"]
-expect_exit = 0
 expect_stdout_exact = "0.0\n0.0\n0.0\n0.0\n0.0\n"
-timeout_ms = 60000
 
 [[tests]]
 name = "untaken_branch_and_uncalled_capture"
 desc = "A host array used by a device branch and captured by a device closure stays on the host until one of them runs. This call takes the other branch and leaves the returned closure uncalled."
-kind = "behavior"
 case = "../../cases/modules/tiles/untaken_capture.cml"
 args = ["--devices", "0", "--arg", "mode=0", "${case}", "std::macro", 'std::profile json="${test_tmp}/profile.json"', "tiles::compile", "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -38,23 +36,17 @@ async ({ input, assert }) => {
     assert(work.to_device_bytes === 0 && work.kernels === 0, JSON.stringify(work))
 }
 """
-timeout_ms = 60000
 
 [[tests]]
 name = "device_parameter_tree_training"
-kind = "behavior"
 case = "../../cases/modules/tiles/device_tree.cml"
 args = ["${case}", "std::macro", "std::nvm"]
-expect_exit = 0
 expect_stdout_exact = "0.0\n0.0\n0.0\n0.0\n0.0\n0.0\n"
-timeout_ms = 60000
 
 [[tests]]
 name = "large_upload_completion"
-kind = "behavior"
 case = "../../cases/modules/tiles/upload_large.cml"
 args = ["${case}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -62,28 +54,22 @@ const values = input.normalized.stdout.trim().split(/\s+/).map(Number)
 assert(values.length === 3 && values.every(v => v === 0), 'large upload was read before completion')
 }
 """
-timeout_ms = 60000
 
 [[tests]]
 name = "recursive_resident_input"
 desc = "A recursive call reuses the upload the previous iteration demanded. Zero trips do no device work and faults on either side of the upload keep their source positions."
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/recursive_residency.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
-expect_exit = 0
 expect_stdout_contains = ["recursive resident input, zero trips and ordered faults passed"]
-timeout_ms = 60000
 
 [[tests]]
 name = "returned_closure_shares_demanded_upload"
 desc = "Both tuple members require the same array, and the one private pullback reads its sibling's existing upload."
-kind = "behavior"
 case = "../../cases/modules/tiles/returned_upload.cml"
 args = ["--devices", "0", "--arg", "n=4", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -93,16 +79,13 @@ async ({ input, assert }) => {
     assert(work.kernels === 2 && work.to_device_bytes === 16 && work.to_host_bytes === 8, JSON.stringify(work))
 }
 """
-timeout_ms = 60000
 
 [[tests]]
 name = "nested_closure_shares_demanded_upload"
 desc = "A nested callback captures the resident input and intermediate through a private returned callback."
-kind = "behavior"
 case = "../../cases/modules/tiles/nested_capture_upload.cml"
 args = ["--devices", "0", "--arg", "n=4", "${case}", "std::macro", "tiles::compile", 'std::profile json="${test_tmp}/profile.json"', "std::fvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
-expect_exit = 0
 verify_script = """
 async ({ input, assert }) => {
     const fs = await import('node:fs')
@@ -112,17 +95,12 @@ async ({ input, assert }) => {
     assert(work.kernels > 0 && work.to_device_bytes === 16 && work.to_host_bytes === 8, JSON.stringify(work))
 }
 """
-timeout_ms = 60000
 
 [[tests]]
 name = "private_pullback_host_observation"
 desc = "A single private reader shares the first logits observation. A second invocation or intervening write retains the original reads."
-kind = "behavior"
 tool = "python"
 case = "../../cases/modules/tiles/host_mirror.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
-cuda_free_device = true
-expect_exit = 0
 expect_stdout_contains = ["host mirror captures verified"]
-timeout_ms = 60000
