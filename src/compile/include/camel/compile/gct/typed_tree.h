@@ -130,11 +130,8 @@ class TypedTree {
         /// site whose candidate source (not its fit) left it unanswered: the body-less native
         /// group rules (`graph::name`, `graph::exit`) are read from the name layer of a declaring
         /// module, which the checker's export row does not carry at checking time. The graph
-        /// builder answers exactly that row from its gathered group set. A NoMatch with candidates
-        /// is the checker's refusal: a speculative instance goes by it, while any other call the
-        /// builder fits against its group again, whose native rules carry the full signatures the
-        /// checker's candidate list misses (`std:op/eq_l` at the `==` of `range_stream` and
-        /// `is_empty`).
+        /// builder answers exactly that row from its gathered group set; a NoMatch with
+        /// candidates is the checker's refusal and is not re-answered.
         std::uint32_t candidateCount = 0;
         /// The entering stage that produced the resolution: 0 for the written types, 1 for
         /// arguments entering their parameter form, 2 for the stream entrance.
