@@ -3,6 +3,13 @@ order = 300
 tier = "fast"
 tags = ["feat", "parse", "inspect"]
 
+[defaults]
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
 [[tests]]
 name = "inspect.tok_snapshot"
 desc = "Pins the token stream for the canonical fib10 smoke program."
@@ -13,8 +20,6 @@ expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "../../smoke/golden/tok.txt"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "inspect.cst_snapshot"
@@ -26,8 +31,6 @@ expect_exit = 0
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "../../smoke/golden/cst.txt"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "inspect.ast_snapshot"
@@ -41,533 +44,361 @@ snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
 golden = "../../smoke/golden/ast.txt"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_addresses"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.missing_then"
 desc = "Checks parser diagnostics for a missing then keyword in an if-expression."
-kind = "negative"
 case = "../../../cases/parse/syntax/missing_then.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::MissingThen"
 expect_diagnostic_code = "0x02000003"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 21
 expect_output_contains = ["Expected 'then' after the condition of the 'if', before '{'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.postfix_access"
 desc = "Member access after a with-call, a call or an index (pair<3>(4).1, make().b, rows[1].name), comparisons around them, and a type-annotated struct binding."
 kind = "behavior"
 case = "../../../cases/parse/syntax/postfix_access.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["annotated 1 2", "with-call 7 13", "call 1.5", "index y 1", "compare true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.module_is_a_name"
 desc = "`module` is an ordinary name (05, 5.1): a file's module is named by its file, so the word is a field of a type, a binding and a function like any other identifier, and nothing reads it as a keyword."
 kind = "behavior"
 case = "../../../cases/parse/syntax/module_is_a_name.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["sum 9"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.subscript_forms"
 desc = "The forms of a subscript (design principles 7.4): a slice with both bounds, with one, with neither, with a step, an int-array index and last(xs), parsed, type-checked and lowered for the first dimension of an array."
 kind = "behavior"
 case = "../../../cases/parse/syntax/subscript_forms.cml"
-args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["part [2, 3]", "after [3, 4]", "till [1, 2]", "whole [1, 2, 3, 4]", "stepped [1, 2, 3, 4]", "rows [3, 1]", "end 4"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "lexical.unterminated_comment"
 desc = "A block comment with no closing '*/' is reported where it opens: the lexer says on the line that starts it that the comment was never closed."
-kind = "negative"
 case = "../../../cases/parse/syntax/unterminated_comment.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "LexicalDiag::UnterminatedComment"
 expect_diagnostic_code = "0x01000003"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 1
 expect_output_contains = ["Unterminated comment: '/*' without its '*/'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.comparison_needs_space"
 desc = "`i<n` reads the '<' as the start of an angle-bracket argument list, not as a comparison: the parser refuses the 'then' that does not continue it and says to put a space before the '<'."
-kind = "negative"
 case = "../../../cases/parse/syntax/comparison_needs_space.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::ComparisonNeedsSpace"
 expect_diagnostic_code = "0x0200000C"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 9
 expect_output_contains = ["This '<' touches 'i', so it opens an angle-bracket argument list, which 'then' does not continue."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.angle_close_after_space"
 desc = "In `pick<int >(1, 2)` the '>' follows a space and is read as a comparison, so the angle-bracket list it was meant to close is still open: the parser names the token it found instead ('return') and says to write `pick<int>`."
-kind = "negative"
 case = "../../../cases/parse/syntax/angle_close_after_space.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::AngleCloseAfterSpace"
 expect_diagnostic_code = "0x0200000D"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 22
 expect_output_contains = ["This '>' follows a space and is read as the comparison operator, so the angle-bracket list it was meant to close is still open at 'return'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.line_starts_with_operator"
 desc = "A line that starts with '+' is not a continuation: the line break above ended the statement, and the operator is refused where it stands."
-kind = "negative"
 case = "../../../cases/parse/syntax/line_starts_with_operator.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::LineStartsWithOperator"
 expect_diagnostic_code = "0x0200000E"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 5
 expect_output_contains = ["A statement cannot start with '+': the line break before it ended the statement of the line above."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.type_arguments_missing_name"
 desc = "`pair::<A: int, = string>` writes a named type argument whose name is missing: the name is asked for where it should stand and the list stops there, instead of the argument being closed around `= string` alone and the AST builder reading a token handle holding no token."
-kind = "negative"
 case = "../../../cases/parse/syntax/type_arguments_missing_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 28
 expect_output_contains = ["Unexpected '='; expected a name."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_spread_in_struct_literal"
 desc = "`...s` in a struct literal is not in the language: it is refused at the marker as an ordinary syntax error."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_spread_in_struct_literal.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 15
 expect_output_contains = ["Unexpected '...'"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_struct_destructuring"
 desc = "Destructuring a struct is not in the language: `let {x, y} = p` is refused at the `{` as an ordinary syntax error, and the name that has to stand there is asked for."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_struct_destructuring.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 9
 expect_output_contains = ["Unexpected '{'"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_tuple_pattern"
 desc = "A tuple pattern is not in the language: `case (1, 2)` is refused at the `(` as an ordinary syntax error, and a pattern is asked for."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_tuple_pattern.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 14
 expect_output_contains = ["Unexpected '('; expected a pattern."]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_struct_pattern"
 desc = "A struct pattern is not in the language: `case { x: 1 }` is refused at the `{` as an ordinary syntax error, and a pattern is asked for."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_struct_pattern.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 14
 expect_output_contains = ["Unexpected '{'; expected a pattern."]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_two_word_pattern"
 desc = "A pattern is one word (a name, a literal, `_`, a variant path, or `error e`): the second word of `case a b` is refused where the `=>` belongs, and the error names the token that is missing there."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_two_word_pattern.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::MissingToken"
 expect_diagnostic_code = "0x02000009"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 16
 expect_output_contains = ["Expected '=>' before 'b'."]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_nested_pattern"
 desc = "A field position of an enum pattern takes a name or `_`: the literal of `case Shape::Circle(0.0)` is refused there as an ordinary syntax error, and a pattern is asked for."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_nested_pattern.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 14
 expect_diagnostic_column = 28
 expect_output_contains = ["Unexpected '0.0'; expected a pattern."]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_formatted_string_pattern"
 desc = "A pattern is a constant, and an interpolation is not one: the formatted string of `case `x`` is refused where a pattern is read, as an ordinary syntax error."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_formatted_string_pattern.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 14
 expect_output_contains = ["expected a pattern."]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_array_destructuring"
 desc = "Destructuring an array is not in the language: `let [a, b] = xs` is refused at the `[` as an ordinary syntax error, and the name being declared is asked for."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_array_destructuring.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 9
 expect_output_contains = ["Unexpected '['"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_type_inter"
 desc = "A type expression has no infix operator: in a type position `&` is the reference mark, so `A & B` is read as `A&` followed by `B`, and the `B` is refused where the declaration asks for its `=`. In an expression `&` is the operator that evaluates both sides."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_type_inter.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 16
 expect_output_contains = ["Unexpected 'B'; expected '='."]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_type_diff"
 desc = "The backslash is not a token of the language: `A \\ B` is not a type, so a `\\` is an unknown character and the lexer reports it before the parser reads a type."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_type_diff.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "LexicalDiag::IllegalCharacter"
 expect_diagnostic_code = "0x01000000"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 14
 expect_output_contains = ["Illegal character"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_type_key_ops"
 desc = "The key-union and key-difference family and the key intersection (`A + B`, `A - B`, `A ^ B`) are not types: the operators are the expression's, so the type ends before them and the declaration asks for its `=`."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_type_key_ops.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 14
 expect_output_contains = ["Unexpected '+'; expected '='."]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.no_name_of_type"
 desc = "`<name> of T` is not a type: `of` is not a keyword, so the name after the type is where the declaration asks for its `=`, and the form is an ordinary syntax error."
-kind = "negative"
 case = "../../../cases/parse/syntax/no_name_of_type.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
 expect_diagnostic_line = 9
 expect_diagnostic_column = 14
 expect_output_contains = ["Unexpected 'of'; expected '='."]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.assignment_in_condition"
 desc = "A condition that assigns is refused at the '=': the two operators are written differently, and a condition is where the difference matters. The report names the operator to write instead, and the parser does not guess which of the two the writer meant."
-kind = "negative"
 case = "../../../cases/parse/syntax/assignment_in_condition.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::AssignmentInCondition"
 expect_diagnostic_code = "0x02000005"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 10
 expect_output_contains = ["'=' assigns; it cannot be used in the condition of an 'if'.", "To compare, write '==': if x == 1 then ..."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.assignment_in_expression_if"
 desc = "An assignment in a parenthesized condition is refused at its '=': a condition is an expression, and an assignment is a statement with no value. The parentheses do not turn it into a value."
-kind = "negative"
 case = "../../../cases/parse/syntax/assignment_in_expression_if.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::AssignmentInExpression"
 expect_diagnostic_code = "0x02000018"
 expect_diagnostic_line = 5
 expect_diagnostic_column = 11
 expect_output_contains = ["An assignment is a statement and has no value; it cannot be used inside an expression.", "Write the assignment as a statement of its own, then use the name where the value is wanted: 'x = 1', then 'f(x)'."]
 expect_output_not_contains = ["not reached", "UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.assignment_in_expression_call"
 desc = "An assignment in an argument is refused at its '=': an argument is a value, and an assignment has none."
-kind = "negative"
 case = "../../../cases/parse/syntax/assignment_in_expression_call.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::AssignmentInExpression"
 expect_diagnostic_code = "0x02000018"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 17
 expect_output_contains = ["An assignment is a statement and has no value; it cannot be used inside an expression."]
 expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.assignment_in_expression_rhs"
 desc = "An assignment on the right of another assignment is refused at its '+=': the right side is a value, and an assignment has none."
-kind = "negative"
 case = "../../../cases/parse/syntax/assignment_in_expression_rhs.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::AssignmentInExpression"
 expect_diagnostic_code = "0x02000018"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 12
 expect_output_contains = ["An assignment is a statement and has no value; it cannot be used inside an expression."]
 expect_output_not_contains = ["UnknownInternalError"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.extra_semicolon"
 desc = "Statements are separated by a line break or by one ';'. A second ';' with no statement between it and the one before it is refused where it is written, instead of being read as an empty statement."
-kind = "negative"
 case = "../../../cases/parse/syntax/extra_semicolon.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::ExtraSemicolon"
 expect_diagnostic_code = "0x02000004"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 20
 expect_output_contains = ["Unexpected ';': there is no statement between it and the ';' before it.", "Statements are separated by a line break or by one ';'. Remove the extra ';'."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.missing_initializer"
 desc = "A declaration binds a name to a value: 'let x' names a binding and gives it nothing. Refused at the name, with both forms that fix it in the message."
-kind = "negative"
 case = "../../../cases/parse/syntax/missing_initializer.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::MissingInitializer"
 expect_diagnostic_code = "0x02000008"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 9
 expect_output_contains = ["The declaration of 'x' has no value.", "A declaration binds a name to a value: let x = <value>, or with a type: let x: <type> = <value>."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.unmatched_closing_delimiter"
 desc = "A closing delimiter with nothing open is refused at the delimiter, and both repairs are named, because only the writer knows which of them happened."
-kind = "negative"
 case = "../../../cases/parse/syntax/unmatched_closing_delimiter.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnmatchedClosingDelimiter"
 expect_diagnostic_code = "0x02000002"
 expect_diagnostic_line = 6
 expect_diagnostic_column = 19
 expect_output_contains = ["Unexpected ')': no '(' is open here.", "Remove the ')', or add the '(' it was meant to close."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.comparison_across_lines"
 desc = "A '>' ending its line inside a chain of comparisons is read as a comparison with the next line: 'a >' then 'b < c' parses as 'a > b < c', which is never what a program means. The run also fails to type the chain, and this warning is the diagnostic that points at the cause rather than at the overload list."
-kind = "negative"
 case = "../../../cases/parse/syntax/comparison_across_lines.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::ComparisonAcrossLines"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 10
 expect_output_contains = ["This '>' is read as a comparison with the next line, which starts with 'b'", "A '>' after a space, at the end of a line, is the comparison operator"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.type_arguments_old_equals"
 desc = "`=` is not the separator of a named type argument (design principles 7.9): `pair::<A = int, B = string>` is refused at the `=`, and the list is read as the positional one up to the `>` there."
-kind = "negative"
 case = "../../../cases/parse/syntax/type_arguments_old_equals.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::MissingToken"
 expect_output_contains = ["Expected '>' before '='"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 [[tests]]
 name = "syntax.colon_return_type"
 desc = "A colon between a function's parameter list and its return type is not syntax: the parser reports the ':' it cannot place, and says nothing about the spelling that replaced it."
-kind = "negative"
 case = "../../../cases/parse/syntax/colon_return_type.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["Unexpected ':'; expected a declaration or the end of the file."]
 expect_output_not_contains = ["=>", "did you mean"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.arrow_lambda"
 desc = "A lambda written with a ':' is not syntax either: the parameter list is read as a list, so the ':' is the token the parser refuses, with no hint pointing at the arrow form."
-kind = "negative"
 case = "../../../cases/parse/syntax/arrow_lambda.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_output_contains = ["Expected ',' or ')' before ':'."]
 expect_output_not_contains = ["did you mean"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.try_is_not_a_name"
 desc = "`try` opens a block whose value is fallible (design principles 3.6), so it is a keyword and not a name: `let try = 1` is refused where a name must stand, by the ordinary keyword-as-a-name diagnostic."
-kind = "negative"
 case = "../../../cases/parse/syntax/try_is_not_a_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::KeywordAsIdentifier"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 9
 expect_diagnostic_code = "0x02000006"
 expect_output_contains = ["'try' is a keyword and cannot be used as a name."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.error_is_not_a_name"
 desc = "`error` at the start of a pattern is the keyword that opens the error case (design principles 3.7), and the name the error is bound to is written after it: `case error error` writes the keyword where the name must stand and is refused there."
-kind = "negative"
 case = "../../../cases/parse/syntax/error_is_not_a_name.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::KeywordAsIdentifier"
 expect_diagnostic_line = 14
 expect_diagnostic_column = 20
 expect_diagnostic_code = "0x02000006"
 expect_output_contains = ["'error' is a keyword and cannot be used as a name."]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.uses_list_needs_brackets"
 desc = "Several resources of one `uses` clause are one bracket list. A comma after a bare entry ends the clause and belongs to the enclosing parameter or field list, so `uses fs, console` is refused at the comma with `UsesListNeedsBrackets` (0x02000019) and the message names the bracket form."
-kind = "negative"
 case = "../../../cases/parse/syntax/uses_list_needs_brackets.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UsesListNeedsBrackets"
 expect_diagnostic_code = "0x02000019"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 27
 expect_output_contains = ["write 'uses [a, b]'"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
 
 [[tests]]
 name = "syntax.uses_empty_list_refused"
 desc = "A bracket list names at least one resource: `uses []` has no entry and is a syntax error at the closing bracket."
-kind = "negative"
 case = "../../../cases/parse/syntax/uses_empty_list.cml"
-args = ["${case}"]
-expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_code = "0x0200000A"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 10000
