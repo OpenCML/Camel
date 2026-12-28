@@ -865,3 +865,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-29T05:13+08:00 关卡 C-1216-1096（ed76295d4b）：批 11 落 ed76295d4b；225/225 PASS（-Tier all -Backends all）；旧底 -Changed NEW 0 对 381；规则 29 无改期望；ast-hashes/rule-proofs exit 0；转 1089。
 
 ## 2026-12-29T05:13+08:00 关卡 C-1216-1062（ed76295d4b）：批 11 落 ed76295d4b；新底点名 735/478/0、-Backends all 729/722/0；旧底 -Changed NEW 0 对 379；D-1229-21 walkCall 归 operatorWritten；转 1118→1097。
+
+## 2026-12-29T05:17+08:00 1090 只读牵连面交回（先在 requestInstanceAtUse 加 3 行临时探针定位再改产出处）
+- lane-reds-448 交 **1090** 只读牵连面：分支 `lane/C-1216-1090-operand-type-never` @ b1f622aa37（agree-red，树净、零提交、未起 run，已绑 dev/C-1216-1090）。要点：Never() 产出只 type_checker.cpp:5828、gir/builder_static.cpp:2173 两处（检查器自己不造 never）；T=never 经 requestInstanceAtUse（:2888）`fullBindings=resolution.instanceBindings`（:2911）= overload_resolver.cpp:3611 `fit.bindings` 带进实例；instantiateFunctionType 对 never 无特例、未定保持未绑定类型变量形态即可让 parametersConcrete/oracle 留 Undecided（**不必新增类型种**）；牵连 rules.cml 171-232 c 链与 4 个 float 规则、typed_pass.cml 4 例（4 例 base 全绿，缺陷=检查器 Undecided + builder 自选；本笔不动 builder_call.cpp 自选）；未定死一处=requestInstanceAtUse 哪一步把规则值实例 T 绑成 `Match<rules>[]`/never。**我准**：requestInstanceAtUse 加 3 行临时探针（不入枝、零提交、撤净）、-RunCamel 跑 typed_target apply_double_only 一遍定位；4 条点名由 lane 自己 grep 计划确认；零提交枝换底到 ed76295d4b 再动码；定位后产出处改明写未定、检查器见未定留 Undecided、不碰 never 语义/Match 挑臂。
