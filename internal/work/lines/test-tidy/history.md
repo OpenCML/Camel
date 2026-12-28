@@ -604,3 +604,10 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - **政策题（不立卡，报决策者）**：`feat/linear/fvm_nvm_diff` 102 条慢副本（归一化后 102/102 同命令快条；独有断言 backends_agree 诊断一致；建议留）；**470 条 behavior/negative 带图打印**（gir/rgir/agir/argir/jgir/stats：verify_script 355、stdout_contains 91、output_contains 24；top opt/camel_passes 31 等）；verify_script 1768 条中 1220 纯脚本；case 在 test/cases 外 581 条按设计按路径引用；内容全同 case 14 组 4 组非 fixture 有意。
 - **断言/known_fail**：无断言 0；只断 exit 129 = `feat/opt/screens.plan.toml` 128（exit 0=check_screens 屏幕断言、程序不跑，缺一句说明）+ `feat/opt/extract_after_saturate :: spectral_norm.plain` 1（compare_to 参考，不算债）。known_fail：grad_vmap_f（四后端；.fvm/.prl→1083、.nvm/.jit 旧册）✓、grad_vjp_g_linear（nvm/fvm；958）✓、**nested.confusion 无活卡（999 已关）且 ends_when 自指 passes="nested.confusion" → 唯一债**（note 期望答 1、confused 实现答 2）。旧名 2 条：new_values::rebinding_loop.opt、operator_overloads::basic.simplify。目录/字段无新债；线.next 陈旧（"26 族"已做/已落）建议改写为政策题。
 - 排序：1) 删副本（1094）；2) known_fail 收口+旧名+screens 注（1095）；3) 政策题等裁。
+
+## 2026-12-29T02:50+08:00 D-1229-40：7 条删同意；三道政策题；1094/1095 后对 done、满足则收线；移卡用工具
+- 决策者：1064 读完，7 条删除抽看 numeric_permissions、gc 两族，确是副本，**同意**；**numeric_permissions 留的那条把「八线程」说明并进去**（现在也是八线程跑，说明没写）→ 已入 1094 done。
+- **政策一**：**470 条带图打印不做专项改写、也不挑试点**——图就是程序的定义，变换与编译的用例看图是对的；以后哪条因节点编号/排版/无关改动变红，碰到时改成只断言要紧的那几处；**整份比对图文本的不再新增**；写进测试写法说明（已加 `agents/test.md` "Writing and changing tests" 一条），不立卡、不设检查。**政策二**：fvm_nvm_diff 102 条慢副本留着不动。**政策三**：line.next 陈旧，下次有真改动时随手更新（现改为 1094/1095 后对 done 收线）。
+- **1095**：`nested.confusion` **先看现在红在哪、是谁的，再决定归哪条线**；**ends_when 不能指向自己**（已改 1095 卡面）。
+- **1094、1095 做完后**：test-tidy 的 done 条目逐条对一遍（当前 5 条：1072 后多一条「留条层/频率」）；都满足就**收线**，名额让给别的线。
+- 移卡事故口径：**移卡用工具改、不手工截块**；lines.mjs 现只有 add/close/check/report/cards/merge（**没有移卡命令**）→ 已告决策者，等其加。

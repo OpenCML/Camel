@@ -6,9 +6,9 @@ done = "9039 条 loadPlanTests 深比较全同；check-plan-fields/normalizers/d
 [[card]]
 id = "C-1216-1094"
 do = "1064 卡1：删 7 条同命令同断言副本（4 族约 −140 行，明细见 test-tidy/history）：numeric_permissions 两条 .eight_threads、perf/modules/autodiff 三条、splice_place opt_twice、stress gc.runtime_graph_constants；不删 selfchecks 那对。"
-done = "7 条删净；留条断言/超时不低于原；test/selection/moved-entries.json 加 7 行 removed/why；plan-fields/normalizers/plan-inventory 过；-Changed NEW 0；规则 29（无期望改动，单列）/30；guards/AST/traces；树净/枝尖/merge-tree。"
+done = "7 条删净（numeric_permissions 留条说明并进八线程）；留条断言/超时不低于原；moved-entries.json 加 7 行 removed/why；plan-fields/normalizers/plan-inventory 过；-Changed NEW 0；规则 29（无期望改动，单列）/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1095"
-do = "1064 卡2：①nested.confusion ends_when 改 prints 1.0 + 开/挂活卡并在 reds-cards.tsv 记行；②2 条 expect_stdout 旧名改 expect_stdout_exact；③feat/opt/screens.plan.toml 头加注 exit 0 即 check_screens 断言。"
-done = "nested.confusion 有活卡+ends_when 改可读期望行；2 条旧名改净；screens 头说明落；除 ends_when 判定行外期望不改（规则 29 单列）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+do = "1064 卡2：①nested.confusion 先看现在红在哪、是谁的再定归哪条线（ends_when 不能指向自己）；②2 条 expect_stdout 旧名改 expect_stdout_exact；③feat/opt/screens.plan.toml 头加注 exit 0 即 check_screens 断言。"
+done = "nested.confusion 归属查清（谁的、红在哪）并定线，ends_when 改可读期望行非自指；2 条旧名改净；screens 头说明落；除 ends_when 判定行外期望不改（规则 29 单列）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
