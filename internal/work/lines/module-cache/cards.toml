@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-808"
-do = "静态区函数值常量真命中（需 742 落点 + 741③）：graph_block 加 Function 常量 tag、supportedStaticConstantType 收 Function、appendStaticConstant 写图引用与捕获元组、loadGraphBlock 重建；引用的图不在单位体内则按名拒绝；52 单位探针：挡 hot、random 两单位。"
-done = "probe_missing/random/hot（+optim）冷/热/--no-cache 逐字同、命中、换图编号仍对；体外图按名 miss 且不写坏体；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30。"
-
-[[card]]
 id = "C-1216-810"
 do = "740 换底复测后：原门（帧槽类型 id 不在表；math/tensor not declared function graphs）已被 741② 关掉——math/tensor 命中，transpose/vmap 改报 refers to graph N（741③ 族）；本卡余 prelude、str（region's form port）2 单位待核。"
 done = "按名拒绝并写明、冷热同 miss（或真命中）；-Changed 对当时表 NEW=0；guards/AST/traces；规则 29/30；树净、新尖 sha。"
@@ -30,12 +25,6 @@ do = "812 只把拒绝说清：带 lambda/闭包的单位仍不缓存（analysis
 done = "八单位冷热都命中；开关缓存产物逐字相同；报八单位热编译前后毫秒；module_cache_nested_graphs 期望由拒绝改为命中；规则 29/30；guards/AST/traces；树净 sha。"
 
 [[card]]
-id = "C-1216-959"
-do = "opt 与 rulesets.probe_missing 仍不能缓存：静态区里的函数型常量（`(d: Graph) => Node[]`，用 `[d, graph::graph]`）不进块格式。让这类静态函数型常量能进块格式（或另路），以 p_opt/p_rules 编译 CPU、52 单位 survey 命中为读数。"
-done = "两单位可缓存且命中；p_opt/p_rules 编译 CPU 降、读数平；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-after = ["C-1216-890"]
-
-[[card]]
 id = "C-1216-968"
 do = "932 落后续：先答 p_multi 热跑 0 命中原因（没写出来/键对不上/被拒）并附每单位结局与理由原文；再交五程序热/关分段表（读源、解析、建树、名字表、声明检查、体检查、建图、读缓存、校验散列、解码、链接、登记规则与标签、顶层求值；现成分段计时、中位）；并答命中单位是否仍重解析源文件/重查声明。"
 done = "五程序分段表（热/关两列、中位）；问题答案与依据；若命中仍重解析/重检查，写出命中只装接口的改法清单（先报后改）。"
@@ -57,11 +46,6 @@ id = "C-1216-991"
 do = "标签与资源行（tag/resource）行内事实：标签目标/参数类型表索引/别名/类型参数/when、资源修饰/成员/导出/命名空间；读侧按事实登记模块 tag/resource 不解析；双向逐项比对检查，命中单位 tag/resource 不走 source/gct。"
 done = "37 单位冷建全部 tag/resource 行比对过（compared+unstated=行数，缺口有清单）；prelude/random 记 unstated；五程序热/关毫秒；guards/AST/traces；树净/枝尖/merge-tree；版本抬一。"
 after = ["C-1216-970"]
-
-[[card]]
-id = "C-1216-1007"
-do = "同名模块机器键：现尖按 module->name() 拼键五处（builder.cpp:1192、builder_modules.cpp:641、program.cpp:1020、name_table.cpp:196/474）先收成一个函数再换口径，用 moduleIdentityText；只换机器键（声明 from 不动、人看的仍写名、同名同现才区分）；身份含本机绝对路径不进跨机文本/金值。"
-done = "五处收成一个函数、机器键换身份、人看的仍写名；两同名模块各声明同名变换或算子、各调各的冷热两次都对（改前跑错如实报）；五程序或 991 aux 同口径；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1010"

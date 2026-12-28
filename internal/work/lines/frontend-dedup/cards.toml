@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-924"
-do = "删 src 重选兜底：resolveUnrecordedGroupedCall、callTypeBindings（求值器记录读轮感知、树上 instanceCopies 不再逐轮累加，这段删）；__rule*、when 原生、NoMatch/null 运算符、规则引擎算子四类落 Selected；builder_static 两处“没记录就自己拼元组”也删（rest 归 923）。"
-done = "分批落选中后 resolveUnrecordedGroupedCall 删除（进入 0 次）；点名前后读数；-Changed NEW 0；规则 29/30；guards/AST/traces；树净 sha。"
-
-[[card]]
 id = "C-1216-1003"
 do = "924 批 4 余量：B1 66（348/349/498 向量逐元素）与 B3 2（277/283 负例）——checker 补元素级规则面/记录；A4 3+351 1——类型层 when/谓词求值：谓词从建图器提成一份、checker 与 builder 同调（先交半页）；『或』一支真即定；debug::print 无 with 调用应落后一条，核两候选为何都在（一处可修随此卡）。"
 done = "B1 66/B3 2/A4 3/351 1 归零或点名归族；527/527、exit 不变、NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
