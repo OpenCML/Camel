@@ -184,6 +184,21 @@ EnvTableSet::EnvTableSet(std::vector<const EnvTable *> tables) : tables_(std::mo
     std::sort(tables_.begin(), tables_.end(), [](const EnvTable *left, const EnvTable *right) {
         return left->moduleKey() < right->moduleKey();
     });
+    // The entries are settled: every table is complete and no entry changes after this. Record
+    // which table names each entry graph now, once, so a reader of a graph's table does not walk
+    // the tables and their entries for it. The first table that names a graph keeps it.
+    for (std::size_t index = 0; index < tables_.size(); ++index) {
+        const EnvTable *table = tables_[index];
+        if (table == nullptr) {
+            continue;
+        }
+        for (const EnvEntry &entry : table->entries()) {
+            if (entry.graph == nullptr) {
+                continue;
+            }
+            graphTables_.try_emplace(entry.graph, index);
+        }
+    }
 }
 
 bool EnvTableSet::equals(
@@ -246,6 +261,14 @@ const EnvTable *EnvTableSet::table(std::string_view moduleKey) const {
         return tables_[low];
     }
     return nullptr;
+}
+
+const EnvTable *EnvTableSet::tableOwning(const GCGraph *graph) const {
+    if (graph == nullptr) {
+        return nullptr;
+    }
+    const auto found = graphTables_.find(graph);
+    return found != graphTables_.end() ? tables_[found->second] : nullptr;
 }
 
 struct EnvTableSetBuilder::Impl {

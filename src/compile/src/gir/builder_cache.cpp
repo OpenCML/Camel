@@ -1595,6 +1595,18 @@ struct CatalogueRow {
     bool hasData  = false;
     std::string dataFact;
     bool declaredType = false;
+    // The native kernel a non-generic function runs (units.cn.md 4.1, design principles 8.8): the
+    // kernel's name as the function writes it, the URI and signature entry of the rule of the
+    // kernel's declaration that the function's signature selects, the identity of the module that
+    // declares the kernel, and whether that rule is the function's executor (`implrun`; a rule's
+    // condition may narrow it, and the function then runs its body). The five fields are stated
+    // together or not at all.
+    bool hasImpl = false;
+    std::string implName;
+    std::string implUri;
+    std::size_t implSigIndex = 0;
+    std::string implModule;
+    bool implRun = false;
 
     /// The export form the row states for `name`, or "none" when it states none.
     std::string formOf(const std::string &name) const {
@@ -1781,6 +1793,48 @@ bool parseCatalogueRow(const std::string &line, CatalogueRow &row) {
     if (row.hasSig && row.sigIndex == 0) {
         return false;
     }
+    // The kernel a non-generic function runs (units.cn.md 4.1): the five fields of the fact, or
+    // none of them. A row that states some of them is one this format does not write.
+    bool sawImplName = false, sawImplUri = false, sawImplSig = false, sawImplModule = false,
+         sawImplRun = false;
+    if (const auto at = fields.find("impl"); at != fields.end()) {
+        if (at->second.empty()) {
+            return false;
+        }
+        row.implName = at->second;
+        sawImplName  = true;
+    }
+    if (const auto at = fields.find("impluri"); at != fields.end()) {
+        if (at->second.empty()) {
+            return false;
+        }
+        row.implUri = at->second;
+        sawImplUri  = true;
+    }
+    if (!readCount("implsig", sawImplSig, row.implSigIndex) ||
+        (sawImplSig && row.implSigIndex == 0)) {
+        return false;
+    }
+    if (const auto at = fields.find("implmod"); at != fields.end()) {
+        if (at->second.empty()) {
+            return false;
+        }
+        row.implModule = at->second;
+        sawImplModule  = true;
+    }
+    if (const auto at = fields.find("implrun"); at != fields.end()) {
+        if (at->second != "0" && at->second != "1") {
+            return false;
+        }
+        row.implRun = at->second == "1";
+        sawImplRun  = true;
+    }
+    const int implFields = (sawImplName ? 1 : 0) + (sawImplUri ? 1 : 0) + (sawImplSig ? 1 : 0) +
+                           (sawImplModule ? 1 : 0) + (sawImplRun ? 1 : 0);
+    if (implFields != 0 && implFields != 5) {
+        return false;
+    }
+    row.hasImpl = implFields == 5;
     if (const auto at = fields.find("when"); at != fields.end()) {
         const std::string &text = at->second;
         if (text.empty() || text.size() % 2 != 0 ||
@@ -2124,6 +2178,10 @@ void Builder::adoptCatalogueDeclarations(const camel::core::module::Module &modu
     if (const auto aux = from.catalogueAuxRows_.find(&module);
         aux != from.catalogueAuxRows_.end()) {
         program_->catalogueAuxRows_.try_emplace(&module, aux->second);
+    }
+    if (const auto kernels = from.implKernelRecordFacts_.find(&module);
+        kernels != from.implKernelRecordFacts_.end()) {
+        program_->implKernelRecordFacts_.try_emplace(&module, kernels->second);
     }
     if (const auto rows = from.catalogueFactRows_.find(&module);
         rows != from.catalogueFactRows_.end()) {
@@ -3782,6 +3840,9 @@ bool Builder::declareUnitFromCatalogueFacts(
             return decline(where + " states tag or resource facts");
         }
         const std::string form = row.formOf(row.namesList.front());
+        if (row.hasImpl && row.kind != "function") {
+            return decline(where + " states a kernel fact its declaration cannot have");
+        }
         if (row.kind == "function") {
             if (!row.hasSig || row.sigIndex == 0 || row.sigIndex > typeTable.size() || row.hasUri ||
                 row.hasArity || row.hasWith || !plainFacts(row)) {
@@ -3789,6 +3850,46 @@ bool Builder::declareUnitFromCatalogueFacts(
             }
             if (form != "functions" && form != "none") {
                 return decline(where + " has export form '" + form + "'");
+            }
+            if (row.hasImpl) {
+                // The kernel a non-generic function runs (units.cn.md 4.1): the rule the row
+                // names must be a rule of a body-less declaration of the unit with the signature
+                // the function has, and the module it names must be this one -- a kernel is
+                // private to the module that declares it (design principles 8.8).
+                if (row.implName.find(' ') != std::string::npos ||
+                    row.implUri.find('*') != std::string::npos ||
+                    row.implUri.find(' ') != std::string::npos ||
+                    row.implModule.find(' ') != std::string::npos) {
+                    return decline(where + " states a kernel name it does not write");
+                }
+                camel::core::type::Type *functionType = nullptr;
+                camel::core::type::Type *kernelType   = nullptr;
+                std::string detail;
+                if (!camel::core::type::decodeStableType(
+                        typeTable[row.sigIndex - 1],
+                        functionType,
+                        detail,
+                        nullptr) ||
+                    camel::core::type::asFunctionType(functionType) == nullptr) {
+                    return decline(where + " states a signature the function cannot be given");
+                }
+                if (row.implSigIndex == 0 || row.implSigIndex > typeTable.size()) {
+                    return decline(where + " states no complete kernel fact");
+                }
+                if (!camel::core::type::decodeStableType(
+                        typeTable[row.implSigIndex - 1],
+                        kernelType,
+                        detail,
+                        nullptr) ||
+                    camel::core::type::asFunctionType(kernelType) == nullptr ||
+                    !sameImplSignature(
+                        camel::core::type::asFunctionType(functionType),
+                        camel::core::type::asFunctionType(kernelType))) {
+                    return decline(where + " states a kernel signature the function cannot have");
+                }
+                if (row.implModule != camel::core::type::moduleIdentityText(module.get())) {
+                    return decline(where + " states a kernel another module declares");
+                }
             }
             ++functionRows;
         } else if (row.kind == "type") {
@@ -3847,6 +3948,28 @@ bool Builder::declareUnitFromCatalogueFacts(
             return decline(where + " states its declaration in text");
         }
         rows.push_back(std::move(row));
+    }
+    // A kernel fact names a rule of a body-less declaration of the unit: the record's operator
+    // rows state that rule, so a row whose kernel they do not name is not one this read can
+    // declare the function's call from.
+    for (const CatalogueRow &row : rows) {
+        if (!row.hasImpl) {
+            continue;
+        }
+        bool declaredRule = false;
+        for (const CatalogueRow &rule : rows) {
+            if (rule.kind != "operator" || !rule.hasUri || rule.uri != row.implUri ||
+                !rule.hasSig || rule.sigIndex != row.implSigIndex) {
+                continue;
+            }
+            declaredRule = true;
+            break;
+        }
+        if (!declaredRule) {
+            return decline(
+                "row '" + row.namesList.front() +
+                "' states a kernel fact that the unit's declared rules do not give");
+        }
     }
     if (functionRows == 0) {
         return decline("the unit declares no function");
@@ -3985,6 +4108,36 @@ bool Builder::declareUnitFromCatalogueFacts(
         out = decoded;
         return true;
     };
+    // The kernel facts the record states for non-generic functions: `declareModule` reads them
+    // when it resolves the module's `#impl` declarations, since a unit declared from facts has no
+    // declaration text to write the tag in (units.cn.md 4.1).
+    std::vector<ImplKernelRecordFact> kernelFacts;
+    for (const CatalogueRow &row : rows) {
+        if (row.kind != "function" || !row.hasImpl) {
+            continue;
+        }
+        camel::core::type::Type *functionType = nullptr;
+        camel::core::type::Type *kernelType   = nullptr;
+        const bool functionReads              = typeOfEntry(row.sigIndex, functionType);
+        const bool kernelReads                = typeOfEntry(row.implSigIndex, kernelType);
+        auto *closed = functionReads ? camel::core::type::asFunctionType(functionType) : nullptr;
+        auto *kernelSignature =
+            kernelReads ? camel::core::type::asFunctionType(kernelType) : nullptr;
+        if (closed == nullptr || kernelSignature == nullptr) {
+            return decline(
+                "the kernel facts of the function '" + row.namesList.front() +
+                "' do not read back");
+        }
+        ImplKernelRecordFact fact;
+        fact.function               = row.namesList.front();
+        fact.signature              = closed->toString();
+        fact.kernel.kernel          = row.implName;
+        fact.kernel.uri             = row.implUri;
+        fact.kernel.signature       = kernelSignature;
+        fact.kernel.declaringModule = row.implModule;
+        fact.kernel.executor        = row.implRun;
+        kernelFacts.push_back(std::move(fact));
+    }
     // The type rows first: a struct or enum is declared before the fields, signatures and
     // constants that name it are read, so a field may name the type it is part of.
     std::vector<camel::core::type::Type *> rowType(rows.size(), nullptr);
@@ -4408,6 +4561,9 @@ bool Builder::declareUnitFromCatalogueFacts(
     if (!operatorFacts.empty()) {
         program_->catalogueNativeOperators_[module.get()] = std::move(operatorFacts);
     }
+    if (!kernelFacts.empty()) {
+        program_->implKernelRecordFacts_[module.get()] = std::move(kernelFacts);
+    }
     program_->catalogueDeclaredModules_.insert(module.get());
     // The declarations are read the way the rows read-back path reads them: the tags and
     // resources the record states are declared, the module's names are read from the tree, and
@@ -4429,6 +4585,7 @@ bool Builder::declareUnitFromCatalogueFacts(
         program_->catalogueFactRows_.erase(module.get());
         program_->catalogueTypeTables_.erase(module.get());
         program_->catalogueNativeOperators_.erase(module.get());
+        program_->implKernelRecordFacts_.erase(module.get());
         program_->catalogueDeclaredModules_.erase(module.get());
         program_->catalogueAuxRows_.erase(module.get());
         program_->catalogueAuxDeclared_.erase(module.get());

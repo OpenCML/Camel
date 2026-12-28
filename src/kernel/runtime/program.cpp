@@ -88,32 +88,19 @@ const EnvTable *Program::enclosingTable(const GCGraph *graph) const {
     // A graph's table is the table that owns it as an entry, else the table of the graph that
     // holds it through its outer chain, and the program's root table answers for the root and for
     // every graph the tables do not name (a graph a transform or the compile side made to read
-    // names where its caller reads them). No graph-to-table index is kept: the entries of the
-    // tables and the root table recorded with the set are the whole record.
+    // names where its caller reads them). The set records its entry graphs' tables when it is
+    // built (`EnvTableSet::tableOwning`), so one level's table is one lookup; the outer chain is
+    // walked only for a graph no entry names.
     const EnvTableSet *tables = envTables();
     if (tables == nullptr) {
         return nullptr;
     }
-    const auto ownerOfEntry = [tables](const GCGraph *candidate) -> const EnvTable * {
-        if (candidate == nullptr || !candidate->hasNodePayload()) {
-            return nullptr;
-        }
-        for (const EnvTable *table : tables->all()) {
-            if (table == nullptr) {
-                continue;
-            }
-            for (const EnvEntry &entry : table->entries()) {
-                if (entry.graph == candidate) {
-                    return table;
-                }
-            }
-        }
-        return nullptr;
-    };
     const GCGraph *current = graph;
     for (size_t depth = 0; current != nullptr && depth < 1024; ++depth) {
-        if (const EnvTable *table = ownerOfEntry(current)) {
-            return table;
+        if (current->hasNodePayload()) {
+            if (const EnvTable *table = tables->tableOwning(current)) {
+                return table;
+            }
         }
         if (current == root_) {
             return rootTable();

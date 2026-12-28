@@ -85,13 +85,13 @@ class JitCompilePass final : public GraphIRPass {
             if (graph == nullptr) {
                 continue;
             }
+            const EnvTable *table = program->enclosingTable(*graph);
             for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
                 const GCNode *node = graph->node(ref);
                 if (node == nullptr || node->kind != GCNodeKind::Func) {
                     continue;
                 }
-                const GCGraph *callee =
-                    program->calleeOf(program->enclosingTable(*graph), *graph, ref);
+                const GCGraph *callee = program->calleeOf(table, *graph, ref);
                 if (callee != nullptr && camel::core::tag::declaresJit(*callee)) {
                     sites.push_back(Site{id, ref});
                 }
@@ -111,16 +111,14 @@ class JitCompilePass final : public GraphIRPass {
         const GCGraph &before = *graph;
         auto &txn             = session.edit(graph);
         auto &draft           = txn.edit();
+        const EnvTable *table = session.program()->enclosingTable(before);
         for (size_t i = 0; i < count; ++i) {
             const gc_node_ref_t call = sites[i].call;
             const GCNode *node       = before.node(call);
             if (node == nullptr || node->dataType() == nullptr || !draft.alive(call)) {
                 continue;
             }
-            GCGraph *callee = session.program()->calleeOf(
-                session.program()->enclosingTable(before),
-                before,
-                call);
+            GCGraph *callee = session.program()->calleeOf(table, before, call);
             if (callee == nullptr) {
                 continue;
             }

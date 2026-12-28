@@ -103,7 +103,8 @@ class FrozenCycleEdges {
 class EdgeChecker {
   public:
     EdgeChecker(const Program &program, const GCGraph &graph, GraphState state)
-        : program_(program), graph_(graph), state_(state), owner_(frozenResourceOwner(program)) {}
+        : program_(program), graph_(graph), state_(state), owner_(frozenResourceOwner(program)),
+          table_(program.enclosingTable(graph)) {}
 
     std::vector<std::string> run() {
         checkNodeTypeIds();
@@ -1185,7 +1186,7 @@ class EdgeChecker {
     void checkCall(
         gc_node_ref_t ref, const GCNode &node, std::span<const gc_node_ref_t> norm,
         std::span<const gc_node_ref_t> with) {
-        const auto *callee = program_.calleeOf(program_.enclosingTable(graph_), graph_, ref);
+        const auto *callee = program_.calleeOf(table_, graph_, ref);
         if (!callee) {
             return;
         }
@@ -1248,6 +1249,9 @@ class EdgeChecker {
     const GCGraph &graph_;
     const GraphState state_;
     const ResourceOwner owner_;
+    /// The table the checked graph's by-name calls resolve in, asked once for the graph: the
+    /// checker reads calls for every node of one graph.
+    const EnvTable *table_;
     std::vector<std::string> violations_;
 };
 

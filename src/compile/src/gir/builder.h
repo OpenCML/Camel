@@ -1302,6 +1302,30 @@ class Builder {
         // (`ImplKernel::declaringModule`; `checkNondeterministicImplementation`).
         camel::core::module::module_ptr_t declaringModule;
     };
+    // A non-generic `#impl` function's kernel as its declaration selected it (design principles
+    // 8.8): the kernel name the function writes, the URI of the rule of the kernel's declaration
+    // its signature selects, that rule's fixed signature (null when the rule is generic), the
+    // identity of the module that declares the kernel, and whether that rule is the function's
+    // executor -- a rule's condition may narrow it, leaving the function its body. The kernel is
+    // an interface fact (units.cn.md 4.1): the row of the function states these, and a reader
+    // declares the function's kernel from the row.
+    struct ImplKernelDeclaration {
+        std::string kernel;
+        std::string uri;
+        camel::core::type::FunctionType *signature = nullptr;
+        std::string declaringModule;
+        bool executor = false;
+    };
+    // The kernel a record states for a non-generic function of a unit declared from its
+    // catalogue rows: the function's name and closed signature, and the declaration's kernel
+    // facts. The record has no declaration text to write the tag in, so these facts stand for it;
+    // `resolveImplDeclarations` registers the kernel with the executor the record states rather
+    // than choosing one again.
+    struct ImplKernelRecordFact {
+        std::string function;
+        std::string signature;
+        ImplKernelDeclaration kernel;
+    };
     // The applicability condition a rule of a body-less declaration was written with (design
     // principles 6.4: `when` says where a rule applies), by the rule's resolver. Its one reader
     // is the `#impl` machinery: for the kernel of an `#impl` function the condition is what says
@@ -3330,6 +3354,23 @@ class Builder {
     /// Whether the body-less declaration `kernel` is the same function as `function`, for the
     /// non-generic case where one signature answers for all calls (design principles 8.8).
     static bool sameImplSignature(FunctionType *function, FunctionType *kernel);
+    /// Registers the kernel a non-generic `#impl` function runs (design principles 8.8): the
+    /// function's graph, the kernel's name and URI, the type arguments of an instance, the
+    /// executor rule and the group of the kernel's declaration, and the module that declares it.
+    /// A direct call of the function resolves in the kernel's one-rule group instead of the
+    /// body. The declaration text and the record's facts both reach the registration here, so a
+    /// kernel is recorded in one place (`units.cn.md` 4.1).
+    void registerImplKernel(
+        const compile_graph_ptr_t &body, const std::string &declaredName,
+        const std::string &kernelName, const std::string &uri,
+        const camel::core::type::type_vec_t &types,
+        const camel::core::type::resolver_ptr_t &executor, const std::string &groupName,
+        camel::core::module::module_ptr_t declaringModule);
+    /// Declares the kernel of a non-generic `#impl` function of a unit whose declarations the
+    /// record states as facts: the record says which rule of the kernel's declaration is the
+    /// executor, so the registration takes it as stated and asks no condition (`units.cn.md`
+    /// 4.1).
+    void declareRecordedImplKernel(const GCT::node_ptr_t &child);
     /// Adopts the executor of the instance `graph` of the generic `#impl` function `tmpl`: the
     /// rule of the kernel's declaration that accepts `funcType`, if any. Chosen here, at
     /// instantiation, because that is when the instance's types are known (rule
@@ -6256,6 +6297,15 @@ class Builder {
         // (design principles 8.8).
         std::unordered_map<std::string, std::string> implDeclaredNames_;
         std::unordered_map<const GenericTemplate *, ImplTemplateKernel> implTemplateKernels_;
+        // The kernel facts the records state for non-generic `#impl` functions, by the unit whose
+        // declaration rows state them: `resolveImplDeclarations` reads them when the unit is
+        // declared from its record's facts (`builder_cache.cpp#declareUnitFromCatalogueFacts`).
+        std::unordered_map<const camel::core::module::Module *, std::vector<ImplKernelRecordFact>>
+            implKernelRecordFacts_;
+        // The kernel facts each non-generic `#impl` function's declaration resolved, by the
+        // function's graph: the row of the function states these
+        // (`builder_declaration_facts.cpp#declarationInterfaceFacts`).
+        std::unordered_map<DraftGraphBuilder *, ImplKernelDeclaration> implKernelDeclarations_;
         std::unordered_map<const camel::core::type::FuncTypeResolver *, NativeRuleCondition>
             nativeRuleConditions_;
         // The rules of the built-in operator groups the prelude's declarations claim, by group name

@@ -191,8 +191,9 @@ class Program final : public camel::core::rtdata::Object {
     /// (the entry names the graph it holds), else the table of the graph that holds it through
     /// its outer chain, and the program's root table for the root and for a graph made in the
     /// root table. A graph no table reaches has none; no default is guessed for it. The answer
-    /// comes from the program's table set, held by the manager, and from the graphs themselves;
-    /// the program keeps no graph-to-table index of its own.
+    /// comes from the program's table set, held by the manager, and from the graphs themselves:
+    /// the set records which of its tables names each entry graph when the set is built
+    /// (`EnvTableSet::tableOwning`), and the program keeps no graph-to-table record of its own.
     const EnvTable *enclosingTable(const GCGraph *graph) const;
     /// The same for a graph given as its value (`camel::graph::Graph`).
     const EnvTable *enclosingTable(const camel::graph::Graph &graph) const {
@@ -303,12 +304,13 @@ class Program final : public camel::core::rtdata::Object {
         if (!graph.hasNodePayload()) {
             return resolved;
         }
+        const GCGraph *held   = dynamic_cast<const GCGraph *>(&graph);
+        const EnvTable *table = enclosingTable(held);
         for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
             if (graph.calleeNameOf(it.ref()) == camel::core::kEmptySym) {
                 continue;
             }
-            GCGraph *callee =
-                calleeOf(enclosingTable(dynamic_cast<const GCGraph *>(&graph)), graph, it.ref());
+            GCGraph *callee = calleeOf(table, graph, it.ref());
             if (callee != nullptr &&
                 std::find(resolved.begin(), resolved.end(), callee) == resolved.end()) {
                 resolved.push_back(callee);
@@ -828,19 +830,18 @@ std::vector<GraphEdge> graphEdges(
     }
     if (graph.hasNodePayload() &&
         (wants(kEdgeCall) || wants(kEdgeCallValue) || wants(kEdgeFunctionValue))) {
+        // The graph is the same at every node of the loop: ask its table once.
+        const EnvTable *table = program != nullptr
+                                    ? program->enclosingTable(dynamic_cast<const GCGraph *>(&graph))
+                                    : nullptr;
         for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
             const gc_node_ref_t ref = it.ref();
             if (graph.calleeNameOf(ref) != camel::core::kEmptySym) {
                 if (wants(kEdgeCall)) {
                     GCGraph *target = nullptr;
                     if constexpr (std::is_null_pointer_v<std::decay_t<ResolveCall>>) {
-                        target = program != nullptr
-                                     ? program->calleeOf(
-                                           program->enclosingTable(
-                                               dynamic_cast<const GCGraph *>(&graph)),
-                                           graph,
-                                           ref)
-                                     : nullptr;
+                        target =
+                            program != nullptr ? program->calleeOf(table, graph, ref) : nullptr;
                     } else {
                         target = resolveCall(graph, ref);
                     }
@@ -851,12 +852,7 @@ std::vector<GraphEdge> graphEdges(
                 // program holds it; a walk over a generated graph of another program still reaches
                 // the version the graph carries.
                 GCGraph *target =
-                    program != nullptr
-                        ? program->calleeOf(
-                              program->enclosingTable(dynamic_cast<const GCGraph *>(&graph)),
-                              graph,
-                              ref)
-                        : nullptr;
+                    program != nullptr ? program->calleeOf(table, graph, ref) : nullptr;
                 if (target == nullptr) {
                     target = const_cast<GCGraph *>(graph.calleeGraphOf(ref));
                 }

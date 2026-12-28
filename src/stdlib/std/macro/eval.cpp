@@ -259,6 +259,7 @@ constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture,
     };
     std::unordered_map<camel::runtime::GraphId, std::vector<CallSite>> callers;
     for (const GCGraph *owner : program.graphs()) {
+        const camel::runtime::EnvTable *table = program.enclosingTable(*owner);
         for (auto it = owner->nodes().begin(); it != owner->nodes().end(); ++it) {
             const auto *node = *it;
             if (!node) {
@@ -267,7 +268,7 @@ constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture,
             const camel::graph::NodeKind kind = owner->view().kindOf(it.ref());
             if (kind == camel::graph::NodeKind::Bind || kind == camel::graph::NodeKind::Func) {
                 if (const camel::runtime::GCGraph *target =
-                        program.calleeOf(program.enclosingTable(*owner), *owner, it.ref())) {
+                        program.calleeOf(table, *owner, it.ref())) {
                     callers[target->id()].push_back({owner, it.ref()});
                 }
             }

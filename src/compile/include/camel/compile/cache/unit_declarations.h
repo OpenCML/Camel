@@ -27,7 +27,15 @@
  *
  * An ordinary declaration's row also states the facts of its declaration where it can. A
  * non-generic function states the index of its closed signature (`sig`, the same table a native
- * declaration's signature names). A type states one of: `native=1`, a native type's identity; a
+ * declaration's signature names). A function with a `#impl` kernel states that as an interface
+ * fact (units.cn.md 4.1): the kernel's name as the function writes it (`impl`), the URI of the
+ * rule of the kernel's declaration that the function's signature selects (`impluri`), that rule's
+ * signature entry (`implsig`, the same table), the identity of the module that declares the
+ * kernel (`implmod`), and whether that rule is the function's executor (`implrun`: `1` when the
+ * rule runs a call of the function, `0` when the rule's condition narrows it and the function runs
+ * its body). The five fields are stated together or not at all; a kernel rule with no fixed
+ * signature states no signature, and the row is then plain and read from its source span. A type
+ * states one of: `native=1`, a native type's identity; a
  * local non-generic struct (`struct=1`, its fields as `fields`: `name:index` items separated by
  * commas, `-` for none); a local non-generic enum (`enum=1`, its variants as `variants`: items
  * separated by `;`, each `name:u` for a unit variant, `name:t:index,index` for a tuple variant or

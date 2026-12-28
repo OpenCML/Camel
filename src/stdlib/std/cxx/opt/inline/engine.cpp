@@ -239,6 +239,7 @@ bool bodyNeedsOrder(
     if (!graph || !seen.insert(graph).second) {
         return false;
     }
+    const camel::runtime::EnvTable *table = program.enclosingTable(*graph);
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
         const auto *node = *it;
         if (!node) {
@@ -253,10 +254,7 @@ bool bodyNeedsOrder(
             }
             break;
         case camel::graph::NodeKind::Func:
-            if (bodyNeedsOrder(
-                    program,
-                    program.calleeOf(program.enclosingTable(*graph), *graph, it.ref()),
-                    seen)) {
+            if (bodyNeedsOrder(program, program.calleeOf(table, *graph, it.ref()), seen)) {
                 return true;
             }
             break;
@@ -334,9 +332,9 @@ directCallees(const camel::runtime::RuntimeGraphDraftSession &session, const GCG
         }
         return callees;
     }
+    const camel::runtime::EnvTable *table = session.work().enclosingTable(*graph);
     for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-        if (auto *callee =
-                session.work().calleeOf(session.work().enclosingTable(*graph), *graph, it.ref())) {
+        if (auto *callee = session.work().calleeOf(table, *graph, it.ref())) {
             callees.push_back(callee);
         }
     }
@@ -523,12 +521,12 @@ MacroOperandGraphs collectMacroOperandGraphs(
         if (!graph->hasNodePayload()) {
             continue;
         }
+        const camel::runtime::EnvTable *table = session.work().enclosingTable(*graph);
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if (!*it) {
                 continue;
             }
-            auto *target =
-                session.work().calleeOf(session.work().enclosingTable(*graph), *graph, it.ref());
+            auto *target = session.work().calleeOf(table, *graph, it.ref());
             if (!target) {
                 target = functionConstantGraph(session.work(), graph, it.ref());
             }
@@ -571,11 +569,11 @@ RuntimeCallGraphSccInfo analyzeRuntimeCallGraphScc(
         if (!graph) {
             continue;
         }
+        const camel::runtime::EnvTable *table = program.enclosingTable(*graph);
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             // A FUNC node calls its callee the way a function called from a loop body calls the
             // function the loop is in; the loop itself names no graph (design principles 4.3).
-            for (auto *callee :
-                 {program.calleeOf(program.enclosingTable(*graph), *graph, it.ref())}) {
+            for (auto *callee : {program.calleeOf(table, *graph, it.ref())}) {
                 if (!callee) {
                     continue;
                 }
@@ -990,16 +988,15 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                     if (!runtimeGraph || session.hasDraft(runtimeGraph)) {
                         continue;
                     }
+                    const camel::runtime::EnvTable *table =
+                        session.work().enclosingTable(*runtimeGraph);
                     for (auto it = runtimeGraph->nodes().begin(); it != runtimeGraph->nodes().end();
                          ++it) {
                         const auto *node = *it;
                         if (!node || node->kind != GCNodeKind::Func) {
                             continue;
                         }
-                        auto *callee = session.work().calleeOf(
-                            session.work().enclosingTable(*runtimeGraph),
-                            *runtimeGraph,
-                            it.ref());
+                        auto *callee = session.work().calleeOf(table, *runtimeGraph, it.ref());
                         if (!callee) {
                             continue;
                         }

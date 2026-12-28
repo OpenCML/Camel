@@ -80,3 +80,17 @@ case = "../../../cases/modules/impl_body/test_module_not_installed.mjs"
 args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["PASS the test-side modules are built as pairs", "PASS the test-side modules are on no install", "PASS the injected module root is what the program imports", "PASS through the injected root the body is judged", "PASS without the test module root the import is refused", "PASS without the test module root the import is missing before any judgement"]
+
+# The kernel a direct call of an `#impl` function runs is a fact of the function's interface
+# (units.cn.md 4.1): the graph a warm run builds from the facts of the record is the graph the cold
+# run built, item for item, for generic kernels of `math` and the non-generic kernel of
+# `impl_body_ok` alike.
+[[tests]]
+name = "impl_body_effect.impl_kernel_read_back"
+desc = "The graph a warm run builds for direct calls of three `#impl` functions of math and of impl_body_ok is the graph a cold run builds item for item: every node and every edge, and each direct call is its kernel's operator."
+tool = "node"
+case = "../../../cases/modules/impl_body/test_impl_kernel_readback.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS the warm run declares impl_body_ok from the fact rows of its record", "PASS the cold and warm graphs hold the same", "PASS each direct call is its kernel operator on both sides", "PASS the warm run answers the kernels' declarations"]
+timeout_ms = 300000

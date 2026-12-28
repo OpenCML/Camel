@@ -50,6 +50,7 @@ void hashStatic(Fnv1a &h, const GCGraph &graph, const GCNode &node) {
 /// The content of one graph, with the graphs it refers to counted by their names.
 uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
     const auto &table = camel::core::OperatorTable::instance();
+    const EnvTable *envTable = program.enclosingTable(graph);
     Fnv1a h;
     h.str(graph.name());
     h.str(mangled(graph.funcType()));
@@ -90,12 +91,11 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
                 h.u64(camel::core::operatorTraitBits(traits));
                 break;
             }
-            case camel::graph::NodeKind::Func:
-                h.str(
-                    program.calleeOf(program.enclosingTable(graph), graph, ref)
-                        ? program.calleeOf(program.enclosingTable(graph), graph, ref)->name()
-                        : "");
+            case camel::graph::NodeKind::Func: {
+                const GCGraph *callee = program.calleeOf(envTable, graph, ref);
+                h.str(callee != nullptr ? callee->name() : "");
                 break;
+            }
             case camel::graph::NodeKind::Loop: {
                 // All three fields of the payload are the loop: its form, where its elements come
                 // from, and how many values it collects. Its body and condition are regions of this
