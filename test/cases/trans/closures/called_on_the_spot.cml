@@ -1,0 +1,22 @@
+/**
+ * A closure the batched body makes and calls on the spot: `triple` captures `x`, the batch's
+ * parameter, and is called with the constant 3.0.
+ *
+ * The closure is a `BIND` node, not a function value the body was handed: the lift rewrites the
+ * code graph and lifts the captures like tuple members (skeleton 6.1), so `vmap(scale)` over
+ * [1, 2, 3] answers [3, 6, 9]: the one line is `called_on_the_spot 3.0 6.0 9.0`.
+ */
+
+import rulesets.vmap
+import { vmap } from transforms
+
+func scale(x: f32) => f32 {
+    let triple = func (y: f32) { x * y }
+    return triple(3.0)
+}
+
+func main() sync {
+    let xs: f32[3] = [1.0, 2.0, 3.0]
+    let ys = vmap(scale)(xs)
+    println(`called_on_the_spot ${ys[0]} ${ys[1]} ${ys[2]}`)
+}

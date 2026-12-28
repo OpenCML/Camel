@@ -1,0 +1,54 @@
+# Closures a batched body makes: the lift rewrites the closure's code graph as `reinterp<vmap>`
+# of that graph and lifts the captures like tuple members (skeleton 6.1), and a function value in
+# a lifted place is its lifted self (a function on rows), not a row of functions (library 4). Each
+# case is one shape -- the closure called on the spot, handed back as a member of the answer, made
+# over one batch capture and one capture that does not vary with the batch, and a constant written
+# on the left of the body's arithmetic -- at values whose answers are read off the arithmetic.
+
+[[tests]]
+name = "vmap_closures.called_on_the_spot"
+desc = "A closure the batched body makes over the batch parameter and calls on the spot: f(x) = 3 * x at x = [1, 2, 3], so the batched answer is [3, 6, 9]."
+kind = "behavior"
+case = "../../../cases/trans/closures/called_on_the_spot.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "called_on_the_spot 3.0 6.0 9.0\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "vmap_closures.as_a_result_member"
+desc = "A closure the batched body makes and hands back as a member of its answer: the lifted answer is the pair of the batched doubled values [2, 4, 6] and the lifted closure, whose type is its lifted self and which answers x * y = [2, 6, 12] at y = [2, 3, 4]."
+kind = "behavior"
+case = "../../../cases/trans/closures/as_a_result_member.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "as_a_result_member values 2.0 4.0 6.0\nas_a_result_member products 2.0 6.0 12.0\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "vmap_closures.a_batch_and_a_flat_capture"
+desc = "A closure the batched body makes over one batch capture and one capture that does not vary with the batch: f(y) = y * x + 2.0 at y = 3.0 and x = [1, 2, 3], so the batched answer is [5, 8, 11]."
+kind = "behavior"
+case = "../../../cases/trans/closures/a_batch_and_a_flat_capture.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "a_batch_and_a_flat_capture 5.0 8.0 11.0\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "vmap_closures.constant_on_the_left"
+desc = "A constant written on the left of the arithmetic, in the batched body (1.0 + 3.0 * x) and in a closure the body makes (3.0 * y, called at x * 2.0): the one-row batch a constant lifts to broadcasts over the batch it meets on either side of the primitive, so x = [1, 2, 3] answers weighted [4, 7, 10] and scaled [6, 12, 18]."
+kind = "behavior"
+case = "../../../cases/trans/closures/constant_on_the_left.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "constant_on_the_left weighted 4.0 7.0 10.0\nconstant_on_the_left scaled 6.0 12.0 18.0\n"
+timeout_ms = 30000

@@ -3057,7 +3057,7 @@ ba0eb1c10767a34e ok test/cases/compile/transforms/vmap_argmax.cml
 fb0cd04ffa9ec2f0 ok test/cases/compile/transforms/vmap_call_of_an_unruled_primitive.cml
 b6fd69c6abe5c988 ok test/cases/compile/transforms/vmap_calls_a_function.cml
 8c7b54314a75c8eb ok test/cases/compile/transforms/vmap_capture_is_a_constant.cml
-f410cb0316cc62ec ok test/cases/compile/transforms/vmap_closure_over_a_batch.cml
+6cee560b6806703c ok test/cases/compile/transforms/vmap_closure_over_a_batch.cml
 68d9037d7ca38277 ok test/cases/compile/transforms/vmap_conversion_is_an_element.cml
 34826848f5bcec70 ok test/cases/compile/transforms/vmap_elementwise.cml
 30aaaa5c18ff28e5 ok test/cases/compile/transforms/vmap_function_value.cml
@@ -6245,6 +6245,10 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 44e3d9afed4bf101 ok test/cases/trans/port_fill_metadata.cml
 4dd6241854486d03 ok test/cases/trans/annotated/boundaries.cml
 b4a1ba609bcf348d ok test/cases/trans/annotated/effect_union.cml
+ea1cb7d988a67873 ok test/cases/trans/closures/a_batch_and_a_flat_capture.cml
+ab0c7fd8414bd322 ok test/cases/trans/closures/as_a_result_member.cml
+57431aeb8522ee7e ok test/cases/trans/closures/called_on_the_spot.cml
+7b7b3ebaa677fe35 ok test/cases/trans/closures/constant_on_the_left.cml
 1a9ee2803f54a41d ok test/cases/trans/cml/arm_read.cml
 ed0278ca54460778 ok test/cases/trans/cml/arm_write.cml
 cd77b8b06014d728 ok test/cases/trans/cml/branch.cml
