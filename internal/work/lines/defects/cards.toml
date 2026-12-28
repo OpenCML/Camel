@@ -31,11 +31,6 @@ do = "D-1229-47 步 1（独立一笔）：forwardInArm 并入 forward；forward 
 done = "forwardInArm 删净；forward 带区域参数、缓存按区域；grad_vmap_f 四后端得 2/4/6（或停点节点与值）；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；-Changed NEW 0 对 380 表。"
 
 [[card]]
-id = "C-1216-1103"
-do = "D-1229-47 步 2：臂内各支改调 members/ 顶层同一份（nodeClosureCall、FILL、算子、调用），区域只给种子与停点，删 runSeeded 自写各支；先交两边差异清单（哪支只有一边有、规则不同的以 skeleton 为准、拿不准列给决策者）；1031 的 9 条慢红并入本卡。"
-done = "runSeeded 自写各支删净、改调顶层同一份；差异清单已交；grad_vmap_f 与 compositions.hessian 四后端转绿、摘 known_fail；transpose 目录净行数为负；转置期望不变；1031 9 条慢红转绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1104"
 do = "1082 R3：`[0, ...stream(xs), 9]->followed_by<func(st: ()){[7]}]` 上 fvm SIGABRT（NodeVM onJoin，nodevm.cpp:1473）；前 3 句 fvm 与 cpp 一致、仅 followed_by 接 JOIN 字面量崩。先只读定位，修到与 cpp 同结果或按名拒。"
 done = "该例 fvm 不再崩（与 cpp 一致或按名拒）；一例钉住；1082/1066 的 agree 可在含该句时转绿或按名记；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
@@ -51,6 +46,11 @@ do = "nested.confusion.nvm/.fvm 仍 XFAIL：jvp 拒体内造的函数值调用�
 done = "nested.confusion nvm/fvm 通过或按名拒并记行；摘 known_fail 后 -Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
+id = "C-1216-1103"
+do = "D-1229-47 步 2：先答清 skip=call-value-missing param=1 node=9 arg=7 的节点/形参/前向值来自哪个节点/丢在签名还是调用处（补 1083 需求表，不在调用处补）；再交两边差异清单；臂内各支改调 members/ 顶层同一份，区域只给种子与停点，删 runSeeded 自写各支；1031 的 9 条慢红并入。"
+done = "runSeeded 自写各支删净、改调顶层同一份；差异清单已交；grad_vmap_f 与 compositions.hessian 四后端转绿、摘 known_fail；transpose 目录净行数为负；转置期望不变；1031 9 条慢红转绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
 id = "C-1216-1113"
-do = "1102 发现 EachKeyed 死拒例：each.cpp:307、walk.cpp:141 有、plan 头行提到，但现设计不可达——keyed each 的值 Map<K,V> 无切空间（tangent_space.cpp answerOf 无登记），用处在更早处停；skeleton.cn.md §5/§7 说 keyed 在 each 处按名拒绝。请定删拒例或改文档；先只读列牵连。"
+do = "D-1229-54 裁：删 EachKeyed 死拒例（cause、句子、each.cpp:307、walk.cpp:141 两处代码、计划头行）；skeleton 第 5、7 节同一笔改成「带键的 each 结果是映射，映射没有切空间，按类型拒绝」；确认那句报错点得出是哪个值、什么类型；先只读列牵连。"
 done = "死拒例与 skeleton §5/§7 对齐（按裁删拒例/字段/句/头行，或文档改实情）；牵连列清；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
