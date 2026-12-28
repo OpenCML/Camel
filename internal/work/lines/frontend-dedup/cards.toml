@@ -4,19 +4,9 @@ do = "兜底收尾（1005 后另批）：① == 多规则组 ② maker 组 ③ N
 done = "五条路各归检查器记录/点名机制并删旧路；429 及 b1003e 各计数不变；-Changed 对 373 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1044"
-do = "删除（一）：只删不改行为、一笔交回（D-1228-111 详单见本线 history）——一 名字解析观测记录只写不读；二 检查器无人读字段；三 建图器死声明；四 缓存死兼容（旧容器/缺字段）；五 只打日志统计与探针；每处删前全仓搜调用点（有人读的留下说明）。"
-done = "与 1013/1016/974/1014 同文件的部分放最后、冲突留到其落地后；-Changed 无新红；净行数为负并报数；规则 30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1047"
 do = "删除（二）七步（详单见本线 history D-1228-113），一条车道顺着做、每步单独交回单独合：先让检查器写全记录，再删建图器那份判断，同一步删完，不留两套并存；①候选来源+空 nativeUri 记录 ②诊断搬检查器 ③实参绑定记录 ④用户函数重载 ⑤泛型绑定 ⑥when/match ⑦自造调用带记录。"
 done = "每步 -Changed 无新红、测试期望不改、净行数为负；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1049"
-do = "1003 ① 落地后两例新红（b7f0ed7a90 起红、375 树绿、不带 cache-dir 也红）：modules.tensor binary_roundtrip（from_bytes 无 void 张量元素）、modules.tiles returned_closure_captures（NoMatchingFunction tensor:add）；在 1003 三笔归因、一处修；挡发布。"
-done = "两例转绿、对 375 表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1058"
@@ -27,3 +17,13 @@ done = "四例记录有已选声明/绑定或明确 Undecided；-Changed 无新�
 id = "C-1216-1059"
 do = "1047 第 4 步反馈 E：经局部名绑定的重载名调用（decorated_overloads_export use.cml:21:14 let f = lib::bump; f(4)）检查器不选函数（候选来源不走绑定名，落 NoMatch）；旧 builder 从图 drefTarget 自选、走 callDecorated；候选来源要经绑定名收集并写入已选声明。"
 done = "该例记录已选声明、候选含绑定名所绑的函数；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1062"
+do = "1014 余量（刀4→刀5）：native 声明（with/默认/资源）改由检查器定（登记处按决策者裁）；刀4 落→删建图器 Undecided 兜底旧路，检查器写出已选声明或 Undecided。"
+done = "检查器定 native 声明（登记处按裁）；建图器 Undecided 兜底删净；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1063"
+do = "1014 余量 ④：走查未定型 Undecided 整族（441/502/351/270-272/debug::print 等）：类型定后检查器再判改写记录→Selected/NoMatch，实例化才知道的记明写「按实例再选」。"
+done = "该族各例类型定后检查器再判 Selected/NoMatch 或记明写「按实例再选」；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"

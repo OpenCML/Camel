@@ -649,3 +649,29 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
 ## 2026-12-28T13:47+08:00 1047-① 收下入 B；1014 收窄门按 D-164 改一般规则
 - **1047-① 收下**（`a0a091d908`；读数与判见 module-cache history 13:47 条）→ **B 批**；B 枝 `3525b71ed0` -Changed 在写/跑；A 待提交；1049（A 批）落点后看 resolver 叠区。
 - **1014**（lane-loop-delivery）：D-164 要求收窄条件写成**一般规则**（按写出的类型比、比不上就不挡；不按内核名或 `with`/`norm`/参数计数放行）；交回贴那几行代码。host 抖动倒掉 build8 前的探针 run；本地改好等 host 连续通再实测。
+
+## 2026-12-28T20:03+08:00 关卡 C-1216-1044（9c184d7bfe）：删除（一）五类死代码删净：一笔、23 文件 +95/−1407（净 −1312）；-Changed NEW 0 对 376 表；A 批落点 5b9bc4ef01（合并提交 9c184d7bfeb8）。
+
+## 2026-12-28T20:03+08:00 关卡 C-1216-1049（738193f648）：modules.tensor binary_roundtrip 与 modules.tiles returned_closure_captures 两例转绿（一处修）；A 批落点 5b9bc4ef01（合并提交 738193f64841）。
+
+## 2026-12-28T20:03+08:00 关卡 C-1216-1044 / C-1216-1049（5b9bc4ef01）：A 批落；两卡关
+- 1044（合并提交 `9c184d7bfeb8`）与 1049（`738193f64841`）随 A 批 `5b9bc4ef01` 落（详见 module-cache history 20:03 条），两卡关；1047 序列：① 在 B 候（`a0a091d908`），1058/1059（删两件）等 1047-A。
+
+## 2026-12-28T20:09+08:00 D-1228-168 另记（1047 第四步）：recordUnpackFacts 双报收成只由检查器报
+- 另记（不急，放进 1047 第四步）：`type_checker.cpp` 的 `recordUnpackFacts` 注释写着「旧 GIR 保留它的报告到 S4」→ 解构个数不符有两处各报一次；第四步收成只由检查器报、注释随之删掉（规则 30 记「一处」）；已转 lane-frontend-typing。
+
+## 2026-12-28T20:20+08:00 1014 交回入 B（枝 77b2ea396b）：收窄门成一般规则；余量开 1062/1063
+- **1014 交回**（lane-loop-delivery）：枝 `lane/C-1216-1014-last-two-fallbacks@77b2ea396b`（父 `00003f84df`，底 `d3eeecd952`；2 笔；树净；3 文件 +105/−10 净 +95：`gir/overload_candidates.cpp` +85（`sameWrittenSignature` :84、两处调用 :1009/:1060）、`typecheck/overload_resolver.cpp` +14/−5、`typecheck/type_checker.cpp` +6/−5）；`merge-tree` 对 `b781c70c8f` rc=0 树 `34650aa44e`。
+- **`-Changed -Check ast-hashes,process-traces`**（真编译 run `20261228_194944_63480_xgbo`）：4806/4786/8/12；`[NEW] 0`（对 376；8 红逐名对 377 表全既有——transpose_loop_condition_reads_state、open_shape_loop_round_counts.nvm/.fvm、narrow_argmax、camel_inline.fs_copies_order、binary_roundtrip、returned_closure_captures、gpu_scope.placement_without_a_device）；`compile.array_shape/range_subscript_value` 转绿；`BUILD_SECONDS=64.6`、`BUILD_EXIT=0`、`build slot returned` 行（19:53:12，waited 76 s、slot 2）；ast-hashes exit 0；process-traces report-only 既有 1570；doc-links 0。
+- **四后端**（run `20261228_201028_54052_vupn`）：266/265/0/**1 not comparable** = `modules.rules/rules.library_verdicts_are_exactly_these`（墙钟 60 s 上限时、load 87.86/90.64；按规则 28 不追负载、不重跑，留合并/晋级读数处置）。
+- **规则 29 无改期望**（只 3 个源文件、0 用例/期望/golden/说明）；**规则 30**：① 「规则与声明是否同一张写过载」只在 `sameWrittenSignature`（:84）一处判，两处（`:1009` 规则吞声明、`:1060` 声明并入规则）调同一行，旧两处 `toString() !=` 删净；② 刀5 建图器 Undecided 兜底旧路按卡留后；③ 4806 例 0 新红、266 例 0 红 + 1 不可比。探针未进提交（dirty 4 文件清回、1 源文件 amend）。
+- **刀3 门代码**（已转决策者）：`sameWrittenSignature`（norm 参数在前、with 参数在后、逐位 `typeEqualsIgnoringResources`、比结果类型；不看内核名/URI、不按 with/norm 名或参数个数特判）+ 两处 `if (!sameWrittenSignature(kept.signature, candidate.signature)) continue;`。
+- **余量**：刀4（native 声明 with/默认/资源由检查器定，**登记处待决策者裁**）、刀5（删建图器 Undecided 兜底，待刀4）、④（走查期 untyped→「按实例再选」，after=1014 或带账）→ **开卡 1062（刀4→刀5）、1063（④）**；1014 随 B 落地后关 1014（①②③ 已落）。B 清单：1052 第一 + 1038 + tiles + 1047-① + 1014 + 1053。
+
+## 2026-12-28T20:30+08:00 1047 第二步（record-prep）交回入 B：歧义=被用到阶段余下候选>1；22 红转绿
+- **1047-record-prep 交回**（lane-frontend-typing）：枝 `lane/C-1216-1047-record-prep@9753fd48b9`（底 `47fd0735e0`；1 笔；`typecheck/overload_resolver.cpp` +85/−4，净 +81；不含 A）；merge-tree 对 `8f57946bf9` rc=0（树 `234de10d1b`）。
+- **-Changed**（run `20261228_195719_61728_dwbg`，binary 19:58:48 sha 7923c0fa53e3）：4806/4786/8/12、re-run 1 passed 1（`transforms.split_of_a_call_through_a_value` 负载首跑超时、re-run 1.30 s 过、不在 10 plans）；`[NEW] 0 vs 377，0 more owned by a standing card`；8 红全在 377 表（feat.compile.transforms 3、feat.trans.cpp 1、camel_inline_order_edge 1、modules.tensor 1、modules.tiles 2）；10 plans 全绿；**22 红转绿**（ambiguous_literal、ambiguous_composite、exact_over_entering、when.with_name、when_overloads.ambiguous_call、context.composite_holes_positions.{nvm,fvm}、partial_application.values.{nvm,fvm,opt.nvm}/overload_choice.{nvm,fvm}、decorated_overloads_export.call_through_the_name.{nvm,fvm} PASS）；ast-hashes/rule-proofs/doc-links exit 0；process-traces report-only 既有；无改期望。
+- **首轮新红 1 条已在同 commit 修**：`compile.lambda_inference :: lambda_inference.overload_untyped`（在 `3525b71ed0` 上首轮照到；只靠 entering 的 float 候选被滤后选 int 重载）→ `deferredLambdaArgument` 的未写类型 lambda 形参也算「进入」；fitCall 非泛型分支加 `deferredLambda`，fit 成功即 `enteredOnly=true`（3 处检测 + 1 处标记）；修后该例 PASS、0 新红。
+- **语义**（照 D-160）：歧义 = 任一被用到的阶段里余下「被用到的候选」多于 1（`resolveStage` 3148-3165）；stage 0 只看写定类型（`Fit::enteredOnly`：仅 entering 重试才 fit、或未写类型 lambda/复合字面量按位置填空；有写定命中则降 enteredOnly 候选为 No，无写定命中不降、保留旧重试）；写定不中→进入重试+位置定型（positionsArguments：Call、非 operator、候选恰 1、form==CamelFunction、非 generic、非 decorated；复合字面量按参数位置定型）；多候选不按位置替它们猜；rest 过滤保留（fixed-arity 被用时不取 rest；rest 候选仅经 entering 重试 fit 才 Yes；`resolution.stage==0` 不变）。
+- **下一件**：提交 A（检查器写全歧义标签、建图器 graph_vec 歧义处照记录印、旧渲染作记录无标签时兜底；不恢复整份 diff、无旧自选兜底；C/D/E 走旧路）→ A 的 -Changed → 交回；之后按「1049 落了」次序做 D/E/第 4 步。**入 B**（1047-① 之后；B 批 7 枝：1052、1038、tiles、1047-①、1047-record-prep、1014、1053）。
+- 1049 已落（merge `738193f648`，含 `f366fb3d4e`；带进 `fd8a23321b` resolver −2 行、builder_call −7 行）；本枝底仍 `47fd0735e0`（未换底），hunk 与 1049/fd8a 无文本冲突，seat-1 合前对届时尖重核。

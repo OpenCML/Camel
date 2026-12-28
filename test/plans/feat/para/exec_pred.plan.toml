@@ -254,15 +254,6 @@ const want = `# predecessors: what each node that runs waits for, and the edge t
 # 6 <- [data:2, data:3, order:5, sync:5]
 # 7 <- [data:1, data:6, sync:6]
 # 8 <- [data:0, sync:7]
-# graph inner
-# 0 <- []
-# 1 <- []
-# 2 <- [data:0, data:1]
-# 3 <- []
-# 4 <- []
-# 5 <- [data:0, data:4]
-# 6 <- [data:2, data:3, order:5, sync:5]
-# 7 <- [data:2, sync:6]
 # graph __g_1__
 # 0 <- []
 # 1 <- []
@@ -272,7 +263,16 @@ const want = `# predecessors: what each node that runs waits for, and the edge t
 # 5 <- [data:3, data:4]
 # 6 <- []
 # 7 <- [data:3, sync:3, data:6]
-# 8 <- [data:5, sync:7]`.trimEnd().split('\n')
+# 8 <- [data:5, sync:7]
+# graph inner
+# 0 <- []
+# 1 <- []
+# 2 <- [data:0, data:1]
+# 3 <- []
+# 4 <- []
+# 5 <- [data:0, data:4]
+# 6 <- [data:2, data:3, order:5, sync:5]
+# 7 <- [data:2, sync:6]`.trimEnd().split('\n')
 const count = Math.max(got.length, want.length)
 for (let i = 0; i < count; i++) {
     const g = i < got.length ? got[i] : '(the reading stops here)'

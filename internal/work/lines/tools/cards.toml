@@ -7,8 +7,3 @@ done = "promote 自测加例（满 20h 起、不满不起、起跑失败不影�
 id = "C-1216-1060"
 do = "gate-static static 8/13 五子检查底带红（std includes 2 行、document snippets 为 2a65 新账；document links 11 断链、citations、stdlib declarations 旧账），详见 tools/history 12-28 条；修 2a65 两处、旧账逐条归因。"
 done = "gate-static static 13/13；新账修掉、旧账逐条归因；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1061"
-do = "摘 fsh-dev d5b5bc9732 走快车道：camel-remote 起跑三步（读镜像、推、拷脚本）断线时不退出、等构建机恢复（≤30 分钟）后重试该步；自测过；不编译；恢复后第一趟真运行补最小运行读数。"
-done = "快车道落 integration；工具自测过；合后第一趟真运行补不带计划最小运行读数（build slot returned 行）并报；无回归。"
