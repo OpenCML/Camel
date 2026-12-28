@@ -54,3 +54,8 @@ done = "jvp 对预置 map/fold+捕获闭包四后端与有限差分对（或点�
 id = "C-1216-1009"
 do = "现尖 class1 __rule_generic=2024（a958=0、b924d=14、b924l=2024；s=0、c=1、实参 string_bool_int_int_string；集中 ruleset 编译例 agg_251/252/253/256/258/269/270/271 等）；与 933 落地后实例拷贝/rule binding 记录读取相关；定位是缺陷还是预期，修或归因。"
 done = "归因（哪笔/哪条路让 __rule_generic 回高）；若缺陷修复并读数 class1 回 ≤ 基线、相关计划四后端绿；若预期写清判据并关；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1011"
+do = "vmap 提升 kept 梯度闭包的捕获 forward：其码图在体内建 lin 闭包、捕批残差 w，撞元素级层既定律 'a closure made in the body … the elementwise tier lifts none'（在 liftFunctionValue 捕获提升先停）；提升律墙（牵 1000/P121）；给提升律或按名拒，不按名补。"
+done = "定提升律并实现（或点亮名拒）；vmap_grad_f 四后端绿摘 known_fail（或拒并关）；与 1000/P121 关系写清；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
