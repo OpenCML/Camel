@@ -1490,6 +1490,144 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
 
 [[tests]]
+name = "gpu_scope.loop_body_and_arms_are_segments"
+desc = "A LOOP a `#on(tiles::gpu(0))` scope cannot lower whole stays on the host and its body and the arms written in it are segments of their own (docs/design/targets/gpu/README.cn.md 66; compile.cn.md 2, 5). The source loop delivers a sequence, so it carries the collection slot and Tiles compiles it no more whole than a loop it has no program for: the LOOP is excluded `unsupported_loop_form`, and the operators written in its body are regions — one for the body, one per arm of an `if` in the body. The terminal reader (`->last`, `std:struct/last_arr`) has no device program and stays on the host as the scope's reader; no node written in the loop is excluded `inside_loop` any more. Read without a pass, so the lines are the analysis of the graph itself. Red when a node of the body is `inside_loop`, when the LOOP is a region, when the arms are one region, or when the reader of the loop's value is refused in the scope."
+case = "../../../cases/modules/tiles/gpu_scope_loop_body.cml"
+args = ["--devices", "cpu", "${case}", "std::nvm"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+expect_stdout_contains = ["value 324.0"]
+verify_script = """
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
+const report = (label) => {
+  const at = lines.findIndex((line) => line.startsWith(label + ' {'))
+  assert(at >= 0, `no ${label} line in ${JSON.stringify(lines.slice(0, 8))}`)
+  return JSON.parse(lines[at].slice(label.length + 1))
+}
+const reasons = (plan) => plan.excluded.reduce((count, entry) => {
+  count[entry.reason] = (count[entry.reason] ?? 0) + 1
+  return count
+}, {})
+for (const label of ['sequence', 'branching', 'reduction']) {
+  const plan = report(label)
+  assert(plan.segments.length === 0, `${label}: no pass ran, so no segment: ${JSON.stringify(plan.segments)}`)
+  assert(!plan.excluded.some((entry) => entry.reason === 'inside_loop'),
+    `${label}: a node written in the loop was excluded inside_loop: ${JSON.stringify(plan.excluded)}`)
+  assert(reasons(plan).unsupported_loop_form === 1,
+    `${label}: the LOOP is not excluded with the reason its whole lowering is refused: ${JSON.stringify(plan.excluded)}`)
+  assert(reasons(plan).unsupported_operator === 1,
+    `${label}: the terminal reader with no device program is not excluded as an operator: ${JSON.stringify(plan.excluded)}`)
+}
+const sequence = report('sequence')
+assert(sequence.regions.length === 1 && sequence.regions[0].members.length === 1,
+  `sequence: the body is one region of its one operator: ${JSON.stringify(sequence.regions)}`)
+assert(sequence.regions[0].parameters.length === 2,
+  `sequence: the body segment reads the loop state and the captured array: ${JSON.stringify(sequence.regions[0])}`)
+const branching = report('branching')
+assert(branching.regions.length === 2, `branching: one region per arm: ${JSON.stringify(branching.regions)}`)
+assert(branching.regions.every((region) => region.members.length === 1),
+  `branching: an arm is one operator: ${JSON.stringify(branching.regions)}`)
+assert(branching.regions[0].members[0] !== branching.regions[1].members[0],
+  `branching: the two arms are one node: ${JSON.stringify(branching.regions)}`)
+assert(branching.regions.every((region) => region.parameters.length === 2),
+  `branching: an arm reads the loop state and the captured array: ${JSON.stringify(branching.regions)}`)
+const reduction = report('reduction')
+assert(reduction.regions.length === 1 && reduction.regions[0].members.length === 4,
+  `reduction: the body is the reduction, its element type and the update: ${JSON.stringify(reduction.regions)}`)
+assert(reduction.regions[0].parameters.length === 2,
+  `reduction: the body segment reads the loop state and the captured array: ${JSON.stringify(reduction.regions[0])}`)
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 30000
+
+[[tests]]
+name = "gpu_scope.loop_body_and_arms_are_cut_as_segments"
+desc = "The other half of the entry above, after `tiles::compile`: the regions the analysis finds become the calls the pass cuts, and the run computes the loop (docs/design/targets/gpu/README.cn.md 66). `sequence` and `reduction` each cut one segment, `branching` cuts one per arm (`branching/tiles.region/1`, `/2`) as separate graphs; the wrapper keeps the LOOP excluded `unsupported_loop_form`, its terminal reader stays on the host, and no node of the wrapper is excluded `inside_loop`. The value is the loop's own: 324.0 is `sequence(x)` plus `branching(true, x)` plus `branching(false, x)` plus `reduction(x)` at `x = [1, 2, 3]`, which a body segment called once instead of once per round cannot give. Red when an arm is one segment, when a body segment is missing or its call is refused, when the LOOP is made a segment, or when the value differs."
+case = "../../../cases/modules/tiles/gpu_scope_loop_body.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+expect_stdout_contains = ["value 324.0"]
+verify_script = """
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const lines = tiles.stdoutLines(input)
+const report = (label) => {
+  const at = lines.findIndex((line) => line.startsWith(label + ' {'))
+  assert(at >= 0, `no ${label} line in ${JSON.stringify(lines.slice(0, 8))}`)
+  return JSON.parse(lines[at].slice(label.length + 1))
+}
+for (const label of ['sequence', 'branching', 'reduction']) {
+  const plan = report(label)
+  assert(plan.regions.length === 0, `${label}: the wrapper graph has no region of its own: ${JSON.stringify(plan.regions)}`)
+  assert(!plan.excluded.some((entry) => entry.reason === 'inside_loop'),
+    `${label}: a node of the wrapper is excluded inside_loop: ${JSON.stringify(plan.excluded)}`)
+  assert(plan.excluded.filter((entry) => entry.reason === 'unsupported_loop_form').length === 1,
+    `${label}: the LOOP is not excluded with the reason its whole lowering is refused: ${JSON.stringify(plan.excluded)}`)
+}
+const sequence = report('sequence')
+assert(sequence.segments.length === 1 && sequence.segments[0].graph.startsWith('sequence/tiles.region/'),
+  `sequence: one segment in the loop: ${JSON.stringify(sequence.segments.map((s) => s.graph))}`)
+assert(sequence.segments[0].regions.length === 1 && sequence.segments[0].regions[0].members.length === 1,
+  `sequence: ${JSON.stringify(sequence.segments[0].regions)}`)
+const branching = report('branching')
+assert(branching.segments.length === 2, `branching: one segment per arm: ${JSON.stringify(branching.segments.map((s) => s.graph))}`)
+assert(branching.segments.every((s) => s.graph.startsWith('branching/tiles.region/') && s.regions.length === 1 && s.regions[0].members.length === 1),
+  `branching: an arm is one segment of its one operator: ${JSON.stringify(branching.segments)}`)
+assert(branching.segments[0].graph !== branching.segments[1].graph, 'branching: the two arms are one segment')
+const reduction = report('reduction')
+assert(reduction.segments.length === 1 && reduction.segments[0].graph.startsWith('reduction/tiles.region/'),
+  `reduction: one segment in the loop: ${JSON.stringify(reduction.segments.map((s) => s.graph))}`)
+assert(reduction.segments[0].regions.length === 1 && reduction.segments[0].regions[0].members.length === 4,
+  `reduction: ${JSON.stringify(reduction.segments[0].regions)}`)
+const both = input.normalized.stdout + input.normalized.stderr
+assert(!both.includes('error['), both)
+assert(!both.includes('cannot run on the device'), both)
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 30000
+
+[[tests]]
+name = "gpu_scope.loop_body_segment_is_called_in_the_loop_body"
+desc = "Where the pass writes the call: a body segment's call is a node of the loop body's region, so it runs once per round (docs/design/targets/gpu/compile.cn.md 2: a segment does not cross a loop body; README 66: otherwise the body and the arms are each a segment). In the generated graph the LOOP node owns the region `loop_body`, the `if` in the body owns one region `arm` per arm under it, and the `tiles:exec_block` calls sit in those regions: `sequence` and `reduction` in the loop body, `branching` one in each arm with the PICK in the body. Red when a body segment's call is written outside the loop body (it would run once, not once per round) or an arm's call outside its arm."
+case = "../../../cases/modules/tiles/gpu_scope_loop_body.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::jgir", "std::nop"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+verify_script = """
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const { data } = tiles.jgir(input)
+const graphs = data.graphs
+for (const name of ['sequence', 'reduction']) {
+  const graph = tiles.named(graphs, name)
+  assert(graph, `no graph ${name}`)
+  const loop = graph.nodes.find((n) => n.kind === 'LOOP')
+  assert(loop, `${name}: no LOOP node`)
+  const body = graph.regions.find((r) => r.kind === 'loop_body' && r.owner === loop.id)
+  assert(body, `${name}: the loop owns no body region: ${JSON.stringify(graph.regions)}`)
+  const calls = graph.nodes.filter((n) => n.label === 'tiles:exec_block')
+  assert(calls.length === 1, `${name}: expected one segment call: ${JSON.stringify(calls.map((n) => n.id))}`)
+  assert(calls[0].region === body.id, `${name}: the call is not written in the loop body: ${JSON.stringify(calls[0])}`)
+  assert(!graph.regions.some((r) => r.kind === 'arm'), `${name}: no arm is written in the loop: ${JSON.stringify(graph.regions)}`)
+}
+const branching = tiles.named(graphs, 'branching')
+assert(branching, 'no graph branching')
+const loop = branching.nodes.find((n) => n.kind === 'LOOP')
+assert(loop, 'branching: no LOOP node')
+const body = branching.regions.find((r) => r.kind === 'loop_body' && r.owner === loop.id)
+assert(body, `branching: the loop owns no body region: ${JSON.stringify(branching.regions)}`)
+const pick = branching.nodes.find((n) => n.kind === 'PICK')
+assert(pick && pick.region === body.id, `branching: the PICK is not written in the loop body: ${JSON.stringify(pick)}`)
+const arms = branching.regions.filter((r) => r.kind === 'arm')
+assert(arms.length === 2 && arms.every((r) => r.owner === pick.id && r.parent === body.id),
+  `branching: expected one arm region per arm under the loop body: ${JSON.stringify(branching.regions)}`)
+const calls = branching.nodes.filter((n) => n.label === 'tiles:exec_block')
+assert(calls.length === 2, `branching: expected one segment call per arm: ${JSON.stringify(calls.map((n) => n.id))}`)
+assert(calls.every((n) => arms.some((r) => r.id === n.region)),
+  `branching: an arm's call is not written in an arm: ${JSON.stringify(calls.map((n) => [n.id, n.region]))}`)
+assert(calls[0].region !== calls[1].region, 'branching: the two arms share one region')
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 30000
+
+[[tests]]
 name = "literal.type_is_the_element_type"
 desc = "The graph itself: the literal operand of a tensor operator is built in the tensor's element type (`f32` beside an `f32` tensor, `bf16` beside a `bf16` one, and the tensor parameter of the `f64` spelling stays `float`). Printed as GIR, where every DATA node states its value type."
 case = "../../../cases/gpu/nofallback/scalar_literal.cml"

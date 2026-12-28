@@ -186,7 +186,7 @@ tier = "slow"
 
 [[tests]]
 name = "every_expect_program_five_times"
-desc = "Every program the expect list names (192 files and one directory) is translated five times and no program may be written two ways; a program that comes back with two hashes is named with both and the entry goes red."
+desc = "Every program the expect list names (191 files and one directory) is translated five times and no program may be written two ways; a program that comes back with two hashes is named with both and the entry goes red."
 tool = "python"
 case = "../../../tools/cppexec/narrow_repeat.py"
 args = ["${case}", "--expect=test/tools/cppexec/expect.txt", "--runs=5"]
