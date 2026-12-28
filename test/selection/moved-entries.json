@@ -5188,6 +5188,41 @@
           "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
           "split": false,
           "merged": true
+        },
+        {
+          "old": "compile.numeric_permissions/library_gemm.tolerance.eight_threads",
+          "removed": true,
+          "why": "the same program, arguments, cores and verification script as `compile.numeric_permissions/library_gemm.tolerance`, which now states the eight threads; both entries ran the same eight-thread check"
+        },
+        {
+          "old": "compile.numeric_permissions/library_gemm.tolerance.safe.eight_threads",
+          "removed": true,
+          "why": "the same program, arguments, cores and verification script as `compile.numeric_permissions/library_gemm.tolerance.safe`, which now states the eight threads; both entries ran the same eight-thread check"
+        },
+        {
+          "old": "perf.modules.autodiff/benchmark_gradients_vs_torch",
+          "removed": true,
+          "why": "the same program, arguments and output check as `modules.autodiff/benchmark_gradients_vs_torch`, which the slow layer reads; this performance plan held only the copy"
+        },
+        {
+          "old": "perf.modules.autodiff/resnet_gradient_relu_kinks_vs_torch64",
+          "removed": true,
+          "why": "the same program, arguments and output check as `modules.autodiff/resnet_gradient_relu_kinks_vs_torch64`, which the slow layer reads; this performance plan held only the copy"
+        },
+        {
+          "old": "perf.modules.autodiff/resnetbn_gradient_relu_kinks_vs_torch64",
+          "removed": true,
+          "why": "the same program, arguments and output check as `modules.autodiff/resnetbn_gradient_relu_kinks_vs_torch64`, which the slow layer reads; this performance plan held only the copy"
+        },
+        {
+          "old": "perf.opt.splice_place/perf_fib_smoke.opt_twice",
+          "removed": true,
+          "why": "the same program, arguments, script and agreement check as `opt.splice_place/perf_fib_smoke.opt_twice`, which the slow layer reads; this performance plan held only the copy"
+        },
+        {
+          "old": "stress.mm.gc/gc.runtime_graph_constants",
+          "removed": true,
+          "why": "the same command and output check as `modules.autodiff/pb_statics_gc.runtime`, which the slow layer reads; a stress plan is read by no automatic layer, so this copy added no coverage"
         }
       ]
 }

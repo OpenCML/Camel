@@ -196,7 +196,7 @@ verify_script = """
 [[tests]]
 cores = 8
 name = "library_gemm.tolerance"
-desc = "The library GEMM and the canonical GEMM are one operator: the program runs the same product both ways in one build (default policy library, `#strict` canonical), prints the largest per-element difference and the licence bound K^2*eps*max|a|*max|b|, and fails when the difference leaves that bound. A build without a BLAS runs the canonical kernel twice (diff 0)."
+desc = "The library GEMM and the canonical GEMM are one operator: the program runs the same product both ways in one build (default policy library, `#strict` canonical), prints the largest per-element difference and the licence bound K^2*eps*max|a|*max|b|, and fails when the difference leaves that bound. The run holds eight threads (`-t 8`): the library really runs on eight threads (gemm.cpp spends the run's budget), the accumulation order changes with it, and the difference still stays inside K^2*eps*max|a|*max|b|. A build without a BLAS runs the canonical kernel twice (diff 0)."
 case = "../../../cases/compile/numeric/gemm_library.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
 verify_script = """
@@ -215,11 +215,12 @@ verify_script = """
 }
 """
 tier = "slow"
+timeout_ms = 30000
 
 [[tests]]
 cores = 8
 name = "library_gemm.tolerance.safe"
-desc = "In safe mode tensor::fuse safe_fp=true withholds the library GEMM from every matmul (7.4), so the two products of the same program are bit-identical: the fallback is the canonical algorithm, not an approximation of it."
+desc = "In safe mode tensor::fuse safe_fp=true withholds the library GEMM from every matmul (7.4), so the two products of the same program are bit-identical: the fallback is the canonical algorithm, not an approximation of it. The run holds eight threads (`-t 8`), and the program still prints a difference of zero: no thread count reaches the canonical path's result."
 case = "../../../cases/compile/numeric/gemm_library.cml"
 args = ["--threads", "${cores}", "${case}", "tensor::fuse safe_fp=true"]
 verify_script = """
@@ -232,6 +233,7 @@ verify_script = """
 }
 """
 tier = "slow"
+timeout_ms = 30000
 
 [[tests]]
 name = "grad_library"
@@ -266,48 +268,6 @@ verify_script = """
   const m = line.match(/diff=(\S+) bound=(\S+)/)
   assert(m, `unexpected line: ${line}`)
   assert(Number(m[1]) === 0, `safe mode must be bit-identical, got diff ${m[1]}`)
-}
-"""
-timeout_ms = 30000
-
-[[tests]]
-cores = 8
-name = "library_gemm.tolerance.eight_threads"
-tier = "slow"
-desc = "The same licence check with `-t 8`: the library really runs on eight threads (gemm.cpp spends the run's budget), the accumulation order changes with it, and the difference still stays inside K^2*eps*max|a|*max|b|."
-case = "../../../cases/compile/numeric/gemm_library.cml"
-args = ["--threads", "${cores}", "${case}", "tensor::fuse"]
-verify_script = """
-({ input, assert }) => {
-  const line = input.normalized.stdout.trim().split('\n').find((l) => l.startsWith('gemm_library '))
-  assert(line, 'the program prints its sums, difference and bound')
-  const m = line.match(/sums=(\S+) (\S+) diff=(\S+) bound=(\S+)/)
-  assert(m, `unexpected line: ${line}`)
-  const [, left, right, diffText, boundText] = m
-  const diff = Number(diffText), bound = Number(boundText)
-  assert(Number.isFinite(Number(left)) && Number.isFinite(Number(right)), `non-finite sum: ${line}`)
-  assert(Number.isFinite(diff) && Number.isFinite(bound), `non-finite difference or bound: ${line}`)
-  assert(bound > 0, `the licence bound must be positive: ${line}`)
-  assert(diff >= 0, `a largest absolute difference is not negative: ${line}`)
-  assert(diff <= bound, `library GEMM difference ${diff} leaves the licence bound ${bound}`)
-}
-"""
-timeout_ms = 30000
-
-[[tests]]
-cores = 8
-name = "library_gemm.tolerance.safe.eight_threads"
-tier = "slow"
-desc = "Safe mode at `-t 8` still withholds the library: the same program prints a difference of zero, so no thread count reaches the canonical path's result."
-case = "../../../cases/compile/numeric/gemm_library.cml"
-args = ["--threads", "${cores}", "${case}", "tensor::fuse safe_fp=true"]
-verify_script = """
-({ input, assert }) => {
-  const line = input.normalized.stdout.trim().split('\n').find((l) => l.startsWith('gemm_library '))
-  assert(line, 'the program prints its sums, difference and bound')
-  const m = line.match(/sums=(\S+) (\S+) diff=(\S+) bound=(\S+)/)
-  assert(m, `unexpected line: ${line}`)
-  assert(Number(m[3]) === 0, `safe mode must be bit-identical, got diff ${m[3]}`)
 }
 """
 timeout_ms = 30000
