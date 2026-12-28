@@ -4,11 +4,6 @@ do = "删除（二）七步（详单见本线 history D-1228-113），一条车�
 done = "每步 -Changed 无新红、测试期望不改；第四步删除时把歧义清单三套写法收成一套、删掉 builder 的「记录里无清单就自己列」后备；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1059"
-do = "1047 第 4 步反馈 E：经局部名绑定的重载名调用（decorated_overloads_export use.cml:21:14 let f = lib::bump; f(4)）检查器不选函数（候选来源不走绑定名，落 NoMatch）；旧 builder 从图 drefTarget 自选、走 callDecorated；候选来源要经绑定名收集并写入已选声明。"
-done = "该例记录已选声明、候选含绑定名所绑的函数；-Changed 无新红；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1062"
 do = "1014 刀4–刀5：native 缺参取声明默认、无默认候选→NoMatch；place 编译器填＝声明写默认；builder 仍补 place；删 overload_resolver 两处 native 缺参 Undecided；nativeDefaults_ 按声明；删 builder_calls 签名不同放弃段；CallSpec 不动；debug::print 族归本卡。"
 done = "两处 native 缺参 Undecided 与按 URI 默认猜测删净；debug::print 各形：缺参取声明默认、无默认候选 NoMatch、Selected 路 builder 仍补 place；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
