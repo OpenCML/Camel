@@ -5554,6 +5554,7 @@ c0511ba6e488dcf2 ok test/cases/modules/tiles/gpu_scope_benchmark.cml
 43930284fb5ae1af ok test/cases/modules/tiles/gpu_scope_cpu_escape.cml
 359e49240ed98500 ok test/cases/modules/tiles/gpu_scope_host_effect.cml
 da5c0ab73d523d9c ok test/cases/modules/tiles/gpu_scope_inspect.cml
+c4c8f424142c5c03 ok test/cases/modules/tiles/gpu_scope_loop_body.cml
 26eddba6eacae023 ok test/cases/modules/tiles/gpu_scope_refusal.cml
 c641f5d43bd17110 ok test/cases/modules/tiles/gpu_scope_report.cml
 4395baf12885f64a ok test/cases/modules/tiles/gpu_scope_segments.cml
