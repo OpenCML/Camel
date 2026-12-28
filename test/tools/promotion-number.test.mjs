@@ -162,7 +162,7 @@ try {
     git(renameRepo, ['-c', 'init.defaultBranch=integration', 'init', '--quiet'])
     git(renameRepo, ['config', 'user.name', 't'])
     git(renameRepo, ['config', 'user.email', 't@example.invalid'])
-    const recordOf = (n) => path.join(renameRepo, 'internal', 'reports', `promotion-${n}.record.json`)
+    const recordOf = (n) => path.join(renameRepo, 'internal', 'reports', `2026-12-02-promotion-${n}.record.json`)
     const recordText = (n) => `{ "promotion": ${n},\n${'  "case": "green",\n'.repeat(40)}}\n`
     write(recordOf(1), recordText(1))
     const shared = commitAll(renameRepo, 'record 1')
@@ -172,13 +172,15 @@ try {
         write(recordOf(n), recordText(n))
         return commitAll(renameRepo, `record ${n}`)
     }
-    const landedOn = replacedBy(2)
-    const landed = mergeRecordsOntoTip({ tree: renameRepo, on: landedOn, recordCommit: replacedBy(3), recordBranch: 'record/3' })
+    replacedBy(2)
+    write(recordOf(3), recordText(3))
+    const landedOn = commitAll(renameRepo, 'record 3')
+    const landed = mergeRecordsOntoTip({ tree: renameRepo, on: landedOn, recordCommit: replacedBy(4), recordBranch: 'record/4' })
     const kept = landed.sha ? git(renameRepo, ['ls-tree', '-r', '--name-only', landed.sha]).split('\n') : []
     check(
         'landing',
-        'two sides that each replace the oldest record merge, and both new records stand',
-        kept.length === 2 && kept[0].endsWith('promotion-2.record.json') && kept[1].endsWith('promotion-3.record.json'),
+        'two sides that each replace the oldest record merge, and the two newest records stand',
+        kept.length === 2 && kept[0].endsWith('promotion-3.record.json') && kept[1].endsWith('promotion-4.record.json'),
         JSON.stringify({ kept, said: landed.said ?? null }),
     )
 
