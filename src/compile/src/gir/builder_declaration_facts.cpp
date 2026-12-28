@@ -21,9 +21,11 @@
 #include "builder_support.h"
 #include "camel/compile/gir/ruleset_tag.h"
 #include "camel/core/source/manager.h"
+#include "camel/core/tags.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/stable.h"
 #include "camel/core/type/typevar.h"
+#include "camel/parse/ast/resource_modifiers.h"
 #include "camel/parse/syntax/lexer.h"
 #include "camel/utils/sha256.h"
 
@@ -632,11 +634,84 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
                 form == exportFormOf.end() ? camel::compile::name::ExportForm::None
                                            : form->second));
         const std::string ns = joinLines(declared.namespacePath, "::");
+        const auto listOrDash = [](const std::vector<std::string> &items) {
+            return items.empty() ? std::string("-") : joinLines(items, ",");
+        };
+        // The facts the row states after its text and scope: a tag's places it applies to, its
+        // parameters with the kind each resolves to (a Value one names the entry of its type in
+        // the unit's type table, 1 based, the same table a signature index names), its type
+        // parameters, the function type parameters its condition selects, its aliases and its
+        // condition; a resource's modifiers and the members of its group. The written type text
+        // is not stated: a reader renders a Value parameter's type from the table entry. A
+        // declaration whose facts cannot be stated -- a Value type the stable grammar cannot
+        // state or the table cannot hold -- writes a plain row, which a reader parses from its
+        // span.
+        std::string auxFacts;
+        bool statable = true;
+        if (std::string_view(kindWord) == "tag") {
+            std::string on;
+            for (int bit = 0; bit < 5; ++bit) {
+                const auto position = static_cast<camel::core::tag::Position>(1u << bit);
+                if ((declared.tagOn & static_cast<std::uint8_t>(position)) == 0) {
+                    continue;
+                }
+                if (!on.empty()) {
+                    on += ",";
+                }
+                on += std::string(camel::core::tag::positionName(position));
+            }
+            std::string params;
+            for (const camel::compile::gct::DeclaredAuxParam &param : declared.tagParams) {
+                if (!params.empty()) {
+                    params += ";";
+                }
+                params += param.name + ":" + tagParamKindWord(param.type.kind);
+                if (param.type.kind != camel::core::tag::ParamTypeKind::Value) {
+                    continue;
+                }
+                std::string encoded;
+                std::string detail;
+                std::uint32_t index              = 0;
+                camel::core::type::Type *decoded = nullptr;
+                if (param.type.type == nullptr || typeTable == nullptr ||
+                    !camel::core::type::encodeStableType(param.type.type, encoded, detail) ||
+                    !camel::core::type::decodeStableType(encoded, decoded, detail, nullptr) ||
+                    decoded == nullptr ||
+                    !typeTable->indexOf(param.type.type->typeId(), index, detail) || index == 0) {
+                    statable = false;
+                    break;
+                }
+                params += ":" + std::to_string(index);
+            }
+            if (statable) {
+                auxFacts = " on=" + (on.empty() ? std::string("-") : on) +
+                           " params=" + (params.empty() ? std::string("-") : params) +
+                           " typeparams=" + listOrDash(declared.tagTypeParams) +
+                           " fparams=" + listOrDash(declared.tagFunctionTypeParams) +
+                           " aliases=" + listOrDash(declared.tagAliases);
+                if (!declared.tagWhen.empty()) {
+                    auxFacts += " when=" + hexOfBytes(declared.tagWhen) + " whenroot=0";
+                }
+            }
+        } else {
+            std::string mods;
+            for (std::size_t i = 0; i < camel::parse::ast::kResourceModifierCount; ++i) {
+                if (!declared.resourceModifiers.hasModifier(i)) {
+                    continue;
+                }
+                if (!mods.empty()) {
+                    mods += ",";
+                }
+                mods += std::string(camel::parse::ast::kResourceModifierWords[i]);
+            }
+            auxFacts = " mods=" + (mods.empty() ? std::string("-") : mods) +
+                       " members=" + listOrDash(declared.resourceMembers);
+        }
         facts.rows.push_back(
             "decl names=" + declared.name + " kind=" + kindWord + " forms=" + rowForm +
             " span=" + std::to_string(span.start) + ":" + std::to_string(span.end) +
             " hash=" + textHash + " text=" + textHash +
-            " ns=" + (ns.empty() ? std::string("-") : ns) + " using=- load=0");
+            " ns=" + (ns.empty() ? std::string("-") : ns) + " using=- load=0" + auxFacts);
     };
     for (const camel::compile::gct::DeclaredAux &tag : unit.tree->tagDeclarations()) {
         addAuxRow(tag, "tag");

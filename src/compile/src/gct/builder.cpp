@@ -1209,15 +1209,30 @@ void Builder::visitTagDecl(const AST::node_ptr_t &ast) {
         tag.aliases.push_back(alias);
     }
 
-    const auto id = camel::core::tag::declare(std::move(tag));
-    module_->addDeclaredTag(decl->ref().toString(), id);
     {
+        // The declaration rows the cache writes keep the tag's facts as the declaration states
+        // them (design principles 9.4, the tag row): the places it applies to, its parameters
+        // and their kinds, its type parameters and aliases, and its condition. The parameter
+        // kinds are resolved in the second pass and filled in by resolveTagParamTypes.
         camel::compile::gct::DeclaredAux declared;
         declared.name          = decl->ref().toString();
         declared.origin        = ast->load()->origin();
         declared.namespacePath = decl->declaredIn();
+        declared.tagOn         = tag.on;
+        for (const camel::core::tag::TagParam &param : tag.params) {
+            declared.tagParams.push_back({param.name, {}});
+        }
+        declared.tagTypeParams         = tag.typeParams;
+        declared.tagFunctionTypeParams = tag.functionTypeParams;
+        for (const Reference &alias : tag.aliases) {
+            declared.tagAliases.push_back(alias.toString());
+        }
+        declared.tagWhen = tag.when;
         tree_->addTagDeclaration(std::move(declared));
     }
+
+    const auto id = camel::core::tag::declare(std::move(tag));
+    module_->addDeclaredTag(decl->ref().toString(), id);
     LEAVE("TagDecl");
 }
 
@@ -1293,6 +1308,7 @@ void Builder::resolveTagParamTypes(const AST::node_ptr_t &ast) {
         results.push_back(
             resolveTagParamType(param.typeNode, decl->typeParams(), functionTypeParams));
     }
+    tree_->setTagParamTypes(decl->ref().toString(), results);
     module_->setTagParameterTypes(*id, std::move(results));
 }
 
@@ -1394,10 +1410,19 @@ node_ptr_t Builder::visitResourceDecl(const AST::node_ptr_t &ast) {
     }
     resourceDecls_[name] = ast;
     {
+        // The declaration rows the cache writes keep the resource's facts as the declaration
+        // states them: the modifiers it writes (the same index the kernel record was filled
+        // through) and the members of a group. A reader rebuilds the same record from the row.
         camel::compile::gct::DeclaredAux declared;
         declared.name          = name;
         declared.origin        = ast->load()->origin();
         declared.namespacePath = decl->declaredIn();
+        for (size_t i = 0; i < AST::kResourceModifierCount; ++i) {
+            declared.resourceModifiers.setModifier(i, decl->hasModifier(i));
+        }
+        for (const Reference &member : decl->members()) {
+            declared.resourceMembers.push_back(member.toString());
+        }
         tree_->addResourceDeclaration(std::move(declared));
     }
     LEAVE("ResourceDecl");

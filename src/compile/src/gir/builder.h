@@ -743,6 +743,15 @@ class Builder {
     /// under `CAMEL_TEST_INTERFACE_ROWS`; a difference is thrown with the unit, the row and the
     /// two readings, and a clean unit prints its counts to the standard error.
     void checkInterfaceRowFacts(const ModuleUnit &unit);
+    /// Compares the facts the unit's tag and resource rows state (the auxiliary rows) with the
+    /// declarations the module holds, item by item: a tag's places, parameters, type parameters,
+    /// function type parameters, aliases and condition, and a resource's modifiers and members.
+    /// The written type text is no fact; a Value parameter names an entry of the unit's type
+    /// table, compared as a signature index is. Called from the writer under
+    /// `CAMEL_TEST_INTERFACE_ROWS` beside `checkInterfaceRowFacts`; a difference is thrown with
+    /// the unit, the row and the two readings, and a clean unit prints its counts to the
+    /// standard error.
+    void checkInterfaceAuxFacts(const ModuleUnit &unit);
     /// The facts a function body settles to, keyed by the declaration row they belong to: the
     /// resources of its signature, whether a caller may arrange it freely, an inferred result
     /// type when the declaration wrote none, and the top-level names its graph captures.
