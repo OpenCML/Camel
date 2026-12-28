@@ -56,13 +56,15 @@ tags = ["perf", "para"]
 # requirement is `--min-cores 4` inside the tool, and a host below it makes the guard's `skip_unless`
 # report `[SKIP]` with the reason printed -- never a pass.
 
+[defaults]
+kind = "behavior"
+tool = "node"
+case = "../../tools/para-speedup.mjs"
+
 [[tests]]
 name = "monte_carlo_pi.speedup"
 desc = "Runs test/cases/para/core/monte_carlo_pi.cml twice in one run -- --timeit std::nvm/1 and --timeit std::prl/1 -- and asserts that the parallel side finished the same workload faster while really using more than one core (child CPU time over its own process wall) and the serial side did not, printing both walls and both CPU times."
-kind = "behavior"
 parallel = false
-tool = "node"
-case = "../../tools/para-speedup.mjs"
 # `${camel}` is the compiler of the build under test, named as an argument.
 args = ["${case}", "--camel", "${camel}"]
 expect_exit = 0
@@ -90,9 +92,6 @@ timeout_ms = 900000
 [[tests]]
 name = "monte_carlo_pi.min_cores_refused"
 desc = "The parallel speed-up guard refuses to pass when the host cannot show the parallel side on more than one core: asked for 9999 usable cores it exits 2 and names the host and the fact that it examined nothing."
-kind = "behavior"
-case = "../../tools/para-speedup.mjs"
-tool = "node"
 args = ["${case}", "--min-cores", "9999", "--camel", "${camel}"]
 expect_exit = 2
 expect_stdout_contains = ["REFUSED", "examined nothing"]

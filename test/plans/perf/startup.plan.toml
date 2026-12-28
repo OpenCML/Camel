@@ -83,16 +83,18 @@ order = 401
 tier = "milestone"
 tags = ["perf", "startup"]
 
-[[tests]]
-name = "startup.cost"
-desc = "The whole-process CPU cost of --version, a one-line program, inspect --ops over the whole standard library and the same program on the run path, plus the declaration modules' own CPU work."
+[defaults]
 kind = "behavior"
 parallel = false
 tool = "node"
 case = "../../tools/startup-cost.mjs"
+expect_exit = 0
+
+[[tests]]
+name = "startup.cost"
+desc = "The whole-process CPU cost of --version, a one-line program, inspect --ops over the whole standard library and the same program on the run path, plus the declaration modules' own CPU work."
 # `${camel}` is the compiler of the build under test, named as an argument.
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["startup.cost metric=cpu_user_plus_system", "startup.cost version", "startup.cost imports_nothing", "startup.cost inspect_ops", "startup.cost imports_all", "declaration.cost declarations=", "declaring_modules=", "no_declarations=autodiff", "per_declaration_us=", "total_ms=", "duplicates=0"]
 # The runner judges this entry on its own CPU time for the same reason the tool inside it
 # already reads its four ceilings that way (see the header above), by the rule of
@@ -128,12 +130,7 @@ timeout_ms = 120000
 [[tests]]
 name = "startup.inspect_ops"
 desc = "`inspect --ops` over the whole standard library, five samples of twelve runs, as its own CPU median: the command where the declaration modules are parsed and compiled, priced on its own so the ratio table holds its number."
-kind = "behavior"
-parallel = false
-tool = "node"
-case = "../../tools/startup-cost.mjs"
 args = ["${case}", "--only", "inspect_ops", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["startup.cost inspect_ops", "cpu_median=", "runs_per_sample=12", "result=RECORDED"]
 # One number of the entry above, measured on its own so the ratio table carries it: this entry's own
 # CPU is what the gate divides by the anchor, and the ceiling the tool prints is a reading, not a
@@ -145,12 +142,7 @@ timeout_ms = 480000
 [[tests]]
 name = "startup.imports_all"
 desc = "The same imports on the run path instead of the operator listing, five samples of twelve runs, as its own CPU median: the second command priced on its own for the ratio table."
-kind = "behavior"
-parallel = false
-tool = "node"
-case = "../../tools/startup-cost.mjs"
 args = ["${case}", "--only", "imports_all", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["startup.cost imports_all", "cpu_median=", "runs_per_sample=12", "result=RECORDED"]
 # One number of the entry above, measured on its own so the ratio table carries it: this entry's own
 # CPU is what the gate divides by the anchor, and the ceiling the tool prints is a reading, not a
@@ -162,12 +154,7 @@ timeout_ms = 480000
 [[tests]]
 name = "startup.per_declaration"
 desc = "The declaration modules' own CPU work per declaration: twenty-one rounds of `inspect --ops` with the compiler's phase report, the median microseconds per declaration, priced on its own for the ratio table."
-kind = "behavior"
-parallel = false
-tool = "node"
-case = "../../tools/startup-cost.mjs"
 args = ["${case}", "--only", "per_declaration", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["declaration.cost declarations=", "per_declaration_us=", "rounds=21", "result=RECORDED"]
 # One number of the entry above, measured on its own so the ratio table carries it: this entry^'s own
 # CPU is what the gate divides by the anchor, and the ceiling the tool prints is a reading, not a
@@ -179,12 +166,7 @@ timeout_ms = 1500000
 [[tests]]
 name = "startup.total"
 desc = "The same twenty-one rounds' absolute CPU total for the declaration modules: the parse, GCT and declare phases in milliseconds, the median across rounds, priced on its own for the ratio table."
-kind = "behavior"
-parallel = false
-tool = "node"
-case = "../../tools/startup-cost.mjs"
 args = ["${case}", "--only", "total", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["declaration.cost declarations=", "total_ms=", "rounds=21", "result=RECORDED"]
 # The same twenty-one rounds as the entry above, and the same cost: 296.8 s of CPU measured on
 # tangshan88, four times that is 1187 s under the margin rule, so 1500 s leaves headroom.
