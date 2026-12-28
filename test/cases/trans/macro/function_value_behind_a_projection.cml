@@ -1,0 +1,18 @@
+// A #macro call whose constant result is a function value carrying `with` parameters reaches
+// the next macro through the projection an arrow writes. The projection's declaration only takes
+// its input apart, so the function value is still a constant and std::macro evaluates the call;
+// no projection or unexpanded macro call is left in the graph.
+import opt
+import { with_grad } from vjp
+
+with <w: float>
+func loss(x: float) => float {
+    return (w * x - 4.0) * (w * x - 4.0)
+}
+
+func main() sync {
+    let g = loss->opt::cse->with_grad !! with_grad(loss)
+    let (v, d) = g<1.5>(2.0)
+    println(v)
+    println(d)
+}
