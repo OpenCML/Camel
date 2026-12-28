@@ -616,9 +616,28 @@ function takeIntegrationSide(files) {
     return true
 }
 
-/** The blob a revision holds for a path, or '' when it does not hold the file at all. */
-function blobOf(rev, file) {
-    return git(['rev-parse', '--verify', '--quiet', `${rev}:${file}`], { allowFailure: true }).out
+/**
+ * The blob ids of many files at several revisions, `rev -> file -> id`, read by one git process: a
+ * lane that touches thousands of files would otherwise start one process for each of them. A file a
+ * revision does not hold has no entry.
+ */
+function blobsOf(revs, files) {
+    const asked = revs.flatMap((rev) => files.map((file) => [rev, file]))
+    const held = new Map(revs.map((rev) => [rev, new Map()]))
+    if (asked.length === 0) return held
+    const run = spawnSync('git', ['-C', seat, 'cat-file', '--batch-check'], {
+        input: asked.map(([rev, file]) => `${rev}:${file}\n`).join(''),
+        maxBuffer: 256 * 1024 * 1024,
+    })
+    const lines = run.status === 0 ? run.stdout.toString('utf8').split('\n').slice(0, -1) : []
+    if (lines.length !== asked.length) {
+        throw new Error(`git cat-file --batch-check answered ${lines.length} of ${asked.length} names (exit ${run.status})`)
+    }
+    lines.forEach((line, i) => {
+        const id = /^([0-9a-f]{40,64}) blob \d+$/.exec(line)
+        if (id) held.get(asked[i][0]).set(asked[i][1], id[1])
+    })
+    return held
 }
 
 /** The bytes of a revision's file, untrimmed (`git` above trims trailing newlines from its text). */
@@ -669,14 +688,15 @@ function revertRisks(onto, laneSha) {
         return { unread: `git merge-base ${onto} ${laneSha} gave no common ancestor (${found.err || `exit ${found.code}`})`, risks: [] }
     }
     const base = found.out
-    const files = git(['diff', '--name-only', base, laneSha]).out.split('\n').filter(Boolean)
+    const files = git(['diff', '--name-only', '-z', base, laneSha]).out.split('\0').filter(Boolean)
+    const blobs = blobsOf([laneSha, onto, base], files)
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-batch-revert-'))
     const risks = []
     try {
         for (const file of files) {
-            const laneBlob = blobOf(laneSha, file)
-            const tipBlob = blobOf(onto, file)
-            const baseBlob = blobOf(base, file)
+            const laneBlob = blobs.get(laneSha).get(file)
+            const tipBlob = blobs.get(onto).get(file)
+            const baseBlob = blobs.get(base).get(file)
             // A file the lane adds or deletes is not behind: it brings or removes content of its own.
             if (!laneBlob || !tipBlob || !baseBlob) continue
             // Same content: nothing to revert. The tip unchanged since the base: the lane's own change.
