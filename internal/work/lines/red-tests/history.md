@@ -1199,3 +1199,8 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 
 ## 2026-12-29T05:27+08:00 批 12 落 1b291080128e：1117（8e8a39b96886）与 679（497167d02e71）已关；1113 候批 13
 - 1117 落 8e8a39b96886（第二父 6ea7ef4b6d），679 落 497167d02e71（第二父 6546e87245），同批 1104 落 04f9affa8ba9；整批 1b291080128e（05:21:48）。**679 moved-entries +3**（三个 gpu_scope.loop_body* 条目）。两卡已关。1113 d56682b950 候批 13。
+
+## 2026-12-29T06:50+08:00 1119 进度（lane-p6-audit）：注释+frontend 页改完已提交并换底；读数①作废重测 vs 385；探针 4 族
+- 注释+frontend 页改完，commit 在枝上（原 `9f7445c0a6` on `1fd906f0e0`；origin 走到 `97bcd66272` 时换底成 `f473b342f1`）。
+- 读数①（树 f473b342f1、基 97bcd66272、`-Changed -Tier fast release`，全快层 6566 条/381 计划）：total 6566 pass 6521 fail 23 skip 22，`[NEW] 0 against promotion 384`，23 红逐名全在 384 表（extra 0），4 项 check exit 0，process-traces 1 commit 0 trace，树净，guards exit 0。跑中 origin 又走到 `a2804687d9`（批 13 落地+晋级 385）→ 按换底规则 rebase 到 a2804687d9（新尖 `151415e535`），**读数①按规则作废、正在新尖重测 vs 385**；merge-tree 对现 origin rc=0；无异议则按新尖读数交回。
+- 探针（只读、host `~/camel-work/.tmp/C-1216-1119/`，保留安装 6546e87245）实测源码 loop 的收集槽 4 族：声明状态按序列读（含只追加状态，值 (int[],int[][])；两状态 (int,int,(int,int)[])）、无状态体交值 (int[],)、体尾 ... 摊开 (int[2],)、each 建的是 EACH 节点值即数组 int[]（没有槽）——注释按实测写（不含 each=槽）。
