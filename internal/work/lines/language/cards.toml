@@ -11,5 +11,17 @@ done = "候选仅由签名+when 定；体错报体错不换候选；声明处 wh
 
 [[card]]
 id = "C-1216-1089"
-do = "D-1229-51 落法：数字数组 + - * / % ^、一元负、比较语言自带（不 import tensor）：prelude 每运算符三条带类型参数声明（aa/as/sa，条件收住元素型），tensor.cml 同声明删只留一处；原生内核仍在 tensor 库、用时加载，空程序不多加载库；42 条 error 消失；八宽度；四后端+转 C+++ONNX；求导只浮点；写 Selected。"
+do = "数字数组 + - * / % ^ 一元负、比较语言自带（不 import tensor）：走原则 7.7 命名类型运算符随类型走——数字数组运算符所在模块=tensor，按正常 import 路用时装；tensor 依赖环核查；空程序不快；原则 7.7 与 arrays.cn.md 6.1 各补一句；八宽度/除零/回绕/^ 照做；typesCanAgree 修正单独一笔"
 done = "整数数组 + - * / % ^ 一元负与比较写 Selected 且 i8/i16/u* 等八宽度过四后端/转 C++/ONNX 例（含除零、回绕）；不混不升浮点；只求浮点导；1063 的 24 条随之转绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1120"
+do = "D-1229-70：删 builder_call.cpp foldStaticLoopLastOr 与 staticLoopLastOnly_；static loop 总给序列、last_or 照常取末项；opt.cml 用 Camel 写一族规则——已知长度字面量序列取末项/常量下标取项/问是否为空（判据用 sequenceUse）；8 图断言改看优化后图等于手写展开。"
+done = "输出期望不变；rules_static_array 两例 RHS 折回常量；8 图断言逐条列原文/新文/依据；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+after = ["C-1216-1089"]
+
+[[card]]
+id = "C-1216-1121"
+do = "P127 并入：规则与事实可就地写成表达式。先交半页（语法、与具名规则共用哪条路—只差有没有名字、解析器 atRuleDecl 处怎么分）；身份按 units 3.1=所在函数+书写次序序号；判据：就地规则与同内容具名规则改写结果逐字相同、四后端一致、所在模块冷写热读命中。"
+done = "半页先交（过决策者）；就地规则与具名规则改写结果逐字相同、四后端一致、冷写热读命中；编号不随源序；函数里写 rule 只报模块顶层正常诊断；旧特例删净；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+after = ["C-1216-1089", "C-1216-1120"]

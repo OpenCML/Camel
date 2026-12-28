@@ -555,3 +555,28 @@
 - 决策者：**不另开卡**；units 4.3 已写「没写出的返回类型另记」——**推出的返回类型就进记录里「推出的事实」那一处，不改行里的声明文字**；**放在 (b) 里一起做**：写侧记下推出的返回类型，读侧按限定名加签名认领，这 4 个便不再待解析；41 条值行与泛型行照按需解析；**做完 rules 应走事实路**。甲-1 查名钩子放在名字表里——「对，就这样」，保持。
 - 已转 lane-nvm-residual：次序照旧 甲(a) 先交、紧接 (b)（写侧记推出返回类型 + 读侧键对；不重排并行数组）。
 - 另：晋级编号撞车已修（fsh-dev 8575f17589，快车道自合；旧两份 384 不改不补 tag、history 记清；386 取 385 不撞；seat-2 检出跟到含此笔的尖再起下一趟）。
+
+## 2026-12-29T06:08+08:00 1088 探查（lane-stream-s3-fuse）：①③⑤ 在现树无产出者；准先做 ⑥+①、④ 先写方案、⑤ 另开卡 1121、③ 等产出者
+- **探查（host 保留二进制直跑探针，冷/热/关缓存三趟；c1861 树）**：卡片 5 类里只有 **⑥ 和 ④** 现在有现成源可以造；①③⑤ 没有产出者，不是删拒绝就完：
+  - **⑤**：函数体里 `#requires(...) rule f(x: int) { ... }` 能过 parser，但 GIR 建图器答 `internal error: Builder: not a statement: RuleDecl`（不是被缓存拒绝，是建图器还不支持）。要做到「身份=所在函数引用+序号、装载换编号」需：AST/GIR 建体规则、身份写入、块内表示、装载登记进本程序规则表——编译器特性、工作量最大。
+  - **③**：`Function::createNative` 只在 Python 绑定（makeCallbackValue）与 kernel 辅助里出现；源码把 C++ 算子当值走 `operatorValueGraphOf` 包成图；用户模块不能给别的模块算子写 native 声明（`NativeDeclarationForeignOperator`），本地声明只能指本模块算子 → 单位体里目前不可能出现 native 函数值（无产出者）。
+  - **①**：`StaticFunction` 的捕获元组只在 create 时分配成空槽、`staticFunctionValue` 只对 `!hasClosure` 调；源码没有造「带捕获的静态函数常量」的路；块写端 graph_block.cpp 遇非空闭包拒绝（graph_block.h 3.3 写明不写捕获值），读端已能读。
+  - **④**：写端「一体只有一种捕获形态」=With（参数化）；`valueHoldsClosureShape` 只是拒绝。直接删会留下指向已参数化图的 BIND、运行时不成立；需值点改走 forwarding 图 + 写端/装载端形态统一。
+  - **⑥**：节点属性 `macro` 标记在块里已随 attrs 列写出，删拒绝应即可命中。
+- **lane 建议**：先做 **⑥ + ①**（块 3.5：tag 7 写封闭类型与捕获值、写端删闭包拒绝、版本与文档/测试同步），把 ④ 的 forwarding 方案写明；⑤ 另开卡（实现体规则）；③ 等有产出者再收；若要先攻 ④ 说一声；先做 ⑥/① 不等。
+- **我准**：⑥+① 先做（照块 3.5 tag 7 方案，版本/文档/测试同步；规则 29/30；-Changed 对届时表 + guards/AST/traces + merge-tree）；**④ 先写 forwarding 方案（不动代码）**；**⑤ 另开卡 `C-1216-1121`（module-cache，after 1088）**；③ 等有产出者、交回写清。已报决策者（⑤ 拆卡请裁；默认照此）。
+
+## 2026-12-29T06:14+08:00 D-1229-68（1088 裁定）：无产出者的种类不写码不单设拒；⑥照做；①停写删写端拒并总检查；③删单设拒；④方案半页；⑤拆卡 1121 移 language 并 P127；rule 顶层诊断随 1088
+- 决策者原则：**没有产出者的种类不写代码，也不单设拒绝**；交出产出时那一道总检查（units 3.1 末条）负责发现，查出就是编译器缺陷。
+- **⑥ 照做：删拒绝。**
+- **① 停下不写**（源码造不出带捕获的函数常量、写了也没法测）：**写端那条拒绝删掉、并入总检查**；**读端那段若在别处也没有调用者（先查优化后图的编码会不会用到）一起删**；**文档 3.1「函数常量」一行改成「不带捕获；带捕获的函数值是建出它的节点，不是常量」，随这笔同改**；**查出确有产出者就反过来，写端补上，并报决策者是哪一处**。
+- **③ 同理：删单设的拒绝，不等「有了产出者再收」。**
+- **④ 先写方案，同意**；方案要说清「形式只看自身声明与函数体」怎么满足，**半页**。
+- **⑤ 同意拆开，但它是语言特性、不是缓存**：**1121 改到 language 线**，与任务池里 **P127（规则与事实可以就地写成表达式）并成一件**，P127 由决策者从池里撤（协调者看不到池）；**在它做出来之前，函数体里写 rule 不许报内部错误，给一条正常诊断说明规则要写在模块顶层；这一小笔随 1088 走**；**ruleCacheReason、ruleNumberInBody 若因此无人能到，就删**。
+- 已转 lane-stream-s3-fuse；1121 已移动 language、卡面并 P127（do/done 已改）。
+
+## 2026-12-29T06:00+08:00 1115 甲-1 交回（dcee2193d7e，两笔 6a9dd316ec+dcee2193d7e）：Release 5 计划 9/9 PASS；缺 -Changed 对红表读数→补跑；甲-2 另起枝
+- **读数（lane-nvm-residual）**：tip `dcee2193d7e`（clean，base d3d2772c5ab），`-Build release` 后 5 份 module_cache 计划：**9/9 PASS、0 red**、check-doc-links exit 0、TREE clean：`feat/modules/module_cache_interface_rows`（all_stdlib.rows, facts.declared）、`feat/compile/module_cache_invalidation`（table.readback_invalidation）、`module_cache_same_name`、`module_cache_readback`（4 项）、`module_cache_rule_declarations`。先前 Profile 跑 3 份只 skip:4（计划写 build=[release]），已用 Release 重跑取代。
+- **两笔**：`6a9dd316ec` 甲-1（静默拒→带原因计数）；`dcee2193d7e` 查名钩子（ProgramExports::setMissingHook/installPendingHook/Builder::ensurePending 单一入口；docs/internals/modules-units.cn.md §6 新段）。Profile 构建 5 程序冷热 `std::opt std::nvm` exit 0 字节同（p_multi 12 B），`std::gir` 只差源节点 origin 号。
+- **缺 -Changed 对红表读数**：已令在 dcee2193d7e 上补一趟（对 384/385 表写清、-ChangedBase 枝底、-Tier fast）；补回即进批 13（pin=dcee2193d7e）；已告 seat-1 作第二枝候选。**甲-2 从 dcee2193d7e 另起枝**（别动甲-1 枝尖）。
+- **甲-2 拟三笔**（下 turn 直接照做；本 turn 只读清面、代码未动）：① 待解析存储+分类+计数（行为不变）② 切片读/哈希/ns 前缀抽 helper+晚声明/晚导出/名字表追加 ③ 开 types-only+名表钩子。已查明：`types.cml`=27 条 type 别名行+18 条泛型函数行、0 非泛型函数、0 事实行 → 符合 (a) 先走、是 p_opt 命中单位；按需声明要「晚声明」（declareModule 不可重入；可复用 UnitContext+Guard/Tag/ResourceConflict 作用域、registerGenericTemplates（只喂新节点避免重复注册）、visitDeclNode 逐 DECL、按名过滤的 exportDeclarations(false)、registerDeclaredRules；freeze 用记录已校验 bytes/fingerprint 不重算）；ModuleNames 由 name_table.cpp#Builder::buildModuleNames 整体重建；Declaration 由 ModuleNames::declarations 的 unique_ptr 持有（地址稳），maps/exportIndex 存裸指针、导入方 importedRow 每次现算 exportAnswer → 需「就地追加新 Declaration+maps+exportIndex」的路（不 adopt 新表，免得 Template*/Declaration* 失效）；名表侧钩子落 NameTable::importedRow（全 NotExported）、exportAnswer/headAnswer、prelude 行；UsingNamespace 经 Builder::throughUsing 另查要确认是否同入口；事实路改动：待解析只收 type/generic 两类，其他无事实行仍整单位拒并计 pending-*（value/operator/pass/function-body）；删 no-function/inferred/templates 三道拒（有待解析时）。验收 types 命中 parse 计数与冷热产物逐字同。
