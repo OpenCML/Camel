@@ -88,14 +88,10 @@ desc = "criterion ③ of the author's four readings: the Hessian of f(x) = x0^3 
 kind = "behavior"
 case = "../../../cases/trans/nested/hessian.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["hessian g=[21.0,12.0] row0=[12.0,6.0] row1=[6.0,4.0]"]
-known_fail = ["nvm"]
-known_fail_owner = "the jvp lift's rule for a call that hands a tangent to a `with` parameter (`src/stdlib/transforms/jvp.cpp#JvpLift::refuseMovingWith`)"
-known_fail_reason = "the outer `jvp` refuses the call of `df0__first_with_as_param` -- `transforms: jvp cannot differentiate through a call that hands a value with a tangent to a `with` parameter` (a function value takes the value as its `with` parameter #0; the reading names `df0__first_with_as_param`, cause `callee`). Each row's inner gradient is a call through a function value whose code is known, so nested-transforms 2.2 has the transform recurse into it, and the weight reaches it as a `with` value."
-known_fail_ends_when = { passes = "nested.hessian" }
-known_fail_note = "criterion ③ of the author's four readings. Not one of the four elements is produced today, so the matrix is not partly right: the first row dies before any number is printed. The expectation stays at the values worked out by hand (g = [21, 12], H = [[12, 6], [6, 4]] at (2, 3)) rather than moving to a reading: a number moved to match a refused composition would let the case pass on nothing."
 timeout_ms = 30000
 
 [[tests]]
@@ -105,12 +101,12 @@ desc = "criterion ④ (unfold): the classic perturbation-confusion example, `d/d
 kind = "behavior"
 case = "../../../cases/trans/nested/confusion.cml"
 args = ["${case}", "${backend}"]
-backends = ["nvm"]
+backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["confusion x=1.0 d=1.0"]
-known_fail = ["nvm"]
-known_fail_owner = "the jvp lift's signature for a function whose result has no tangent space (`src/stdlib/transforms/jvp.cpp#JvpLift::liftGraph`)"
-known_fail_reason = "the outer `jvp` refuses to lift `__g_809__` -- `transforms: jvp cannot differentiate through a function whose result has no tangent space` (`__g_809__` answers a value with no tangent space, so it has no forward transform of its own; the reading names `__g_809__`, cause `signature`): `liftSignature` builds no lift for that result type. nested-transforms 2.2 has the transform recurse into the code a function value carries, and the forward lift can carry that only for an answer that has a tangent space."
+known_fail = ["nvm", "fvm"]
+known_fail_owner = "the jvp lift's refusal of a call through a closure made in the body from a moving value (`src/stdlib/transforms/jvp.cpp#JvpLift::liftCall`)"
+known_fail_reason = "the outer `jvp` refuses the call through the inner gradient closure in `outer__first_with_as_param` -- `transforms: jvp cannot differentiate through a call of a function made in the body from a value that moves` (the closure was made in the body and captures a value derived from the differentiated parameter; the reading names `outer__first_with_as_param`, cause `callee`). nested-transforms 2.2/2.4 has a closure made in the body lifted with its captures and their directions; that capture layer is the missing piece, so the lift refuses by name instead of dropping the derivative through the capture."
 known_fail_ends_when = { passes = "nested.confusion" }
 known_fail_note = "criterion ④. The expected answer is 1 and a confused implementation answers 2 (it reads the outer tangent as the inner one), which is what makes this reading worth keeping: the day the wall lifts, this is the entry that tells a correct nest from a plausible one. Today it prints nothing -- the refusal comes before the first number."
 timeout_ms = 30000

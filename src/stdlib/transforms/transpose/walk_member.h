@@ -118,9 +118,10 @@ struct MemberWalk {
     const std::vector<gc_node_ref_t> &walkOrder;
     /// This graph's own capture ports, in slot order (`function->closureNodes()`).
     std::vector<gc_node_ref_t> &closurePorts;
-    /// The places in an arm's `stops` whose cotangent each arm answers, when a branch answers
-    /// several; empty when it answers one.
-    std::vector<size_t> &armStopAnswers;
+    /// The stops of the walk this member runs in, with the answer table and join type of the
+    /// branch that walk is reversing (`ArmLevel`): one value, so a table and the stops it indexes
+    /// come from the same level.
+    const ArmLevel &level;
     /// Values an arm let escape, waiting for the loop's own walk to carry them home.
     std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &pendingHome;
     /// The escapes a loop body caught, per value: the channel a cotangent outside the body's own
@@ -145,20 +146,18 @@ struct MemberWalk {
     /// reads it to tell a value computed by the body from a value the call owes.
     bool &stoppedAtARegion;
     gc_node_ref_t &lastValueCall;
-    /// What a branch's arms answer, when the join yields a tuple: set and cleared by `Pick`.
-    camel::core::type::Type *&branchAnswerType;
 
     // ---- the seams the walk owns and the arms call (the prologue's own lambdas) ----
     std::function<gc_node_ref_t(gc_node_ref_t)> &forward;
     const std::function<std::vector<gc_node_ref_t>(
-        uint32_t, const std::vector<ArmSeed> &, const std::vector<gc_node_ref_t> &)> &runSeeded;
+        uint32_t, const std::vector<ArmSeed> &, const ArmLevel &)> &runSeeded;
     const std::function<std::optional<size_t>(gc_node_ref_t)> &parameterOwnValue;
     const std::function<bool(gc_node_ref_t)> &askForParameterValue;
     const std::function<gc_node_ref_t(size_t)> &shapeWitnessOfParameter;
     std::function<gc_node_ref_t(gc_node_ref_t)> &knownValue;
     /// A branch met inside a region, reversed by the one place that reverses a branch.
-    const std::function<gc_node_ref_t(
-        gc_node_ref_t, gc_node_ref_t, const std::vector<gc_node_ref_t> &)> &transposeBranchInRegion;
+    const std::function<gc_node_ref_t(gc_node_ref_t, gc_node_ref_t, const ArmLevel &)>
+        &transposeBranchInRegion;
     /// Where an answer built inside an arm is delivered. Empty at the top of the graph, where an
     /// answer is the walk's own cotangent; inside an arm it is the arm's delivery, so the values a
     /// loop answers for -- the values its states start from and the values it read outside its
@@ -261,8 +260,8 @@ struct MemberWalk {
 
     gc_node_ref_t runArm(
         uint32_t oldRegion, gc_node_ref_t armResult, gc_node_ref_t armCotangent,
-        const std::vector<gc_node_ref_t> &stops) {
-        return armCotangentOf(walkCtx, runSeeded, oldRegion, armResult, armCotangent, stops);
+        const ArmLevel &level) {
+        return armCotangentOf(walkCtx, runSeeded, oldRegion, armResult, armCotangent, level);
     }
 
     // ---- one entry per node family, one file per entry (`transpose/members/`) ----

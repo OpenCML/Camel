@@ -1,0 +1,20 @@
+// A function the program optimizes itself with `opt::optimize`: the body calls a stream's `fold`
+// (`src/stdlib/prelude.cml#fold`). The inliner expands that call and the expansion makes graphs the
+// next round matches in; scoring and charging a match read the callee's graph
+// (`src/stdlib/opt.cml#inline`, `size(u.h)`), and that graph is one the edit made. A match field
+// read from the published base names no graph of it (`src/stdlib/rewrite/module.cpp#matchValueOf`),
+// and reading it faults `graph.nodes`: the graph is not in its program. The draft's program holds
+// both the published graphs and the ones the edit made, so the pass completes. The optimized
+// function is the same function: `3 * 3 + (1 + 2 + 3) = 15`.
+import opt
+
+func q(x: float) => float {
+    let xs = [1.0, 2.0, 3.0]
+    let total = xs->stream->fold<func (acc: float, v: float) => float { acc + v }, 0.0>
+    return x * x + total
+}
+
+func main() sync {
+    let o = q->opt::optimize !! q
+    println(`q=${o(3.0)}`)
+}

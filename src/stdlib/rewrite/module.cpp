@@ -1647,7 +1647,16 @@ MetricMatchArg matchValueOf(
     const camel::runtime::Match &match, camel::runtime::gc_node_ref_t result, Type *matchType,
     camel::runtime::gc_node_ref_t root, Handle *graphHandle, uint32_t binding) {
     MetricMatchArg out;
-    auto &writings  = const_cast<camel::runtime::DraftWritings &>(match.writings);
+    auto &writings = const_cast<camel::runtime::DraftWritings &>(match.writings);
+    // A match can be in a graph this edit made (`static` expansion, `outline`), and that graph is
+    // not in the program the rewrite read: it is in the draft's program, which holds the published
+    // graphs and what the session adopted or made (`GraphDraft::program`,
+    // docs/design/graph-editing/README.cn.md 6.5). Resolving a callee or making a Graph handle
+    // against the published base would leave the handle with no published graph, and a metric
+    // reading it (`size(h)`) would fault (`graph.nodes`: the graph is not in its program). The
+    // draft's program is the program its graphs are read in.
+    const camel::runtime::Program *draftProgram = writings.transaction().graph().program();
+    const camel::runtime::Program *program      = draftProgram != nullptr ? draftProgram : base;
     auto rootHandle = [&](Handle *handle, HandleKind kind) -> MetricField {
         out.roots.push_back(
             std::make_unique<mm::RootHandle>(
@@ -1683,9 +1692,9 @@ MetricMatchArg matchValueOf(
                                   header->kind == camel::runtime::GCNodeKind::Bind)) {
             const camel::core::SymId name = draft.calleeNameOf(node);
             if (name != camel::core::kEmptySym) {
-                if (base != nullptr) {
+                if (program != nullptr) {
                     if (const camel::runtime::GCGraph *target =
-                            base->calleeOfName(base->tableForGraph(draft.id()), name)) {
+                            program->calleeOfName(program->tableForGraph(draft.id()), name)) {
                         callee = target->id();
                     }
                 }
@@ -1699,11 +1708,11 @@ MetricMatchArg matchValueOf(
             // mismatch named by the caller's type.
             return nodeOf(node);
         }
-        camel::runtime::GCGraph *graph = base != nullptr ? base->graph(callee) : nullptr;
+        camel::runtime::GCGraph *graph = program != nullptr ? program->graph(callee) : nullptr;
         if (graph == nullptr) {
             return nodeOf(node);
         }
-        const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*base, graph);
+        const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*program, graph);
         ::Function *function =
             ::Function::create(graph, graph->closureTupleType(), mm::autoSpace(), table);
         out.roots.push_back(
@@ -1845,9 +1854,10 @@ MetricMatchArg matchValueOf(
                                           header->kind == camel::runtime::GCNodeKind::Bind)) {
                     const camel::core::SymId name = draft.calleeNameOf(bound);
                     if (name != camel::core::kEmptySym) {
-                        if (base != nullptr) {
-                            if (const camel::runtime::GCGraph *target =
-                                    base->calleeOfName(base->tableForGraph(draft.id()), name)) {
+                        if (program != nullptr) {
+                            if (const camel::runtime::GCGraph *target = program->calleeOfName(
+                                    program->tableForGraph(draft.id()),
+                                    name)) {
                                 callee = target->id();
                             }
                         }
@@ -1859,7 +1869,7 @@ MetricMatchArg matchValueOf(
                     Handle *handle = Handle::create(
                         HandleKind::Graph,
                         graphHandle != nullptr ? graphHandle->function() : nullptr,
-                        base,
+                        program,
                         callee,
                         0,
                         nullptr,

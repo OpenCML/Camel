@@ -659,50 +659,20 @@ bool hasOrdering(const rt::GraphTransaction &transaction, gc_node_ref_t node) {
 }
 
 /// Erases the nodes the graph's result does not depend on (backward nodes computing gradients
-/// of constants, forward values only the gradient needed not), keeping ports and closure nodes.
+/// of constants, forward values only the gradient needed not). The live set is the kernel's
+/// (`liveNodesOf`): it roots ports, closure nodes, a loop's region ports and each control region's
+/// result. A loop filter's test is read from its region rather than through an input of the LOOP,
+/// so a walk over the value inputs alone would erase the test and leave the region naming a node
+/// the graph does not have.
 void pruneUnreachable(rt::GraphTransaction &transaction) {
     auto &draft = transaction.edit();
-    std::vector<bool> live(draft.nodeSlotCount(), false);
-    std::vector<gc_node_ref_t> stack;
-    for (gc_node_ref_t root : {draft.exitNode(), draft.outputNode(), draft.returnNode()}) {
-        if (root != kInvalidNodeRef) {
-            stack.push_back(root);
-        }
-    }
-    while (!stack.empty()) {
-        const gc_node_ref_t node = stack.back();
-        stack.pop_back();
-        if (live[node]) {
-            continue;
-        }
-        live[node] = true;
-        // Dead code is judged along the data edges and the sync edges, so a sync predecessor is
-        // used (docs/design/effects/edges.cn.md 4, the rule for the three kinds; 2, the execution
-        // rule reaches a node from the result along the data edges or the sync edges; 1.5, the
-        // table that gives the sync edge to scheduling and the liveness judgement). The wait a
-        // statement carries is written in the control kind or, where the chain of its block has
-        // moved onto the sync kind, as its sync predecessor; reading only the control kind would
-        // prune the statements a chain holds up.
-        for (const auto &inputs : std::views::single(draft.dependenciesOf(node))) {
-            for (gc_node_ref_t input : inputs) {
-                if (!live[input]) {
-                    stack.push_back(input);
-                }
-            }
-        }
-    }
-    std::unordered_set<gc_node_ref_t> kept(draft.withPorts().begin(), draft.withPorts().end());
-    kept.insert(draft.normPorts().begin(), draft.normPorts().end());
-    kept.insert(draft.closureNodes().begin(), draft.closureNodes().end());
-    // A region's ports belong to the region, not to the value graph around it: a state the
-    // body does not use this round is still a port the next round writes.
-    for (uint32_t r = 0; r < draft.regionCount(); ++r) {
-        for (gc_node_ref_t port : draft.regionPortsOf(r)) {
-            kept.insert(port);
-        }
+    const std::vector<gc_node_ref_t> live = rt::liveNodesOf(draft);
+    std::vector<bool> liveBits(draft.nodeSlotCount(), false);
+    for (gc_node_ref_t id : live) {
+        liveBits[id] = true;
     }
     for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
-        if (draft.alive(id) && !live[id] && !kept.contains(id)) {
+        if (draft.alive(id) && !liveBits[id]) {
             draft.eraseNode(id);
         }
     }

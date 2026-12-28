@@ -1205,16 +1205,18 @@ bool joinMemberReadOf(
 gc_node_ref_t armCotangentOf(
     WalkContext &ctx,
     const std::function<std::vector<gc_node_ref_t>(
-        uint32_t, const std::vector<ArmSeed> &, const std::vector<gc_node_ref_t> &)> &runSeeded,
+        uint32_t, const std::vector<ArmSeed> &, const ArmLevel &)> &runSeeded,
     uint32_t oldRegion, gc_node_ref_t armResult, gc_node_ref_t armCotangent,
-    const std::vector<gc_node_ref_t> &stops) {
+    const ArmLevel &level) {
     const std::vector<gc_node_ref_t> back =
-        runSeeded(oldRegion, {ArmSeed{armResult, armCotangent}}, stops);
+        runSeeded(oldRegion, {ArmSeed{armResult, armCotangent}}, level);
     gc_node_ref_t answered = back.empty() ? rt::kInvalidNodeRef : back.front();
+    const std::vector<gc_node_ref_t> &stops = level.stops;
     // An arm that does not move (it yields a constant) hands nothing back to its stop, and what it
     // hands back is the zero of the stop's own space: only one arm of a branch runs, and the join
     // takes whichever arm's answer there is.
-    if (answered == rt::kInvalidNodeRef && !stops.empty() && ctx.function->node(stops.front()) != nullptr) {
+    if (answered == rt::kInvalidNodeRef && !stops.empty() &&
+        ctx.function->node(stops.front()) != nullptr) {
         const camel::core::TangentSpaceAnswer space =
             camel::core::tangentSpaceOf(ctx.function->node(stops.front())->dataType());
         if (space.hasSpace()) {
