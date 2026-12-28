@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-825"
-do = "825（D-1227-20④/裁）：callee 代码已知时移动的 with 实参与捕获同一条规则——摊成普通参数再提升；前导只留 !codeIsTheClosure 与 code 未知；未知照旧拒；nest_named/nest_lambda 随 951 摘 known_fail、hessian_of_a_quadratic 随 951 转绿；只余 nested.hessian（946 后）。"
-done = "nested.hessian 转绿摘 known_fail（946 split 落点后）；with 实参方向（值+方向）在 Lift<F>/jvpSignature 与转置/调用处一致；不靠放宽期望；规则 29/30；guards/AST/traces；树净。"
-
-[[card]]
 id = "C-1216-946"
 do = "870 余墙 + split 侧家族（D-1227-109(a)）：nest_lambda 的闭包捕获切线越切口（Lift<F> 闭包自拆；删拒句；Port 支 + fvm ACCS handler）；摘 known_fail；grad_vmap_f 的 transpose 墙归 964、grad_vjp_g_linear 的 pick_at 墙归 958、quartic 归 951。"
 done = "nest_lambda 四后端转绿摘 known_fail（backends 扩四后端列规则 29）；fvm 那处核清图合法性（造的一方 or 后端没认）；不靠放宽期望；规则 29/30；guards/AST/traces；树净 sha。"
@@ -17,11 +12,6 @@ after = ["C-1216-946"]
 [[card]]
 id = "C-1216-971"
 do = "过滤 computing each 过活动 stream/数组（p15/p18/p19）运行期 IndexOutOfRange，无点名拒绝（703 称已点名拒）；根因：pullback.cpp:2363 eachIsTheElement 把体=元素的 EACH 放进 identityEaches_，:2387 跳过 rewriteEach（:3503 过滤点名拒）；判该点名拒绝或补位置规则。"
-done = "定位并修或按 9.9 点名拒绝；点名用例；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-972"
-do = "过滤 loop 收流/数组（p4/p13/p16）报 PassInternalError「Runtime graph 'X.fwd' has region 1 whose result is not a node of the graph」，无点名拒绝；for-clause 过滤（builder_control.cpp:2617 Keep）建图后区域结果不在图里；判图造错还是该点名拒绝。"
 done = "定位并修或按 9.9 点名拒绝；点名用例；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
@@ -41,24 +31,9 @@ do = "966 回归（861 换底见 27 条 rules/RuleInvalid：modules.rules 23 + c
 done = "modules.rules/compile.rulesets/modules.rules_quant 点名绿；27 条逐条；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree；单独一批先合。"
 
 [[card]]
-id = "C-1216-987"
-do = "973 另见：程序内 opt::optimize 踩 InvalidArgument graph.nodes: the graph is not in its program（p7/p7_opt 等也踩）；判归因并修。"
-done = "按规格修或按名拒；四后端；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-990"
-do = "split 侧旧墙 C-734/D-1225-172：nested.hessian 的 backward 闭包被放进前一半、读到参数切向端口；按 nested-transforms §2.5 按捕获定归属、在线性一半造；同做 P111（先内联再切）。授权动 split.cpp/split_internal.h；不按构造名/图名分支；先交半页；2h。"
-done = "nested.hessian 四后端绿、摘 known_fail；modules.autodiff 全组、transforms、nested、jvp、split 计划四后端；P111 完成；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-998"
 do = "known_fail 无卡：compositions.vmap_grad_f XFAIL，墙=vmap 仍提升 vjp::grad 的体（first_with_as_param，vjp.cml:192）。vmap 对『无输入随批变』的调用应原样留下、不进被调体（jvp 同判据）；先查判『随批变』没沿实参查还是按被调一律提升，修在该处；留下的梯度函数再被批变 x 调用若遇墙先报再做。"
 done = "vmap 对无随批变输入的调用原样留下（jvp 同判据）；grad_vmap_f/vmap_grad_f 四后端绿摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-999"
-do = "known_fail 无卡（原 668 已落）：nested.confusion 在 nvm/fvm 仍 XFAIL；核归因（嵌套/混淆）并修或按名拒；绿则摘 known_fail。"
-done = "nested.confusion 转绿并摘 known_fail，或按名拒写明；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1000"
