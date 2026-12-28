@@ -68,7 +68,13 @@ def train(camel, work, model, device):
     cache_root = os.environ.get("CAMEL_TEST_TMPDIR")
     cache = ["--cache-dir", cache_root] if cache_root else []
     cmd = [camel, "--devices", device, *cache, model, *passes, "std::fvm"]
-    run = subprocess.run(cmd, env=env, cwd=ROOT, capture_output=True, encoding="utf8", timeout=90)
+    # The child runs in the case's scratch directory: every input above is an absolute path, and at
+    # exit, when the tiles registry destroys its cuBLAS handles, cuBLAS's debug logger opens the log
+    # once more under a garbled six-byte name (the low bytes of a pointer) instead of the log path
+    # set above. That name has no directory, so the file lands in the child's working directory; in
+    # the checkout root it is a stray file, beside the case's own outputs it is just one more thing
+    # the temporary directory takes back.
+    run = subprocess.run(cmd, env=env, cwd=work, capture_output=True, encoding="utf8", timeout=90)
     (work / (saved.name + ".log")).write_text(run.stdout + run.stderr, encoding="utf8")
     if run.returncode:
         raise RuntimeError(run.stderr + run.stdout)
