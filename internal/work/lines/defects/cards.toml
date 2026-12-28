@@ -49,3 +49,8 @@ done = "forwardInArm 删净；forward 带区域参数、缓存按区域；grad_v
 id = "C-1216-1103"
 do = "D-1229-47 步 2：臂内各支改调 members/ 顶层同一份（nodeClosureCall、FILL、算子、调用），区域只给种子与停点，删 runSeeded 自写各支；先交两边差异清单（哪支只有一边有、规则不同的以 skeleton 为准、拿不准列给决策者）；1031 的 9 条慢红并入本卡。"
 done = "runSeeded 自写各支删净、改调顶层同一份；差异清单已交；grad_vmap_f 与 compositions.hessian 四后端转绿、摘 known_fail；transpose 目录净行数为负；转置期望不变；1031 9 条慢红转绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1104"
+do = "1082 R3：`[0, ...stream(xs), 9]->followed_by<func(st: ()){[7]}]` 上 fvm SIGABRT（NodeVM onJoin，nodevm.cpp:1473）；前 3 句 fvm 与 cpp 一致、仅 followed_by 接 JOIN 字面量崩。先只读定位，修到与 cpp 同结果或按名拒。"
+done = "该例 fvm 不再崩（与 cpp 一致或按名拒）；一例钉住；1082/1066 的 agree 可在含该句时转绿或按名记；-Changed NEW 0 对 380 表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
