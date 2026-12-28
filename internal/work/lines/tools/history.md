@@ -612,3 +612,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-29T08:02+08:00 D-1229-79 [tools]：981 是晋级工具，决策者认领，不派车道
 - 决策者：**981 是晋级工具，我认领，不派车道。**（卡 C-1216-981 留在 defects；不派任何车道做；空槽另选 1101 已办。）
+
+## 2026-12-29T07:14+08:00 D-1229-83 回报与 D-1229-85：读编译目录的检查改到放编译位前跑（fsh-dev@bdebf77f7b）
+- **D-1229-83 只读查（hostname `tangshan88`，07:05–07:06 快照）**：07:00 时 1 号=run `62080`（call-record / 1106，编译，06:46:24–07:02:23）；2 号=run `61152`（prl-each / 1103，06:40:31 起，已出 plan，跑 `check-node-kind-switch`）；3 号=run `43452`（refcount-base / 1088，06:38:24 起，跑 `check-plan-slots`）；0 号空。**无已结束未放槽**（holder pid 均活）。排队等的是宿主编译位（build-1..3 锁），非工作站锁；原文 `[camel-remote] waiting for a free build slot (/home/zjwei/camel-slots/build-<n>.lock, every slot this run may take is held)`。debug-info 走 0 号保留位（run `68116`，06:43:15–06:49:33）。
+- **D-1229-85 答**：原因是工具——**要读编译目录的检查让整趟运行占着编译位，连测试和别的检查也一起占**。已改并推 `fsh-dev` **`bdebf77f7bf45f4a47cd72622a35929ffe1f9dc3`**（提交 `facf46ecd1` "camel-remote: a check that reads the build tree runs before the build slot goes back" + 并入 integration `1d24c2a862`）：这类检查改到**编译刚完、放位之前**跑，跑完就放，测试不再占编译位；各车道换底或从尖更新工具后生效。
+- 已请 merge-seat-1 按快车道（改 camel-remote：推前不带计划最小运行一次）落 fsh-dev@bdebf77f7b 并报落点；落点后要看**头一趟带 `check-node-kind-switch` 的运行**：占位多久、那几行检查结果是否照常出现在汇总里，回决策者。
