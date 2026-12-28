@@ -15,12 +15,6 @@ do = "两趟间 entry 改 backends 形状（加/去）时 promote.mjs 缺席分�
 done = "同类形状变化不再假报 missing、红账不漂；promote.test 覆盖；文档；下一趟读数干净。"
 
 [[card]]
-id = "C-1216-982"
-do = "两层嵌套捕值 lambda（lambda 里再写 lambda）体写 static 区遇开放函数类型，writer 拒写「a frame slot/static data type ... open function type」；单位不写、答案对；v12 暴露的类型稳定描述缺口。"
-done = "该形态冷写/热读与 --no-cache 逐字同或按名拒且不写坏体；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-after = ["C-1216-959"]
-
-[[card]]
 id = "C-1216-998"
 do = "known_fail 无卡：compositions.vmap_grad_f XFAIL，墙=vmap 仍提升 vjp::grad 的体（first_with_as_param，vjp.cml:192）。vmap 对『无输入随批变』的调用应原样留下、不进被调体（jvp 同判据）；先查判『随批变』没沿实参查还是按被调一律提升，修在该处；留下的梯度函数再被批变 x 调用若遇墙先报再做。"
 done = "vmap 对无随批变输入的调用原样留下（jvp 同判据）；grad_vmap_f/vmap_grad_f 四后端绿摘 known_fail；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
@@ -34,11 +28,6 @@ done = "each 行全部交回（直接/捕获外部值/两层嵌套/内积/空序
 id = "C-1216-1009"
 do = "三个造规则函数（__rule/__rule_when/__rule_generic）声明写明：两侧收任意函数值、固定位类型、返回 Rule（写不出哪一位先报）；检查器照普通原生函数选中；删 ruleMakerCall 特例与 ruleMakerValueType（并 P120）；type_checker.cpp 不再出现三名字。"
 done = "三函数原生声明（任意函数值/固定位/返回 Rule）；ruleMakerCall 特例与 ruleMakerValueType 删净；type_checker.cpp 无三名字；527 探针 class1→0（agg+named）、rules/rulesets 四后端、-Changed 对 371 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1011"
-do = "两步：① 捕获的运行期 transform 答案函数值图不在 walker program，取图并 adopt 进 build；② skeleton 律（skeleton.cn.md:54/6.1）：体内造闭包 reinterp<H>(代码)、捕获按 Lift；类型按 Lift、无 RowsOf(函数)；共用走查；答 jvp 旧路；三例+vmap_grad_f 绿。"
-done = "体内造闭包三例四后端绿；vmap_grad_f 四后端对有限差分并摘 known_fail；共用走查一处（jvp 旧路并入或写明保留理由）；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1017"
@@ -59,11 +48,6 @@ done = "标量×常量数组、常量数组×标量，k=n 与 k≠n 各一，四
 id = "C-1216-1019"
 do = "指令位置表随代码一起释放：807 把 DebugMap pcOrigins_ 从整表替换改成按行累加（同图编进几个程序旧代码仍报对位置）；口子=旧代码释放、地址区间被新代码复用后，新代码无来源指令读到旧行报错位置；反复编译只增不减。行按代码映像分组、映像释放整组删、查询先定映像再查行（src/kernel/core/source/manager.cpp）。"
 done = "同一图编两次、释放第一份、复用区间后查无来源指令答「没有」；长跑反复编译行数不增长；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1026"
-do = "求导的读者问题：LoopReaders 两成员默认 true，rewriteLoop 找不到记录时用默认值（没问过也放行），Release 里 ASSERT 不拦、梯度无诊断丢；改 lastRoundOrCount 默认 false、readsLastRound 默认 false，查不到直接拒绝（src/stdlib/autodiff/pullback.cpp）；行为在现有用例上不变，不加用例。"
-done = "两默认改 false、查不到走拒绝；现有用例行为不变（无新用例）；-Changed 对 373 NEW 0；规则 29 无；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1029"

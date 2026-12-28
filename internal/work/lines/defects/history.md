@@ -1558,3 +1558,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **946 交接（lane-prl-each 上下文用尽）**：枝 `lane/C-1216-946-nest-lambda-closure` 尖 `69ca3984ce`（父 1bb3595ad8），树内未提交 `split.cpp` +75、`split_internal.h` +151（运行期 split(V) 补捕获方向项实验：编译过、切口成 residuals=4、被 split_transpose 转置段拒 call-no-transpose … with=14:OPER reason=not-a-data-node，call_func.cpp）；枝尖自带新 case **grad_vjp_g_cube_scalar 四后端红（got 0, want 12，静默错值违 9.9，run 20261228_101534_52120_8nbo 4/0/4）**；此前 run 20261228_094755_42812_v2ly 36/30/0（nest_lambda 四后端绿、grad_vjp_g_linear nvm/fvm xfail pick_at）。交接全文 D:\Temp\946\handback.md。**裁 A**：先加新拒句（该 split/捕获方向构造点名拒绝、不静默错值、不靠放宽期望），pick_at 墙改回（grad_vjp_g_linear 的 known_fail 消息按新拒句更新、规则 29 单列）；实验 diff 另存 D:\Temp\946\exp.patch 并从树撤掉，fetch+rebase 到当前尖重测四后端 + -Changed（对 373 表）；交回后关 946。**真修（C）另开 C-1216-1029（defects）**：运行期 split(V) 的捕获方向项进切线函数或 transpose 补 call 规则；排 **1000-each-transpose 落点后**（它正改 transpose/members/call_func.cpp 等同文件）。
 ## 2026-12-28T23:40+08:00 D-1228-95：946 两未提交文件先原样提交本枝（“未验证的在途改动”一笔）再交接；空槽直接起新会话接枝；上下文快满先提交再写交接
 - **D-1228-95（已 ack taken）**：① 946 树内两文件（split.cpp +75、split_internal.h +151）**先原样提交在本枝**（本地一笔，说明写“未验证的在途改动”），再交接，免得换会话丢；**合并前由接手者整理掉这一笔**。② **不等别的车道空出，直接在这个空槽起新会话接枝**：先看交接与那一笔差异、换底到当前尖、再决定保留或重做；**裁 A 判据不变**。③ 以后上下文快满，先提交再写交接，写进车道常规做法。已转 lane-prl-each 提交 WIP、随后 spawn 接手会话。
+
+## 2026-12-28T11:58+08:00 关卡 C-1216-982（1f7ef421c4）：批 J 落 1f7ef421c4a2（p1 f36ca3d66e52 + p2 fdc0586010e4；982 合并 4c85321457d5；pin d157666de874 rc=0；builds 1 477.1 s；diff 26 文件 +701/−127；moved 9083→9088）
+
+## 2026-12-28T11:58+08:00 关卡 C-1216-1011（1f7ef421c4）：批 J 落 1f7ef421c4a2（1011 合并 39a2dcc61ed8；pin 0c606777c6a6 rc=0；生成物 0 差无需补笔；定向 24/0/0 四后端、-Changed NEW 0 对 371）
+
+## 2026-12-28T11:58+08:00 关卡 C-1216-1026（1f7ef421c4）：批 J 落 1f7ef421c4a2（1026 合并 fdc0586010e4；pin 42fabf271450 rc=0；-Changed 873/857/14/known 2、NEW 0 对 373）
