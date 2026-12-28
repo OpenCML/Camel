@@ -611,3 +611,8 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 - **1095**：`nested.confusion` **先看现在红在哪、是谁的，再决定归哪条线**；**ends_when 不能指向自己**（已改 1095 卡面）。
 - **1094、1095 做完后**：test-tidy 的 done 条目逐条对一遍（当前 5 条：1072 后多一条「留条层/频率」）；都满足就**收线**，名额让给别的线。
 - 移卡事故口径：**移卡用工具改、不手工截块**；lines.mjs 现只有 add/close/check/report/cards/merge（**没有移卡命令**）→ 已告决策者，等其加。
+
+## 2026-12-29T02:56+08:00 关卡 C-1216-1072（55ec83ee34）：494 plans 净减 18,398 行（465 新提 + 已有 defaults 64）；9039 条 loadPlanTests 深比较全同；checks 过；-Changed 对 371 表 NEW 2 均既有（registry.no_env_switches→1079、defun.family_shape.by_structure 等 382）；快车道落点 55ec83ee34
+
+## 2026-12-29T03:02+08:00 1072 关卡（提醒：已合卡还开着）
+- 1072 落点 `55ec83ee34`（Merge lane/C-1216-1072-repeated-defaults into integration，已核是 origin/integration 祖先）；交回读数：494 plans 净减 18,398 行、9039 条 loadPlanTests 深比较全同、checks 过、-Changed 对 371 表 NEW 2 均既有。**卡 C-1216-1072 已 close**。test-tidy 余 1094、1095 在办。
