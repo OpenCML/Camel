@@ -580,3 +580,15 @@ ode scripts/check-clang-syntax.mjs（只查语法），过了再起整趟。
   五、只打日志的统计与探针：program.cpp 的 reportUnitOwnership/reportProgramReferences/reportUnitNumbers/reportUnitLink/reportUnitRoots，typecheck/instance_probe.h 与读点，type_checker.cpp 里的计数成员与 skip 探针。先列哪些计数名被 test/ 的计划或工具读，那些留，其余删。
   和 1013、1016、974、1014 同文件的部分放在最后，冲突就留到它们落地后，不要等。判据：-Changed 无新红，净行数为负并报数。
 - **裁/排**：开卡 C-1216-1044（frontend-dedup）；现 14 条开发车道全在办（1005、1014 占 frontend-dedup 本线；lane-fmt 在 1010），不打断；**下一空槽接 1044**（lane-fmt 1010 交回后若未改派即接；若别的车道先空也按线序接）。行号按 fa20040bb9 对现尖重核；与 1013/1016/974/1014 同文件的段放最后、冲突留到其落地后。
+## 2026-12-28T07:12+08:00 D-1228-113（frontend-dedup 删除（二）七步）→ 开 C-1216-1047；D-1228-123 三件先后（P131=1046 先、P130=1044 下一条、P132=1047 给前端去重先空的）
+- **决策者派工 D-1228-113（frontend-dedup，taken）**：按各线的次序排，不停下在做的活；有车道空出来时再接。**删除（二）：检查器写全记录，建图器删掉自己的判断，分七步**。替代 P89、P91、P122。一条车道顺着做，每步单独交回、单独合；每步先让检查器写全记录，再删建图器那一份，同一步里删完，不留两套并存。行号对 fa20040bb9。
+  1. 接上候选来源：DeclarationCandidates 没有覆写 declaringModuleNameCandidates，overload_resolver.cpp:592 恒得空，graph::name、graph::exit 这类因此记成无匹配且候选为 0，建图器再自己选。补转发，删 builder_call.cpp 里候选为 0 时重选的分支。同一步把空 nativeUri 后按形状猜的两处（type_checker.cpp 约 8147-8154 与 1009 留下的那处）在写记录处补齐。
+  2. 诊断先搬：NoMatchingFunction、歧义、when 不满足现在基本只由建图器报，检查器只在 typeof 里报。搬进检查器，文字与位置不变；尾位置判断收成一处。
+  3. 实参绑定：记录写出每个形参位置对应哪个实参或默认值，with 补齐也在内。删 builder_calls.cpp 1296-1885 里与 typecheck/overload_binding.cpp 重复的部分；声明侧求默认值的 evaluateDefaults 留。
+  4. 用户函数的重载：删 builder_call.cpp 2636-2920 那套完整的自选，改读记录；先让检查器能选装饰过的函数。
+  5. 泛型绑定：删 instantiateForCallBinding、genericCandidateBinds、bindGenericAs 里重做的绑定；先核记录是否含泛型函数值参数、隐藏的资源与值绑定。settleGenericOperatorArguments 现在没有对应记录，先补。
+  6. when 与 match type：检查器记录裁决、原因与选中的分支，删建图器的判定。两边 match type 规则不同，以建图器的为准搬过去；遇到两边答案不同的写法先报我。
+  7. 编译器自己造出来的调用（recordMadeCallOperator、builder_enum.cpp 260-280、约 20 处 makeLink）从产出处带上记录；之后没有记录就是内部错误，删掉全部回退。
+  判据：每步 -Changed 无新红、测试期望不改、净行数为负。
+- **D-1228-123（frontend-dedup，taken）**：[frontend-dedup] 刚放的三件的先后：P131（缓存摘要，小缺陷）先接，随便哪条空车道；P130（纯删除）接下一条空车道；P132 给前端去重里先空出来的那条（1005 或 1014 落地后），一条车道顺着七步做到底，不拆给几条，第 1 步可以和 1014 收尾并行，但别碰同一处。P89、P91、P122、P113 已并入，不再单独派。1005 在排队的事清楚了，不用再查。
+  - 对照：**P131=1046**（D-1228-112，缓存摘要，defects 线）；**P130=1044**（D-1228-111，纯删除，已绑 lane-moved-witness，枝 lane/C-1216-1044-frontend-dead-code，底 237027251c8e）；**P132=1047**（本卡，七步；给 1005/1014 里先落地的那条车道，不拆）。**执行**：1047 现无车道、先排着；1005（lane-frontend-typing）或 1014（lane-loop-delivery）谁先交回/落地，1047 就绑谁（同一条车道做到第 7 步，每步一枝）；第 1 步可与 1014 收尾并行但不碰同一处。
