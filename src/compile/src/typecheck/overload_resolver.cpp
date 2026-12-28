@@ -1129,7 +1129,7 @@ Fit fitCall(
             }
         }
     }
-    if (candidate.decorated || candidate.form == Candidate::Form::OperatorGroup ||
+    if (candidate.form == Candidate::Form::OperatorGroup ||
         (candidate.form == Candidate::Form::OperatorRule && site.kind != UseSiteKind::Operator &&
          !site.operatorSite)) {
         // A group reached by an ordinary call may take parameters the call leaves to a default
