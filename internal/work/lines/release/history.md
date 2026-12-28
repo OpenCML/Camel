@@ -820,3 +820,9 @@
 
 ## 2026-12-29T03:24+08:00 批 5 push 被拒：撞了我的文档批（250e880031→ecc235e463）；换新尖重来
 - 批 5（1068+1083+1080）编译完成后合并 `f1798b2958`（父 250e880031）push 被拒（non-fast-forward）：我 03:07 的 docs 批把尖推到 `ecc235e463`（只多 internal/work 记录与文档，无 src/test）。**我的错（编译批在编时推了文档批）**；已告 seat-1 按规矩对 `ecc235e463` 重核 merge-tree 并上新尖（白编账记我头上）。**以后文档推避开编译批在编时段**（本批在编期间攒着）。
+
+## 2026-12-29T03:31+08:00 批 5 落成 `5b17507d845b`（1068+1083+1080；工具自动重并到 ecc235e463 后推成）
+- seat-1：落点 **`5b17507d845b733598fe16cdf5ad1cd2b00c9cca`**，03:10:10，EXIT=0，pushed yes；父 = `ecc235e4639a` + `f1798b2958ae`；树 `2abfe72aebad`。首推被拒后工具自动：`the tip moved from 250e8800310e to ecc235e4639a, the 6 new commit(s) touch no build input` → 重并到 ecc235e463 → check-doc-links、跳过 generated-file step/plan-fields → 推成（**无需重来、未白编**；我 03:07 文档推撞的那笔被工具化解）。
+- **归属核**（lane 侧 `merge-base --is-ancestor` rc=0 且 cat-file 第二父=pin）：**1068 合并 `075d32bd0d46`（p2 `937a82ff6847`）、1083 合并 `19ca45eaf562`（p2 `7a4a92d51183`）、1080 合并 `f1798b2958ae`（p2 `4b7cd4102697`）**；`diff ecc235e4639a..落点` = 18 文件 +574/−216；对 250e880031 = 23 文件（+5 regenerate 文档）。**没有要拿掉的枝**；三枝均保留（工作树 call-record/prl-each/tangent-tuple 持有，rule 18）。
+- build：slot 0；run 20261229_030433_23512_6qko；`BUILD_EXIT=0 RUN_EXIT=0`，`BUILD_SECONDS=31.7`，`build (3 merge(s)) exit 0 in 149.8 s`，BUILD_STEPS steps=153 compile 35890ms link 6944，ccache 86/2；regenerate on host 107.4s exit 0。guards（推的树）internal 300/300、lines 83749/85000 等全过；traces 8 commit 4 read 4 merge not read 0 traces；moved-entries 8991→8991。总计 430.8 s。seat 干净在 5b17507d845b。
+- 处置：已核归属（我这边 rc=0）；通知 1068/1083/1080；**起晋级 382 钉 5b17507d845b**（seat-2）；批 6 候 974/1093/1078/1091/1082·1066/1094（等读数）。**我这边文档推避开编译批在编**（批 5 后未闻批 6 在编，故此次可推）。
