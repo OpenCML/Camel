@@ -154,11 +154,11 @@ if ($bash -and $fragment -ne '') {
             (@(Get-ChildItem -LiteralPath $repo -Filter 'junk*.txt').Count -eq 0) $third.Out
 
         # --- the slot tree: a copy of the checkout, repository included ---------------------------
-        $sm = [regex]::Match($src, "(?s)(    slot_note=''.*?-exec rm -rf \{\} \+) \|\|")
-        Check 'the slot tree prune is one find over every entry but build and out, dotfiles and .git included' `
-            ($sm.Success -and $sm.Groups[1].Value.Contains('! -name build ! -name out') -and
-             -not $src.Contains('for slot_entry in')) 'no find prune in the slot tree step'
-        if ($sm.Success) {
+        $sm = [regex]::Match($src, "(?s)(    slot_note=''.*?-exec chmod u\+rwx \{\} \\;)")
+        $ym = [regex]::Match($src, '(?s)# >>> slot_tree_sync.*?(?=# <<< slot_tree_sync)')
+        Check 'the slot tree step names the leftovers and the sync takes them away' `
+            ($sm.Success -and $ym.Success) 'the slot tree step or the sync is not where this test reads it'
+        if ($sm.Success -and $ym.Success) {
             $slotTree = Join-Path $work 'slot'
             Copy-Item -LiteralPath $repo -Destination $slotTree -Recurse
             $bashSlot = $slotTree -replace '\\', '/'
@@ -168,11 +168,12 @@ if ($bash -and $fragment -ne '') {
             New-Item -ItemType Directory -Path (Join-Path $slotTree 'test/plans/meanprobe') -Force | Out-Null
             [System.IO.File]::WriteAllText((Join-Path $slotTree 'test/plans/meanprobe/b.txt'), "x`n")
             $prune = $sm.Groups[1].Value.Replace('`$', '$').Replace('$headSha', $sha)
+            $sync = "slot_tree_is_mine() { return 0; }`n" + $ym.Value.Replace('`$', '$') + "`nslot_tree_sync '$($repo -replace '\\', '/')' '$bashSlot' probe"
             $script = Join-Path $work 'slot.sh'
-            $text = "set -u`nslot_tree='$bashSlot'`nslot_previous_holder='host=test pid=999999 since=2026-12-18T00:00:00Z run=slot-owner cmd=test'`n" + $shell + "`n" + $prune + "`necho `"ENTRIES=`$(ls -A '$bashSlot' | sort | paste -sd' ' -)`"`necho `"EXPORT=`${CAMEL_TREE_RESTORED:-}`"`n"
+            $text = "set -u`nslot_tree='$bashSlot'`nslot_previous_holder='host=test pid=999999 since=2026-12-18T00:00:00Z run=slot-owner cmd=test'`n" + $shell + "`n" + $prune + "`n" + $sync + "`necho `"LEFT=`$(cd '$bashSlot' && git status --porcelain -unormal | grep -vE 'build|out' | paste -sd' ' -)`"`necho `"EXPORT=`${CAMEL_TREE_RESTORED:-}`"`n"
             [System.IO.File]::WriteAllText($script, $text, (New-Object System.Text.UTF8Encoding($false)))
             $slotOut = (& $bash ($script -replace '\\', '/') 2>&1) -join "`n"
-            Check 'the slot tree keeps only build and out' ($slotOut -match '(?m)^ENTRIES=build out$') $slotOut
+            Check 'the slot tree is the checkout again' ($slotOut -match '(?m)^LEFT=\s*$') $slotOut
             Check 'the slot tree leftovers are named with the restoring sentence' `
                 (($slotOut -match 'restoring .*/slot to [0-9a-f]{40}: discarding 3 change\(s\): ') -and
                  $slotOut.Contains('src/rules.cml') -and $slotOut.Contains('.lane-probe-out.txt')) $slotOut
