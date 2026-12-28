@@ -19,6 +19,7 @@
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/primary.h"
+#include "camel/core/data/ref.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/rtdata/struct.h"
@@ -44,6 +45,7 @@ namespace camel::compile::gir {
 using StaticSequence = camel::compile::const_eval::StaticSequence;
 using namespace camel::core::data;
 using namespace camel::core::type;
+using camel::compile::typecheck::loop_types::arrayOf;
 using camel::compile::typecheck::loop_types::staticMemberCount;
 using camel::compile::typecheck::loop_types::staticMemberName;
 using camel::compile::typecheck::loop_types::staticMemberType;
@@ -634,6 +636,23 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
 
     try {
         const size_t caseCount = gct->size() - 1;
+        // A case node belongs to the module that wrote the `match type`: in the body of a generic
+        // function of another module the tree being built (`tree_`) is the caller's, and its case
+        // table does not hold the case. Every case query is on the case's own tree
+        // (`GCT::Tree::of`), the one the case's guard was written in (design principles 6.4).
+        const GCT::Tree *const caseTree = GCT::Tree::of(gct);
+        // The arm the checker selected, where it could read the subject and the value of every
+        // guard: the builder builds that arm and decides nothing about the guard itself (design
+        // principles 7.5). A round with no entry was left open (an open subject, a guard the
+        // checker cannot read) and the selection below is made here, as it is for a case no round
+        // records.
+        GCT::node_ptr_t recorded = nullptr;
+        if (const GCT::TypedTree::TypedNode *record = typedRecordOf(gct); record != nullptr) {
+            if (const auto found = record->typeMatchRoundCases.find(sharedRoundPath());
+                found != record->typeMatchRoundCases.end()) {
+                recorded = found->second;
+            }
+        }
         for (size_t i = 0; i < caseCount; ++i) {
             const auto &caseNode = gct->at(i + 1);
             GUARD(caseNode->type() == GCT::NodeKind::TCASE, "A case of match type is a TCASE.");
@@ -642,7 +661,7 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
             // written after it is reachable (design principles 7.5). A tag pattern selects nothing
             // of the sort: it selects the types a declaration marked, so a case after it may
             // still be needed.
-            const bool guarded = tree_->caseGuardOf(caseNode) != nullptr;
+            const bool guarded = caseTree->caseGuardOf(caseNode) != nullptr;
             const bool catchesAll =
                 !guarded && (patterns & typeCaseBit(GCT::TypeCaseKind::Wildcard)) != 0;
             if (catchesAll && i + 1 < caseCount) {
@@ -669,7 +688,7 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
             uint16_t earlierShapes = 0;
             for (size_t j = 0; j < i; ++j) {
                 const auto &other = gct->at(j + 1);
-                if (tree_->caseGuardOf(other) != nullptr) {
+                if (caseTree->caseGuardOf(other) != nullptr) {
                     // A guarded case selects nothing out of the pattern alone: it is not what keeps
                     // this one from being reached.
                     continue;
@@ -734,17 +753,31 @@ node_handle_t Builder::visitTypeMatchNode(const GCT::node_ptr_t &gct) {
 
         GCT::node_ptr_t selected = nullptr;
         size_t selectedIndex     = 0;
-        for (size_t i = 0; i < caseCount; ++i) {
+        if (recorded != nullptr) {
+            for (size_t i = 0; i < caseCount; ++i) {
+                if (gct->at(i + 1) == recorded) {
+                    selected      = recorded;
+                    selectedIndex = i;
+                    break;
+                }
+            }
+            // A record that names no case of this match selects nothing here: the selection below
+            // reads the cases themselves.
+            if (selected == nullptr) {
+                recorded = nullptr;
+            }
+        }
+        for (size_t i = 0; selected == nullptr && i < caseCount; ++i) {
             const auto &caseNode = gct->at(i + 1);
             if (!typeCaseMatches(subject, caseNode)) {
                 continue;
             }
             // The guard of the case is a Camel predicate, read here with the type arguments of the
-            // instance bound. A case whose guard does not hold sends the subject on to the case
-            // written after it, exactly as the guard of a value `match` does (design principles
-            // 7.5); a predicate that cannot be read here is reported as the
-            // defect it is, rather than as a type no case selects.
-            const GCT::node_ptr_t guardNode = tree_->caseGuardOf(caseNode);
+            // instance bound, because the checker left the selection open. A case whose guard does
+            // not hold sends the subject on to the case written after it, exactly as the guard of
+            // a value `match` does (design principles 7.5); a predicate that cannot be read here
+            // is reported as the defect it is, rather than as a type no case selects.
+            const GCT::node_ptr_t guardNode = caseTree->caseGuardOf(caseNode);
             if (guardNode == nullptr) {
                 selected      = caseNode;
                 selectedIndex = i;
@@ -1294,6 +1327,10 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
     const bool byIndices  = gct->staticLoopIndices();
     const bool bySequence = gct->staticLoopSequence();
     const bool byFields   = !byIndices && !bySequence;
+    // `(static loop …)->last_or<init>`: the sequence is taken for its last state alone. The
+    // rounds still expand for the states they hand on, but no sequence is built and only the
+    // last round's state is the fold's value; a fold with no round hands out the call's `init`.
+    const bool lastOnly   = staticLoopLastOnly_.loop == gct;
     Type *subject         = nullptr;
     // The rounds when the head writes a sequence out: a value per round (a constant interval, a
     // `range`, an array literal or a constant array) or a type per round (a compile-time tuple,
@@ -1465,6 +1502,26 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         stateTypes.push_back(type);
     }
     Type *stateType = k == 1 ? stateTypes.front() : TupleType::create(stateTypes);
+    // The state nodes a round hands out, each of the state's declared type: a state that took a
+    // value implicitly (an `int` into an `int?`) keeps the state's type in the sequence, as it
+    // does in the rounds that read it.
+    const auto stateNode = [&](size_t j) -> node_handle_t {
+        node_handle_t node = current[j];
+        Type *nodeType     = node != nullptr && nodeTypeOf(node) != nullptr
+                                 ? valueTypeOf(nodeTypeOf(node))
+                                 : nullptr;
+        Type *wantType     = stateTypes[j];
+        if (nodeType != nullptr && wantType != nullptr && !nodeType->equals(wantType) &&
+            wantType->assignableFrom(nodeType)) {
+            if (node_handle_t coerced = coerceTo(node, wantType, gct); coerced != nullptr) {
+                return coerced;
+            }
+        }
+        return node;
+    };
+    // The states after each round, in round order: the sequence a fold hands out where no
+    // `last_or` takes its last state alone.
+    std::vector<node_handle_t> roundStates;
 
     // A subject that is not walked by a sequence is walked by its members, and both entrances above
     // (the `ts` form at `StaticIndicesNotTuple`, the value form at `StaticForNotComposite`) have
@@ -1662,6 +1719,19 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
                 current[j]               = stateValue != nullptr ? stateValue : component;
             }
         }
+        if (!lastOnly) {
+            if (k == 1) {
+                roundStates.push_back(stateNode(0));
+            } else {
+                std::vector<node_handle_t> parts;
+                parts.reserve(k);
+                for (size_t j = 0; j < k; ++j) {
+                    parts.push_back(stateNode(j));
+                }
+                roundStates.push_back(
+                    fillStaticValues(stateType, parts, gct, "gir.static.loop.states"));
+            }
+        }
         leaveBlockScope();
         staticValueScopes_.pop_back();
         if (bindsRoundType) {
@@ -1669,12 +1739,57 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
         }
     }
     LEAVE("SLOOP");
-    if (k == 1) {
-        return current.front();
+    if (lastOnly) {
+        // The sequence is not built: the last round's state is the value of `last_or`, or the
+        // call's `init` when the fold ran no round. A fold that ran rounds hands out the state
+        // node the last round left, the same value a run-time fold's last round would.
+        if (count == 0) {
+            const node_handle_t initValue =
+                staticLoopLastOnly_.init != nullptr && *staticLoopLastOnly_.init != nullptr
+                    ? visitInPosition(*staticLoopLastOnly_.init, staticLoopLastOnly_.type)
+                    : nullptr;
+            if (initValue == nullptr) {
+                throw std::logic_error("static loop: the last_or call has no initial value");
+            }
+            return initValue;
+        }
+        if (k == 1) {
+            return current.front();
+        }
+        std::vector<node_handle_t> parts;
+        parts.reserve(k);
+        for (size_t j = 0; j < k; ++j) {
+            parts.push_back(stateNode(j));
+        }
+        return fillStaticValues(stateType, parts, gct, "gir.static.loop.states");
     }
-    // Several states are a tuple, as a run-time loop's several states are (design principles
-    // 4.3). The pack is the one a comprehension makes; the loop itself has no node.
-    return packStaticValues(false, nullptr, current, gct, "gir.static.loop.states");
+    // The value is the sequence of the states after the rounds, as a run-time fold's value is:
+    // one item per round (the state itself, or the states as a tuple), the initial value not
+    // among them, and no round an empty sequence (design principles 4.3; the reference, types
+    // 8.2). The sequence is one FILL over a static array template of the rounds' length; a fold
+    // with no round is the empty array of the element type. Nothing of the fold is a node.
+    Type *elementType = stateType;
+    Type *arrayType   = arrayOf(elementType);
+    if (roundStates.empty()) {
+        node_handle_t empty =
+            currGraph_->addStaticDataNode(tt::as_shared<Data>(ArrayData::create(elementType)));
+        registerNodeOrigin(context_, empty, gct, "gir.static.loop.states");
+        return empty;
+    }
+    ArrayDataFactory factory;
+    factory.setElemType(elementType);
+    for (size_t i = 0; i < roundStates.size(); ++i) {
+        factory.add(std::make_shared<RefData>("gir.static.loop.state." + std::to_string(i)));
+    }
+    node_handle_t tmpl = currGraph_->addStaticDataNode(factory.build(), arrayType);
+    std::vector<runtime::gc_slot_idx_t> slots;
+    slots.reserve(roundStates.size());
+    for (size_t i = 0; i < roundStates.size(); ++i) {
+        slots.push_back(static_cast<runtime::gc_slot_idx_t>(i));
+    }
+    node_handle_t out = fillNodeOf(tmpl, arrayType, roundStates, slots);
+    registerNodeOrigin(context_, out, gct, "gir.static.loop.states");
+    return out;
 }
 
 std::any Builder::visitStaticComprehensionNode(const GCT::node_ptr_t &gct) {

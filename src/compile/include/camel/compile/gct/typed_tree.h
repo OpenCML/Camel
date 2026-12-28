@@ -373,6 +373,12 @@ class TypedTree {
         /// from round to round (`for n in fields T do t.[n]`), by the round path the checker
         /// walked. An empty value is a key the checker reported as not constant in that round.
         std::map<TypeOfRoundPath, std::optional<std::string>> staticAccessRoundKeys;
+        /// The case a value-level `match type` selects, by the static round the selection was made
+        /// in: the arm whose pattern selected the subject and whose guard, when it has one, held.
+        /// The graph builder builds that arm and decides nothing about the guard itself. A round
+        /// with no entry was left open by this stage (an open subject, a guard it cannot read),
+        /// and the builder makes the selection there as it does for a case no round records.
+        std::map<TypeOfRoundPath, Node *> typeMatchRoundCases;
         /// The completion of a lambda's signature from the function type of its position; see
         /// `LambdaCompletion`. Absent where the lambda needed none, or where the position is
         /// not settled yet (a template body's type variable; a call argument whose call has not
