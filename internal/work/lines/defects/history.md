@@ -2039,3 +2039,30 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 卡：**1110（defects）nested.confusion known-fail**；1108（module-cache，Q2 界线计数）；1109（language，数字数组运算语言自带）。**下一可用号 1111。**
 
 ## 2026-12-29T03:54+08:00 关卡 C-1216-1091（572c49a50a）：族报告取记录拒绝的声明成员；4 点名 PASS；-Changed 4125/4111/5/9 [NEW] 0 对 380；枝 d80755da9b 合入 572c49a50a。
+
+## 2026-12-29T03:57+08:00 清场：主检出快进到 develop 5b17507d84；六条旧车道枝存档（本地 tag）后删；批 8 起
+- **主检出 D:\Projects\Camel**：干净停在 develop（acbca08800），`git merge --ff-only origin/develop` → **5b17507d84**，clean=0（交付物 rename 369→371 记录等）。
+- **六条落后 >100 的旧枝（无 worktree、owner 已收）**：本地 tag `archive/<枝名>-<sha>` 后 `git branch -D`：1017-ask-bfs@23557c8d2a、1047-delete-two@214299afba、1047-record-prep@4fcaa2b8ba、883-template-units-readback@5d96e04358、908-fold-overload-match@e3b0abf96d、949-uncovered-zero@281b9e0dab（sha 由 tag 留着）。只剩本地 tag，不推远端。
+- **批 8 已起（03:57:1x）**：2 枝 1079①@cd4b748c22 + 1095@98f25ad025（对尖 bda3c3e7d4 两 merge-tree rc=0；日志 batchAN-1079-1095.log）；974/1050/1096/1082 起前无交回 → 批 9。
+- **974**（lane-graph-fuse）：r10 全量已停（run 27008-… state=cancelled、exit 10、lock 已放）；点名 23 计划跑中（未换底 f056383e7a/底 7d5ccafd06）。**9 笔不改**（读数已做过，按 lane 节不为笔数压枝）。
+
+## 2026-12-29T04:02+08:00 1113 开卡（EachKeyed 死拒例/skeleton 不一致）；空槽：lane-graph-fuse → 1108
+- 1102 发现 EachKeyed 死拒例（each.cpp:307、walk.cpp:141、plan 头行）；现设计不可达（keyed each 值 Map<K,V> 无切空间；用处在更早处停）；skeleton.cn.md §5/§7 与代码不符 → **1113（defects）**，先只读列牵连，等决策者定删拒例或改文档。
+- 1102 步 1：ee7af5656a（rebase 到 7d5ccafd06）；停点未动（grad_vmap_f 四后端仍 XFAIL；trace 同 mark 原文；arm-stop 已不在 trace）；known_fail 留 1102，转绿+摘 mark 归 1103；终读数在跑。
+- 空槽（lane-graph-fuse 974 交回后）：派 **1108**（module-cache；Q2 界线六处一次性计数，先交计数）——先只读准备（974 尖 f056383e7a），**等 974 落（批 9）后从含 974 的尖切枝** `lane/C-1216-1108-…`；之后 1101（tiles by-name）也候。
+- 974 交回已记 module-cache history（点名 77 条 75 pass 0 fail；B 批 9）；1047 伞卡关（见 frontend-dedup history）。
+
+## 2026-12-29T04:03+08:00 批 8 落 0ab82b0df0；批 9 起（974 + 候 1050/1096/1082/1086）
+- 批 8（1079①+1095）落 **0ab82b0df0010b29b0b46f69a9f1941d2ae91109**（04:02:57，EXIT=0；base bda3c3e7d4；1079① 合入 91958b86e506、1095=尖；builds 1、106.6 s；total 390.3 s；7 文件 +11/−524；moved-entries 8985→8984 removed 1）。关 1095（test-tidy 结线）；1079 卡余 ②③ 仍开。
+- **批 9 起（04:04 点名 seat-1）**：**974@f056383e7a**（点名绿 77/75/0；9 笔原样）；1050/1096/1082/1086 交回到再补（最多 4 枝）。**晋级 384 排队（钉 0ab82b0df0）**，383 在跑（钉 572c49a50a）。
+
+## 2026-12-29T04:05+08:00 批 9 起（974 单枝；batchAO-974.log）；批 8 落点核过
+- **批 8 落点 0ab82b0df0**（04:02:57）：父 91958b86e506（1079 合并，父 bda3c3e7d4 + cd4b748c220b）+ 98f25ad025（1095 pin）；树 bae0521f2e71；diff bda3c3e7d4..落点 7 文件 +11/−524；builds 1、106.6 s（BUILD_SECONDS 46.5、ccache 0/3、compile 1 of 7 reach build=module_source.cpp）；regenerate 138.7 s；guards 300/300、83915/85000；traces 4 commits 2 read 2 merge 0 traces；moved-entries 8985→8984 removed 1（choices.readback）；1079 枝已删、1095 枝保留（worktree fn-values-r2 持有）。
+- **批 9 已起（04:05:0x）**：974 单枝 `lane/C-1216-974-b-value-graph-ref@f056383e7af8697336bb5b0c9639f8ca1fab5b5c`（1050/1096/1082 起前无交回 sha 未加；日志 `batchAO-974.log`）；起前：枝尖==pin、对 0ab82b0df001 merge-base 单 7d5ccafd06、merge-tree rc=0 树 a858c2c57576 diff 42、revertRisks 0 RISK、seat 切尖干净。落点出即报。
+- docs 本地批未推（试推 3 次被拒因尖已动 0ab82b0df0；批 9 在编中不能推 → **等批 9 落点后带 fetch 重推**；含：批 8 落点/关 1095/test-tidy 结线、1113、1047 关、1106 进度、批 9 起）。
+
+## 2026-12-29T04:07+08:00 D-1229-54：1102 步 1 合；1103 先答节点四问再改；1113 裁删；1062 读完直接进批
+- 决策者（D-1229-54，defects）：**1102 第一步合**——停点没动，说明 forwardInArm 不是 grad(vmap(f)) 的最后一道坎，他的判断只对了一半。**1103 先别按「合并各支」开写，先答清一处**：`skip=call-value-missing param=1 node=9 arg=7` 那个节点是什么，**arg 7 是哪个形参**，它的**前向值在原图里由哪个节点给出**，**经过几层调用成员丢的**，**丢在签名（没开值端口）还是调用处（有端口没递）**。按「前向值只有一个取法」那条规则：谁读这个值、谁的成员就该有端口、每层调用处照递；**1083 的需求表若没算到它，补需求表，不在调用处补**。答完接着改，不用等。
+- **1113：删**——没有切空间的 Map 在更早处按类型拒绝、已点名，EachKeyed 走不到就删掉（**cause、句子、两处代码、计划头**）；**skeleton 第 5、7 节同一笔改成「带键的 each 结果是映射，映射没有切空间，按类型拒绝」**；确认那句报错点得出是哪个值、什么类型即可。
+- 974 进批 9（已起）；批 8 一落就起（已落 0ab82b0df0）。**1062 已在测很久，读完直接进批**。
+- 处置：1103 卡面加「先答清节点四问/补 1083 需求表」；1113 卡面改写为裁删（含 skeleton §5/§7 同笔）；已发 lane-prl-each / lane-kernel-tidy / lane-loop-delivery。

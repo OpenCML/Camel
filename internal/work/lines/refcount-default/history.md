@@ -863,3 +863,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 批 7（1085+1058+1091）落 **572c49a50a35fd2951ad6ba635fc9fcab38f73fc**（base 7d5ccafd06；03:52:39，EXIT=0；1085 合入 ca02a985a904；builds 1、551.1 s；total 791.8 s；12 文件 +355/−219）。1085 pin 39f4950b80 为尖祖先（rc=0）。**关 C-1216-1085（记 572c49a50a）**。
 
 ## 2026-12-29T03:54+08:00 关卡 C-1216-1085（572c49a50a）：slot rows packed/branch-result/join 四族 0 uncovered；-Changed 1495/1468/3/24 [NEW] 0 对 381；枝 39f4950b80 合入 ca02a985a904。
+
+## 2026-12-29T04:05+08:00 1106 进度（lane-fact-layer）：代码全在树；首编 17 错已改重编；prl 八线程大值一行问口径
+- lane-fact-layer / C-1216-1106：**代码全在树**（graded.h/.cpp 新；gen/gc_debug/block/mm/large_obj/main/debugger/CMakeLists 改），docs/internals/values-memory.cn.md §5 已写，测试 test/tools/mm-graded（8 例，gtest）+ test/plans/feat/mm/value_space.plan.toml（两条：gtest；--gc-check counts 过滤 make_and_drop）。远程 Release 首编只有 graded.cpp 17 错（匿名命名空间取类常量、pooledSegments_ 两次实现混用、releaseIdle 可见性），已全改，正在重编+跑新计划。
+- **问**：D-1229-49 第八条「测 std::prl 八线程各造大值耗时」找不到现成 entry（perf.para merge_sort.prl_timeit 是默认宽度非 8 线程；concurrent_alloc 是 -t 4 小值）→ 请点名计划/命令，或确认用 merge_sort.prl_timeit 的 mean_ms 作那一行。**答（lead 默认）**：这行是量 largeObjSpace 的一笔，不是 perf 预算——**临时小例（不进树）**：用 std::prl 的 8 线程（按其线程数选项；取不到就写明并给最近口径如 merge_sort.prl_timeit mean_ms），让 8 个并行任务各造 >4 KiB 大值（如 2000×f64 数组）N 次，报墙与 CPU、所用参数与尖；一行写进交回即可。`-Changed NEW 0 对 380 表` 写法：**对届时最新晋级红表逐名**（现最新已发布 382；383 在跑，出来以最新为准）。

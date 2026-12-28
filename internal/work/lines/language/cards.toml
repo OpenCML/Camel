@@ -16,10 +16,5 @@ done = "加/不加 static 同结果用例一条（含零轮、两状态）；规
 
 [[card]]
 id = "C-1216-1089"
-do = "整数数组逐元素算术/比较没做完（非设计，数字含全部整数宽度）：已核小例无 import，带 import int/i32 通、i8/i16/u* 仍 NoMatch；同元素两数组或数组与标量（字面量取元素型）结果型不变、不混不升浮点、比较得 bool；回绕/向零/除零同标量；八宽度一模板；四后端+转 C+++ONNX+除零+回绕例；求导只浮点；写 Selected；排 1050 后。"
+do = "D-1229-51 落法：数字数组 + - * / % ^、一元负、比较语言自带（不 import tensor）：prelude 每运算符三条带类型参数声明（aa/as/sa，条件收住元素型），tensor.cml 同声明删只留一处；原生内核仍在 tensor 库、用时加载，空程序不多加载库；42 条 error 消失；八宽度；四后端+转 C+++ONNX；求导只浮点；写 Selected。"
 done = "整数数组 + - * / % ^ 一元负与比较写 Selected 且 i8/i16/u* 等八宽度过四后端/转 C++/ONNX 例（含除零、回绕）；不混不升浮点；只求浮点导；1063 的 24 条随之转绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
-id = "C-1216-1109"
-do = "D-1229-51：数字数组 + - * / % ^、一元负、比较语言自带（不 import tensor）：prelude 每运算符三条带类型参数声明（aa/as/sa，条件收住元素类型、不逐型列），tensor.cml 同声明删只留一处；原生内核仍在 tensor 库、用时加载，空程序不多加载库；42 条 error 按此消失；启动两行：现在/加后同机交替 5 次 CPU 中位。"
-done = "无 import tensor 时数字数组各运算可用、42 条 error 消失；prelude 一处、tensor.cml 同声明删；空程序不多加载库；启动两行 CPU 中位（交替 5 次）；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-1095"
-do = "1064 卡2：①nested.confusion 先看现在红在哪、是谁的再定归哪条线（ends_when 不能指向自己）；②2 条 expect_stdout 旧名改 expect_stdout_exact；③feat/opt/screens.plan.toml 头加注 exit 0 即 check_screens 断言。"
-done = "nested.confusion 归属查清（谁的、红在哪）并定线，ends_when 改可读期望行非自指；2 条旧名改净；screens 头说明落；除 ends_when 判定行外期望不改（规则 29 单列）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
