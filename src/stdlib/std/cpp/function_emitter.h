@@ -231,6 +231,12 @@ class FunctionEmitter {
     /// The count of open calls a call at `ref` passes: `rt::call(depth, site)`, which checks
     /// the limit, or `depth` for a call of the entry.
     std::string callDepth(const GCGraph *graph, gc_node_ref_t ref);
+    /// The site a call at `ref` checks its count at: the report names the graph the call is
+    /// written in (camel/execute/limits.h).
+    std::string callSite(const GCGraph *graph, gc_node_ref_t ref);
+    /// `T` of a call whose result is `T!`, as the argument of `rt::attempt<R>`: `rt::Unit` for
+    /// a `void` result. Null when the call's result is not a `T!`.
+    std::optional<std::string> attemptPayloadType(const GCGraph *graph, gc_node_ref_t ref);
     /// Whether the graph is the program's entry activation. Its calls keep their own activation
     /// and are not tail-replaced: the entry graph's call of `main` is the call the recursion limit
     /// excuses, and the entry graph itself is not a call of the program (design principles 3.6).

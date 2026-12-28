@@ -439,18 +439,18 @@ tier = "slow"
 
 [[tests]]
 name = "attempt.translate.cpp"
-desc = "std::cpp translates a program whose `main` computes through a `try` block: the block's body is a call and `!!` a branch on the block's result, so the emitted program carries no marked call of any operator. DESIGN-QUESTION(cpp-block-boundary)."
+desc = "std::cpp translates a program whose `main` computes through a `try` block: the block's body is a call made through the runtime's fault boundary (`rt::attempt`), and `!!` a branch on the block's result."
 kind = "behavior"
 backends = false
 case = "../../../cases/consistency/attempt/refuse_translate.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-# DESIGN-QUESTION(cpp-block-boundary): what C++ a `try` block's exit becomes -- the boundary the
-# program's own runtime carries -- is the cpp backend's change, and until it lands this entry
-# judges the two things that hold either way: the program is still written (its entry and its
-# namespace are there), and the marked call of the removed operator is gone.
-expect_output_contains = ["camel::rt::run", "namespace program"]
-expect_output_not_contains = ["rt::attempt", "TranslationRefused", "Segmentation fault", "dumped core"]
+# A `try` block's exit is the boundary the program's own runtime carries (design principles 3.6;
+# docs/design/targets/cpp.cn.md 6): the call of the block's body is the marked call `rt::attempt`,
+# which counts the call, catches the faults the body raises and gives the error value of the
+# call's type.
+expect_output_contains = ["camel::rt::run", "namespace program", "rt::attempt"]
+expect_output_not_contains = ["TranslationRefused", "Segmentation fault", "dumped core"]
 # Slow layer: over the 2 s the fast layer allows -- 6.14 s of
 # child wall clock.
 tier = "slow"

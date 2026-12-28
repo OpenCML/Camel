@@ -1218,11 +1218,30 @@ void FunctionEmitter::lowerCall(
         }
     }
 
-    std::string expr = std::format("rt::tailRun({}({}", name->second, callDepth(g, ref));
-    for (const std::string &a : args) {
-        expr += ", " + a;
+    const auto payload = boundary ? attemptPayloadType(g, ref) : std::nullopt;
+    std::string expr;
+    if (payload) {
+        // The callee's graph is a fault boundary (a `try` block's body): the call is made through
+        // the runtime's marked call, which counts it, catches the faults the body raises and
+        // gives the error value of the call's type (docs/design/targets/cpp.cn.md 6; hof.h).
+        expr = std::format(
+            "rt::attempt<{}>(depth, {}, [](rt::Depth inner, auto &&...a) -> rt::Fallible<{}> "
+            "{{ return rt::tailRun({}(inner, std::forward<decltype(a)>(a)...)); }}",
+            *payload,
+            callSite(g, ref),
+            *payload,
+            name->second);
+        for (const std::string &a : args) {
+            expr += ", " + a;
+        }
+        expr += ")";
+    } else {
+        expr = std::format("rt::tailRun({}({}", name->second, callDepth(g, ref));
+        for (const std::string &a : args) {
+            expr += ", " + a;
+        }
+        expr += "))";
     }
-    expr += "))";
     bind(
         frame,
         ref,
@@ -2190,14 +2209,31 @@ std::string FunctionEmitter::callDepth(const GCGraph *graph, gc_node_ref_t ref) 
     }
     // The count of open calls goes one up, checked against the limit at this call; the
     // report names the graph the call is written in (camel/execute/limits.h).
-    return std::format(
-        "rt::call(depth, {})",
-        program_.sites.siteFor(
-            graph,
-            ref,
-            RuntimeDiag::MaxRecursionDepthExceeded,
-            {graph->name(), std::to_string(program_.recursionLimit)},
-            std::to_string(program_.recursionLimit)));
+    return std::format("rt::call(depth, {})", callSite(graph, ref));
+}
+
+std::string FunctionEmitter::callSite(const GCGraph *graph, gc_node_ref_t ref) {
+    return program_.sites.siteFor(
+        graph,
+        ref,
+        RuntimeDiag::MaxRecursionDepthExceeded,
+        {graph->name(), std::to_string(program_.recursionLimit)},
+        std::to_string(program_.recursionLimit));
+}
+
+std::optional<std::string>
+FunctionEmitter::attemptPayloadType(const GCGraph *graph, gc_node_ref_t ref) {
+    const Type *callType = graph->node(ref)->dataType();
+    if (callType == nullptr || callType->code() != camel::core::type::TypeCode::Tuple) {
+        return std::nullopt;
+    }
+    const auto *tagged = static_cast<const camel::core::type::TupleType *>(callType);
+    if (!tagged->isFallible()) {
+        return std::nullopt;
+    }
+    // `T` of the `T!` the boundary hands its caller: the R of the `rt::Fallible<R>` it gives.
+    const Type *payload = tagged->payloadType();
+    return isVoid(payload) ? std::string("rt::Unit") : cppType(graph, ref, payload);
 }
 
 // ---- Composite values (design note, section 4) ----
@@ -2660,21 +2696,28 @@ bool FunctionEmitter::lowerCallValue(
         for (const std::string &name : names) {
             namesList += ", " + name;
         }
-        const std::string callArgs = callDepth(g, ref) + namesList;
+        // The target's exit turns faults into errors: its call is the runtime's marked call,
+        // which counts it and gives the error value of the call's type (hof.h); an activation
+        // that opens the boundary cannot be tail-replaced (design principles 3.6).
+        const auto payload = attemptPayloadType(g, ref);
+        const std::string boundaryCall =
+            payload ? std::format(
+                          "rt::attempt<{}>(depth, {}, {}{})",
+                          *payload,
+                          callSite(g, ref),
+                          fnName,
+                          namesList)
+                    : std::format("{}({}{})", fnName, callDepth(g, ref), namesList);
         Stmt boundaryGuard;
         boundaryGuard.kind = Stmt::Kind::Branch;
         Block boundaryBody;
         if (isVoid(callType)) {
-            boundaryBody.push_back(Stmt::line(std::format("{}({});", fnName, callArgs)));
+            boundaryBody.push_back(Stmt::line(boundaryCall + ";"));
             boundaryBody.push_back(Stmt::line("return rt::tailValue();"));
         } else {
             boundaryBody.push_back(
                 Stmt::line(
-                    std::format(
-                        "return rt::tailValue<{}>({}({}));",
-                        current_->result,
-                        fnName,
-                        callArgs)));
+                    std::format("return rt::tailValue<{}>({});", current_->result, boundaryCall)));
         }
         boundaryGuard.arms.emplace_back(fnName + ".opensBoundary()", std::move(boundaryBody));
         out.push_back(std::move(boundaryGuard));
@@ -2688,6 +2731,22 @@ bool FunctionEmitter::lowerCallValue(
                     fnName,
                     namesList)));
         return true;
+    }
+    const auto closure = frame.closures.find(with.front());
+    const auto payload = attemptPayloadType(g, ref);
+    if (payload && closure != frame.closures.end() && closure->second.first != nullptr &&
+        closure->second.first->exitBehavior() ==
+            camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+        // The function value runs a fault boundary (a `try` block's body graph): the call is made
+        // through the runtime's marked call, which counts it, catches the faults the body raises
+        // and gives the error value of the call's type (docs/design/targets/cpp.cn.md 6; hof.h).
+        std::string expr =
+            std::format("rt::attempt<{}>(depth, {}, {}", *payload, callSite(g, ref), functionText);
+        for (const std::string &a : argumentTexts) {
+            expr += ", " + a;
+        }
+        bind(frame, ref, expr + ")", false, out, "attempt");
+        return false;
     }
     std::string expr = std::format("{}({}", functionText, callDepth(g, ref));
     for (const std::string &a : argumentTexts) {
