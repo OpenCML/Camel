@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-679"
-do = "Tiles 对不能整段降的 LOOP 按 GPU 设计 README:66 让体与臂各成一段（今天体内节点全 inside_loop 被排除、没做；含 last_arr 无 lowering 的 C-643/C-649 族）。C-638 例改计次 loop 形后这条仍缺。"
-done = "按 README:66 做体/臂成段并补用例；读数 new=0；规则 29/30；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-908"
 do = "G5：fold 重载匹配失败（tutorial 05_map_order 传入 int[0] Range；mm/capacity perm_query_types）——候选 7088f223cbf（12-21 数组字面量按长度定型）、dd6a7dc7987（spread ranges）；点名复现、二分到引入提交，判匹配与定型哪边错。"
 done = "G5 二分到引入提交；修法一处（不双判）；点名前后读数。"
@@ -13,11 +8,6 @@ id = "C-1216-1114"
 do = "1080 余步（after 1086）：rewrite.cml:276/292/306 三例（fixpoint<simplify, 8>、optional<simplify>、first<simplify, simplify>，GenericArgumentsMismatch）等 1086 落点后转绿；gate-static 13/13（现 12/13，唯红 #7 即这 3 条）。"
 done = "gate-static 13/13；3 条 @example 在现语义下编过；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-1086"]
-
-[[card]]
-id = "C-1216-1117"
-do = "agree_with_fvm 基上红（1082 交回披露）：test/tools/cppexec/expect.txt:415 的 field_name_missing.cml 在基上被类型层 NativeDeclarationForeignOperator 拒（不是程序），agree 1 红非 1082；按现语义处理该 expect 行（改负例或移出）并重录。"
-done = "该 expect 行按现语义改好或移出并记原因；agree_with_fvm 该红转绿或记明；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
 id = "C-1216-1119"

@@ -409,10 +409,18 @@ test/cases/trans/cpp/var_argument_cell.cml
 # and compare. A refusal is a classification, not a failure and not a `known_fail`, the same way the
 # two `fault_*` programs `std::cpp` does not translate are kept out of the fault comparison. The
 # line returns when the refusal stops covering a function body's last expression.
-# `[]` on a struct is the field the name denotes; a name the struct does not have is the
-# interpreter's own FieldNotFound report, with the name in it -- a record is a C++ aggregate, so the
-# name is one the writer reads, not one the program computes.
-test/cases/trans/cpp/field_name_missing.cml
+# `test/cases/trans/cpp/field_name_missing.cml` was listed here and is not: it declares
+# `func field(s: S, k: string) => int from 'std:op/idx_str'` so that a struct indexed by a name
+# reaches the interpreter's own `FieldNotFound` report, and a module declares only the operators it
+# implements (docs/design/operators/record.cn.md): the front end refuses the declaration with
+# `NativeDeclarationForeignOperator` before any call, `std::cpp` is asked for no program, and there
+# is nothing to build and compare. The declaration named the operator with the bare spelling
+# `:op/idx_str` when the case was written, which named no other module's operator; the bare
+# spelling now names the core's protocol (`std:op/idx_str`), and that is the refusal. A refusal is a
+# classification, not a failure and not a `known_fail`; a program that indexes a record by a name
+# has no declaration to call today (the standard library declares `[]` for `(string, int)` only),
+# and the rule's own negatives are in `test/plans/feat/compile/native_declarations.plan.toml`. The
+# line returns when a program can name the `std:op/idx_str` operator for a record again.
 # An empty literal (`[]`) is written at the element type of the position it fills: `void[]` is not
 # an array any operator takes, and the position -- the result's element or the argument the operator
 # names -- is what the interpreter reads it as.
@@ -460,8 +468,3 @@ test/cases/trans/cpp/time_format.cml
 # standard error after the place of the call and hands its value on -- the observation moves
 # nothing of the standard output this comparison reads.
 test/cases/trans/cpp/print_and_debug.cml
-# `followed_by` over a stream literal with a spread: the literal is a JOIN of the runs it writes
-# and the spread streams where they stand, and the `followed_by` is a second JOIN whose first
-# segment is the literal's own join and begins where it begins. The walk hands the outer join on
-# for the whole graph and the inner one on inside the segment it runs.
-test/cases/compile/stream/spread_literal_followed_by.cml
