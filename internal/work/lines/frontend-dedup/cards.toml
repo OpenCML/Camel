@@ -6,4 +6,9 @@ done = "B1 66/B3 2/A4 3/351 1 归零或点名归族；527/527、exit 不变、NE
 [[card]]
 id = "C-1216-1005"
 do = "924 余 A6 1（429 op(n)!=null）：x==null 不是 == 组规则——记录写成对标签的测试、取反写在记录里、builder 照记录造，不留 nullComparison 自判；随批 6 删兜底一并定。"
-done = "429 归零；记录与建图一致；随批 6 删 resolveUnrecordedGroupedCall；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+done = "429 归零；记录与建图一致；兜底默认路关闭、失效重问删净；①②③ 点名机制另卡；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1014"
+do = "兜底收尾（1005 后另批）：① builder_enum applyInternalOperatorCall 的 == 多规则组（match case/枚举 tag，19 条）② maker 组（__rule_generic 2171/__fact 3）③ NoMatch 候选 0（graph::name/exit 等候选源缺行）→ 规则/候选写进检查器记 Selected，再删那三条路。"
+done = "三条路各归检查器记录/点名机制并删旧路；429 及 b1003e 各计数不变；-Changed 对 371 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
