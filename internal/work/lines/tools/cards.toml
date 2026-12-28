@@ -4,6 +4,6 @@ do = "promote 发布后起每天一趟慢层：离上次记录满 20h 在发布�
 done = "promote 自测加例（满 20h 起、不满不起、起跑失败不影响发布）；插件自测加例（带提交号记录能认出）；报告含两趟各用时与 CPU 时间最多的 20 条；今天手动一趟在发布提交（或 8826c7d331）经 camel-remote 报 hostname/用时/与 12-16 比新增红数。"
 
 [[card]]
-id = "C-1216-1055"
-do = "单摘 fsh-dev 的 6289f82cb0：槽同步不再带 test/results（每次编译白打包/复制/比对历次运行留下的结果）；合后回一行 1044/1013 树下一趟编译的 slot tree 行。"
-done = "枝自 integration 尖、仅此一笔、树净；槽同步自测过；合并树上最小运行正常收尾；快车道落点；一行实数：1044 或 1013 树下一趟编译的 slot tree: N of M。"
+id = "C-1216-1057"
+do = "摘 fsh-dev abf89742dc 走快车道：只读源码/安装的检查（ast-hashes、process-traces 等）编完即还 build 槽，只留 clang-syntax、node-kind-switch、layer-symbols、autodiff-parity、nojit-compile 五项；合后回带这两项检查的运行的 build slot returned 行与结果。"
+done = "快车道落 integration；工具自测过；验证运行日志有 build slot returned、两项检查结果照常；无检查报读不到东西；各车道已通知换底。"
