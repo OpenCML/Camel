@@ -592,3 +592,6 @@ ode scripts/plan-inventory.mjs 退出 0；纯工具改动、不构建、走快�
 
 ## 2026-12-29T02:26+08:00 1064 盘点派给 lane-frontend-typing（补 test-tidy 常驻线空位）
 - test-tidy 常驻线该有 1 条车道、空了 32 分钟（1071 借位归还后）；**1064（只读盘点）派给 lane-frontend-typing**（1059 收工空出，绑 test-tidy/dev/C-1216-1064）。卡 1064 见 test-tidy/cards.toml（按四条 done 扫 test/plans 与用例，列重复用例/无断言/known_fail 无卡或期限/目录与计划不对应/字段不一致，排序+首批 2–3 卡建议；只读不改树；期望改动照 29 单列）。
+
+## 2026-12-29T02:30+08:00 1064 盘点已派；1072/1063 状态照旧
+- 1064 派 lane-frontend-typing（见 02:26 段）。1063（lane-fmt）换底 cea71fd08d 后 before U=4857/ov=0/inst≥1=117；after 66 条点名读数排队；随后删探针→fillExplicitTypes 一笔→新底重读。-Changed base cea71fd08d。1089 新口径见 language 段。
