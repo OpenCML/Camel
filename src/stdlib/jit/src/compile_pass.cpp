@@ -91,7 +91,7 @@ class JitCompilePass final : public GraphIRPass {
                     continue;
                 }
                 const GCGraph *callee =
-                    program->calleeOf(program->tableForGraph(*graph), *graph, ref);
+                    program->calleeOf(program->enclosingTable(*graph), *graph, ref);
                 if (callee != nullptr && camel::core::tag::declaresJit(*callee)) {
                     sites.push_back(Site{id, ref});
                 }
@@ -117,8 +117,10 @@ class JitCompilePass final : public GraphIRPass {
             if (node == nullptr || node->dataType() == nullptr || !draft.alive(call)) {
                 continue;
             }
-            GCGraph *callee =
-                session.program()->calleeOf(session.program()->tableForGraph(before), before, call);
+            GCGraph *callee = session.program()->calleeOf(
+                session.program()->enclosingTable(before),
+                before,
+                call);
             if (callee == nullptr) {
                 continue;
             }

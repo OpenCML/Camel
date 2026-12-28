@@ -749,7 +749,7 @@ static bytecode_vec_t compileRuntimeGraph(
             // A bind is the CONSTRUCT instruction with no ordinary operand: its context operands
             // are the captured values and its extra operand names the target graph.
             const camel::runtime::GCGraph *target =
-                program.calleeOf(program.tableForGraph(*graph), *graph, runtimeNodeIndex);
+                program.calleeOf(program.enclosingTable(*graph), *graph, runtimeNodeIndex);
             GUARD(target != nullptr, "a bind names a graph that is not in the program.");
             auto *bc = appendBytecode(
                 bytecodes,
@@ -849,7 +849,7 @@ static bytecode_vec_t compileRuntimeGraph(
             case camel::graph::NodeKind::Func: {
                 bool isTail              = plan.isTailCallAt(i);
                 auto *targetRuntimeGraph =
-                    program.calleeOf(program.tableForGraph(*graph), *graph, runtimeNodeIndex);
+                    program.calleeOf(program.enclosingTable(*graph), *graph, runtimeNodeIndex);
                 GUARD(
                     targetRuntimeGraph != nullptr,
                     std::format(

@@ -1065,7 +1065,7 @@ void FunctionEmitter::lowerCall(
     Frame &frame, gc_node_ref_t ref, Block &out, bool isTailResult, const Tail &tail,
     bool &handled) {
     const auto *g = frame.graph;
-    auto *callee  = program_.program->calleeOf(program_.program->tableForGraph(*g), *g, ref);
+    auto *callee  = program_.program->calleeOf(program_.program->enclosingTable(*g), *g, ref);
     if (callee == nullptr) {
         refuse(g, ref, std::format("a call in {} has no callee", describeFunction(g)));
     }
@@ -2331,7 +2331,7 @@ void FunctionEmitter::lowerBind(Frame &frame, gc_node_ref_t ref, Block &out) {
     // the i-th captured port of the function's graph.
     GCGraph *function =
         program_.program != nullptr
-            ? program_.program->calleeOf(program_.program->tableForGraph(*g), *g, ref)
+            ? program_.program->calleeOf(program_.program->enclosingTable(*g), *g, ref)
             : nullptr;
     const auto bound  = camel::runtime::bindOf(*g, ref);
     std::vector<std::string> captures(function != nullptr ? function->closureNodes().size() : 0);

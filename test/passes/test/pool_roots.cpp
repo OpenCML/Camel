@@ -79,7 +79,7 @@ bool findSite(const Program *program, Site &site) {
         }
     }
     for (auto *graph : program->graphs()) {
-        if (graph == nullptr || program->tableForGraph(graph) == nullptr) {
+        if (graph == nullptr || program->enclosingTable(graph) == nullptr) {
             continue;
         }
         const ty::TupleType *staticType = graph->staticDataType();

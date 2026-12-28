@@ -379,67 +379,51 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
     if (tables == nullptr) {
         fail("the table set could not be built: " + builder.error());
     }
-    std::unordered_map<camel::runtime::GraphId, const camel::runtime::EnvTable *> graphTables;
-    for (const auto &[graphId, module] : graphModules) {
-        const camel::runtime::EnvTable *table = tables->table(module);
-        if (table != nullptr) {
-            graphTables.emplace(graphId, table);
-        }
-    }
-    // The root of the entry program belongs to the module the entry unit is written in: its table
-    // is recorded here, where the program is made, and not derived from the declarations it holds.
-    // A library's program of its own has no entry unit of the program kind: its root belongs to
-    // the module whose function its entry is.
+    // The root reads its names in the table of the module its creator states, as every other
+    // graph does: a rule instance's own program has the rule's sides as its graphs and was built
+    // by the builder that holds the rule while that builder was building some other program, so
+    // its root is in the rule's module and its creator record says so. Without a creator record
+    // (a root that is no graph the encoder recorded) the root of the entry program belongs to
+    // the module the entry unit is written in, and a library's program of its own has no entry
+    // unit of the program kind: its root belongs to the module whose function its entry is. The
+    // table is recorded here with the table set, where the program is made, and not derived from
+    // the declarations it holds. Every other graph's table is derived from the entries and the
+    // root table (`enclosingTable`): an entry graph reads its names in the table that names it,
+    // a generated graph in the root table of the program that made it.
+    const camel::runtime::EnvTable *rootTable = nullptr;
     if (camel::runtime::GCGraph *root = program.root(); root != nullptr) {
-        bool rootRecorded = false;
-        for (const auto &unit : manifest.units) {
-            if (!unit.entry) {
-                continue;
-            }
-            if (const camel::runtime::EnvTable *table = tables->table(unit.moduleKey)) {
-                graphTables.emplace(root->id(), table);
-                rootRecorded = true;
-            }
-            break;
+        if (const auto creator = graphModules.find(root->id()); creator != graphModules.end()) {
+            rootTable = tables->table(creator->second);
         }
-        if (!rootRecorded && buildsLibraryProgram()) {
-            if (const camel::runtime::EnvTable *table = tables->table(libraryProgramModuleKey())) {
-                graphTables.emplace(root->id(), table);
+        if (rootTable == nullptr) {
+            for (const auto &unit : manifest.units) {
+                if (!unit.entry) {
+                    continue;
+                }
+                rootTable = tables->table(unit.moduleKey);
+                break;
             }
         }
-    }
-    std::vector<std::string> missingTables;
-    for (const camel::runtime::GCGraph *graph : program.graphs()) {
-        if (graph != nullptr && !graphTables.contains(graph->id())) {
-            missingTables.push_back(
-                "graph '" + graph->name() + "' (#" +
-                std::to_string(camel::runtime::toValue(graph->id())) + ")");
+        if (rootTable == nullptr && buildsLibraryProgram()) {
+            rootTable = tables->table(libraryProgramModuleKey());
+        }
+        if (rootTable == nullptr) {
+            fail(
+                "Internal error: the root graph '" + root->name() +
+                "' of the program has no module table to read its names in");
         }
     }
-    if (!missingTables.empty()) {
-        std::string message =
-            "Internal error: " + std::to_string(missingTables.size()) + " graph(s) of program '" +
-            (program.root() != nullptr ? program.root()->name() : std::string("<none>")) +
-            "' have no table recorded: their creator did not state the module whose table their "
-            "body reads its names in:";
-        for (const std::string &one : missingTables) {
-            message += "\n  " + one;
-        }
-        GUARD(false, message);
-    }
-    program.setEnvTables(tables);
-    program.setGraphEnvTables(std::move(graphTables));
+    program.setEnvTables(tables, rootTable);
     // Every by-name call in an instance body (and in every graph of the program, which is where a
     // nested subgraph of such a body is read) has an item in the table its own graph reads its
-    // names in. The program's table-wide fallback does not hide a miss here: a call that resolves
-    // only through another table is still missing from the body's own table. All misses are
-    // reported together so one build names every gap.
+    // names in. A call that resolves only through another table is still missing from the body's
+    // own table. All misses are reported together so one build names every gap.
     std::vector<std::string> missingCalls;
     for (const camel::runtime::GCGraph *graph : program.graphs()) {
         if (graph == nullptr || !graph->hasNodePayload()) {
             continue;
         }
-        const camel::runtime::EnvTable *table = program.recordedTable(graph);
+        const camel::runtime::EnvTable *table = program.enclosingTable(graph);
         if (table == nullptr) {
             continue;
         }

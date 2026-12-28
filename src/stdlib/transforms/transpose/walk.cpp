@@ -1216,7 +1216,7 @@ bool buildTransposeMember(
             if (node->kind == rt::GCNodeKind::Bind) {
                 const rt::GCGraph *named = state.program != nullptr
                                                ? state.program->calleeOf(
-                                                     state.program->tableForGraph(*function),
+                                                     state.program->enclosingTable(*function),
                                                      *function,
                                                      ref)
                                                : nullptr;
@@ -1284,7 +1284,7 @@ bool buildTransposeMember(
                 // transposed as well, where its own cotangent arrives; this is only the number.
                 const rt::GCGraph *named = state.program != nullptr
                                                ? state.program->calleeOf(
-                                                     state.program->tableForGraph(*function),
+                                                     state.program->enclosingTable(*function),
                                                      *function,
                                                      ref)
                                                : nullptr;
@@ -1706,7 +1706,7 @@ bool buildTransposeMember(
                     // arguments as the arm has them, then this node's cotangent.
                     auto *callee = state.program != nullptr
                                        ? state.program->calleeOf(
-                                             state.program->tableForGraph(*function),
+                                             state.program->enclosingTable(*function),
                                              *function,
                                              ref)
                                        : nullptr;

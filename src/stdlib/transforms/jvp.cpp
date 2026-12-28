@@ -2149,7 +2149,7 @@ struct JvpLift {
                 return camel::core::SequenceUse::None;
             }
             const rt::GCGraph *calleeGraph =
-                graphProgram->calleeOf(graphProgram->tableForGraph(function), function, ref);
+                graphProgram->calleeOf(graphProgram->enclosingTable(function), function, ref);
             if (calleeGraph == nullptr) {
                 return camel::core::SequenceUse::None;
             }
@@ -2879,7 +2879,7 @@ struct JvpLift {
             const camel::runtime::Program *const graphProgram = programOfGraph();
             if (graphProgram != nullptr) {
                 if (const rt::GCGraph *target = graphProgram->calleeOf(
-                        graphProgram->tableForGraph(function),
+                        graphProgram->enclosingTable(function),
                         function,
                         ref)) {
                     return target->id();
@@ -8080,7 +8080,7 @@ bool liftGraph(
             if (at->kind == camel::runtime::GCNodeKind::Func) {
                 const camel::runtime::GCGraph *callee =
                     ownProgram != nullptr
-                        ? ownProgram->calleeOf(ownProgram->tableForGraph(function), function, ref)
+                        ? ownProgram->calleeOf(ownProgram->enclosingTable(function), function, ref)
                         : nullptr;
                 directCallee = callee != nullptr ? callee->id() : function.calleeIdOf(ref);
             }

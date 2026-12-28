@@ -1723,8 +1723,13 @@ MetricMatchArg matchValueOf(
             const camel::core::SymId name = draft.calleeNameOf(node);
             if (name != camel::core::kEmptySym) {
                 if (program != nullptr) {
-                    if (const camel::runtime::GCGraph *target =
-                            program->calleeOfName(program->tableForGraph(draft.id()), name)) {
+                    const camel::runtime::GCGraph *target = program->calleeOfName(
+                        program->enclosingTable(program->graph(draft.id())),
+                        name);
+                    if (target == nullptr) {
+                        target = program->calleeOfName(program->declaredTable(name), name);
+                    }
+                    if (target != nullptr) {
                         callee = target->id();
                     }
                 }
@@ -1885,9 +1890,13 @@ MetricMatchArg matchValueOf(
                     const camel::core::SymId name = draft.calleeNameOf(bound);
                     if (name != camel::core::kEmptySym) {
                         if (program != nullptr) {
-                            if (const camel::runtime::GCGraph *target = program->calleeOfName(
-                                    program->tableForGraph(draft.id()),
-                                    name)) {
+                            const camel::runtime::GCGraph *target = program->calleeOfName(
+                                program->enclosingTable(program->graph(draft.id())),
+                                name);
+                            if (target == nullptr) {
+                                target = program->calleeOfName(program->declaredTable(name), name);
+                            }
+                            if (target != nullptr) {
                                 callee = target->id();
                             }
                         }

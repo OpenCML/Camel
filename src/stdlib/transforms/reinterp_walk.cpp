@@ -858,7 +858,7 @@ bool ReinterpWalk::run() {
                     Type *valueType = function->node(ref)->dataType();
                     // The callee graph the node names, where it names one.
                     const auto *named =
-                        program->calleeOf(program->tableForGraph(*function), *function, ref);
+                        program->calleeOf(program->enclosingTable(*function), *function, ref);
                     // A node whose type is the callee's own function type is the source's value
                     // naming that function (a function value). A node of the callee's answer type
                     // is a call of the callee: a call answering a function is a call, read like any

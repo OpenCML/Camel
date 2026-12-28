@@ -13,7 +13,7 @@ namespace test_support {
 /// A table for a test graph, held for the rest of the test process. Function values are made
 /// carrying the table of the graph that holds them; a test graph has no module of its own, so the
 /// test gives it this one.
-inline const camel::runtime::EnvTable *tableForGraph(camel::runtime::GCGraph *graph) {
+inline const camel::runtime::EnvTable *envTableOfGraph(camel::runtime::GCGraph *graph) {
     camel::runtime::EnvTableSetBuilder builder;
     builder.addModule("test$function");
     camel::runtime::EnvEntryKey key;

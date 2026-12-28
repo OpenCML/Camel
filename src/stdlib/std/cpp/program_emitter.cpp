@@ -407,7 +407,7 @@ ProgramEmitter::Entry ProgramEmitter::findEntry(GCGraph *root) const {
     const gc_node_ref_t callee = root->view().inputs(call, PortGroup::Context).front();
     const auto *calleeNode     = root->node(callee);
     if (calleeNode->kind == GCNodeKind::Bind) {
-        entry.main = parts_.program->calleeOf(parts_.program->tableForGraph(*root), *root, callee);
+        entry.main = parts_.program->calleeOf(parts_.program->enclosingTable(*root), *root, callee);
         for (gc_node_ref_t arg : root->view().inputs(callee, PortGroup::Context)) {
             entry.args.push_back(arg);
         }
@@ -449,7 +449,7 @@ std::vector<GCGraph *> ProgramEmitter::collectFunctions(const std::vector<GCGrap
                 continue;
             }
             auto *callee =
-                parts_.program->calleeOf(parts_.program->tableForGraph(*graph), *graph, ref);
+                parts_.program->calleeOf(parts_.program->enclosingTable(*graph), *graph, ref);
             if (callee == nullptr) {
                 continue;
             }

@@ -5900,12 +5900,12 @@ bool Builder::loadHitUnitBodiesForProgram(
         for (const BodyFlatGraph &row : bodyGraphs) {
             for (const auto &callee : row.graph->callees) {
                 if (!callee.name.empty()) {
-                    // A by-name callee names no unit: the key is the entry program's environment
-                    // key, whose owning table names the module -- and the unit -- whose graph the
-                    // call finds. That unit's body is loaded with the rest, so the name resolves
-                    // to a graph this program holds at the same number. A callee no table, no unit
-                    // or no cached body answers is a body that cannot be loaded whole: the unit is
-                    // a miss with a reason, never a body quietly loaded without it.
+                    // A by-name callee names no unit: the key carries the module whose table owns
+                    // the entry, and that module's unit holds the graph the call finds. That unit's
+                    // body is loaded with the rest, so the name resolves to a graph this program
+                    // holds at the same number. A callee no table, no unit or no cached body
+                    // answers is a body that cannot be loaded whole: the unit is a miss with a
+                    // reason, never a body quietly loaded without it.
                     const std::string callerName =
                         i < units.size() && units[i] != nullptr && units[i]->module != nullptr
                             ? units[i]->module->name()
@@ -5920,8 +5920,10 @@ bool Builder::loadHitUnitBodiesForProgram(
                                 callerName,
                                 callee.name));
                     }
+                    const std::string_view ownerModule =
+                        camel::runtime::envEntryKeyModule(callee.name);
                     const camel::runtime::EnvTable *owner =
-                        entry->envTables()->tableForEntry(callee.name);
+                        ownerModule.empty() ? nullptr : entry->envTables()->table(ownerModule);
                     if (owner == nullptr) {
                         return failUnit(
                             callerName,
@@ -7010,8 +7012,14 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                     if (name == camel::core::kEmptySym) {
                         continue;
                     }
+                    // The key declares the module whose table owns the entry.
+                    const std::string_view entryModule =
+                        camel::runtime::envEntryKeyModule(camel::core::symbolText(name));
+                    const camel::runtime::EnvTable *ownerTable =
+                        entryModule.empty() ? nullptr : tables->table(entryModule);
                     const camel::runtime::EnvEntry *entry =
-                        tables->findEntry(camel::core::symbolText(name));
+                        ownerTable != nullptr ? ownerTable->findOwn(camel::core::symbolText(name))
+                                              : nullptr;
                     if (entry == nullptr || entry->graph == nullptr) {
                         continue;
                     }

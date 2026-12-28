@@ -5572,7 +5572,7 @@ SplitGraph buildSplitGraph(
             function,
             closure,
             mm::autoSpace(),
-            program->tableForGraph(function));
+            program->enclosingTable(function));
     }
     struct ReleaseClosureValue {
         ::Function *value = nullptr;

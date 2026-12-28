@@ -642,7 +642,7 @@ bool graphIsRecursive(const Program *program, const GCGraph &graph) {
     // Every callee is the graph value the program holds for the call: a by-value reference holds
     // its target, and a by-name one is answered by the program's environment table.
     return graphIsRecursiveWith(graph, [&](const GCGraph &at, gc_node_ref_t ref) {
-        return program->calleeOf(program->tableForGraph(at), at, ref);
+        return program->calleeOf(program->enclosingTable(at), at, ref);
     });
 }
 
@@ -1029,7 +1029,7 @@ const GCGraph *calledGraphOf(const Program &program, const GCGraph &graph, gc_no
     }
     switch (graph.view().kindOf(target)) {
     case camel::graph::NodeKind::Func:
-        return program.calleeOf(program.tableForGraph(graph), graph, target);
+        return program.calleeOf(program.enclosingTable(graph), graph, target);
     case camel::graph::NodeKind::Data:
         return graph.staticFunctionGraphOf(target).graph;
     case camel::graph::NodeKind::Port:
@@ -1091,7 +1091,7 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
     if (node.kind == GCNodeKind::Call) {
         callee = calledGraphOf(*program, graph, handle->index());
     } else {
-        callee = program->calleeOf(program->tableForGraph(graph), graph, handle->index());
+        callee = program->calleeOf(program->enclosingTable(graph), graph, handle->index());
     }
     if (callee == nullptr || !program->holds(*callee)) {
         return NullSlot;

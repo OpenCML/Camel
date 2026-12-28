@@ -273,7 +273,7 @@ bool MemberWalk::nodeCallFunc(
     if (!rt::isValid(calleeId) && !isCall) {
         if (const rt::GCGraph *named = state.program != nullptr
                                            ? state.program->calleeOf(
-                                                 state.program->tableForGraph(*function),
+                                                 state.program->enclosingTable(*function),
                                                  *function,
                                                  ref)
                                            : nullptr)
