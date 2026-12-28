@@ -3,14 +3,16 @@ order = 350
 tier = "fast"
 tags = ["feat", "para"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+
 [[tests]]
 name = "bootstrap_medians"
 desc = "Eight bootstrap replicas sorted by one `each` over the sampled arrays: the medians, their mean and their standard deviation are the numbers the same program gives when the replicas are walked one at a time, and the two stage durations are the only lines that differ between runs."
-kind = "behavior"
 case = "../../../cases/para/core/bootstrap_medians.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
-expect_exit = 0
 expect_stdout_starts_with = "Generating 200000 source values...\nPreparing bootstrap samples sequentially...\nSorting 8 sampled arrays in parallel...\nmedians = [99594, 99942, 99931, 99982, 99714, 99558, 99370, 100466]\nmean = 99819.62\nstdev = 338.95\nsample preparation took "
 expect_stdout_matches = ["^sample preparation took [0-9]+\.[0-9][0-9] seconds$", "^parallel sorting stage took [0-9]+\.[0-9][0-9] seconds$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -19,12 +21,10 @@ timeout_ms = 120000
 [[tests]]
 name = "file_chunk_hash"
 desc = "Chunked file IO fanning out as one `each` over 32 chunks, each hashed 2047 times, reduced by one sha256 of the join. The program writes its own input -- ten lines of a fixed sentence -- to the path the plan names, so the size, the four chunk hashes and the final digest are the same on every machine and every run."
-kind = "behavior"
 case = "../../../cases/para/core/file_chunk_hash.cml"
 args = ["-t", "4", "--arg", "path=${test_tmp}/chunk_input.txt", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
 cores = 4
-expect_exit = 0
 expect_stdout_exact = "File size: 550 bytes, chunks: 32, chunk size: 18 bytes\nFirst 4 chunk hashes:\n[b1b79551fb995d99dc3895ed1b1f84fe73dd3890179500e78597847caa31ef0a, 2928569d4d65a6f1b6397781ad2718ae53a6c1d411b848484c8e1b002836b0c2, 67735cfb020628d931243eb843b7edd76b71f6afe3fee933cd517546ff3ac5bc, beeeccc06b264d2cee61b2c675069bef01e8d79f6b12abf378078dc3dee9cf21]\nFinal digest = b9fd639a6ae8981145845512a64e046417a7ec5816e76f78e2b707a5db7b27e9\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -32,10 +32,8 @@ timeout_ms = 60000
 [[tests]]
 name = "monte_carlo_pi"
 desc = "Checks PRL can execute a parallel Monte Carlo map-reduce estimator (feature-sized workload; the full-size case is in the perf plan) and that the estimate is close to pi."
-kind = "behavior"
 case = "../../../cases/para/core/monte_carlo_pi_small.cml"
 args = ["${case}", "${run_prl}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_contains = ["Estimated pi = 3.14"]
 timeout_ms = 10000
@@ -43,11 +41,9 @@ timeout_ms = 10000
 [[tests]]
 name = "each_smoke"
 desc = "Checks NVM and FVM accept a repetition written as `each`, over an array, and execute a compute workload."
-kind = "behavior"
 case = "../../../cases/para/core/each_smoke.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -56,10 +52,8 @@ timeout_ms = 10000
 name = "each_smoke.prl"
 tier = "slow"
 desc = "Checks PRL accepts a repetition written as `each`, over an array, and executes a compute workload."
-kind = "behavior"
 case = "../../../cases/para/core/each_smoke.cml"
 args = ["${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_exact = ""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -68,10 +62,8 @@ timeout_ms = 10000
 name = "each_timing.prl"
 sweep = false
 desc = "Wall-clock time as a correctness proxy that an `each` of independent sleeps is not serialized under PRL: eight 200 ms sleeps must finish under 1.4 s, less than the 1.6 s a serialized run cannot go below."
-kind = "behavior"
 case = "../../../cases/para/core/each_timing.cml"
 args = ["${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_matches = ["^each duration = [0-9.]+s$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -79,11 +71,9 @@ timeout_ms = 10000
 [[tests]]
 name = "pairwise_fold_sum"
 desc = "Checks NVM and FVM sum with `pairwise_fold` over its fixed merge tree and preserve the expected aggregate."
-kind = "behavior"
 case = "../../../cases/para/core/pairwise_fold_sum.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 expect_stdout_contains = ["sum = 136\nexpected = 136"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -92,10 +82,8 @@ timeout_ms = 10000
 name = "pairwise_fold_sum.prl"
 tier = "slow"
 desc = "Checks PRL sums with `pairwise_fold` over its fixed merge tree and preserves the expected aggregate."
-kind = "behavior"
 case = "../../../cases/para/core/pairwise_fold_sum.cml"
 args = ["${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_contains = ["sum = 136\nexpected = 136"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
@@ -103,11 +91,9 @@ timeout_ms = 10000
 [[tests]]
 name = "map_ordered_effects"
 desc = "map and filter are ordered: an element function with an effect runs for element 0, then 1, ... and filter keeps exactly the accepted elements."
-kind = "behavior"
 case = "../../../cases/para/core/map_ordered_effects.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n36\n"
 timeout_ms = 8000
@@ -115,10 +101,8 @@ timeout_ms = 8000
 [[tests]]
 name = "map_result_order.nvm"
 desc = "The result of map and filter is in element order under every scheduler, also when the element functions run concurrently and finish out of order. (The order of EFFECTS inside element functions under a parallel scheduler is not asserted: it is not defined.)"
-kind = "behavior"
 case = "../../../cases/para/core/map_result_order.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521]\n[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]\n"
 timeout_ms = 20000
@@ -126,10 +110,8 @@ timeout_ms = 20000
 [[tests]]
 name = "map_result_order.tf"
 desc = "The result of map and filter is in element order under every scheduler, also when the element functions run concurrently and finish out of order. (The order of EFFECTS inside element functions under a parallel scheduler is not asserted: it is not defined.)"
-kind = "behavior"
 case = "../../../cases/para/core/map_result_order.cml"
 args = ["${case}", "std::prl"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521]\n[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]\n"
 timeout_ms = 20000
@@ -138,10 +120,8 @@ timeout_ms = 20000
 name = "map_result_order.prl_sixteen_threads"
 tier = "slow"
 desc = "The result of map and filter is in element order with sixteen workers, also when the element functions run concurrently and finish out of order: every position of the map's result and every kept position of the filter's result is the one its input element gives."
-kind = "behavior"
 case = "../../../cases/para/core/map_result_order.cml"
 args = ["-t", "16", "${case}", "${run_prl}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "[0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400, 441, 484, 529, 576, 625, 676, 729, 784, 841, 900, 961, 1024, 1089, 1156, 1225, 1296, 1369, 1444, 1521]\n[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39]\n"
 timeout_ms = 20000
@@ -149,11 +129,9 @@ timeout_ms = 20000
 [[tests]]
 name = "keep_keeps_every_round"
 desc = "`each for i in 0 .. n if c do i` keeps, in round order, the result of every round whose condition holds, also when the rounds run concurrently: the kept results of neighbouring rounds must not overwrite each other. Forty repetitions over 3000 rounds, most of them kept; the count and the sum of what was kept are both checked."
-kind = "behavior"
 case = "../../../cases/para/core/keep_keeps_every_round.cml"
 args = ["-t", "4", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
-expect_exit = 0
 expect_stdout_exact = "keep_keeps_every_round total=80119959000\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -162,10 +140,8 @@ timeout_ms = 60000
 name = "keep_keeps_every_round.two_threads"
 tier = "slow"
 desc = "The same kept repetition with two workers: the rounds run in parallel ranges handed out to two threads, and the kept results are still exactly the rounds whose condition holds, in round order."
-kind = "behavior"
 case = "../../../cases/para/core/keep_keeps_every_round.cml"
 args = ["-t", "2", "${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_exact = "keep_keeps_every_round total=80119959000\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -173,10 +149,8 @@ timeout_ms = 60000
 [[tests]]
 name = "keep_keeps_every_round.sixteen_threads"
 desc = "The same kept repetition with sixteen workers: the rounds run in parallel ranges handed out to sixteen threads, and the kept results are still exactly the rounds whose condition holds, in round order."
-kind = "behavior"
 case = "../../../cases/para/core/keep_keeps_every_round.cml"
 args = ["-t", "16", "${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_exact = "keep_keeps_every_round total=80119959000\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -185,10 +159,8 @@ timeout_ms = 60000
 name = "concurrent_calls.nvm"
 tier = "slow"
 desc = "The reference back end walks one order, so the two calls run one after the other and neither meets a peer: the count is 0."
-kind = "behavior"
 case = "../../../cases/para/core/concurrent_calls.cml"
 args = ["-t", "4", "${case}", "${run_nvm}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "calls that met a peer: 0\n"
 timeout_ms = 30000
@@ -196,10 +168,8 @@ timeout_ms = 30000
 [[tests]]
 name = "concurrent_calls.prl"
 desc = "Two calls with no path between them in the graph run at the same time under PRL: both meet at a rendezvous. This is the scheduler's own reading of the same program, and it is written here rather than compared with the reference."
-kind = "behavior"
 case = "../../../cases/para/core/concurrent_calls.cml"
 args = ["-t", "4", "${case}", "${run_prl}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "calls that met a peer: 2\n"
 timeout_ms = 30000
@@ -208,10 +178,8 @@ timeout_ms = 30000
 name = "concurrent_recursion.nvm"
 tier = "slow"
 desc = "The reference back end walks one order, so no two leaves of the tree run at the same time and none meets a peer: 0 of 8."
-kind = "behavior"
 case = "../../../cases/para/core/concurrent_recursion.cml"
 args = ["-t", "4", "${case}", "${run_nvm}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "leaves that met a peer: 0 of 8\n"
 timeout_ms = 60000
@@ -219,10 +187,8 @@ timeout_ms = 60000
 [[tests]]
 name = "concurrent_recursion.prl"
 desc = "Tree recursion under PRL: the two recursive calls of every level run concurrently, so each of the 8 leaves meets a peer at a rendezvous. The scheduler's own reading, written here rather than compared with the reference."
-kind = "behavior"
 case = "../../../cases/para/core/concurrent_recursion.cml"
 args = ["-t", "4", "${case}", "${run_prl}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "leaves that met a peer: 8 of 8\n"
 timeout_ms = 60000
@@ -231,10 +197,8 @@ timeout_ms = 60000
 name = "merge_sort_small.prl"
 build = ["release"]
 desc = "merge_sort at a small size under PRL: the result is sorted and the two recursive calls of a split run concurrently (each of the 8 leaf sorts meets a peer at a rendezvous)."
-kind = "behavior"
 case = "../../../cases/para/core/merge_sort_small.cml"
 args = ["-t", "4", "${case}", "${run_prl}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -250,10 +214,8 @@ timeout_ms = 60000
 [[tests]]
 name = "sync_order_with_tasks.prl"
 desc = "Under PRL a sync block keeps its written order (calls that sleep less and less still print 1, 2, 3; writes to a var through ordered calls land in order) while two independent calls of the same program run concurrently."
-kind = "behavior"
 case = "../../../cases/para/core/sync_order_with_tasks.cml"
 args = ["-t", "4", "${case}", "${run_prl}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "step 1\nstep 2\nstep 3\n6\nindependent calls that met: 2\nstep 1\nstep 2\nstep 3\n6\n1 4 11\n11\n"
 timeout_ms = 30000
@@ -261,11 +223,9 @@ timeout_ms = 30000
 [[tests]]
 name = "concurrent_alloc"
 desc = "Concurrent calls that allocate (the rounds of an `each`, each sorting and folding a slice of the array, with another `each` keeping the large sums) give the sequential result on nvm, fvm and prl: the twelve sums, the five kept ones, and the sorted array. The rounds run in parallel ranges; `concurrent_alloc.prl_rounds` reads that shape."
-kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
 args = ["-t", "4", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
-expect_exit = 0
 expect_stdout_exact = "[294880, 249840, 201416, 162396, 127812, 97923, 70556, 50397, 32017, 18355, 8342, 2073]\n[294880, 249840, 201416, 162396, 127812]\n[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -273,10 +233,8 @@ timeout_ms = 30000
 [[tests]]
 name = "frame_leaf_arenas.prl"
 desc = "Twenty leaf graphs that return nothing and call nothing but a builtin, entered five times a round from four repetitions of ninety-six rounds at sixteen workers: each printed number is a frame taken from and given back to that leaf's own arena, and the count of kept rounds comes last. The shape is the one whose per-graph record the frame pool fills while its arenas are in use."
-kind = "behavior"
 case = "../../../cases/para/core/frame_leaf_arenas.cml"
 args = ["-t", "16", "${case}", "${run_prl}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 assert(input.exit_code === 0, `the run ends normally: exit ${input.exit_code}`)
@@ -298,10 +256,8 @@ timeout_ms = 120000
 name = "concurrent_alloc.prl_gc_stress"
 tier = "slow"
 desc = "The same under PRL with a collection forced at every safepoint and every 5 allocations, heap verified before and after: the array an `each` is filling on one worker survives a collection started by another, and the three lines are the ones the run without the collector prints."
-kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_exact = "[294880, 249840, 201416, 162396, 127812, 97923, 70556, 50397, 32017, 18355, 8342, 2073]\n[294880, 249840, 201416, 162396, 127812]\n[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -310,10 +266,8 @@ timeout_ms = 60000
 name = "arm_reads_outer_value.opt_prl"
 tier = "slow"
 desc = "A branch arm that reads values computed outside the branch (through GATE nodes that execute nothing, after std::opt inlined a loop round) waits for them under PRL. The program is scalar, so `std::prl fanout_all=true` makes every unordered scope a task graph."
-kind = "behavior"
 case = "../../../cases/para/core/arm_reads_outer_value.cml"
 args = ["-t", "4", "${case}", "std::opt", "${run_prl_fanout_all}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1010\n9\n"
 timeout_ms = 30000
@@ -322,10 +276,8 @@ timeout_ms = 30000
 name = "arm_reads_outer_value.opt_prl_t1"
 tier = "slow"
 desc = "The same with one worker: the program still prints the two values `1010` and `9` although no two tasks can run at once. This entry reads those two values; the task order is not printed here."
-kind = "behavior"
 case = "../../../cases/para/core/arm_reads_outer_value.cml"
 args = ["-t", "1", "${case}", "std::opt", "${run_prl_fanout_all}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "1010\n9\n"
 timeout_ms = 30000
@@ -333,10 +285,8 @@ timeout_ms = 30000
 [[tests]]
 name = "println_whole_lines.prl"
 desc = "Lines printed by concurrent calls under PRL come out whole, each exactly once, whatever their order."
-kind = "behavior"
 case = "../../../cases/para/core/println_whole_lines.cml"
 args = ["-t", "8", "${case}", "${run_prl}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
 ({ input, assert }) => {
@@ -358,11 +308,9 @@ timeout_ms = 30000
 name = "console_file_whole_writes.prl"
 build = ["release"]
 desc = "Long lines written to standard output, to standard error and to a file by concurrent calls under PRL come out whole, each exactly once, whatever their order; a read of a file other calls replace sees one whole text. Without the console lock and the file lock the reads tear in every run."
-kind = "behavior"
 case = "../../../cases/para/core/console_file_whole_writes.cml"
 args = ["-t", "8", "${case}", "${run_prl}"]
 envs = ["CAMEL_TEST_DIR=${test_tmp}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines"]
 verify_script = """
 ({ input, assert }) => {
@@ -393,12 +341,10 @@ timeout_ms = 60000
 [[tests]]
 name = "recursion_too_deep"
 desc = "With the limit raised to 1000000, depth(400000) is far deeper than a native stack holds. main and depth are serial, so std::prl runs them on the bytecode interpreter, which keeps direct calls off the native stack: the recursion completes, as on std::fvm."
-kind = "behavior"
 case = "../../../cases/para/core/recursion_too_deep.cml"
 args = ["-t", "4", "--max-recursion-depth", "1000000", "${case}", "${backend}"]
 backends = ["fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_starts_with = "1000\n400000\ndone\n"
 sweep = false
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -407,10 +353,8 @@ timeout_ms = 30000
 [[tests]]
 name = "concurrent_alloc.prl_rounds"
 desc = "A repetition's rounds are its own work: the twelve rounds of the `each` go to parallel ranges, so the work and its allocation run on several workers at once, and with the collector forced at every safepoint a collection runs while the rounds are out (`collections > 0`). A profile build also asserts `each_taken > 0` and the range counters; a Release build says it keeps them nowhere."
-kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1", "-t", "4", "${case}", "std::prl gc_stats=1 stats=true"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -504,10 +448,8 @@ timeout_ms = 30000
 [[tests]]
 name = "ordered_operators_inline.prl"
 desc = "fold over 2000 elements and foreach over 5 are ordered: step i waits for step i - 1, so the steps do not overlap. The steps print `ORDER begin i` and `ORDER end i` and the marks must alternate; a profile build's grain fields and task graph count read zero, and a release build asserts the counts-not-recorded line."
-kind = "behavior"
 case = "../../../cases/para/core/ordered_operators_inline.cml"
 args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -571,10 +513,8 @@ timeout_ms = 30000
 [[tests]]
 name = "independent_pair_fork.prl_four_threads"
 desc = "fib(20) + fib(21) in one expression: two calls with no value between them, so the plan puts them in different chains and the arriving thread has one to run while the other is out. With four workers the second call is offered to the work pool as a chain token; the printed value is checked in every build, and a profile build reads the zero grain counters."
-kind = "behavior"
 case = "../../../cases/para/core/independent_pair_fork.cml"
 args = ["-t", "4", "${case}", "std::prl", "gc_stats=1", "stats=true"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -613,10 +553,8 @@ timeout_ms = 30000
 [[tests]]
 name = "independent_pair_fork.prl_one_thread"
 desc = "The same two independent calls with one worker: the plan is unchanged and the work is still independent, but no worker is free, so the run takes no scope (`taken=0`, `in_place=asked`) and prints the same value. The counts are read in a profile build; a release build asserts the counts-not-recorded line."
-kind = "behavior"
 case = "../../../cases/para/core/independent_pair_fork.cml"
 args = ["-t", "1", "${case}", "std::prl", "gc_stats=1", "stats=true"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -647,10 +585,8 @@ timeout_ms = 30000
 name = "map_chunks.nvm"
 tier = "slow"
 desc = "The reference output of map_chunks on the node VM: map, filter and `each` over arrays of thousands of elements with light, recursive and module-operator element functions, an empty and a one-element array."
-kind = "behavior"
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["${case}", "${run_nvm}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "light 60000 0 4 199 399 3421445\nkept 17142 3 59994 31038796\nsteps 4000 0 111 113 932314209\nroots 3000 0 2999 534809138\nedge 0 [6]\ndone\n"
 timeout_ms = 30000
@@ -658,10 +594,8 @@ timeout_ms = 30000
 [[tests]]
 name = "map_chunks.prl"
 desc = "The same output under PRL with 4 workers, where the element rounds run in parallel ranges the bytecode image hands out. The two maps whose element function recurses or calls a module operator run inside those ranges too, so no prl scope reaches the granularity rule: a profile build's task graph count is zero."
-kind = "behavior"
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -684,10 +618,8 @@ timeout_ms = 30000
 [[tests]]
 name = "map_chunks.prl_one_worker"
 desc = "The same output under PRL with one worker: every element runs on the calling thread and no task graph is started."
-kind = "behavior"
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "1", "${case}", "${run_prl_gc_stats1}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
@@ -711,10 +643,8 @@ timeout_ms = 30000
 name = "map_chunks.prl_gc_stress"
 tier = "slow"
 desc = "map_chunks under PRL with a verified major collection at every safepoint the scheduler polls: the ranges of several workers write into one result array while the collector moves it."
-kind = "behavior"
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
-expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 expect_stdout_exact = "light 60000 0 4 199 399 3421445\nkept 17142 3 59994 31038796\nsteps 4000 0 111 113 932314209\nroots 3000 0 2999 534809138\nedge 0 [6]\ndone\n"
 timeout_ms = 120000
@@ -723,12 +653,10 @@ timeout_ms = 120000
 name = "concurrent_readers_of_a_call_box"
 tier = "slow"
 desc = "Two readers of one box that a call made, with an operator that has an edge to neither: the plan holds the box at the call that made it and hands one reference on at each reader's own position. The only value row of that graph is the box at the call: each reader answers a scalar the count does not own, so no row stands at a handoff. The box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`)."
-kind = "behavior"
 case = "../../../cases/para/core/concurrent_readers_of_a_call_box.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
@@ -775,11 +703,9 @@ timeout_ms = 60000
 name = "closure_capture_gives_its_box_back"
 tier = "slow"
 desc = "A box a closure carries, in a program that keeps nothing else: the closure makes the box, captures it, reads it twice and is dropped when `main` returns. The closure holds a count on the captured reference, so the box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`); the four back ends agree."
-kind = "behavior"
 case = "../../../cases/para/core/closure_capture_gives_its_box_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc-check", "foreign", "${case}", "${backend}"]
-expect_exit = 0
 backends_agree = ["exit_code"]
 verify_script = """
 ({ input, assert }) => {
@@ -801,12 +727,10 @@ timeout_ms = 60000
 name = "call_box_gives_its_boxes_back"
 tier = "slow"
 desc = "Under `--gc kind=count`, ten boxes a call makes on the rounds of a list comprehension, each read once: every box's count returns after its read, so the run reads created=10, released=10, live=0 and the comprehension still prints 10."
-kind = "behavior"
 case = "../../../cases/para/core/call_box_gives_its_boxes_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
@@ -828,12 +752,10 @@ timeout_ms = 60000
 name = "call_box_before_loop_gives_its_box_back"
 tier = "slow"
 desc = "Under `--gc kind=count`, a box a call makes before a loop, read on every round and by nothing after the loop: its give-back waits at the loop's exit, so the three rounds print box 0 and the count reads created=1, released=1, live=0."
-kind = "behavior"
 case = "../../../cases/para/core/call_box_before_loop_gives_its_box_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
@@ -855,12 +777,10 @@ timeout_ms = 60000
 name = "loop_exit_gives_its_box_back"
 tier = "slow"
 desc = "Under `--gc kind=count`, a box made before a loop and read on every round, with no read after the loop: the count's give-back waits at the loop's exit and runs once there, so the three rounds print box 0 and the run reads created=1, released=1, live=0."
-kind = "behavior"
 case = "../../../cases/para/core/loop_exit_gives_its_box_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
@@ -882,12 +802,10 @@ timeout_ms = 60000
 name = "nested_loop_exit_gives_its_box_back_once"
 tier = "slow"
 desc = "Under `--gc kind=count`, a box read inside an inner loop and by nothing after either loop: its give-back belongs to the outer loop's exit, so it runs once after the last round that can read the value; the rounds print nothing and the run reads created=1, released=1, live=0."
-kind = "behavior"
 case = "../../../cases/para/core/nested_loop_exit_gives_its_box_back_once.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
@@ -909,12 +827,10 @@ timeout_ms = 60000
 name = "box_read_after_nested_loops_gives_its_box_back"
 tier = "slow"
 desc = "Under `--gc kind=count`, a box read from inside two nested loops and again after both: the give-back belongs to the outer loop's exit, the read after the loops finds the box and prints 4, and the run reads created=1, released=1, live=0."
-kind = "behavior"
 case = "../../../cases/para/core/box_read_after_nested_loops_gives_its_box_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
@@ -936,7 +852,6 @@ timeout_ms = 60000
 name = "loop_fault_gives_its_box_back"
 tier = "slow"
 desc = "Under `--gc kind=count`, the give-back at a loop's exit on the path that leaves the loop by a fault inside a round: the box is made before the loop, read on every round and by nothing after it, and the third round divides by zero after the read. The fault path must give its count back before the run exits: created=1, released=1, live=0, disposed=0."
-kind = "behavior"
 case = "../../../cases/para/core/loop_fault_gives_its_box_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
@@ -965,12 +880,10 @@ timeout_ms = 60000
 name = "box_of_a_round_gives_each_box_back"
 tier = "slow"
 desc = "Under `--gc kind=count`, a box a call makes inside each round of a loop, the cell keeping the newest and the read after the loop taking it: one box is made before the loop and one in each of three rounds, every one gives its count back, the read after the loop prints 2, and the run reads created=4, released=4, live=0."
-kind = "behavior"
 case = "../../../cases/para/core/box_of_a_round_gives_each_box_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const said = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
@@ -992,12 +905,10 @@ timeout_ms = 60000
 [[tests]]
 name = "ref_after_each_read_write_t4"
 desc = "An each whose body reads and writes a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_read_write.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
-kind = "behavior"
 case = "../../../cases/para/core/ref_after_each_read_write.cml"
 backends = ["nvm", "fvm", "prl"]
 args = ["-t", "4", "${case}", "${backend}"]
 cores = 4
-expect_exit = 0
 expect_stdout_exact = "A\n1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1005,11 +916,9 @@ timeout_ms = 60000
 [[tests]]
 name = "ref_after_each_read_write_t1"
 desc = "An each whose body reads and writes a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_read_write.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
-kind = "behavior"
 case = "../../../cases/para/core/ref_after_each_read_write.cml"
 backends = ["prl"]
 args = ["-t", "1", "${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "A\n1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1017,12 +926,10 @@ timeout_ms = 60000
 [[tests]]
 name = "ref_after_each_read_t4"
 desc = "An each whose body only reads a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_read.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
-kind = "behavior"
 case = "../../../cases/para/core/ref_after_each_read.cml"
 backends = ["nvm", "fvm", "prl"]
 args = ["-t", "4", "${case}", "${backend}"]
 cores = 4
-expect_exit = 0
 expect_stdout_exact = "A\n5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1030,11 +937,9 @@ timeout_ms = 60000
 [[tests]]
 name = "ref_after_each_read_t1"
 desc = "An each whose body only reads a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_read.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
-kind = "behavior"
 case = "../../../cases/para/core/ref_after_each_read.cml"
 backends = ["prl"]
 args = ["-t", "1", "${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "A\n5\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1042,12 +947,10 @@ timeout_ms = 60000
 [[tests]]
 name = "ref_after_each_write_t4"
 desc = "An each whose body only writes a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_write.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
-kind = "behavior"
 case = "../../../cases/para/core/ref_after_each_write.cml"
 backends = ["nvm", "fvm", "prl"]
 args = ["-t", "4", "${case}", "${backend}"]
 cores = 4
-expect_exit = 0
 expect_stdout_exact = "A\n7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1055,11 +958,9 @@ timeout_ms = 60000
 [[tests]]
 name = "ref_after_each_write_t1"
 desc = "An each whose body only writes a Ref, then a read of that Ref after the each (`test/cases/para/core/ref_after_each_write.cml`): the Ref is given back once, where the each leaves, not where a node of its body stands in the execution order, so the read after it finds the box on every back end."
-kind = "behavior"
 case = "../../../cases/para/core/ref_after_each_write.cml"
 backends = ["prl"]
 args = ["-t", "1", "${case}", "${backend}"]
-expect_exit = 0
 expect_stdout_exact = "A\n7\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1067,13 +968,11 @@ timeout_ms = 60000
 [[tests]]
 name = "each_block_frame_carries_reads"
 desc = "At `-t 8` the rounds of an `each` run in parallel ranges on the pool, and the frame each range builds carries what its rounds read and not the slots a round binds itself. Four shapes put a value on both sides of that line, and the values are the ones the same program gives when the rounds run one at a time, judged on the Debug build whose pool marks a slot never written."
-kind = "behavior"
 case = "../../../cases/para/core/each_block_frame_carries_reads.cml"
 args = ["-t", "8", "${case}", "std::prl"]
 cores = 8
 build = ["debug"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "[7, 8, 9, 10, 11, 12, 13, 14]\n[]\n[17, 27, 37]\n[[0, 1, 2], [10, 11, 12], [20, 21, 22], [30, 31, 32]]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
@@ -1081,24 +980,20 @@ timeout_ms = 120000
 [[tests]]
 name = "each_block_frame_carries_reads.one_thread"
 desc = "The same program at one thread: the rounds run one at a time, and the values are the ones the eight-thread entry expects; the control for the frame-carry reading."
-kind = "behavior"
 case = "../../../cases/para/core/each_block_frame_carries_reads.cml"
 args = ["-t", "1", "${case}", "std::prl"]
 cores = 1
 build = ["debug"]
 backends = ["prl"]
-expect_exit = 0
 expect_stdout_exact = "[7, 8, 9, 10, 11, 12, 13, 14]\n[]\n[17, 27, 37]\n[[0, 1, 2], [10, 11, 12], [20, 21, 22], [30, 31, 32]]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
 [[tests]]
 name = "map_effects_reach_every_round.one_thread"
 desc = "An element function with an effect -- it counts itself into a `Ref` -- passed to `map` and `filter` on an array and on a range, run at one thread on every back end. Every round's effect happens exactly once and the result is by position, on all four."
-kind = "behavior"
 case = "../../../cases/para/core/map_effects_reach_every_round.cml"
 args = ["-t", "1", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "map rounds = 4\n[2, 4, 6, 8]\nfilter rounds = 8\n[2, 4]\nrange map rounds = 12\n[10, 11, 12, 13]\nrange filter rounds = 18\n[1, 3, 5]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
@@ -1106,12 +1001,10 @@ timeout_ms = 120000
 [[tests]]
 name = "map_effects_reach_every_round.four_threads"
 desc = "The same four calls at four threads, on each of the four back ends: the reading is the same one as at one thread -- the effects all happen, exactly once each, and the positions are the rounds'. How the parallel back end blocks and orders the rounds is not read by this entry."
-kind = "behavior"
 case = "../../../cases/para/core/map_effects_reach_every_round.cml"
 args = ["-t", "4", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 cores = 4
-expect_exit = 0
 expect_stdout_exact = "map rounds = 4\n[2, 4, 6, 8]\nfilter rounds = 8\n[2, 4]\nrange map rounds = 12\n[10, 11, 12, 13]\nrange filter rounds = 18\n[1, 3, 5]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
@@ -1119,11 +1012,9 @@ timeout_ms = 120000
 [[tests]]
 name = "each_body_two_chains.prl_jit_one_thread"
 desc = "An EACH whose body is two independent calls, run by the bytecode image's JIT at one thread: the graph carries chain instructions, the compiled activation leaves to its driver at each one, and the value is the one the interpreters give (87)."
-kind = "behavior"
 case = "../../../cases/para/core/each_body_two_chains.cml"
 args = ["-t", "1", "${case}", "${run_prl_jit}"]
 cores = 1
-expect_exit = 0
 expect_stdout_exact = "87\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1131,11 +1022,9 @@ timeout_ms = 60000
 [[tests]]
 name = "each_body_two_chains.prl_jit_four_threads"
 desc = "The same chain-carrying graph at four threads: the compiled chains leave to the driver at the fork instruction, the workers run the chain, and the value is still 87."
-kind = "behavior"
 case = "../../../cases/para/core/each_body_two_chains.cml"
 args = ["-t", "4", "${case}", "${run_prl_jit}"]
 cores = 4
-expect_exit = 0
 expect_stdout_exact = "87\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1143,11 +1032,9 @@ timeout_ms = 60000
 [[tests]]
 name = "independent_pair_fork.prl_jit_four_threads"
 desc = "Two independent calls of fib in one expression, run by the parallel host's JIT at four threads: the fork instruction of the compiled graph leaves to the driver, the second call is offered as a chain, and the value is the linear back ends' 17711."
-kind = "behavior"
 case = "../../../cases/para/core/independent_pair_fork.cml"
 args = ["-t", "4", "${case}", "${run_prl_jit}"]
 cores = 4
-expect_exit = 0
 expect_stdout_exact = "17711\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1155,11 +1042,9 @@ timeout_ms = 60000
 [[tests]]
 name = "each_body_two_chains.prl_jit_compiled_framed"
 desc = "The same EACH graph with the JIT's own log on: the compiled graph that carries the fork is compiled as framed code, not as frameless code that would have no frame to hand a chain."
-kind = "behavior"
 case = "../../../cases/para/core/each_body_two_chains.cml"
 args = ["-t", "4", "--log-level", "info", "--log-include", "JIT", "--log-preset", "none", "${case}", "${run_prl_jit}"]
 cores = 4
-expect_exit = 0
 expect_output_contains = ["compiled & cached graph 'main' as framed code", "87"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -1168,11 +1053,9 @@ timeout_ms = 60000
 name = "each_graph_draft_store.prl_two_threads"
 tier = "slow"
 desc = "Two workers run rounds that each build a gradient draft in their own session and drop it, with the graph space's collector forced to a small limit so drafts end while the other worker is still ending one; the count printed is the rounds that ran. This is the two-thread draft build-and-drop case the thread sanitizer reads."
-kind = "behavior"
 case = "../../../cases/para/core/each_graph_draft_store.cml"
 args = ["--gc", "graph_mb=1", "-t", "2", "${case}", "${run_prl}"]
 cores = 2
-expect_exit = 0
 expect_stdout_exact = "8\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
@@ -1180,11 +1063,9 @@ timeout_ms = 120000
 [[tests]]
 name = "loop_state_call_handoff_count"
 desc = "A call in a loop body passes the loop's state port (`p = f(p)`, `p = f(p, p)`, and a call whose result is dropped while the state is returned unchanged), at 0, 1 and 3 rounds. Under count mode every counted callee formal has one Handoff row at the call, and the output matches mark-sweep."
-kind = "behavior"
 case = "../../../cases/para/core/loop_state_call_handoff.cml"
 args = ["--gc", "kind=count", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "0 0 0\n1 1 0\n3 3 0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
@@ -1192,11 +1073,9 @@ timeout_ms = 120000
 [[tests]]
 name = "loop_state_call_handoff_mark_sweep"
 desc = "The same three loop-state call shapes at 0, 1 and 3 rounds with the default mark-sweep collector: the output the count-mode entry must match on all four back ends."
-kind = "behavior"
 case = "../../../cases/para/core/loop_state_call_handoff.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
 expect_stdout_exact = "0 0 0\n1 1 0\n3 3 0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000

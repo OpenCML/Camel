@@ -1,18 +1,21 @@
 tier = "fast"
 
-[[tests]]
-name = "prl.plan_chains_are_runs"
+[defaults]
 kind = "behavior"
-tier = "fast"
-build = ["release"]
-desc = "`test::plan_chains` prints one `PLANCHAINS` line per region and per chain. Every region of this program names its chains in runs, so the plan's linear order is arranged chain by chain; read on the four back ends, which all walk that one plan and end the same way."
 case = "../../../cases/para/core/map_ordered_effects.cml"
-args = ["${case}", "test::plan_chains", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stderr_normalized"]
+args = ["${case}", "test::plan_chains", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
+
+[[tests]]
+name = "prl.plan_chains_are_runs"
+tier = "fast"
+build = ["release"]
+desc = "`test::plan_chains` prints one `PLANCHAINS` line per region and per chain. Every region of this program names its chains in runs, so the plan's linear order is arranged chain by chain; read on the four back ends, which all walk that one plan and end the same way."
+args = ["${case}", "test::plan_chains", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stderr_normalized"]
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
@@ -43,15 +46,10 @@ assert(forks >= 1, `no region of this plan holds more than one chain, so nothing
 
 [[tests]]
 name = "prl.plan_chains_which_nodes_moved"
-kind = "behavior"
 tier = "fast"
 desc = "`test::plan_chains` prints, for every region, how many nodes that name no step the chain order had to move, and for every graph a digest of the order the plan has. This program's plan is already arranged chain by chain, so no node moved; the digest is the reading a later change is compared against."
-case = "../../../cases/para/core/map_ordered_effects.cml"
 args = ["${case}", "test::plan_chains", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
@@ -79,14 +77,9 @@ for (const line of digests) {
 
 [[tests]]
 name = "prl.plan_chains_tail_chain_last"
-kind = "behavior"
 tier = "fast"
 desc = "`test::plan_chains` names the tail chain of the region that holds `work`'s tail call: the tail chain is the last chain of its region (`tailchain=<r>.<last> last=yes`), and the region's chains are laid out in runs. The plan's chain order puts the tail chain last; a plan that offered it or laid it among the other chains would name another chain, or fail the layout guard."
 case = "../../../cases/para/core/tail_chain_last.cml"
-args = ["${case}", "test::plan_chains", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
@@ -110,26 +103,16 @@ assert(summary !== undefined && summary.includes(' tails=') && summary.includes(
 
 [[tests]]
 name = "prl.plan_chains_refuse_a_chain_order_that_breaks_an_edge"
-kind = "behavior"
 tier = "fast"
 desc = "A two-step graph read with a plan whose one chain names the second step first although the second waits for the first on an order edge: `chainContiguousOrder` returns false and the reason names the edge: node 1 (origin 200, region 0, item 1) waits for node 0 (origin 100, region 0, item 0), which the order puts at 1 after it at 0."
-case = "../../../cases/para/core/map_ordered_effects.cml"
 args = ["${case}", "test::plan_chains_counterexample", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
 expect_stdout_contains = ["PLANCHAINS counterexample ok=no why=the node 1 (origin 200, step=yes, region 0, item 1) waits for 0 (origin 100, step=yes, region 0, item 0), which the order puts at 1 after it at 0"]
 
 [[tests]]
 name = "prl.fork_points_two_chains"
-kind = "behavior"
 tier = "fast"
 desc = "`test::plan_chains` on `fib(20) + fib(21)`: a region holds two independent chains that both feed one joining chain, the chain order already has every chain in one run and moves no node, and the region's chains are runs of the plan's order."
 case = "../../../cases/para/core/independent_pair_fork.cml"
-args = ["${case}", "test::plan_chains", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
@@ -163,14 +146,9 @@ for (const region of regions) {
 
 [[tests]]
 name = "prl.fork_points_three_chains"
-kind = "behavior"
 tier = "fast"
 desc = "`test::plan_chains` on `work`'s body (two independent calls and a tail call of their sum): the plan names a region with `chains=3`, its chains are runs of the plan's order, and the chain order already has every chain in one run (`chaincut ok=no why=the chains already run in the order the plan has`) and moves no node."
 case = "../../../cases/para/core/tail_chain_last.cml"
-args = ["${case}", "test::plan_chains", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')
@@ -195,14 +173,8 @@ assert(movedTotal === 0, `the plan's chain order moved ${movedTotal} nodes that 
 
 [[tests]]
 name = "prl.fork_points_crossed_order"
-kind = "behavior"
 tier = "fast"
 desc = "`test::plan_chains` on a program whose regions hold more than one chain: precedence between chains is recorded, no region has a crossing or a cycle, every region is laid out in runs, and the chain order already has every chain in one run with no node moved."
-case = "../../../cases/para/core/map_ordered_effects.cml"
-args = ["${case}", "test::plan_chains", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stdout.split('\n')

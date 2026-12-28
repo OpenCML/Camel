@@ -1,13 +1,15 @@
 tier = "fast"
 
+[defaults]
+kind = "behavior"
+case = "../../../cases/para/core/println_whole_lines.cml"
+expect_exit = 0
+
 [[tests]]
 name = "prl.stats_on"
-kind = "behavior"
 tier = "fast"
 desc = "`std::prl stats=true` prints the run's granularity account on stderr in a profile build: how many scopes reached the question, how many a free worker took, how many ran in place, and how many the `fanout_all` reading forced out. A release build does not write the line and the entry asserts the refusal line instead."
-case = "../../../cases/para/core/println_whole_lines.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
@@ -23,12 +25,9 @@ assert(input.normalized.stderr.includes('forced='), `no forced= field: ${input.n
 
 [[tests]]
 name = "prl.stats_off"
-kind = "behavior"
 tier = "fast"
 desc = "Without `stats=true` the run writes no granularity account line; the parameter is the pass's own setting."
-case = "../../../cases/para/core/println_whole_lines.cml"
 args = ["-t", "4", "${case}", "std::prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 assert(!input.normalized.stderr.includes('[prl] grain:'), `unexpected grain line: ${input.normalized.stderr}`)

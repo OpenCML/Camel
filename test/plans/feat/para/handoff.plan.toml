@@ -10,6 +10,7 @@ args = ["${case}", "${backend}"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_output_not_contains = ["not reached", "Segmentation fault", "dumped core"]
 timeout_ms = 60000
+expect_exit = 0
 
 [[tests]]
 name = "shapes"
@@ -18,7 +19,6 @@ desc = "Serial graphs called from graphs of the scheduler, as map/filter element
 case = "../../../cases/para/handoff/shapes.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 
 [[tests]]
@@ -27,7 +27,6 @@ tier = "slow"
 desc = "Under `std::prl` the serial graphs ran as bytecode: in a profile build the hand-off's statistics line shows the compiled graphs, hosted calls and interpreters, and this entry asserts that at least seven graphs compiled and hosted calls were made. A release build writes no statistics line and the entry asserts the counts-not-recorded line instead."
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // Release and the profile build each give this entry one reading, and exactly one: the
@@ -49,7 +48,6 @@ tier = "slow"
 desc = "The same with the default collector and a verified major collection at every safepoint."
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
-expect_exit = 0
 expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 
 [[tests]]
@@ -191,14 +189,11 @@ expect_output_contains = ["Index 105 is out of range"]
 name = "fault_after_caught.twenty_runs"
 tier = "slow"
 desc = "The caught fault of an earlier map does not stand in for the fault of the smallest index at four workers, over twenty consecutive runs: every run ends with index 105 and the same diagnosis, as a run decided by timing would not."
-kind = "behavior"
 tool = "node"
 case = "../../../cases/para/handoff/fault_after_caught_twenty.mjs"
 args = ["${case}", "--camel", "${camel}"]
-expect_exit = 0
 expect_stdout_contains = ["same minimal index in 20/20 runs: Index 105", "PASS"]
 expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 180000
 
 [[tests]]
@@ -209,7 +204,6 @@ case = "../../../cases/para/handoff/depth_across.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 envs = ["A=10", "B=986"]
-expect_exit = 0
 expect_stdout_starts_with = "start\n996\ndone\n"
 
 [[tests]]
@@ -236,7 +230,6 @@ case = "../../../cases/para/handoff/depth_across.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 envs = ["A=0", "B=996"]
-expect_exit = 0
 expect_stdout_starts_with = "start\n996\ndone\n"
 
 [[tests]]
@@ -259,7 +252,6 @@ name = "grain.four_threads"
 desc = "The repetition counters of the new path at four workers (`std::prl stats=true`): no graph reaches the prl granularity rule, so the scope fields read `asked=0 taken=0 in_place=0 forced=0`, while `each_asked>0`, `each_taken>0` and `each_split>=each_taken` on both sizes of the pair (`verify/grain_scale.mjs`); `taken + in_place + forced == asked` holds, `forced=0`, and `workers=4`."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
-expect_exit = 0
 verify_script_path = "./verify/grain_scale.mjs"
 verify_timeout_ms = 60000
 
@@ -268,7 +260,6 @@ name = "grain.one_thread"
 desc = "The same reading at one worker: the single-threaded path reaches no prl scope, so a profile build's line reads `asked=0 taken=0 in_place=0 forced=0 workers=1`; a release build asserts the counts-not-recorded line instead."
 case = "../../../cases/para/handoff/fork_cost.cml"
 args = ["-t", "1", "${case}", "std::prl", "stats=true"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // Release and the profile build each give this entry one reading, and exactly one: the
@@ -297,7 +288,6 @@ name = "grain.eight_threads"
 desc = "The same repetition reading at eight workers, on both sizes of the pair (`verify/grain_scale.mjs`): the scope fields stay `asked=0 taken=0 in_place=0 forced=0`, while `each_asked>0`, `each_taken>0` and `each_split>=each_taken`; `taken + in_place + forced == asked` holds, `forced=0`, and `workers=8`."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "8", "${case}", "std::prl", "stats=true"]
-expect_exit = 0
 verify_script_path = "./verify/grain_scale.mjs"
 verify_timeout_ms = 60000
 
@@ -307,7 +297,6 @@ cores = 4
 desc = "The width reading is the case's own: the entry declares `cores = 4`, so its process starts pinned to four cores, and the granularity line's `mask` must be 4 and `workers` no larger than it (and 4). A release build asserts the counts-not-recorded line instead."
 case = "../../../cases/para/core/map_chunks.cml"
 args = ["-t", "4", "${case}", "std::prl", "stats=true"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // Release and the profile build each give this entry one reading, and exactly one: the counts
@@ -338,7 +327,6 @@ desc = "Two independent calls are handed out and the first one's join raises its
 case = "../../../cases/para/handoff/fault_with_two_calls_out.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
 expect_stdout_starts_with = "Attempted division by zero.\n16\n"
 verify_script = """
 ({ input, assert }) => {
@@ -360,7 +348,6 @@ case = "../../../cases/para/handoff/fault_independent_effects.cml"
 args = ["-t", "4", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code"]
-expect_exit = 0
 timeout_ms = 20000
 verify_script = """
 ({ input, assert }) => {
@@ -381,7 +368,6 @@ name = "fault_independent_effects.one_thread"
 desc = "The same fault and independent call with one worker, where the thread runs both calls in place."
 case = "../../../cases/para/handoff/fault_independent_effects.cml"
 args = ["-t", "1", "${case}", "std::prl"]
-expect_exit = 0
 timeout_ms = 20000
 verify_script = """
 ({ input, assert }) => {
@@ -404,8 +390,6 @@ build = ["profile"]
 desc = "With one worker `std::prl` builds its image for every graph the program reaches; `scalar_grad` builds a gradient graph while it runs and calls it, and the interpreter appends that graph and its reachable helpers to the image. The profile build's hand-off statistics must count at least one `appended` graph; `std::fvm` compiles the same runtime graph in its late-bytecode table."
 case = "../../../cases/modules/autodiff/scalar_grad.cml"
 args = ["-t", "1", "${case}", "${run_prl_gc_stats1}"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-expect_exit = 0
 expect_stdout_contains = ["scalar_grad df=12.5 vg=(17.5, 12.5) dg=12.0"]
 verify_script = """
 ({ input, assert }) => {
@@ -424,8 +408,6 @@ build = ["profile"]
 desc = "The run-time graph of `runtime_graph_appended` under `std::prl jit=true`: `jit_append` keeps the gradient function value and calls it three times; the first call appends its graph, the second compiles it, the third runs the machine code. The profile statistics count one appended graph and the JIT reports it compiled and cached."
 case = "../../../cases/para/handoff/jit_append.cml"
 args = ["-vv", "-t", "1", "${case}", "std::prl", "jit=true", "gc_stats=1"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-expect_exit = 0
 expect_stdout_contains = ["jit_append 13.0 13.0 19.0"]
 verify_script = """
 ({ input, assert }) => {
@@ -444,8 +426,6 @@ build = ["profile"]
 desc = "The negative control for `runtime_graph_appended`: `test::commit_made_order` makes and publishes two graphs before the run, and no call of the program reaches the published one. The image is built for the program the pass hands on (the entry wrapper, `main` and the three functions it calls), so the appended count is zero and the image keeps its five entries."
 case = "../../../cases/opt/commit_checks/port_type.cml"
 args = ["-t", "1", "${case}", "test::commit_made_order", "${run_prl_gc_stats1}"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // `commit_made_order` prints its own reading, and the program's result is the value this case
@@ -464,8 +444,6 @@ desc = "`test::commit_made_order` publishes a made graph, then `test::commit_edi
 case = "../../../cases/opt/commit_checks/port_type.cml"
 args = ["-t", "1", "-o", "${test_tmp}/entry.txt", "${case}", "test::commit_made_order", "test::commit_edit_takes_int", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-expect_exit = 0
 expect_stdout_contains = ["commit_edit_takes_int: the commit published the edited graph"]
 verify_script = """
 async ({ input, assert }) => {
@@ -478,11 +456,9 @@ assert(value === '43', `the edited takes_int body did not run (the old program r
 [[tests]]
 name = "frame.bytes"
 desc = "`test::frame_bytes` walks every graph of the program and compares the three readings of a frame's byte size: `GCGraph::frameSize()`, `ActiveFrameStore::frameBytesOf(layout)` and the size cached at finalization. The absolute check adds a 48-byte header, 8 per storage slot, a four-byte count and borrow mark per slot, a loop-owned base's pointer and count word, and an 8-byte fault word, rounded to 8."
-kind = "behavior"
 build = ["release", "profile"]
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["${case}", "test::frame_bytes", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["FRAME_BYTES checked=", "agree=yes"]
 verify_script = """
 ({ input, assert }) => {
@@ -521,11 +497,9 @@ assert(summary === `FRAME_BYTES checked=${readings.length} agree=yes`, `the summ
 [[tests]]
 name = "frame.bytes.debug"
 desc = "The Debug reading of `frame.bytes`: the three readings agree and the absolute check holds on a Debug binary, where `sizeof(Frame)` is 56 (the Debug-only `debugSite_` and `debugThread_` fields on `rtdata::Object`) and the formula is `64 + 12 * storage`."
-kind = "behavior"
 build = ["debug"]
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["${case}", "test::frame_bytes", "std::nop"]
-expect_exit = 0
 expect_stdout_contains = ["FRAME_BYTES checked=", "agree=yes"]
 verify_script = """
 ({ input, assert }) => {
@@ -563,11 +537,9 @@ name = "grain.each_nested_range"
 tier = "slow"
 build = ["profile"]
 desc = "A repetition inside another repetition's round: the outer `each` reads a stream and is not split, while the inner `each` over three counted rounds runs in parallel ranges. In a profile build `each_asked>0`, `each_taken>0` and `each_split>=each_taken` with `workers=8`."
-kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml"
 args = ["--threads", "8", "${case}", "std::prl stats=true"]
 cores = 8
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const stderr = input.normalized.stderr
@@ -582,16 +554,13 @@ assert(eachTaken > 0, `each_taken=${eachTaken}: no range of the inner repetition
 assert(eachSplit >= eachTaken, `each_split=${eachSplit} is below each_taken=${eachTaken}: a taken range follows its split`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
 [[tests]]
 name = "grain.loop_collect_by_index"
-kind = "behavior"
 desc = "A LOOP whose body has two independent chains and whose rounds collect a value: under `std::prl` at eight workers the rounds are split into ranges and the collected array is read at every index. Round `i` computes `86*i + 61`, so a range whose tape is appended out of index order, or a round that does not run, changes the array at that index."
 case = "../../../cases/para/handoff/loop_collect_by_index.cml"
 args = ["-t", "8", "${case}", "std::prl"]
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -609,12 +578,10 @@ for (let i = 0; i < values.length; ++i) {
 name = "grain.loop_collect_taken"
 tier = "slow"
 build = ["profile"]
-kind = "behavior"
 desc = "The same split LOOP read from the profile build's own counters at eight workers: the rounds are collected by index, and `each_asked>0`, `each_taken>0`, `each_split>=each_taken`."
 case = "../../../cases/para/handoff/loop_collect_by_index.cml"
 args = ["-t", "8", "${case}", "std::prl", "stats=true"]
 cores = 8
-expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
@@ -637,5 +604,4 @@ assert(eachTaken > 0, `each_taken=${eachTaken}: no range of the LOOP was taken b
 assert(eachSplit >= eachTaken, `each_split=${eachSplit} is below each_taken=${eachTaken}: a taken range follows its split`)
 }
 """
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000

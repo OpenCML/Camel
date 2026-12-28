@@ -3,6 +3,11 @@ order = 352
 tier = "fast"
 tags = ["feat", "para"]
 
+[defaults]
+kind = "behavior"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
 # The plan of a graph version is a fact asked of the store once, not once per operator call or per
 # loop round. The first pair makes the same program call an operator n times, at two sizes; the
 # second pair runs a loop of n rounds with scalar states. Each pair reads the engine's own count of
@@ -10,11 +15,8 @@ tags = ["feat", "para"]
 [[tests]]
 name = "asks_stay_flat.tiny"
 desc = "Checks an operator called 10 times asks the store for its execution plan at most twice, and that at least 10 calls reach the plan; a profile build prints this run's own counts. In a release build the counts are not recorded and the entry asserts the refusal line instead."
-kind = "behavior"
 case = "../../../cases/para/core/plan_counts.cml"
 args = ["${case}", "std::fvm", "counts=true", "--arg", "n=10"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
@@ -36,11 +38,8 @@ timeout_ms = 20000
 [[tests]]
 name = "asks_stay_flat.large"
 desc = "Checks the same program at 1000 calls asks the store for its execution plan at most twice, and that more than 10 calls reach the plan; a profile build prints this run's own counts. In a release build the counts are not recorded and the entry asserts the refusal line instead."
-kind = "behavior"
 case = "../../../cases/para/core/plan_counts.cml"
 args = ["${case}", "std::fvm", "counts=true", "--arg", "n=1000"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
@@ -62,11 +61,8 @@ timeout_ms = 30000
 [[tests]]
 name = "loop_asks_stay_flat.tiny"
 desc = "Checks a loop of 10 rounds asks the fact store for the graph version's plan exactly 7 times, whatever the rounds do; in a profile build it prints this run's own counts. The companion entry `loop_asks_stay_flat.large` checks the same count at 1000 rounds, so together the two runs show the store's asks stay flat while the rounds grow. In a release build the counts are not recorded, and the entry asserts the refusal line instead."
-kind = "behavior"
 case = "../../../cases/para/core/plan_counts_loop.cml"
 args = ["${case}", "std::fvm", "counts=true", "--arg", "n=10"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 // Release and the profile build each give this entry one reading, and exactly one: the counts
@@ -87,11 +83,8 @@ timeout_ms = 20000
 [[tests]]
 name = "loop_asks_stay_flat.large"
 desc = "Checks the same loop at 1000 rounds asks the fact store for the graph version's plan exactly 7 times, whatever the rounds do; in a profile build it prints this run's own counts. The companion entry `loop_asks_stay_flat.tiny` checks the same count at 10 rounds, so together the two runs show the store's asks stay flat while the rounds grow. In a release build the counts are not recorded, and the entry asserts the refusal line instead."
-kind = "behavior"
 case = "../../../cases/para/core/plan_counts_loop.cml"
 args = ["${case}", "std::fvm", "counts=true", "--arg", "n=1000"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 // Release and the profile build each give this entry one reading, and exactly one: the counts

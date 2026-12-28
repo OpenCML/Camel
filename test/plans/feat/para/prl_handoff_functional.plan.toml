@@ -1,17 +1,19 @@
 tier = "fast"
 
-[[tests]]
-name = "prl.four_threads_shapes"
+[defaults]
 kind = "behavior"
-tier = "fast"
-desc = "The handoff shapes on four threads with `stats=true`: the threaded bytecode image forks the region chains without asking the prl grain rule, so a profile build writes `asked=0 taken=0 in_place=0 forced=0 workers=4`; a release build records none and the entry asserts the refusal line."
 case = "../../../cases/para/handoff/shapes.cml"
-args = ["-t", "4", "${case}", "std::prl", "stats=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 expect_exit = 0
-expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 expect_output_not_contains = ["double free", "Segmentation fault", "dumped core", "not reached"]
 timeout_ms = 60000
+
+[[tests]]
+name = "prl.four_threads_shapes"
+tier = "fast"
+desc = "The handoff shapes on four threads with `stats=true`: the threaded bytecode image forks the region chains without asking the prl grain rule, so a profile build writes `asked=0 taken=0 in_place=0 forced=0 workers=4`; a release build records none and the entry asserts the refusal line."
+args = ["-t", "4", "${case}", "std::prl", "stats=true"]
+expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 verify_script = """
 ({ input, assert }) => {
 const refused = input.normalized.stderr.includes('not recorded: ') && input.normalized.stderr.includes('kept only by a profile build')
@@ -29,28 +31,18 @@ assert(taken + inPlace + forced === asked, `taken+in_place+forced=${taken + inPl
 
 [[tests]]
 name = "prl.nested_depth_three"
-kind = "behavior"
 tier = "fast"
 desc = "Parallelism three levels deep: an outer `map`'s element runs a `map` whose elements run one more. The total over the product of the three ranges is 432, independent of which worker ran what."
 case = "../../../cases/para/prl/nested_three_deep.cml"
 args = ["-t", "4", "${case}", "${run_prl}"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-expect_exit = 0
 expect_stdout_exact = "nested total: 432\n"
-expect_output_not_contains = ["double free", "Segmentation fault", "dumped core", "not reached"]
-timeout_ms = 60000
 
 [[tests]]
 name = "prl.gc_stress_major"
-kind = "behavior"
 tier = "fast"
 desc = "The same with the default collector and a verified major collection at every safepoint, four workers: `gave_up=0` and the case's output."
-case = "../../../cases/para/handoff/shapes.cml"
 args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl_gc_stats1}"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-expect_exit = 0
 expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
-expect_output_not_contains = ["double free", "Segmentation fault", "dumped core", "not reached"]
 timeout_ms = 120000
 verify_script = """
 ({ input, assert }) => {

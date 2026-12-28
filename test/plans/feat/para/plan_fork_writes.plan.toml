@@ -1,35 +1,27 @@
-[[tests]]
-name = "para.plan_fork_writes_conflict"
+[defaults]
 kind = "behavior"
-tier = "fast"
-desc = "The plan's write proof on a graph of three steps: two OPER steps and a wait GATE that shares the first step's slot 7 and waits for the second. The plan refuses to fork the graph (chains 0 and 2 write slot 7), reports the conflict and keeps one chain; the natural cut is three chains."
 case = "../../../cases/para/core/loop_shared_state.cml"
 args = ["${case}", "test::plan_fork_writes", "std::nop"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
+
+[[tests]]
+name = "para.plan_fork_writes_conflict"
+tier = "fast"
+desc = "The plan's write proof on a graph of three steps: two OPER steps and a wait GATE that shares the first step's slot 7 and waits for the second. The plan refuses to fork the graph (chains 0 and 2 write slot 7), reports the conflict and keeps one chain; the natural cut is three chains."
 expect_stdout_contains = ["FORKWRITES natural chains=3 sequential=0", "FORKWRITES synthetic graph=plan_fork_writes region=0 slot=7 chains=0,2", "sequential=1 chainCount=0 conflicts=1"]
 
 [[tests]]
 name = "para.plan_fork_writes_shared_state"
-kind = "behavior"
 tier = "fast"
 desc = "An `each` whose round has two chains reading one array: one appends to `base`, the other takes its length. The plan records the shared value (the loop node as the group's join) and the append the plan decides `copy`."
 case = "../../../cases/para/core/each_shared_array.cml"
-args = ["${case}", "test::plan_fork_writes", "std::nop"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
 expect_stdout_contains = ["FORKSHARED graph=main loop=0 value=2 returnAt=13 chains=0,1 updates=8:copy", "FORKSHARED summary graphs=2 records=1"]
 
 [[tests]]
 name = "para.plan_fork_writes_copies"
-kind = "behavior"
 tier = "fast"
 desc = "`camel inspect --copies` on the loop whose state `xs` is read by `len(xs)` and updated by `xs->append<0>` in one round: the loop-state rule answers `plan=copying` and the copying-form row reads `copied`; the loop-body group records the shared value and the update the plan decides `copy`."
-case = "../../../cases/para/core/loop_shared_state.cml"
 args = ["inspect", "--copies", "${case}"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 60000
 expect_stdout_contains = ["COPIES loop_shared_state.cml:14:20 append copied", "COPIES collect updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0"]
