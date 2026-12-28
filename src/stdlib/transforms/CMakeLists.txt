@@ -35,6 +35,7 @@ add_camel_module(
     transpose/members/call_func.cpp
     transpose/members/cast_copy.cpp
     transpose/members/data.cpp
+    transpose/members/each.cpp
     transpose/members/fill.cpp
     transpose/members/gate.cpp
     transpose/members/loop.cpp

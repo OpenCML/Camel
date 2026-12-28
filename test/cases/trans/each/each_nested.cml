@@ -1,0 +1,29 @@
+/**
+ * Two layers of rounds: an `each` inside an `each`. Each layer transposes its own rounds and each
+ * round's cotangent goes back to its position in that layer's value; a value the rounds read from
+ * outside is accumulated across both layers by the merge trees (the inner layer's tree per outer
+ * round, the outer layer's tree over them). `grid`: 2 x 3 rounds over two counted spaces, each
+ * reading `w`, so at ones w's cotangent is 6. `pair`: the outer space is the array `xs` and the
+ * inner space a counted range of two; the round's element is used only through `x * 0.0` (which
+ * reads no value of `x`), and `w`'s cotangent at ones over a 2 x 2 value is 2 x 2 = 4.
+ */
+import rulesets.transpose
+import { transpose } from transforms
+
+func grid(w: f32) => f32[][] {
+    return each for i in range(0, 2, 1) do (each for j in range(0, 3, 1) do w + f32(i + j))
+}
+
+func pair(w: f32, xs: f32[]) => f32[][] {
+    return each for x in xs do (each for j in range(0, 2, 1) do w + x * 0.0)
+}
+
+func main() sync {
+    let a = transpose(grid)
+    let da = a([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]])
+    'grid dw={}'->format<da.0>->println
+
+    let b = transpose(pair)
+    let db = b([[1.0, 1.0], [1.0, 1.0]])
+    'pair dw={}'->format<db.0>->println
+}

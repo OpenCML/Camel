@@ -1,0 +1,34 @@
+/**
+ * `grad(vmap(f))` with `f(x) = x*x` at `x = [1, 2, 3]` -- the same program as
+ * `trans/cases/compositions/grad_vmap_f.cml`, run until the closure-capture transposition lands.
+ *
+ * The vmap lift's `vmap_add`/`vmap_mul` bodies call `map` with a closure that captures the two
+ * arrays (`func (i: int) => T { at(a, i) + at(b, i) }`). Skeleton 6.1 says a call of a closure is
+ * a call of its code with the captures as extra arguments -- the captures are inputs of the call
+ * and their cotangents are answers of the transposed callee -- and that step is not built yet.
+ * Until it is, the transpose refuses the call by name (`closure-captures`): the answer of `grad`
+ * would otherwise silently miss the cotangents that land on the capture ports. This refusal is
+ * pinned until the closure-call rule lands; the case is then removed and `compositions.grad_vmap_f`
+ * takes over with the value test 2, 4, 6.
+ */
+import { sum } from array
+import { grad } from vjp
+import rulesets.vmap
+import { vmap } from transforms
+
+func sq(x: f32) => f32 {
+    return x * x
+}
+
+with <batch: f32[]>
+func over_batch() => f32 {
+    return sum(vmap(sq)(batch))
+}
+
+func main() sync {
+    let xs: f32[] = [1.0, 2.0, 3.0]
+    let gs = grad(over_batch)<xs>()
+    println(gs[0])
+    println(gs[1])
+    println(gs[2])
+}

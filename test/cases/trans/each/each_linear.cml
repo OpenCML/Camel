@@ -1,0 +1,28 @@
+/**
+ * The transpose of a linear `each`, round by round: an array space and a counted interval space.
+ * Each round's cotangent goes back to the element at the round's position, so `each for x in xs do
+ * x * 2.0` transposes to `ct -> 2.0 * ct` (2, 4, 6 at [1, 2, 3]) and a body that reads a value the
+ * rounds read from outside (`w + f32(i + 1)`, a counted interval space) accumulates that value's
+ * cotangent by a merge tree over the rounds (sum of the cotangent's elements: 6 at [1, 2, 3]). The
+ * values are small integers, so every answer is exact.
+ */
+import rulesets.transpose
+import { transpose } from transforms
+
+func twice(xs: f32[]) => f32[] {
+    return each for x in xs do x * 2.0
+}
+
+func diag(w: f32) => f32[] {
+    return each for i in range(0, 3, 1) do w + f32(i + 1)
+}
+
+func main() sync {
+    let a = transpose(twice)
+    let da = a([1.0, 2.0, 3.0])
+    'twice d={} {} {}'->format<da.0[0], da.0[1], da.0[2]>->println
+
+    let b = transpose(diag)
+    let db = b([1.0, 2.0, 3.0])
+    'diag dw={}'->format<db.0>->println
+}

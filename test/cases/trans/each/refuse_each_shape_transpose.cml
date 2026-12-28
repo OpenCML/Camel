@@ -1,0 +1,19 @@
+/**
+ * The inner `each` reads `x`, a value the outer round computed out of the unshaped array `xs`. The
+ * transposed tree has to seed the escaped value's rounds with the zero of that value, and `f32[]`
+ * states no shape to write zeros of: `x` is an element of a parameter whose type leaves its length
+ * open. No zero can be written for the empty case, so the transpose refuses at the comprehension
+ * by name (`each-shape`) instead of inventing a length.
+ */
+import rulesets.transpose
+import { transpose } from transforms
+
+func pair(w: f32, xs: f32[]) => f32[][] {
+    return each for x in xs do (each for y in xs do x * 0.0 + y * 0.0 + w)
+}
+
+func main() sync {
+    let back = transpose(pair)
+    let d = back([[1.0, 1.0], [1.0, 1.0]])
+    'pair dw={}'->format<d.0>->println
+}
