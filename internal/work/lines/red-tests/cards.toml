@@ -28,3 +28,8 @@ done = "三问各交回：7 行结论+依据（修代码或改基线，规则 29
 id = "C-1216-1148"
 do = "1143 残件：benchmark 时钟漂移——time::timed/now() 自 3f273c763a0d 返回秒 float；c2_timed.cml、c2_cuda.py 10 源、transformer 2 源仍当纳秒整数（setup_ns:int、durations:int[]、C2_NS 驱动按 int 解析）。源与驱动一起改、不放松检查、避开 1140。"
 done = "这些源与驱动解析改到秒 float（或写清单位契约）后探针全 0 error；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1150"
+do = "标题「循环外的值每轮重传」：region_outline.cpp 的 uploadControl 取完公共区域后再往外提：当前区域是循环体且值定义在循环之外就提到循环所在区域，一层层提；遇 PICK 的臂停下（没选中的臂不传）；下载不动。"
+done = "hotspot 三档步数搬运次数相同（零轮若因此传一次，只把该步断言放宽为「不多于一轮上传次数、无内核」，不传则不动）；最小用例：循环外的值在循环体 if 臂内被段读，确认停在臂里；下载不动；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
