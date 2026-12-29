@@ -37,7 +37,7 @@ if (-not $Source) { $Source = Join-Path $PSScriptRoot 'camel-remote.ps1' }
 $script:failed = 0
 $script:checked = 0
 $script:skipped = 0
-$behaviourChecks = 22
+$behaviourChecks = 31
 
 function Check {
     param([string]$Name, [bool]$Ok, [string]$Detail = '')
@@ -60,6 +60,31 @@ Check 'the remote script carries the guard after setting the directory it writes
     'no line reading "$orphanGuard" right after orphan_dir'
 Check 'the exit trap that replaces the guard''s still ends the watchdog' `
     ([regex]::IsMatch($srcText, '(?s)finish_probe\(\) \{.*?\n\s*orphan_end\r?\n\}')) 'finish_probe does not call orphan_end'
+# The out/<tag> link a run puts in its checkout is removed by its normal cleanup; the guard's endings
+# take it on the ways out that never reach that line. These read the script for the wiring those endings
+# need -- the note the run sets before its guard, the note at each link it makes, and -Cancel's two
+# paths reading the note before the scratch that holds it goes -- since only a real run makes a link.
+Check 'the run names the out link note before the guard whose watchdog reads it' `
+    ([regex]::IsMatch($srcText, '(?m)^orphan_out_link=''[^''\r\n]*out-link''\r?\norphan_run_id=')) `
+    'the note path is not set before orphan_run_id'
+Check 'the -NoBuild search writes the note for the out link it makes' `
+    ([regex]::IsMatch($srcText, '(?m)^\s*\[ -n "`\$\{orphan_out_link:-\}" \] && printf ''%s\\n'' "`\$R/out/\$verifyTag" > "`\$orphan_out_link"\r?$')) `
+    'no note for the -NoBuild out link'
+Check 'the kept-install switch writes the note for the out link it makes' `
+    ([regex]::IsMatch($srcText, '(?m)^\s*\[ -n "`\$\{orphan_out_link:-\}" \] && printf ''%s\\n'' "`\$at/out/`\$tag" > "`\$orphan_out_link"\r?$')) `
+    'no note for the kept-install out link'
+Check 'the -Cancel record-only path drops the out link before the scratch goes' `
+    ([regex]::IsMatch($srcText, '(?m)^\s*orphan_out_link="`\$sdir/out-link"\r?\n\s*orphan_drop_out_link\r?\n\s*\[ -n "`\$run_id" \] && rm -rf -- "`\$sdir"')) `
+    'the record-only path does not clean the link before removing the scratch'
+Check 'the -Cancel path names the note before the watchdog it hands the run to' `
+    ([regex]::IsMatch($srcText, '(?m)^orphan_out_link="`\$sdir/out-link"\r?\n# Zero as the reader:')) `
+    'the note is not set before the watchdog call'
+Check 'the -Cancel path drops the out link before the scratch when the checkout is free' `
+    ([regex]::IsMatch($srcText, '(?s)-Cancel: the checkout is free".*?\n\s*orphan_drop_out_link\r?\n\s*\[ -n "`\$run_id" \] && rm -rf -- "`\$sdir"')) `
+    'the checkout-is-free path does not clean the link before removing the scratch'
+Check 'the out link cleanup only unlinks a symlink and never its target' `
+    ([regex]::IsMatch($guard, '(?s)orphan_drop_out_link\(\) \{.*?\[ -L "\$link" \].*?rm -f -- "\$link".*?\}')) `
+    'the guard cleanup does not check the note names a symlink before unlinking it'
 
 # The lock the guard exists for is a `flock` on fd 6 of the run's shell, and the kernel gives it back
 # when the last descriptor on it closes. A child that inherits fd 6 therefore holds that lock after
@@ -157,6 +182,10 @@ if (-not $canRun) {
     # The guard as shipped: it begins itself at the top of whatever sources it, taking its starter from
     # `$PPID` exactly as the top of the remote script does.
     WriteLf (Join-Path $scratch 'guard.sh') ($guard + "`n")
+    # The guard's functions without the line that starts it on the caller: -Cancel runs
+    # `orphan_watch 0 <holder>` itself, and case J drives that same call beside a run.
+    $guardFns = (($guard -split "`n") | Where-Object { $_.TrimEnd("`r") -ne 'orphan_begin "$PPID"' }) -join "`n"
+    WriteLf (Join-Path $scratch 'guardfn.sh') ($guardFns + "`n")
 
     # The stub run: the guard on top as in the remote script, then a child that stays, a grandchild,
     # and one in its own session; each records its pid. Then it waits, like a run queued for a slot.
@@ -248,6 +277,38 @@ orphan_dir="__W__/runs"
 . "__W__/guard.sh"
 for i in 1 2 3 4 5 6 7 8; do echo "slow $i"; sleep 1; done
 echo "__CAMEL_REMOTE_EXIT__=0"
+'@ -replace '__W__', $w)
+
+    # A run that puts an install link in its checkout (out/latest toward a kept copy) and writes the
+    # note the guard's endings read. The two ways a run can be ended from outside are tried on it:
+    # -Cancel's watchdog (case J) and the run's own watchdog when its reader goes away (case K).
+    WriteLf (Join-Path $scratch 'linkrun.sh') (@'
+set -u
+orphan_dir="__W__/runs"
+orphan_out_link="__W__/out-link"
+. "__W__/guard.sh"
+mkdir -p "__W__/checkout/out" "__W__/kept"
+echo kept > "__W__/kept/product"
+ln -s "__W__/kept" "__W__/checkout/out/latest"
+printf '%s\n' "__W__/checkout/out/latest" > "$orphan_out_link"
+echo $$ > "__W__/pid.link_run"
+sleep 300
+'@ -replace '__W__', $w)
+
+    # A run that refuses early, after it has put its link in the checkout: its exit goes through
+    # the guard's exit trap, not the normal cleanup line that removes the link.
+    WriteLf (Join-Path $scratch 'earlyexit.sh') (@'
+set -u
+orphan_dir="__W__/runs"
+orphan_out_link="__W__/out-link"
+. "__W__/guard.sh"
+mkdir -p "__W__/checkout/out" "__W__/kept" "__W__/real/out/latest"
+echo kept > "__W__/kept/product"
+echo real > "__W__/real/out/latest/file"
+ln -s "__W__/kept" "__W__/checkout/out/latest"
+printf '%s\n' "__W__/checkout/out/latest" "__W__/real/out/latest" > "$orphan_out_link"
+echo "refusing: the run ends before its normal cleanup"
+exit 4
 '@ -replace '__W__', $w)
 
     WriteLf (Join-Path $scratch 'drive.sh') (@'
@@ -426,6 +487,48 @@ alive "$(pid_of run)" && res i_waits 1 || res i_waits 0
 sleep 10
 alive "$(pid_of run)" && res i_gone 0 || res i_gone 1
 killall_recorded
+
+# J: -Cancel's way of ending a run -- its watchdog (reader zero) ends a run that put out/latest in
+# its checkout. The link goes; the kept copy it pointed at stays.
+quiesce; rm -rf "$W/runs" "$W/checkout" "$W/kept" "$W/real"; rm -f "$W"/pid.* "$W/out-link"
+bash -c "bash $W/linkrun.sh > $W/j.out 2> $W/j.err & wait" &
+reader=$!
+for i in $(seq 1 40); do [ -s "$W/pid.link_run" ] && break; sleep 0.25; done
+if [ -L "$W/checkout/out/latest" ]; then res j_linked 1; else res j_linked 0; fi
+. "$W/guardfn.sh"
+orphan_out_link="$W/out-link"
+( orphan_watch 0 "$(pid_of link_run)" /dev/null )
+sleep 1
+if [ -e "$W/checkout/out/latest" ] || [ -L "$W/checkout/out/latest" ]; then res j_link_gone 0; else res j_link_gone 1; fi
+if [ -f "$W/kept/product" ]; then res j_kept 1; else res j_kept 0; fi
+kill -9 "$reader" 2>/dev/null
+killall_recorded
+
+# K: the reader goes away: the run's own watchdog ends it the same way, and the link goes too.
+# The attach wait case H exported is reset: this case is about the ending, not about a reader that
+# may come back.
+export CAMEL_ORPHAN_ATTACH_S=0
+quiesce; rm -rf "$W/runs" "$W/checkout" "$W/kept"; rm -f "$W"/pid.* "$W/out-link"
+bash -c "bash $W/linkrun.sh > $W/k.out 2> $W/k.err & wait" &
+reader=$!
+for i in $(seq 1 40); do [ -s "$W/pid.link_run" ] && break; sleep 0.25; done
+kill -9 "$reader" 2>/dev/null
+sleep 8
+if [ -e "$W/checkout/out/latest" ] || [ -L "$W/checkout/out/latest" ]; then res k_link_gone 0; else res k_link_gone 1; fi
+if [ -f "$W/kept/product" ]; then res k_kept 1; else res k_kept 0; fi
+killall_recorded
+
+# L: a run that ends early on its own (an early refusal) leaves through the exit trap; the link it
+# made goes, the install it points at stays, and a real out/<tag> directory the note names is left
+# alone -- only a symlink is the note's to remove.
+quiesce; rm -rf "$W/runs" "$W/checkout" "$W/kept" "$W/real"; rm -f "$W"/pid.* "$W/out-link"
+bash "$W/earlyexit.sh" > "$W/l.out" 2> "$W/l.err"
+rc=$?
+res l_rc $rc
+if [ -e "$W/checkout/out/latest" ] || [ -L "$W/checkout/out/latest" ]; then res l_link_gone 0; else res l_link_gone 1; fi
+if [ -f "$W/kept/product" ]; then res l_kept 1; else res l_kept 0; fi
+if [ -f "$W/real/out/latest/file" ]; then res l_real_kept 1; else res l_real_kept 0; fi
+killall_recorded
 '@ -replace '__W__', $w)
 
     $raw = if ($OnHost) {
@@ -459,6 +562,15 @@ killall_recorded
     Check 'connection lost: the host log names the reader that took over' ($r['h_logged'] -eq 1) $detail
     Check 'connection lost and nobody back yet: the run is still there' ($r['i_waits'] -eq 1) $detail
     Check 'connection lost and nobody came back: the run is ended' ($r['i_gone'] -eq 1) $detail
+    Check 'a run''s out link is in its checkout while it runs' ($r['j_linked'] -eq 1) $detail
+    Check '-Cancel''s ending: the out link the run put in the checkout is gone' ($r['j_link_gone'] -eq 1) $detail
+    Check '-Cancel''s ending: the kept copy the link pointed at is still there' ($r['j_kept'] -eq 1) $detail
+    Check 'reader gone: the run''s own watchdog takes the out link away' ($r['k_link_gone'] -eq 1) $detail
+    Check 'reader gone: the kept copy the link pointed at is still there' ($r['k_kept'] -eq 1) $detail
+    Check 'a run that refuses early: the out link it made is gone' ($r['l_link_gone'] -eq 1) $detail
+    Check 'a run that refuses early: the kept copy the link pointed at is still there' ($r['l_kept'] -eq 1) $detail
+    Check 'a run that refuses early: a real out/<tag> directory the note named is left alone' ($r['l_real_kept'] -eq 1) $detail
+    Check 'a run that refuses early keeps its own exit code' ($r['l_rc'] -eq 4) $detail
 }
 
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue } else { Write-Host "kept: $scratch" }
