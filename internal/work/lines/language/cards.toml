@@ -27,11 +27,6 @@ do = "紧接修 1089（D-1229-112，不撤回）：overload_candidates.cpp bring
 done = "四例原文：①②③按没导入拒绝且换序同；④tensor 只指用户模块；写没写 import 同路；1089 用例输出不变；冷热编译同判；src/compile 净行数不增；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1141"
-do = "docs/reference/expressions.cn.md:233 示例编不过（UnexpectedToken 'apply'）→ 按现语法/语义把该页示例改到能编、不放松检查；等车道空出来做，不单设人。"
-done = "该页示例过 gate-static；文字/语义按现语言写对；规则 29/30（若动期望单列）；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1142"
 do = "1129 红 A 比较处：resolveStage 的 exact 收窄按 expressions.cn.md:356 补齐——程序重载按写定方式接受操作数（!fits[i].enteredOnly）即优先于内建族规则，泛型程序候选也参与，builtinExact 保留；不按名挑 !、不加平局特判；底上 import tensor 的 Ambiguous 随之按 356 变程序胜。"
 done = "operator_overloads 三条绿；红 B 两例绿；1089 全部用例输出不变；D-1229-112 四例照旧；-Changed NEW 0 对届时表；规则 29/30（无期望改动也写明）；guards/AST/traces；树净/枝尖/底/merge-tree；改处 file:line 进交回。"
@@ -50,4 +45,3 @@ done = "规格 evaluation.cn.md 4/6.1/6.9/9/10.2；五条用例四后端过；�
 id = "C-1216-1156"
 do = "P145 exit 声明为写每一个资源：uses 收 *（=每一个资源、既读又写，走「没声明资源的原生算子」那条路，不另造一种；无子句的原生算子与 uses var * 同值）；process.cml 的 exit 改 uses var *、module.cpp 登记随改；建图/调度/后端不得出现 exit 名字，按名处理先后的删掉。"
 done = "println a; exit(0); println b 不写 sync、四后端只打印 a、退出码 0；写文件再 exit 文件内容在；if 臂里 exit 前打印在、后不在；调用 exit 的函数传 uses only 只许 fs 的形参被拒；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
