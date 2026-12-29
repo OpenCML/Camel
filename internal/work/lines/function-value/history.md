@@ -570,3 +570,6 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-29T15:20+08:00 1132 归因：① 是交付表变大（与 ②③ 同根），甲/乙打印未出；1132 走 0 号槽
 - lane-nvm-residual：`-vv Specialize FUNC` 批前（fn-values-r2=`a12659664e`）与批后（`a91fad4a30`，含 1084+956）都打出 `prelude::fold<f32[], float, pure>`(node 3，期望那 1 条) 与 `prelude::last_or<float>`(node 12，`sum64` 特化副本 `fold<…>$spec0` 体内 `->last_or<initial>` 再被特化)；批前 `specializations=1`、批后 2 → ① 不是新特化，是第二张图留在交付表（经 `rememberSpecialization`→程序表；`pruneSpecializations`(draft_session.cpp:3382) 的 Keep 谓词按交付表有无判）。②③ 同根（交付闭包变大）；待打印 fold/inline 的 given 表与 prune 留哪条分甲乙；**16:00 未定位即撤 1084**。D-1229-123：1132 构建走 0 号槽、seat-1 代起（读数记 1132 枝）。
+
+## 2026-12-29T14:45+08:00 1132：given 打印改到 applyPassesDetailed（pass.cpp:3221）；探针待出表
+- lane-nvm-residual 更正：CLI 流水线走 `applyPassesDetailed`（given=`graphIdsHeld(*program)` 在 pass.cpp:3221，失败检查在 3414 用它），原加在 `applyRegisteredPass` 的 given 打印打不出（-RunCamel -vv 也不出）；已在 3221 补同一句（共 2 处）、clang++ -fsyntax-only rc 0、树稳。探针命令见 release history 14:50 交接条；round-1 的 4 张 `made=0 record=1` 来自 3414 检查（可靠）。出表后立刻判甲乙（fold given / inline given 各有没有 77–80）；15:30 仍无表则按已得结论给修法 + 撤 1084 后缝是否仍在；16:00 未定位即撤。
