@@ -2,3 +2,8 @@
 id = "C-1216-878"
 do = "promote 发布后调一句独立小脚本（失败记一行）：满 20h（读已落 daily-all 记录名与时间、不存状态）在发布提交起整树 slow（无 stress、并发 16、D-1216-30、11 条 profile 跟后）；截断剩项隔趟 -Jobs 16 点名补、两趟合表、剩的逐名录；落表/比新增用 slow-reds.mjs、known-reds 现成函数；30h 无新记录提醒读同一判据。"
 done = "promote 自测加例（满 20h 起、不满不起、脚本起不来不影响发布）；插件自测（带提交号记录能认出、30h 提醒读同一判据）；11 条 profile 跟在后面点名跑；不另存状态；落表/比上一份复用 slow-reds.mjs、known-reds 现成函数；报两趟用时与 CPU 前 20；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1136"
+do = "取消路径没清 host checkout 的 `out/latest` 符号链接（两次取消 run 后仍在）→ 下次 `-NoBuild` 选本树 out/latest、走 mtime 守卫、exit=4；取消时按正常退出清掉（只 unlink 符号链接、retained 不动），自测覆盖取消后 out/latest 不在。"
+done = "取消后 out/latest 与 out 清掉（retained 未动）；自测覆盖；guards/traces；树净/枝尖/merge-tree。"
