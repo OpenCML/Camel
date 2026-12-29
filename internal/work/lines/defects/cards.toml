@@ -6,8 +6,8 @@ after = ["C-1216-1029", "C-1216-1123"]
 
 [[card]]
 id = "C-1216-1110"
-do = "nested.confusion.nvm/.fvm 仍 XFAIL：jvp 拒体内造的函数值调用（jvp.cpp:4925–4941 JvpLift::liftCall；blame 39643240c5 卡 668）；known_fail_ends_when 已改 {prints…}、owner lane-defects。修到过或按名拒并摘 known_fail。"
-done = "nested.confusion nvm/fvm 通过或按名拒并记行；摘 known_fail 后 -Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+do = "nested.confusion.nvm/.fvm（＋confusion_two_captures）仍 XFAIL：jvp 拒体内造的函数值调用（liftCall）；目标算对，本卡只到「按名拒绝、不给错值」；期望值 d=1.0/d=10.0 不改，known_fail 与 known_fail_ends_when 留着、owner 改指 C-1216-1177。"
+done = "按名拒绝且不给错值（1177 ② 若有静默错值路径先改成拒绝再合）；期望值不改、known_fail 留着 owner 1177（规则 29 无放宽）；-Changed 对 398 表 NEW 0；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
 id = "C-1216-1123"
