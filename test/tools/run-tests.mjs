@@ -7281,6 +7281,33 @@ function leaveInFlight(id) {
 }
 
 /**
+ * What a run that is ended from outside was doing: a line per case that had started and not settled,
+ * with the last step it passed and how long ago that was. The results are printed in plan order, so
+ * one case that never comes back leaves every later result unprinted, and the log alone cannot say
+ * which case it was or whether it stood at the card's lock, at its probe or in its own process.
+ */
+export function unsettledCaseLines(entries, now) {
+    const lines = []
+    for (const { entry, clock, holdsGpuLock } of entries) {
+        if (entry.settled || clock.dependenciesDoneAt === undefined) continue
+        const steps = [
+            ['checking the result', clock.releasedAt],
+            ['running', clock.acquiredAt],
+            ['waiting for a slot', clock.preconditionAt],
+            ['at its probe', clock.probeAt],
+            ['waiting to start', clock.dependenciesDoneAt]
+        ]
+        const [step, since] = steps.find(([, at]) => at !== undefined)
+        if (step === 'waiting to start' && !holdsGpuLock) continue
+        lines.push(
+            `[ENDED] ${listedName(entry.plan, entry.test)}: ${step} for ${((now - since) / 1000).toFixed(1)} s` +
+                `${holdsGpuLock ? ', holding the GPU case lock' : ''}`
+        )
+    }
+    return lines
+}
+
+/**
  * The run's order: plan and test order, with the cases that run alone (`isSerial`), and the cases that
  * read the result of one, after all the others. A case that runs alone waits until every slot is back and
  * holds the queue behind it, so in the middle of a run it leaves the whole width idle; at the end it
@@ -7632,11 +7659,20 @@ async function executePlans(plans, options, sharedVars, logDir) {
     let remainingPermits = 0
     for (const entry of entries) remainingPermits += permitsOf(entry)
 
+    const progress = []
+    const onEnded = () => {
+        for (const line of unsettledCaseLines(progress, performance.now())) fs.writeSync(2, `${line}\n`)
+        process.exit(143)
+    }
+    process.once('SIGTERM', onEnded)
+
     for (const entry of entries) {
         // When the slot was taken, when the child existed and when the slot went back: the
         // scheduler's own accounting, recorded for every test whether it passes, fails or skips.
         const clock = {}
         const marks = {}
+        const shown = { entry, clock, holdsGpuLock: false }
+        progress.push(shown)
         clock.runStart = startedAt
         entry.promise = (async () => {
             clock.enqueuedAt = performance.now()
@@ -7691,6 +7727,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                         label: listedName(entry.plan, entry.test),
                         onWait: reportGpuLockWait
                     })
+                    shown.holdsGpuLock = true
                     if (cap.tripped) {
                         entry.outcome = cappedOutcome()
                         return
@@ -8032,6 +8069,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                         const held = gpuLock
                         gpuLock = null
                         await held.release()
+                        shown.holdsGpuLock = false
                     }
                 }
             }

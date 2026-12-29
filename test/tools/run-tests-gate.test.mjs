@@ -19,7 +19,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
-import { approvalNeeds, approvalRefusal, capReached, capRosterLines, testCapMs, TEST_CAP_MINUTES } from './run-tests.mjs'
+import { approvalNeeds, approvalRefusal, capReached, capRosterLines, testCapMs, TEST_CAP_MINUTES, unsettledCaseLines } from './run-tests.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..', '..')
@@ -158,6 +158,23 @@ const fixture = (name) => path.join(here, 'selftest', 'cap', name)
     const spent = run([fixture('silent.plan.toml')], { CAMEL_RUNNER_TEST_CAP_MS_FOR_SELFTEST: '1500' })
     const again = Number((/, re-run: (\d+)/.exec(spent.output) || [])[1] || 0)
     check('no case is run again once the cap is used up', again <= 1, spent.output)
+}
+
+// A run ended from outside names the cases it was in, each with the step it stood at.
+{
+    const at = (name, clock, more = {}) => ({ entry: { plan: { id: 'p' }, test: { name }, ...more }, clock, holdsGpuLock: more.lock === true })
+    const lines = unsettledCaseLines(
+        [
+            at('done', { dependenciesDoneAt: 0, acquiredAt: 1 }, { settled: true }),
+            at('queued', { dependenciesDoneAt: 0 }),
+            at('hung', { dependenciesDoneAt: 0, probeAt: 100, preconditionAt: 200, acquiredAt: 1000 }, { lock: true }),
+            at('locked', { dependenciesDoneAt: 2000 }, { lock: true })
+        ],
+        5000
+    )
+    check('an ended run names the running case and the holder of the lock, and no case that only waits', lines.join('\n') ===
+        '[ENDED] p/hung: running for 4.0 s, holding the GPU case lock\n' +
+        '[ENDED] p/locked: waiting to start for 3.0 s, holding the GPU case lock', lines.join('\n'))
 }
 
 fs.rmSync(install, { recursive: true, force: true })
