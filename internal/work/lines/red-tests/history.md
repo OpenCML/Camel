@@ -1258,3 +1258,8 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 ## 2026-12-29T19:55+08:00 快车道落 8f6e2249a1：1140（hotspot 基准语法）＋1148（时钟秒单位）；两卡闭
 - seat-2 快车道 8f6e2249a1（19:28:15 exit=0，no compile，builds 0，total 739.0 s，merged 2）：第二父 e9b9b097e4aa；3c6c4c469e8f = a51d426a4a + 519e84172f（1140 pin）；e9b9b097e4aa = 3c6c4c469e8f + 6478b2f0c9（1148 pin）；ancestors 519e84172f/6478b2f0c9/3c6c4c469e8f/e9b9b097e4aa/56f27b29b9 均 rc=0。到达两次（a51d→3f81f5a732、3f81f5a732→56f27b29b9，均只加 docs/records，重跑生成物/检查），非 fast-forward 拒一次（e9b9b097e4aa→integration，arrival 触发）后落。
 - 1140（lane/C-1216-1140-hotspot-benchmark-syntax @519e84172f）与 1148（lane/C-1216-1148-clock-units @6478b2f0c9）两卡按落点关闭。
+
+## 2026-12-29T19:36+08:00 关卡 C-1216-1143（8f6e2249a1）：1143 本笔随批 28 落；残件（1140 hotspot、1148 时钟单位）经快车道落 8f6e2249a1
+
+## 2026-12-29T20:10+08:00 1123 转 (b)、linear 恢复 known_fail 等 958
+- 1123（lane-moved-witness，枝 c215ad963c，底 a51d426a4a）：run 20261229_193315_65108_nxzp：cube 四后端 stdout 0.0/0.0（方向丢）→ (a) 不成立；linear nvm/fvm 报 958 旧墙 tensor:pick_at 无 rule（三个旧墙 not-a-data-node/parameter-value-not-promised/PassEffectOrder 均消失）；首趟 42780 漏 -Backends all 不算读数。裁：按 skeleton 6.1 补额外实参、值半不读切向；linear 枝上恢复 known_fail、等 958 落点后 rebase 复测，通过再按规则 29 摘。
