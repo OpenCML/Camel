@@ -8,3 +8,7 @@ modules.autodiff_library_reverse	autodiff.grad_after_inline.fvm	C-1216-1137
 modules.autodiff_library_reverse	autodiff.grad_after_inline.jit	C-1216-1137
 modules.autodiff_library_reverse	autodiff.grad_after_inline.nvm	C-1216-1137
 opt.generic	specialize_dim_name_grow.no_instance	C-1216-1134
+# New reds of promotion 396 at 13f8359e9f (cards C-1216-1144, C-1216-1145)
+modules.graph_facts	rewrite_inline	C-1216-1144
+tools.envtable	1b.rebind_direct_call	C-1216-1145
+tools.envtable	1c.value_rewrite_two_graphs	C-1216-1145
