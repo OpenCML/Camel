@@ -1151,13 +1151,26 @@ export function main(argv = process.argv.slice(2)) {
     const selection = options.changed && options.targets.length === 0
         ? selectChangedTargets({ changedFilesList: options.changedFilesList })
         : { targets: options.targets, widened: false }
+    // The back ends are settled before the case list is computed: the list names one case per back end,
+    // so a list computed for the default one leaves the other copies out of a run that asked for them.
+    if (options.changed && !options.list && selection.empty !== true) {
+        const files = changedFiles(options.changedFilesList)
+        if (files === null) refuseChanged(changeReadFailure || `cannot read ${changedBase()}`)
+        const widened = changedRunBackends(options.runnerArgs, files)
+        if (widened !== null) {
+            options.runnerArgs.push(...widened.args)
+            process.env.CAMEL_TEST_BACKENDS_WHY = widened.why
+        }
+    }
     // The arguments that describe *this* change to the case engine: the same base (through
-    // `CAMEL_TEST_BASE`/`--files`, never recomputed differently) and the same layer, plus the target
-    // list below (`--targets`).
+    // `CAMEL_TEST_BASE`/`--files`, never recomputed differently), the same layer and the same back
+    // ends, plus the target list below (`--targets`).
     const engineArgs = (extra) => {
         const args = [SELECTION_ENGINE]
         const tier = tierRequested(options.runnerArgs)
         if (tier) args.push('--tier', tier)
+        const backends = backendsAskedIn(options.runnerArgs)
+        if (backends !== null) args.push('--backends', backends)
         if (options.changedFilesList) args.push('--files', options.changedFilesList)
         return args.concat(extra)
     }
@@ -1286,15 +1299,6 @@ export function main(argv = process.argv.slice(2)) {
             }
         } else {
             caseArgs = ['--selection-cases', caseFile]
-        }
-    }
-    if (options.changed && !runEmpty) {
-        const files = changedFiles(options.changedFilesList)
-        if (files === null) refuseChanged(changeReadFailure || `cannot read ${changedBase()}`)
-        const widened = changedRunBackends(options.runnerArgs, files)
-        if (widened !== null) {
-            options.runnerArgs.push(...widened.args)
-            process.env.CAMEL_TEST_BACKENDS_WHY = widened.why
         }
     }
     const proc = spawnSync(

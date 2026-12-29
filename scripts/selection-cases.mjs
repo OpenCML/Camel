@@ -32,13 +32,17 @@
  *
  * Usage
  *   node scripts/selection-cases.mjs [--base <ref>] [--files <list>] [--tier fast]
- *        [--print] [--write <record.json>] [--verify <record.json>] [--head <ref>] [--quiet]
+ *        [--backends <list>] [--print] [--write <record.json>] [--verify <record.json>] [--head <ref>] [--quiet]
  *        [--names] [--targets <list>]
  *
  * `--base` is the ref the change is read against (`CAMEL_TEST_BASE` when omitted); `--files` reads
  * the changed paths from a file instead, which is how a merge is replayed: the list is
  * `git diff --name-only <merge>^1 <merge>`, and the record names both the merge (`--head`) and the
  * tree the plan rules came from (`tree`, HEAD of the checkout).
+ *
+ * `--backends` is the run's own list of back ends (`all` for every one). A case that runs over several
+ * is one row per back end, so the list is computed for the back ends the run reads; without it the
+ * loader answers for the tree's default one, and the record holds the value it was computed for.
  *
  * `--targets` names the plans **this run** starts, one path per line, and makes the record a
  * description of that run: the case list is computed over those targets, so a plan the run does not
@@ -101,6 +105,7 @@ function parseArgv(argv) {
         base: resolveChangedBase().ref,
         files: null,
         tier: 'fast',
+        backends: null,
         print: false,
         write: null,
         verify: null,
@@ -119,6 +124,8 @@ function parseArgv(argv) {
         else if (arg.startsWith('--targets=')) options.targets = path.resolve(arg.slice('--targets='.length))
         else if (arg === '--tier' && i + 1 < argv.length) options.tier = argv[++i]
         else if (arg.startsWith('--tier=')) options.tier = arg.slice('--tier='.length)
+        else if (arg === '--backends' && i + 1 < argv.length) options.backends = argv[++i]
+        else if (arg.startsWith('--backends=')) options.backends = arg.slice('--backends='.length)
         else if (arg === '--print') options.print = true
         else if (arg === '--quiet') options.quiet = true
         else if (arg === '--names') options.names = true
@@ -177,8 +184,8 @@ function digestOf(names) {
 }
 
 /** The plan tree's cases, through the run's own loader: `run-tests.mjs --list-cases`. */
-function listCases(targets, tier) {
-    const args = [RUNNER, ...targets, '--list-cases', '--tier', tier]
+function listCases(targets, tier, backends) {
+    const args = [RUNNER, ...targets, '--list-cases', '--tier', tier, ...(backends === null ? [] : ['--backends', backends])]
     const run = spawnSync(process.execPath, args, {
         cwd: REPO_ROOT,
         encoding: 'utf8',
@@ -294,7 +301,7 @@ function select(options, filesOverride = null) {
     // no case. That is the narrowing this file owes its reader -- a record and a target list that
     // disagree are two selections, and a run can only execute one of them.
     const targets = options.targets === null ? resolvedSelection(plans) : readTargetList(options.targets)
-    const rows = listCases(targets, options.tier)
+    const rows = listCases(targets, options.tier, options.backends)
     const causes = plans.causes || []
     const keepWhole = causes.filter((cause) => cause.kind !== 'case')
     const caseFiles = [...new Set(causes.filter((cause) => cause.kind === 'case').map((cause) => cause.file))]
@@ -369,6 +376,7 @@ function recordOf(options, selection) {
         head,
         tree,
         tier: options.tier,
+        backends: options.backends,
         files,
         files_digest: digestOf(files),
         widened: selection.widened === true,
@@ -432,7 +440,7 @@ function verify(file, options) {
     // A replay narrows nothing: the record's own file list decides its targets, on this tree.
     // `--targets` cannot arrive here -- the dispatch refuses the pair -- so the comparison is always
     // one record against its own change, never against another run.
-    const replay = { ...options, base: held.base, tier: held.tier || options.tier }
+    const replay = { ...options, base: held.base, tier: held.tier || options.tier, backends: held.backends ?? null }
     const selection = select(replay, held.files)
     const fresh = recordOf(replay, selection)
     const problems = []
