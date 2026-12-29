@@ -1007,3 +1007,9 @@
 - **1024 卡已关**（`lines.mjs close C-1216-1024 --commit 7df1c0717125`；result 见 module-cache history）。
 - **批 20 已起（08:14:5x，单枝 1090）**：pin `ae2238f06b`（枝尖==pin；基 `1d24c2a862`，1 笔 2 文件 +147/−105）；对现尖 `ef30d14e69` merge-tree rc=0 树 `74c151488af0`、revertRisks 0；1103（`ef0934e143`）/1101（`4dd9aec350`）起批时未最终到位 → 批 21 搭或另批。
 - 提醒处置（开发槽 12/14、空槽 2）：按线次序派两张：**C-1216-1099 → lane-reds-448**（dev，lane `lane/C-1216-1099-nomatch-undecided`，worktree `agree-red`）；**C-1216-1111 → lane-frontend-typing**（dev，lane `lane/C-1216-1111-when-not-array`，worktree `fn-values-r2`）。已告各自到场后自绑会话 id；1090 在"没人做"里属在批 20，不重复派。
+
+## 2026-12-29T09:16+08:00 392 晋级（promotion 390）判完并发布；基线 = 390 表；记录落 `542779836dc5`；下一趟默认钉批 20 落点
+- merge-seat-2 报：job `20261228-235517-570ebd5b`、pin `570ebd5b1404`、run `20261229_075520_59148_2uyw`、slot 0；**`phase done, elapsed 31m21s`**；**`verdict: no new red`**（`promotion 390, compared with 2026-12-29-promotion-389-reds.tsv`）；`[records] 2026-12-29-promotion-390: 10396 cases, 36 red, 0 new, 0 new crash, 2/2 re-run timeouts green`；`[gpu] 0 red, 0 new against promotion 389; 57 of 211 skipped, so 6 earlier red(s) are not read…`；`[known] 4 … grad_vmap_f.fvm/.jit/.nvm/.prl`；debug-information compile exit 0, 1591 s；**`published 570ebd5b1404 to origin/develop`**（develop=`570ebd5b1404`；tag `promotion/390` = `570ebd5b14`）。
+- 记录自动落：`fc6de2dba831` on `record/promotion-390-570ebd5b1404` → 落 integration **`542779836dc5ef1e98885ed1e7bce795dfcccf3e`**（父 `50e89a4d9f6d` + `fc6de2dba831`；diff 第一父..落点 2 文件 +25/−27；internal 300/300）；**`retention: dropped promotion 388 (2 kept)`** → 留 389、390 → **现基线 = `2026-12-29-promotion-390-reds.tsv`**。
+- **下一趟不自动起**（D-1229-89/90）；**默认钉批 20（1090）落点**（批 21 若先落则钉其落点/届时尖）——已报决策者，落点出来即点给合并位起。
+- 已广播各车道（1103/1101/1097/1098/1106/1115 等）：表变 390；判词印旧表号按名对 390 逐名补对、两行都写；不因换表重读。

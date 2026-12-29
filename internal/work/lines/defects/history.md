@@ -2267,3 +2267,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T08:14+08:00 1118 第一笔落 `3bc94babfb`；同尖复核读数（tip 19cf6513c3）绑定；第二笔另起枝
 - 同尖 `-NoBuild` 复核（lane-graph-fuse，run `20261229_073549_71140_dyqj`）：`[provenance] tip 19cf6513c33d9cfa84dab4dde0c99f4558803188 | binary built 07:28:20 | sha256 a95af1df072b | tier fast | jobs 8`；`[SUMMARY] total: 167, pass: 165, fail: 2`（两红仅 `autodiff.two_loops.nvm/.fvm`，388 在列）；`grad_after_inline.nvm/fvm/jit` 全 PASS；envtable 8/8；`[NEW] 0 new red(s) against promotion 388`；checks ast-hashes exit 0、doc-links exit 0、process-traces exit 1（report-only）；树净。
 - 批 18 落 `3bc94babfb20`（07:52:34，EXIT=0；父 `64e8613d06a9`+`c832a233ee91`，第二父链 pin `19cf6513c3`，is-ancestor rc=0；树 `9e1a67edec77`）；**C-1216-1118 暂留开**：第二笔 `lane/C-1216-1118-grad-after-inline-b`（自 `19cf6513c3`）在途（draft_session 2018 carriedPhase、reachable.cpp 按名遍历/sameUsedBindings、builder_env 三处 + docs；逐处说明 call-only 对否 + 真漏点小触发器），归卡待车道确认/我定。
+
+## 2026-12-29T09:16+08:00 1101 读数出（NEW 0 对 389，枝尖 `5437b4c944`）；自补 `shape_metadata.h:24` 旧注释（`b5e14ddda8`）→ 新尖重出 `-Changed`
+- lane-p6-audit 快报：run `20261229_080620_21508_ggza`，枝尖 `5437b4c944`，`[NEW] 0 new red(s) against promotion 389`；pin `[PASS] shape_metadata_list.chosen_helper_falls_back`；ast-hashes/plan-fields/check-doc-links 全 0；guards 0 above；traces 0；merge-tree rc=0 对现尖 `50e89a4d9f`；落后 30 <100、上游不碰它改的文件 → 按 D-1229-93 不换底。
+- 自查：`shape_metadata.h:24` 还写 "A range (possibly mapped by scalar arithmetic)…"（mapped 支随 integerMap 删了）→ 改 "A helper that returns a range used only to build plan attributes."，单开 `b5e14ddda8`（仅注释，但 .h 是构建输入 → 读数对不上新尖）→ **正在新尖重出 `-Changed`**（先 build；上趟等 test 槽 1080 s）。
+- 裁：同意重出（.h 是构建输入、注释不留旧路描述）；新读数对 **390 表**（若印 389 按名补对、两行都写）；出新读数即最终交回、**批 21 候**；批 20 在跑（1090）；跑法新工具+`-Path`。
