@@ -41,6 +41,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readContainer } from './unit-cache-record.mjs'
 
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const camel =
@@ -249,23 +250,9 @@ function writeCase() {
 }
 writeCase()
 
-/** The container, one field per line, exactly the shape `unit_cache.cpp` reads. */
-function container(fields) {
-    const one = (name, value) => `${name} ${value}`
-    return (
-        [
-            `CAMELCMC ${fields.version ?? 2}`,
-            one('graph', fields.graph ?? 0),
-            one('options', fields.options ?? '00000000'),
-            one('size', fields.size ?? 0),
-            one('mtime', fields.mtime ?? 0),
-            one('digest', fields.digest ?? '-'),
-            one('imports', fields.imports ?? '-'),
-            one('compiler', fields.compiler ?? '-'),
-            one('payload', fields.payload ?? 0),
-            '',
-        ].join('\n')
-    )
+/** The header fields of a container the test read, as the reader parses them. */
+function fieldsOf(text) {
+    return readContainer(text).fields
 }
 
 // Cache bytes are binary: a body is read and written byte for byte, so the test reads the file as
@@ -336,18 +323,6 @@ function cacheFile(stem = 'lib') {
 
 function readCache(stem = 'lib') {
     return fs.readFileSync(cacheFile(stem), 'latin1')
-}
-
-/** The header fields of a container the test read, as the reader parses them. */
-function fieldsOf(text) {
-    const fields = {}
-    const header = text.split('\n\n')[0]
-    for (const line of header.split('\n')) {
-        if (!line || line.startsWith('CAMELCMC ')) continue
-        const space = line.indexOf(' ')
-        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
-    }
-    return fields
 }
 
 /** Reads a little-endian 32-bit word out of a latin1 string, at a byte offset. */

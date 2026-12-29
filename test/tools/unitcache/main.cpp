@@ -5,8 +5,9 @@
  * camel-unitcache: the module cache's container, written once and read back once.
  *
  * The container is what a compiled unit is cached in (`docs/design/modules/cache.cn.md`):
- * a text header of the keys a unit is valid under, then the unit's record, then the unit's own
- * bytes. A compile in this tree writes the header and the record and, for a unit whose top level
+ * a text header of the keys a unit is valid under, then the unit's record in its own binary
+ * format, then the unit's own bytes. A compile in this tree writes the header and the record and,
+ * for a unit whose top level
  * holds no values and whose types the stable descriptions can state, the unit's bytes too; the
  * reading a second compile gets is `Hit` when every key agrees and the body loads, and `RecordOnly`
  * when the container carries no body. The unit's own bytes have a format of their own
@@ -2658,7 +2659,7 @@ int readBeside(const std::string &source) {
         return 1;
     }
     std::cout << "record, " << recordBytes << " bytes:\n"
-              << camel::compile::cache::renderUnitRecord(record);
+              << camel::compile::cache::describeUnitRecord(record);
     std::cout << "camel-unitcache --read: the container holds a record\n";
     return 0;
 }
@@ -2727,11 +2728,54 @@ int main(int argc, char **argv) {
             "every key agrees and the record is there, and no unit body is written yet");
         check(read.recordPresent, "the file carried a record");
 
-        const std::string writtenText = camel::compile::cache::renderUnitRecord(written);
-        const std::string readText    = camel::compile::cache::renderUnitRecord(read.record);
-        std::cout << "written record (" << writtenText.size() << " bytes):\n" << writtenText;
-        std::cout << "read back record (" << readText.size() << " bytes):\n" << readText;
-        check(readText == writtenText, "the record read back is the record written, byte for byte");
+        const std::string writtenBytes = camel::compile::cache::renderUnitRecord(written);
+        const std::string readBytes    = camel::compile::cache::renderUnitRecord(read.record);
+        std::cout << "written record (" << writtenBytes.size() << " bytes):\n"
+                  << camel::compile::cache::describeUnitRecord(written);
+        std::cout << "read back record (" << readBytes.size() << " bytes):\n"
+                  << camel::compile::cache::describeUnitRecord(read.record);
+        check(readBytes == writtenBytes, "the record read back is the record written, byte for byte");
+
+        // The record area is its own binary format: the magic and the version open it, the bytes
+        // the container holds between the header and the body are exactly the record's bytes, and
+        // bytes that are not one this format writes are refused rather than read as a record.
+        {
+            std::ifstream file(camel::utils::pathFromUtf8(path), std::ios::binary);
+            const std::string container(
+                (std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+            const std::size_t split     = container.find("\n\n");
+            const std::size_t recordAt  = split == std::string::npos ? container.size() : split + 2;
+            const std::size_t recordEnd = recordAt + writtenBytes.size();
+            check(
+                recordEnd <= container.size() &&
+                    container.compare(recordAt, writtenBytes.size(), writtenBytes) == 0,
+                "the container's record area holds the record's bytes, not text");
+            check(
+                writtenBytes.size() > 12 && writtenBytes.compare(0, 8, "CAMELCMR") == 0 &&
+                    static_cast<unsigned char>(writtenBytes[8]) ==
+                        camel::compile::cache::kRecordVersion,
+                "the record area opens with its magic and version");
+            UnitRecord rejected;
+            check(
+                !camel::compile::cache::parseUnitRecord(
+                    std::string_view(writtenBytes).substr(0, writtenBytes.size() - 1), rejected),
+                "a record cut short is not one this format writes");
+            std::string otherMagic = writtenBytes;
+            otherMagic[0]          = 'X';
+            check(
+                !camel::compile::cache::parseUnitRecord(otherMagic, rejected),
+                "a record of another magic is not one this format writes");
+            std::string otherVersion = writtenBytes;
+            otherVersion[8]          = static_cast<char>(camel::compile::cache::kRecordVersion + 1);
+            check(
+                !camel::compile::cache::parseUnitRecord(otherVersion, rejected),
+                "a record of another version is not one this format writes");
+            std::string trailing = writtenBytes;
+            trailing.push_back('x');
+            check(
+                !camel::compile::cache::parseUnitRecord(trailing, rejected),
+                "a record with bytes after its last field is not one this format writes");
+        }
 
         const std::vector<std::string> replayed =
             camel::compile::cache::warningsToReplay(read);

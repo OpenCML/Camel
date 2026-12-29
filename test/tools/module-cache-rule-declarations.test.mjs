@@ -31,6 +31,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseRecord, readContainer } from './unit-cache-record.mjs'
 
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const camel =
@@ -109,41 +110,13 @@ function describe(rows) {
         : rows.map((row) => `${row.name}(${row.detail})`).join(', ')
 }
 
-/** The record text of the one container a run wrote for a unit under the cache root. */
-function recordTextOf(cacheDir, unit) {
+/** The rule rows of the one container a run wrote for a unit under the cache root. */
+function ruleRowsOfRecord(cacheDir, unit) {
     const names = fs.existsSync(cacheDir)
         ? fs.readdirSync(cacheDir).filter((one) => one.startsWith(`${unit}-`) && one.endsWith('.cmc'))
         : []
-    if (names.length !== 1) return null
-    const text = fs.readFileSync(path.join(cacheDir, names[0]), 'latin1')
-    const headerEnd = text.indexOf('\n\n')
-    const fields = {}
-    for (const line of text.slice(0, headerEnd).split('\n')) {
-        if (!line || line.startsWith('CAMELCMC ')) continue
-        const space = line.indexOf(' ')
-        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
-    }
-    return text.slice(headerEnd + 2, headerEnd + 2 + Number(fields.record ?? 0))
-}
-
-/** The rule rows of a record, each with its text fields decoded and its count fields as numbers. */
-function ruleRowsOfRecord(text) {
-    const decode = (token) => (token === '-' ? '' : Buffer.from(token, 'hex').toString('utf8'))
-    return (text ?? '')
-        .split('\n')
-        .filter((line) => line.startsWith('rule '))
-        .map((line) => {
-            const [, module, name, head, operatorHead, arity, uriCount, ...uris] = line.split(' ')
-            return {
-                module: decode(module),
-                name: decode(name),
-                head: decode(head),
-                operatorHead,
-                arity: Number(arity),
-                uriCount: Number(uriCount),
-                uris: uris.map(decode),
-            }
-        })
+    if (names.length !== 1) return []
+    return parseRecord(readContainer(fs.readFileSync(path.join(cacheDir, names[0]))).record).rules
 }
 
 // ---- 1. The ruleset with a `with`-parameter rule: cold and hot, both back ends ----
@@ -326,7 +299,7 @@ check(
     `stdout ${JSON.stringify(kindsOff.stdout)}`
 )
 
-const kindsRules = ruleRowsOfRecord(recordTextOf(kindsCache, 'libkinds'))
+const kindsRules = ruleRowsOfRecord(kindsCache, 'libkinds')
 const byName = new Map(kindsRules.map((row) => [row.name, row]))
 check(
     'kinds record: the module writes one working row per declared rule, each by its module, name, head, operand count and operator URIs',
@@ -337,11 +310,10 @@ check(
         kindsRules.every(
             (row) =>
                 row.module.length > 0 &&
-                row.operatorHead === '1' &&
+                row.operatorHead === true &&
                 row.arity === 2 &&
-                row.uriCount >= 1 &&
-                row.uris.length === row.uriCount &&
-                row.uris.every((uri) => uri.length > 0)
+                row.operatorUris.length >= 1 &&
+                row.operatorUris.every((uri) => uri.length > 0)
         ) &&
         ['plain_add_one', 'typed_add_ten', 'stepped_add', 'add_zero_const'].every(
             (name) => byName.get(name)?.head === '+'

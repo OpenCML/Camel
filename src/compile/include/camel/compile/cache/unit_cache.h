@@ -60,8 +60,18 @@ inline constexpr std::string_view kMagic = "CAMELCMC";
 /// module, its name in that module, its operand count and the operator head URIs the declaration
 /// resolved to, never by a rule table number: another program numbers its rules otherwise. A
 /// version-3 record carries none of them and is a miss, since a rule-declaring unit was never
-/// written under it.
-inline constexpr std::uint32_t kFormatVersion = 4;
+/// written under it. Version 5 has the record area binary (`kRecordMagic` and `kRecordVersion`)
+/// instead of lines of text; a version-4 container's record is text and is a miss.
+inline constexpr std::uint32_t kFormatVersion = 5;
+
+/// The magic the record area starts with and the record format's own version, one little-endian
+/// u32 after it. The record is a format of its own inside the container: its bytes are read after
+/// the header's `record` count and before the unit's body, and its version moves with the fields it
+/// carries, so a reader names the magic or the version it cannot read rather than guessing at
+/// bytes. It is the container's version that decides whether a file is asked about at all; this
+/// one says what the bytes inside it are.
+inline constexpr std::string_view kRecordMagic = "CAMELCMR";
+inline constexpr std::uint32_t kRecordVersion  = 1;
 
 /// The line `payload <bytes>` counts: a container with nothing after the header carries no unit.
 inline constexpr std::uint64_t kNoPayload = 0;
@@ -243,16 +253,34 @@ struct UnitRecord {
     std::string declaredInterface;
 };
 
-/// The record as the container stores it: one `name value` line per field, one `effect` line per
-/// declared function graph, then one `instance` line per generic instance and one `warning` line
-/// per warning. The import statements and the units they reach are one `import` and one
-/// `import-unit` line each, the declared interface is its bytes in hex, and a line's `%`,
-/// newlines, carriage returns and tabs are written as `%25`, `%0A`, `%0D` and `%09`; the effect's
-/// signature, exit mangle and resource bytes are hex, so a record always occupies whole lines. The
-/// effect line's sixth field is the freely-arranged flag, 0 or 1; a record written before that
-/// field has none and reads as 0, since its compiler key cannot be this build's. The `bodies` line
-/// says whether the payload carries the unit's bodies (`1`) or the record stands for the declared
-/// unit alone (`0`); it is required, and a record without it is not one this format writes. One
+/// The record as the container stores it: `kRecordMagic`, one little-endian u32 version, then the
+/// fields in a fixed order, each string as a little-endian u32 length and its bytes (no escaping
+/// and no hex), each count as a u32 and each flag as one byte holding 0 or 1: `unit`, the
+/// interface fingerprint, the declared interface fingerprint, one entry per declared function graph
+/// (`localId`, the exit-type-changed flag, signature, exit type, resources, the freely-arranged
+/// flag), `topLevelSegments`, `functionGraphs`, `hasBody`, the tags (ident, position, exported
+/// flag, the type parameters and function type parameters, the condition, the aliases and the
+/// parameters, each with its name, type, kind and value type, sorted by ident), the rules (module,
+/// name, head, the operator-head flag, arity and the operator URIs, sorted as `describeUnitRecord`
+/// sorts them), the generic instances (sorted and without repeats), the warnings in the order they
+/// were produced, the import statements, the units those imports reach, and the declared interface
+/// bytes. The bytes after the version are all the record holds: a reader refuses trailing bytes.
+std::string renderUnitRecord(const UnitRecord &record);
+
+/// The inverse of `renderUnitRecord`. False when the bytes are not a record this format writes --
+/// another magic or version, a field or count that runs past the end, a flag other than 0 or 1, a
+/// tag that breaks the tag invariants, or bytes after the last field; a caller treats that as a
+/// miss, never as a partial record.
+bool parseUnitRecord(std::string_view text, UnitRecord &record);
+
+/// The record as a reader reads it: one `name value` line per field, one `effect` line per declared
+/// function graph, then one `instance` line per generic instance and one `warning` line per
+/// warning. The import statements and the units they reach are one `import` and one `import-unit`
+/// line each, the declared interface is its bytes in hex, and a line's `%`, newlines, carriage
+/// returns and tabs are written as `%25`, `%0A`, `%0D` and `%09`; the effect's signature, exit
+/// mangle and resource bytes are hex, so a record always occupies whole lines. The effect line's
+/// sixth field is the freely-arranged flag, 0 or 1. The `bodies` line says whether the payload
+/// carries the unit's bodies (`1`) or the record stands for the declared unit alone (`0`). One
 /// `tag` line carries one tag declaration the unit makes: every field of it is hex (or `-` for an
 /// empty one) so a tag's written condition or parameter type, which may hold spaces, is one token;
 /// the line is `tag <ident> <on> <exported> <type-param count> <hex...> <function-type-param
@@ -262,11 +290,8 @@ struct UnitRecord {
 /// <name> <head> <operator head> <arity> <URI count> <URI...>`, every text field hex (or `-` for
 /// an empty one), sorted by module, name, operand count, head URIs, head and operator-head flag, so
 /// that two records of the same unit's rules are one line each and no rule table number appears.
-std::string renderUnitRecord(const UnitRecord &record);
-
-/// The inverse of `renderUnitRecord`. False when a line is not one this format writes; a caller
-/// treats that as a miss, never as a partial record.
-bool parseUnitRecord(std::string_view text, UnitRecord &record);
+/// This is the form `camel-unitcache` prints; the container holds the binary record above.
+std::string describeUnitRecord(const UnitRecord &record);
 
 /// What a write did, and one line saying why when it wrote nothing.
 struct UnitCacheWrite {
