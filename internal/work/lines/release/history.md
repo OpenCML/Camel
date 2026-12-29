@@ -1174,3 +1174,7 @@
 
 ## 2026-12-29T15:10+08:00 D-1229-120 三条输出报决策者
 - ① specialize_dim_name_grow.no_instance：期望 specializations=1、实得 2（graphs/branches 对）；② within_call_fold_then_inline：期望 exit 0/direct_calls=1/16 行、实得 exit 1，'std::cxx::inline' 交回 4 个没给它的图（prelude::last/collect/last_or×2）；③ function_value_behind_a_projection：期望 exit 0、实得 exit 1，'std::opt' 交回 1 个没给它的图 `opt::cse<…>`。详见 function-value 15:10 条；已转 lane-nvm-residual 只读归因。
+
+## 2026-12-29T15:20+08:00 D-1229-121：inline/opt 内部错＝主线真缺陷，1084 车道专修 1132 单枝先合；16:00 未定位撤 1084
+- 决策者收窄到 `pass.cpp introducedGraphsViolation` ︙ 甲/乙 两可能（给进去的图表缺按名图 vs 重编未记 madeByPass）；令 1084 原车道（lane-nvm-residual）放下 1115 专修，修好单独先合不等批；不许放宽检查/各补一处/改期望；判据三例转绿+1084 用例不回退+「按名 BIND 目标经 inline/opt 后程序图表封闭」小例；**16:00 未定位根因即撤 1084**（seat-1 备 revert 新提交）。卡 C-1216-1132 开。详见 function-value 15:20 条。
+- **更正**：395 旧命令、慢是负载，不是多跑 46 条；46 条耗时等 396 报。
