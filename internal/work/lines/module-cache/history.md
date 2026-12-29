@@ -683,3 +683,8 @@
 - **计数器口径**：分两档 profile 可见——(a) 正常命中（声明 facts/rows、体命中）→ `cache.source.*`=0；(b) 声明回源、体命中（p_multi math、p_opt array/rewrite/rules）→ 单列 `cache.source.<why>`（why=keymismatch/facts/rows/unreadable），读数按单位+why 逐条列（1128 后应归 0，非坏缓存）；(c) 声明+体都回源=「真未命中回源码」进 `cache.source.*`，profile 可见、正常命中 0。`cache.record.reads/decoded`、`cache.body.decoded` 照前。只读一次部分可先做，builder 接线等 1115 甲-2 落点。
 
 ## 2026-12-29T13:26+08:00 关卡 C-1216-1045（6530149e4c）：批 26 落 6530149e4c2d（69b818e11de5 合）；1 笔 builder_cache.cpp +1/−0；读数 A 36/36、B 4844/4827/5/12 对 390/391/392 表 NEW 0、C 24/28 exit 0；枝已删。
+
+## 2026-12-29T13:55+08:00 1115 与现尖冲突（1045 落 +1 行）→ 换底解冲突重读；1045 落（批 26）
+- 1045 落 `6530149e4c2d`（批 26，13:26:05）；1115 枝 `ba1417cfa1` 对现尖 `6530149e4c2d` merge-tree **CONFLICT (content): `src/compile/src/gir/builder_cache.cpp`**（1045 在同文件加 `setModuleIdentity` +1 行）→ 已令 lane-nvm-residual 换底到现尖、两处都留、重编重跑两 cache plan + `-Changed` 对 392 表 + 原读法，交回给新枝尖；旧读数作废。
+- 批 27 预核（seat-1 对 `6530149e4c2d`）：1106 `75563e8d8e` rc=0 树 `21b0111952f0`（落后 82）；1029 `84a1d7d153` rc=0 树 `6e6c4141e310`（落后 20）。
+- 395 已起（seat-2，13:25:12，pin `a91fad4a301c`，job `20261229-052512-a91fad4a`、run `20261229_132518_49588_s9p0`、槽 0、四后端、publish、基线 392 表；先于 1045 落点 → 1045 进 396）。
