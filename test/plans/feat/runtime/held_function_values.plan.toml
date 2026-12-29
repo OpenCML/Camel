@@ -106,14 +106,18 @@ expect_stdout_contains = ["KEEPCONST alive=1 freed=0 graph=test$keepconst$add", 
 # for the function value it makes. `test::sharedtable` builds the second program, makes a
 # function value over `inc` carrying the table its program derives in each program, and puts the
 # values into the case's two function-value slots. The case calls the shared graph through both
-# values with different arguments on each back end and each call answers its own result.
+# values with different arguments on each back end and each call answers its own result. A value
+# over the case's `holder` graph, whose only name is the function value its static area holds by
+# name and which calls nothing, is made over each table too: the two tables bind that name
+# differently, so `sameUsedBindings` (the names a graph uses, calls and by-name function values
+# both) answers that the two values are not the same value (names-same=0).
 [[tests]]
 name = "runtime.held_function_values.shared_table_two_programs"
-desc = "Two programs hold one graph under separate table sets, each deriving its own table for it: a function value made in each program over that pair carries its own program's table, is called by the case on each back end, and each call answers with its own argument's result (first= 2, second= 11)."
+desc = "Two programs hold one graph under separate table sets, each deriving its own table for it: a function value made in each program over that pair carries its own program's table, is called by the case on each back end, and each call answers with its own argument's result (first= 2, second= 11); two values over the case's `holder` graph, which reads one name only through a by-name function value, compare unequal because each table binds that name differently (names-same=0)."
 case = "../../../cases/runtime/held_function_values/shared_table_two_programs.cml"
 args = ["${case}", "test::sharedtable", "${backend}"]
 backends = ["fvm", "nvm", "jit", "prl"]
-expect_stdout_contains = ["SHARED programs=2 same-graph=1 own-table=1 tables-differ=1 graph=inc", "first= 2", "second= 11"]
+expect_stdout_contains = ["SHARED programs=2 same-graph=1 own-table=1 tables-differ=1 names-same=0 graph=inc", "first= 2", "second= 11"]
 
 # A rule module compiled as two programs of one context. The first program and its table are
 # released after its rule instance was made; the second program's instance uses a table of its

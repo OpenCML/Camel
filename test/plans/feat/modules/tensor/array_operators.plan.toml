@@ -1,0 +1,155 @@
+id = "modules.tensor.array_operators"
+order = 366
+tier = "fast"
+tags = ["feat", "modules", "tensor", "array_operators"]
+desc = "A numeric array's + - * / % ^, unary - and comparisons are its element type's operators: the eight integer widths, wrapping, truncating quotient and remainder, faults, array-and-scalar and broadcasting, float widths kept, mixed widths refused (design principles 7.7, 8.3; values/arrays 6.1)."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "tensor.array_operators.eight_widths"
+desc = "The eight integer widths over + - * / % ^, unary - and the six comparisons, with no `import tensor` written: the operators travel with the element type and the program loads the tensor module the normal way (design principles 7.7). Each operator is the scalar one in the array's own width; the comparisons answer bool arrays."
+case = "../../../../cases/modules/tensor/array_operators/arith.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = """i8 add [9, 8, -5] sub [5, -2, -11] mul [14, 15, -24] div [3, 0, -2] mod [1, 3, -2] pow [49, 9, 64] neg [-7, -3, 8]
+i8 lt [false, true, true] le [false, true, true] gt [true, false, false] ge [true, false, false] eq [false, false, false] ne [true, true, true]
+i16 add [9, 8, -5] sub [5, -2, -11] mul [14, 15, -24] div [3, 0, -2] mod [1, 3, -2] pow [49, 9, 64] neg [-7, -3, 8]
+i16 lt [false, true, true] le [false, true, true] gt [true, false, false] ge [true, false, false] eq [false, false, false] ne [true, true, true]
+i32 add [9, 8, -5] sub [5, -2, -11] mul [14, 15, -24] div [3, 0, -2] mod [1, 3, -2] pow [49, 9, 64] neg [-7, -3, 8]
+i32 lt [false, true, true] le [false, true, true] gt [true, false, false] ge [true, false, false] eq [false, false, false] ne [true, true, true]
+int add [9, 8, -5] sub [5, -2, -11] mul [14, 15, -24] div [3, 0, -2] mod [1, 3, -2] pow [49, 9, 64] neg [-7, -3, 8]
+int lt [false, true, true] le [false, true, true] gt [true, false, false] ge [true, false, false] eq [false, false, false] ne [true, true, true]
+u8 add [9, 8, 11] sub [5, 254, 5] mul [14, 15, 24] div [3, 0, 2] mod [1, 3, 2] pow [49, 9, 64] neg [249, 253, 248]
+u8 lt [false, true, false] le [false, true, false] gt [true, false, true] ge [true, false, true] eq [false, false, false] ne [true, true, true]
+u16 add [9, 8, 11] sub [5, 65534, 5] mul [14, 15, 24] div [3, 0, 2] mod [1, 3, 2] pow [49, 9, 64] neg [65529, 65533, 65528]
+u16 lt [false, true, false] le [false, true, false] gt [true, false, true] ge [true, false, true] eq [false, false, false] ne [true, true, true]
+u32 add [9, 8, 11] sub [5, 4294967294, 5] mul [14, 15, 24] div [3, 0, 2] mod [1, 3, 2] pow [49, 9, 64] neg [4294967289, 4294967293, 4294967288]
+u32 lt [false, true, false] le [false, true, false] gt [true, false, true] ge [true, false, true] eq [false, false, false] ne [true, true, true]
+u64 add [9, 8, 11] sub [5, 18446744073709551614, 5] mul [14, 15, 24] div [3, 0, 2] mod [1, 3, 2] pow [49, 9, 64] neg [18446744073709551609, 18446744073709551613, 18446744073709551608]
+u64 lt [false, true, false] le [false, true, false] gt [true, false, true] ge [true, false, true] eq [false, false, false] ne [true, true, true]
+"""
+
+[[tests]]
+name = "tensor.array_operators.import_tensor"
+desc = "The other spelling: `import tensor` written at the top, with the same operators over two integer widths. Both spellings reach the one tensor module and the one operator of each group, not two."
+case = "../../../../cases/modules/tensor/array_operators/import_tensor.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = """i8 add [9, 8, -5] sub [5, -2, -11] mul [14, 15, -24] div [3, 0, -2] mod [1, 3, -2] pow [49, 9, 64] neg [-7, -3, 8]
+i8 lt [false, true, true] le [false, true, true] gt [true, false, false] ge [true, false, false] eq [false, false, false] ne [true, true, true]
+u16 add [9, 8, 11] sub [5, 65534, 5] mul [14, 15, 24] div [3, 0, 2] mod [1, 3, 2] pow [49, 9, 64] neg [65529, 65533, 65528]
+u16 lt [false, true, false] le [false, true, false] gt [true, false, true] ge [true, false, true] eq [false, false, false] ne [true, true, true]
+"""
+
+[[tests]]
+name = "tensor.array_operators.wrap"
+desc = "Integer array arithmetic wraps at its own width, the signed smallest value over -1 wraps in the quotient, the remainder by -1 is 0, and the power of the width is 0 -- the scalar rules in every width."
+case = "../../../../cases/modules/tensor/array_operators/wrap.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = """i8 add [-128] sub [127] mul [-56] div [-128] mod [0] pow [-128] neg [-128]
+i16 add [-32768] mul [-31072] div [-32768] pow [-32768]
+i32 add [-2147483648] mul [-2147483648] div [-2147483648] pow [-2147483648]
+int add [-9223372036854775808] mul [-9223372036854775808] div [-9223372036854775808] pow [-9223372036854775808]
+u8 add [0] sub [255] mul [0] div [127] mod [1] pow [0] neg [255]
+u16 add [0] mul [0] div [21845] pow [0]
+u32 add [0] mul [0] pow [0]
+u64 add [0] mul [0] pow [0]
+"""
+
+[[tests]]
+name = "tensor.array_operators.broadcast"
+desc = "An integer array's operators take a scalar on either side (a literal takes the array's element type) and two arrays of different ranks, the answer carrying the broadcast shape; the quotient and the remainder truncate towards zero on both signs."
+case = "../../../../cases/modules/tensor/array_operators/broadcast.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = """row add [[11, 22, 33], [14, 25, 36]]
+scalar add [11, 21, 31]
+scalar sub [9, 19, 29]
+scalar mul [30, 60, 90]
+scalar div [2, 5, 7]
+scalar mod [3, 6, 2]
+scalar pow [100, 400, 900]
+scalar lt [true, true, false]
+left scalar [90, 80, 70]
+trunc div [-3, -3]
+trunc mod [-1, 1]
+"""
+
+[[tests]]
+name = "tensor.array_operators.float_width"
+desc = "A float array keeps its own width through `/`, `^` and `%`: f32 stays f32, f64 stays f64, no promotion and no narrowing, a negative exponent is the float power, and `%` is the truncated remainder with the dividend's sign."
+case = "../../../../cases/modules/tensor/array_operators/float_width.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = """f64 div [0.3333333333333333, 0.2857142857142857]
+f64 pow [1.0, 4.0]
+f32 div [0.33333334, 0.2857143]
+f32 pow [1.0, 4.0]
+f64 pow neg [1.4142135623730951]
+f64 mod [-1.0, 1.0]
+f32 mod [-1.0, 1.0]
+"""
+
+[[tests]]
+name = "tensor.array_operators.div_zero"
+desc = "An integer array divided by zero is the run's RuntimeDiag::DivisionByZero at the quotient (as the scalar `/` raises it), on every back end."
+kind = "negative"
+case = "../../../../cases/modules/tensor/array_operators/div_zero.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_output_contains = ["Attempted division by zero"]
+expect_output_not_contains = ["UnknownInternalError", "Segmentation fault", "dumped core"]
+
+[[tests]]
+name = "tensor.array_operators.mod_zero"
+desc = "An integer array remainder by zero is the run's RuntimeDiag::DivisionByZero at the remainder (as the scalar `%` raises it), on every back end."
+kind = "negative"
+case = "../../../../cases/modules/tensor/array_operators/mod_zero.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_output_contains = ["Attempted division by zero"]
+expect_output_not_contains = ["UnknownInternalError", "Segmentation fault", "dumped core"]
+
+[[tests]]
+name = "tensor.array_operators.pow_zero"
+desc = "`0 ^ -n` over an integer array is the run's RuntimeDiag::DivisionByZero at the power (as the scalar `^` raises it), on every back end, after the elements before the zero one if any."
+kind = "negative"
+case = "../../../../cases/modules/tensor/array_operators/pow_zero.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_output_contains = ["Attempted division by zero"]
+expect_output_not_contains = ["UnknownInternalError", "Segmentation fault", "dumped core"]
+
+[[tests]]
+name = "tensor.array_operators.mixed_element_types"
+desc = "Two integer arrays of different widths are a mixed pair: no implicit conversion and no widening, so the call is refused and names both element types and the conversion that would be written."
+kind = "negative"
+case = "../../../../cases/modules/tensor/array_operators/mixed_element_types.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_output_contains = ["Invalid call to '__add__'", "(i32[2], i16[2])", "the two tensor operands have different element types ('i32' and 'i16')", "no implicit conversion between numeric types"]

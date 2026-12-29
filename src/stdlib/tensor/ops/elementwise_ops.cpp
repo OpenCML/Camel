@@ -153,20 +153,17 @@ operandType(const InferContext &ctx, size_t lhsIndex, size_t rhsIndex) {
         "(value); a scalar read out of the array is written sum(v) or an explicit conversion)");
 }
 
-InferFn binaryInfer(bool producesFloat) {
-    return [producesFloat](const InferContext &ctx) -> std::optional<Type *> {
+InferFn binaryInfer() {
+    return [](const InferContext &ctx) -> std::optional<Type *> {
         if (!anyTensor(ctx, 2)) {
             return std::nullopt;
         }
         const TensorFacts lhs = ctx.facts(0), rhs = ctx.facts(1);
-        std::optional<TypeCode> dtype = operandType(ctx, 0, 1);
-        if (producesFloat && dtype && !isReducedFloatTensorType(*dtype)) {
-            // Div and Pow produce a float: f64 when a tensor operand is f64, f32 otherwise. A
-            // bf16 or f16 operand keeps its element type: the quotient is computed in f32 and
-            // rounded once when it is stored (the one arithmetic path of dtype.h).
-            dtype = *dtype == TypeCode::Float64 ? std::optional(TypeCode::Float64)
-                                                : std::optional(TypeCode::Float32);
-        }
+        // A binary operator keeps the element type its operands are computed in: an integer
+        // tensor's `+ - * / % ^` result is that integer width, a float tensor's its own width.
+        // The quotient, remainder and power of an integer are the scalar integer operations
+        // (int_div.h), so the element type never changes.
+        const std::optional<TypeCode> dtype = operandType(ctx, 0, 1);
         return tensorOf(dtype, broadcast(lhs.shape, rhs.shape));
     };
 }
@@ -223,7 +220,7 @@ OpDef binaryDef(std::string_view name, std::vector<std::string_view> exports) {
         .exports   = std::move(exports),
         .params    = kBinaryParams,
         .resultDoc = "float[...]",
-        .infer     = binaryInfer(k::binaryProducesFloat(Op)),
+        .infer     = binaryInfer(),
         .kernel    = &binaryKernel<Op>,
         .traits    = elementwiseTraits(),
         .cost      = &elementwiseCost,
@@ -697,7 +694,7 @@ std::vector<OpDef> elementwiseOps() {
                  {"ax", ParamKind::IntArray},
                  {"aw", ParamKind::IntArray}},
             .resultDoc = "float[...]",
-            .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Mul)),
+            .infer     = binaryInfer(),
             .kernel    = &mulStatedKernel,
             .traits    = {},
             .cost      = &elementwiseCost});
@@ -716,7 +713,7 @@ std::vector<OpDef> elementwiseOps() {
                  {"ax", ParamKind::IntArray},
                  {"aw", ParamKind::IntArray}},
             .resultDoc = "float[...]",
-            .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Add)),
+            .infer     = binaryInfer(),
             .kernel    = &addStatedKernel,
             .traits    = {},
             .cost      = &elementwiseCost});
@@ -730,7 +727,7 @@ std::vector<OpDef> elementwiseOps() {
                  {"ax", ParamKind::IntArray},
                  {"aw", ParamKind::IntArray}},
             .resultDoc = "float[...]",
-            .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Sub)),
+            .infer     = binaryInfer(),
             .kernel    = &subtractStatedKernel,
             .traits    = {},
             .cost      = &elementwiseCost});
@@ -750,7 +747,7 @@ std::vector<OpDef> elementwiseOps() {
                  {"ax", ParamKind::IntArray},
                  {"aw", ParamKind::IntArray}},
             .resultDoc = "float[...]",
-            .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Div)),
+            .infer     = binaryInfer(),
             .kernel    = &divStatedKernel,
             .traits    = {},
             .cost      = &elementwiseCost});

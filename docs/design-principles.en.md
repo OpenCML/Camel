@@ -300,7 +300,7 @@ Reference: `docs/reference/types.cn.md`; design: `docs/design/types/README.cn.md
 ### 7.7 Name lookup in generics
 
 - **Names are looked up lexically at the definition**; when an operation is applied to a value that depends on a type variable, overloads are also looked up in the module where the type of that value is declared; what the caller imports is not looked at, and to change the operation, pass the function in as a parameter.
-- **The operators of a named type travel with the type**: besides lexically visible overloads, the overloads **exported** by the module where the type is declared are also looked up, and likewise for a type obtained through an alias or a re-export; overloads that are not exported are not visible.
+- **The operators of a named type travel with the type**: besides lexically visible overloads, the overloads **exported** by the module where the type is declared are also looked up, and likewise for a type obtained through an alias or a re-export; overloads that are not exported are not visible. The operators of a numeric array travel with its element type, and their operator module is `tensor`; a program that applies them to a numeric array loads that module through the normal import.
 
 ### 7.8 Variance
 

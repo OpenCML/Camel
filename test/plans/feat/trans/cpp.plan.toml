@@ -25,6 +25,13 @@ case = "../../../cases/trans/cpp/complex_scalar.cml"
 expect_stdout_contains = ["std::complex<double>{3.0, 4.0}", "std::complex<float>", "rt::complexDiv(", "rt::complexAbs(", "rt::pow(", "std::exp(", "rt::toText("]
 expect_output_not_contains = ["camel/core/", "libcamel", "TranslationRefused", "bridge"]
 
+[[tests]]
+name = "integer_array_operators"
+desc = "An integer array's `+ - * / % ^`, unary `-` and comparisons are translated to the standalone helpers of camel/standalone/array.h (arrayAdd ... arrayStrictEq, arrayNot for the negation in `!==` and a stray `!`): the same arithmetic the tensor module's kernels do, wrapping and truncating in the array's own width, a scalar operand as the zero-dimensional array the broadcast reads, with no bridge and no module archive; the program builds and runs and agrees with std::fvm in agree_with_fvm."
+case = "../../../cases/trans/cpp/integer_array_operators.cml"
+expect_stdout_contains = ["rt::arrayAdd(", "rt::arraySub(", "rt::arrayMul(", "rt::arrayDiv(", "rt::arrayMod(", "rt::arrayPow(", "rt::arrayNeg(", "rt::arrayLt(", "rt::arrayLe(", "rt::arrayGt(", "rt::arrayGe(", "rt::arrayStrictEq(", "rt::arrayNot(", "rt::Array<int8_t>::element("]
+expect_output_not_contains = ["TranslationRefused", "bridge.h", "libcamel", "camel/core/", "rt::Foreign"]
+
 # A program of the kernel runtime does not print an entry value that is status-like (`int`, a `bool`, an
 # `int!` whose payload is an `int`): its generated entry discards the value where the interpreter prints
 # it. The comparisons below are red on exactly those programs (eight in `agree_with_fvm`, the two

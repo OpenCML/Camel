@@ -7379,6 +7379,67 @@ struct TypeChecker::Impl {
         return named;
     }
 
+    /// A generic function value with every `with` argument bound, written as a call's argument
+    /// (`fixpoint<simplify<false>, 8>`): the walk saw it before the call fixed the position's
+    /// type variables, so it recorded a generic function value. The call's selected signature now
+    /// states the concrete function type the argument stands at; resolving the value again with
+    /// that expected type lets the resolver derive the template's type variables and write the
+    /// selection the graph builder instantiates from. A value the position does not select (a bare
+    /// template with defaulted `with` parameters, or a generic function type position) keeps the
+    /// record its walk gave it.
+    bool recordGenericWithArgumentPosition(const gct::node_ptr_t &argument, Type *position) {
+        if (argument == nullptr || argument->type() != gct::NodeKind::WITH || position == nullptr ||
+            !isConcrete(position)) {
+            return false;
+        }
+        gct::node_ptr_t callee      = argument->size() > 0 ? argument->at(0) : nullptr;
+        gct::node_ptr_t target      = callee;
+        const gct::node_ptr_t *tapp = nullptr;
+        if (target != nullptr && target->type() == gct::NodeKind::TAPP) {
+            tapp   = &target;
+            target = target->size() > 0 ? target->at(0) : nullptr;
+        }
+        if (target == nullptr || target->type() != gct::NodeKind::DREF) {
+            return false;
+        }
+        const std::string &name = target->name();
+        if (name.empty() || name.starts_with(camel::core::kBuiltinPrefix) ||
+            tree.typeArgsOf(target) != nullptr) {
+            return false;
+        }
+        UseSite site;
+        site.kind         = UseSiteKind::Value;
+        site.node         = argument;
+        site.callee       = callee;
+        site.name         = name;
+        site.tree         = &tree;
+        site.row          = rowForName(name, site.localCandidates);
+        site.expected     = position;
+        site.expectedAt   = argument;
+        site.whenOwner    = conditionOwner_;
+        site.operatorSite = isOperatorUse(target);
+        if (tapp != nullptr) {
+            fillExplicitTypes(*tapp, site.explicitTypes);
+        }
+        const std::vector<std::optional<std::string>> *withNames = tree.argumentNamesOf(argument);
+        for (size_t i = 1; i < argument->size(); ++i) {
+            std::optional<std::string> written;
+            if (withNames != nullptr && i - 1 < withNames->size()) {
+                written = (*withNames)[i - 1];
+            }
+            appendArgumentViews(site.withArgs, argument->at(i), written);
+        }
+        const Resolution resolution = resolveSite(site);
+        if (resolution.status != Resolution::Status::Selected || resolution.resultType == nullptr ||
+            resolution.selectedCandidate() == nullptr ||
+            resolution.selectedCandidate()->form != Candidate::Form::CamelGeneric) {
+            return false;
+        }
+        recordExpected(argument, position);
+        recordResolution(argument, site, resolution);
+        return true;
+    }
+
     /// still states a type (an array of rule names standing in a `Rule[]` parameter), and the
     /// graph builder reads it. An argument the walk concluded about keeps its record, and a
     /// parameter type that still names a type variable states no position. A call whose choice
@@ -7481,6 +7542,7 @@ struct TypeChecker::Impl {
                 }
             }
             if (findRecord(argument) != nullptr) {
+                recordGenericWithArgumentPosition(argument, position);
                 return;
             }
             recordExpected(argument, position);
@@ -8932,6 +8994,21 @@ struct TypeChecker::Impl {
                 templateCandidate = &resolution.candidates.front();
             }
             if (templateCandidate != nullptr && templateCandidate->templateDecl != nullptr) {
+                // A named template binding inside a call's argument list is specialized at the
+                // parameter's position: the call first chooses its declaration with the argument
+                // left open (the position states its types), then the position is recorded on the
+                // WITH (`recordArgumentPositions`). Stating the template type here would make
+                // that position compare a template value with the parameter and refuse it.
+                const bool namedBinding =
+                    std::any_of(site.withArgs.begin(), site.withArgs.end(), [](const ArgView &arg) {
+                        return arg.name.has_value();
+                    });
+                const bool argumentPosition = place.callArgument || place.withArgument;
+                const bool hasTypeParameters =
+                    containsTypeVar(templateCandidate->templateDecl->funcType);
+                if (namedBinding && argumentPosition && hasTypeParameters) {
+                    return;
+                }
                 if (Type *valueType = genericFunctionValueTypeOf(
                         templateCandidate->templateDecl,
                         site.withArgs.size());

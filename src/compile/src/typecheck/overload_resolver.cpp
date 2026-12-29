@@ -7,6 +7,7 @@
 #include "condition_oracle.h"
 #include "const_eval.h"
 #include "const_oracle.h"
+#include "generic_function_value.h"
 #include "name_table.h"
 #include "overload_binding.h"
 #include "type_oracle.h"
@@ -2939,26 +2940,57 @@ Fit fitPartial(
         return fit;
     }
     FunctionType *resolved = signature;
+    bool genericWithValue  = false;
     if (fit.generic) {
-        // A generic name is not a function value the builder binds; only an explicit type
-        // application has the instance's signature.
+        // A generic name with no explicit type application stands for a function value only when
+        // the position gives its type variables: here, a concrete function type with every `with`
+        // parameter already bound by the value. The variables are read from the signature left
+        // after those bindings, and the selected declaration stays a template for the builder,
+        // which instantiates it from this record and then binds the same `with` arguments as the
+        // ordinary partial application the value is.
         if (site.explicitTypes.types.empty()) {
             if (site.explicitTypes.named || !site.explicitTypes.withTypes.empty()) {
                 fit.state = Fit::State::Undecided;
+                return fit;
             }
-            return fit;
+            const size_t boundWith = site.withArgs.size();
+            if (signature->hasWithRest() || signature->withTypesCount() == 0 ||
+                boundWith != signature->withTypesCount() || site.expected == nullptr ||
+                !isConcrete(site.expected)) {
+                return fit;
+            }
+            FunctionType *expected = asFunction(site.expected);
+            if (expected == nullptr || !expected->hasExitType() || expected->hasRest() ||
+                expected->hasWithRest()) {
+                return fit;
+            }
+            FunctionType *remaining = functionTypeAfterBoundWith(signature, boundWith);
+            if (remaining == nullptr || remaining->withTypesCount() != 0) {
+                return fit;
+            }
+            fit.typeNames = typeParametersOf(candidate, signature);
+            if (!bindTypeVars(remaining, expected, fit.bindings)) {
+                return fit;
+            }
+            resolved = substituteFunctionType(signature, fit.bindings);
+            if (resolved == nullptr || containsTypeVar(resolved)) {
+                fit.state = Fit::State::Undecided;
+                return fit;
+            }
+            genericWithValue = true;
+        } else {
+            if (!explicitTypeArguments(site, candidate, env, fit, true)) {
+                return fit;
+            }
+            resolved = substituteFunctionType(signature, fit.bindings);
+            if (resolved == nullptr || containsTypeVar(resolved)) {
+                fit.state = Fit::State::Undecided;
+                return fit;
+            }
+            // The explicit application produced one function value with no open type variables;
+            // it is not a pending generic value.
+            fit.generic = false;
         }
-        if (!explicitTypeArguments(site, candidate, env, fit, true)) {
-            return fit;
-        }
-        resolved = substituteFunctionType(signature, fit.bindings);
-        if (resolved == nullptr || containsTypeVar(resolved)) {
-            fit.state = Fit::State::Undecided;
-            return fit;
-        }
-        // The explicit application produced one function value with no open type variables; it
-        // is not a pending generic value.
-        fit.generic = false;
     } else if (
         !site.explicitTypes.types.empty() || site.explicitTypes.named ||
         !site.explicitTypes.withTypes.empty()) {
@@ -2979,21 +3011,49 @@ Fit fitPartial(
     if (resolved->withTypesCount() < bound) {
         return fit;
     }
-    for (size_t i = 0; i < bound; ++i) {
-        const ArgView &arg = site.withArgs[i];
-        if (arg.name.has_value()) {
+    const bool namedBound =
+        std::any_of(site.withArgs.begin(), site.withArgs.end(), [](const ArgView &arg) {
+            return arg.name.has_value();
+        });
+    if (namedBound && genericWithValue) {
+        // A generic template value may bind its `with` parameters by name (generics 5.2); when
+        // the position fixes the type variables and every `with` parameter is written, the
+        // template is specialized to an ordinary function value. The names choose the parameter
+        // while it is still a template; the ordinary partial application the builder makes from
+        // the instance sees only positional bindings.
+        std::vector<const ArgView *> orderedWith;
+        bool missingWith = false;
+        if (!mapWithArguments(resolved, site, orderedWith, missingWith) || missingWith) {
             fit.state = Fit::State::Undecided;
             return fit;
         }
-        if (arg.left || arg.missing || !isConcrete(arg.type)) {
-            fit.state = Fit::State::Undecided;
-            return fit;
+        for (size_t i = 0; i < resolved->withTypesCount(); ++i) {
+            const ArgView *arg = orderedWith[i];
+            if (arg == nullptr || arg->left || arg->missing || !isConcrete(arg->type)) {
+                fit.state = Fit::State::Undecided;
+                return fit;
+            }
+            if (!argumentFitsParameter(resolved->withTypeAt(i), *arg, env, entering, false)) {
+                return fit;
+            }
         }
-        // A `var` context parameter still chooses by its type; the graph builder refuses the
-        // binding of one as its own rule (`VarContextParameterCannotBeBound`), and that report
-        // names the argument and the parameter it was handed to.
-        if (!argumentFitsParameter(resolved->withTypeAt(i), arg, env, entering, false)) {
-            return fit;
+    } else {
+        for (size_t i = 0; i < bound; ++i) {
+            const ArgView &arg = site.withArgs[i];
+            if (arg.name.has_value()) {
+                fit.state = Fit::State::Undecided;
+                return fit;
+            }
+            if (arg.left || arg.missing || !isConcrete(arg.type)) {
+                fit.state = Fit::State::Undecided;
+                return fit;
+            }
+            // A `var` context parameter still chooses by its type; the graph builder refuses the
+            // binding of one as its own rule (`VarContextParameterCannotBeBound`), and that report
+            // names the argument and the parameter it was handed to.
+            if (!argumentFitsParameter(resolved->withTypeAt(i), arg, env, entering, false)) {
+                return fit;
+            }
         }
     }
     FunctionType *expected = nullptr;
@@ -4363,8 +4423,18 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
     if (partial) {
         camel::utils::phase::count("typecheck.overload.binding_partial", 1);
         const std::vector<Candidate> candidates = collectCandidates(site, env);
+        // A generic template value may name the `with` parameters it binds (generics 5.2). When
+        // the position is a concrete function type and every `with` parameter is written, the
+        // template is specialized to an ordinary function value; the name selects the parameter
+        // while it is still a template. Every other named binding keeps the undecided record the
+        // builder reports as WithArgumentInValue (an ordinary function value carries no names).
+        bool namedTemplateValue =
+            site.expected != nullptr && isConcrete(site.expected) && !candidates.empty();
+        for (const Candidate &candidate : candidates) {
+            namedTemplateValue = namedTemplateValue && candidate.isGeneric();
+        }
         for (const ArgView &arg : site.withArgs) {
-            if (arg.name.has_value()) {
+            if (arg.name.has_value() && !namedTemplateValue) {
                 camel::utils::phase::count("typecheck.overload.undecided_binding", 1);
                 return undecidedResolution(candidates, 0);
             }

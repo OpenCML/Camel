@@ -338,7 +338,7 @@ expect_output_contains = ["when_shape_overlap.cml:22:1", "which another module d
 
 [[tests]]
 name = "native.when_declaration_overlap.body_less"
-desc = "Two same-named body-less declarations whose conditions both hold for `int` are refused where the second one is written, the way two functions with bodies are: the report names `int` and both declarations with their conditions, and it is located in the scratch module that holds them. The pair with conditions that exclude each other is accepted in the same case."
+desc = "Two same-named body-less declarations whose conditions both hold for `int` are refused where the second one is written, the way two functions with bodies are: the report names `int` and both declarations with their conditions, and it is located in the scratch module that holds them. The pair with conditions that exclude each other is accepted in the same case, as are two pairs whose parameter types meet in no type (binding would make `T` contain itself; fixed array ranks one apart) although every type satisfies their conditions; a pair whose parameter types do meet is refused."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/compile/native/when_arms_overlap_module.mjs"

@@ -199,14 +199,17 @@ FunctionGraphWalk walkFunctionGraphs(
                 pending.emplace_back(next, home);
             }
         };
+        // The reference table's by-value entries only: its names are read below, in the table the
+        // graph reads its names in (this walk's home), not in the program's root table that
+        // `graphEdges(program, ...)` would resolve them in.
         for (const GraphEdge &edge :
-             graphEdges(program, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+             graphEdges(nullptr, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
             // An entry to an implementation body is not read through unless the whole table is.
             if (wholeTable || edge.roles != 0 || !edge.target->isImplBody()) {
                 add(edge.target);
             }
         }
-        for (const GraphEdge &edge : graphEdges(program, *graph, {kEdgeStatic, kEdgeRule})) {
+        for (const GraphEdge &edge : graphEdges(nullptr, *graph, {kEdgeStatic, kEdgeRule})) {
             if ((edge.roles & kGraphRefRule) != 0) {
                 add(edge.target);
             }
@@ -254,6 +257,18 @@ FunctionGraphWalk walkFunctionGraphs(
              graphEdges(program, *graph, {kEdgeCall, kEdgeCallValue}, resolveCall)) {
             add(edge.target);
         }
+        // Every name the graph reads is resolved in that same table: a call by name (which the
+        // call loop above also resolves, with the graph id a by-value call carries) and a function
+        // value the static area holds by name, which is no node's callee. One traversal answers
+        // both, so a by-name function value is reached like a by-name call.
+        graph->forEachNamedReference([&](const camel::core::SymId name) {
+            if (home == nullptr) {
+                return;
+            }
+            if (const EnvEntry *entry = home->lookup(camel::core::symbolText(name))) {
+                add(entry->graph);
+            }
+        });
     }
     return answer;
 }
@@ -435,27 +450,29 @@ bool sameUsedBindings(const Function &left, const Function &right) {
         if (!seen.insert({step.leftGraph, leftHome, rightHome}).second) {
             continue;
         }
-        // Same function only when every name used resolves to the same graph in both tables.
+        // Same function only when every name used resolves to the same graph in both tables: a
+        // call by name and a function value the static area holds by name both count, through the
+        // one traversal that lists the names a graph reads (`GCGraph::forEachNamedReference`).
         bool nameMismatch = false;
         if (leftHome != rightHome) {
-            const auto resolveCall = [&](const GCGraph &from, gc_node_ref_t ref) -> GCGraph * {
+            step.leftGraph->forEachNamedReference([&](const camel::core::SymId name) {
                 const auto resolve = [&](const EnvTable *home) -> GCGraph * {
                     if (home == nullptr) {
                         return nullptr;
                     }
-                    const EnvEntry *entry =
-                        home->lookup(camel::core::symbolText(from.calleeNameOf(ref)));
+                    const EnvEntry *entry = home->lookup(camel::core::symbolText(name));
                     return entry != nullptr ? entry->graph : nullptr;
                 };
                 GCGraph *leftCallee  = resolve(leftHome);
                 GCGraph *rightCallee = resolve(rightHome);
-                nameMismatch |= leftCallee != rightCallee;
-                return leftCallee;
-            };
-            for (const GraphEdge &edge :
-                 graphEdges(nullptr, *step.leftGraph, {kEdgeCall}, resolveCall)) {
-                pending.push_back({edge.target, leftHome, edge.target, rightHome});
-            }
+                if (leftCallee != rightCallee) {
+                    nameMismatch = true;
+                    return;
+                }
+                if (leftCallee != nullptr) {
+                    pending.push_back({leftCallee, leftHome, leftCallee, rightHome});
+                }
+            });
         }
         if (nameMismatch) {
             return false;

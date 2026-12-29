@@ -1,0 +1,11 @@
+/**
+ * `0 ^ -n` over an integer array is the one integer power that faults (operators/integers 2,
+ * design principles 8.3): RuntimeDiag::DivisionByZero, as the scalar power raises it, and not a
+ * value out of the negative exponent.
+ */
+
+func main() sync {
+    let z: int[] = [0]
+    let n: int[] = [-1]
+    println(z ^ n)
+}

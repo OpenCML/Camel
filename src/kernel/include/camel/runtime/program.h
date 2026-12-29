@@ -980,21 +980,22 @@ void attachModuleTable(
     camel::core::context::Context &context, const Program *program, const std::string &moduleKey,
     const camel::runtime::EnvTable *table);
 
-/// Makes the by-value references of every graph `program` holds name the graph `program` holds.
+/// Points the declaration ownership of `program`'s root at the graphs a unit body load installed
+/// at their numbers.
 ///
-/// A reference table entry holds the graph itself (`GCGraph::refs`, graph.h), and the program's
-/// table can hold another version at the same id than the one the reference was made to: a graph
-/// encoded while the graph numbers of a unit read from the module cache held placeholders resolved
-/// its references to those placeholders, which the unit body then replaced, and a reference the
-/// loader bound before another unit's body was installed names what the table held then. This
-/// rebinds each by-value reference that names a graph whose id `program` holds another graph at
-/// to the graph `program` holds; a by-name entry holds no graph and is left as it is, and a
-/// reference whose graph the space no longer holds is left as it is too.
+/// The root owns its nested declarations (`subGraphs`): a role-0 by-value entry of its reference
+/// table (`GCGraph::refs`, graph.h) holds the graph itself and the declaration is its graph number.
+/// The entry program's encode made a placeholder at that number for a declaration a cache hit left
+/// without a body, and the unit body load installed the body there; `installed` is the numbers the
+/// load just installed. Each role-0 entry of the root whose target is one of those numbers, and is
+/// not the graph the program holds there now, is pointed at the graph the program holds there.
 ///
-/// Only a placeholder the module cache left is replaced here: a graph body installed after the
-/// encode. A graph version a commit makes is named by the references of the graphs it encodes
-/// themselves (the encoder resolves them through the versions it is making), so a commit binds no
-/// reference through this walk.
-void rebindProgramGraphRefs(Program &program);
+/// Only the root's declaration list is read and only the graphs the load installed are looked at:
+/// a declaration another graph owns, and a declaration the load did not touch, are not this call's.
+/// A reference -- a direct call, a bind's target, a function constant, a recorded dependency -- is
+/// by name and holds no graph here; it is not touched. The root's declaration list holds its own
+/// module's declarations; the declarations of another module's functions are held by that module's
+/// table, and once that is the whole list this repointing has nothing to point.
+void bindLoadedDeclarations(const Program &program, std::span<const GraphId> installed);
 
 } // namespace camel::runtime

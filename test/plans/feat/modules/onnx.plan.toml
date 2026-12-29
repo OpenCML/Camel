@@ -60,6 +60,26 @@ assert(count('NotEqual') === 0, `the language has no not-equal operator to expor
 timeout_ms = 10000
 
 [[tests]]
+name = "export_integer_arrays"
+desc = "Integer array arithmetic, remainder and power exported as ONNX operators on an int64 (`int`) tensor: `+ - * / % ^` are Add, Sub, Mul, Div, Mod and Pow in the operands' element type, with no Cast and no float promotion. `%` is `Mod` with `fmod=1`, the truncated remainder; the node is the lowering registry's own row for `tensor:mod`."
+case = "../../../cases/modules/onnx/export_integer_arrays.cml"
+backends = false
+args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_integer_arrays.onnx"', "std::nop"]
+expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_integer_arrays.onnx"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+const url = await import('url')
+const { exported } = await import(url.pathToFileURL(`${input.repo_root}/test/cases/modules/onnx/verify/onnx.mjs`).href)
+const { model, count } = exported(input, 'export_integer_arrays')
+assert(count('Add') === 3 && count('Sub') === 1 && count('Mul') === 1, `the sum, difference and product are three Adds, one Sub and one Mul, got ${model.ops}`)
+assert(count('Div') === 1 && count('Mod') === 1 && count('Pow') === 1, `the quotient, remainder and power are one Div, one Mod and one Pow, got ${model.ops}`)
+assert(count('Cast') === 0, `the integer element type needs no conversion, got ${model.ops}`)
+assert(model.ops.length === 9 && count('Identity') === 1, `the six operators, the two joins and the output's Identity are the whole model, got ${model.ops}`)
+assert(model.inputs.join() === 'x,y' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
+"""
+timeout_ms = 10000
+
+[[tests]]
 name = "export_fold"
 desc = "Export folds weights, shape arithmetic, and constant-driven recursion; only input-dependent tensor ops are emitted."
 case = "../../../cases/modules/onnx/export_fold.cml"

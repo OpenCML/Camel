@@ -13,7 +13,11 @@
  * each program. The case's two static slots that read function values (the ones naming `inc` and
  * `also`) are set to those two values by a commit, so the case calls the shared graph through
  * both and each call answers with its own argument's result. `test:sharedtable` prints
- * "SHARED programs=2 same-graph=<0|1> own-table=<0|1> tables-differ=<0|1> graph=<name>".
+ * "SHARED programs=2 same-graph=<0|1> own-table=<0|1> tables-differ=<0|1> names-same=<0|1> graph=<name>".
+ * A function value over the case's `holder` graph -- whose only name is the function value its
+ * static area holds by name (`inc`), and which calls nothing -- is made over each table too:
+ * `sameUsedBindings` compares the names the graph uses through the two tables, and they bind
+ * `inc` differently, so the two values are not the same value (names-same=0).
  */
 
 #include "camel/passes/test/shared_table.h"
@@ -28,6 +32,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/reachable.h"
 
 #include <string>
 #include <unordered_map>
@@ -147,6 +152,31 @@ const Function *SharedTableTestPass::apply(const camel::runtime::Program *progra
     ::Function *firstValue  = ::Function::create(shared, closure, heap, table);
     ::Function *secondValue = ::Function::create(shared, closure, heap, secondTable);
 
+    // A value over a graph whose only name is a function value its static area holds by name:
+    // `holder` returns `inc` and calls nothing, so the two tables' binding of `inc` is the whole
+    // question `sameUsedBindings` answers. The first program's table names `inc`; the second's
+    // table set has an entry for the shared graph under its own module and none for `inc`.
+    GCGraph *holderGraph = nullptr;
+    for (auto *graph : program->graphs()) {
+        if (graph != nullptr && graph->name() == "holder") {
+            holderGraph = graph;
+            break;
+        }
+    }
+    bool sameUsedNames = true;
+    if (holderGraph != nullptr) {
+        const TupleType *holderClosure = holderGraph->closureTupleType();
+        if (holderClosure == nullptr) {
+            holderClosure = TupleType::create(std::vector<Type *>{});
+        }
+        camel::core::mm::NoCollectionScope noCollection;
+        ::Function *holderFirst  = ::Function::create(holderGraph, holderClosure, heap, table);
+        ::Function *holderSecond = ::Function::create(holderGraph, holderClosure, heap, secondTable);
+        sameUsedNames = sameUsedBindings(*holderFirst, *holderSecond);
+        holderFirst->releaseCount();
+        holderSecond->releaseCount();
+    }
+
     const bool sameGraph  = second->graph(shared->id()) == shared;
     const bool ownTable   = secondTable != table && firstValue->envTable() == table &&
                           secondValue->envTable() == secondTable;
@@ -154,7 +184,7 @@ const Function *SharedTableTestPass::apply(const camel::runtime::Program *progra
                               second->envTables()->table(table->moduleKey()) == nullptr;
     os << "SHARED programs=2 same-graph=" << (sameGraph ? 1 : 0)
        << " own-table=" << (ownTable ? 1 : 0) << " tables-differ=" << (tablesDiffer ? 1 : 0)
-       << " graph=" << shared->name() << "\n";
+       << " names-same=" << (sameUsedNames ? 1 : 0) << " graph=" << shared->name() << "\n";
 
     // The case's two function-value slots take the two values: `inc` gets the one made in the
     // first program, `also` the one made in the second. Both name the shared graph and each

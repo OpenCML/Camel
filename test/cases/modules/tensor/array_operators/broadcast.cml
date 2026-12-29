@@ -1,0 +1,24 @@
+/**
+ * An integer array's operators take a scalar (a literal takes the array's element type, design
+ * principles 7.1) and two arrays of different ranks: the answer has the broadcast shape of what
+ * the operands state (design principles 8.3, values/arrays 6.1), a scalar on either side. The
+ * quotient and the remainder truncate towards zero on both signs.
+ */
+
+func main() sync {
+    let m: i16[2, 3] = [[1, 2, 3], [4, 5, 6]]
+    let row: i16[3] = [10, 20, 30]
+    println('row add', m + row)
+    println('scalar add', row + 1)
+    println('scalar sub', row - 1)
+    println('scalar mul', row * 3)
+    println('scalar div', row / 4)
+    println('scalar mod', row % 7)
+    println('scalar pow', row ^ 2)
+    println('scalar lt', row < 25)
+    println('left scalar', 100 - row)
+    let p: i16[2] = [-7, 7]
+    let q: i16[2] = [2, -2]
+    println('trunc div', p / q)
+    println('trunc mod', p % q)
+}

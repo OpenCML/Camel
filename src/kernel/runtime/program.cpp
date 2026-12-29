@@ -490,23 +490,30 @@ bool valueBelongsToProgram(const Program &program, const Function &value) {
     return own;
 }
 
-void rebindProgramGraphRefs(Program &program) {
-    for (GCGraph *graph : program.graphs()) {
-        if (graph == nullptr) {
+void bindLoadedDeclarations(const Program &program, std::span<const GraphId> installed) {
+    GCGraph *root = program.root();
+    if (root == nullptr) {
+        return;
+    }
+    const auto refs = root->refs();
+    for (size_t i = 0; i < refs.size(); ++i) {
+        // A declaration is a role-0 by-value entry of the root (`subGraphs`); a reference is by
+        // name and holds no graph here. The entry names its graph by number, so a declaration
+        // whose body the load installed at that number is the graph the program holds there now.
+        if (root->isNamedRef(i) || root->refRoles(i) != 0) {
             continue;
         }
-        const auto refs = graph->refs();
-        for (size_t i = 0; i < refs.size(); ++i) {
-            GCGraph *target = refs[i];
-            // A by-name entry holds no graph here, and a target the space no longer holds cannot
-            // say which graph it named: both are left as they are.
-            if (target == nullptr || !mm::graphSpace().isAllocated(target)) {
-                continue;
-            }
-            GCGraph *version = program.graph(target->id());
-            if (version != nullptr && version != target) {
-                GCGraphBuildAccess::bindReference(graph, i, version);
-            }
+        GCGraph *target = refs[i];
+        if (target == nullptr || !mm::graphSpace().isAllocated(target)) {
+            continue;
+        }
+        const GraphId id = target->id();
+        if (std::find(installed.begin(), installed.end(), id) == installed.end()) {
+            continue;
+        }
+        GCGraph *version = program.graph(id);
+        if (version != nullptr && version != target) {
+            GCGraphBuildAccess::bindReference(root, i, version);
         }
     }
 }

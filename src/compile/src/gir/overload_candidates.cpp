@@ -19,8 +19,15 @@
 #include <algorithm>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
+
+namespace camel::compile::gct {
+/// The namespace an import of the module at `path` binds when it writes no `as` (the GCT
+/// builder derives it from the path; the read that replays that import uses the same rule).
+Reference defaultImportNamespace(const std::string &path);
+} // namespace camel::compile::gct
 
 namespace camel::compile::gir {
 
@@ -113,10 +120,117 @@ bool sameWrittenSignature(const FunctionType *left, const FunctionType *right) {
            camel::core::type::typeEqualsIgnoringResources(left->exitType(), right->exitType());
 }
 
+/// The module that declares the operators of a numeric array (docs/design/values/arrays.cn.md
+/// 6.1; design principles 7.7): a named type's operators live with its declaration, and a
+/// numeric array is a type the language gives its arithmetic, unary negation and comparisons to
+/// on the module that implements them, `tensor`.
+constexpr const char *kArrayOperatorModule = "tensor";
+
+/// The groups whose members the language gives a numeric array (design principles 7.7): `+ - *
+/// / % ^`, unary `-`, the order comparisons and the element-wise `===` / `!==`. The tensor
+/// library's own functions (`@`, `sum`, `softmax`, ...) stay behind its import, and the core's
+/// groups a numeric array also takes part in (`==`, `!=`, `[]`, `for ... in`) belong to the core.
+bool numericArrayOperatorGroup(const std::string &group) {
+    static const std::unordered_set<std::string> kGroups = {
+        "__add__",
+        "__sub__",
+        "__mul__",
+        "__div__",
+        "__mod__",
+        "__pow__",
+        "__neg__",
+        "__lt__",
+        "__le__",
+        "__gt__",
+        "__ge__",
+        "__strict_eq__",
+        "__strict_neq__",
+    };
+    return kGroups.contains(group);
+}
+
+/// Whether `type` is an array of numbers: one of the eight integer widths, f32/f64 or the
+/// reduced floats. A `bool`, string, struct or enum array is not a numeric array. An element
+/// that is still a type variable is not answered here: the instance gives the element type and
+/// the operator lookup happens there.
+bool numericArrayType(Type *type) {
+    type = valueTypeOf(type);
+    if (type == nullptr || type->code() != TypeCode::Array) {
+        return false;
+    }
+    const auto *array = tt::as_ptr<ArrayType>(type);
+    Type *element     = array != nullptr ? array->elemType() : nullptr;
+    if (element == nullptr || containsTypeVar(element)) {
+        return false;
+    }
+    switch (element->code()) {
+    case TypeCode::Int8:
+    case TypeCode::Int16:
+    case TypeCode::Int32:
+    case TypeCode::Int64:
+    case TypeCode::UInt8:
+    case TypeCode::UInt16:
+    case TypeCode::UInt32:
+    case TypeCode::UInt64:
+    case TypeCode::Float32:
+    case TypeCode::Float64:
+    case TypeCode::BFloat16:
+    case TypeCode::Float16:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool numericArrayOperand(const type_vec_t &types) {
+    return std::any_of(types.begin(), types.end(), [](Type *type) {
+        return numericArrayType(type);
+    });
+}
+
 } // namespace
 
 OverloadCandidates::OverloadCandidates(Builder &builder, const camel::core::module::Module &user)
     : builder_(builder), user_(user) {}
+
+void OverloadCandidates::bringInArrayOperatorModule(
+    const camel::core::module::Module &user, const std::string &group,
+    const camel::core::type::type_vec_t &withTypes,
+    const camel::core::type::type_vec_t &normTypes) {
+    if (!numericArrayOperatorGroup(group) || builder_.context_ == nullptr) {
+        return;
+    }
+    if (!numericArrayOperand(withTypes) && !numericArrayOperand(normTypes)) {
+        return;
+    }
+    // A written `import tensor`, or one an earlier call of this unit brought in: the unit
+    // already reads the module.
+    for (const auto &site : user.importSites()) {
+        if (site.mod != nullptr && site.mod->name() == kArrayOperatorModule) {
+            return;
+        }
+    }
+    auto &importer = const_cast<camel::core::module::Module &>(user);
+    const camel::core::module::module_ptr_t module =
+        builder_.context_->importModule(kArrayOperatorModule, &importer);
+    if (module == nullptr || module.get() == &importer) {
+        return;
+    }
+    // The same records a written whole-module import makes (`gct::Builder::visitImport`): the
+    // import site, the fact its record replays, the default references the ambient operator group
+    // is merged from, and the namespace. They are what the unit's cache key and closure are read
+    // from, so the interface of the module is read by the unit as it is when it is imported.
+    const camel::source::origin_id_t nowhere = camel::source::kInvalidOriginId;
+    importer.noteImport(module, nowhere, 0, 0);
+    importer.noteImportFact(kArrayOperatorModule, "", {});
+    importer.importDefaultRefsFromMod(module);
+    importer.markImportedNamespaceFromMod(
+        camel::compile::gct::defaultImportNamespace(kArrayOperatorModule),
+        module,
+        nowhere,
+        0,
+        0);
+}
 
 void OverloadCandidates::setTemplateProvider(TemplateCandidateProvider provider) {
     templateProvider_ = std::move(provider);
@@ -813,6 +927,9 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
     if (user.name().empty() || group.empty()) {
         return out;
     }
+    // Design principles 7.7: a numeric array's operators belong to the module that declares
+    // them, `tensor`, so a unit that uses one of them reads that module as an import does.
+    bringInArrayOperatorModule(user, group, withTypes, normTypes);
     // An operator DREF the compiler made (`view` lowers to `graph_of::<F>`) names a rule group
     // by its operator identity, not by a name any row of this module holds: read the group's
     // rules from the identity, as the graph builder's `operRef` branch reads the group itself.

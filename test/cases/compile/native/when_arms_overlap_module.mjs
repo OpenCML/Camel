@@ -24,6 +24,13 @@
  *   C. the same pair with conditions that exclude each other (`int` and `i32`) is accepted: the red
  *      belongs to the overlap, not to the presence of two declarations.
  *
+ * The pair is also asked whether one argument list can fit both parameter lists, since the
+ * overlap is asserted of that pair alone: D and E are pairs whose parameter types meet in no
+ * type (the bindings would have to make `T` contain itself; a one-dimensional array against a
+ * two-dimensional one), and both are accepted even though each condition holds for every type;
+ * F is a pair whose parameter types do meet (`T` of the first is the element of the second's
+ * array) and is refused.
+ *
  * Usage: node when_arms_overlap_module.mjs
  */
 
@@ -171,6 +178,65 @@ if (overlap) {
 const c = run('disjoint_pair', PREDICATES + '\n' + pair('is_arm_i32::<T>()'))
 check('C. the pair that excludes itself is accepted', c.status === 0, `${c.status}: ${c.stdout}${c.stderr}`)
 check('C. it reports no diagnostic', c.diagnostics.length === 0, JSON.stringify(c.names))
+
+/**
+ * A condition every type satisfies: for a pair whose parameters are the question, not the
+ * conditions. Two declarations whose conditions both always hold are refused unless no argument
+ * list can fit both parameter types.
+ */
+const ANY = `func is_arm_any::<T>() => bool {
+    return match type T {
+        case _ => true
+    }
+}
+`
+
+/** Two arms of one kernel name, by the parameter lists they write, each with a `when`. */
+const shapes = (name, first, second) =>
+    `func ${name}::<T>(${first}) => T[] when is_arm_any::<T>() from 'test_support:op/when_arms_disjoint_sub_i'
+
+func ${name}::<T>(${second}) => T[] when is_arm_any::<T>() from 'test_support:op/when_arms_disjoint_add_l'
+`
+
+// ---- D: two forms no type satisfies together: the first parameter is the second's element type
+// in one declaration and its array in the other, so the bindings would have to make `T` contain
+// itself. No argument list fits both, and the always-true conditions do not matter.
+const d = run(
+    'disjoint_occurs',
+    PREDICATES + '\n' + ANY + '\n' + shapes('when_arms_occurs_kernel', 'a: T, b: T[]', 'a: T[], b: T'),
+)
+check('D. the pair no type fits both is accepted', d.status === 0, `${d.status}: ${d.stdout}${d.stderr}`)
+check('D. it reports no diagnostic', d.diagnostics.length === 0, JSON.stringify(d.names))
+
+// ---- E: one array rank against another: no array has both ranks, and the element types are one.
+const e = run(
+    'disjoint_rank',
+    PREDICATES + '\n' + ANY + '\n' + shapes('when_arms_rank_kernel', 'a: T[2]', 'a: T[2, 2]'),
+)
+check('E. the pair of ranks one apart is accepted', e.status === 0, `${e.status}: ${e.stdout}${e.stderr}`)
+check('E. it reports no diagnostic', e.diagnostics.length === 0, JSON.stringify(e.names))
+
+// ---- F: the forms do meet: `T` of the first declaration is the element of the second's array,
+// so a call can fit both. Both conditions hold for it: refused, naming both.
+const f = run(
+    'meeting_shapes',
+    PREDICATES + '\n' + ANY + '\n' + shapes('when_arms_meeting_kernel', 'a: T, b: T', 'a: T[], b: T[]'),
+)
+check('F. the pair that meets is refused', f.status === 1, `${f.status}: ${f.stdout}${f.stderr}`)
+const meeting = f.diagnostics.find((d) => d.data && d.data.name === 'SemanticDiag::WhenDeclarationOverlap')
+check('F. the refusal is the overlap check', Boolean(meeting), JSON.stringify(f.names))
+if (meeting) {
+    check(
+        'F. the message names the first declaration',
+        String(meeting.message).includes('(a: T, b: T) => T[] — when is_arm_any::<T>()'),
+        String(meeting.message),
+    )
+    check(
+        'F. the message names the second declaration',
+        String(meeting.message).includes('(a: T[], b: T[]) => T[] — when is_arm_any::<T>()'),
+        String(meeting.message),
+    )
+}
 
 console.log(failed ? `FAILURES: ${JSON.stringify(failures)}` : 'FAILURES: none')
 console.log(failed ? 'FAIL' : 'PASS')

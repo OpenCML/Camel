@@ -19,6 +19,10 @@ test/cases/trans/cpp/narrow_argmax.cml
 # square root outside its domain (a NaN, not a fault).
 test/cases/trans/cpp/math_min_max_int.cml
 test/cases/trans/cpp/math_sqrt_domain.cml
+# An integer array's arithmetic and comparisons in all eight widths, the wrap at each width
+# included: the standalone helpers of camel/standalone/array.h compute the same values the tensor
+# module's kernels do, and the program links neither the module nor the bridge.
+test/cases/trans/cpp/integer_array_operators.cml
 
 # Values and their text.
 test/cases/linear/loops/iterate_string.cml

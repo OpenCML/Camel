@@ -809,6 +809,31 @@ class EncodeSession {
     }
 
     void preallocateRuntimeGraphs() {
+        // A declaration a cache hit left without a body stands at its graph number in the entry
+        // program's encode until the bodies are loaded into the program after it. No reference of
+        // the encoded graphs may hold that placeholder by value: the body replaces the graph at
+        // that number, and a by-name entry -- a direct call, a bind's target, a function constant
+        // or a recorded dependency -- resolves the loaded graph through the environment table. The
+        // check below names a holder, the role and the declaration a by-value entry names; it is
+        // the encoder's own invariant, not a cache miss.
+        //
+        // A declaration a graph owns (`subGraphs`: a top-level function's declaration graph is a
+        // nested graph of the module root) is role 0 and survives the load by its number: the
+        // body is installed at the declaration's number and `bindLoadedDeclarations` points the
+        // ownership entry at the graph the program now holds there. The count of those is a
+        // reading of the placeholder declarations, not a reference written by name; the check
+        // below refuses only a reference that holds a placeholder by value.
+        std::unordered_map<camel::runtime::GraphId, const PreparedGraph *> placeholderDeclarations;
+        if (placeholderBodiesLoadLater_) {
+            for (const PreparedGraph &candidate : prepared_) {
+                if (!candidate.preloaded && candidate.source != nullptr &&
+                    candidate.source->isCachedPlaceholder()) {
+                    placeholderDeclarations.emplace(candidate.runtimeId, &candidate);
+                }
+            }
+        }
+        std::vector<std::string> placeholdersHeldByValue;
+        std::vector<std::string> placeholderDeclarationsOwned;
         for (auto &prepared : prepared_) {
             if (prepared.preloaded) {
                 continue;
@@ -870,10 +895,9 @@ class EncodeSession {
                 ruleGraphPtrs.push_back(resolvePreparedGraph(ref)->runtimeId);
             }
             // A function constant written by name holds its graph through the environment table,
-            // exactly as a direct call written by name does: the entry carries the key and the
-            // graph needs no by-value entry for that value. The dependency the builder recorded
-            // for the value node is dropped from the reference table below unless a BIND of this
-            // graph still holds the graph by value.
+            // exactly as a direct call or a bind written by name does: the entry carries the key
+            // and the graph needs no by-value entry for that value. The dependency the builder
+            // recorded for the value node is dropped from the reference table below.
             std::unordered_set<camel::runtime::GraphId> namedValueTargets;
             for (const auto &ref : namedTargets) {
                 namedValueTargets.insert(resolvePreparedGraph(ref)->runtimeId);
@@ -882,7 +906,11 @@ class EncodeSession {
             // operator's own build (draft.cpp passes the list), and the compile-time one lifts
             // into a program of its own (the `jvp_instantiate.cpp` that was under
             // `modules/transforms/`, since deleted), so nothing to reserve here.
-            std::unordered_set<camel::runtime::GraphId> bindTargets;
+            // Every live FUNC or BIND node whose target is an environment-table entry is written
+            // by that entry's key, the same key a by-name direct call takes: a direct call and a
+            // closure's bound target name their graph, and a target the tables do not name (a
+            // lambda, a nested graph) stays by value. The draft encoder reads the target-to-key
+            // map when a node's draft carries no name (`graph.cpp`, the FUNC/BIND body).
             const auto &view = prepared.source->view();
             for (camel::runtime::gc_node_ref_t node = 0; node < view.nodeSlotCount(); ++node) {
                 if (!view.alive(node)) {
@@ -892,18 +920,9 @@ class EncodeSession {
                 if (header == nullptr) {
                     continue;
                 }
-                if (header->kind == GCNodeKind::Bind) {
-                    if (prepared.source->hasFuncTarget(node)) {
-                        const graph_ptr_t targetGraph = prepared.source->funcTarget(node);
-                        if (const PreparedGraph *target = findPreparedGraph(targetGraph);
-                            target != nullptr) {
-                            bindTargets.insert(target->runtimeId);
-                        }
-                    }
-                    continue;
-                }
-                if (header->kind != GCNodeKind::Func || directCalleeKeys_ == nullptr ||
-                    freshIds_ != nullptr || !prepared.source->hasFuncTarget(node)) {
+                if ((header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind) ||
+                    directCalleeKeys_ == nullptr || freshIds_ != nullptr ||
+                    !prepared.source->hasFuncTarget(node)) {
                     continue;
                 }
                 const graph_ptr_t targetGraph   = prepared.source->funcTarget(node);
@@ -928,15 +947,40 @@ class EncodeSession {
                         .name  = name,
                         .roles = camel::runtime::kGraphRefCallee});
             }
+            // A dependency the build recorded but no live node holds is still a reference the
+            // graph makes: a unit's top graph records the function values of its rule maker's
+            // sides there, and the root takes the recorded list of the units it splices into it.
+            // A target the environment tables name is written by that key here as a call's is:
+            // the key resolves the loaded graph, so no by-value entry names it. A target the
+            // tables do not name (a lambda, a nested graph) stays by value.
+            std::unordered_set<camel::runtime::GraphId> namedDepTargets;
+            if (freshIds_ == nullptr && directCalleeKeys_ != nullptr) {
+                for (const auto &dep : deps) {
+                    const camel::runtime::GraphId depId = resolvePreparedGraph(dep)->runtimeId;
+                    if (prepared.directNameByTarget.contains(depId) ||
+                        namedValueTargets.contains(depId)) {
+                        continue;
+                    }
+                    const camel::core::SymId name = functionValueName(directCalleeKeys_, dep);
+                    if (name == camel::core::kEmptySym) {
+                        continue;
+                    }
+                    namedDepTargets.insert(depId);
+                    namedRefs.push_back(
+                        camel::runtime::GCGraphRef{
+                            .id    = camel::runtime::kInvalidGraphId,
+                            .name  = name,
+                            .roles = camel::runtime::kGraphRefCallee});
+                }
+            }
             std::vector<camel::runtime::GraphId> runtimeDeps;
             runtimeDeps.reserve(depPtrs.size());
             for (const camel::runtime::GraphId dep : depPtrs) {
-                // A direct call no longer needs its by-value callee entry, and a function value
-                // written by name no longer needs the dependency entry of its target; a target a
-                // BIND still holds by value keeps that entry in addition to the by-name one.
-                if ((!prepared.directNameByTarget.contains(dep) &&
-                     !namedValueTargets.contains(dep)) ||
-                    bindTargets.contains(dep)) {
+                // A call or a bind written by name, a function value written by name, and a
+                // recorded dependency written by name need no by-value entry for their target:
+                // the key resolves the loaded graph.
+                if (!prepared.directNameByTarget.contains(dep) &&
+                    !namedValueTargets.contains(dep) && !namedDepTargets.contains(dep)) {
                     runtimeDeps.push_back(dep);
                 }
             }
@@ -947,6 +991,41 @@ class EncodeSession {
                 ruleGraphPtrs,
                 namedRefs,
                 nullptr);
+            for (const camel::runtime::GCGraphRef &entry : prepared.refs) {
+                if (entry.byName()) {
+                    continue;
+                }
+                const auto placeholder = placeholderDeclarations.find(entry.id);
+                if (placeholder == placeholderDeclarations.end()) {
+                    continue;
+                }
+                const PreparedGraph *target = placeholder->second;
+                std::string roles;
+                const auto addRole = [&roles, &entry](uint8_t bit, const char *name) {
+                    if ((entry.roles & bit) == 0) {
+                        return;
+                    }
+                    if (!roles.empty()) {
+                        roles += "|";
+                    }
+                    roles += name;
+                };
+                addRole(camel::runtime::kGraphRefCallee, "callee");
+                addRole(camel::runtime::kGraphRefStatic, "static");
+                addRole(camel::runtime::kGraphRefRule, "rule");
+                const std::string held = std::format(
+                    "graph '{}' holds by value (role {}) the placeholder declaration '{}' of "
+                    "unit '{}'",
+                    prepared.source->name(),
+                    roles.empty() ? "value" : roles,
+                    target->source->name(),
+                    target->source->cachedPlaceholderUnit());
+                if (entry.roles == 0) {
+                    placeholderDeclarationsOwned.push_back(held);
+                } else {
+                    placeholdersHeldByValue.push_back(held);
+                }
+            }
             prepared.bytes = GCGraphBuildAccess::requiredBytes(
                 prepared.refs,
                 prepared.payloadShape,
@@ -968,6 +1047,28 @@ class EncodeSession {
                 prepared.source->name(),
                 prepared.bytes);
         }
+        // The entry program's encode holds no placeholder declaration by a *reference*: the
+        // references it writes are by name (the environment-table key names the graph the body
+        // load installs at that number) or name graphs this encode builds itself. A by-value
+        // reference naming a placeholder would keep the empty declaration after the load replaced
+        // it. A graph's declaration ownership (role 0) is by number and is re-pointed after the
+        // load (`bindLoadedDeclarations`); those entries are counted and reported on their own.
+        if (!placeholderDeclarationsOwned.empty()) {
+            CAMEL_LOG_INFO_S(
+                "GIREncode",
+                "{} declaration ownership entry(ies) name a placeholder declaration the body load "
+                "replaces (role value; first: {}).",
+                placeholderDeclarationsOwned.size(),
+                placeholderDeclarationsOwned.front());
+        }
+        GUARD(
+            placeholdersHeldByValue.empty(),
+            placeholdersHeldByValue.empty()
+                ? std::string{"no placeholder declaration held by a reference"}
+                : std::format(
+                      "{} reference(s) hold a declaration a cache hit left without a body: {}",
+                      placeholdersHeldByValue.size(),
+                      placeholdersHeldByValue.front()));
         // The new versions, by the identity they are built under: a graph built here resolves
         // another prepared graph of the set by this map, before any of them is in the program.
         for (auto &prepared : prepared_) {

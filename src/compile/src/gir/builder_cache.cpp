@@ -6786,6 +6786,10 @@ void Builder::loadCachedUnitBodies(
     // makes, the way a program of its own resolves its loaded bodies' instances.
     auto instanceNameNumbers = std::make_shared<std::unordered_map<std::string, std::uint32_t>>();
     bool linkedAny           = false;
+    // The graph numbers the bodies of this load take: the root's declaration list names the
+    // declarations it owns by number and is pointed at the graph the program holds there after
+    // the load (`bindLoadedDeclarations`).
+    std::vector<camel::runtime::GraphId> installedGraphs;
     try {
         for (ModuleUnit *unit : program_->unitOrder_) {
             if (unit == nullptr || unit->module == nullptr) {
@@ -7038,6 +7042,11 @@ void Builder::loadCachedUnitBodies(
             if (!linked.linked) {
                 failLoad(unit->module->name(), linked.detail);
             }
+            for (const camel::runtime::GCGraph *graph : linked.graphs) {
+                if (graph != nullptr) {
+                    installedGraphs.push_back(graph->id());
+                }
+            }
             for (camel::runtime::GraphBlockDeferredFunctionValue &pending :
                  linked.deferredFunctionValues) {
                 if (deferredFunctionValues != nullptr) {
@@ -7151,13 +7160,18 @@ void Builder::loadCachedUnitBodies(
             linkedAny = true;
         }
         if (linkedAny) {
-            // The encode made placeholder graphs at the cached unit's graph numbers and the
-            // by-value references of the units built from source name them. The bodies replaced
-            // those graphs: the references name the graphs the program holds now, not the
-            // placeholders no longer in it. The static function values were deferred until the
-            // tables were built (`encodeToRuntimeProgramDeferringFunctionValues`), so each is
-            // made over the graph the program holds then.
-            camel::runtime::rebindProgramGraphRefs(program);
+            // The encode made placeholder graphs at the cached unit's graph numbers. The bodies
+            // replaced those graphs, and the root's declaration list holds the declarations it
+            // owns by number, so the entries of the root that name the numbers just installed
+            // name the graphs the program holds there now. A reference holds no graph: a call, a
+            // bind's target, a function constant and a recorded dependency are by name and
+            // resolve the loaded graph through the tables. The static function values were
+            // deferred until the tables were built
+            // (`encodeToRuntimeProgramDeferringFunctionValues`), so each is made over the graph the
+            // program holds then.
+            camel::runtime::bindLoadedDeclarations(
+                program,
+                std::span<const camel::runtime::GraphId>(installedGraphs));
         }
     } catch (...) {
         program_->runtimeProgram_ = nullptr;

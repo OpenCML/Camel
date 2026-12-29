@@ -1,13 +1,15 @@
 // A loop whose state is written as `int[]` and starts as the empty array keeps that type,
-// whatever grows it: `append`, `a + [e]` through a program-defined concatenating operator, a
+// whatever grows it: `append`, `a @ [e]` through a program-defined concatenating operator, a
 // spread literal, a call returning a new array, `concat`, a branch that keeps the state on one
 // arm, and a tuple of states all give the state the same array type.
 //
-// `+` on numeric arrays is elementwise addition by design (design principles 3.5). A program
-// that grows an array with `a + [e]` declares a concatenating `+` for arrays; the loop below
-// uses one, so the operator-rule path is read exactly as the spread and generic-call paths are.
+// `+ - * / % ^` and the comparisons of a numeric array are its element type's operators, the
+// `tensor` module's (design principles 7.7): a program's own `+` for arrays would meet them at
+// the call. `@` is not one of those operators, so the loop below grows the state through a
+// program-defined `@` and reads the operator-rule path exactly as the spread and generic-call
+// paths are read.
 
-func operator +::<T>(a: T[], b: T[]) => T[] {
+func operator @::<T>(a: T[], b: T[]) => T[] {
     return concat(a, b)
 }
 
@@ -41,7 +43,7 @@ func append_rounds(items: int[]) => int[] sync {
 }
 
 func plus_rounds(items: int[]) => int[] sync {
-    let seq = loop acc: int[] = [] for i in items do acc + [i]
+    let seq = loop acc: int[] = [] for i in items do acc @ [i]
     return seq->last
 }
 
