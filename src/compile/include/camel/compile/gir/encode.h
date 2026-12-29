@@ -38,7 +38,12 @@ const void *compileGraphOpaque(const graph_ptr_t &graph);
 /// id to the encoded environment-table key of its top-level function or instance; a direct FUNC
 /// call, a BIND's target, a function constant and a recorded dependency of such a graph are written
 /// by name. A graph id absent from the map is not a table entry and the references to it stay by
-/// value. `extraRoots` are compile graphs the program holds besides
+/// value. `rootModule` names the module whose declarations the entry program's root keeps in its
+/// subgraph list (`GCGraph::subGraphs`): the root's list drops a subgraph another module's
+/// environment row names, which that module's table holds, and keeps a graph no row names (a graph
+/// the root wrote at its top level). No encode of a program of its own passes it: such an encode's
+/// roots are functions, whose subgraphs are the graphs written inside them. `extraRoots` are
+/// compile graphs the program holds besides
 /// what the root reaches (a unit's declared functions, which the environment tables name whether
 /// or not anything calls them); each is encoded with its reachable closure, at its own id or a
 /// fresh one as above, and none of them becomes the program's root.
@@ -93,7 +98,8 @@ class DeferredFunctionValues {
         const graph_ptr_t &rootGraph, camel::runtime::Program &program,
         const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
         const std::vector<graph_ptr_t> &extraRoots,
-        std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers);
+        std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers,
+        const std::string *rootModule);
     friend std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionValues(
         const std::vector<graph_ptr_t> &roots, camel::runtime::Program &program,
         camel::runtime::GraphIdAllocator *freshIds,
@@ -111,7 +117,8 @@ std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionV
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys = nullptr,
     const std::vector<graph_ptr_t> &extraRoots                                       = {},
-    std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers                 = nullptr);
+    std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers                 = nullptr,
+    const std::string *rootModule                                                    = nullptr);
 
 /// The same deferred encode for a program of its own with its own graph numbers: each root is
 /// encoded as `encodeToRuntimeProgram` would encode it, with `preloaded` bodies and the tables

@@ -382,12 +382,13 @@ class EncodeSession {
         const std::unordered_map<const DraftGraphBuilder *, camel::runtime::GCGraph *> *preloaded,
         bool placeholderBodiesLoadLater, bool deferFunctionStatics = false,
         std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers     = nullptr,
-        const std::unordered_map<std::uint32_t, std::uint32_t> *fixedNumbers = nullptr)
+        const std::unordered_map<std::uint32_t, std::uint32_t> *fixedNumbers = nullptr,
+        const std::string *rootModule                                        = nullptr)
         : rootGraph_(std::move(rootGraph)), program_(program), freshIds_(freshIds),
           directCalleeKeys_(directCalleeKeys), extraRoots_(extraRoots), preloaded_(preloaded),
           placeholderBodiesLoadLater_(placeholderBodiesLoadLater),
           deferFunctionStatics_(deferFunctionStatics), encodedNumbers_(encodedNumbers),
-          fixedNumbers_(fixedNumbers) {}
+          fixedNumbers_(fixedNumbers), rootModule_(rootModule) {}
 
     void run() {
         GUARD(rootGraph_ != nullptr, "Cannot encode a null compile graph.");
@@ -838,7 +839,32 @@ class EncodeSession {
             if (prepared.preloaded) {
                 continue;
             }
-            const auto &subs = prepared.source->subGraphs();
+            // The entry program's root keeps the entry module's own declarations in its subgraph
+            // list: another module's declarations and instances are held by that module's table
+            // (the entry root's list is not the program's list of declarations). A subgraph no
+            // environment row names (a graph the root wrote at its top level) stays: nothing else
+            // holds it. Nothing outside the entry root's encode trims a list: a program of its own
+            // encodes function roots, whose subgraphs are the graphs written inside them.
+            std::vector<graph_ptr_t> ownSubs;
+            const bool rootKeepsOwn = prepared.source.get() == rootGraph_.get() &&
+                                      rootModule_ != nullptr && !rootModule_->empty();
+            if (rootKeepsOwn) {
+                ownSubs.reserve(prepared.source->subGraphs().size());
+                for (const graph_ptr_t &sub : prepared.source->subGraphs()) {
+                    if (sub == nullptr) {
+                        continue;
+                    }
+                    const bool tableNamed =
+                        functionValueName(directCalleeKeys_, sub) != camel::core::kEmptySym;
+                    if (tableNamed && !sub->tableModule().empty() &&
+                        sub->tableModule() != *rootModule_) {
+                        continue;
+                    }
+                    ownSubs.push_back(sub);
+                }
+            }
+            const std::vector<graph_ptr_t> &subs =
+                rootKeepsOwn ? ownSubs : prepared.source->subGraphs();
             // A function constant by name names an environment-table key instead of a graph id:
             // its graph is still encoded with this program, but the entry carries the key.
             std::vector<GCGraphRef> namedRefs;
@@ -1559,6 +1585,10 @@ class EncodeSession {
     /// has to stand at the entry-program number the key resolves to, or the function value and the
     /// table would name two graphs under one key (`validateRuntimeGraphCalls`).
     const std::unordered_map<std::uint32_t, std::uint32_t> *fixedNumbers_ = nullptr;
+    /// The module whose declarations the entry program's root keeps in its subgraph list, when
+    /// this is the entry program's own encode: null in every other encode, which keeps every
+    /// subgraph of its roots.
+    const std::string *rootModule_ = nullptr;
     std::vector<DeferredStaticSlot> deferred_;
     std::vector<PreparedGraph> prepared_;
     std::unordered_map<DraftGraphBuilder *, PreparedGraph *> preparedBySource_;
@@ -1583,7 +1613,8 @@ std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionV
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
     const std::vector<graph_ptr_t> &extraRoots,
-    std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers) {
+    std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers,
+    const std::string *rootModule) {
     auto deferred   = std::make_unique<DeferredFunctionValues>();
     deferred->impl_ = std::make_unique<DeferredFunctionValues::Impl>();
     auto session    = std::make_unique<EncodeSession>(
@@ -1595,7 +1626,9 @@ std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionV
         nullptr,
         true,
         true,
-        encodedNumbers);
+        encodedNumbers,
+        nullptr,
+        rootModule);
     session->run();
     deferred->impl_->sessions.push_back(std::move(session));
     return deferred;

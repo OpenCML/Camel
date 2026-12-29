@@ -865,11 +865,16 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // are left for after the tables exist: their tables are the tables of the graphs that
         // hold their graphs, and the tables are built from the graphs the program holds, a cache
         // hit's loaded bodies included.
+        // The entry module's declarations are the root graph's subgraph list; another module's
+        // declarations and instances are held by that module's table.
+        const std::string rootModule = module.context()->moduleIdentity(module);
         auto deferred = camel::compile::gir::encodeToRuntimeProgramDeferringFunctionValues(
             root,
             program,
             &directCalleeKeys,
-            unitGraphs);
+            unitGraphs,
+            nullptr,
+            &rootModule);
         // The program's graphs now exist: a unit whose body was taken from the cache is loaded at
         // the graph numbers its declarations already have, and the units built from source are
         // offered to the writer. A program of its own (fresh numbers) is neither.
