@@ -1325,3 +1325,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 唯一新红：`modules.autodiff_library_reverse autodiff.grad_after_inline.jit`（首跑 20.26 s 超时、load 145–153 → 重跑 10.93 s exit 0；failures `differs from …nvm: exit_code` / `stdout_normalized`）。表行挂 `C-1216-1137` 但该卡已关（不做）= spent → 判 unattributed；**开卡 C-1216-1175**，并把 `2026-12-29-promotion-reds-cards.tsv` 该行 item 改为 C-1216-1175；派 lane-p6-audit（与 1167 同区）。
 - vanished 8：`compile.diag_json/pass_internal_error_stage`、`compile.module_imports/imports.d6_rgir_port_names`、`modules.rules_quant` 4 条、`opt.generic/broken_graph.commit_validation`、`opt.screens/generic.effect_order_folded`；unread 2：`feat.tools.cpu_report_termination/runner.timeout_records_the_cpu_of_a_busy_case`、`opt.commit_fault_shapes/fig5_rejected_commit.mnist_anchor_unreachable`；gpu 未读。
 - debug-info 编译 exit 0、3921 s（BUILD_SECONDS=3338.5、steps=793）。
+
+## 2026-12-30T02:28+08:00 D-1230-18：398 不发布（新红＝工具误判，已修）；398 记录写明；重起晋级等批 38 落定
+- 398 新红 `autodiff.grad_after_inline.jit` 确认是测试工具误判：旧重跑波次把「自己超时」放第一波、并行于参考的「自己超时」重跑，jit 重跑 10.93 s 先完，就和 nvm 首跑被杀的读数比了（jit stdout 三行全对、exit 0）。工具修在 fsh-dev（`9a19996ec6` 重跑按依赖分波；`49e120642d` 并入尖，`18854e169b` 已是尖的祖先）；用旧工具稳定复现误红、新工具 4/4 绿。**398 不发布**；`2026-12-30-promotion-398-reds.tsv` 头部加注写明该红是工具误判，release history 记此；398 job 目录与树保留。
+- 点名重读（D-1230-17）仍跑一次（398 的 retained 发布装 `2d9e85a9ac57`，三后端，一次）：三格绿即关 C-1216-1175（记工具误判、非代码）并删卡表该行。
+- 重起晋级：**批 38 落定、`18854e169b` 在尖之后，立刻从那个尖起 399（`--publish`）**，中间不再等别的批；399 起跑后再合后面的批。旧 399（pin `017bda34bd`，02:03:39 起）取消。
