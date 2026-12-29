@@ -15,8 +15,8 @@
 
 ### 0.2 资源与纯度
 
-- 标出 `pure`：可以读任何资源、不写任何资源，结果只取决于实参（以及它读到的版本）；没标 `pure` 的写出所用的资源：`uses r` 读，`uses var r` 写，多项用方括号（`evaluation.cn.md` 第 6.6 节）。
-- **改变外界的"读"按写算**：读时钟、从标准输入取走内容、`input` 都是对对应资源的写，同一函数体内按书写顺序，不合并、不因没人用结果而删除。
+- 标出 `pure`：可以读任何资源、不写任何资源，结果只取决于实参（以及它读到的版本）；没标 `pure` 的写出所用的资源：`uses r` 只读，`uses var r` 只写，既读又写的写 `uses [r, var r]`，多项用方括号（`evaluation.cn.md` 第 6.6 节）。
+- **改变外界的"读"既是读也是写**：读时钟、从标准输入取走内容（`input` 等）依赖之前对这个资源的写，自己也是一次写，同一函数体内按书写顺序，不合并、不因没人用结果而删除。
 - `console`、`fs`、`clock`、`env`、`heap` 默认可见；`process`、`debug::channel`、`graph`、`spelling` 由各自的模块声明。
 - 引用类型（`T&`）的每个值是一个独立的资源，操作的签名写 `uses 形参名`。
 - 访问方式有三种：读、写、原子更新；写的规律（`unordered`、`idempotent`、`overwriting`）属于执行这次写的操作，见各函数。
@@ -41,10 +41,10 @@
 
 | 函数 | 资源 | 失败 | 含义 |
 |---|---|---|---|
-| `now() => float` | `uses var clock` | 无 | 当前时刻。读时钟是写：两次调用是两次访问，不合并，也不因结果没人用而删除 |
+| `now() => float` | `uses [clock, var clock]` | 无 | 当前时刻。读时钟既是读也是写：两次调用是两次访问，不合并，也不因结果没人用而删除 |
 | `until(t: float) => float` | `uses clock` | 故障 `InvalidArgument`（`t` 不是数） | 等到时钟到 `t` 才到达，交回到达时的时刻（不早于 `t`）。等待由运行时持有，不占执行单元；不同轮里的等待可以重叠 |
-| `sleep(seconds: float) => void` | `uses var clock`；函数体是 `sync` 块 | 故障 `InvalidArgument`（不是数） | `until(now() + seconds)`。负的时长表示已经过去的时刻，开始即结束；写在它之后的语句排在这次等待之后 |
-| `ticks(seconds: float) => float..` | `uses var clock` | 故障 `InvalidArgument`（`seconds` 不是正数，在造流时报） | 时钟流。第一次被拉取的时刻记为 `t0`，第 k 个元素在时钟到 `t0 + k·seconds` 时到达，值是这个计划时刻；消费者慢于周期时，错过的时刻丢掉不补发。流不会自己结束，用 `->first`、取前几个、不再拉取或 `with_timeout` 停下 |
+| `sleep(seconds: float) => void` | `uses [clock, var clock]`；函数体是 `sync` 块 | 故障 `InvalidArgument`（不是数） | `until(now() + seconds)`。负的时长表示已经过去的时刻，开始即结束；写在它之后的语句排在这次等待之后 |
+| `ticks(seconds: float) => float..` | `uses [clock, var clock]` | 故障 `InvalidArgument`（`seconds` 不是正数，在造流时报） | 时钟流。第一次被拉取的时刻记为 `t0`，第 k 个元素在时钟到 `t0 + k·seconds` 时到达，值是这个计划时刻；消费者慢于周期时，错过的时刻丢掉不补发。流不会自己结束，用 `->first`、取前几个、不再拉取或 `with_timeout` 停下 |
 
 ```camel
 let t = until(now() + 0.05)        // 50 毫秒之后到达
@@ -57,7 +57,7 @@ let three = ticks(1.0)->take<3>->collect    // 三个整秒的计划时刻
 ### 1.2 计时
 
 ```camel
-timed::<T, R>(f: (x: T) => R uses var clock, x: T) => (R, float)     // uses var clock
+timed::<T, R>(f: (x: T) => R uses var clock, x: T) => (R, float)     // uses [clock, var clock]
 timed::<R>(f: () => R uses var clock) => (R, float)                  // 无实参的形式
 ```
 
@@ -149,15 +149,15 @@ stream(['a', 'b'])->write_lines<'out/lines.txt'>
 
 ## 3. `io`：终端的键盘一侧
 
-`import { input } from io`。写终端是前奏的 `print`、`println`、`eprintln`；本模块是读：已经敲下、尚未读走的内容、按键本身与原始模式。取走输入是改变外界的读，按对 `console` 的写算；与 `console` 上别的访问按书写顺序。
+`import { input } from io`。写终端是前奏的 `print`、`println`、`eprintln`；本模块是读：已经敲下、尚未读走的内容、按键本身与原始模式。取走输入是改变外界的读，对 `console` 既是读也是写；与 `console` 上别的访问按书写顺序。
 
 | 函数 | 资源 | 失败 | 含义 |
 |---|---|---|---|
-| `input(prompt: string) => string` | `uses var console` | 无 | 把提示写到标准输出，读标准输入的一整行，不含行尾 |
+| `input(prompt: string) => string` | `uses [console, var console]` | 无 | 把提示写到标准输出，读标准输入的一整行，不含行尾 |
 | `has_input() => bool` | `uses console` | 无 | 有没有按键在等着读 |
-| `get_chars(max: int) => string` | `uses var console` | 故障 `InvalidArgument`（`max` 为负） | 取走在等着的输入的至多 `max` 个字符，没有时是空文字；按码点计，一个字符整个读出 |
-| `get_char() => string?` | `uses var console` | 无 | 下一个字符，没有时是 `null` |
-| `clear_input_buffer() => void` | `uses var console` | 无 | 丢弃在等着的输入 |
+| `get_chars(max: int) => string` | `uses [console, var console]` | 故障 `InvalidArgument`（`max` 为负） | 取走在等着的输入的至多 `max` 个字符，没有时是空文字；按码点计，一个字符整个读出 |
+| `get_char() => string?` | `uses [console, var console]` | 无 | 下一个字符，没有时是 `null` |
+| `clear_input_buffer() => void` | `uses [console, var console]` | 无 | 丢弃在等着的输入 |
 | `set_terminal_raw_mode(enabled: bool) => void!` | `uses var console` | `NotATerminal`（要开而标准输入不是终端：管道、文件）、`IOError` | 开或关原始模式（按键一个个到达、不回显）；关总是成功；程序结束时自动退出原始模式 |
 
 ```camel
@@ -295,10 +295,10 @@ export type Match = { start: int, end: int, text: string, groups: (string?)[] }
 | `ref::<T>(v: T) => T&` | 无 | 新状态，装着 `v`，交回引用；是一个新的资源 |
 | `get::<T>(r: T&) => T` | `uses r` | 状态的内容；读不会失败（引用只经 `ref(v)` 造出，状态总有值） |
 | `set::<T>(r: T&, v: T) => T` | `uses var r`，写的规律 `overwriting` | 把 `v` 写进状态，交回 `v`；引用本身不换 |
-| `update::<T>(r: T&, f: (x: T) => T) => T` | `uses var r`（读、调用 `f`、写三步） | 把 `f(内容)` 写进状态，交回新内容。**不是原子的**：`each` 的各轮同时更新一份状态会丢更新 |
-| `fetch_add::<T>(r: T&, n: T) => T` | `uses var r`，原子 | 内容加 `n`，交回加之前的内容。`T` 是整数或浮点；整数溢出回绕，与 `+` 相同 |
-| `set_if_null::<T>(r: T?&, v: T) => bool` | `uses var r`，原子 | 内容是 `null` 时写入 `v`，交回有没有写；几个调用争一份空状态，恰有一个交回 `true`，状态保留那一个的值 |
-| `compare_and_set::<T>(r: T&, expected: T, new: T) => bool` | `uses var r`，原子 | 内容按 `==` 等于 `expected` 时换成 `new`，交回有没有换。读、算、写循环到它交回 `true` 就不丢更新。`T` 是数值、`bool` 或 `string`，其他类型在调用处编译期拒绝 |
+| `update::<T>(r: T&, f: (x: T) => T) => T` | `uses [r, var r]`（读、调用 `f`、写三步） | 把 `f(内容)` 写进状态，交回新内容。**不是原子的**：`each` 的各轮同时更新一份状态会丢更新 |
+| `fetch_add::<T>(r: T&, n: T) => T` | `uses [r, var r]`，原子 | 内容加 `n`，交回加之前的内容。`T` 是整数或浮点；整数溢出回绕，与 `+` 相同 |
+| `set_if_null::<T>(r: T?&, v: T) => bool` | `uses [r, var r]`，原子 | 内容是 `null` 时写入 `v`，交回有没有写；几个调用争一份空状态，恰有一个交回 `true`，状态保留那一个的值 |
+| `compare_and_set::<T>(r: T&, expected: T, new: T) => bool` | `uses [r, var r]`，原子 | 内容按 `==` 等于 `expected` 时换成 `new`，交回有没有换。读、算、写循环到它交回 `true` 就不丢更新。`T` 是数值、`bool` 或 `string`，其他类型在调用处编译期拒绝 |
 
 三个原子操作各自在一次访问里完成读与写，只收值，不收函数。原子操作在同一函数里与别的访问按书写顺序；在 `each` 的不同轮之间，一个原子操作与自己不冲突，当且仅当它与自己可交换、且交回值不依赖资源此前的状态或没有被用到（`evaluation.cn.md` 第 9 节）。几次访问要连成一个整体用 `do atomic`。
 

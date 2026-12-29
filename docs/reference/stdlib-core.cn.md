@@ -28,7 +28,7 @@ let ids = 'a,b,c'->split<','>->map<func (s: string) => string { s->to_upper }>
 
 ### 1.4 纯度与资源
 
-没有写 `uses` 的函数不访问资源。原生算子在签名里声明：`pure`、`uses 资源`、`uses var 资源`（写）、`panic`（可能故障）；Camel 写的函数的资源与是否可能故障由图推出（原则 3.3、3.6），本篇在"效应"一栏写出结果。本篇没有标注的函数都是纯的、不会故障。`console`、`fs`、`clock`、`env`、`heap` 是默认可见的资源，`print` 系列写 `console`。
+没有写 `uses` 的函数不访问资源。原生算子在签名里声明：`pure`、`uses 资源`、`uses var 资源`（写；既读又写的两样都写）、`panic`（可能故障）；Camel 写的函数的资源与是否可能故障由图推出（原则 3.3、3.6），本篇在"效应"一栏写出结果。本篇没有标注的函数都是纯的、不会故障。`console`、`fs`、`clock`、`env`、`heap` 是默认可见的资源，`print` 系列写 `console`。
 
 ### 1.5 输出跟着输入走
 
@@ -419,9 +419,9 @@ m->max              // 4.0
 | 签名 | 效应 | 说明 |
 |---|---|---|
 | `seed(value: int) => void` | `uses var rng` | 从这个种子开始全局流：同一种子给出同一个键序列 |
-| `next_key() => Key` | `uses var rng` | 取全局流的下一个键，流前进一步：连续两次给两个键 |
-| `rand() => float` | `uses var rng` | 全局流上 0 至 1 的均匀数 |
-| `randn() => float` | `uses var rng` | 全局流上的标准正态数 |
+| `next_key() => Key` | `uses [rng, var rng]` | 取全局流的下一个键，流前进一步：连续两次给两个键 |
+| `rand() => float` | `uses [rng, var rng]` | 全局流上 0 至 1 的均匀数 |
+| `randn() => float` | `uses [rng, var rng]` | 全局流上的标准正态数 |
 
 不调用 `seed` 时流从种子 0 开始，所以每次运行相同。其余的函数是对 `next_key()` 的键调用带键的函数：`next_key()->randint<1, 7>`。
 
