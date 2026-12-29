@@ -1682,6 +1682,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "pick_at_open_rank_under_a_second_lift"
+desc = "The forward rule of the read that states its length, lifted twice: `read(xs) = xs[1]` for an open-rank `float[...]` parameter (and, in the same program, a closed-rank `float[]` parameter). The first lift gives the value 2.0 and tangent 0.25 for `x = [1.0, 2.0, 3.0]`, `dx = [0.5, 0.25, -1.0]`; the second, with the direction of `x` equal to `dx` and the direction of `dx` equal to `[0.0, 1.0, 0.0]`, answers the tangent pair 0.25 and 1.0. The reshape that flattens the tangent answers the open-rank spelling, and the forward rule of `pick_at` takes a rank-one array; the cast in `linear_read` states that rank, without which a lift of the lifted read has no rule whose argument type matches the node."
+kind = "behavior"
+case = "../../../cases/compile/transforms/pick_at_open_rank_under_a_second_lift.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["open value=2.0 tangent=0.25 dvalue=0.25 dtangent=1.0", "closed value=2.0 tangent=0.25 dvalue=0.25 dtangent=1.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
 name = "mean_axis_last.engine"
 desc = "The engine's gradient of `sum(mean<axis, true>(x))` on `x = [[1, 2, 3], [4, 5, 6]]` is `1 / 3` at every element -- a mean divides by the lane length (three) and `sum` hands every position cotangent 1. `mean<-1, true>` and `mean<1, true>` must give the same numbers. Wrong laws separate at the FIRST element: the other extent (2) answers `0.5` and `numel(x)` (6) answers `0.16666666666666666`."
 case = "../../../cases/compile/transforms/mean_axis_last_through_the_engine.cml"
