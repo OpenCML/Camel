@@ -681,3 +681,5 @@
   - 旁证：p_opt warm 读 .cmc 37 次/10 hit（types 7、graph 5、math 4、其余×3），一次 1.01 MB → 只读一次靶子。
   - **裁：照 A**（声明期不动、readback 三例期望不变、② 不触发即不提前核）。
 - **计数器口径**：分两档 profile 可见——(a) 正常命中（声明 facts/rows、体命中）→ `cache.source.*`=0；(b) 声明回源、体命中（p_multi math、p_opt array/rewrite/rules）→ 单列 `cache.source.<why>`（why=keymismatch/facts/rows/unreadable），读数按单位+why 逐条列（1128 后应归 0，非坏缓存）；(c) 声明+体都回源=「真未命中回源码」进 `cache.source.*`，profile 可见、正常命中 0。`cache.record.reads/decoded`、`cache.body.decoded` 照前。只读一次部分可先做，builder 接线等 1115 甲-2 落点。
+
+## 2026-12-29T13:26+08:00 关卡 C-1216-1045（6530149e4c）：批 26 落 6530149e4c2d（69b818e11de5 合）；1 笔 builder_cache.cpp +1/−0；读数 A 36/36、B 4844/4827/5/12 对 390/391/392 表 NEW 0、C 24/28 exit 0；枝已删。
