@@ -2,33 +2,23 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * `scripts/merge-batch.mjs` must say when landing a lane would revert a file, and must not call that
- * "changes nothing".
+ * `scripts/merge-batch.mjs` must stop a lane that would undo the tree's newer content, and must not
+ * stop one that leaves it alone.
  *
- * The two states are easy to confuse and must read differently. A lane whose change is already in the
- * tree it is merged onto adds nothing: `changes nothing`, a plain skip. A lane whose version of a file
- * is *behind* that tree -- the tree carries the lane's edit plus a later change of its own, so a true
- * merge keeps the tree's whole newer version -- is not the same statement: resolving that file toward
- * the lane would undo the later change, so the result must name the file and a human must decide.
- *
- * The fixture is one bare remote, a maker and a seat. Both lanes change `internal/work/` records only,
+ * The fixture is one bare remote, a maker and a seat. Every lane changes `internal/work/` records only,
  * so the batch needs neither a build nor a plan run (a stub build is passed all the same, and must not
- * be reached). The first two lanes branched from the same base:
+ * be reached).
  *
- * The behind lane: its version of the page is then superseded on the tip -- the tip takes the lane's line
- *   *and* changes the page's footer, so the tip's version contains the lane's and a true merge keeps the
- *   tip's whole version -- and it adds a record of its own, a real contribution of its own. Its page is
- *   behind, so the lane "needs a human": skipped by default, merged only with `--allow-revert`, and
- *   always printed as a `would revert:` line naming the page.
- * The same-content lane: it adds an entry record with exactly the text the tip already has, so
- *   its content is already in the tip: `changes nothing`, and no `would revert:` line.
- *
- * Read from the result: the `would revert:` line names the file and says why; the default run merges
- * neither lane, leaves the seat where it was and pushes nothing; the behind lane's skip reason names
- * its file and `--allow-revert`, while the same-content lane still says "changes nothing"; and with
- * `--allow-revert` the behind lane lands (a merge commit whose second parent is the lane's commit, its
- * extra record present) while its page keeps the tip's newer version and the warning line is still
- * printed.
+ * The behind lane: the tip takes the lane's line of a page *and* changes the page's footer, so a merge
+ *   keeps the tip's whole version. The lane also adds a record of its own. It lands, a `behind:` line
+ *   names the page, and the page keeps the tip's version.
+ * The same-content lane: it adds an entry record with exactly the text the tip already has:
+ *   `changes nothing`, a plain skip.
+ * The crossed lane: a page both sides took from the same branch, which the tip changed again; it lands.
+ * The overwriting lane: the lane and the tip each merged the same two branches, which changed one page's
+ *   head and footer, and the lane then rewrote both lines, so a merge takes the lane's page whole and
+ *   the tip's two lines are gone. It is skipped with a `would revert:` line naming the page, and lands
+ *   only with `--allow-revert`, with the line still printed.
  *
  * Exit: 0 when every check holds, 1 when one does not.
  */
@@ -101,6 +91,7 @@ identity(maker);
 git(maker, ['remote', 'add', 'origin', remote]);
 write(maker, 'internal/work/page.md', page('old', 'footer'));
 write(maker, 'internal/work/wide.md', page('wide', 'footer'));
+write(maker, 'internal/work/both.md', page('head', 'footer'));
 const root0 = commit(maker, 'the integration tip the lanes branched from');
 git(maker, ['push', '--quiet', 'origin', 'integration']);
 
@@ -145,19 +136,28 @@ write(maker, 'internal/work/wide.md', page('wide, rewritten', 'footer changed la
 commit(maker, 'records: change the wide page again');
 git(maker, ['push', '--quiet', 'origin', 'integration']);
 
+// The overwriting lane: it and the tip each merge the two branches that changed one page, and the lane
+// then rewrites both of the lines they brought.
+git(maker, ['checkout', '--quiet', '-b', 'half-head', root0]);
+write(maker, 'internal/work/both.md', page('head, decided', 'footer'));
+commit(maker, 'records: decide the head');
+git(maker, ['checkout', '--quiet', '-b', 'half-foot', root0]);
+write(maker, 'internal/work/both.md', page('head', 'footer, decided'));
+commit(maker, 'records: decide the footer');
+git(maker, ['checkout', '--quiet', '-b', 'lane/over', root0]);
+for (const half of ['half-head', 'half-foot']) git(maker, ['merge', '--quiet', '--no-ff', '-m', `${half}, merged by the lane`, half]);
+write(maker, 'internal/work/both.md', page('head, the lane\'s', 'footer, the lane\'s'));
+commit(maker, 'records: write the page over');
+git(maker, ['push', '--quiet', 'origin', 'lane/over']);
+git(maker, ['checkout', '--quiet', 'integration']);
+for (const half of ['half-head', 'half-foot']) git(maker, ['merge', '--quiet', '--no-ff', '-m', `${half}, merged by the tip`, half]);
+git(maker, ['push', '--quiet', 'origin', 'integration']);
+
 execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', remote, seat]);
 identity(seat);
-for (const name of ['lane/behind', 'lane/same', 'lane/crossed']) git(seat, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
+for (const name of ['lane/behind', 'lane/same', 'lane/crossed', 'lane/over']) git(seat, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
 
 const lanesFile = path.join(root, 'lanes.json');
-fs.writeFileSync(
-    lanesFile,
-    JSON.stringify([
-        { branch: 'lane/behind' },
-        { branch: 'lane/same' },
-    ]),
-);
-
 function run(extra) {
     fs.rmSync(buildLog, { force: true });
     const result = spawnSync(process.execPath, [tool, '--seat', seat, '--lanes', lanesFile, '--build', `node "${buildStub}"`, ...extra], {
@@ -176,57 +176,43 @@ function run(extra) {
 const remoteTip = () => git(remote, ['rev-parse', 'integration']);
 const tipBefore = remoteTip();
 const before = git(seat, ['rev-parse', 'HEAD']);
+const says = (run, start) => run.out.split('\n').some((one) => one.startsWith(`merge-batch: ${start}`));
 
-// --- the default: the behind lane is refused with its file named, and nothing is merged -----------
+// --- a lane that would undo the tip's lines is stopped, and nothing is merged ----------------------
+fs.writeFileSync(lanesFile, JSON.stringify([{ branch: 'lane/over' }]));
 const refused = run([]);
 check('the run finishes without error even though a lane was refused (exit 0)', refused.status === 0, refused.out.slice(0, 4000));
+const overSkip = refused.result?.skipped?.find((one) => one.branch === 'lane/over');
 check(
-    'the result names the file the merge would revert',
-    refused.result?.skipped?.some((one) => one.branch === 'lane/behind' && one.revert?.includes('internal/work/page.md')),
+    'the overwriting lane is skipped as one that needs a human, naming its file and --allow-revert',
+    overSkip?.revert?.includes('internal/work/both.md') &&
+        overSkip.reason.includes('would revert 1 file(s): internal/work/both.md') &&
+        overSkip.reason.includes('needs a human') &&
+        overSkip.reason.includes('--allow-revert'),
     JSON.stringify(refused.result?.skipped ?? null),
 );
-const wouldRevertLine = refused.out
-    .split('\n')
-    .find((one) => one.startsWith('merge-batch: would revert: internal/work/page.md'));
+check('the printed line starts exactly `merge-batch: would revert: <file>`', says(refused, 'would revert: internal/work/both.md'), refused.out.slice(0, 4000));
+check('the refused run merges nothing', (refused.result?.merged ?? []).length === 0, JSON.stringify(refused.result?.merged ?? null));
+check('the seat is left where it was', git(seat, ['rev-parse', 'HEAD']) === before, git(seat, ['rev-parse', 'HEAD']));
+
+// --- with --allow-revert it lands, and the warning is still printed --------------------------------
+const allowed = run(['--allow-revert']);
+check('with --allow-revert the overwriting lane is merged', allowed.result?.merged?.some((one) => one.branch === 'lane/over'), allowed.out.slice(0, 4000));
+check('the warning line is printed even when the lane is allowed through', says(allowed, 'would revert: internal/work/both.md'), allowed.out.slice(0, 4000));
+
+// --- a lane the tip is ahead of lands by itself, and the page is named -----------------------------
+fs.writeFileSync(lanesFile, JSON.stringify([{ branch: 'lane/behind' }, { branch: 'lane/same' }]));
+const landed = run([]);
+check('the behind lane is merged without --allow-revert', landed.status === 0 && landed.result?.merged?.some((one) => one.branch === 'lane/behind'), landed.out.slice(0, 4000));
+check('the page the merge keeps at the tip\'s version is named', says(landed, 'behind: internal/work/page.md'), landed.out.slice(0, 4000));
+check('no `would revert:` line is printed for a merge that undoes nothing', !says(landed, 'would revert:'), landed.out.slice(0, 4000));
+const sameSkip = landed.result?.skipped?.find((one) => one.branch === 'lane/same');
 check(
-    'the printed line starts exactly `merge-batch: would revert: <file>` and says why',
-    wouldRevertLine && wouldRevertLine.includes('behind the tree it is merged onto'),
-    wouldRevertLine ?? refused.out.slice(0, 4000),
-);
-const behindSkip = refused.result?.skipped?.find((one) => one.branch === 'lane/behind');
-check(
-    'the behind lane is skipped as one that needs a human, naming its file and --allow-revert',
-    behindSkip &&
-        behindSkip.reason.includes('would revert 1 file(s): internal/work/page.md') &&
-        behindSkip.reason.includes('needs a human') &&
-        behindSkip.reason.includes('--allow-revert'),
-    JSON.stringify(behindSkip ?? null),
-);
-const sameSkip = refused.result?.skipped?.find((one) => one.branch === 'lane/same');
-check(
-    'the lane whose content is already in the tip still says `changes nothing`, not `would revert`',
+    'the lane whose content is already in the tip still says `changes nothing`',
     sameSkip && sameSkip.reason.includes('the merge changes nothing') && (sameSkip.revert ?? []).length === 0,
     JSON.stringify(sameSkip ?? null),
 );
-check(
-    'no `would revert:` line is printed for the lane whose content is the tip\'s',
-    !refused.out.split('\n').some((one) => one.startsWith('merge-batch: would revert: internal/work/entry.md')),
-    refused.out.slice(0, 4000),
-);
-check('the default run merges nothing', (refused.result?.merged ?? []).length === 0, JSON.stringify(refused.result?.merged ?? null));
-check('the seat is left where it was', git(seat, ['rev-parse', 'HEAD']) === before, git(seat, ['rev-parse', 'HEAD']));
-check('the remote is untouched without --push', remoteTip() === tipBefore, `${tipBefore} -> ${remoteTip()}`);
-check('no build was run: the batch changes no path the build reads', refused.builds === 0, `${refused.builds} builds`);
-
-// --- with --allow-revert: the behind lane lands, and the warning is still printed ------------------
-const allowed = run(['--allow-revert']);
-check('the run with --allow-revert finishes (exit 0)', allowed.status === 0, allowed.out.slice(0, 4000));
-check(
-    'with --allow-revert the behind lane is merged at its own commit',
-    allowed.result?.merged?.some((one) => one.branch === 'lane/behind'),
-    JSON.stringify(allowed.result?.merged ?? null),
-);
-const landedTip = allowed.result?.tip ?? '';
+const landedTip = landed.result?.tip ?? '';
 const mergeShas = git(seat, ['rev-list', '--merges', '--first-parent', `${before}..${landedTip}`])
     .split('\n')
     .filter(Boolean);
@@ -245,11 +231,7 @@ check(
     showed(seat, ['show', `${landedTip}:internal/work/page.md`]).out === page('old lane', 'footer with the decision'),
     showed(seat, ['show', `${landedTip}:internal/work/page.md`]).out,
 );
-check(
-    'the warning line is printed even when the lane is allowed through',
-    allowed.out.split('\n').some((one) => one.startsWith('merge-batch: would revert: internal/work/page.md')),
-    allowed.out.slice(0, 4000),
-);
+check('no build was run: the batch changes no path the build reads', refused.builds + allowed.builds + landed.builds === 0, 'a build ran');
 fs.writeFileSync(lanesFile, JSON.stringify([{ branch: 'lane/crossed' }]));
 const crossed = run([]);
 check('the crossed lane has two common ancestors with the tip', git(seat, ['merge-base', '--all', 'origin/integration', 'lane/crossed']).split('\n').length === 2);
@@ -258,7 +240,7 @@ check(
     (crossed.result?.merged ?? []).length === 1 && !crossed.out.includes('would revert:') && git(seat, ['show', 'HEAD:internal/work/wide.md']).includes('footer changed later'),
     crossed.out.slice(0, 4000),
 );
-check('the allowed run still pushes nothing without --push', remoteTip() === tipBefore, `${tipBefore} -> ${remoteTip()}`);
+check('no run pushes anything without --push', remoteTip() === tipBefore, `${tipBefore} -> ${remoteTip()}`);
 
 if (!process.env.KEEP_TMP) fs.rmSync(root, { recursive: true, force: true });
 

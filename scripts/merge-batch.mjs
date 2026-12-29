@@ -131,9 +131,9 @@
  *                                   of the changed tools run on the merged tree, and a batch that changes
  *                                   what every host run goes through also makes one host run there
  *        [--host-check <command>]   that run; {seat} is the seat path, {work} what it is asked for
- *        [--allow-revert]           merge a lane whose files are behind the tip's on purpose (see
- *                                   "A lane that would revert a file" below); without it such a lane
- *                                   is skipped and named, because landing it undoes a later decision
+ *        [--allow-revert]           merge a lane that takes a file back to an older version on purpose
+ *                                   (see "A lane that would revert a file" below); without it such a
+ *                                   lane is skipped and named, because landing it undoes a later decision
  *        [--remote origin] [--integration integration] [--base <ref>] [--no-fetch] [--push]
  *        [--stack-on <commit> [--stack-from <seat>] [--stack-wait <s>] [--stack-poll <s>]]
  *                                   build and read on top of another batch's tip that has not landed
@@ -157,13 +157,12 @@
  * not noise and does not stop the lane.
  *
  * A lane that would revert a file: before a lane is merged, its version of every file it changes is
- * compared with the version in the tree it is merged onto. When the lane's version differs, was last
- * touched earlier, and a merge would keep one side whole (the tip's new version, so the lane adds
- * nothing, or the lane's old one, so the tip's newer content is undone), the lane is skipped and the
+ * compared with the version in the tree it is merged onto. When a merge would keep the lane's version
+ * whole and drop a line the tip added, the tip's newer content is undone: the lane is skipped and the
  * result says `would revert: <file>` for each such file -- it needs a human, who either re-reads the
- * lane on the new tip or says `--allow-revert`. The timestamps alone are not the test: a lane that
- * changes a file the tip changed later in another hunk merges normally (its merge combines both
- * versions), and calling that a revert would refuse a legitimate lane.
+ * lane on the new tip or says `--allow-revert`. When a merge keeps the tip's version whole, the tree
+ * loses nothing: the run says `behind: <file>` and merges the lane. A lane that changes a file the tip
+ * changed later in another hunk merges normally (its merge combines both versions) and is neither.
  *
  * "The merge changes nothing" is the other, harmless case: the lane's content is already in the tip,
  * so nothing about it is behind. It stays a skip, and no `would revert:` line is printed for it. An
@@ -651,7 +650,8 @@ function fileBytes(rev, file) {
  * file, their contents differ, and a 3-way merge of the three versions keeps one of them whole -- the
  * tip's (the lane's content has been superseded, so the lane adds nothing there, and any resolution
  * toward the lane undoes the tip's newer content) or the lane's (the tip's newer content would be
- * undone outright). Those are the files the merge must name.
+ * undone outright). Both are named; only the second stops the lane (`mergeOne`), because the first
+ * leaves the tree as it is.
  *
  * The case that has no name otherwise: a lane edits a file, the tree it is merged onto carries the
  * lane's edit *plus* a later change of its own in the same file, a true merge keeps that whole newer
@@ -776,8 +776,9 @@ function dropAddedDurations() {
 
 function mergeOne(lane, laneSha, intoName, baseSha, allowRevert) {
     // What this merge would undo, said before it is attempted: `--allow-revert` merges anyway (the
-    // lines stay in the result, because the human who passed it should still see what it costs).
-    const { risks, unread } = revertRisks('HEAD', laneSha)
+    // lines stay in the result, because the human who passed it should still see what it costs). A file
+    // the merge leaves at the tip's version is only named: the tree keeps the newer content.
+    const { risks: named, unread } = revertRisks('HEAD', laneSha)
     if (unread) {
         process.stdout.write(`merge-batch: revert risk not read for ${lane.branch}: ${unread}\n`)
         return {
@@ -785,11 +786,13 @@ function mergeOne(lane, laneSha, intoName, baseSha, allowRevert) {
             reason: `the revert risk of ${lane.branch} could not be read: ${unread} -- whether the lane would erase lines on the tip is unknown, so it is not in the batch`,
         }
     }
+    for (const one of named.filter((risk) => risk.keptTip)) {
+        process.stdout.write(`merge-batch: behind: ${one.file} (the tree ${lane.branch} is merged onto holds a newer version and the merge keeps it, so the lane adds nothing there)\n`)
+    }
+    const risks = named.filter((risk) => !risk.keptTip)
     if (risks.length > 0) {
         for (const risk of risks) {
-            process.stdout.write(
-                `merge-batch: would revert: ${risk.file} (${risk.keptTip ? "this lane's version is behind the tree it is merged onto and a merge keeps that tree's newer version, so the lane adds nothing there -- landing it toward the lane would undo that newer change" : "a merge takes this lane's older version whole, undoing the tree's newer change"})\n`,
-            )
+            process.stdout.write(`merge-batch: would revert: ${risk.file} (a merge takes this lane's older version whole, undoing the tree's newer change)\n`)
         }
         if (!allowRevert) {
             return {

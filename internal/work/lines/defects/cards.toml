@@ -12,7 +12,7 @@ after = ["C-1216-1000"]
 
 [[card]]
 id = "C-1216-1086"
-do = "带 with 参数的泛型函数作值/作 with 实参：只做规则已允许的半——with 参数全写明的 simplify<strict: false> 应成立；检查器记录写对、bindGenericAs 照读、删个数比较；默认 with 不补全进值（参考 230/251，放宽归负责人）；三条示例不动；排 1058 交回后同车道。"
+do = "带 with 参数的泛型函数作值/作 with 实参：只做规则已允许的半——with 参数全写明的 simplify<strict: false> 应成立；检查器记录写对、bindGenericAs 照读、删个数比较；默认值补齐多出来的形参归 C-1216-1114，本卡不做；三条示例不动；排 1058 交回后同车道。"
 done = "全写明 with 的泛型函数作值/作 with 实参成立且记录写对；bindGenericAs 个数比较删净照读记录；无 with 形态不变；三条示例不动；另回一句普通函数默认 with 同位置接受/拒绝+一例；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
