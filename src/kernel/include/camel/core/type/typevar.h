@@ -237,10 +237,13 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings);
 
 /**
  * `func` with its members substituted as `substituteTypeVars` does, rebuilding the function even
- * when `bindings` is empty: at an instantiation a `Match<rules>` whose rule set the call leaves
- * unbound becomes the empty type its position's nullability allows, and that has to happen even
- * when no type variable is bound. A declaration being laid out is not this call: `expandTypePacks`
- * keeps its `Match<rules>` parameters as they are.
+ * when `bindings` is empty: at an instantiation a `Match<rules>` the declaration writes at a
+ * position, whose rule set the call leaves unbound, becomes the empty type its position's
+ * nullability allows, and that has to happen even when no type variable is bound. A position a
+ * type variable stands in, where the call bound the variable to a type that reads such a record,
+ * is not settled by the call: it keeps that variable unbound, the form the check reads as a type
+ * it cannot decide yet, and does not take the empty type. A declaration being laid out is not
+ * this call: `expandTypePacks` keeps its `Match<rules>` parameters as they are.
  */
 FunctionType *substituteFunctionType(FunctionType *func, const type_bindings_t &bindings);
 
