@@ -595,18 +595,20 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// declarations on it, and a unit with no declarations at all is declared as the empty
     /// module. True when the module is declared this way (`tree` is the tree its declarations
     /// were made from); false leaves the module to the source path, with nothing of the module
-    /// changed.
+    /// changed. `typeCheck` is the check of the declarations the record states as facts; the rows
+    /// a types-only unit's record leaves to its text are checked by `declarationCheck`, which
+    /// `ensurePending` runs over the tree those rows are lowered into (units.cn.md 6).
     bool declareUnitBeforeParse(
         const camel::core::module::module_ptr_t &module,
         std::unique_ptr<camel::compile::gct::Tree> &tree,
         const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
+        const std::function<bool(camel::compile::gct::Tree &)> &declarationCheck,
         const std::function<void()> &clearCheck);
     /// The one entry a lookup asks when a name of a module declared from its record is not
-    /// declared yet: the record left rows without facts pending, and the name's group is parsed
-    /// from its record's slices and declared here, the facts of its other members still read from
-    /// the record. A name no pending group holds, and a group already declared or being declared,
-    /// is a no-op. The name tables and the export table's missing hook come here; nothing else
-    /// calls it.
+    /// declared yet: the record left rows without facts pending, and the unit's declaration rows
+    /// are parsed from its record's slices and declared here. A name no pending row holds, and a
+    /// unit already declared or being declared, is a no-op. The name tables and the export
+    /// table's missing hook come here; nothing else calls it.
     void ensurePending(const camel::core::module::Module &module, const std::string &name);
     /// Installs `ensurePending` as the export table's missing hook: a name lookup that finds
     /// nothing asks it and reads the table again. Called before a unit is declared from its
@@ -622,12 +624,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// answer; true when the module is declared this way (`tree` is its declaration tree), false
     /// leaves the module to the source path, with nothing of the module changed. `clearCheck`
     /// drops the check's objects `typeCheck` made on the front end before the trial tree is
-    /// released.
+    /// released. A unit whose rows are all types and generic functions is declared with those
+    /// rows pending, `declarationCheck` kept for the check `ensurePending` runs when a lookup
+    /// reads them.
     bool declareUnitFromCatalogueFacts(
         const camel::core::module::module_ptr_t &module,
         const camel::compile::cache::UnitCacheReading &reading,
         std::unique_ptr<camel::compile::gct::Tree> &tree,
         const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
+        const std::function<bool(camel::compile::gct::Tree &)> &declarationCheck,
         const std::function<void()> &clearCheck);
     /// The imports a record names, compiled to their declarations and checked against the closure
     /// the record states, their bindings noted on the module in the order they were written.
@@ -715,6 +720,28 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // from these). A function body of the module is built with these in force, whichever
     // module asks for it.
     class SpeculativeInstantiation;
+
+    /// The declarations a unit's construction tree holds, read against the unit's scopes: its
+    /// generic templates, its declarations, the rules of its catalogue operators, its kernels,
+    /// its top-level values and functions, and its exports. The builder must be the unit's own
+    /// (`builderFor`) and its scopes are entered here for the duration; diagnostics are the
+    /// unit's. `declareModule` and the declaration of a unit whose pending rows were read later
+    /// both come here: the one place the reading of a unit's declarations is written.
+    void declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree);
+
+    /// The name table of a unit whose pending rows were read after its declaration: the names
+    /// the tree now holds are read into the table the module already has, in place. A lookup
+    /// holds that table's address and the unit had no declarations before, so the addresses of
+    /// the declarations it now names are the new ones and the table is the same one.
+    void rebuildNamesInPlace(
+        const camel::core::module::module_ptr_t &module, const camel::compile::gct::Tree &tree);
+
+    /// Declares a unit whose declaration rows were left pending, on the unit's own builder: the
+    /// rows were parsed into the unit's tree by the caller, which also read the unit's names
+    /// (`rebuildNamesInPlace`); this lowers the declarations the tree now holds into the unit and
+    /// exports them. The interface the unit froze when it was declared from the record stays as
+    /// it is: the record states the interface the unit has, and its rows agree with it.
+    void declarePendingUnit(const camel::core::module::module_ptr_t &module, ModuleUnit &unit);
 
     /// The unit's interface and graph shape, once its body has been built (or, for a hit, once the
     /// cached interface has been checked): the fingerprint an importer keys on, and whether the
@@ -6572,6 +6599,22 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // The modules whose declaration catalogue was read from a record that states the
         // declarations as facts: their rows are the record's and none of them is parsed.
         std::unordered_set<const camel::core::module::Module *> catalogueFactModules_;
+        // The declaration rows a unit declared from its record leaves to the unit's text, and
+        // the declarations made from them so far: held by the module a lookup names the pending
+        // name in (builder_cache.cpp, `PendingUnits`). The rows are the record's, carried as the
+        // cache's own row type, which this header does not name.
+        std::shared_ptr<void> pendingUnits_;
+        // The declared interface the record states for a unit whose declaration rows were left
+        // pending (units.cn.md 6): the interface the unit froze while its rows are unread, so the
+        // body build answers from the record's interface. The record's declared interface bytes
+        // and fingerprint, and the rows it states (the total the read-back reports).
+        struct PendingDeclaredInterface {
+            std::string bytes;
+            std::string fingerprint;
+            std::size_t rows = 0;
+        };
+        std::unordered_map<const camel::core::module::Module *, PendingDeclaredInterface>
+            pendingDeclaredInterfaces_;
         // A tag or resource row a record states as facts: the declaration it stands for, in the
         // form its row gives. The rows are read before the module's names are read and their
         // declarations made there (`declareCatalogueAuxRows`), the place the source path makes

@@ -591,6 +591,17 @@ class ProgramExports {
     /// answers from its declarations.
     void setMissingHook(std::function<void(const Module &, const std::string &)> hook);
 
+    /// Sets the hook a type lookup that finds nothing calls before it answers nothing: a unit
+    /// whose record leaves its type declarations to its text (units.cn.md 6) makes them there,
+    /// once, when the first type name they hold is read. The hook is asked with the module the
+    /// type is read from and the reference as written; the type lookup is made again after it
+    /// returns. The compiler installs `Builder::ensurePending` here as it does for names.
+    void setMissingTypeHook(std::function<void(const Module &, const Reference &)> hook);
+
+    /// Asks the type lookup's hook, when there is one (`setMissingTypeHook`): a reader that
+    /// found no type for `module`'s `ref` calls it and reads again.
+    void askMissingType(const Module &module, const Reference &ref) const;
+
     /// Records the graph a name exported under `ref` denotes when its entity does not name one
     /// graph of this program: the instance the host fills of a resource-generic export, and a
     /// decorated export. `graph` is the compile graph the builder made (a handle the compiler
@@ -670,6 +681,9 @@ class ProgramExports {
     /// The compiler's one entry for a name a record left pending (`setMissingHook`); mutable so
     /// the const name read can ask it and read again.
     mutable std::function<void(const Module &, const std::string &)> missingHook_;
+    /// The compiler's one entry for a type a record left pending (`setMissingTypeHook`); mutable
+    /// so the const type read can ask it and read again.
+    mutable std::function<void(const Module &, const Reference &)> missingTypeHook_;
 };
 
 using module_ptr_t = std::shared_ptr<Module>;

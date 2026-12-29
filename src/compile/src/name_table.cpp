@@ -314,16 +314,31 @@ const Module *NameTable::preludeOf(const Module &importer) const {
     return context ? context->preludeModule().get() : nullptr;
 }
 
+void NameTable::setMissingHook(
+    std::function<void(const camel::core::module::Module &, const std::string &)> hook) {
+    missingHook_ = std::move(hook);
+}
+
 ExportAnswer NameTable::exportAnswer(const Module &module, const std::string &name) const {
-    if (const ModuleNames *names = find(&module)) {
-        return names->exportAnswer(name);
+    const auto readOnce = [&]() -> ExportAnswer {
+        if (const ModuleNames *names = find(&module)) {
+            return names->exportAnswer(name);
+        }
+        // A module with no table is one the program did not read as Camel (the built-in module of
+        // the prelude, a C++ module): what it exports is its own entity.
+        if (const std::optional<entity> native = module.getNativeEntity(Reference(name))) {
+            return native->isTag() ? ExportAnswer::TagOnly : ExportAnswer::Entity;
+        }
+        return ExportAnswer::NotExported;
+    };
+    const ExportAnswer answer = readOnce();
+    // The name may be one the module's record left to its text: the pending read makes the
+    // declaration, and the answer is read again. No answer is taken as final before it is asked.
+    if (answer == ExportAnswer::NotExported && missingHook_) {
+        missingHook_(module, name);
+        return readOnce();
     }
-    // A module with no table is one the program did not read as Camel (the built-in module of
-    // the prelude, a C++ module): what it exports is its own entity.
-    if (const std::optional<entity> native = module.getNativeEntity(Reference(name))) {
-        return native->isTag() ? ExportAnswer::TagOnly : ExportAnswer::Entity;
-    }
-    return ExportAnswer::NotExported;
+    return answer;
 }
 
 ExportAnswer NameTable::headAnswer(const Module &head, const std::string &name) const {
@@ -451,6 +466,23 @@ void Builder::declareNames(
         return;
     }
     program_->nameTable_.adopt(*module, buildModuleNames(*module, tree));
+}
+
+void Builder::rebuildNamesInPlace(
+    const camel::core::module::module_ptr_t &module, const camel::compile::gct::Tree &tree) {
+    if (module == nullptr || program_ == nullptr) {
+        return;
+    }
+    // The table the module already has is the one every lookup holds: the names the tree now
+    // holds are read into it, in place. The unit's table was empty before (its declaration rows
+    // were pending), so no declaration address an earlier reading kept is replaced.
+    std::unique_ptr<camel::compile::name::ModuleNames> fresh = buildModuleNames(*module, tree);
+    if (camel::compile::name::ModuleNames *existing = program_->nameTable_.find(module.get());
+        existing != nullptr) {
+        *existing = std::move(*fresh);
+    } else {
+        program_->nameTable_.adopt(*module, std::move(fresh));
+    }
 }
 
 std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(

@@ -334,7 +334,11 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         builder.noteSourceRead(module);
         if (!frontEnd->parser->ast() && !frontEnd->declaredFromCache &&
             !frontEnd->catalogueDeclared) {
-            const auto factsCheck = [&](GCT::Tree &built) {
+            // The check objects are kept for a declaration a lookup reads later (the pending rows
+            // of a unit declared from its record, units.cn.md 6): the front end and the
+            // diagnostics outlive this read, so they are captured by value; the module alone is
+            // captured by reference, as the object the parameter names.
+            const auto factsCheck = [&, frontEnd, diagnostics](GCT::Tree &built) {
                 // The declarations the record states as facts are checked on a diagnostics of
                 // their own: a check that does not accept them is a record that does not answer,
                 // and leaves nothing on the module's diagnostics, which the rows or source path
@@ -364,11 +368,11 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                 }
                 return true;
             };
-            const auto typeCheck = [&](GCT::Tree &built) {
+            const auto typeCheck = [&, frontEnd, diagnostics](GCT::Tree &built) {
                 runDeclarationCheck(module, built, *frontEnd, diagnostics);
                 return !diagnostics->hasErrors();
             };
-            const auto clearCheck = [&]() {
+            const auto clearCheck = [&, frontEnd]() {
                 frontEnd->typeChecker.reset();
                 frontEnd->declarationCandidates.reset();
                 frontEnd->overloadCandidates.reset();
@@ -378,7 +382,12 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             // for the declarations (camel/compile/cache/unit_cache.h, units.cn.md 4.3). A record
             // that does not answer leaves the module to the source path below.
             std::unique_ptr<GCT::Tree> tree;
-            if (builder.declareUnitBeforeParse(asModule(module), tree, factsCheck, clearCheck) &&
+            if (builder.declareUnitBeforeParse(
+                    asModule(module),
+                    tree,
+                    factsCheck,
+                    typeCheck,
+                    clearCheck) &&
                 tree != nullptr) {
                 frontEnd->tree              = std::move(tree);
                 frontEnd->declaredFromCache = true;

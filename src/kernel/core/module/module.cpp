@@ -576,6 +576,16 @@ std::optional<Type *> Module::getImportedType(const Reference &ref, ImportLayer 
         if (type.has_value()) {
             return type;
         }
+        // A unit whose record leaves its type declarations to its text has exported no type under
+        // this name yet (units.cn.md 6): the program's export table asks the compiler's one entry
+        // for it, once, and the lookup is made again.
+        if (context_ != nullptr) {
+            context_->programExports().askMissingType(*mod, binding.remoteRef);
+            type = mod->getExportedType(binding.remoteRef);
+            if (type.has_value()) {
+                return type;
+            }
+        }
     }
     return std::nullopt;
 }
@@ -673,6 +683,17 @@ ProgramExports::exportedEntity(const Module &module, const Reference &ref) const
 
 void ProgramExports::setMissingHook(std::function<void(const Module &, const std::string &)> hook) {
     missingHook_ = std::move(hook);
+}
+
+void ProgramExports::setMissingTypeHook(
+    std::function<void(const Module &, const Reference &)> hook) {
+    missingTypeHook_ = std::move(hook);
+}
+
+void ProgramExports::askMissingType(const Module &module, const Reference &ref) const {
+    if (missingTypeHook_) {
+        missingTypeHook_(module, ref);
+    }
 }
 
 void ProgramExports::exportGraph(

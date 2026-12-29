@@ -75,6 +75,14 @@ class Builder {
     std::unique_ptr<Tree> buildSlices(
         const std::vector<AST::node_ptr_t> &slices, const std::vector<std::string> &exports,
         camel::core::error::diagnostics_ptr_t diags);
+    /// The same slices lowered into the tree of a module that already has one: the declarations a
+    /// cache read left to the unit's text are added to the tree the unit was declared with, and
+    /// the root they make replaces the one the unit's earlier (empty or partial) declaration
+    /// left. The nodes are made by `tree` itself -- the unit's own tree owns them -- and the tree
+    /// is left as it was when the lowering fails. True when a root was set.
+    bool buildSlicesInto(
+        Tree &tree, const std::vector<AST::node_ptr_t> &slices,
+        const std::vector<std::string> &exports, camel::core::error::diagnostics_ptr_t diags);
     /// The names the module exports, when the AST being built is the declaration a cache read
     /// rebuilt from the declaration rows: the export list is a statement of the source text, which
     /// such a build does not parse, and the rows name what the module exports. `visitModule` reads
@@ -82,6 +90,12 @@ class Builder {
     void presetExports(std::vector<std::string> names) { presetExports_ = std::move(names); }
 
   private:
+    /// The lowering `buildSlices` and `buildSlicesInto` share: into `into` when it is not null
+    /// (the caller keeps the tree, and it is released back to the caller in every outcome),
+    /// otherwise into a fresh tree handed back through `built`.
+    bool buildSlicesCore(
+        const std::vector<AST::node_ptr_t> &slices, const std::vector<std::string> &exports,
+        camel::core::error::diagnostics_ptr_t diags, Tree *into, std::unique_ptr<Tree> &built);
     // The tree being built: every node of the module is made by it.
     std::unique_ptr<Tree> tree_;
     size_t idIndex_ = 0;

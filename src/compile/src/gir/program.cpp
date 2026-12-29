@@ -804,6 +804,19 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
         context_ ? context_->semanticRecorder() : nullptr);
 
     UnitContext context(*this, unit);
+    declareUnitNodes(unit, tree);
+    // The declarations are complete and their signatures are the ones the bodies will be built
+    // against: the interface the cache reads and writes is taken here, before any body exists.
+    freezeDeclaredInterface(unit);
+    // A record whose body carries no graph is answered here, for a unit that declares its
+    // functions and builds none of their bodies: a module of types and templates or the ambient
+    // prelude. A unit whose bodies are in its record is read at its build.
+    readDeclarationRecord(unit);
+}
+
+void Builder::declareUnitNodes(ModuleUnit &unit, GCT::Tree &tree) {
+    // The declarations of the unit are read against the unit's scopes, its diagnostics and its
+    // tree; the caller keeps them in force (the scopes are the caller's for the whole declaration).
     const GCT::node_ptr_t &root = tree.root();
     try {
         // The generic functions of the top level are templates; the other functions get their
@@ -906,7 +919,8 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
         // (and its rule entries) exists: the rules registered while the body is built read it from
         // the unit, and so does the entry of every rule that is instantiated, registered here from
         // its declaration (`registerDeclaredRules`) -- the same step cold and on a cache hit.
-        unit.declaresRuleSet = camel::compile::gir::moduleDeclaresRuleSet(*module, exports(), tree);
+        unit.declaresRuleSet =
+            camel::compile::gir::moduleDeclaresRuleSet(*unit.module, exports(), tree);
         registerDeclaredRules(unit);
         // A namespace block whose tags no declaration there can take reports at the tag, even
         // when no declaration of the block reached tagFactsOf (an empty or non-function block).
@@ -919,13 +933,29 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
     } catch (Diagnostic &d) {
         diags_->add(std::move(d));
     }
-    // The declarations are complete and their signatures are the ones the bodies will be built
-    // against: the interface the cache reads and writes is taken here, before any body exists.
-    freezeDeclaredInterface(unit);
-    // A record whose body carries no graph is answered here, for a unit that declares its
-    // functions and builds none of their bodies: a module of types and templates or the ambient
-    // prelude. A unit whose bodies are in its record is read at its build.
-    readDeclarationRecord(unit);
+}
+
+void Builder::declarePendingUnit(const module_ptr_t &module, ModuleUnit &unit) {
+    if (module == nullptr || unit.tree == nullptr) {
+        return;
+    }
+    Builder &target = builderFor(unit);
+    if (&target != this) {
+        target.declarePendingUnit(module, unit);
+        return;
+    }
+    // The declarations of the rows read on demand are read the way the unit's first declaration
+    // read its declarations. The interface the unit froze when it was declared from the record's
+    // interface stays, and the declaration record is not read again: the record stated the
+    // interface the unit has, and the rows just read are the rows that interface was written
+    // from (units.cn.md 6).
+    GuardScope guardScope(*this);
+    TagScope tagScope(*this);
+    ResourceConflictScope conflictScope(*this);
+    recorder_ = static_cast<camel::compile::SemanticRecorder *>(
+        context_ ? context_->semanticRecorder() : nullptr);
+    UnitContext context(*this, unit);
+    declareUnitNodes(unit, *unit.tree);
 }
 
 // ---- Step two: build ----
