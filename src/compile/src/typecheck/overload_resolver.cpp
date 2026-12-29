@@ -546,6 +546,9 @@ struct Fit {
     /// The parameter slots the declaration's written defaults filled for the call that left them
     /// out (the `with` list, else the ordinary one; the position and the default's expression).
     std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> defaultFills;
+    /// The value position could not be filled: the parameter the declaration leaves without a
+    /// default, recorded by the same fit that fills so the report reads it from the record.
+    std::optional<gct::TypedTree::ResolutionRecord::FilledDefault> fillRefusal;
 };
 
 enum class ConditionAnswer : std::uint8_t { Holds, Fails, Unknown };
@@ -2717,7 +2720,8 @@ Fit fitPartial(
                                                                       bound,
                                                                       expected,
                                                                       candidate.defaults,
-                                                                      fit.defaultFills)) {
+                                                                      fit.defaultFills,
+                                                                      &fit.fillRefusal)) {
             return fit;
         }
     }
@@ -2807,12 +2811,18 @@ Fit fitValue(
                                                           0,
                                                           expected,
                                                           candidate.defaults,
-                                                          fit.defaultFills)) {
+                                                          fit.defaultFills,
+                                                          &fit.fillRefusal)) {
             return fit;
         }
     } else if (
-        !exactFunctionType(signature, expected) &&
-        !functionTypeFillsDefaults(signature, 0, expected, candidate.defaults, fit.defaultFills)) {
+        !exactFunctionType(signature, expected) && !functionTypeFillsDefaults(
+                                                       signature,
+                                                       0,
+                                                       expected,
+                                                       candidate.defaults,
+                                                       fit.defaultFills,
+                                                       &fit.fillRefusal)) {
         return fit;
     }
     const ConditionAnswer answer =
@@ -4034,6 +4044,41 @@ Resolution resolveStage(
         }
     }
     resolution.operatorProgram = resolution.operatorProgram || operatorProgram || unmetProgram;
+    // A value position a single declaration stands in and the fit could not fill: the record
+    // states the parameter the declaration leaves without a default and the declaration it
+    // belongs to, so the graph builder reports the position from the fit's own answer instead of
+    // fitting it again (expressions 6.1; design principles 6.4). Only one candidate: several
+    // declarations leave the report to the name's own reading.
+    if (effectiveSite.kind == UseSiteKind::Value &&
+        resolution.status == Resolution::Status::NoMatch && resolution.candidates.size() == 1 &&
+        fits.size() == 1 && fits.front().fillRefusal.has_value()) {
+        const Candidate &candidate = resolution.candidates.front();
+        // A value the program bound (`let f = ...`, a parameter) has no declaration to fill:
+        // only a written declaration or template fills from its defaults.
+        if (candidate.declaration == nullptr && candidate.templateDecl == nullptr) {
+            return resolution;
+        }
+        const FunctionType *declared =
+            candidate.signature != nullptr
+                ? candidate.signature
+                : (candidate.templateDecl != nullptr ? candidate.templateDecl->funcType : nullptr);
+        std::string declaration;
+        if (candidate.declaration != nullptr) {
+            declaration = candidate.declaration->name;
+        }
+        if (declaration.empty() && candidate.templateDecl != nullptr) {
+            declaration = candidate.templateDecl->name;
+        }
+        if (declaration.empty()) {
+            declaration = effectiveSite.name;
+        }
+        if (declared != nullptr && !declaration.empty()) {
+            resolution.refusedFill = gct::TypedTree::ResolutionRecord::RefusedFill{
+                *fits.front().fillRefusal,
+                declared,
+                declaration};
+        }
+    }
     return resolution;
 }
 

@@ -286,6 +286,10 @@ struct Resolution {
     /// expression). The record writes them beside the selected declaration; the graph builder
     /// completes the call from these slots.
     std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> filledDefaults;
+    /// A value position a single declaration cannot fill: the parameter the declaration leaves
+    /// without a default and the declaration it belongs to, recorded where the fit refused it so
+    /// the graph builder reports the position from the record instead of fitting it again.
+    std::optional<gct::TypedTree::ResolutionRecord::RefusedFill> refusedFill;
 
     const Candidate *selectedCandidate() const {
         return selected >= 0 && static_cast<std::size_t>(selected) < candidates.size()

@@ -2314,7 +2314,7 @@ node_handle_t Builder::genericValueFor(
         }
         // The type leaves out a trailing parameter the declaration does not default: the
         // mismatch names that parameter.
-        rejectFillWithoutDefault(node, expected, origin);
+        rejectFillWithoutDefault(origin);
         if (expected == nullptr ||
             (expected->code() != TypeCode::Function && !expectedIsFunctionValue)) {
             rejectGenericValue(
@@ -2434,7 +2434,7 @@ node_handle_t Builder::genericValueFor(
     }
     // The type leaves out a trailing parameter the declaration does not default: the mismatch
     // names that parameter.
-    rejectFillWithoutDefault(node, expected, origin);
+    rejectFillWithoutDefault(origin);
     if (expectedIsFunctionValue) {
         const auto bound              = boundWithArgs_.find(node);
         const size_t given            = bound != boundWithArgs_.end() ? bound->second.size() : 0;
