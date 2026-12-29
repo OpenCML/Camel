@@ -2432,3 +2432,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **1162**：① captured→run 烘捕获后新图交新函数（pplyRewrite 顶替处 module.cpp:2450-2455），原函数与调用者不动 → 4 红 quant 绿；② 草稿不存 closure 类型、提交时按 capture ports 现算（draft.h:584/draft.cpp:955，draft.cpp:3630、draft_session.cpp:904 一处灌入；etype.cpp:466 不再重算）→ screens 1 红 + 1161 的 3 条 slow new 绿；点名 9/9 PASS（run 20261230_001840_57700_bxf3）；规则 29 空、30 三件（一处写/旧路死/逐条快照）；guards/AST 6568 0 stale/doc-links/traces 净。
 - **口径**：-AsMerge 宽趟 390 plans/10875 条（54 targets 含 8 目录）中止、改点名；D-1230-4 起各线不用 -AsMerge（点名或 -Changed 快层）。
 - 下面就是 **398**（带 1116+1131+1162）。
+
+## 2026-12-30T02:12+08:00 关卡 C-1216-1175（49e120642d）：测试工具误判，非代码：jit 重跑 10.93 s exit 0、stdout 全对，却与 nvm 首跑被杀的读数比（旧重跑波次同波并行）；工具修在 9a19996ec6、49e120642d 并入尖，同装该例绿。

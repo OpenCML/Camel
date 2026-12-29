@@ -26,11 +26,6 @@ do = "jit 的 loop region 在同步输入是故障值时把故障提前/丢掉�
 done = "探针 7 例 jit 输出与 nvm/fvm/prl 一致（loop_console 等）；integer_widths 已钉 jit 项仍绿；read_dependency 的 G.jit known_fail 可摘；规则 29/30；guards/AST/traces；树净/merge-tree。"
 
 [[card]]
-id = "C-1216-1175"
-do = "新红 modules.autodiff_library_reverse autodiff.grad_after_inline.jit（398）：jit 与 nvm 不一致（exit_code/stdout）；397 读绿，范围＝批 34–36 代码合并（1162、1116+1131、1157+1161）。先单条二分定来源提交再修；对照 1167 同区 jit 故障语义。"
-done = "两后端/四后端该用例一致（jit 与 nvm 同判）；来源提交写清；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree；-Changed 快层 NEW 0 对届时表。"
-
-[[card]]
 id = "C-1216-1176"
 do = "同签名闭包 pair=(f,g) 新例：jvp 图 jvp_of___g_491____first_with_as_param 破坏 edge invariants（element 0 of a ((x:float)=>float pure,(x:float)=>float pure) is a (x:float)=>float pure）。PassInternalError，base 同形。"
 done = "新例四后端不再 PassInternalError 且按规格正确（或写明期望来源）；成因与生成形状哪一处写清；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree、-Changed 快层 NEW 0 对届时表。"
