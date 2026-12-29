@@ -1026,3 +1026,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-30T04:21+08:00 关卡 C-1216-1151（ffdd73d363）：链/等待判定按 D-1230-23 两趟收（A 170/142/44 44 NEW、B 158/156/3）；批 40 落 ffdd73d3634d；item 9 余量归 1179。
 
 ## 2026-12-30T04:21+08:00 关卡 C-1216-1163（ffdd73d363）：默认填充检查收一处（10 文件 +538/−179）；target 10 例全 PASS；gate-static 底红＝1182 已修；批 40 落 ffdd73d3634d。
+
+## 2026-12-30T04:44+08:00 1159 裁定：when 条件错要检查器记录明确错，builder 只打印
+- lane-fmt 问：条件类错（with_name/non_bool/not_constant/unknown_name/positions_refused_when）可否「记录仍 Undecided、builder 只在报错处读一次条件（复用 evaluateWhenCondition/reportWhenProblem）再抛错」。
+- **裁定**：不可——卡面要「记录补齐或**明确错**覆盖每处调用」「同一件事只在做一处」；**检查器把条件问题写进该调用记录（明确错：kind/detail/条件 origin/位置），builder 只打印并退出，不再读条件、不靠 `unitOfFunction` 现推**。按 lane-fmt 自己提的第二方案（检查器携带条件问题）做。
