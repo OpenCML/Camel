@@ -1461,7 +1461,9 @@ void emitDraftPayload(
             if (!payloadBytes.empty()) {
                 const GraphId callee = draft.calleeIdOf(planned.draftId);
                 camel::core::SymId calleeName = draft.calleeNameOf(planned.draftId);
-                if (calleeName == camel::core::kEmptySym && draftHeader->kind == GCNodeKind::Func &&
+                if (calleeName == camel::core::kEmptySym &&
+                    (draftHeader->kind == GCNodeKind::Func ||
+                     draftHeader->kind == GCNodeKind::Bind) &&
                     payload.refNameByTarget != nullptr) {
                     if (const auto found = payload.refNameByTarget->find(callee);
                         found != payload.refNameByTarget->end()) {
@@ -1480,8 +1482,8 @@ void emitDraftPayload(
                     if (nameIndex == nullptr || found == nameIndex->end()) {
                         throw std::runtime_error(
                             std::format(
-                                "FUNC node {} names an environment-table entry that is not among "
-                                "the references of this graph.",
+                                "A call or bind node {} names an environment-table entry that is "
+                                "not among the references of this graph.",
                                 planned.ref));
                     }
                     GCFuncRef body{.ref = found->second};
@@ -1495,8 +1497,8 @@ void emitDraftPayload(
                 if (refIndex == nullptr || found == refIndex->end()) {
                     throw std::runtime_error(
                         std::format(
-                            "FUNC node {} calls a graph that is not among the graphs this graph "
-                            "calls (its reference table).",
+                            "A call or bind node {} names a graph that is not among the graphs "
+                            "this graph refers to (its reference table).",
                             planned.ref));
                 }
                 // The frozen node names the callee by its index in the reference table.

@@ -196,7 +196,10 @@ slot_t runAccess(const GCGraph &graph, const camel::runtime::ExecNode &node, Fra
 slot_t runBind(
     const camel::runtime::Program &program, const GCGraph &graph,
     const camel::runtime::ExecNode &node, Frame &frame) {
-    GCGraph *target = program.graph(graph.calleeIdOf(node.ref));
+    // A bind names its graph by value, or by the environment-table key of a top-level function or
+    // generic instance: the key is resolved in the table the graph reads its names in, the same
+    // lookup a direct call by name takes.
+    GCGraph *target = program.calleeOf(program.enclosingTable(graph), graph, node.ref);
     GUARD(target != nullptr, "a bind names a graph that is not in the program.");
     const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(program, target);
     auto *function = ::Function::create(

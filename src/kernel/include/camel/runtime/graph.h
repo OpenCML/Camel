@@ -386,7 +386,7 @@ inline constexpr size_t kPayloadWordBytes = sizeof(gc_payload_word_t);
 /// nested declaration): the table says what it refers to, and "which one is a subgraph" is read
 /// from the graph's cold record (`subGraphs`), not from a role.
 enum GCGraphRefRole : uint8_t {
-    kGraphRefCallee = 1 << 0, // called directly by a FUNC node (a dependency)
+    kGraphRefCallee = 1 << 0, // a dependency: called by a FUNC node, a BIND target, or recorded
     kGraphRefStatic = 1 << 2, // the graph of a function constant of the static area
     kGraphRefRule   = 1 << 3, // the graph a declaration tag of the graph names (a derivative rule)
 };
@@ -394,8 +394,9 @@ enum GCGraphRefRole : uint8_t {
 /// One entry of a graph's reference table as a builder supplies it. A by-value entry names the
 /// graph by its id; a by-name entry names an environment-table entry by its encoded key, interned
 /// as a symbol, and has no graph id. The two are distinct references even when the name currently
-/// resolves to the same graph: a direct call is by name while a function value bound or held stays
-/// by value until those references move to names too.
+/// resolves to the same graph. A direct call, a bind's target, a function constant and a recorded
+/// dependency that name a graph the environment tables hold are written by name; a graph the tables
+/// do not name (a lambda, a nested graph, a transform's graph) and a rule tag stay by value.
 struct GCGraphRef {
     GraphId id              = kInvalidGraphId;
     camel::core::SymId name = camel::core::kEmptySym;
