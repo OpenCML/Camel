@@ -1363,3 +1363,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **`lane/C-1216-1099-nomatch-undecided`@`5c5e28360f`**（12-29 15:08，底 `606e66c30d`）：C-1216-1099 已闭（批 28 落点 `07e3e9b9a696`，八张之一）；同题提交 `3dd26ebd03` 已在尖（批 28 的 `4600676ea2` 内）→ 此枝是换底前旧尖的重复，**不是合并债**；等车道（lane-reds-448）点头后删（规则 18）。
 - **`lane/C-1216-revert-1086`@`06752e08b4`**（12-29 15:37，底 `14475cf8a5`，「Revert binding explicit with arguments on a generic function value」）：1084/1132/1086 归因用的撤销枝（撤 1086 的显式 with 泛型函数值绑定），卡 1086 已闭、1134 已立 → **不是待合项**，按规则 12 留作物证（不删、不 rebase、不 force）。
 - 两条都不挡批，不派车道；插件提醒的「合并跟不上」按此判定。
+
+## 2026-12-30T04:00+08:00 D-1230-27：-Changed 名单按后端算（fsh-dev f60de03b4e 快车道）；1160 补全部后端读数
+- 决策者修：`e27ce96821`（`scripts/selection-cases.mjs`、`test/runner.mjs`、`test/tools/selftest/selection-cases.mjs`）；`-Changed` 现在先定后端再算名单、记录里留后端；改动碰后端实现→全部后端（例 prl/handoff.cpp 1200→2463 例）；预计 >30 分钟改点名计划；此前读数不追补（晋级兜底）；唯一例外：已交回未合且改动在 jit/prl 实现里的枝，合入前点名几份计划读一次全部后端（1167 run7 已够；1160 补读、暂缓批 41）。
+- 另：1160 交回已入 function-value history（批 41 候选）；1167 run6 的 framed.faults 25 红判预先存在 → C-1216-1183。
