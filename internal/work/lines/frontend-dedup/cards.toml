@@ -22,3 +22,8 @@ done = "三段选择与只为它活的辅助函数删净、净行数为负；期
 id = "C-1216-1111"
 do = "1076 余族：when !is_array::<T>()（array.cml:80、prelude.cml:1497）的 __not__ 算子站点在 tb=[T=int[]] 已定处仍 U（c=1 cands=[std:op/not] undec=[0]）；oracle 自己按 __not__ 折（type_checker:1750–1757），外围 when/flatten 仍答对。先只读。"
 done = "该族站点已定处答得出（或按规格注明理由）；外围判定不变；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1127"
+do = "检查器读函数体资源两份写法收成一份（承接 1098，不撤）：只留 overload_resolver.cpp:1278 的 BodyReader 一份、移到自己的文件；type_checker.cpp:8154 ambientClauseOfBody 删，规则两侧改问它；写不写、读完没有、碰了哪些资源三答案照旧，规则两侧读不完仍交建图效应分析；深度上限 4 换成记住正在读的函数、遇自身就停。"
+done = "BodyReader 一份在自己文件、ambientClauseOfBody 删净、规则两侧问它；三答案照旧；递归改记正在读的函数、遇自身停；规则右侧闭包体 let 接一次打印、左侧纯 → 报两侧结果类型不同；净行数为减；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
