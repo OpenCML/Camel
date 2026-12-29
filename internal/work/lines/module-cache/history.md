@@ -759,3 +759,5 @@
   - 交回：枝 `lane/C-1216-1153-readback-invalidation` 尖 e66eccf66b02、底 1375ffda5dde；只 1 test 文件 `test/tools/module-cache-invalidation.test.mjs` +9/−1；树净、merge-tree 对底 rc=0。落点 bfdf3b389e05 第二父 e66eccf66b02（30d7080c4c..bfdf3b389e0 直快进，no compile、builds 0、total 84.7 s）。
   - 根因：fate 读法把单位第一条 cache.* 行里的待解析行首查 cache.pending / cache.pending.parse 当成 fate；只改 helper 的取行（跳过 pending 行）；另两条 prelude 失败归 1149 根（已修）、1109 不涉。
   - 读数：run 68268 定向 `table.readback_invalidation` PASS 23.74 s（exit 0）；run 69584 `-Changed -Tier fast -Backends all` 1 文件选 6 plan，total 1/pass 1，NEW 0 对 392（base 自动解析为 1375ffda5dde）；guards 0 above、traces 枝段 1 笔 0 trace、doc-links 0。规则 29：只改 helper 的取行，不改检查名/期望/plan。
+
+## 2026-12-29T20:22+08:00 关卡 C-1216-1153（bfdf3b389e）：交回全绿，快车道落 bfdf3b389e05（第二父 e66eccf66b02）：只 1 test 文件 +9/−1；run 68268 定向 PASS、run 69584 -Changed 1 选 6 plan NEW 0 对 392；guards/traces/doc-links 绿；fate 取行跳过 pending 行，另两条 prelude 归 1149 已修，1109 不涉。
