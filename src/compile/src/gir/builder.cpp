@@ -1302,6 +1302,14 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
     rejectOperatorConflict(gct->name(), funcType, gct);
     compile_graph_ptr_t graph =
         enterScope(funcType, gct->name(), parameterPortOrigins(context_, gct));
+    if (graph != nullptr && !graphGctOf_.contains(graph.get())) {
+        // The construction node this graph is written as until its body is built: the DECL node
+        // that made it. `visitFuncNode` moves it to the FUNC node when the body is built; a graph
+        // whose body this build never builds (a unit a module cache answered) keeps the DECL, and
+        // the overload record's selected declaration is known by that node too
+        // (`Declaration::node`).
+        graphGctOf_[graph.get()] = gct;
+    }
     // The signature this declaration's values are made from, so that a place where they meet at one
     // type variable is reported at the declaration (resource_conflict.h). The open signature is the
     // one place a function's resources are written, and no other function shares it; the interned

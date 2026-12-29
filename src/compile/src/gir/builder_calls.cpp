@@ -981,7 +981,7 @@ GCT::node_ptr_t Builder::argumentPlaceOf(
     const std::function<GCT::node_ptr_t(const GCT::node_ptr_t &)> place =
         [&](const GCT::node_ptr_t &node) -> GCT::node_ptr_t {
         if (node->type() == GCT::NodeKind::DREF) {
-            return tree_->clone(node);
+            return cloneWithRecords(node);
         }
         if (node->type() == GCT::NodeKind::ACCS) {
             GCT::node_ptr_t base = place(node->at(0));
@@ -994,7 +994,7 @@ GCT::node_ptr_t Builder::argumentPlaceOf(
         GCT::node_ptr_t base  = place(node->at(1));
         GCT::node_ptr_t index = node->at(2);
         if (index->type() == GCT::NodeKind::DATA) {
-            index = tree_->clone(index);
+            index = cloneWithRecords(index);
         } else {
             ExpectedValueScope indexScope(expectedValueType_, nullptr);
             node_handle_t value = visitOperand(index, node);
@@ -1004,7 +1004,7 @@ GCT::node_ptr_t Builder::argumentPlaceOf(
             index = make(tree_->makeDRef(bindTemporary(value)), index);
         }
         GCT::node_ptr_t step = make(tree_->makeLink(2), node);
-        *step << tree_->clone(node->at(0)) << base << index;
+        *step << cloneWithRecords(node->at(0)) << base << index;
         return step;
     };
     return place(argument);
@@ -1016,7 +1016,7 @@ void Builder::writePathValue(node_handle_t result, const GCT::node_ptr_t &place)
     assign->setOrigin(place->origin());
     GCT::node_ptr_t written = tree_->makeDRef(value);
     written->setOrigin(place->origin());
-    *assign << tree_->clone(place) << written;
+    *assign << cloneWithRecords(place) << written;
     visitAssignNode(assign);
 }
 

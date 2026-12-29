@@ -2934,48 +2934,66 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         if (graphs->size() == 1) {
                             chosen = graphs->front();
                         } else {
-                            // The record's signature is compared only: the type the record stores
-                            // is the checker's own instance of the declaration's written type.
-                            FunctionType *selectedSignature =
-                                const_cast<FunctionType *>(resolution->selectedSourceSignature);
-                            compile_graph_ptr_t sameWrittenGraph;
-                            size_t writtenMatches = 0;
+                            // The record names the declaration it selected by its stable identity:
+                            // the module that declares it and the declaration's ordinal in that
+                            // module's name table. The graph is the declaration's own: the one its
+                            // definition made, the one its declaration node made while the body is
+                            // not built (a unit a module cache answered), or the one carrying the
+                            // declared type the declaration writes. Several declarations that
+                            // write one signature stay apart by this identity, and a node a later
+                            // tree rebuilt is not needed.
+                            const camel::compile::name::Declaration *selectedDeclaration = nullptr;
+                            if (resolution->selectedModule != nullptr &&
+                                resolution->selectedDeclarationOrdinal !=
+                                    GCT::TypedTree::ResolutionRecord::kNoDeclarationOrdinal) {
+                                const camel::compile::name::ModuleNames *selectedNames =
+                                    nameTableFor(*resolution->selectedModule);
+                                if (selectedNames != nullptr &&
+                                    resolution->selectedDeclarationOrdinal <
+                                        selectedNames->declarations.size()) {
+                                    selectedDeclaration =
+                                        selectedNames
+                                            ->declarations[resolution->selectedDeclarationOrdinal]
+                                            .get();
+                                }
+                            }
                             for (const compile_graph_ptr_t &g : *graphs) {
-                                const auto node     = graphGctOf_.find(g.get());
-                                const bool sameNode = node != graphGctOf_.end() &&
-                                                      node->second != nullptr &&
-                                                      node->second == resolution->selectedNode;
-                                if (sameNode) {
+                                const auto node = graphGctOf_.find(g.get());
+                                const GCT::Node *built =
+                                    node != graphGctOf_.end() ? node->second : nullptr;
+                                if (selectedDeclaration != nullptr) {
+                                    if (built != nullptr &&
+                                        (built == selectedDeclaration->definition ||
+                                         built == selectedDeclaration->node)) {
+                                        chosen = g;
+                                        break;
+                                    }
+                                    // A graph this build wrote outside the construction tree's
+                                    // node table is still the declaration's own: its declared
+                                    // type is the one the declaration writes, one type object
+                                    // per declaration, so two declarations of a signature keep
+                                    // apart.
+                                    if (selectedDeclaration->signature != nullptr &&
+                                        g->funcType() == selectedDeclaration->signature) {
+                                        chosen = g;
+                                        break;
+                                    }
+                                    continue;
+                                }
+                                // A candidate the name table does not hold (a function of the
+                                // name's own scope): its graph is the one the record's node names.
+                                if (built != nullptr && built == resolution->selectedNode) {
                                     chosen = g;
                                     break;
                                 }
-                                // The record names the written declaration. A decorated function's
-                                // call signature is what its decorators answered, a different type
-                                // from the one the declaration writes, so the graph's declared type
-                                // is compared with the selected signature as well.
-                                const bool sameWritten =
-                                    resolution->selectedSourceSignature != nullptr &&
-                                    (signatureOf(g) == resolution->selectedSourceSignature ||
-                                     (signatureOf(g) != nullptr &&
-                                      signatureOf(g)->equals(selectedSignature)) ||
-                                     g->funcType() == selectedSignature ||
-                                     (g->funcType() != nullptr &&
-                                      selectedSignature->equals(g->funcType())));
-                                if (sameWritten) {
-                                    sameWrittenGraph = g;
-                                    ++writtenMatches;
-                                }
                             }
-                            if (chosen == nullptr && writtenMatches == 1) {
-                                chosen = sameWrittenGraph;
-                            }
-                            // Several declarations write one signature and the record's node is
-                            // not the build's (the checker's tree may be its own copy): the
-                            // record's signature does not say which of them it names. Such a call
-                            // is left to the fit, which is the reading that chooses between
-                            // declarations the written types cannot (`when` over `with` values).
-                            if (chosen == nullptr && writtenMatches > 1) {
-                                return false;
+                            if (chosen == nullptr && selectedDeclaration != nullptr) {
+                                reportInternalError(
+                                    gct,
+                                    std::format(
+                                        "the overload record selected declaration '{}' but its "
+                                        "graph is not among the functions the name carries",
+                                        selectedDeclaration->name));
                             }
                             if (chosen == nullptr) {
                                 reportInternalError(

@@ -2275,6 +2275,22 @@ struct TypeChecker::Impl {
                 facts->selectedNode            = selectedCandidate->node;
                 facts->selectedTemplate        = selectedCandidate->templateDecl;
                 facts->selectedSourceSignature = selectedCandidate->signature;
+                // The selected declaration's stable identity: the module that declares it and its
+                // ordinal in that module's name table. A declaration the table does not hold (a
+                // local function's node, a native declaration read from a built-in's fallback)
+                // keeps the node and the signature above as its identity.
+                if (const camel::compile::name::Declaration *declaration =
+                        selectedCandidate->declaration;
+                    declaration != nullptr && declaration->module != nullptr) {
+                    if (const camel::compile::name::ModuleNames *declared =
+                            names.find(declaration->module);
+                        declared != nullptr &&
+                        declaration->ordinal < declared->declarations.size() &&
+                        declared->declarations[declaration->ordinal].get() == declaration) {
+                        facts->selectedModule             = declaration->module;
+                        facts->selectedDeclarationOrdinal = declaration->ordinal;
+                    }
+                }
                 if (selectedCandidate->form == Candidate::Form::CamelFunction) {
                     facts->checkedBody =
                         selectedCandidate->declaration != nullptr
@@ -3590,6 +3606,41 @@ struct TypeChecker::Impl {
         facts.failed       = exitType == nullptr;
     }
 
+    /// The parameter and `with` defaults are expressions of the declaration: read where the
+    /// declaration is, with its parameters in force (their declared types are what each default's
+    /// position expects), the way the graph builder evaluates them at the declaration. A default
+    /// whose call the declaration never instantiates is walked here too: the builder
+    /// const-evaluates the default and reads the record the checker left for the calls in it.
+    void
+    walkParameterDefaults(const gct::node_ptr_t &node, camel::core::type::FunctionType *funcType) {
+        if (node == nullptr || funcType == nullptr) {
+            return;
+        }
+        const gct::Tree *treeOfNode = gct::Tree::of(node);
+        const auto *defaults =
+            treeOfNode != nullptr ? treeOfNode->parameterDefaultsOf(node) : nullptr;
+        if (defaults == nullptr || (defaults->with.empty() && defaults->norm.empty())) {
+            return;
+        }
+        ScopeGuard scope(*this);
+        bindParameters(funcType, node);
+        bindTupleParameters(node, funcType);
+        const auto walkList = [&](const std::vector<gct::Tree::ParameterDefault> &list,
+                                  bool isWith) {
+            const size_t count = isWith ? funcType->withTypesCount() : funcType->normTypesCount();
+            for (size_t i = 0; i < list.size() && i < count; ++i) {
+                const gct::Tree::ParameterDefault &written = list[i];
+                if (written.expr == nullptr) {
+                    continue;
+                }
+                Type *paramType = isWith ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
+                walk(written.expr, Place{paramType, false, nullptr, false});
+            }
+        };
+        walkList(defaults->with, true);
+        walkList(defaults->norm, false);
+    }
+
     /// A function body as the normal walk checks it (a scope of its own, its parameters bound,
     /// its block a function body). Shared by the normal walk and by a body checked on demand.
     /// The body's frame is pushed here. Whether the body is written inside one of the bodies the
@@ -3648,10 +3699,86 @@ struct TypeChecker::Impl {
         if (withDecorators) {
             // Whatever the function node carries after its type and body (its decorators, when it
             // has any) is walked for the leaves in it, in no declared position.
+            // The decorators are applications of the decorator to the function (`@d f` is
+            // `let f = d(f)`, design principles 9.1): the builder makes that call from the
+            // written annotation, so the choice is made here, on the annotation the program
+            // wrote, like the choice of any call.
+            Type *decoratedType = funcType;
+            if (funcType != nullptr && !funcType->hasExitType() && node->size() > 1 &&
+                node->at(1) != nullptr) {
+                // A block or lambda that writes no exit is the function its body completes to:
+                // the type the graph builder gives its raw graph before the decorators see it.
+                if (Type *bodyType = valueTypeOf(node->at(1)); bodyType != nullptr) {
+                    if (FunctionType *withExit = functionTypeWithExit(funcType, bodyType)) {
+                        decoratedType = withExit;
+                    }
+                }
+            }
             for (size_t i = 2; i < node->size(); ++i) {
-                walk(node->at(i), Place{});
+                if (node->at(i) != nullptr && node->at(i)->type() == gct::NodeKind::ANNO) {
+                    walkDecoratorAnno(node, node->at(i), decoratedType);
+                } else {
+                    walk(node->at(i), Place{});
+                }
             }
         }
+    }
+
+    /// The decorators a function writes are applied to the function's value when the graph
+    /// builder builds its raw graph: a call of the decorator with the function, which no call
+    /// node of the program stands for. The written annotation is where the writer chose that
+    /// call, so it is resolved here -- the decorator expression is walked for its own leaves,
+    /// and the application `decorator(function)` is resolved like any call and recorded on the
+    /// annotation. The graph builder reads that record for the call it makes
+    /// (`Builder::applyDecoratorAnno`), as it reads a written call's.
+    void walkDecoratorAnno(const gct::Node *func, const gct::node_ptr_t &anno, Type *funcType) {
+        if (func == nullptr || anno == nullptr || anno->size() != 1 || anno->at(0) == nullptr) {
+            return;
+        }
+        const gct::node_ptr_t &decorator = anno->at(0);
+        walk(decorator, Place{});
+        if (funcType == nullptr) {
+            return;
+        }
+        gct::node_ptr_t target      = decorator;
+        const gct::node_ptr_t *tapp = nullptr;
+        if (target->type() == gct::NodeKind::WITH) {
+            // A decorator written with arguments of its own is not a name this walk can apply as
+            // written; its expression is walked above and the builder answers the call.
+            return;
+        }
+        if (target->type() == gct::NodeKind::TAPP) {
+            tapp   = &target;
+            target = target->at(0);
+        }
+        if (target == nullptr || target->type() != gct::NodeKind::DREF) {
+            return;
+        }
+        const std::string &name = target->name();
+        if (name.empty() || name.starts_with(camel::core::kBuiltinPrefix) ||
+            tree.typeArgsOf(target) != nullptr) {
+            return;
+        }
+        UseSite site;
+        site.kind      = UseSiteKind::Call;
+        site.node      = anno;
+        site.callee    = decorator;
+        site.name      = name;
+        site.tree      = &tree;
+        site.row       = rowForName(name, site.localCandidates);
+        site.whenOwner = conditionOwner_;
+        if (tapp != nullptr) {
+            fillExplicitTypes(*tapp, site.explicitTypes);
+        }
+        ArgView argument;
+        // The function the annotation is applied to is a node of the tree, read here as the
+        // argument the application passes it: the view is of the node the walk already holds
+        // (`walkFunctionBody` receives it const, as it reads it).
+        argument.node = const_cast<gct::Node *>(func);
+        argument.type = funcType;
+        site.normArgs.push_back(std::move(argument));
+        Resolution resolution = resolveSite(site);
+        recordResolution(anno, site, resolution);
     }
 
     /// A body the normal pass has not reached yet, checked on demand into the private overlay.
@@ -11173,6 +11300,10 @@ struct TypeChecker::Impl {
                 }
             }
         }
+        // The defaults are read at the declaration, before the body: a declaration whose body
+        // this walk leaves to the instances (a generic, a rest or a `with` pack) still has its
+        // defaults evaluated by the builder at the declaration.
+        walkParameterDefaults(node, funcType);
         if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
             funcType->hasConstas() || funcType->hasWithRest() ||
             gct::Tree::of(node)->headTypeParamsOf(node) != nullptr) {

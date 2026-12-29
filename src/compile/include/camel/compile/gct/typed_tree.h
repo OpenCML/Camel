@@ -37,6 +37,10 @@ namespace camel::core::type {
 class FunctionType;
 }
 
+namespace camel::core::module {
+class Module;
+}
+
 namespace camel::compile::name {
 struct Declaration;
 }
@@ -170,12 +174,22 @@ class TypedTree {
         };
         std::map<TypeOfRoundPath, RoundAnswer> rounds;
         /// The selected candidate's source identity as the resolver saw it: its node, its
-        /// declaration template (for a generic), and its unbound written signature. The graph
-        /// builder matches these against the graphs and templates of its overload set, since a
-        /// generic candidate's selected signature is already bound to the call's types.
+        /// declaration template (for a generic), and its unbound written signature. A candidate
+        /// that stands for a top-level declaration is named by the stable identity below; the
+        /// node and the signature remain what a candidate without one (a local function, a node
+        /// the name table does not hold) is matched by, and the written signature is what names
+        /// the instance of a generic declaration.
         const void *selectedNode                                       = nullptr;
         const void *selectedTemplate                                   = nullptr;
         const camel::core::type::FunctionType *selectedSourceSignature = nullptr;
+        /// The selected declaration's stable identity: the module that declares it and the
+        /// declaration's ordinal in that module's name table. The graph builder reads the same
+        /// declaration from the same table and takes the graph that declaration's definition
+        /// made (or the generic instance its key names), so two declarations that write one
+        /// signature stay apart and a node that a later tree rebuilt is not needed.
+        static constexpr std::uint32_t kNoDeclarationOrdinal = 0xffffffffu;
+        const camel::core::module::Module *selectedModule    = nullptr;
+        std::uint32_t selectedDeclarationOrdinal             = kNoDeclarationOrdinal;
         /// The checked body the selection names and the facts a later stage needs to evaluate it
         /// without selecting again: the instance key, its concrete type, the compile-time values
         /// its own and enclosing bodies hold, and the checked copy. An ordinary selected function

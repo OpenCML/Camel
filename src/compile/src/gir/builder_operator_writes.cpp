@@ -100,7 +100,7 @@ node_handle_t Builder::compoundAssignmentByRebinding(
     // variable of the program is built as written too, and its own report is the one given.
     GCT::node_ptr_t value = makeOperator(tree_->makeLink(2));
     *value << makeOperator(tree_->makeDRef(plainName));
-    *value << tree_->clone(operands[0].expr);
+    *value << cloneWithRecords(operands[0].expr);
     *value << make(tree_->makeDRef(right));
     // The plain operator is resolved as one written by itself would be: this is where its
     // availability is settled for the arguments, and where its result type is known. A result
@@ -124,7 +124,7 @@ node_handle_t Builder::compoundAssignmentByRebinding(
     // once: the assignment stores what the operator answered.
     const std::string held = bindTemporary(plain);
     GCT::node_ptr_t assign = make(tree_->makeAssign(GCT::AssignmentForm::Plain));
-    *assign << tree_->clone(operands[0].expr) << make(tree_->makeDRef(held));
+    *assign << cloneWithRecords(operands[0].expr) << make(tree_->makeDRef(held));
     return visitAssignNode(assign);
 }
 
@@ -376,7 +376,7 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     }
     // The write of the whole variable: the builder's own rebuild (`Rebuilt`).
     GCT::node_ptr_t rebinding = make(tree_->makeAssign(GCT::AssignmentForm::Rebuilt), gct);
-    *rebinding << tree_->clone(root) << value;
+    *rebinding << cloneWithRecords(root) << value;
     return visitAssignNode(rebinding);
 }
 
@@ -497,8 +497,8 @@ node_handle_t Builder::visitAssignNode(const GCT::node_ptr_t &gct) {
     const GCT::AssignmentForm form  = gct->assignmentForm();
     GCT::node_ptr_t store           = tree_->makeLink(2);
     GCT::node_ptr_t storeOperator   = makeStoreOperator(gct);
-    GCT::node_ptr_t storeValue = tree_->clone(gct->assignmentValue());
-    *store << storeOperator << tree_->clone(gct->assignmentTarget()) << storeValue;
+    GCT::node_ptr_t storeValue      = cloneWithRecords(gct->assignmentValue());
+    *store << storeOperator << cloneWithRecords(gct->assignmentTarget()) << storeValue;
     store->setOrigin(gct->origin());
     node_handle_t stored = visitLinkNode(store, form);
     LEAVE("ASSIGN");
