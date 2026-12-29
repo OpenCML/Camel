@@ -425,3 +425,7 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 裁 A：删路照做；opt.cml 规则族覆盖读算子（`sequence_use` 判据 + 新读导出 + 新用例）；8 图断言改跑 `std::opt` 看优化后图=手写展开；不碰 `opt::inline`；**B（扩规则匹配器）不批**（另开卡）；Camel 路不折 `last_or<d>` 的差写进交回并报决策者。1089 落点后实测 `rules_static_array(_gc)` RHS 折叠。
 
 ## 2026-12-29T13:04+08:00 关卡 C-1216-1089（e004591d40）：批 24 落 e004591d40bd7737bbad15a753cb46e2753e1424（a13053cc36d3 合）；读数对 390 NEW 0；枝已删；形状复查另开 C-1216-1129 紧接修。
+
+## 2026-12-29T13:12+08:00 1089 落（批 24）、1129 开卡、1120 8 图断言事实与默认 A1
+- 1089 落 `e004591d40`（批 24，13:01:13），卡关。决策者抽查出一处形状要改（D-1229-112）：`overload_candidates.cpp` `bringInArrayOperatorModule` 补整份 import（`importDefaultRefsFromMod` + `markImportedNamespaceFromMod(tensor)`）→ 名字可见性随检查顺序变、用户 `import … as tensor` 多同名绑定；→ 新卡 C-1216-1129，lane-fmt 先做（四例实测：a+b 后 tensor::zeros、换序、a+b 后 a@b、别的模块 as tensor；改法：直接从声明模块运算符组取、记读 tensor 接口依赖、不写使用者导入名字表；判据：①②③按没导入拒绝且换序同、④tensor 只指用户模块、1089 用例输出不变、冷热同判、src/compile 净行数不增）。
+- 1120 事实（lane-fmt 探针）：删 `foldStaticLoopLastOr` 后 `std::opt`/`std::cxx::inline` 把 `loopSum` 内联掉并折常量 3（`label="loopSum"` 消失，`shapeOf("loopSum")` 报 graph missing）；运行时参数序列 `std::opt` 留 `fill` + `PICK(is_empty_arr(fill),0,last_arr(fill))`，C++ 不折运行时序列读；Camel `opt::inline` 的 `h(x)` 匹配（written match 730-735 要求 FUNC withInputsOf 空）折不进 `last_or<d>`。默认 A1：图断言看删路后真实图 + 值断言 std::opt 对拍手写展开；新规则：`graph.cml` `sequence_use` 导出（Oper→OperatorTable::sequenceUseOf、函数/调用→ProgramScope::sequenceUseOf，词表同 test:sequence_use）、`opt::fold` 规则族 last_arr/is_empty_arr/len_arr/idx_arr（first/last_or 差写字回）。等决策者一字。
