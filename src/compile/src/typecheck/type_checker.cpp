@@ -7282,8 +7282,10 @@ struct TypeChecker::Impl {
         }
         const auto signatureOf =
             [&](const Candidate *candidate) -> const camel::core::type::FunctionType * {
-            return chosen && resolution.selectedSignature != nullptr ? resolution.selectedSignature
-                                                                     : candidate->signature;
+            // A recorded position is read from the signature the candidate writes: while the
+            // choice waits on a condition, the written declaration is what states the position
+            // (`undecidedSignatures` settles a deferred lambda argument instead).
+            return chosen ? resolution.positionSignature(*candidate) : candidate->signature;
         };
         const auto usable = [&](const Candidate *candidate) {
             if (candidate->signature == nullptr || candidate->restParams || candidate->withRest) {
@@ -7576,8 +7578,7 @@ struct TypeChecker::Impl {
         if (selected) {
             const Candidate *candidate = resolution.selectedCandidate();
             if (candidate != nullptr && candidate->signature != nullptr && !candidate->decorated) {
-                signature = resolution.selectedSignature != nullptr ? resolution.selectedSignature
-                                                                    : candidate->signature;
+                signature = resolution.positionSignature(*candidate);
             }
         } else if (resolution.status == Resolution::Status::Undecided) {
             // The call is still waiting on a type this stage does not have (a name whose recorded
@@ -7603,10 +7604,7 @@ struct TypeChecker::Impl {
                 // the position's parameters are the types the call fixed, its exit may still be
                 // the variable the condition waits on.
                 const FunctionType *candidateSignature =
-                    entry < resolution.undecidedSignatures.size() &&
-                            resolution.undecidedSignatures[entry] != nullptr
-                        ? resolution.undecidedSignatures[entry]
-                        : candidate.signature;
+                    resolution.positionSignature(candidate, entry);
                 if (chosen == nullptr) {
                     chosen          = &candidate;
                     chosenSignature = candidateSignature;
@@ -7626,7 +7624,7 @@ struct TypeChecker::Impl {
             } else if (ownCount == 1 && own != nullptr) {
                 // The candidates disagree: the module's own declaration is the one the builder's
                 // choice reads, and its parameters state the position.
-                signature   = ownSignature != nullptr ? ownSignature : own->signature;
+                signature   = ownSignature;
                 fromWaiting = true;
             }
         } else if (site.operatorSite) {
