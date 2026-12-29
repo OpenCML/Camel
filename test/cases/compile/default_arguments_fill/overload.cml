@@ -1,0 +1,29 @@
+/**
+ * Overload selection prefers the candidate that fits without filling a default: `pick` has an
+ * exact one-parameter declaration and a two-parameter one whose second parameter defaults, and
+ * the function type of the position takes the first; `only` has no exact candidate, so its
+ * default is filled.
+ */
+
+func pick(x: int) => int {
+    return x
+}
+
+func pick(x: int, y: int = 100) => int {
+    return x + y
+}
+
+func only(x: int, y: int = 100) => int {
+    return x + y
+}
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func main() sync {
+    println(apply(pick, 5))
+    println(apply(only, 5))
+    let h: (x: int) => int = pick
+    println(h(5))
+}

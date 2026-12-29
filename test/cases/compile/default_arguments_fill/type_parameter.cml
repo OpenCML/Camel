@@ -1,0 +1,18 @@
+/**
+ * A position whose type is still a type variable (`same::<F>(f: F) => F`) states no function
+ * type, so nothing is filled: `same(scale)` is the whole declared function, its defaults left
+ * unbound and supplied later by each call.
+ */
+
+func scale(x: int, by: int = 2, rounds: int = 1) => int {
+    return x * by + rounds - 1
+}
+
+func same::<F>(f: F) => F {
+    return f
+}
+
+func main() sync {
+    let s = same(scale)
+    println(s(5, 3, 1))
+}
