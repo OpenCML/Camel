@@ -2,3 +2,8 @@
 id = "C-1216-1087"
 do = "规则标签引用按名：kGraphRefRule 按值→按名（Program 侧按名解析规则、草稿存规则名、role 区分）；跨 autodiff/transforms/exec 约 20 处；守卫对「跨单位规则标签+缓存命中」显式报错；今天无跨单位规则实参用例、读数测不到；1084 之后起。"
 done = "跨单位规则标签冷/热命中都解析到正确规则图、不靠 rebind；自检 by-value→占位=0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1132"
+do = "1084 后 inline、opt 对正常程序报内部错（图里有 prelude::last_or…、opt::cse<…>）：② 打印给进去的图表里 4 个名与编号分甲乙（甲：按名图未进程序图表，建程序处补；乙：重编未记 madeByPass）；③ 核 opt::cse 与遍模块图；① 多出的特化实例归谁。不放宽检查、不在 inline/opt 各补、不改期望。"
+done = "三例转绿：specialize_dim_name_grow.no_instance、inline_cycle.within_call_fold_then_inline、function_value_behind_a_projection；1084 用例不回退；小例「按名 BIND 目标经 inline/opt 后程序图表封闭」；guards/AST/traces；树净/枝尖/merge-tree。"

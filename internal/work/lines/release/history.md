@@ -1174,3 +1174,4 @@
 
 ## 2026-12-29T15:10+08:00 D-1229-120 三条输出报决策者
 - ① specialize_dim_name_grow.no_instance：期望 specializations=1、实得 2（graphs/branches 对）；② within_call_fold_then_inline：期望 exit 0/direct_calls=1/16 行、实得 exit 1，'std::cxx::inline' 交回 4 个没给它的图（prelude::last/collect/last_or×2）；③ function_value_behind_a_projection：期望 exit 0、实得 exit 1，'std::opt' 交回 1 个没给它的图 `opt::cse<…>`。详见 function-value 15:10 条；已转 lane-nvm-residual 只读归因。
+
