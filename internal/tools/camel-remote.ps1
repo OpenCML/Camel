@@ -1931,13 +1931,16 @@ $checkers = [ordered]@{
     # reason (`KNOWN_DIFFERENCES` at `scripts/autodiff-parity.mjs`); the row becomes that wall by
     # losing this mark on the decision that the number has come down, not by this row deciding it.
     #
-    # `compiles = $true`: it starts the tree's binary on every case, several at a time, so it takes the
-    # run's width and is handed `--jobs <jobs>` the same way the compiler entries are. `compiler =
+    # `namedOnly`: it runs every differentiating case twice, tens of minutes on a loaded host, for a
+    # number no run is decided by. A change to the derivative library asks for it by name. It starts the
+    # kept install and reads nothing of the build tree, so it runs after the build slot has gone back.
+    #
+    # It starts the tree's binary on every case, four at a time. `compiler =
     # $false` because the script resolves the install itself (`CAMEL_HOME`, else `out/latest`) and has
     # no `--camel` argument to be pointed at this run's tag with: the row reads a release build, and a
     # run that built another tag would read `out/latest` instead. The checks stage prints the tree and
     # the install it read before the first checker for exactly this reason.
-    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @(); compiler = $false; buildTree = $true; compiles = $true; reportOnly = $true; reason = 'a values-and-timings differential over cases; the differing cases are the work item, and their count moves with the corpus rather than with a merge'}
+    'autodiff-parity'       = @{ script = 'scripts/autodiff-parity.mjs'; args = @('--jobs', '4'); compiler = $false; namedOnly = $true; reportOnly = $true; reason = 'a values-and-timings differential over cases; the differing cases are the work item, and their count moves with the corpus rather than with a merge'}
 }
 
 # The same "a,b can arrive as one string" split as -Plan, so `-Check all` and `-Check a,b` both

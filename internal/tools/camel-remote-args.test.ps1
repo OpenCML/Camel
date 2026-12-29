@@ -171,7 +171,10 @@ Check 'the one row whose count is not its script name says which line it is' ($c
 Check 'a row whose count is its script name names no line' (-not $checkers['edge-kind-layer'].ContainsKey('guard'))
 Check 'node-kind-switch stays report-only' ($checkers['node-kind-switch'].reportOnly -eq $true)
 $kindBlock = Get-CamelCheckerBlock -Name 'node-kind-switch' -Spec $checkers['node-kind-switch'] -VerifyTag 'latest' -Jobs 8 -RemoteScratch '/tmp/s'
-Check 'the env sits after timeout in the block' ($kindBlock.Contains('timeout 2400 env CML_NODE_KIND_SWITCH_CACHE=')) $kindBlock
+Check 'the env sits after timeout in the block' ($kindBlock.Contains('timeout 600 env CML_NODE_KIND_SWITCH_CACHE=')) $kindBlock
+$wallInSlot = Get-CamelCheckerBlock -Name 'clang-syntax' -Spec $checkers['clang-syntax'] -VerifyTag 'latest' -Jobs 8 -RemoteScratch '/tmp/s'
+Check 'a check that decides a run keeps its full time beside the build' ($wallInSlot.Contains('timeout 2400 ')) $wallInSlot
+Check 'the derivative differential holds no build slot and is asked for by name' (-not $checkers['autodiff-parity'].buildTree -and $checkers['autodiff-parity'].namedOnly)
 $withEnv = @($checkers.Keys | Where-Object { $_ -ne 'node-kind-switch' -and (Get-CamelCheckerCommand -Name $_ -Spec $checkers[$_] -VerifyTag 'latest' -Jobs 8) -like 'env *' })
 Check 'no other row sets an environment' ($withEnv.Count -eq 0) ($withEnv -join ', ')
 
@@ -180,7 +183,7 @@ Check 'a wall checker feeds checkfail' ($block.Contains('checkfail=$c')) $block
 
 $bare = @($checkers.Keys | Where-Object {
         $block = Get-CamelCheckerBlock -Name $_ -Spec $checkers[$_] -VerifyTag 'latest' -Jobs 8 -RemoteScratch '/tmp/s'
-        $block -notmatch 'timeout 2400 \S+ \S+.*< /dev/null > "\$out" 2>&1' -or $block -notmatch '< /dev/null'
+        $block -notmatch 'timeout (2400|600) \S+ \S+.*< /dev/null > "\$out" 2>&1' -or $block -notmatch '< /dev/null'
     })
 Check 'every row of the table gives a command with a script and no input' ($bare.Count -eq 0) ($bare -join ', ')
 
