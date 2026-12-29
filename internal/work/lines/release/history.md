@@ -1372,3 +1372,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 1171（快车道）落 `3e7a572763`（merged 1、builds 0、total 514.4 s、moved-entries −`selfchecks.as_merge_args`、最小运行 exit 0）；fsh-dev（D-1230-27）落 `16daa4b565`（含 e27ce96821）。
 - **1182**（重键 `scripts/check-doc-snippets.mjs` 两 PENDING key，1 文件 +2/−2，gate-static 13/13、AST 0 stale）走快车道，merge-seat-2 在起。
 - **1040**：换底到 `16daa4b565` → 尖 `02d23df90c`（4 笔，自有 diff 28 文件 +728/−217）；merge-tree 对 `3e7a572763` rc=0 树 `6e38d42720f7`；D-1230-27 后 `-Changed` 变 59 计划/9787 用例（≈整层 fast）→ **改点名计划 `-Tier fast -Backends all`**（24 份 `module_cache_*` + compile/diag_catalog、repo/docs_links、compile/gir、compile/static_expansion、compile/static_field_tags、opt/analysis、opt/camel_optimize、modules/optim；`-Check diagnostics-catalog,diagnostic-ownership,ast-hashes,process-traces`）；① 可缓存探针读数在构建槽排队。
+
+## 2026-12-30T04:06+08:00 1182 落 fb546ea52dd5；400 层读数：10483 用例 38 红、8 重跑全绿
+- 1182（快车道）落 `fb546ea52dd5`（merged 1、builds 0、136.0 s、moved-entries 0/0/0、树净）。
+- 400 measure 层读数：`total 10483, pass 10388, fail 38, skip 56, skipped by build 37, not comparable 1, re-run 8, re-run passed 8`；等 compare/records/publish 判词。
