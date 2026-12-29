@@ -697,3 +697,9 @@
 - 都不管 >20 ms 成因：p_multi ④ 57=fillUnitManifest O(n²) moduleIdentity ≈30 + environmentRows/programManifest 重算 ≈10 + 采纳期 loaders 13（真工作）+ 只读一次余 2；p_opt ③ 58=opt 自身声明检查+forEachExportedEntity 40.3（每单位重建导出视图）；p_opt ④ 128=opt 自身重编 ~65（encoder 拒 `graph '__g_383__'` 静态 Graph 常量→每次重编）+ fillUnitManifest 41 + environmentRows 18 + loaders 15.8 + 余。
 - **新发现**：`Context::moduleIdentity` 每次 fs::absolute+lexically_normal 重算 → p_multi 58.9 ms（29.3%）、p_opt 86.0 ms（16.6%）；调用者 fillUnitManifest 271/372（29.0/40.9 ms）、environmentRows 153/165（16.4/18.2）、instantiateGeneric 45/52、noteGraphCreator 24/39、buildRuleMatchTypes 15/19 等。**开 C-1216-1130**（module-cache）：moduleIdentity 按 module 记忆（值不变）、fillUnitManifest 每单位一次、environmentRows/programManifest 不重算；排 1128 后、有空车道即接。opt 自身重编与 forEachExportedEntity 另算（默认不接进本卡）。
 - 1116 只读一次量级：读记录/解码 p_multi 6.2→~2.2、p_opt 10.0→~3；缓存做完底 p_multi ≈83、p_opt ≈248。
+
+## 2026-12-29T14:20+08:00 D-1229-116：1130 提到最前并按决策者写法改卡面；新卡 1131（导出视图）；opt 常量只读问
+- **1130 排最前**（不等 1128，下一条空车道就接）：lane-fact-layer 1106 读数交回后先接（worktree call-record，枝 `lane/C-1216-1130-module-identity`），1128 排后。**卡面按决策者写法**：模块标识在模块登记装载时**算一次、存 `Module` 属性**，后面都读；**不另建「模块→标识」旁表，也不在各调用处各自缓存**；`fillUnitManifest` 逐标识查一次（去 O(n²)）；`environmentRows`、`programManifest` 读同一处。判据：热跑 `fs::absolute/lexically_normal` **每模块至多一次**（计数）、三程序前后毫秒（p_multi 58.9/p_opt 86.0 那段降）、**冷热输出与缓存键逐字节不变**；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；读数对届时表。
+- **1131 新卡**（module-cache）：导出视图 `ProgramExports::forEachExportedEntity` 每单位重建（p_opt 40.3 ms、段 133.1 的 30%）→ 接口定稿时建一次存模块上、导入方读同一份；与 1115 同碰多则排 1115 后。
+- **opt 自身重编另开一张（排 1130 后）**：先只读回答——`graph '__g_383__'` 静态 Graph 常量来自 `opt.cml` 哪一句、encoder 哪行拒、1088 的单一捕获形式或 1040 的常量入口落地后是否自然消失（会→挂到那张卡判据；不会→新卡修）。已发 lane-loop-delivery（不挡 1040）。
+- **落地后重分账**：1130、1128、1115 落地后用同一套采样再分一次账，和 14:05 这份并排（待三条落点，交给 lane-kernel-tidy）。

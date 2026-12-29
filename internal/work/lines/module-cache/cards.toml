@@ -46,5 +46,10 @@ done = "p_opt/p_rules/p_multi 热命中单位词法、语法、检查、建树�
 
 [[card]]
 id = "C-1216-1130"
-do = "热跑底子账里三卡都不管的一笔：moduleIdentity 每次重算路径（p_multi 58.9 ms、p_opt 86.0 ms）→ 按 module 记忆且值不变；fillUnitManifest 每单位逐个调它（O(n²)）→ 每单位一次；environmentRows/programManifest 不重算。"
-done = "p_multi/p_opt 热跑 identity 相关段 58.9/86.0 ms 降到可忽略并给新分账（各段与总数合得上）；identity 值逐例与改前相同；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；读数对届时表。"
+do = "模块标识在模块登记装载时算一次、存 Module 属性，后面都读（不另建旁表、不在调用处各自缓存）；fillUnitManifest 逐标识查一次（去 O(n²)）；environmentRows/programManifest 读同一处。"
+done = "热跑 fs::absolute/lexically_normal 每模块至多一次（计数）；三程序前后毫秒（p_multi 58.9/p_opt 86.0 那段降）；冷热输出与缓存键逐字节不变；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；读数对届时表。"
+
+[[card]]
+id = "C-1216-1131"
+do = "导出视图：ProgramExports::forEachExportedEntity 每单位重建（p_opt 40.3 ms、段 133.1 的 30%）→ 接口定稿时建一次存模块上、导入方读同一份；与 1115 同碰多则排 1115 后。"
+done = "p_opt 热跑 forEachExportedEntity/导出视图段 40.3 ms 降到可忽略并给新分账；导出结果逐例与改前相同；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；读数对届时表。"
