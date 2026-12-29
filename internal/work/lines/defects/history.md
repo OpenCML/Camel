@@ -2371,3 +2371,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-29T19:55+08:00 958 首跑绿（四后端 4/4）；待补 AST 终尖与交回
 - lane-rule-engine-b：958 run 20261229_192358_71384_79fr（EXIT=0，reds 0）：pick_at_open_rank_under_a_second_lift.{nvm,fvm,jit,prl} 全 PASS；枝尖 047dcb34a48a（底 a51d426a4afe，lane/C-1216-958-jvp-pick-at）；linear_read 四个数分支 as T[] + 新例 + plan，规则未动。接下来补 AST hash 报终尖；1146 两例等 1149 落点复测。
+
+## 2026-12-29T19:55+08:00 1110 点名起跑（第 7）；1150 已提交、令起读数
+- 1110（lane-reds-448，agree-red 树，枝 lane/C-1216-1110-jvp-body-fnvalue @ a8c454dcbc）：清掉 150 行临时 SPLITPROBE＋type/text.h include，rebase 到现尖 0899ce06d2，起 release run（nested.confusion nvm/fvm、jvp 相关计划；工具旧则 -AllowStaleTool 并说明）；红则报原文，绿则摘 known_fail_ends_when 并 -Changed。
+- 1150（lane-loop-delivery，tidy-775 树，枝 lane/C-1216-1150-loop-upload-hoist @ 8d9c68ce34，base 8f6e2249a1）：region_outline.cpp +19、loop_invariant_upload 用例/plan、gpu plan 合计 5 文件 +212；merge-tree 对 0899ce06d2 rc=0；令起 -Changed + hotspot 三档步数断言（放宽只到「不多于一轮上传次数、无内核」）＋新用例＋下载不动证据。
