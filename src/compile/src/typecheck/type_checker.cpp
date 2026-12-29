@@ -786,10 +786,11 @@ struct TypeChecker::Impl {
     bool publishConditionRecords_ = false;
     /// The heads of the headed function bodies being walked, innermost last.
     std::vector<std::shared_ptr<camel::core::module::Module>> headStack_;
-    /// How many enclosing blocks (or the module) carry a `using namespace` in force: a lookup
-    /// reaching the UsingNamespace row stops unrecorded, since which names it opens is the
-    /// builder's to read until that row is covered.
+    /// How many enclosing blocks (or the module) carry a `using namespace` in force.
     size_t usingDepth_ = 0;
+    /// The `using namespace` lists in force, outermost first (`Builder::usingFrames_`): the names
+    /// an opened namespace brings are looked up through them, relative to `namespacePath_`.
+    std::vector<const std::vector<Reference> *> usingFrames_;
     /// The namespace path of the top-level declaration being walked (`Builder::namespacePath_`).
     std::vector<std::string> namespacePath_;
     /// Whether the node being walked initialises a `var` (`Builder::declaresVariable_`): its
@@ -999,11 +1000,13 @@ struct TypeChecker::Impl {
             pushed             = usings != nullptr && !usings->empty();
             if (pushed) {
                 ++self.usingDepth_;
+                self.usingFrames_.push_back(usings);
             }
         }
         ~UsingGuard() {
             if (pushed) {
                 --self.usingDepth_;
+                self.usingFrames_.pop_back();
             }
         }
     };
@@ -1373,6 +1376,56 @@ struct TypeChecker::Impl {
     /// The local row a call/value/TAPP use starts from: the innermost local scope that holds the
     /// name, with the function or template nodes that scope declares under it. A local value
     /// binding stops the row with no candidates, as `lookupLocal` does.
+    /// The declarations a `using namespace` in force brings under `written`
+    /// (`Builder::throughUsing` for a namespace of this module): each opened namespace, relative to
+    /// the namespace the code is written in, joins with `written` to a top-level declaration of the
+    /// module. A function of a namespace is written at the module's top level under its qualified
+    /// name, so the table answers for it once the qualified name is formed; a qualified name the
+    /// module does not declare is left to the opened row.
+    bool usingNamespaceRow(const std::string &written, RowView &row) const {
+        const name::ModuleNames *table = names.find(&module);
+        if (table == nullptr) {
+            return false;
+        }
+        for (const std::vector<Reference> *frame : usingFrames_) {
+            if (frame == nullptr) {
+                continue;
+            }
+            for (const Reference &using_ : *frame) {
+                const std::string prefixed = using_.toString() + "::" + written;
+                for (size_t depth = namespacePath_.size() + 1; depth-- > 0;) {
+                    const std::string candidate =
+                        camel::compile::joinedName(namespacePath_, depth, prefixed);
+                    if (!declaresAtTopLevel(candidate)) {
+                        continue;
+                    }
+                    if (const auto functions = table->functions.find(candidate);
+                        functions != table->functions.end()) {
+                        for (const name::Declaration *declaration : functions->second) {
+                            if (declaration != nullptr) {
+                                row.declarations.push_back(declaration);
+                            }
+                        }
+                    }
+                    if (const auto generics = table->generics.find(candidate);
+                        generics != table->generics.end()) {
+                        for (const name::Declaration *declaration : generics->second) {
+                            if (declaration != nullptr) {
+                                row.declarations.push_back(declaration);
+                            }
+                        }
+                    }
+                    if (!row.declarations.empty()) {
+                        row.held = true;
+                        row.own  = false;
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     RowView rowForName(const std::string &written, std::vector<const gct::Node *> &local) const {
         RowView row;
         // A condition read for a call from another module resolves its predicate where the
@@ -1508,6 +1561,9 @@ struct TypeChecker::Impl {
             }
             case NameRow::UsingNamespace:
                 if (!foreign && usingDepth_ > 0) {
+                    if (usingNamespaceRow(written, row)) {
+                        return row;
+                    }
                     row.held   = true;
                     row.opened = true;
                     return row;
@@ -10578,7 +10634,12 @@ struct TypeChecker::Impl {
             return;
         }
         if (kind == gct::CaseType::Error) {
+            // `case error e` binds the failure a `T!` holds: the Error value the builder's failure
+            // read gives (`std:op/tag_error_info`'s result type). Every fallible value's error side
+            // has that one type, so the binding carries it and the arm's reads of the failure
+            // (`e.message`, a function of the message) are typed as the builder types them.
             Binding bound;
+            bound.type   = camel::core::type::errorType();
             bound.record = bindingRecord(BindingRef::Kind::MatchBinding, caseNode, false);
             bindValue(caseNode->binding(), bound);
             if (recordsCapture()) {
@@ -13101,6 +13162,7 @@ struct TypeChecker::Impl {
         atRootLevel_ = true;
         if (const auto *usings = tree.usingsOf(root); usings != nullptr && !usings->empty()) {
             usingDepth_ = 1;
+            usingFrames_.push_back(usings);
         }
         size_t stopAt = root->size();
         for (size_t i = 0; i < root->size(); ++i) {
@@ -13151,6 +13213,7 @@ struct TypeChecker::Impl {
 
         camel::utils::phase::count("typecheck.overload.candidates", resolverCandidates_);
 
+        usingFrames_.clear();
         operatorCandidateSets_.sets.clear();
     }
 };
