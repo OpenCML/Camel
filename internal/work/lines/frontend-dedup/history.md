@@ -993,3 +993,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-29T19:35+08:00 D-1229-154：P133（1151）→ lane-kernel-tidy、P108（1152）→ lane-fmt；两条常驻名额恢复
 - 决策者 D-1229-154 放行三件：P133（检查器同一判断收成一份，C-1216-1151）与 P108（删 map 的按名特例，C-1216-1152）给 frontend-dedup 两个常驻名额（本线停了三个多小时），P142（C-1216-1154，读依赖连到此前每一次写）给 language。
 - 1151 从 lane-frontend-typing 改派 lane-kernel-tidy（debug-assertions 树换 lane/C-1216-1151-checker-dedup，底含批 28；1116 后移）；1152 归 lane-fmt（free-recorded 树，lane/C-1216-1152-const-eval-fold；交回 1129/1142 后接）；two lanes 已通知。批次 1151 与 1152 分属检查器/常量求值，不同文件可并行。
+
+## 2026-12-29T19:40+08:00 D-1229-155：「上一件」=1047 收口第 3 步（已落）→ 1151 不等；1152 可同时起
+- 决策者 D-1229-155（taken）：「上一件」是 1047 那次收口的第 3 步，已经落了（第 4 步也随批 28 落地），所以 1151 不用等谁；照默认：先列清单，动手避开 1129、1142、1114 正在改的函数，重叠项等它们落点。D-152（删 map 按名特例，C-1216-1152）给第二条车道，与 1151 不重叠，可同时起。已转 lane-kernel-tidy（1151 现在动手）与 lane-fmt（交回 1129/1142 后立刻起 1152）。
