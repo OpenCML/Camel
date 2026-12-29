@@ -5863,6 +5863,46 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// Records the slots of a composite literal standing at `position`: the literal's own node,
+    /// or the operand scope that hoisted its written names before a computed element. The call
+    /// path states the position of its arguments after the walk, as a binding states its own
+    /// while walking the value; the slots are read from that position here.
+    void recordLiteralPosition(const gct::node_ptr_t &node, Type *position) {
+        if (node == nullptr || position == nullptr || conditionOwner_ != nullptr) {
+            return;
+        }
+        if (node->type() == gct::NodeKind::DATA) {
+            recordLiteralSlotFills(node, node->data(), position);
+            return;
+        }
+        if (!node->operands()) {
+            return;
+        }
+        const gct::node_ptr_t &literal = node->size() > 0 ? node->at(node->size() - 1) : nullptr;
+        bool literalScope = literal != nullptr && literal->type() == gct::NodeKind::DATA &&
+                            literal->data() != nullptr && literal->data()->type() != nullptr &&
+                            camel::core::type::isComposite(literal->data()->type()->code());
+        for (size_t i = 0; literalScope && i + 1 < node->size(); ++i) {
+            literalScope = node->at(i)->type() == gct::NodeKind::NREF;
+        }
+        if (!literalScope) {
+            return;
+        }
+        const auto savedNames = literalRefNames_;
+        for (size_t i = 0; i + 1 < node->size(); ++i) {
+            const gct::node_ptr_t &child = node->at(i);
+            const gct::node_ptr_t inner  = child->size() > 0 ? child->at(0) : nullptr;
+            if (inner == nullptr || inner->type() != gct::NodeKind::DREF) {
+                continue;
+            }
+            if (literalRefPosition(literal, child->name(), position) != nullptr) {
+                literalRefNames_[child->name()] = inner->name();
+            }
+        }
+        recordLiteralSlotFills(literal, literal->data(), position);
+        literalRefNames_ = savedNames;
+    }
+
     /// A literal's own type: the type its data was made with. One whose data still names the
     /// expressions its elements compute has no type of its own yet.
     void walkData(const gct::node_ptr_t &node, Type *expected) {
@@ -7443,21 +7483,10 @@ struct TypeChecker::Impl {
                                  site.kind == UseSiteKind::Call;
         const bool fillOnly    = callRefused && resolution.candidates.size() == 1;
         const bool valueFill   = callRefused && resolution.candidates.empty();
-        std::vector<const Candidate *> standing;
-        const camel::core::type::FunctionType *valueHead = nullptr;
-        if (chosen) {
-            if (site.kind != UseSiteKind::Call) {
-                return;
-            }
-            if (const Candidate *candidate = resolution.selectedCandidate(); candidate != nullptr) {
-                standing.push_back(candidate);
-            }
-        } else if (fillOnly) {
-            standing.push_back(&resolution.candidates.front());
-        } else if (valueFill) {
-            // A call through a value (`let ap = apply; ap(both, 5)`): the value's function type
-            // states its parameters, read from the callee's walk or the binding the callee name
-            // reads.
+        // The function type a call through a value states: the callee's own walk, or the binding
+        // its name reads. A call through a value or a computed function (a field, a call's
+        // result) has no declaration under the written name to choose from.
+        const auto valueCalleeType = [&]() -> Type * {
             gct::node_ptr_t target = call->size() > 0 ? call->at(0) : nullptr;
             if (target != nullptr && target->type() == gct::NodeKind::WITH && target->size() > 0) {
                 target = target->at(0);
@@ -7474,7 +7503,25 @@ struct TypeChecker::Impl {
                     calleeType = valueBinding->type;
                 }
             }
-            valueHead = camel::core::type::asFunctionType(calleeType);
+            return calleeType;
+        };
+        std::vector<const Candidate *> standing;
+        const camel::core::type::FunctionType *valueHead = nullptr;
+        bool valueCall                                   = false;
+        if (chosen) {
+            if (site.kind != UseSiteKind::Call) {
+                return;
+            }
+            if (const Candidate *candidate = resolution.selectedCandidate(); candidate != nullptr) {
+                standing.push_back(candidate);
+            }
+        } else if (fillOnly) {
+            standing.push_back(&resolution.candidates.front());
+        } else if (valueFill) {
+            // A call through a value (`let ap = apply; ap(both, 5)`): the value's function type
+            // states its parameters, read from the callee's walk or the binding the callee name
+            // reads.
+            valueHead = camel::core::type::asFunctionType(valueCalleeType());
             if (valueHead == nullptr) {
                 return;
             }
@@ -7493,6 +7540,16 @@ struct TypeChecker::Impl {
                 for (const Candidate &candidate : resolution.candidates) {
                     standing.push_back(&candidate);
                 }
+            }
+            if (standing.empty()) {
+                // A call through a value or a computed function (a field, a call's result): the
+                // callee's function type states the positions of its arguments, as a declaration
+                // name's does for a call written with it.
+                valueHead = camel::core::type::asFunctionType(valueCalleeType());
+                if (valueHead == nullptr) {
+                    return;
+                }
+                valueCall = true;
             }
         } else {
             return;
@@ -7547,6 +7604,23 @@ struct TypeChecker::Impl {
             if (position == nullptr || containsTypeVar(position)) {
                 return;
             }
+            // A call through a value or a computed function: a literal's slots are read at the
+            // position the callee states, and a declaration name at a function-typed position
+            // keeps the fit's fill or refusal, as a call written with a name does.
+            if (valueCall) {
+                if (position->code() == TypeCode::Function) {
+                    if (argument->type() == gct::NodeKind::DREF ||
+                        argument->type() == gct::NodeKind::WITH) {
+                        recordValueArgumentPosition(argument, position, true);
+                    }
+                    return;
+                }
+                if (argument->type() == gct::NodeKind::DATA || argument->operands()) {
+                    recordExpected(argument, position);
+                    recordLiteralPosition(argument, position);
+                }
+                return;
+            }
             if (fillingOnly && (position->code() != TypeCode::Function ||
                                 (argument->type() != gct::NodeKind::DREF &&
                                  argument->type() != gct::NodeKind::WITH))) {
@@ -7567,6 +7641,7 @@ struct TypeChecker::Impl {
                 return;
             }
             recordExpected(argument, position);
+            recordLiteralPosition(argument, position);
             // A name argument the walk had no type for (`map<trim>`, `map<is_even>`): the selected
             // signature states the position, so the function the name stands for there is named
             // once, as a name of a written function type is.
@@ -7581,7 +7656,7 @@ struct TypeChecker::Impl {
                 (*names)[written]->empty()) {
                 return true;
             }
-            if (!chosen) {
+            if (!chosen && valueHead == nullptr) {
                 // A named argument names a slot by a signature's parameter names; a choice that
                 // still waits on a later stage has no one signature to read them from.
                 return false;
@@ -8710,6 +8785,13 @@ struct TypeChecker::Impl {
                     valueSite.tree   = &tree;
                     Resolution valueResolution;
                     completeDeferredLambdaArguments(node, withNode, valueSite, valueResolution);
+                    // The positions the callee's function type states for these arguments: a
+                    // literal argument's function-typed slots are read at its parameter's type
+                    // and a declaration name at a function-typed position keeps its fit's fill
+                    // or refusal, as a call written with a name records them.
+                    Resolution positionResolution;
+                    positionResolution.status = Resolution::Status::Undecided;
+                    recordArgumentPositions(node, withNode, valueSite, positionResolution);
                 }
             }
             return;
