@@ -5,14 +5,12 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：7 页（`<日期>-<主题>.cn.md`）
+## 索引：5 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-12-26 | [`2026-12-26-old-reds-source.cn`](2026-12-26-old-reds-source.cn.md) — 六条旧红：第一次变红的晋级趟次、来源提交与关缓存对照 |
-| 2026-12-25 | [`2026-12-25-duplicate-concepts.cn`](2026-12-25-duplicate-concepts.cn.md) — 仍有两份实现的概念（前十）与 12-22 后三处增行归因 |
 | 2026-12-25 | [`2026-12-25-module-cache-readings.cn`](2026-12-25-module-cache-readings.cn.md) — 模块缓存效果读数：52 个单位 24 冷命中、28 冷不中五类、prelude 被一道门挡住 |
-| 2026-12-24 | [`2026-12-24-coordinator.cn`](2026-12-24-coordinator.cn.md) — 2026-12-24 协调者报点（01:20 落笔） |
 | 2026-12-24 | [`2026-12-24-p6-audit.cn`](2026-12-24-p6-audit.cn.md) — P6 线测试期望/说明只读审计 |
 | 2026-12-23 | [`2026-12-23-coordinator.cn`](2026-12-23-coordinator.cn.md) — 2026-12-23 协调者报点（04:00 落笔；10:00、14:00 续写） |
 | 2026-12-21 | [`2026-12-21-count-mode-release-baseline.cn`](2026-12-21-count-mode-release-baseline.cn.md) — 计数模式整层基线：Release count 989 红 / Debug counts 46 红 |
