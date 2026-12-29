@@ -656,3 +656,7 @@
 - **1045**（lane-prl-each）：`builder_cache.cpp:2745` 加 `diagnostics->setModuleIdentity(context_->moduleIdentity(*module))` 1 行；读数 A 36/36（21 计划，unitcache sha 真值=既有 pin 不改）；读数 B 4844/4827/5/12、[NEW] 0 对 390（5 红全在表，尾段被断线截，补树级检查）；落后 30、merge-tree `c053761809d3` rc=0、不换底。
 - **1108**（lane-p6-audit）：计数 537 plan/6714 条、pass 6628/fail 30 全表内/skip 4795；按值 static 0/callee 53752/rule 34/role-0 20279/named 66669；Q2 已答（holders/keptGraphs/collectDraftSubGraphs/debug_json/jgir/体导出）。准 (a)(b) 照做：按名 callee 项、`Program::dependencies()` 加按名 callee、`graphEdges` 解析 kEdgeDecl、root role-0 只留本模块、holders/keptGraphs 收表行声明为根；BIND 768 留 1084 后删。
 - **1116**（lane-kernel-tidy）：清单交（打开 3.57×、读入 11.6→3.2 MB、记录文本 768 KB、parseUnitRecord 3.41/7.00/6.00/2.99/3.41、digest 已满足）；裁见 release/history 13:05（(i)+真未命中、计数器加、散列保持、CPU、头文本+记录二进+版本 5、次序、等 1115 后动码）。
+
+## 2026-12-29T13:12+08:00 1116 事实路试装证据 → 裁 (A)（报决策者）；1040 等 1088、1045 尾段
+- lane-kernel-tidy 实测（现安装 `4ba9b3ff66`=3bea24fd2b，probe-lib 两函数）：事实路在声明期就试装体（`builder_cache.cpp:4689-4726` `ensureRootGraph`+`trialLoadCachedBody`；两函数 lib 今天 `cache.hit lib (decls=0/2)` 事实声明）；readback 三例今天为「事实 decline→行路→回源」已绿；采纳期才拒的事实单位（被改写容器）已声明/冻结、无源树、无重声明/重绑，`ModuleCacheBodyMissing`（program.cpp:2794-2802）是 diagnostics.md:3495 Error。裁 (A)：保留硬错与试装不动；按需解码=记录分段+行路/源路/体到采纳才解；「真未命中回源码」计数 profile 可见、正常命中=0；readback 期望不动、规则 29 写无；(B) 另开卡。只读一次部分可先落笔，其余码等 1115 落点。
+- 1040：1089 已落（批 24），②③ 与不碰 `appendStaticConstant`/`readStaticConstant` 段现在做；① 余下等 1088 落点。1045：补树级整检查后交回；交回后 lane 接 1114（red-tests，after 1086 已落）。
