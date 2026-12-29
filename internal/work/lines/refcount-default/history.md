@@ -942,3 +942,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **做法**：actuals 里已含捕获实参，**formals 补齐第三列**，**次序固定为普通、声明的 with、捕获**（与 `model.cn.md:93` 相同）；`formalNodeAt` 下标按**同一次序往后接**、不另设约定；**各处自己拼 with+closure 的，收成图上一个"按 FUNC 实参次序列出端口"的取法**，进帧、校验、canonical、内联都用它，别拼五遍。
 - **判据加一条**：取两三个带捕获的现成例子，改前改后比 **std::opt 之后的图，内联次数与结点数相同**；`onnx/exporter.cpp` 与 `autodiff/pullback.cpp` 逐个核的结果列在交回里。英文页不存在就不用补；**`units.cn.md` 43、55 行与 internals 那段同笔改**。
 - **C-1216-1125 已撤**（`lines.mjs close C-1216-1125 --drop "并入 C-1216-1088（D-1229-96：draft_inline 三处不许跳过，本卡内支持）"`）。
+
+## 2026-12-29T13:05+08:00 1106 收下（批 25 候）
+- 5 笔 `176ab08958`（`540bdc3937`/`845dc3193c`/`a2f4fbb0c7`/`8f499a8239`/`176ab08958`，21 文件）；读数 8199/8109/36/52、[NEW] 0 对 390/391；checks 3 项 71 s；guards 0；探针 value count t=8 `1.691/3.926`、bench best 35.8–35.9 ns、live_flat 1.01、small_alloc 0.62、计数钉 32 pages/32 locks、cross_thread max_held_pages=3；REPEAT 30 趟 0 崩；落后 41、merge-tree `af838d6adb`。**放宽点名**：两条墙钟判决（EXPECT_LT）移 perf 计划、快层改钉计数，依据 test-plans.md:33-39 + D-1229-92，已报决策者待认。规则 30：分级分配器一份、块即分配、`valueSpaceHolds` 一处。
