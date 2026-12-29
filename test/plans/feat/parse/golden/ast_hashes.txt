@@ -3971,7 +3971,7 @@ c0bfd8b057771be0 ok test/cases/linear/jit/comparison_after_branch.cml
 d73faaf4d4430bea ok test/cases/linear/jit/comparison_matrix.cml
 d293af4f4c5f771c ok test/cases/linear/jit/fib_recursive.cml
 c79201f7bda6b360 ok test/cases/linear/jit/float_arith.cml
-541ba5c016df9a21 ok test/cases/linear/jit/framed_faults.cml
+139342132e4ee351 ok test/cases/linear/jit/framed_faults.cml
 adfd9d1038de7827 ok test/cases/linear/jit/framed_loops.cml
 ec2079817dd33421 ok test/cases/linear/jit/framed_operators.cml
 e9ab2bd778e12409 ok test/cases/linear/jit/lambda_points.cml
