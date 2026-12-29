@@ -2,3 +2,13 @@
 id = "C-1216-1171"
 do = "删掉按合并选测试的读法（-AsMerge）：从 camel-remote 与运行器删掉 -AsMerge 路径及其测试/文档/选项，调用处明确拒绝；-Changed 快层与点名照常。"
 done = "工具里无 -AsMerge/按合并选测试路径（grep 0）；-Changed 与点名照常；工具自测全绿（删改用例单列）；guards/AST/traces；树净/merge-tree；规则 29/30。"
+
+[[card]]
+id = "C-1216-1173"
+do = "编译缓存只命中 3.55%：两槽各取同内容 cpp 按 compile_commands.json 原命令各编一次（CCACHE_DEBUG=1、输出到临时目录），对比两份 input-text 写第一处不同；查近一天容量满清掉多少、头文件改动本就该重编占多少；照查出原因修（别先把源根缺 prefix-map 当结论，camel-remote 已设 CCACHE_BASEDIR）。"
+done = "同一提交在第二个槽整编命中 ≥90%；根因与 input-text 第一处不同写清；容量清理/头文件应重编两项数字；camel-remote 自测全过；guards/AST/traces；树净/merge-tree；规则 29/30。"
+
+[[card]]
+id = "C-1216-1174"
+do = "晋级 debug-info 编译只为回答能否编译链接、产物不留，却用 -O3 -g3（CMakeLists.txt:325-326）。加只检查编译的选项：宏与目标不变、改 -O0 不带调试信息、仍编完链接、失败照样不发布；别的 profile 构建不变。"
+done = "同一提交两种编法退出码一致；只在 CAMEL_PROFILE_BUILD=1 下的编译错误与一处链接错误都被拦；两种耗时写出；camel-remote/promote 自测全过；guards/AST/traces；树净/merge-tree；规则 29/30。"
