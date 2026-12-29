@@ -1,7 +1,7 @@
 id = "compile.module_cache_readback"
 tier = "fast"
 tags = ["feat","compile","module-cache"]
-desc = "The module cache at the graph builder, as a run shows it: a unit is asked about after its module is declared and its imports are known, a unit is written beside its source and taken on the next run -- a top-level value included, whose hit builds the values from their declarations and hands its graphs the captures the body recorded -- and the report says each unit's fate."
+desc = "The module cache at the graph builder, as a run shows it: a unit is asked about after its module is declared and its imports are known, a unit is written beside its source and taken on the next run -- a top-level value included, whose hit builds the values from their declarations and hands its graphs the captures the body recorded -- and the report says each unit's fate. A second run takes the prelude and the imported unit from their records and leaves every record file as the first run wrote it."
 
 build = ["release"]
 
@@ -61,5 +61,15 @@ tool = "node"
 case = "../../../../test/tools/unit-cache-readback.test.mjs"
 args = ["${case}"]
 expect_stdout_contains = ["checks, 0 failed", "cache.keymismatch", "Module 'arity_lib' cache entry cannot be loaded", "error[SemanticDiag::UnresolvedReference]"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "declaration_hit.records_kept"
+desc = "a program run twice on one cache: the warm runs take the prelude unit and the imported unit from their records -- the prelude's declarations read from its record, the type library's pending rows counted as a pending read, not a miss -- name no unit but the entry as a miss, and leave every record file the bytes and the modification time the first run wrote"
+tool = "node"
+case = "../../../../test/tools/module-cache-declaration-hits.test.mjs"
+args = ["${case}"]
+expect_stdout_contains = ["checks, 0 failed", "module-cache-declaration-hits:"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
