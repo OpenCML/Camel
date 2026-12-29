@@ -141,17 +141,42 @@ export function mayHoldSwitch(root, file, flags) {
  */
 const INCLUDABLE = /\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|inc|inl|ipp|tpp|def)$/i
 
+/** Whether a file's own text writes a `switch`. A file that cannot be read writes none. */
+function writesSwitch(file) {
+    try {
+        return /\bswitch\b/.test(fs.readFileSync(file, 'utf8'))
+    } catch {
+        return false
+    }
+}
+
 /**
- * Whether the change reaches a unit: the unit itself, or a repository header in its include
- * closure -- the same closure `repoIncludes` gives the cache key -- is one of the changed files.
- * `changed` is the set of changed paths relative to the tree, with `/` separators.
+ * The units to read for a change. A change can only have written a switch in a file it touches, so
+ * the question is about the changed files whose text holds a `switch`, and one unit that compiles
+ * such a file answers it: the other units that include a changed header would print the same
+ * switches again. A source is its own unit. A header takes a unit already chosen when that one
+ * includes it, and otherwise the unit with the smallest include closure that does.
+ *
+ * `units` are `{ file, flags }`; `changed` is the set of changed paths relative to the tree, with
+ * `/` separators. The answer is the chosen units, the changed files that hold a `switch`, and those
+ * of them that no unit compiles.
  */
-export function unitTouchedBy(root, file, flags, changed) {
+export function unitsForChange(root, units, changed) {
     const relOf = (one) => path.relative(root, one).split(path.sep).join('/')
-    const relevant = [...changed].filter((rel) => INCLUDABLE.test(rel))
-    if (relevant.length === 0) return false
-    if (changed.has(relOf(file))) return true
-    const closure = repoIncludes(root, file, includeDirsOf(flags))
-    for (const one of closure.files) if (changed.has(relOf(one))) return true
-    return false
+    const asked = [...changed].filter((rel) => INCLUDABLE.test(rel) && writesSwitch(path.resolve(root, rel))).sort()
+    if (asked.length === 0) return { chosen: [], asked, uncovered: [] }
+    const reached = units.map((unit) => {
+        const files = new Set([relOf(unit.file)])
+        for (const one of repoIncludes(root, unit.file, includeDirsOf(unit.flags)).files) files.add(relOf(one))
+        return { unit, own: relOf(unit.file), files }
+    })
+    const chosen = new Set(reached.filter((one) => asked.includes(one.own)))
+    const uncovered = []
+    for (const rel of asked) {
+        if ([...chosen].some((one) => one.files.has(rel))) continue
+        const holders = reached.filter((one) => one.files.has(rel))
+        if (holders.length === 0) uncovered.push(rel)
+        else chosen.add(holders.reduce((best, one) => (one.files.size < best.files.size ? one : best)))
+    }
+    return { chosen: [...chosen].map((one) => one.unit), asked, uncovered }
 }

@@ -126,7 +126,7 @@ test('with no compiler at all the check says so instead of counting nothing', ()
     assert.doesNotMatch(run.stdout, /guard-count:/)
 })
 /**
- * The reading a batch takes: `--changed-since` reads the units the change touches and no others.
+ * The reading a batch takes: `--changed-since` reads the changed files that hold a switch, each through one unit.
  *
  * The tree is a throwaway repository holding a copy of the tool, two units and one header only the
  * first includes, so the selection is the thing under test and no compiler is needed: the driver is
@@ -136,13 +136,15 @@ test('with no compiler at all the check says so instead of counting nothing', ()
 import fs from 'node:fs'
 import os from 'node:os'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, copyFileSync } from 'node:fs'
-import { unitTouchedBy } from './lib/kind-prefilter.mjs'
+import { unitsForChange } from './lib/kind-prefilter.mjs'
 
 const git = (cwd, ...args) =>
     spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], {
         cwd,
         encoding: 'utf8',
     })
+
+const SWITCH = 'inline int of(int k) { switch (k) { default: return 0; } }\n'
 
 function batchTree(change) {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'node-kind-batch-'))
@@ -163,10 +165,12 @@ function batchTree(change) {
     put('src/a/h.h', 'enum class GCNodeKind { A };\n')
     put('src/a/a.cpp', '#include "h.h"\nint a() { return 0; }\n')
     put('src/b/b.cpp', '// GCNodeKind is named here\nint b() { return 0; }\n')
+    put('src/a/c.cpp', '#include "h.h"\n#include "k.h"\nint c() { return 0; }\n')
+    put('src/a/k.h', '\n')
     put('docs/x.md', 'one\n')
     const here = dir.split(path.sep).join('/')
     const unit = (rel) => ({ directory: here, file: `${here}/${rel}`, arguments: ['clang', `-I${here}/src/a`, `${here}/${rel}`] })
-    put('compile_commands.json', JSON.stringify([unit('src/a/a.cpp'), unit('src/b/b.cpp')]))
+    put('compile_commands.json', JSON.stringify([unit('src/a/a.cpp'), unit('src/a/c.cpp'), unit('src/b/b.cpp')]))
     git(dir, 'init', '-q', '-b', 'work')
     git(dir, 'add', '-A')
     git(dir, 'commit', '-q', '-m', 'base')
@@ -194,36 +198,49 @@ function sinceRun(tree) {
 test('a change that touches only docs reaches no unit', () => {
     const run = sinceRun(batchTree((put) => put('docs/x.md', 'two\n')))
     assert.equal(run.status, 0, `stderr: ${run.stderr}`)
-    assert.match(run.stdout, /changed-since [0-9a-f]{40}: 0 unit\(s\) touched by the change, 0 read/)
+    assert.match(run.stdout, /changed-since [0-9a-f]{40}: 0 changed file\(s\) with a switch, 0 unit\(s\) compile them, 0 read/)
     assert.match(run.stdout, /^guard-count-changed: check-node-kind-switch 0$/m)
     assert.doesNotMatch(run.stdout, /^guard-count:/m, 'a part of the tree may not wear the whole tree\'s name')
 })
 
-test('a changed header selects the unit that includes it and not the other', () => {
+test('a change that writes no switch reads no unit', () => {
     const run = sinceRun(batchTree((put) => put('src/a/h.h', 'enum class GCNodeKind { A, B };\n')))
-    assert.match(run.stdout, /changed-since [0-9a-f]{40}: 1 unit\(s\) touched by the change, 0 read/)
+    assert.equal(run.status, 0, `stderr: ${run.stderr}`)
+    assert.match(run.stdout, /0 changed file\(s\) with a switch, 0 unit\(s\) compile them, 0 read/)
+})
+
+test('a changed header with a switch is read through one of the units that include it', () => {
+    const run = sinceRun(batchTree((put) => put('src/a/h.h', `enum class GCNodeKind { A, B };\n${SWITCH}`)))
+    assert.match(run.stdout, /changed-since [0-9a-f]{40}: 1 changed file\(s\) with a switch, 1 unit\(s\) compile them, 0 read/)
     assert.match(run.stderr, /unreadable: src\/a\/a\.cpp:/)
-    assert.doesNotMatch(run.stderr, /src\/b\/b\.cpp/)
+    assert.doesNotMatch(run.stderr, /src\/a\/c\.cpp|src\/b\/b\.cpp/)
     assert.equal(run.status, 2, 'a selected unit that could not be read is no reading')
     assert.doesNotMatch(run.stdout, /guard-count/, 'an incomplete reading prints no count')
 })
 
 test('a changed unit selects itself', () => {
-    const run = sinceRun(batchTree((put) => put('src/b/b.cpp', '// GCNodeKind, edited\nint b() { return 1; }\n')))
-    assert.match(run.stdout, /1 unit\(s\) touched by the change, 0 read/)
+    const run = sinceRun(batchTree((put) => put('src/b/b.cpp', `// GCNodeKind, edited\n${SWITCH}`)))
+    assert.match(run.stdout, /1 unit\(s\) compile them, 0 read/)
     assert.match(run.stderr, /unreadable: src\/b\/b\.cpp:/)
     assert.doesNotMatch(run.stderr, /src\/a\/a\.cpp/)
 })
 
-test('the selection asks the include closure the cache key is made of', () => {
-    const tree = batchTree(() => {})
+test('one unit answers for every changed file it compiles, and a header nothing includes is named', () => {
+    const tree = batchTree((put) => {
+        put('src/a/h.h', SWITCH)
+        put('src/a/k.h', SWITCH)
+        put('src/a/alone.h', SWITCH)
+    })
     try {
-        const flags = ['-I', path.join(tree.dir, 'src', 'a')]
-        const a = path.join(tree.dir, 'src', 'a', 'a.cpp')
-        const b = path.join(tree.dir, 'src', 'b', 'b.cpp')
-        assert.equal(unitTouchedBy(tree.dir, a, flags, new Set(['src/a/h.h'])), true)
-        assert.equal(unitTouchedBy(tree.dir, b, flags, new Set(['src/a/h.h'])), false)
-        assert.equal(unitTouchedBy(tree.dir, a, flags, new Set(['docs/x.md'])), false)
+        const at = (rel) => ({ file: path.join(tree.dir, ...rel.split('/')), flags: ['-I', path.join(tree.dir, 'src', 'a')] })
+        const units = [at('src/a/a.cpp'), at('src/a/c.cpp'), at('src/b/b.cpp')]
+        const names = (changed) => {
+            const found = unitsForChange(tree.dir, units, new Set(changed))
+            return [found.chosen.map((unit) => path.basename(unit.file)), found.uncovered]
+        }
+        assert.deepEqual(names(['src/a/h.h']), [['a.cpp'], []])
+        assert.deepEqual(names(['src/a/k.h', 'src/a/h.h', 'src/a/alone.h']), [['a.cpp', 'c.cpp'], ['src/a/alone.h']])
+        assert.deepEqual(names(['docs/x.md']), [[], []])
     } finally {
         rmSync(tree.dir, { recursive: true, force: true })
     }
