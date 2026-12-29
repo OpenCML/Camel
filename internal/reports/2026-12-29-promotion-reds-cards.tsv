@@ -4,9 +4,9 @@
 # (a C-... card), never a decision number.
 #
 # New reds of promotion 384 at 4ad7e85a0d (unattributed; the only change between the 383 pin 572c49a50a and this pin is batch 9, card 974, lane/C-1216-974-b-value-graph-ref): to C-1216-1118.
-modules.autodiff_library_reverse	autodiff.grad_after_inline.fvm	C-1216-1118
-modules.autodiff_library_reverse	autodiff.grad_after_inline.jit	C-1216-1118
-modules.autodiff_library_reverse	autodiff.grad_after_inline.nvm	C-1216-1118
+modules.autodiff_library_reverse	autodiff.grad_after_inline.fvm	C-1216-1137
+modules.autodiff_library_reverse	autodiff.grad_after_inline.jit	C-1216-1137
+modules.autodiff_library_reverse	autodiff.grad_after_inline.nvm	C-1216-1137
 opt.generic	specialize_dim_name_grow.no_instance	C-1216-1132
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	C-1216-1132
 trans.macro	function_value_behind_a_projection	C-1216-1134
