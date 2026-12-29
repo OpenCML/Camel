@@ -545,3 +545,10 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-29T10:20+08:00 1084 收列批 24；1087 → lane-exec-unify（after 1084；先只读清单）
 - **1084 交回**收下（基 14733a1365 落后 65、merge-tree `7e8c68f11d`、上游未碰 10 文件、9 红在 389/391 表 → 不换底不重读），列批 24（pin `8cd50c9df8`）；unbind 被拒（占 function-value 常驻线 1 名额）→ 直接换卡 **C-1216-1087**（dev，lane `lane/C-1216-1087-rule-tags-by-name`，worktree `jvp-split-forward-rules`）：kGraphRefRule 按值→按名、程序侧按名解析、草稿存规则名、role 区分、约 20 处、守卫显式报错；1084 落点前先只读清单，码等 1084 落点；读数 391 表。1118 两笔：第一笔落 `3bc94babfb20`、第二笔 `956efdeeca` 进批 24；1118 卡在第二笔落点关。
+
+## 2026-12-29T13:06+08:00 1087 只读清单（lane-exec-unify；已准，等 1084 落点后换底重录开工）
+- 口径：只把参考表的 `kGraphRefRule` 项按值→按名；声明事实 `attr::graphRef(id)`/`declaredRule` 仍存图号（入口程序号=编译图号）；own program encode 仍按值（目标是已 load 实体），按名发生在入口 encode。**自检含 own 路径**（by-value→占位须 0，若有扩展到该 encode 路径）。
+- 现状：按名项 `GCGraphRef{id=kInvalidGraphId,name,roles}`，`GCGraph::refsWithRole` 跳过按名项 → `ruleGraphs()` 看不到按名规则项；`declaresRule()` 扫全部项 ✓；`mergeGraphRefs` 已支持三路；`UnitBodyGraph` 块带 refRoles，loader 用 `context.refNames` 还原名、`envNameNumber` 解名；写体循环按序写参考表（按名写 name；跨单位按值 `encodedAll=false` 拒写体）→ 推断今天跨单位按值规则项使持标签单位写体失败且命中时 1084 占位 GUARD 先炸。
+- 改点（约 18 符号/25 项）：Program 侧新增 `ruleGraphs(graph)` 按名解析（`graphEdges` 按名项按角色出 `kEdgeStatic`/`kEdgeRule` 边；`sameUsedBindings` 左右表解名）；草稿 `GraphDraft::ruleNames_`/`addRuleGraphNameRef`、decode、`namedReferenceEntries`（规则名不得打成 kGraphRefCallee）、clone 两处、commit 两处、`first_with_as_param` 副本；读侧 `hasRule`/`ruleOf`/`ruleOfGraph`/`jvp`/`reverse_rule` 走 `Program::ruleGraphs`；编码器 `preallocateRuntimeGraphs` 按 `functionValueName` 分按名/按值 + 显式 GUARD（规则标签+缓存命中）+ 自检 by-value→占位=0；`spliceUnitTopGraphs` 自动通；缓存写/读/`namedFunctionTargetsOf` 预计零改。
+- 今天测不到原因：28 个带 `#vjp|#jvp|#transpose` 的 .cml 规则实参全同单位、不走模块缓存。补例（新 plan+node 工具，照 module_cache_same_name_rules 三跑写法）：跨单位规则标签+缓存命中，冷/热/关输出同、热跑有 `cache.hit`、规则确被用、参考表规则项按名、by-value→占位自检 0；`graph.declaration_tags`/`rule_of` 热跑非空。
+- 规则 29 预计无行为期望改（若图快照把规则项 id→名则逐条列，依据 principles.cn.md:60）；规则 30 唯一落点 + 旧按值读点归零。
