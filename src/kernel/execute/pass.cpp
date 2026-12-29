@@ -2552,10 +2552,10 @@ namespace {
 /// A function value a pass handed on, and the hold of it the pipeline carries from one pass to the
 /// next. The root follows the value across the safepoints of the passes that run (a RootHandle
 /// traces and does not count), and the one reference the value is held by lives here too, given
-/// back when the hold gives the value up. A pass hands its answer on with one reference of its own
-/// and the hold is where that reference goes; a value whose reference has gone is collected under a
-/// root that still names it, so the reference and the root travel together. Every hold that names a
-/// value owns one reference for it.
+/// back when the hold gives the value up -- the root goes first, so a value whose last reference
+/// this is is not freed under a handle that still names it. A pass hands its answer on with one
+/// reference of its own and the hold is where that reference goes; every hold that names a value
+/// owns one reference for it.
 class CarriedFunction final {
   public:
     CarriedFunction() = default;
@@ -2825,13 +2825,16 @@ CarriedFunction carryFunctionCaptures(
     // is made over the product's pair, carrying a copy of the previous value's captures.
     auto *result =
         Function::createOver(*prior, productGraph, camel::core::mm::autoSpace(), productTable);
-    giveBackProduct();
-    return CarriedFunction::holding(
+    // The value made over the product's pair is rooted before the product's reference comes back:
+    // the root goes first, and the freshly made value is never held only by its count.
+    CarriedFunction carried = CarriedFunction::holding(
         std::make_shared<camel::core::mm::RootHandle>(
             camel::core::mm::autoSpace(),
             result,
             nullptr,
             "camel.pass.result"));
+    giveBackProduct();
+    return carried;
 }
 
 /// Marks the closure program a pass runs on readable to the facts store for as long as the pass
@@ -3318,7 +3321,6 @@ PassApplyResult applyPassesDetailed(
                 // The previous value and the pass's answer come into the carry with the references
                 // the pipeline and the pass have for them; the hold that leaves carries the one the
                 // next pass goes on with.
-                const Function *previous = carried.function();
                 CarriedFunction next =
                     carryFunctionCaptures(std::move(carried), std::move(producedRoot), false);
                 // The next pass reads the value's closure as its program: a function that is not
