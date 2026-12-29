@@ -93,17 +93,15 @@ class OverloadCandidateSource {
         const camel::core::type::type_vec_t &normTypes, bool declaringModules,
         std::optional<camel::core::OperId> operatorRef = std::nullopt) = 0;
 
-    /// The own name candidates of the modules that declare the argument types. A native module
-    /// function (`graph::name`, `graph::exit`) is read from the declaring module's own name layer,
-    /// which the imports and prelude layers of the call's module need not carry at checking time;
-    /// the layers of the call itself are not added again.
-    virtual std::vector<Candidate> declaringModuleNameCandidates(
-        const std::string &name, const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes) {
-        (void)name;
-        (void)withTypes;
-        (void)normTypes;
-        return {};
+    /// The candidates a use site ends with, once its name row and every source have answered.
+    /// A body-less native declaration and the operator group rule that implements it are one
+    /// candidate -- the rule, which carries the declaration's written signature, takes the omitted
+    /// `with` defaults the declaration states, and carries the declaration's module with the `when`
+    /// condition. A written declaration and its native function reached by two paths are one
+    /// candidate with both facts, and a declaration a rule answers for is not a second candidate
+    /// beside it. A source that reads no rules gets the gathered set back as it was.
+    virtual std::vector<Candidate> mergeRuleDeclarations(std::vector<Candidate> candidates) const {
+        return candidates;
     }
 
     /// The value type of a range and the array type it converts to, read from the prelude's own

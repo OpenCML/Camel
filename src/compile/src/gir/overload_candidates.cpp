@@ -120,6 +120,77 @@ bool sameWrittenSignature(const FunctionType *left, const FunctionType *right) {
            camel::core::type::typeEqualsIgnoringResources(left->exitType(), right->exitType());
 }
 
+/// Whether two candidates name the same declaration: the declaration record, the native rule, or
+/// the function node it was reached through.
+bool sameCandidate(const Candidate &a, const Candidate &b) {
+    if (a.declaration != nullptr || b.declaration != nullptr) {
+        return a.declaration == b.declaration;
+    }
+    if (a.nativeRule != nullptr || b.nativeRule != nullptr) {
+        return a.nativeRule == b.nativeRule && a.ruleUri == b.ruleUri;
+    }
+    return a.node != nullptr && a.node == b.node;
+}
+
+// Whether two function types stand for the same call shape: parameter counts, rest/constas
+// flags and parameter types, ignoring parameter names and the written purity (a declaration and
+// the group rule implementing it spell those differently).
+bool sameSignatureShape(const FunctionType *a, const FunctionType *b) {
+    if (a == nullptr || b == nullptr) {
+        return true;
+    }
+    if (a->withTypesCount() != b->withTypesCount() || a->normTypesCount() != b->normTypesCount() ||
+        a->hasRest() != b->hasRest() || a->hasWithRest() != b->hasWithRest() ||
+        a->hasConstas() != b->hasConstas()) {
+        return false;
+    }
+    for (size_t i = 0; i < a->withTypesCount(); ++i) {
+        // The pack position is compared by its element type below: the pack is the same
+        // parameters on both sides, and a rule's closed signature states the element type the
+        // declaration writes (`with <...slots: int>`); a pack that writes none keeps the `void`
+        // slot on both sides.
+        const bool pack = a->hasWithRest() && i + 1 == a->withTypesCount();
+        if (!pack && (a->withIsVarAt(i) != b->withIsVarAt(i) ||
+                      a->withIsConstasAt(i) != b->withIsConstasAt(i))) {
+            return false;
+        }
+        Type *left  = a->withTypeAt(i);
+        Type *right = b->withTypeAt(i);
+        if ((left == nullptr) != (right == nullptr)) {
+            return false;
+        }
+        if (left != nullptr && !left->equals(right)) {
+            // A rule's signature is built under its own type-variable objects; the declaration's
+            // variables of the same names are another set. Equality of the written shape is what
+            // this test is for, so two variable-bearing types that print the same are the same
+            // shape.
+            if (!((containsTypeVar(left) || containsTypeVar(right)) &&
+                  left->toString() == right->toString())) {
+                return false;
+            }
+        }
+    }
+    for (size_t i = 0; i < a->normTypesCount(); ++i) {
+        const bool pack = a->hasRest() && i + 1 == a->normTypesCount();
+        if (!pack && (a->normIsVarAt(i) != b->normIsVarAt(i) ||
+                      a->normIsConstasAt(i) != b->normIsConstasAt(i))) {
+            return false;
+        }
+        Type *left  = a->normTypeAt(i);
+        Type *right = b->normTypeAt(i);
+        if ((left == nullptr) != (right == nullptr)) {
+            return false;
+        }
+        if (left != nullptr && !left->equals(right)) {
+            if (!((containsTypeVar(left) || containsTypeVar(right)) &&
+                  left->toString() == right->toString())) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 /// The module that declares the operators of a numeric array (docs/design/values/arrays.cn.md
 /// 6.1; design principles 7.7): a named type's operators live with its declaration, and a
 /// numeric array is a type the language gives its arithmetic, unary negation and comparisons to
@@ -1343,42 +1414,166 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
     return out;
 }
 
-std::vector<Candidate> OverloadCandidates::declaringModuleNameCandidates(
-    const std::string &name, const camel::core::type::type_vec_t &withTypes,
-    const camel::core::type::type_vec_t &normTypes) {
+std::vector<Candidate>
+OverloadCandidates::mergeRuleDeclarations(std::vector<Candidate> candidates) const {
+    if (candidates.empty()) {
+        return candidates;
+    }
+    // A written declaration and its native function are the same declaration reached by two
+    // paths: the row carries the written signature, the native candidate the URI the declaration
+    // names. They are one candidate, with both facts; the written one keeps the form its call
+    // resolves through. Two paths to one candidate also state its defaults, its `when` condition
+    // and its module between them; the candidate that stays keeps all of them.
     std::vector<Candidate> out;
-    (void)withTypes;
-    (void)normTypes;
-    if (name.empty()) {
-        return out;
-    }
-    if (builder_.program_ == nullptr) {
-        return out;
-    }
-    for (const auto &[owner, unit] : builder_.program_->units_) {
-        (void)unit;
-        if (owner == nullptr) {
+    out.reserve(candidates.size());
+    for (Candidate &candidate : candidates) {
+        if (candidate.declaration == nullptr && candidate.nativeRule == nullptr &&
+            candidate.node == nullptr) {
+            out.push_back(std::move(candidate));
             continue;
         }
-        const int layer = layerOf(owner);
-        for (const Candidate &candidate : nameCandidates(*owner, name, false, false)) {
-            const bool known = std::any_of(out.begin(), out.end(), [&](const Candidate &kept) {
-                if (kept.form != candidate.form) {
-                    return false;
+        bool merged = false;
+        for (Candidate &seen : out) {
+            if (seen.node != nullptr && candidate.node != nullptr && seen.node == candidate.node) {
+                if (seen.nativeUri.empty()) {
+                    seen.nativeUri = candidate.nativeUri;
                 }
-                if (candidate.nativeRule != nullptr || kept.nativeRule != nullptr) {
-                    return kept.nativeRule == candidate.nativeRule;
+                if (candidate.isGeneric() && !seen.isGeneric()) {
+                    // The same declaration reached by a path that names its written type
+                    // parameters: the one candidate binds them from the call's arguments.
+                    seen.genericTemplate = true;
                 }
-                return kept.node == candidate.node && kept.ruleUri == candidate.ruleUri;
-            });
-            if (!known) {
-                Candidate added = candidate;
-                added.layer     = layer;
-                out.push_back(std::move(added));
+                merged = true;
+                break;
+            }
+            if (sameCandidate(seen, candidate)) {
+                // The same candidate reached by two paths: the copy that stays keeps the
+                // parameter defaults and the `when` condition the other states, so a call that
+                // omits some `with` arguments is planned and completed like any other call, and
+                // a candidate whose declaration carries a condition is not taken where the
+                // condition fails.
+                if (seen.defaults == nullptr) {
+                    seen.defaults = candidate.defaults;
+                }
+                if (seen.when == nullptr) {
+                    seen.when = candidate.when;
+                }
+                if (seen.module == nullptr && candidate.module != nullptr) {
+                    // The copy that stays is the same declaration reached by a path that did not
+                    // name its module; the condition it just took is read in the module that
+                    // wrote it (`ConditionContext`), so it carries that module with the
+                    // condition.
+                    seen.module     = candidate.module;
+                    seen.moduleName = candidate.moduleName;
+                }
+                merged = true;
+                break;
+            }
+        }
+        if (!merged) {
+            out.push_back(std::move(candidate));
+        }
+    }
+    // A body-less native declaration and the group rule that implements it are one candidate
+    // reached two ways: the declaration carries the written signature and `when`, the rule the
+    // operator identity and the rule layer that answers whether it applies. Keep the rule; the
+    // graph builder resolves its URI, and a declaration without a rule under it stays. Two shapes
+    // for one operator would read as two applicable candidates. Read what the rules say before
+    // anything is moved out of the set: a candidate moved into `merged` no longer carries the URI
+    // an earlier candidate is matched against.
+    std::vector<const FunctionType *> ruleSignatures;
+    std::vector<std::pair<std::string, const FunctionType *>> ruleShapes;
+    for (const Candidate &kept : out) {
+        if (kept.form != Candidate::Form::OperatorRule) {
+            continue;
+        }
+        if (!kept.ruleUri.empty()) {
+            ruleShapes.emplace_back(kept.ruleUri, kept.signature);
+        }
+        if (!kept.nativeUri.empty()) {
+            ruleShapes.emplace_back(kept.nativeUri, kept.signature);
+        }
+        if (kept.signature != nullptr) {
+            ruleSignatures.push_back(kept.signature);
+        }
+    }
+    // The rule is the candidate that stays, but its omitted `with` arguments take their defaults
+    // from the written declaration the rule implements (`rewrite<rules>` omits nine of them):
+    // move that reading to the rule before any candidate is moved into the merge.
+    for (const Candidate &declaration : out) {
+        if (declaration.form == Candidate::Form::OperatorRule || !declaration.native ||
+            declaration.node == nullptr || !declaration.node->nativeDeclaration() ||
+            declaration.defaults == nullptr) {
+            continue;
+        }
+        for (Candidate &rule : out) {
+            if (rule.form != Candidate::Form::OperatorRule || rule.defaults != nullptr) {
+                continue;
+            }
+            const bool same =
+                !declaration.nativeUri.empty()
+                    ? (rule.ruleUri == declaration.nativeUri ||
+                       rule.nativeUri == declaration.nativeUri)
+                    : (rule.signature != nullptr && declaration.signature != nullptr &&
+                       rule.signature->toString() == declaration.signature->toString());
+            if (same) {
+                rule.defaults = declaration.defaults;
+                break;
             }
         }
     }
-    return out;
+    std::vector<Candidate> merged;
+    merged.reserve(out.size());
+    for (Candidate &candidate : out) {
+        // A native declaration is one candidate with the group rule that implements its URI. A
+        // declaration a record states (the catalogue's operator facts: a declaration the record
+        // names with no declaration node of its own) is such a declaration as well.
+        const bool nativeDeclaration = candidate.node != nullptr
+                                           ? candidate.node->nativeDeclaration()
+                                           : candidate.native && candidate.declaration != nullptr;
+        if (candidate.form != Candidate::Form::OperatorRule && candidate.native &&
+            nativeDeclaration) {
+            const std::string &uri = candidate.nativeUri;
+            const bool ruleHeld    = [&] {
+                if (!uri.empty()) {
+                    // One native URI can publish several written overloads (`slice` has a four-
+                    // and a five-argument form under `std:op/slice_sub`). A rule and a declaration
+                    // are one candidate only when they also state the same signature; a
+                    // differently shaped declaration is another overload and stays, even though
+                    // the rule shares its URI.
+                    return std::any_of(
+                        ruleShapes.begin(),
+                        ruleShapes.end(),
+                        [&](const auto &shape) {
+                            if (shape.first != uri) {
+                                return false;
+                            }
+                            if (shape.second == nullptr || candidate.signature == nullptr) {
+                                return true;
+                            }
+                            return sameSignatureShape(shape.second, candidate.signature);
+                        });
+                }
+                // A declaration read from an imported module's fallback map can stand without
+                // its written `from` URI; its written signature is then what names the group rule
+                // that implements it.
+                if (candidate.signature == nullptr) {
+                    return false;
+                }
+                return std::any_of(
+                    ruleSignatures.begin(),
+                    ruleSignatures.end(),
+                    [&](const FunctionType *sig) {
+                        return sameSignatureShape(sig, candidate.signature);
+                    });
+            }();
+            if (ruleHeld) {
+                continue;
+            }
+        }
+        merged.push_back(std::move(candidate));
+    }
+    return merged;
 }
 
 camel::core::type::Type *OverloadCandidates::rangeValueType() const {

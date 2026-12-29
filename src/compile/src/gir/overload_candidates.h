@@ -43,9 +43,8 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
         const camel::core::type::type_vec_t &normTypes, bool declaringModules,
         std::optional<camel::core::OperId> operatorRef = std::nullopt) override;
 
-    std::vector<camel::compile::typecheck::Candidate> declaringModuleNameCandidates(
-        const std::string &name, const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes) override;
+    std::vector<camel::compile::typecheck::Candidate> mergeRuleDeclarations(
+        std::vector<camel::compile::typecheck::Candidate> candidates) const override;
 
     bool
     isOperatorGroupName(const camel::core::module::Module &user, const std::string &name) override;

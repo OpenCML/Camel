@@ -96,6 +96,12 @@ std::vector<Candidate> DeclarationCandidates::operatorCandidates(
         ->operatorCandidates(user, group, withTypes, normTypes, declaringModules, operatorRef);
 }
 
+std::vector<Candidate>
+DeclarationCandidates::mergeRuleDeclarations(std::vector<Candidate> candidates) const {
+    return rest_ != nullptr ? rest_->mergeRuleDeclarations(std::move(candidates))
+                            : std::move(candidates);
+}
+
 bool DeclarationCandidates::hasProgramOperatorOverloads(const std::string &group) {
     return rest_ != nullptr && rest_->hasProgramOperatorOverloads(group);
 }
