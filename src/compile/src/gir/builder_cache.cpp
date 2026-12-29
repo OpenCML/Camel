@@ -1215,6 +1215,11 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
     if (program_ == nullptr || unit.module == nullptr) {
         return;
     }
+    // The names the module brings to its importers are read from the module's export view:
+    // build it here, when the declaration interface is final, so the operator lookups of every
+    // importer and the interface readers read that one list instead of walking the program's
+    // export table and the module's own table again for each lookup.
+    exports().freezeExportView(*unit.module);
     auto &info                                          = program_->cacheUnits_[&unit];
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
     const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);

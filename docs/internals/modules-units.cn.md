@@ -36,6 +36,8 @@
 
 `Context::importModule`：空名字是内建模块；相对写法按导入者自己的点分名字展开；路径依次在导入者目录、`-I` 根（命令行次序）、`CAMEL_PACKAGES`、标准库、可执行文件与安装根旁的 `stdlib` 中找；`.cmo` 经 `loadCmoModule` 核对 ABI 版本后创建（见 [values-memory.cn.md](values-memory.cn.md) 第 10 节），源文件交内核创建 `UserDefinedModule`。找不到的诊断列出搜过的每一处。
 
+**导出视图**：模块留的是给导入方看的名字，实体不存这里——一个导出函数的图属于一个程序，在 `ProgramExports` 里。视图（`Module::ExportView`）是"本程序为该模块导出的名字，其后是模块自己、未被前者遮住的名字"，并带算子组索引（`group` 与 `group#k` 各自归哪几个名字）。`Builder::freezeDeclaredInterface` 在单位接口定稿时建一次，此后每导出一个名字追加一次；没有接口可定稿的 C++ 模块由第一个读者建。`ProgramExports::forEachExportedEntity` 与 `exportedOperatorOverloads` 从视图读：每个名字先问本程序的表，落空再问模块自己的。`exportedEntity` 的单名合并查法不变。
+
 **装载接口**：内核拥有 `UserDefinedModule`，读源码、建构造树、编进图是编译器的事，经 `SourceModuleLoader`：`attach` 给模块不透明的前端状态；声明与构造树阶段（读源码、建构造树、`declare`）；建图（入口程序、库、以某函数为入口的程序）；只读查询（导出函数、是否声明某函数、记号位置）；`encodeProgram` 把图写进运行时的程序，`definitionGraph` 取库函数的定义图。编译器连同遍声明的读取器作为 `CompilerService` 由 `camel_install_compiler` 发布，宿主经 `camel_install_compiler_provider` 交给内核，第一次需要编译 Camel 模块时才安装（见 [overview.cn.md](overview.cn.md)、[host-tools.cn.md](host-tools.cn.md)）。
 
 ## 5. 编译单位
