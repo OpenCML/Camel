@@ -1337,3 +1337,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 
 ## 2026-12-30T02:52+08:00 1127 旧枝判：内容已在尖，不合并，删本地旧枝
 - `lane/C-1216-1127-body-resource-one` @ `d22587b261`（12 小时没人动，警报）：卡 C-1216-1127 已关；内容已在尖——`9f4c811c14`「typecheck: read a function body's resources in one reader」同题同量（5 文件 +389/−399），`body_reader.h` 与 `err_rule_rhs_closure_let_prints.cml` 与枝逐字节同，AST 行在尖（`ast_hashes.txt:5012`）。旧枝是换底前那份，无工作树占用 → 不合并，已 `git branch -D`（本地枝删，内容在 integration，develop 快进后不留名）。
+
+## 2026-12-30T03:20+08:00 批 38 落定 a6f062267032（1164+1152）；批 39＝626+1170 等 1170 改后读数
+- 批 38：`BATCH_EXIT=0`，落点 `a6f062267032`（parents `43219f0779 56f0c47ef7`），merged 1164（`lane/C-1216-1164-c2-training-cpu-leg`）＋1152（`lane/C-1216-1152-const-eval-fold`），builds 1（1103.4 s）、total 1919.1 s、26 文件 +1182/−273；两枝 is-ancestor rc=0；moved-entries：构建期间尖动两次（f8a6611919f→4f248b5d3d98→43219f0779ab，只动非构建输入），条目表 9048→9051（+3：compile.static_expansion/static_comprehension_body、para.handoff/fault_independent_work ×2）；seat 树净。
+- 关卡：C-1216-1164（red-tests）与 C-1216-1152（frontend-dedup）关。
+- 批 39＝626＋1170：626@`510a6a5dc6` 对落点 merge-tree rc=0（tree `cb44440d2c53`）；1170 已按 D-1230-22 移用例：枝 `0f86e0b631fd`（底 `43219f0779`，1 笔 2 文件 +428）——`test/plans/feat/compile/module_cache_stdlib_imports.plan.toml`（tier fast、tool node）＋`test/cases/compile/module_cache_stdlib_imports/stdlib_imports.mjs`，旧 `test/tools/module-cache-stdlib-imports.test.mjs` 已删；merge-tree rc=0（tree `087f36ff307a`）；等 lane 点名读数。

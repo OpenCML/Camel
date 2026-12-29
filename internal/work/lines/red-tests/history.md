@@ -1313,3 +1313,8 @@ odeBlockedByFaultFrom 改每次调用带 visited 的迭代遍历（保持 marked
   旧 66e2deeb9f：blocked1 墙 173.16 s、user+sys 59.94 s、pass:std::nvm 172.196 s/59.595 s CPU、compile 0.455、tiles::compile 0.145（负载 98.50→92.76）；blocked2 墙 185.48 s、60.13 s、182.654 s/59.777 s、compile 1.652、tiles::compile 0.293（93.74→99.43）；normal1 2.29 s（std::nvm 0.075 s）、normal2 1.16 s（0.099 s），rc=0。
   新（旧底＋同内容补丁装）：blocked1 墙 4.00 s、0.38 s、std::nvm 0.203 s/0.017 s、compile 2.029、tiles::compile 0.989（126.83→126.52）；blocked2 墙 2.13 s、0.33 s、std::nvm <0.05 s、compile 1.860、tiles::compile 0.074（126.32→126.32）；normal1 2.69 s（0.274 s）、normal2 1.38 s（<0.05 s），rc=0。
   终装（枝尖 ab18d94961）：blocked1 墙 3.90 s、0.38 s、std::nvm 0.047 s/0.016 s、compile 3.524、tiles::compile 0.097（167.96→168.44）；blocked2 墙 1.06 s、0.29 s、std::nvm 0.016 s/0.013 s、compile 0.820、tiles::compile 0.041（168.44→168.44）；normal1 2.30 s、normal2 3.19 s，rc=0（负载 168）。变的是 pass:std::nvm（172/183 s → 0.20/0.05 s）；新装负载更高（126–169 对 92–102）仍快 40 倍以上；compile/tiles::compile/teardown 未变；两装诊断同文。
+
+## 2026-12-30T02:32+08:00 关卡 C-1216-1164（a6f0622670）：修后 c2 收尾腿 16.18 s（原 169–196 s）：穿无指令只走 nodeRunsNoInstruction、标记回传只 absorbMarksFrom，回传/早退路径不再走旧递归；故障不变；-Changed 对表 NEW 0；批 38 落 a6f062267032。
+
+## 2026-12-30T03:20+08:00 关卡 C-1216-1164（批 38 落 a6f062267032）
+- c2_training_cpu_cuda 收尾 CPU 拒绝腿：修后 16.18 s（原 169.44 s；b280 装 191.59 s）；单独同命令 blocked 腿墙 4.00/2.13 s、终装 3.90/1.06 s；故障不变、pass:std::nvm 0.047 s；旧递归删净（fault_propagation.h 0 处 visited）；-Changed 对表 NEW 0；批 38 落 `a6f062267032`。
