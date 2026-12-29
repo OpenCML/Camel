@@ -2501,3 +2501,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - lane-p6-audit 探针（基线装 `5646cf3e245b`，无改动）：`framed_faults_nodepth.cml`（仅删 :58）FAULT=none 六后端全 exit 0、stdout 同 `62\n14\n14\n58\nIndexOutOfRange\nDivisionByZero\nDivisionByZero\n62\n58\nisolated\ndone\n`；FAULT=index|rem|div|depth 四后端 exit 1、位置 `14:14`/`22:14`/`30:20`/`38:44` 与 plan 逐字相符 → 25 红根因只 `try { depth }` 一处。
 
 ## 2026-12-30T04:21+08:00 关卡 C-1216-1110（ffdd73d363）：jvp 提升闭包按名拒（1110 枝 acf3250a17）；读数 1221/1200/14/6 known/2 slow 判边界 flaky、NEW 0；批 40 落 ffdd73d3634d。
+
+## 2026-12-30T04:34+08:00 关卡 C-1216-1167（c2627b2b82）：批 41 落 c2627b2b82（4f48 合批提交：ffdd73d363＋cea5564224）；jit 循环故障 14 文件 +918/−177；3 条 prl_jit known_fail 随枝；读数 run8 jit_faults 46/43/0/3 XFAIL。
