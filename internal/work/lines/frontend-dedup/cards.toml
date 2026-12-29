@@ -12,3 +12,8 @@ done = "求值器里不再出现标准库函数名、按名特例删净；推导
 id = "C-1216-1159"
 do = "D-161 重开 1100（编号不复用，故此新号）：先让检查器对每处函数调用给出选定或明确的错（无记录/记录留空/NoMatch——循环导入时声明未建好）；再删 builder_call.cpp visitLinkNode 的兜底三段选择。删前先在兜底入口数：全层读数里还有哪些调用走到它、各是哪一类，到零才删。"
 done = "兜底入口计数到零（附全层读数与分类）；记录补齐或明确错覆盖每处调用；三段选择与辅助函数删净（同一件事只在做一处）；规则 29/30；guards/AST/traces；读数对届时表；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1163"
+do = "默认值补齐只由检查器决定：数组/元组/结构体字面量的函数类型位置也记 filledDefaults，建图只照记录造值；删 builder_expr.cpp slotOf、builder_calls.cpp filledNameInType 的判定与 rejectFillWithoutDefault 的重算。先确认检查器在这些位置拿得到位置类型，拿不到写差哪一步再动。"
+done = "现有补齐用例全绿、诊断文字不变、净删行；只剩检查器一处记录（6.4）；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
