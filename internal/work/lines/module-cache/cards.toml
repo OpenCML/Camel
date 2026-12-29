@@ -33,3 +33,8 @@ done = "p_opt 热跑 forEachExportedEntity/导出视图段 40.3 ms 降到可忽�
 id = "C-1216-1135"
 do = "缓存体块 declarationFacts 记的是写体进程全局 attr 集编号，命中读回不重建 → warm 读 declaration_tags/rule_of 为空（#vjp 跨单位探针冷 tags=1 热 0）。按 key 身份+值内容序列化、读回重建 attr 集、抬体版本；规则按名与普通标签都覆盖；warm 与冷同。"
 done = "warm 命中后 declaration_tags/rule_of 与冷一致（#vjp 探针 warm tags=1、rule_vjp=true）；旧缓存拒读或重编；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1165"
+do = "程序自己的 graph.placeholder 角色未断言（export 只断言 module.has_program 的非程序形状）；补程序形状下该角色断言；接口行：函数 A 引用函数 B 的成员 → A 的叶子带上它。"
+done = "export 的程序形状分支断言该角色；接口行一例（A 引用 B 成员 → A 的叶子带它）；对表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

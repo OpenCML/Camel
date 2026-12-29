@@ -1284,3 +1284,8 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 
 ## 2026-12-29T23:15+08:00 C-1216-1164 开（red-tests，after 397 的 gpu 观测）
 - D-1229-174/175 两次单跑：c2_training_cpu_cuda 收尾 CPU 拒绝腿（c2_training.py:176 check_checkpoint_failure，--devices cpu steps=1 tiles::compile std::nvm，期望 exit 1）在 180 s 被切；b280 装 191.59 s（install=retained/merge-seat-2-2708786034 按指纹）、66e2e 装 195.76 s（install=retained/promotion/66e2deeb9f），负载 before/after ~103–110，CPU 时间 54.5/53.0 s，前段仅 ~12–16 s。66e2e 在 398 gpu 观测绿、现同负载也超时。判据：仍超时→开卡；嫌疑批 32 四枝（默认值补齐 1114、规则标签按名 1087、检查器去重 1151、顶层函数按名 1108）；先查该腿停在编译还是运行（merge-seat-1 在计时包装）。
+## 2026-12-29T23:25+08:00 C-1216-1164 根因（lane-p6-audit 读 merge-seat-1 读数）
+- 不是编译、不是时限：运行期 fault 传播指数递归——src/stdlib/std/exec/include/camel/execute/fault_propagation.h 
+odeBlockedByFaultFrom（90-98 行）无 memo/visited、每节点分配 vector；fault 后 aultGateSkipsNode 对每条后续指令再走；共享前驱 DAG 路径数爆掉。计时（66e2e 装、load 89→82）：blocked 腿 159.04 s 墙/59.9 s CPU（pass:std::nvm 157.36 s，compile 0.38 s）；去链接 normal 腿 0.09 s。gdb 栈 ≥24 帧同函数。两装同栈 → 批 32 四枝解除嫌疑；blame 017d465441（12-18）。
+- 修：
+odeBlockedByFaultFrom 改每次调用带 visited 的迭代遍历（保持 marked ∪ 可达 marked 前驱；Order 跳/非 Gate 跳 Control）；不动 FaultState/executionPredecessorsOf；旧递归删净；不抬 180 s。

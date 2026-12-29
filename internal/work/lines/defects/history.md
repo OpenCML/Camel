@@ -2415,3 +2415,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 读数：新底 Release 67/67 四后端（run `58024`）；Debug `30d7` 两红是 1158 撤掉的 `0332` 路径（新底 Release 复绿，预期 67/0）；规则 29：唯一新期望 `rule_name_value` `expect_stdout_exact = "add_k\n42\n"`，无既有期望改动；规则 30：规则绑定 mark 只 FUNC 一处、`Rule` 值类型只 `ruleBindingValueType` 一处、tuple 文本只 `constasText` 一 walk、`declarationTypeOf` 一 helper 供四处。
 - 626 在该尖跑 Debug 27 条 counts（改前/改后）与两 plan Release → 交回排批 34。
 ## 2026-12-29T22:39+08:00 关卡 C-1216-1133（e31240f397）：落 e31240f397（3 笔 6 文件 +69/-13）；新底 Release 67/67 四后端；Debug 旧红归 1158 撤的 0332；规则 29 新期望 1 条、无旧期望改；626 该尖跑 27 条。
+
+## 2026-12-29T23:25+08:00 1157 / 1161 交回与批次；1145 读数核到；1165 开卡
+- **1157（lane-rule-engine-b）**：枝 2ede13ad4c（底 bef9111650，换底后树净；merge-tree 对 22c86 rc=0）；原交回 8 条点名四后端全绿、AST 整表重录 6567 行、guards/traces 0；进入批 34（与 1161 一起，run 40464-20261229232035）。通道撤销 D-1229-178 的「补对表」要求。
+- **1161（lane-kernel-tidy）**：枝 c96e4fd6a4（底 bef9111650，5 文件 +51/-36）；-AsMerge 215/211/4（known 1, new 3 = 1162 D 的 seal 错，归 1162）；1161 改的 4 条全绿、fig5 mnist 删；规则 29 四条（3 处 with→context 措辞、d6_rgir_port_names 收紧、删一条；无放宽）；guards/doc-links/traces/AST 6566/0；进批 34。1088 未碰 7 例原因＝33 计划点名 fast 层不含那 7 计划。
+- **1145（lane-nvm-residual）**：枝 159f80619d（底 66e2deeb9f，1 笔 2 文件 +50/-17）；-Changed run 20261229_204950_60856_q941：1359/1348/3/8，[NEW] 0 against promotion 392，3 红在 390/392 表内；点名 envtable 8/8 pass（1b 711.90 ms、1c 277.32 ms）；guards 0、doc-links 0、traces 0、AST 未动、merge-tree 对 5cbcb45620 rc=0。底已旧（现尖 22c86）→ 换底后重读 -Changed 对 397 表 + envtable 8/8 点名，再交回排批 35。
+- **1165 开卡（module-cache，窄缺陷）**：program 自己的 graph.placeholder 角色未断言（export 只断言 module.has_program 的非程序形状）；补程序形状断言；接口行：函数 A 引用函数 B 的成员 → A 的叶子带上它。
