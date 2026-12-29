@@ -1,0 +1,32 @@
+id = "compile.module_cache_stdlib_imports"
+tier = "fast"
+tags = ["feat", "compile", "module-cache", "stdlib"]
+desc = "Every standard library module imported alone, on the cache switched off, cold and warm: the three runs must agree on the exit code, the diagnostics and the output; the exported names the probe imports are the unit record's list; the warm run hits the unit and leaves its record as the cold run wrote it"
+
+build = ["release"]
+
+# The case is `test/cases/compile/module_cache_stdlib_imports/stdlib_imports.mjs`. It reads the module list from the
+# install's standard library (the flat `*.cml` files and the ruleset modules), reads each module's
+# exported names from the record's declaration catalogue, and runs the probe -- `import { names }
+# from <module>` -- three times: `--no-cache`, cold under a fresh `--cache-root-only --cache-dir`,
+# and warm on the same root. A module the install's precompile kept no record for is tried by a
+# discovery run first: the units the cache refuses to write and the module the rulesets fixture
+# refuses to import have no record to compare and are reported as such, and their three runs must
+# still agree.
+#
+# The reading that decides is CPU time, not wall clock: the runner's margin rule fails a test whose
+# own CPU time exceeds a quarter of its timeout. A debug build's install read 40 s of CPU for the
+# 52 modules' three runs and the discovery runs; the bound below is 600 s, so a reading would have
+# to reach 150 s of CPU -- nearly four times the debug figure and well past the release reading --
+# before the rule trips.
+[[tests]]
+name = "imports.three_runs"
+desc = "52 stdlib modules, each imported by name on the cache off, cold and warm: exit codes, diagnostics and output agree; cold and warm write and then reuse the record's declaration catalogue; the warm run hits the unit and rewrites no record"
+kind = "behavior"
+tool = "node"
+case = "../../../cases/compile/module_cache_stdlib_imports/stdlib_imports.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-stdlib-imports:"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 600000

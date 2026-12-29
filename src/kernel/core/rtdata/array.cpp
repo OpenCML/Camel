@@ -1847,14 +1847,58 @@ void Array::updateRefs(
         // A compact block holds pure data only: no reference to relocate.
         return;
     }
-    if (typeInfo == nullptr || typeInfo->code() != TypeCode::Array) {
+    // The mark walk carries the array's static type. A value that is no longer on that walk (a
+    // dead value the count check is following) carries its element type itself; read it there
+    // rather than declining the trace, so the held references are still named.
+    const bool storedType = typeInfo == nullptr;
+    if (!storedType && typeInfo->code() != TypeCode::Array) {
         return;
     }
-    const auto *arrayType       = static_cast<const type::ArrayType *>(typeInfo);
-    const type::TypeCode elemCode = arrayType->elemTypeCode();
-    const type::Type *elemType    = arrayType->elemType();
+    if (storedType && elemType_ == nullptr) {
+        return;
+    }
+    const auto *arrayType = storedType ? nullptr : static_cast<const type::ArrayType *>(typeInfo);
+    const type::TypeCode elemCode = storedType ? elemTypeCode_ : arrayType->elemTypeCode();
+    const type::Type *elemType    = storedType ? elemType_ : arrayType->elemType();
 
     if (fixedArray_ != nullptr) {
+        if (storedType) {
+            // The stored-type trace is a count-check walk, not a mark walk: the backing store is
+            // still a holder the array gives up, and the elements are held by the array whichever
+            // storage they live in. Name the store as a reference, then follow its slots in place.
+            fixedArray_ = static_cast<FixedArray *>(relocate(
+                fixedArray_,
+                typeInfo,
+                rtdata::RefTraceInfo{
+                    .owner     = this,
+                    .ownerType = typeInfo,
+                    .slotType  = typeInfo,
+                    .ownerKind = "Array",
+                    .slotName  = "fixedArray",
+                    .slotIndex = rtdata::RefTraceInfo::npos,
+                }));
+            dataPtr_    = reinterpret_cast<std::byte *>(fixedArray_->data());
+            if (!type::isGCTraced(elemCode)) {
+                return;
+            }
+            rtdata::Object **refArr = reinterpret_cast<rtdata::Object **>(fixedArray_->data());
+            for (size_t i = 0; i < fixedArray_->size(); ++i) {
+                if (rtdata::Object *&ref = refArr[i]) {
+                    ref = relocate(
+                        ref,
+                        elemType,
+                        rtdata::RefTraceInfo{
+                            .owner     = this,
+                            .ownerType = typeInfo,
+                            .slotType  = elemType,
+                            .ownerKind = "FixedArray",
+                            .slotName  = {},
+                            .slotIndex = i,
+                        });
+                }
+            }
+            return;
+        }
         rtdata::Object *newPtr = relocate(
             fixedArray_,
             typeInfo,

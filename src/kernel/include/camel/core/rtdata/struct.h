@@ -409,6 +409,11 @@ class Struct : public rtdata::Object {
         if (isView()) {
             return; // pure data has no references
         }
+        // A dead value is followed without the slot's type; the layout its writes recorded still
+        // names the fields it holds.
+        if (type == nullptr) {
+            type = type_;
+        }
         if (!type || type->code() != type::TypeCode::Struct)
             return;
         const type::StructType *structType = static_cast<const type::StructType *>(type);
