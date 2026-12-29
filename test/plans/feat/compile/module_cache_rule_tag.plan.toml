@@ -1,0 +1,27 @@
+id = "compile.module_cache_rule_tag"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A rule tag whose argument is a declaration of another unit: `holder` declares `#vjp(square_rule)` on `scale`, with `square_rule` declared in `rulelib`; the rule gives 10 * dy while the derivative of `scale`'s body would give 2 * x * dy. The cache-off, cold and warm runs print the same gradient, value and `used` reading on the fvm and nvm back ends; the warm run takes both units from the cache; the encoder writes rule references by name and holds no rule tag by a placeholder declaration. The declaration facts of `scale` (one tag, and `rule_of` the graph of `square_rule`) are read with the cache off and in the cold run."
+build = ["release"]
+
+# The case is `test/tools/module-cache-rule-tag.test.mjs`; the fixture is
+# `test/cases/compile/module_cache_rule_tag/`. The reference table of `scale`'s graph names a
+# declaration of another unit, so the entry program's encode writes that rule reference by the
+# environment-table key: the unit's body is cacheable and the rule resolves to the loaded
+# `square_rule` graph in a cold run, a warm run and with the cache off. A rule tag whose target is
+# a declaration a cache hit left without a body and that no table names is refused by the encoder,
+# never resolved to a placeholder. `facts.cml` reads the declaration facts in the cache-off and
+# cold runs: they are facts of the compiled declaration, and a warm run's loaded body does not
+# carry them yet (the cache body holds the declaration facts set of the writing process).
+
+[[tests]]
+name = "rule_tag.cold_and_warm"
+desc = "a rule tag whose rule is declared in another unit resolves to the rule graph in the cache-off, cold and warm runs on the fvm and nvm back ends: the gradient is the rule's 10.0 and the same line is printed in all three runs, the cache-off and cold runs read one declaration tag and the graph of `square_rule` as `rule_of`, the warm run takes both units from the cache and refuses no entry, and the encoder writes rule references by name with none held by a placeholder declaration"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-rule-tag.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-rule-tag: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 360000

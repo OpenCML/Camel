@@ -1584,6 +1584,10 @@ eca0d7db3dc0910b ok test/cases/compile/module_cache_capture_names/one/x/x.cml
 47c1468436e4cee2 ok test/cases/compile/module_cache_rule_heads/a/one.cml
 da5073afeb238955 ok test/cases/compile/module_cache_rule_heads/b/lib.cml
 5bba91c4bf776725 ok test/cases/compile/module_cache_rule_heads/b/one.cml
+a8b8157bee7a8dbb ok test/cases/compile/module_cache_rule_tag/facts.cml
+507f077412f1025a ok test/cases/compile/module_cache_rule_tag/holder.cml
+f2f968dbd8e0184f ok test/cases/compile/module_cache_rule_tag/main.cml
+5a49d504066ba274 ok test/cases/compile/module_cache_rule_tag/rulelib.cml
 0f5fb9d3a75f4ec1 ok test/cases/compile/module_cache_same_name/main.cml
 9960b17733fa39b3 ok test/cases/compile/module_cache_same_name/a/lib.cml
 fb4adf5e47617b27 ok test/cases/compile/module_cache_same_name/a/one.cml

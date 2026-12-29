@@ -293,6 +293,11 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
             owner.addRuleGraphRef(graph->id());
         }
     }
+    for (size_t i = 0; i < sourceGraph->refs().size(); ++i) {
+        if (sourceGraph->isNamedRef(i) && (sourceGraph->refRoles(i) & kGraphRefRule) != 0) {
+            owner.addRuleGraphNameRef(sourceGraph->refName(i));
+        }
+    }
     for (GraphId graph : sourceGraph->lineageRefs()) {
         owner.addLineageRef(graph);
     }
@@ -543,6 +548,9 @@ DraftGraphCloneResult cloneDraftGraphIntoDraftImpl(
     }
     for (GraphId graph : sourceDraft.ruleGraphs()) {
         owner.addRuleGraphRef(graph);
+    }
+    for (camel::core::SymId name : sourceDraft.ruleNames()) {
+        owner.addRuleGraphNameRef(name);
     }
     for (GraphId graph : sourceDraft.lineageRefs()) {
         owner.addLineageRef(graph);

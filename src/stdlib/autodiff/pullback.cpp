@@ -122,12 +122,13 @@ bool isDeviceBlockOfTilesCompile(std::string_view uri) {
 ::Function *ruleOfGraph(
     const rt::Program *program, const rt::GCGraph *graph,
     const camel::runtime::EnvTable *valueTable = nullptr) {
-    if (program == nullptr || graph == nullptr || !hasRule(graph)) {
+    if (program == nullptr || graph == nullptr || !hasRule(program, graph)) {
         return nullptr;
     }
-    // The first graph the declaration names is the rule (`#vjp(rule)` has one parameter).
-    const rt::GCGraph *ruleGraph = graph->ruleGraphs().front();
-    if (ruleGraph == nullptr) {
+    // The first graph the declaration names is the rule (`#vjp(rule)` has one parameter); the
+    // program answers a rule argument written by name in the table the graph reads its names in.
+    const std::vector<rt::GCGraph *> rules = program->ruleGraphs(*graph);
+    if (rules.empty() || rules.front() == nullptr) {
         return nullptr;
     }
     const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*program, graph);
@@ -2084,8 +2085,8 @@ bool ForwardRewrite::carriesFunctionValue(gc_node_ref_t call) const {
     const auto evident = [&](gc_node_ref_t node) { return evidentFunction(node).graph != nullptr; };
     // A macro, and a function with a derivative rule of its own, are not differentiated
     // through their bodies.
-    const auto opaque = [](const auto *graph) {
-        return graph == nullptr || graph->isMacro() || hasRule(graph);
+    const auto opaque = [this](const auto *graph) {
+        return graph == nullptr || graph->isMacro() || hasRule(draft().program(), graph);
     };
     GCGraph *graph  = nullptr;
     auto withInputs = draft().withInputsOf(call);
@@ -4346,11 +4347,11 @@ std::optional<gc_node_ref_t> ForwardRewrite::rewriteIndirectCall(gc_node_ref_t c
         for (gc_node_ref_t input : draft().normInputsOf(call)) {
             inputs.push_back(input);
         }
-        if (hasRule(graph)) {
+        const rt::Program *home = draft().program();
+        if (hasRule(home, graph)) {
             FunctionType *type = graph->funcType();
             // A bind's rule is the rule of the graph it names: no function value stands for the
             // bind, so the graph is asked through the value it would be.
-            const rt::Program *home = draft().program();
             ::Function *rule = function != nullptr && home != nullptr && home->context() != nullptr
                                    ? ruleOf(function, *home->context())
                                    : ruleOfGraph(
@@ -4557,7 +4558,7 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
     if (!carriesFlow || callee->isMacro()) {
         return;
     }
-    if (hasRule(callee)) {
+    if (hasRule(draft().program(), callee)) {
         // The declaration has a custom rule (`#vjp(rule)`): the call computes its ordinary
         // value as it is, and the rule, not the body, gives the gradient. The call is a site
         // the backward pass replaces (visitRuleSite), as a call through a function value is.

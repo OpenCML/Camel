@@ -28,7 +28,7 @@
 6. 变换只造一次：`vjp`、`grad` 把变换写在函数体里而不是交出的闭包里；`transpose` 的结果按源图缓存（`TransposeMemo`）。
 7. 图上不存来历：哪个实参是切向由 `Lift` 的参数表约定；唯一标记是 `jvp` 在提升的循环上写的 `tangent.pairs`（`loop_pairs.h#kTangentPairsKey`）。
 8. `split` 的残差读自图不读自类型；前向半的值越过缝，后一半不重算；`#recompute` 只改跨缝的个数，值逐位相同，只重算纯节点。
-9. 线性不进类型系统：`transpose` 拒绝没有转置规则的算子，因此只有线性函数被转置。规则标签只能贴在声明处，事实是规则函数的图引用（`kGraphRefRule`）；贴了标签的函数用标签给的规则，优化器内联不展开它。
+9. 线性不进类型系统：`transpose` 拒绝没有转置规则的算子，因此只有线性函数被转置。规则标签只能贴在声明处，事实是规则函数的图引用（`kGraphRefRule`）；参考表里这个引用按名写（规则是环境表命名的声明时），`Program::ruleGraphs` 按图读名解析，事实本身仍存图号。贴了标签的函数用标签给的规则，优化器内联不展开它。
 10. 求导库带着自己的规则集（`vjp.cml` 导入 `rulesets.jvp`、`rulesets.transpose`，`test/cases/compile/transforms/vjp_carries_its_ruleset.cml` 守）；C++ 引擎只作对照，库能求导的算子不得少于引擎，两者答数不同以库为准。
 
 tiles：

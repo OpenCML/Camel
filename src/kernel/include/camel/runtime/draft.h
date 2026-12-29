@@ -778,10 +778,15 @@ class GraphDraft : public camel::graph::Graph {
     const std::vector<GraphId> &dependencies() const { return dependencies_; }
     const std::vector<GraphId> &subGraphs() const { return subGraphs_; }
     const std::vector<GraphId> &staticGraphRefs() const { return staticGraphRefs_; }
-    /// The graphs a declaration tag of the graph's declaration names (a derivative rule): kept
-    /// in the reference table so that they are part of the program, and read back by the pass
-    /// that owns the tag.
+    /// The graphs a declaration tag of the graph's declaration names (a derivative rule), held by
+    /// value: kept in the reference table so that they are part of the program, and read back by
+    /// the pass that owns the tag.
     const std::vector<GraphId> &ruleGraphs() const { return ruleGraphs_; }
+    /// The environment-table keys the rule entries of the graph's declaration name (`kGraphRefRule`
+    /// by name): a rule whose argument is a declaration the tables name is written by that key and
+    /// holds no graph here; the key is resolved where the graph reads its names (the program the
+    /// graph runs in), the same answer a by-name direct call gets.
+    const std::vector<camel::core::SymId> &ruleNames() const { return ruleNames_; }
     /// The graph this draft was lifted from, empty when it was not lifted: `jvp` writes it on the
     /// graph it builds from a primal, and it survives into the encoded graph's reference table.
     const std::vector<GraphId> &lineageRefs() const { return lineageRefs_; }
@@ -1639,6 +1644,8 @@ class GraphDraft : public camel::graph::Graph {
     void addSubGraph(GraphId graph);
     void addStaticGraphRef(GraphId graph);
     void addRuleGraphRef(GraphId graph);
+    /// Records a rule named by environment-table key (`kGraphRefRule` by name), once per key.
+    void addRuleGraphNameRef(camel::core::SymId name);
     void addLineageRef(GraphId graph);
 
     /// Encodes the draft into a graph. The by-value references become the target graphs
@@ -1659,23 +1666,29 @@ class GraphDraft : public camel::graph::Graph {
     void bindForwardReferences(GCGraph *graph, const Program &program) const;
 
     /// The by-name entries of the reference table an `encode` of this draft builds, in its order:
-    /// the names its live nodes call by and the environment-table keys of the function values its
-    /// static slots hold written by name (`Function::nameSym()`). `live`, when given, is the slot
-    /// table the encode keeps (`liveStaticSlots`), so the entries are exactly the values the new
-    /// graph holds; a draft encoded whole passes none and still counts its live nodes. The decoded
-    /// reference table is only the index of the payloads (`payloadRefNames_`): a name it carries
-    /// that no live node calls and no live slot holds is a name the graph read once and reads no
-    /// more. The name is the value's own: whether a node reads the slot as a value or calls it
-    /// does not decide the table, so a slot a commit keeps as a value (`keepValueHeldFunctions`)
-    /// still carries its keys -- the same walk, and the same entries, as the draft's own encode.
+    /// the names its live nodes call by, the environment-table keys of the function values its
+    /// static slots hold written by name (`Function::nameSym()`), and the keys its rule entries
+    /// name (`ruleNames`, `kGraphRefRule`; a rule tag is a fact on the declaration, kept while the
+    /// draft carries the tag, not a name a live node calls). `live`, when given, is the slot table
+    /// the encode keeps (`liveStaticSlots`), so the entries are exactly the values the new graph
+    /// holds; a draft encoded whole passes none and still counts its live nodes. The decoded
+    /// reference table is only the index of the payloads (`payloadRefNames_`): a callee name it
+    /// carries that no live node calls and no live slot holds is a name the graph read once and
+    /// reads no more. The role says what the name is read for: a callee key is `kGraphRefCallee`,
+    /// a function constant's key `kGraphRefStatic`, a rule's key `kGraphRefRule`; a key used for
+    /// two of them is one entry carrying both roles. The name is the value's own: whether a node
+    /// reads the slot as a value or calls it does not decide the table, so a slot a commit keeps
+    /// as a value (`keepValueHeldFunctions`) still carries its keys -- the same walk, and the same
+    /// entries, as the draft's own encode.
     std::vector<GCGraphRef> namedReferenceEntries(const std::vector<bool> *live = nullptr) const;
 
     /// Visits every name this draft resolves through its environment table: the names its nodes
-    /// call by and the environment-table keys of the function values its live static slots hold
-    /// written by name, as `namedReferenceEntries`. One place answers "which names does this graph
-    /// resolve" beside `GCGraph::forEachNamedReference`, so a reader that follows names asks this
-    /// and not the nodes alone: a by-name function value is no node's callee. The visitor receives
-    /// the encoded key.
+    /// call by, the environment-table keys of the function values its live static slots hold
+    /// written by name, and the keys its rule entries name (`ruleNames`), as
+    /// `namedReferenceEntries`. One place answers "which names does this graph resolve" beside
+    /// `GCGraph::forEachNamedReference`, so a reader that follows names asks this and not the
+    /// nodes alone: a by-name function value is no node's callee, and a rule is no node's callee
+    /// either. The visitor receives the encoded key.
     template <typename Visitor>
     void forEachNamedReference(Visitor &&visit, const std::vector<bool> *live = nullptr) const {
         for (const GCGraphRef &entry : namedReferenceEntries(live)) {
@@ -2004,6 +2017,7 @@ class GraphDraft : public camel::graph::Graph {
     std::vector<GraphId> subGraphs_;
     std::vector<GraphId> staticGraphRefs_;
     std::vector<GraphId> ruleGraphs_;
+    std::vector<camel::core::SymId> ruleNames_;
     std::vector<GraphId> lineageRefs_;
 };
 

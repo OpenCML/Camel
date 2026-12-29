@@ -340,6 +340,30 @@ class Program final : public camel::core::rtdata::Object {
         }
         return refs;
     }
+    /// The graphs a declaration tag of `graph` names (`#vjp(rule)`, `#jvp(rule)`,
+    /// `#transpose(rule)`), in reference-table order: a by-value rule entry holds its graph, and a
+    /// by-name rule entry resolves its environment-table key in the table the graph reads its names
+    /// in (the same answer a by-name direct call gets); a key that resolves to nothing is left
+    /// out. A tag whose argument is a declaration the tables name is written by name, so the rule
+    /// is the graph the table names at the time of the read -- not a graph version held by value.
+    std::vector<GCGraph *> ruleGraphs(const GCGraph &graph) const {
+        std::vector<GCGraph *> rules;
+        const auto names = graph.refNames();
+        for (size_t i = 0; i < graph.refs().size(); ++i) {
+            if ((graph.refRoles(i) & kGraphRefRule) == 0) {
+                continue;
+            }
+            GCGraph *target = graph.refs()[i];
+            if (names[i] != camel::core::kEmptySym) {
+                target =
+                    calleeOfName(enclosingTable(dynamic_cast<const GCGraph *>(&graph)), names[i]);
+            }
+            if (target != nullptr && std::find(rules.begin(), rules.end(), target) == rules.end()) {
+                rules.push_back(target);
+            }
+        }
+        return rules;
+    }
     /// Calls `visitor` for every graph `graph` reaches: its reference-table entries (a nested entry
     /// to the body of an `#impl` function skipped, design principles 8.8), then each live node's
     /// callee. A static, callee or named-call entry to the body still reaches it.

@@ -1,0 +1,12 @@
+/**
+ * The rule of `scale` (declared in `holder`): `square_rule` returns 10 * dy, while the derivative
+ * of `scale`'s body would give 2 * x * dy, so a run tells which one the gradient used.
+ *
+ * `square_rule` is a declaration of this unit, so the reference table of `scale`'s graph names it
+ * by its environment-table key, not by a graph value: a unit's cache body can carry the key and
+ * the rule resolves through the tables in a cold run, a warm run and with the cache off.
+ */
+
+export func square_rule(x: float, dy: float) => float {
+    return 10.0 * dy
+}
