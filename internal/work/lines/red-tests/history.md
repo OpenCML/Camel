@@ -1263,3 +1263,7 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 
 ## 2026-12-29T20:10+08:00 1123 转 (b)、linear 恢复 known_fail 等 958
 - 1123（lane-moved-witness，枝 c215ad963c，底 a51d426a4a）：run 20261229_193315_65108_nxzp：cube 四后端 stdout 0.0/0.0（方向丢）→ (a) 不成立；linear nvm/fvm 报 958 旧墙 tensor:pick_at 无 rule（三个旧墙 not-a-data-node/parameter-value-not-promised/PassEffectOrder 均消失）；首趟 42780 漏 -Backends all 不算读数。裁：按 skeleton 6.1 补额外实参、值半不读切向；linear 枝上恢复 known_fail、等 958 落点后 rebase 复测，通过再按规则 29 摘。
+
+## 2026-12-29T20:30+08:00 1150 风险点：hotspot 的 thermal_step 是 #on(tiles::gpu(0)) 函数体、从主机调用；若入口上传写在 callee 图里则提级到不了
+- lane-loop-delivery：hotspot `thermal_step` 是 `#on(tiles::gpu(0))` 的**函数体设备单元、从主机调用**（`thermal_run` 未贴标，调用点在主机）；按现行 placement/hostBoundaryCall/planResidency 读法，这种调用的入口上传写在 callee 自己的图里、每次调用都执行（设备上已有状态块时运行时 no-op），不是 caller 的 LoopBody 段输入；若确认，`uploadControl` 提级改不到它，hotspot 三档步数仍 348/608/868。先跑探针 dump 定性。
+- 裁：先 dump 定性；若确认是 callee 图每调用一次的入口上传 → 1150 不改 placement/hostBoundaryCall/planResidency；本卡做完 uploadControl 提级（最小用例：循环外的值在循环体 if 臂内被段读，停在臂里）＋下载不动，hotspot 三档搬运次数如实记＋dump 证据＋「为什么提级到不了」报我转决策者定另开卡；若 dump 显示上传在 caller 的 LoopBody 段输入，就照卡做（提级后三档相同；零轮若因此传一次，只把该步断言放宽为「不多于一轮上传次数、无内核」）。
