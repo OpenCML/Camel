@@ -1702,6 +1702,71 @@ if (want('publish')) {
         const unmoved = git(repo, ['ls-remote', 'up', 'refs/heads/develop']).split(/\s+/)[0]
         check('a develop that is not an ancestor of the measured commit is refused, and the remote is left alone', refusedWith(refused, /not an ancestor/) && unmoved === side && lockFree(t), `${refused.err} remote=${unmoved}`)
     }
+    {
+        // The daily hook after a successful publish. The command is the real script in `--dry-run` mode,
+        // so the start decision is the script's own reading of the landed record's name and time, not a
+        // marker this fixture writes. The two refs differ only in that time.
+        const realRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+        const dailyTool = path.join(realRoot, 'scripts', 'daily-all.mjs')
+        const addRecordsRef = (ref, name, measuredAt) => {
+            const at = git(repo, ['rev-parse', 'HEAD'])
+            write(path.join(repo, 'internal/reports', name), JSON.stringify({ kind: 'daily-all', date: name.slice(0, 10), measured_at: measuredAt, tip: first }))
+            const sha = commitAll(repo, `the landed record ${ref}`)
+            git(repo, ['update-ref', `refs/heads/${ref}`, sha])
+            git(repo, ['reset', '--quiet', '--hard', at])
+            return sha
+        }
+        addRecordsRef('records-due', '2026-12-28-daily-all-d0e0000000.record.json', new Date(Date.now() - 21 * 3600 * 1000).toISOString())
+        addRecordsRef('records-not-due', '2026-12-29-daily-all-f5e0000000.record.json', new Date(Date.now() - 2 * 3600 * 1000).toISOString())
+        const dailyCommand = (ref) => `node "${dailyTool}" --worktree "{readingTree}" --tip "{sha}" --records-ref refs/heads/${ref} --no-fetch --dry-run --log-dir "{dir}/daily-all"`
+        const jobDirOf = (s, job) => path.join(s.state, 'promotion', job.id)
+        const readJobLog = (s, job, name) => {
+            const file = path.join(jobDirOf(s, job), name)
+            return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+        }
+        const waitForJobLog = async (s, job, name, pattern, ms = 20000) => {
+            const stop = Date.now() + ms
+            while (Date.now() < stop) {
+                const text = readJobLog(s, job, name)
+                if (pattern.test(text)) return text
+                await sleep(100)
+            }
+            return readJobLog(s, job, name)
+        }
+
+        const due = scenario()
+        promote('start', [...due.args, '--daily-all-command', dailyCommand('records-due'), '--publish'])
+        const dueJob = (await until(due, ended)).job
+        const dueLog = await waitForJobLog(due, dueJob, 'daily-all.log', /due:/)
+        check(
+            'a successful publish starts the daily script, and a landed record 21 hours old is due',
+            dueJob.phase === 'done' && dueJob.published?.sha === tip && /due:/.test(dueLog) && /not due/.test(dueLog) === false,
+            `${dueJob.phase} published=${JSON.stringify(dueJob.published ?? null)} log=${dueLog}`,
+        )
+
+        const fresh = scenario()
+        promote('start', [...fresh.args, '--daily-all-command', dailyCommand('records-not-due'), '--publish'])
+        const freshJob = (await until(fresh, ended)).job
+        const freshLog = await waitForJobLog(fresh, freshJob, 'daily-all.log', /not due/)
+        check(
+            'the same hook runs after a publish, and a landed record 2 hours old is not due',
+            freshJob.phase === 'done' && freshJob.published?.sha === tip && /not due/.test(freshLog) && /due:/.test(freshLog) === false,
+            `${freshJob.phase} published=${JSON.stringify(freshJob.published ?? null)} log=${freshLog}`,
+        )
+
+        const broken = scenario()
+        promote('start', [...broken.args, '--daily-all-command', '   ', '--publish'])
+        const brokenJob = (await until(broken, ended)).job
+        const brokenLog = readJobLog(broken, brokenJob, 'worker.log')
+        const brokenLines = brokenLog.split('\n').filter((line) => line.includes('[daily-all]'))
+        check(
+            'a daily command that cannot start costs the publish one log line and leaves it published',
+            brokenJob.phase === 'done' && brokenJob.published?.sha === tip &&
+                brokenLines.length === 1 && /could not start: the daily-all command is empty/.test(brokenLines[0]) &&
+                !fs.existsSync(path.join(jobDirOf(broken, brokenJob), 'daily-all.log')),
+            `${brokenJob.phase} published=${JSON.stringify(brokenJob.published ?? null)} lines=${JSON.stringify(brokenLines)}`,
+        )
+    }
 }
 
 }

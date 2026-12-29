@@ -2778,8 +2778,11 @@ function notFastForward(config, repo, developBefore, tip) {
  * one line to the job log and leaves the publication exactly as it was.
  */
 function startDailyAll({ config, dir, repo, tip, values }) {
-    if (!config.dailyAllCommand) return
-    const command = fill(config.dailyAllCommand, { ...values, sha: tip, dir, repo })
+    // An older job's config predates the hook: undefined means the default, and only an explicit empty
+    // string turns it off.
+    const template = config.dailyAllCommand === undefined ? DEFAULT_DAILY_ALL : config.dailyAllCommand
+    if (!template) return
+    const command = fill(template, { ...values, sha: tip, dir, repo })
     try {
         const [program, ...args] = splitCommand(command)
         if (!program) throw new Error('the daily-all command is empty')
@@ -2792,7 +2795,14 @@ function startDailyAll({ config, dir, repo, tip, values }) {
             stdio: ['ignore', fd, fd],
             windowsHide: true,
         })
-        child.on('error', (error) => appendLog(dir, `[daily-all] could not start: ${error.message}`))
+        let complained = false
+        child.on('error', (error) => {
+            complained = true
+            appendLog(dir, `[daily-all] could not start: ${error.message}`)
+        })
+        child.on('exit', (code) => {
+            if (code !== 0 && code !== null && !complained) appendLog(dir, `[daily-all] ended with exit ${code}; its output is in ${logFile}`)
+        })
         child.unref()
         fs.closeSync(fd)
         appendLog(dir, `[daily-all] started after publish of ${tip.slice(0, 12)}; its output is in ${logFile}`)
