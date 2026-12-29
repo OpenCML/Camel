@@ -789,3 +789,9 @@
 
 ## 2026-12-30T03:06+08:00 D-1230-22：1170 用例移出 test/tools，改普通计划条目；与 626 同进批 39；1128 直接取 1170 枝脚本当门槛
 - 快车道 `--no-build` 挡住 1170 的根因：`test/tools` 自测是给不带安装的地方跑的，1170 的自测要 camel 程序 → 以后每次快车道合并都被它挡。**工具口径不改**，改用例位置：`test/plans` 下一条普通计划条目（tier fast，脚本放 `test/cases`），由带安装的运行器跑，`test/tools` 里不留；改完点名跑这一条，绿了与 626 同进批 39，不单独编一趟。1128 不必等 1170 落定，直接从 `lane/C-1216-1170-stdlib-import-selfcheck`@`02c782f28b` 取脚本当门槛。
+
+## 2026-12-30T03:28+08:00 399 结果：新红 1 条 → 开 C-1216-1180 并进卡表；398 不发布（new red）
+- 399（pin `4f248b5d3d`，tool `4f248b5d3d`，02:18:38 起）层读数：`total 10482, pass 10381, fail 39, skip 58, not comparable 4, re-run 28, re-run passed 28`；`newCrashes=0`；**新红 1 条**＝`compile.module_cache_array_read/array_read.cold_and_warm`（`failures/fail/`，exit 1，`timed_out=false`，`rerun=null`；stdout 三项：`FAIL cold: the lib container is the helper unit`、`FAIL cold: the lib record carries the read of tensor and no import of it`、`FAIL warm: the hit replays the read, so the helper keeps its read line and no import of tensor`；`module-cache-array-read: 12 checks, 3 failed`）。**不是重跑通过/只报对比项不同的那类**。
+- 该例不在 398 读数里：plan `test/plans/feat/compile/module_cache_array_read.plan.toml` 由 **1129 批**（`6013454eb3`/`925a5450e0`，`4d3eec4b7c` 合）带入，在 `2d9e85a9ac..4f248b5d3d` 内；卡表（126 行，读于 `4f248b5d3d`）无该 case 行 → unattributed。
+- 处置：开 **C-1216-1180**（module-cache），卡表加行 `compile.module_cache_array_read / array_read.cold_and_warm → C-1216-1180`；下一趟 400 在含批 38/1129/1173 的尖上起，红按 397 表比（398/399 都没发布，develop 持 397）。
+- 边界：399 对的是 **397 表**（工具原句：`[baseline] promotion 398 is not a baseline: its record names no develop it pushed (it did not publish)`）；398 那条 `autodiff.grad_after_inline.jit` 在 399 已不在红表（重跑修正生效）；`[unread] 2` 照旧。
