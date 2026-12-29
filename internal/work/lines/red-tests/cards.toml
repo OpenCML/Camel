@@ -18,3 +18,8 @@ done = "三条各稳定/不稳定原文；稳定者归因一句；calls_remain �
 id = "C-1216-1140"
 do = "gpu.hotspot/rodinia_hotspot_recurrence 在 profile 下红：benchmarks/rq2/hotspot/hotspot.cml 对现语言过期（`#gpu`/`#cpu` 标签未声明、loop 解构结果再索引 TypeNotIndexable）。按现语法改源码、不放松检查、skip_unless 不动，profile 下该例转绿。"
 done = "源码按现语法改写（`#gpu`/`#cpu` 与 TypeNotIndexable 的改法写清）；gpu.hotspot/rodinia_hotspot_recurrence profile 下 PASS（读数+秒）；release 的 skip_unless 未动；规则 29/30；树净/枝尖/底。"
+
+[[card]]
+id = "C-1216-1143"
+do = "其它 benchmark 源仍用旧标签语法（1108 顺带见）：benchmarks/rq2/c3p_onnx_eval.cml:60、four_stage_gpu.cml:63、benchmarks/e16gpu/c2_cuda.py、benchmarks/cc/readings/…/c2_timed.cml 同 1140 病。按现语法改、不放松检查；等空闲车道做，不单设人。"
+done = "各源按现语法改对并重录 AST；跑得起的 benchmark 探针/check 绿（或写明跑不了的种类与原因）；skip_unless 与语言规则未动；规则 29/30；树净/枝尖/底/merge-tree。"
