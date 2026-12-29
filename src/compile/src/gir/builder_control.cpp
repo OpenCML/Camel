@@ -5850,7 +5850,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         if (chosen != nullptr) {
             resNode = chosen;
         } else {
-            rejectFillWithoutDefault(resNode, exitExpected, gct->at(0));
+            rejectFillWithoutDefault(gct->at(0));
         }
     }
     resNode = functionValueOf(resNode, gct);

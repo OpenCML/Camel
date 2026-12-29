@@ -77,10 +77,23 @@ case = "../../../cases/trans/nested/confusion.cml"
 backends = ["nvm", "fvm"]
 expect_stdout_contains = ["confusion x=1.0 d=1.0"]
 known_fail = ["nvm", "fvm"]
-known_fail_owner = "lane-defects (the jvp lift's refusal of a call through a closure made in the body from a moving value: `src/stdlib/transforms/jvp.cpp#JvpLift::liftCall`)"
-known_fail_reason = "the outer `jvp` refuses the call through the inner gradient closure in `outer__first_with_as_param` -- `transforms: jvp cannot differentiate through a call of a function made in the body from a value that moves` (the closure was made in the body and captures a value derived from the differentiated parameter; the reading names `outer__first_with_as_param`, cause `callee`). nested-transforms 2.2/2.4 has a closure made in the body lifted with its captures and their directions; that capture layer is the missing piece, so the lift refuses by name instead of dropping the derivative through the capture."
+known_fail_owner = "lane-defects (the split cannot reduce a lifted function value to the primal its value half needs, and the lift's call of a moving closure of no ordinary parameter: `src/stdlib/transforms/jvp.cpp#JvpLift::liftCall`)"
+known_fail_reason = "the outer `jvp` refuses the call of the answer closure in `outer__first_with_as_param` -- `transforms: jvp cannot differentiate through a call of a closure made in the body over a value that moves, of no ordinary parameter` (the closure was made in the body over the moving `forward` and takes no ordinary parameter; its lifted code answers a `(value, tangent)` pair, so the constant-call reading a function value of no ordinary parameter gets would copy the call with the zero tangent and drop the answer's derivative; the reading names `outer__first_with_as_param`, cause `callee`). nested-transforms 2.2/2.4 lifts such a closure with its captures and their directions; a call of it needs the lift to take the pair's two halves and the split to reduce the lifted function values the value half reads to their primal."
 known_fail_ends_when = { prints = "confusion x=1.0 d=1.0" }
 known_fail_note = "criterion ④. The expected answer is 1 and a confused implementation answers 2 (it reads the outer tangent as the inner one), which is what makes this reading worth keeping: the day the wall lifts, this is the entry that tells a correct nest from a plausible one. Today it prints nothing -- the refusal comes before the first number."
+
+[[tests]]
+name = "nested.confusion_two_captures"
+tier = "slow"
+desc = "criterion ④ (unfold) with two moving captures: the inner transform is taken of a closure of no ordinary parameter that reads two values the outer body computes from x (`p = x + 1`, `q = 2 * x`), so the inner closure's lift carries two captures and their directions and the outer gradient has to reach both. `d/dx (p * (d/dy (y*p + y*q) at y=1)) at x=1 = d/dx ((x+1)(3x+1)) at x=1 = 10`; a lift that drops q's direction answers 4 and one that drops p's answers 6."
+case = "../../../cases/trans/nested/confusion_two_captures.cml"
+backends = ["nvm", "fvm"]
+expect_stdout_contains = ["confusion_two_captures x=1.0 d=10.0"]
+known_fail = ["nvm", "fvm"]
+known_fail_owner = "lane-defects (the split cannot reduce a lifted function value to the primal its value half needs, and the lift's call of a moving closure of no ordinary parameter: `src/stdlib/transforms/jvp.cpp#JvpLift::liftCall`)"
+known_fail_reason = "the outer `jvp` refuses the call of the answer closure in `outer__first_with_as_param` -- `transforms: jvp cannot differentiate through a call of a closure made in the body over a value that moves, of no ordinary parameter` (the closure reads two moving captures `p = x + 1` and `q = 2 * x`; its lifted code answers a `(value, tangent)` pair whose tangent is `dp + dq = 3`, not the zero of the answer, so the constant-call reading a function value of no ordinary parameter gets would copy the call with the zero tangent and print a gradient of 4 instead of 10; the reading names `outer__first_with_as_param`, cause `callee`). nested-transforms 2.2/2.4 lifts such a closure with its captures and their directions; a call of it needs the lift to take the pair's two halves and the split to reduce the lifted function values the value half reads to their primal."
+known_fail_ends_when = { prints = "confusion_two_captures x=1.0 d=10.0" }
+known_fail_note = "criterion ④ with two captures. The expected answer is 10; a lift that drops `q`'s direction answers 4 and one that drops `p`'s answers 6, so the reading tells a complete capture lane from a partial one. Today it prints nothing -- the refusal comes before the first number."
 
 [[tests]]
 name = "nested.nest_quartic_forward"

@@ -1919,6 +1919,80 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
+name = "placement.loop_invariant_upload_is_raised_to_the_loop"
+desc = "A loop body is a segment's region, not the upload's (docs/design/targets/gpu/values.cn.md 4: a host value read by a segment is uploaded once). Both functions write their operators in a `#on(tiles::gpu(0))` scope and their rounds in a `for` loop over a range, so the loop is not lowered whole and the operator in its body is a segment of the loop body. In `repeated` the invariant `bias` is read by that segment: its upload is written where the loop runs — a node of the scope's body region, region 0, which the dump writes without a `region` — once, while the loop state a round produces keeps its upload in the loop body. In `arm` the invariant is read only in the arm `flag` selects: the upload stops in that arm, so the arm not taken runs no upload. Downloads are not raised with an upload: a scope's result is downloaded by its caller, once, at the call (`main` has one download per call, in the region of the call), and a graph the scope outlined has none — the value the host PICK and the loop carry is the device block itself. Red when the invariant's upload stays in the loop body (it would upload every round), when it is raised out of the arm to the loop body or the scope's body (the arm not taken would upload), when a download appears in the callee, in the loop body or in the arm, or when the caller's download is not at its call."
+case = "../../../cases/modules/tiles/loop_invariant_upload.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::jgir", "std::nop"]
+envs = ["CUDA_VISIBLE_DEVICES=-1"]
+verify_script = """
+const tiles = await import((await import('url')).pathToFileURL(`${input.repo_root}/test/cases/modules/tiles/verify/tiles.mjs`).href)
+const { data } = tiles.jgir(input)
+const graphs = data.graphs
+const uploadsOf = (graph) => graph.nodes.filter((n) => n.label === 'tiles:retain_block')
+const downloadsOf = (graph) => graph.nodes.filter((n) => n.label === 'tiles:download_block')
+const places = (nodes) => JSON.stringify(nodes.map((n) => [n.id, n.region ?? 0]))
+const reads = (graph, value, nodes) => nodes.filter((n) => graph.edges.some((e) => e.source === value.id && e.target === n.id))
+const statePort = (graph, body) => graph.nodes.find((n) => body.ports.includes(n.id) && n.outputType.startsWith('f32'))
+
+const repeated = tiles.named(graphs, 'repeated')
+assert(repeated, 'no graph repeated')
+const loop = repeated.nodes.find((n) => n.kind === 'LOOP')
+assert(loop, 'repeated: no LOOP node')
+const body = repeated.regions.find((r) => r.kind === 'loop_body' && r.owner === loop.id)
+assert(body, `repeated: the loop owns no body region: ${JSON.stringify(repeated.regions)}`)
+const bias = repeated.nodes.find((n) => n.kind === 'PORT' && n.label === 'bias')
+assert(bias && !bias.region, `repeated: the invariant is not a value of the scope's body: ${JSON.stringify(bias)}`)
+const state = statePort(repeated, body)
+assert(state, `repeated: the loop body has no state port: ${JSON.stringify(body.ports)}`)
+const uploads = uploadsOf(repeated)
+assert(uploads.length === 2, `repeated: expected the invariant's upload and the state's upload: ${places(uploads)}`)
+assert(uploads.filter((n) => n.region === body.id).length === 1 && reads(repeated, state, uploads).length === 1,
+  `repeated: the state's upload stays in the loop body, one per value: ${places(uploads)}`)
+const hoisted = uploads.filter((n) => n.region === undefined)
+assert(hoisted.length === 1 && reads(repeated, bias, hoisted).length === 1,
+  `repeated: the invariant's upload must be written where the loop runs, not in the loop body: ${places(uploads)}`)
+assert(downloadsOf(repeated).length === 0, `repeated: a download appeared in the scope's graph: ${places(downloadsOf(repeated))}`)
+
+const arm = tiles.named(graphs, 'arm')
+assert(arm, 'no graph arm')
+const armLoop = arm.nodes.find((n) => n.kind === 'LOOP')
+assert(armLoop, 'arm: no LOOP node')
+const armBody = arm.regions.find((r) => r.kind === 'loop_body' && r.owner === armLoop.id)
+assert(armBody, `arm: the loop owns no body region: ${JSON.stringify(arm.regions)}`)
+const pick = arm.nodes.find((n) => n.kind === 'PICK')
+assert(pick && pick.region === armBody.id, `arm: the PICK is not written in the loop body: ${JSON.stringify(pick)}`)
+const armBias = arm.nodes.find((n) => n.kind === 'PORT' && n.label === 'bias')
+assert(armBias && !armBias.region, `arm: the invariant is not a value of the scope's body: ${JSON.stringify(armBias)}`)
+const armState = statePort(arm, armBody)
+assert(armState, `arm: the loop body has no state port: ${JSON.stringify(armBody.ports)}`)
+const arms = arm.regions.filter((r) => r.kind === 'arm')
+assert(arms.length >= 1 && arms.every((r) => r.owner === pick.id && r.parent === armBody.id),
+  `arm: expected arm regions under the loop body: ${JSON.stringify(arm.regions)}`)
+const call = arm.nodes.find((n) => n.label === 'tiles:exec_block')
+assert(call && arms.some((r) => r.id === call.region), `arm: expected one segment call in an arm: ${JSON.stringify(call)}`)
+const picked = arms.find((r) => r.id === call.region)
+const armUploads = uploadsOf(arm)
+assert(armUploads.length === 2, `arm: expected the two uploads the taken arm reads: ${places(armUploads)}`)
+assert(armUploads.every((n) => n.region === picked.id),
+  `arm: the invariant's upload, and the state's, stay in the arm that reads them: ${places(armUploads)}`)
+assert(reads(arm, armBias, armUploads).length === 1 && reads(arm, armState, armUploads).length === 1,
+  `arm: the taken arm's uploads read the state and the invariant: ${places(armUploads)}`)
+assert(downloadsOf(arm).length === 0, `arm: a download appeared in the scope's graph: ${places(downloadsOf(arm))}`)
+
+const main = tiles.named(graphs, 'main')
+assert(main, 'no graph main')
+const mainDownloads = downloadsOf(main)
+assert(mainDownloads.length === 2, `main: expected one download per call of a scope: ${places(mainDownloads)}`)
+for (const site of main.nodes.filter((n) => n.kind === 'FUNC' && (n.label === 'repeated' || n.label === 'arm'))) {
+  const after = mainDownloads.filter((n) => n.region === site.region)
+  assert(after.length === 1 && main.edges.some((e) => e.source === site.id && e.target === after[0].id),
+    `main: the download of ${site.label} is not at the call: ${places(mainDownloads)}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 30000
+
+[[tests]]
 name = "upload_download_jvp"
 desc = "The forward derivative of a function that uploads its input, multiplies it by itself, and downloads the product carries the tangent through the same transfers. At `x = [1, 2, 3]` and seed `[4, 5, 6]` the value is `[1, 4, 9]` and the tangent is `[8, 20, 36]`; the trace names `jvp_upload_tensor` and `jvp_download_tensor`, so the tangent followed the value's placement rather than staying in one place."
 case = "../../../cases/modules/tiles/upload_download_jvp.cml"

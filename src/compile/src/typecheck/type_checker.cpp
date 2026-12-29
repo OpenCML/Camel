@@ -569,6 +569,11 @@ struct TypeChecker::Impl {
     /// The FUNC nodes of a top-level expression block's functions, which the name table holds no
     /// declaration for; the resolver's module-row candidates.
     std::unordered_map<std::string, std::vector<const gct::Node *>> moduleShadowOverloads_;
+    /// The written names the elements of the composite literal now being walked stand for: the
+    /// construction tree numbers a name it hoists before a computed element by a reference, and a
+    /// literal's slot is recorded under the name the program wrote. Only the literal's own operand
+    /// scope reads it; a nested literal saves and restores it.
+    std::unordered_map<std::string, std::string> literalRefNames_;
     /// The declaration whose `when` condition is being walked, or null outside one. A condition is
     /// checked in the private overlay; its predicate calls keep their selections and result types
     /// there, and only the selections are published.
@@ -2109,6 +2114,9 @@ struct TypeChecker::Impl {
             // source (the declaration's written default), so the graph builder fills the call
             // from the record and never looks a default up by name or URI.
             facts->filledDefaults = resolution.filledDefaults;
+            // A value position the declaration cannot fill: the parameter without a default and
+            // the declaration it belongs to, so the graph builder reports it from this record.
+            facts->refusedFill = resolution.refusedFill;
             switch (resolution.status) {
             case Resolution::Status::NoMatch:
                 facts->status = gct::TypedTree::ResolutionRecord::Status::NoMatch;
@@ -5693,6 +5701,208 @@ struct TypeChecker::Impl {
         return computedCompositeEntersExpected(node, literal->data(), expected);
     }
 
+    /// The type a composite literal's slot states at `hole` in `shape`: an array's element, the
+    /// field a struct literal names, a tuple's element. The graph builder reads the same slots
+    /// for the elements it gives a position (`Builder::visitDataNode`'s fill).
+    Type *literalSlotType(Type *shape, const gct::data_ptr_t &data, size_t hole) const {
+        if (shape == nullptr || data == nullptr) {
+            return nullptr;
+        }
+        if (shape->code() == TypeCode::Array) {
+            auto *array = tt::as_ptr<ArrayType>(shape);
+            return array != nullptr ? array->elemType() : nullptr;
+        }
+        if (shape->code() == TypeCode::Struct) {
+            if (data->type() == nullptr || data->type()->code() != TypeCode::Struct) {
+                return nullptr;
+            }
+            auto *own = tt::as_ptr<StructType>(data->type());
+            auto *pos = tt::as_ptr<StructType>(shape);
+            if (own != nullptr && pos != nullptr && hole < own->size()) {
+                const std::optional<size_t> at = pos->findField(own->fieldName(hole));
+                if (at.has_value()) {
+                    return pos->typeAt(*at);
+                }
+            }
+            return nullptr;
+        }
+        if (shape->code() == TypeCode::Tuple) {
+            auto *pos = tt::as_ptr<TupleType>(shape);
+            return pos != nullptr && hole < pos->size() ? pos->typeAt(hole) : nullptr;
+        }
+        return nullptr;
+    }
+
+    /// The function type a composite literal's slot at `hole` stands in: the position's slot where
+    /// it states one, the literal's own data type where the position states none (a literal whose
+    /// data already took the position's type). Null for any other slot.
+    Type *literalSlotPosition(Type *expected, const gct::data_ptr_t &data, size_t hole) const {
+        Type *slot = expected != nullptr && !containsTypeVar(expected)
+                         ? literalSlotType(expected, data, hole)
+                         : nullptr;
+        if (slot == nullptr || slot->code() != TypeCode::Function) {
+            slot = literalSlotType(data != nullptr ? data->type() : nullptr, data, hole);
+        }
+        return slot != nullptr && slot->code() == TypeCode::Function ? slot : nullptr;
+    }
+
+    /// The name a literal's reference stands for: the program's written name for a reference the
+    /// construction tree numbered when it hoisted the name before a computed element, else the
+    /// reference itself. Empty for a computed element (a numbered reference no name maps).
+    std::string literalRefName(const std::string &ref) const {
+        if (const auto found = literalRefNames_.find(ref); found != literalRefNames_.end()) {
+            return found->second;
+        }
+        if (!ref.empty() && std::isdigit(static_cast<unsigned char>(ref[0])) != 0) {
+            return {};
+        }
+        return ref;
+    }
+
+    /// The function slot a literal element hoisted under `ref` stands in: the slot the literal's
+    /// own data names that reference at, read from the literal's position. Null for any other slot.
+    Type *literalRefPosition(
+        const gct::node_ptr_t &literal, const std::string &ref, Type *expected) const {
+        if (literal == nullptr || literal->data() == nullptr) {
+            return nullptr;
+        }
+        const auto composed =
+            std::dynamic_pointer_cast<camel::core::data::CompositeData>(literal->data());
+        if (composed == nullptr) {
+            return nullptr;
+        }
+        const auto &refs  = composed->refs();
+        const auto &holes = composed->holes();
+        for (size_t i = 0; i < refs.size() && i < holes.size(); ++i) {
+            if (std::string(refs[i]) == ref) {
+                return literalSlotPosition(expected, literal->data(), holes[i]);
+            }
+        }
+        return nullptr;
+    }
+
+    /// Records the declarations standing at the function-typed slots of a composite literal from
+    /// the one fit the resolver makes of each name at its slot: the record states what the graph
+    /// builder fills and the parameter a refusal names (expressions 6.1; design principles 6.4).
+    /// The literal's elements are not nodes of the tree (a name is written in the literal's data),
+    /// so the fit is asked here from the name and the slot's type, as the walk asks it for a name
+    /// written at a position.
+    void recordLiteralSlotFills(
+        const gct::node_ptr_t &node, const gct::data_ptr_t &data, Type *expected) {
+        if (node == nullptr || data == nullptr || conditionOwner_ != nullptr) {
+            return;
+        }
+        const auto composed = std::dynamic_pointer_cast<camel::core::data::CompositeData>(data);
+        if (composed == nullptr) {
+            return;
+        }
+        const auto &refs  = composed->refs();
+        const auto &holes = composed->holes();
+        std::vector<gct::TypedTree::ResolutionRecord::FilledSlot> slots;
+        for (size_t i = 0; i < refs.size() && i < holes.size(); ++i) {
+            Type *position = literalSlotPosition(expected, data, holes[i]);
+            if (position == nullptr || !isConcrete(position)) {
+                continue;
+            }
+            const std::string name = literalRefName(std::string(refs[i]));
+            if (name.empty() || camel::core::isOverloadableOperatorGroup(name) ||
+                isOperatorName(name)) {
+                continue;
+            }
+            UseSite site;
+            site.kind                   = UseSiteKind::Value;
+            site.name                   = name;
+            site.tree                   = &tree;
+            site.row                    = rowForName(name, site.localCandidates);
+            site.expected               = position;
+            const Resolution resolution = resolveSite(site);
+            if (resolution.status == Resolution::Status::Selected) {
+                const Candidate *candidate = resolution.selectedCandidate();
+                if (candidate == nullptr || candidate->form != Candidate::Form::CamelFunction ||
+                    candidate->native || candidate->decorated || candidate->isGeneric() ||
+                    candidate->signature == nullptr || resolution.filledDefaults.empty()) {
+                    continue;
+                }
+                gct::TypedTree::ResolutionRecord::FilledSlot slot;
+                slot.hole                    = static_cast<std::uint32_t>(holes[i]);
+                slot.position                = position;
+                slot.selectedSourceSignature = candidate->signature;
+                slot.filledDefaults          = resolution.filledDefaults;
+                slots.push_back(std::move(slot));
+            } else if (
+                resolution.status == Resolution::Status::NoMatch &&
+                resolution.refusedFill.has_value()) {
+                gct::TypedTree::ResolutionRecord::FilledSlot slot;
+                slot.hole                    = static_cast<std::uint32_t>(holes[i]);
+                slot.position                = position;
+                slot.selectedSourceSignature = resolution.refusedFill->declared;
+                slot.refusal                 = resolution.refusedFill;
+                slots.push_back(std::move(slot));
+            }
+        }
+        if (slots.empty()) {
+            return;
+        }
+        gct::TypedTree::TypedNode *record = writableRecord(node);
+        if (record == nullptr) {
+            return;
+        }
+        if (record->resolution == nullptr) {
+            record->resolution = std::make_shared<gct::TypedTree::ResolutionRecord>();
+        }
+        auto &stored = record->resolution->filledSlots;
+        for (auto &slot : slots) {
+            const auto existing = std::find_if(stored.begin(), stored.end(), [&](const auto &one) {
+                return one.hole == slot.hole;
+            });
+            if (existing != stored.end()) {
+                *existing = std::move(slot);
+            } else {
+                stored.push_back(std::move(slot));
+            }
+        }
+    }
+
+    /// Records the slots of a composite literal standing at `position`: the literal's own node,
+    /// or the operand scope that hoisted its written names before a computed element. The call
+    /// path states the position of its arguments after the walk, as a binding states its own
+    /// while walking the value; the slots are read from that position here.
+    void recordLiteralPosition(const gct::node_ptr_t &node, Type *position) {
+        if (node == nullptr || position == nullptr || conditionOwner_ != nullptr) {
+            return;
+        }
+        if (node->type() == gct::NodeKind::DATA) {
+            recordLiteralSlotFills(node, node->data(), position);
+            return;
+        }
+        if (!node->operands()) {
+            return;
+        }
+        const gct::node_ptr_t &literal = node->size() > 0 ? node->at(node->size() - 1) : nullptr;
+        bool literalScope = literal != nullptr && literal->type() == gct::NodeKind::DATA &&
+                            literal->data() != nullptr && literal->data()->type() != nullptr &&
+                            camel::core::type::isComposite(literal->data()->type()->code());
+        for (size_t i = 0; literalScope && i + 1 < node->size(); ++i) {
+            literalScope = node->at(i)->type() == gct::NodeKind::NREF;
+        }
+        if (!literalScope) {
+            return;
+        }
+        const auto savedNames = literalRefNames_;
+        for (size_t i = 0; i + 1 < node->size(); ++i) {
+            const gct::node_ptr_t &child = node->at(i);
+            const gct::node_ptr_t inner  = child->size() > 0 ? child->at(0) : nullptr;
+            if (inner == nullptr || inner->type() != gct::NodeKind::DREF) {
+                continue;
+            }
+            if (literalRefPosition(literal, child->name(), position) != nullptr) {
+                literalRefNames_[child->name()] = inner->name();
+            }
+        }
+        recordLiteralSlotFills(literal, literal->data(), position);
+        literalRefNames_ = savedNames;
+    }
+
     /// A literal's own type: the type its data was made with. One whose data still names the
     /// expressions its elements compute has no type of its own yet.
     void walkData(const gct::node_ptr_t &node, Type *expected) {
@@ -5712,6 +5922,7 @@ struct TypeChecker::Impl {
                 if (Type *type = computed; type != nullptr) {
                     recordType(node, type);
                 }
+                recordLiteralSlotFills(node, data, expected);
                 return;
             }
         }
@@ -7160,7 +7371,12 @@ struct TypeChecker::Impl {
     /// with that expected type lets the resolver derive the template's type variables, select the
     /// declaration the position means, and write the defaults it fills. A value the position does
     /// not select keeps the record its walk gave it.
-    bool recordValueArgumentPosition(const gct::node_ptr_t &argument, Type *position) {
+    ///
+    /// `fillOnly` is a call the position refused because of this argument: the record keeps the
+    /// parameter the declaration leaves without a value, so the graph builder reports it from the
+    /// fit's own answer (`both` in `apply(both, 5)`).
+    bool recordValueArgumentPosition(
+        const gct::node_ptr_t &argument, Type *position, bool fillOnly = false) {
         if (argument == nullptr || position == nullptr || !isConcrete(position) ||
             position->code() != TypeCode::Function) {
             return false;
@@ -7217,17 +7433,25 @@ struct TypeChecker::Impl {
             }
         }
         const Resolution resolution = resolveSite(site);
-        if (resolution.status != Resolution::Status::Selected || resolution.resultType == nullptr ||
-            resolution.selectedCandidate() == nullptr) {
+        const bool selected         = resolution.status == Resolution::Status::Selected &&
+                                      resolution.resultType != nullptr &&
+                                      resolution.selectedCandidate() != nullptr;
+        const bool refused = fillOnly && resolution.status == Resolution::Status::NoMatch &&
+                             resolution.refusedFill.has_value();
+        if (!selected && !refused) {
             return false;
         }
-        const Candidate::Form form = resolution.selectedCandidate()->form;
-        if (form != Candidate::Form::CamelGeneric && form != Candidate::Form::CamelFunction) {
-            return false;
+        if (selected) {
+            const Candidate::Form form = resolution.selectedCandidate()->form;
+            if (form != Candidate::Form::CamelGeneric && form != Candidate::Form::CamelFunction) {
+                return false;
+            }
         }
         recordExpected(argument, position);
         recordResolution(argument, site, resolution);
-        requestInstanceAtUse(site, resolution);
+        if (selected) {
+            requestInstanceAtUse(site, resolution);
+        }
         return true;
     }
 
@@ -7250,13 +7474,56 @@ struct TypeChecker::Impl {
         // The candidates the position must hold for: the one chosen, or every candidate the
         // choice still waits on (a `when` condition the checker leaves to the builder).
         const bool chosen = resolution.status == Resolution::Status::Selected;
+        // A call the position refused because a function-typed argument cannot be filled
+        // (`apply(both, 5)`): the arguments keep their function-typed positions so the record
+        // states the defaults a declaration fills or the parameter it leaves without a value.
+        // Only a call of one declaration, or a call through a value whose function type states
+        // its parameters; a name of several declarations keeps the report its own reading gives.
+        const bool callRefused = !chosen && resolution.status == Resolution::Status::NoMatch &&
+                                 site.kind == UseSiteKind::Call;
+        const bool fillOnly    = callRefused && resolution.candidates.size() == 1;
+        const bool valueFill   = callRefused && resolution.candidates.empty();
+        // The function type a call through a value states: the callee's own walk, or the binding
+        // its name reads. A call through a value or a computed function (a field, a call's
+        // result) has no declaration under the written name to choose from.
+        const auto valueCalleeType = [&]() -> Type * {
+            gct::node_ptr_t target = call->size() > 0 ? call->at(0) : nullptr;
+            if (target != nullptr && target->type() == gct::NodeKind::WITH && target->size() > 0) {
+                target = target->at(0);
+            }
+            if (target != nullptr && target->type() == gct::NodeKind::TAPP && target->size() > 0) {
+                target = target->at(0);
+            }
+            Type *calleeType = target != nullptr ? recordedTypeOf(target) : nullptr;
+            if (calleeType == nullptr && target != nullptr &&
+                target->type() == gct::NodeKind::DREF) {
+                if (const Binding *valueBinding =
+                        lookupValueBinding(moduleLevelName(target->name()));
+                    valueBinding != nullptr) {
+                    calleeType = valueBinding->type;
+                }
+            }
+            return calleeType;
+        };
         std::vector<const Candidate *> standing;
+        const camel::core::type::FunctionType *valueHead = nullptr;
+        bool valueCall                                   = false;
         if (chosen) {
             if (site.kind != UseSiteKind::Call) {
                 return;
             }
             if (const Candidate *candidate = resolution.selectedCandidate(); candidate != nullptr) {
                 standing.push_back(candidate);
+            }
+        } else if (fillOnly) {
+            standing.push_back(&resolution.candidates.front());
+        } else if (valueFill) {
+            // A call through a value (`let ap = apply; ap(both, 5)`): the value's function type
+            // states its parameters, read from the callee's walk or the binding the callee name
+            // reads.
+            valueHead = camel::core::type::asFunctionType(valueCalleeType());
+            if (valueHead == nullptr) {
+                return;
             }
         } else if (
             resolution.status == Resolution::Status::Undecided &&
@@ -7274,16 +7541,28 @@ struct TypeChecker::Impl {
                     standing.push_back(&candidate);
                 }
             }
+            if (standing.empty()) {
+                // A call through a value or a computed function (a field, a call's result): the
+                // callee's function type states the positions of its arguments, as a declaration
+                // name's does for a call written with it.
+                valueHead = camel::core::type::asFunctionType(valueCalleeType());
+                if (valueHead == nullptr) {
+                    return;
+                }
+                valueCall = true;
+            }
         } else {
             return;
         }
-        if (standing.empty()) {
+        if (standing.empty() && valueHead == nullptr) {
             return;
         }
         const auto signatureOf =
             [&](const Candidate *candidate) -> const camel::core::type::FunctionType * {
-            return chosen && resolution.selectedSignature != nullptr ? resolution.selectedSignature
-                                                                     : candidate->signature;
+            // A recorded position is read from the signature the candidate writes: while the
+            // choice waits on a condition, the written declaration is what states the position
+            // (`undecidedSignatures` settles a deferred lambda argument instead).
+            return chosen ? resolution.positionSignature(*candidate) : candidate->signature;
         };
         const auto usable = [&](const Candidate *candidate) {
             if (candidate->signature == nullptr || candidate->restParams || candidate->withRest) {
@@ -7295,15 +7574,16 @@ struct TypeChecker::Impl {
             // whose parameters state a position before the later stage answers. A declaration
             // with clauses beside its parameters (a `when` condition) is still written:
             // `decorated` only keeps it out of the chosen path.
-            if (chosen) {
+            if (chosen || fillOnly) {
                 return !candidate->native && !candidate->decorated &&
                        (candidate->form == Candidate::Form::CamelFunction ||
                         candidate->form == Candidate::Form::CamelGeneric);
             }
             return true;
         };
-        const camel::core::type::FunctionType *head = signatureOf(standing.front());
-        if (head == nullptr || head->hasRest() || head->hasWithRest()) {
+        const camel::core::type::FunctionType *head =
+            valueHead != nullptr ? valueHead : signatureOf(standing.front());
+        if (head == nullptr || (valueHead == nullptr && (head->hasRest() || head->hasWithRest()))) {
             return;
         }
         for (const Candidate *candidate : standing) {
@@ -7317,12 +7597,35 @@ struct TypeChecker::Impl {
                 return;
             }
         }
+        const bool fillingOnly = fillOnly || valueFill;
         const auto record = [&](const gct::node_ptr_t &argument, size_t slot, bool with) {
             if (argument == nullptr || argument->type() == gct::NodeKind::FUNC) {
                 return;
             }
             Type *position = with ? head->withTypeAt(slot) : head->normTypeAt(slot);
             if (position == nullptr || containsTypeVar(position)) {
+                return;
+            }
+            // A call through a value or a computed function: a literal's slots are read at the
+            // position the callee states, and a declaration name at a function-typed position
+            // keeps the fit's fill or refusal, as a call written with a name does.
+            if (valueCall) {
+                if (position->code() == TypeCode::Function) {
+                    if (argument->type() == gct::NodeKind::DREF ||
+                        argument->type() == gct::NodeKind::WITH) {
+                        recordValueArgumentPosition(argument, position, true);
+                    }
+                    return;
+                }
+                if (argument->type() == gct::NodeKind::DATA || argument->operands()) {
+                    recordExpected(argument, position);
+                    recordLiteralPosition(argument, position);
+                }
+                return;
+            }
+            if (fillingOnly && (position->code() != TypeCode::Function ||
+                                (argument->type() != gct::NodeKind::DREF &&
+                                 argument->type() != gct::NodeKind::WITH))) {
                 return;
             }
             for (size_t i = 1; i < standing.size(); ++i) {
@@ -7333,10 +7636,14 @@ struct TypeChecker::Impl {
                 }
             }
             if (findRecord(argument) != nullptr) {
-                recordValueArgumentPosition(argument, position);
+                recordValueArgumentPosition(argument, position, fillingOnly);
+                return;
+            }
+            if (fillingOnly) {
                 return;
             }
             recordExpected(argument, position);
+            recordLiteralPosition(argument, position);
             // A name argument the walk had no type for (`map<trim>`, `map<is_even>`): the selected
             // signature states the position, so the function the name stands for there is named
             // once, as a name of a written function type is.
@@ -7351,7 +7658,7 @@ struct TypeChecker::Impl {
                 (*names)[written]->empty()) {
                 return true;
             }
-            if (!chosen) {
+            if (!chosen && valueHead == nullptr) {
                 // A named argument names a slot by a signature's parameter names; a choice that
                 // still waits on a later stage has no one signature to read them from.
                 return false;
@@ -7576,8 +7883,7 @@ struct TypeChecker::Impl {
         if (selected) {
             const Candidate *candidate = resolution.selectedCandidate();
             if (candidate != nullptr && candidate->signature != nullptr && !candidate->decorated) {
-                signature = resolution.selectedSignature != nullptr ? resolution.selectedSignature
-                                                                    : candidate->signature;
+                signature = resolution.positionSignature(*candidate);
             }
         } else if (resolution.status == Resolution::Status::Undecided) {
             // The call is still waiting on a type this stage does not have (a name whose recorded
@@ -7603,10 +7909,7 @@ struct TypeChecker::Impl {
                 // the position's parameters are the types the call fixed, its exit may still be
                 // the variable the condition waits on.
                 const FunctionType *candidateSignature =
-                    entry < resolution.undecidedSignatures.size() &&
-                            resolution.undecidedSignatures[entry] != nullptr
-                        ? resolution.undecidedSignatures[entry]
-                        : candidate.signature;
+                    resolution.positionSignature(candidate, entry);
                 if (chosen == nullptr) {
                     chosen          = &candidate;
                     chosenSignature = candidateSignature;
@@ -7626,7 +7929,7 @@ struct TypeChecker::Impl {
             } else if (ownCount == 1 && own != nullptr) {
                 // The candidates disagree: the module's own declaration is the one the builder's
                 // choice reads, and its parameters state the position.
-                signature   = ownSignature != nullptr ? ownSignature : own->signature;
+                signature   = ownSignature;
                 fromWaiting = true;
             }
         } else if (site.operatorSite) {
@@ -8480,6 +8783,13 @@ struct TypeChecker::Impl {
                     valueSite.tree   = &tree;
                     Resolution valueResolution;
                     completeDeferredLambdaArguments(node, withNode, valueSite, valueResolution);
+                    // The positions the callee's function type states for these arguments: a
+                    // literal argument's function-typed slots are read at its parameter's type
+                    // and a declaration name at a function-typed position keeps its fit's fill
+                    // or refusal, as a call written with a name records them.
+                    Resolution positionResolution;
+                    positionResolution.status = Resolution::Status::Undecided;
+                    recordArgumentPositions(node, withNode, valueSite, positionResolution);
                 }
             }
             return;
@@ -11291,9 +11601,46 @@ struct TypeChecker::Impl {
             // An operand scope (the elements of a literal, the names of a declaration) is in the
             // position of the element or field it builds: it keeps that position rather than
             // taking the reset a statement's position takes.
-            for (size_t i = 0; i < node->size(); ++i) {
-                walk(node->at(i), Place{place.expected, false, nullptr, false});
+            //
+            // A composite literal's elements are hoisted operands: a name before a computed
+            // element is numbered and stands for the written name, and a computed element is an
+            // operand of its own. A function-typed slot states its function type to its operand,
+            // as the graph builder visits the element at that position; the other slots keep the
+            // literal's position, as the builder leaves them their own types.
+            const gct::node_ptr_t &literal =
+                node->size() > 0 ? node->at(node->size() - 1) : nullptr;
+            bool literalScope = literal != nullptr && literal->type() == gct::NodeKind::DATA &&
+                                literal->data() != nullptr && literal->data()->type() != nullptr &&
+                                camel::core::type::isComposite(literal->data()->type()->code());
+            for (size_t i = 0; literalScope && i + 1 < node->size(); ++i) {
+                literalScope = node->at(i)->type() == gct::NodeKind::NREF;
             }
+            const auto savedNames = literalRefNames_;
+            if (literalScope) {
+                for (size_t i = 0; i + 1 < node->size(); ++i) {
+                    const gct::node_ptr_t &child = node->at(i);
+                    const gct::node_ptr_t inner  = child->size() > 0 ? child->at(0) : nullptr;
+                    if (inner == nullptr || inner->type() != gct::NodeKind::DREF) {
+                        continue;
+                    }
+                    if (literalRefPosition(literal, child->name(), place.expected) != nullptr) {
+                        literalRefNames_[child->name()] = inner->name();
+                    }
+                }
+            }
+            for (size_t i = 0; i < node->size(); ++i) {
+                Type *childExpected          = place.expected;
+                const gct::node_ptr_t &child = node->at(i);
+                if (literalScope && i + 1 < node->size() && child->type() == gct::NodeKind::NREF &&
+                    child->size() > 0 && child->at(0) != nullptr &&
+                    child->at(0)->type() == gct::NodeKind::DREF) {
+                    if (Type *slot = literalRefPosition(literal, child->name(), place.expected)) {
+                        childExpected = slot;
+                    }
+                }
+                walk(child, Place{childExpected, false, nullptr, false});
+            }
+            literalRefNames_ = savedNames;
             return;
         }
         const bool valueDropped  = place.dropped;

@@ -4212,21 +4212,26 @@ class Builder : public std::enable_shared_from_this<Builder> {
         const DeclarationDefaults *defaults,
         const std::vector<GCT::TypedTree::ResolutionRecord::FilledDefault> &filled,
         const GCT::node_ptr_t &where, const std::vector<Argument> &bound = {});
-    /// A declared function named at a function-typed position whose type leaves out trailing
-    /// parameters the declaration does not default: the position cannot fill them, so the value
-    /// is a type mismatch that names the parameter (expressions 6.1). Reports it at `at` and
-    /// aborts the build; returns without a report when the name is no single declaration, the
-    /// type states every parameter the declaration has, or a parameter the type states is not
-    /// the declaration's -- the ordinary mismatches the position reports itself.
-    void
-    rejectFillWithoutDefault(node_handle_t name, Type *expected, const GCT::node_ptr_t &at) const;
-    /// A function value of one declaration written at a function-typed field, array element or
-    /// tuple element of a composite literal (`{ f: scale }`, `[scale]`): the literal builds the
-    /// element as the declaration's function value, and the type the position states fills the
-    /// trailing parameters it leaves out from the declaration's written defaults (expressions
-    /// 6.1). 0 when the element is not a declaration value, the type leaves out nothing, or the
-    /// type is no function type; a parameter left out with no default is reported, naming it.
-    node_handle_t filledNameInType(node_handle_t node, Type *position, const GCT::node_ptr_t &at);
+    /// The value of the declaration written at a function-typed position, built from the record
+    /// the checker wrote for it: `fills` are the defaults the resolver's fit recorded and
+    /// `selectedSourceSignature` is the declaration's written signature the fit selected, so the
+    /// graph builder looks nothing up and fits nothing again (expressions 6.1). `node` is the
+    /// declaration's function value or the name standing for it; `at` is the position's node.
+    /// Null when the record names no function value this build holds.
+    node_handle_t fillValueFor(
+        node_handle_t node,
+        const std::vector<GCT::TypedTree::ResolutionRecord::FilledDefault> &fills,
+        const FunctionType *selectedSourceSignature, const GCT::node_ptr_t &at);
+    /// The value of a declaration standing at a function-typed position, from the record of the
+    /// use site: the resolver's fit recorded the defaults the position's type leaves out. Null
+    /// when the position fills nothing.
+    node_handle_t fillValueFromRecord(node_handle_t node, const GCT::node_ptr_t &at);
+    /// A declared function named at a function-typed position the declaration cannot fill: the
+    /// record of `at` names the parameter left without a value, and the report names it
+    /// (expressions 6.1). Reports it at `at` and aborts the build; a position the resolver filled,
+    /// or one it left without such a refusal, returns: the ordinary mismatches the position
+    /// reports itself.
+    void rejectFillWithoutDefault(const GCT::node_ptr_t &at) const;
     /// Reports the parameter a function-typed position leaves out that the declaration does not
     /// default, as the missing-argument diagnostic that names it (expressions 6.1).
     void reportFillMissingParameter(

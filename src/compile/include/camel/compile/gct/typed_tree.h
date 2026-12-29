@@ -164,6 +164,32 @@ class TypedTree {
             const Node *value   = nullptr;
         };
         std::vector<FilledDefault> filledDefaults;
+        /// A function position whose type leaves out parameters a written declaration fills from
+        /// its defaults, and one of those parameters has no default: the one the position cannot
+        /// give a value. The resolver records it from the same fit that fills
+        /// (`functionTypeFillsDefaults`), with the declaration written beside it, so the graph
+        /// builder reports the position from this record and does not fit it again.
+        struct RefusedFill {
+            FilledDefault slot;
+            const camel::core::type::FunctionType *declared = nullptr;
+            std::string declaration;
+        };
+        /// A declaration standing at one function-typed slot of a composite literal: the slot's
+        /// position in the value, the type the slot states, and what the resolver's fit of the
+        /// name at that position recorded -- the declaration's written signature, the defaults it
+        /// fills or the parameter it leaves without a value. The graph builder fills or reports
+        /// the slot from this record and does not fit the declaration again.
+        struct FilledSlot {
+            std::uint32_t hole                                             = 0;
+            Type *position                                                 = nullptr;
+            const camel::core::type::FunctionType *selectedSourceSignature = nullptr;
+            std::vector<FilledDefault> filledDefaults;
+            std::optional<RefusedFill> refusal;
+        };
+        std::vector<FilledSlot> filledSlots;
+        /// The site itself stands at a function position the declaration cannot fill (a name
+        /// written at a function-typed position, a call argument or a `with` argument included).
+        std::optional<RefusedFill> refusedFill;
         /// The selected answer for each round of a static expansion, by the round path the
         /// checker walked: the type bindings the round checked with and the checked copy the
         /// round selected. A body is walked once per round on the same node, so `bindings` and

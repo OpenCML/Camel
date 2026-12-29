@@ -281,11 +281,34 @@ struct Resolution {
     /// variables already bound. The graph builder reads a call's `with` parameter types from it;
     /// null when nothing is selected.
     const camel::core::type::FunctionType *selectedSignature = nullptr;
+    /// The signature a candidate's arguments stand at for this use, with the fit's type bindings
+    /// applied: the selected candidate's instantiated signature (`selectedSignature`), a
+    /// candidate the choice still waits on with the signature the fit settled for it
+    /// (`undecidedSignatures`, indexed by its entry in `undecided`), else the candidate's written
+    /// signature. A call's recorded argument positions are read from the written signature while
+    /// the choice waits on a condition -- the written declaration is what states them; the
+    /// settled signature completes a deferred lambda argument and states a chosen call's
+    /// positions.
+    const camel::core::type::FunctionType *
+    positionSignature(const Candidate &candidate, std::size_t undecidedEntry = 0) const {
+        if (status == Status::Selected) {
+            return selectedSignature != nullptr ? selectedSignature : candidate.signature;
+        }
+        if (status == Status::Undecided && undecidedEntry < undecidedSignatures.size() &&
+            undecidedSignatures[undecidedEntry] != nullptr) {
+            return undecidedSignatures[undecidedEntry];
+        }
+        return candidate.signature;
+    }
     /// The parameter slots the selected declaration's written defaults filled for a call that
     /// left them out (the `with` list, else the ordinary one; the position and the default's
     /// expression). The record writes them beside the selected declaration; the graph builder
     /// completes the call from these slots.
     std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> filledDefaults;
+    /// A value position a single declaration cannot fill: the parameter the declaration leaves
+    /// without a default and the declaration it belongs to, recorded where the fit refused it so
+    /// the graph builder reports the position from the record instead of fitting it again.
+    std::optional<gct::TypedTree::ResolutionRecord::RefusedFill> refusedFill;
 
     const Candidate *selectedCandidate() const {
         return selected >= 0 && static_cast<std::size_t>(selected) < candidates.size()
