@@ -1,17 +1,7 @@
 [[card]]
-id = "C-1216-937"
-do = "812 只把拒绝说清：带 lambda/闭包的单位仍不缓存（analysis、fs、optim、perf、re、statistics、rulesets.transpose、rulesets.vmap 八单位每次从源码编）。单位体带上声明图引用到的嵌套图，按单位内序号编号，读回与声明图一起重建；只收本单位内写的嵌套图，引别单位图仍按名拒；用户程序带 lambda 的模块同样受益，加一例。"
-done = "八单位冷热都命中；开关缓存产物逐字相同；报八单位热编译前后毫秒；module_cache_nested_graphs 期望由拒绝改为命中；规则 29/30；guards/AST/traces；树净 sha。"
-
-[[card]]
 id = "C-1216-1040"
 do = "§3.1 产出封闭（一）常量与类型：①图常量区只留一个入口、只收 3.1 列的种类，表外值改回建出它的节点，空值先于类型判，补枚举写法；②登记类型必须同给稳定描述的写与读（接口必填），补齐现有登记；③单位交出产出时检查（与缓存开关无关、入口模块也查），诊断点名模块/声明/种类、程序照常运行；先交清单再改。"
 done = "analysis 与 opt 能写能读；含 Graph[] 运行值字面量的单位（opt 的匿名 lambda 模板与同写法用户模块）可缓存、p_opt 不再因 graph 静态常量重编（读数）；标准库各单位交出零诊断；开关缓存输出逐字同；报首次查出多少处各哪种；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1081"
-do = "函数值记录里跨单位图按名记/取：perf、rulesets.transpose、rulesets.vmap 未命中——a function value of type '(r: Range) => int pure' names graph 'prelude::range_count'，缓存体只收本单位声明的图/实例图/体内写的图；按 3.1「别的单位的图」记名、装载后取；三单位命中。"
-done = "三单位命中；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
 id = "C-1216-1116"
