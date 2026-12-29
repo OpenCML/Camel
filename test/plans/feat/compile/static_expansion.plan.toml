@@ -1741,6 +1741,14 @@ expect_stdout_exact = "3 0 1 2\n2 0 1\n11 12 13\n"
 timeout_ms = 20000
 
 [[tests]]
+name = "static_comprehension_body"
+desc = "A function of the program whose body is a repetition is a value the graph build computes: `each` over an array, a list comprehension over the integers a range names, and `each` that calls the function value the call site passes. The `static` call of each folds to the array of the values its rounds give."
+case = "../../../cases/compile/static_expansion/static_comprehension_body.cml"
+args = ["${case}", "std::fvm"]
+expect_stdout_exact = "2 4 6\n0 2 4 6\n2 4 6\n"
+timeout_ms = 20000
+
+[[tests]]
 name = "static_spread"
 desc = "An array literal with a spread is a compile-time value when the arrays it spreads are known: the value is the written items and the spread's elements in the order they stand. The value is the result of a static call, and a spread in a literal written as an argument is read by the same evaluation."
 case = "../../../cases/compile/static_expansion/static_spread.cml"
