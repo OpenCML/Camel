@@ -1150,3 +1150,7 @@
 - **878 默认由我派下一条空车道做**（tools 线：promote 发布后满 20h 自动起 slow、并发 16、截断后隔趟点名补、落表+record+比上一份、measure.js dailyAll 匹配带提交号记录+30h 提醒；promote/插件自测各加例）——若决策者元层自己做则撤卡。
 - **1029 裁 A**：lane-moved-witness 2cce 底/391 表读数照收不换底（枝只动 split.cpp/split_internal.h/compositions 用例+plan+ast_hashes；2cce..尖 33 笔无碰；merge-tree rc=0；391/392 两表 37 行逐行同）；slow 24 读完交回 → 1123。
 - fsh-dev 现 `5dc90e23d`（2 笔未合）→ 待 765f89c25f 落后整枝快车道再合一次。
+
+## 2026-12-29T14:40+08:00 1126 交回（三条 -Changed 新红不在 1126 范围，等 395 定因）；fsh-dev 5dc90e23d
+- lane-rule-engine-b 1126：枝 `lane/C-1216-1126-examples-current` 换底 `6530149e4c` 尖 `9bfc69d08c`；examples 修好（accuracy f32 入型/转换+`sum<0,true>`；fibs 回调回 int），accuracy 四后端 4/4 PASS、fibs RunCamel exit 0；`-Changed -Tier fast` Release（run `20261229_132648_43436_iywf`）33 红、**NEW 3 对 392 表**：`opt.generic specialize_dim_name_grow.no_instance`、`opt.inline_cycle inline_cycle.within_call_fold_then_inline`、`trans.macro function_value_behind_a_projection`；均不在 392 表。**裁：不在 1126 里追**——它只动 examples/plan/golden/AST，底 `6530149e4c` 含批 24/25/26（392 的 pin 935fe06ca0 在其前）→ 最可能来自批 24–26 代码，等 **395**（pin `a91fad4a301c`）整树快层定因；1126 照交回、进批 27。已报决策者。
+- fsh-dev 现 `5dc90e23d`（765f89c25f 之上 2 笔未合）→ 已告 seat-1 待 765f89c25f 落后整枝快车道再合一次。
