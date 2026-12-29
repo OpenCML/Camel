@@ -579,3 +579,5 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-29T14:55+08:00 D-1229-125：期限改 18:00；修法先别定 wholeTable，先答哪张图/哪个名字/为何闭包没走到
 - 1084 撤回期限 16:00 → **18:00**；到点没有可合修复枝按 seat-1 方案撤。修法先别定 wholeTable（整表进给定会让每遍程序变大、图数/耗时涨、掩盖真分歧；同一图集一种算法：交付走真正用到的闭包，给定也走它）；先答：交付时哪张图的哪个名字引到 77–80；`reachable.cpp walkFunctionGraphs`（`holdClosureOf` 的走法，已走 `forEachNamedReference`）为何没走到那张图/那个名字（表不同 / `isImplBody` 被跳 / 死的静态槽一边算一边不算）；只有查实「给定本来就该是整张表」才用 wholeTable 并报三例之外图数与编译毫秒。`73f8390d94` 的两处（`graphEdges` 按 role 归边、`collectCommitClosure` 全 drafted 走 `forEachNamedReference`）不是 wholeTable，待答后定稿。
+
+## 2026-12-29T16:33+08:00 关卡 C-1216-1132（204c3d47bb）：批 28 前单独一批落 204c3d47bb（builds=1, 120.741 s, total 391.397, trace 0；枝 9360d94c3f 合入）。三例读数（树 9360d94c3f，run 20261229_161432_52768_2rly，test 槽 0）：inline_cycle.within_call_fold_then_inline PASS 308.61 ms、function_value_behind_a_projection PASS 4.85 s、grow FAIL（unexpected specialization count: 2，归 1134）；1084 无 test 文件、无 1084 用例回退；-Changed/规则 29/30 无期望改动。
