@@ -746,3 +746,8 @@
 - 决策者 D-1229-158（taken）：1149 表数对（prelude 五程序都命中、省的约 13 ms 是不再重写记录）；1153 归属对、fateOf 不在 1149 里动；1149 谁先绿谁走。命中后仍把 147~563 行声明重解析、检查、建树，五程序热比关最多省 17 ms → 真正收益在 1128。**现在起 1128**，不等 1149 落地：以 1149 枝尖 1680f92027 为底，落地后换底；与 1145 若碰同一函数，那一处等 1145，其余先做。
 - 1116 与 1128 同碰记录读法：1116 先交「只读一次、二进制」这一段，按需解码并进 1128，免得两边各写一份。1131（导出视图每单位重建，p_opt 约 40 ms）紧跟着派，不依赖 1128。每件交回都带五程序表的同一量法。
 - 派：1128 → lane-stream-s3-fuse（1149 交回后立刻起；refcount-base 树，lane/C-1216-1128-facts-in-record 自 1680f92027）；1116 → lane-nvm-residual（1145 交回后接：rebase 739fad04cf 四笔到届时尖，交只读一次/二进制段；按需解码归 1128）；1131 → lane-fact-layer（1153 交回后接）。
+
+## 2026-12-29T19:50+08:00 1153 定性完成：1 条归 fateOf（1115 待定行报告读法），2 条归 1149 根；等 1149 落点再验
+- lane-fact-layer（1153）：干净 13f（安装 tree-2724191469）与现尖 93baa30a91（安装 merge-seat-2-2708786034）各 220 查 3 败，同一组：① 模板实例缓存读回（warm 有 cache.hit(lib)/cache.hit(mid)，但 fateOf 取该单位第一条 cache.* 行＝cache.pending(lib)）→ 1115 事实路的报告读法（D-158「fateOf 不在 1149 里动」、归 1153）；②③ prelude facts 两条（warm 无 prelude hit 行）＝ 1149 的 prelude 根（待定分支指纹）；在 1149 枝尖 1680f92027 上两条 PASS。
+- 1153 已提交：枝 lane/C-1216-1153-readback-invalidation，底 56f27b29b9，尖 a828722ad7（1 文件 test/tools/module-cache-invalidation.test.mjs +9/−1）：fateOf 取第一条非 cache.pending/cache.pending.parse 行；规则 29 一条（旧/新/依据 modules-units.cn.md 第 6 节＋unit_cache.cpp#recordCacheReading）。13f/93baa 上改后 220 查 2 败（只剩 1149 两条）；**1149 树＋此改 220 查 0 败、exit 0**。
+- 裁：不现在交；等 1149 落（判据 git merge-base --is-ancestor 1680f92027 <落点> rc=0），rebase 后跑 module_cache_invalidation 计划＋-Changed -Tier fast -Backends all＋AST/traces，交回后接 1131。
