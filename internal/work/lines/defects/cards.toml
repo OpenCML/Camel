@@ -38,10 +38,15 @@ done = "grow 回 specializations 1；1132 两例仍绿；trans.macro、opt.inlin
 
 [[card]]
 id = "C-1216-1144"
-do = "396 新红 modules.graph_facts/rewrite_inline：inline 丢掉的 prelude::last/collect 仍有 tally，缺 FACTS gone 219 等三行（FACTS after/verify）。最可能 1132 9360d94c3f＋缺 1108 修；1108 转绿即关。"
-done = "该例转绿（1108 落点绿即关；否则按原文修并附快照）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+do = "＝1134 同一处：namedReferenceEntries 把内联掉的 prelude::last/collect 仍留在引用表 → graph_facts 有 tally；bb1cf50aa3 修，随 1134 落点转绿即关（root 已定，不再查归因）。"
+done = "随 1134 落点转绿即关；-Changed NEW 0；规则 29/30；guards/AST/traces。"
 
 [[card]]
 id = "C-1216-1145"
-do = "396 新红 tools.envtable/1b.rebind_direct_call、1c.value_rewrite_two_graphs：exit 1，缺 envtable rebind: ok。最可能 1084 8cd50c9df8（去 reference rebind）或 1118b 956efdeeca/1132 9360d94c3f；先定工具契约还是实现回归。"
-done = "两例绿（按裁改工具契约或修实现，不放松检查）；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+do = "1132 回归：按名 callee 条目成 decl 边，draft_session.cpp:2638 callers 把按名调用者 markReencode。GraphEdge 加 byName，callers 里 byName 非 static 进 namedCallers 只 markReaches（static 照旧）；rule 边同；envtable 断言不动；叠 1134 枝同笔交。"
+done = "envtable 整份、opt.generic、trans.macro、opt.inline_cycle、graph_facts 全过；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1146"
+do = "396 新红 warm 缓存两例：module_cache_same_name/same_name.cold_and_warm（prelude 命中却 miss）、defun/defun.wrap_order（warm 行 pending/miss）。最可能 1115 05831e6e66 的 pending 行首查；先查 pending 是否致 warm miss。"
+done = "两例绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
