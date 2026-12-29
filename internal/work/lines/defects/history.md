@@ -2503,3 +2503,12 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-30T04:21+08:00 关卡 C-1216-1110（ffdd73d363）：jvp 提升闭包按名拒（1110 枝 acf3250a17）；读数 1221/1200/14/6 known/2 slow 判边界 flaky、NEW 0；批 40 落 ffdd73d3634d。
 
 ## 2026-12-30T04:34+08:00 关卡 C-1216-1167（c2627b2b82）：批 41 落 c2627b2b82（4f48 合批提交：ffdd73d363＋cea5564224）；jit 循环故障 14 文件 +918/−177；3 条 prl_jit known_fail 随枝；读数 run8 jit_faults 46/43/0/3 XFAIL。
+
+## 2026-12-30T05:24+08:00 1183 落 `587e255bcc`（快车道）；卡关
+- **落点** `587e255bcc6095139686820016051e2704f6a532`（`Merge the batch built at 6ecd76b8596d: lane/C-1216-1183-framed-faults-expectations`；父 `15ec96a495` + `6ecd76b859`；`exit=0`；merged 1、builds 0、total 757.4 s）；内容 = 3 文件 +10/−12（`framed_faults.cml` 15、`jit_framed.plan.toml` 5、`ast_hashes.txt` 2）；moved-entries 9072→9072；format/check-plan-fields/grammar/diagnostics-catalog/pass-kernel-registry/gen-registrations/reports-index 全 exit 0。
+- **耗时来源**：批改了生成文件 `ast_hashes.txt`，merge-batch 在宿主重生成 5 个生成文件；首趟 `-NoBuild` 被 mtime 守卫拒（sources newer than out/latest/bin/camel：fvm fastvm.cpp/trampoline.cpp/fastvm.h/gotovm.cpp、tiles region_outline.cpp——内容同、只是同步检出 mtime 新）→ 用保留槽 0 `-Reserved -Jobs 4` 编一次（configure 15.6 s、`build: nothing to rebuild` steps=0、BUILD_UPTODATE=1）；regen 545.3 s，5 文件全 current、无新生成提交。
+- **盘上守卫**：重生成时 free 61 GB < 120 GB 线，回收了 `20261229_231325_50792_u99r` 与这趟自己的读数目录 `20261230_051135_36764_lmcf`（err `where.txt: No such file`）——exit 0 不影响落定；只报。
+- **1183 交回要点**（lane-p6-audit，按 D-1230-30）：case `framed_faults.cml` 去 `try{depth}` 行、FAULT=depth 改 `println(kind(try{depth(xs,5000)}))`、头注释三种（仍 7 行保位置 14:14/22:14/30:20/38:44）、plan isolated 去 `MaxRecursionDepthExceeded` 行与 desc、`.depth` 去 `backends` 继承六后端、ast_hashes 新 hash `139342132e4ee351`；读数 run `11216-20261230050057` `total 31, pass 31, fail 0`（`.depth` 6/6、38:44）、ast-hashes 0 stale、doc-links exit 0、traces 1085 持平、对 400 表 NEW 0；探针六后端 `FAULT=none` exit 0，try-depth 与未包 try 同位置同消息、无 `done`。
+- 卡 **C-1216-1183 已关**（落点 `587e255bcc`）。
+
+## 2026-12-30T05:22+08:00 关卡 C-1216-1183（587e255bcc）：slow framed.faults 25 格按 0.3.0 文档迁移（资源极限不转换）：isolated 去 depth 行、FAULT=depth 改 try 形式、.depth 六后端、头注释三种；六后端 31/31、AST 0 stale；对 400 表 NEW 0。
