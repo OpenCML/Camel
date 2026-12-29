@@ -29,3 +29,8 @@ done = "探针 7 例 jit 输出与 nvm/fvm/prl 一致（loop_console 等）；in
 id = "C-1216-1176"
 do = "同签名闭包 pair=(f,g) 新例：jvp 图 jvp_of___g_491____first_with_as_param 破坏 edge invariants（element 0 of a ((x:float)=>float pure,(x:float)=>float pure) is a (x:float)=>float pure）。PassInternalError，base 同形。"
 done = "新例四后端不再 PassInternalError 且按规格正确（或写明期望来源）；成因与生成形状哪一处写清；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree、-Changed 快层 NEW 0 对届时表。"
+
+[[card]]
+id = "C-1216-1177"
+do = "nested confusion 按名拒之外：① split 不会把 lifted 函数值（移动闭包）还原成 primal/forward，值半读参数 0 切线只能拒；② liftCall 对 0 参移动闭包 liftedShapeOf=nullptr 却按 liftSignature(code,kMovingCaptures) 造闭包，答案调用走常量拷贝记切线 0，值会错。"
+done = "nested confusion 与 confusion_two_captures 四后端值正确（d=1.0/d=10.0 原期望）、known_fail 摘除；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
