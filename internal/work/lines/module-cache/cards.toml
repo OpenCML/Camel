@@ -12,3 +12,8 @@ done = "p_opt/p_rules/p_multi 热命中单位词法、语法、检查、建树�
 id = "C-1216-1135"
 do = "缓存体块 declarationFacts 记的是写体进程全局 attr 集编号，命中读回不重建 → warm 读 declaration_tags/rule_of 为空（#vjp 跨单位探针冷 tags=1 热 0）。按 key 身份+值内容序列化、读回重建 attr 集、抬体版本；规则按名与普通标签都覆盖；warm 与冷同。"
 done = "warm 命中后 declaration_tags/rule_of 与冷一致（#vjp 探针 warm tags=1、rule_vjp=true）；旧缓存拒读或重编；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1166"
+do = "①删 unit_cache.cpp 的 writeEpochs/writeEpochCounter 全局表与 imageIsStale 次数支；状态归 Context，写方 forget(source)。②ExportView 从 Module 挪进 ProgramExports 的 ModuleExports，删字段/setExportView/noteExportedName/mutable。"
+done = "①两个上下文两条线程同编一组模块的用例（有则扩、无则加）绿；②同一上下文先后编两程序，第二个导出顺序与单编一致；③五程序热跑毫秒不回退；④-Changed 快层 NEW 0；规则 29/30；guards/AST/traces；树净/merge-tree。"
