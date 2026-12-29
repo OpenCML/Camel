@@ -718,3 +718,9 @@
 - 读数：6 工具计划 run `20261229_142923_37516_27he` 18/18 PASS（RUN_EXIT=0，tree clean，三检 0）；`-Changed -Tier fast -Backends all` run `20261229_150226_69700_ts2t`（42 plans，base `0e0cb271`）：`total 5253 / pass 5225 / fail 9 / skip 19 / skipped by build 16`，`[NEW] 0 new red(s) against promotion 392, 1 more owned by a standing card`；9 红＝8 条在 392 表＋`trans.macro/function_value_behind_a_projection`（现挂 1134，见 15:30 补记十三）；三检 0。规则 29：0 条。
 - 探针（host `~/camel-work/.tmp/C-1216-1130/`、`D:\Temp\c1130\`）：计数 `fs.module=computed=modules=N`（12/9/8/3）、`fs.context=5`、`fs.absolute=fs.normal=N+5`、`read 11896/8902/8108/846`；A/B 热 CPU 中位 p_opt 465.5→387.9 ms、p_rules 294.3→220.6、p_multi 184.6→127.1；采样段 `Context::moduleIdentity` 78.87→0.38 / 60.50→0.15 / 54.78→0.30 ms；缓存键/record/payload 等价条件逐字节不变（同路径同 mtime；头字段仅 `compiler` 安装指纹）；冷/off/热 stdout sha 前后一致。
 - **批 28 候选**（批 27 之后；pin 时核 merge-tree）；lane 下一张 1128（等 1115）。探针待 1130 落 integration 并过一趟晋级后清。
+
+## 2026-12-29T18:04+08:00 关卡 C-1216-968（f69449b9be）：只读 0 提交：p_multi 现尖 6 命中＋1 未命中，历史 0 命中＝被拒（969 已删两守卫）；十三段热/关表已出（热 CPU 4/5 不优于关：p_opt +28.8、p_rules +20.7、p_multi +21.1）；命中仍重解析重查（p_opt 热命中单位 parse+gct+declare≈225 ms、38%）；新发现 prelude 失命中＋记录每趟重写（1045 e77a66e25d；另开 1149）；只装接口改法清单交 1128/1116 承接。读数尖 f69449b9be。
+
+## 2026-12-29T18:10+08:00 968 交回（只读 0 提交，尖 f69449b9be）与 1149 新开
+- p_multi 现尖 6 命中＋1 未命中（历史 0 命中＝被拒，969 已删两守卫）；十三段热/关表（9 趟中位）；热/关 CPU：p_empty −10.0、p_opt +28.8、p_rules +20.7、p_autodiff +0.6、p_multi +21.1 → 热 4/5 不优于关。命中仍重解析重查：事实 0 行仍跑一次 runDeclarationCheck；types-only 首查读整源；行路读整源；源路重编整源；p_opt 热命中单位 parse+gct+declare≈225 ms（38%）。
+- 新发现（回归）：prelude 现无 cache.hit 行（旧安装有 147/563），每趟热跑重写其记录（encode 20.7 vs 关 6.85/旧 8.13；mtime+1、sha 变）；疑 1045 e77a66e25d 后 ruleHeads(moduleKey) 非空 → unitDeclaresRules(prelude) 真 → readDeclarationRecord(:5686) 跳过。裁：另开 C-1216-1149 给 lane-stream-s3-fuse（先只改命中恢复，单点）；「记录未变不重写」兜底归 1116；1128 卡面已含 ②③（prelude 算子行带签名/from/URI、规则推出返回类型），照卡面。
