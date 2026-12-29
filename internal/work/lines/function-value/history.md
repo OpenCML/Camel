@@ -554,3 +554,7 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 - 规则 29 预计无行为期望改（若图快照把规则项 id→名则逐条列，依据 principles.cn.md:60）；规则 30 唯一落点 + 旧按值读点归零。
 
 ## 2026-12-29T13:04+08:00 关卡 C-1216-1084（e004591d40）：批 24 落 e004591d40bd7737bbad15a753cb46e2753e1424（4d851e042606 合）；读数 6103/6057/9/36 对 389/391 表 NEW 0；rebind 删净、自检 by-value→占位 0；枝已删。
+
+## 2026-12-29T15:00+08:00 D-1229-120：1126 三条 -Changed 新红（1084 疑点）先读输出、1084 原车道只读查
+- 三条（对 392 表，底 `6530149e4c` 含 1084）：`opt.generic specialize_dim_name_grow.no_instance`、`opt.inline_cycle inline_cycle.within_call_fold_then_inline`、`trans.macro function_value_behind_a_projection`。决策者：归 395 记账，但归因不用等 395；**先读 1126 run `20261229_132648_43436_iywf` 的三条实际输出，报「期望几、实得几」**（lane-rule-engine-b）；三条**不许直接改期望数**（确为更好才改，逐条原文/新文/为何更好）。
+- **首疑 1084**（部分应用与闭包目标改按名）：凡靠按值的目标收集「谁调了谁、谁被当值持有」的遍会漏看 → 实例数/直接调用数/图数变了。**1084 原车道＝lane-nvm-residual**（现在 1115 换底重读/等槽，未打断）：只读查 `std::cxx::specialize`、`fold`、`inline`、`std::macro`（C++ 与 opt.cml/rules 两侧）收集 **BIND 目标**的地方是否都改经同一个按名解析入口（`Program::dependencies()`/`graphEdges`/`forEachNamedReference` 一侧），逐处 file:line；漏的补到该入口、不在各遍里各写一份解析。查完先报清单，修好随最近一批进；395 判出这三条新红按卡归属照常发、不挡。
