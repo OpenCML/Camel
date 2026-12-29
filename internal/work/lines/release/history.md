@@ -1334,3 +1334,6 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-30T02:36+08:00 D-1230-19：1175 关卡（工具误判，非代码）；399 不取消、跑完；1173 只留打印；1174/626 照做
 - C-1216-1175 关（`lines.mjs close`，result：测试工具误判，修 `9a19996ec6`/`49e120642d`）；卡表 `grad_after_inline.jit→1175` 行删；旧 399（pin `017bda34bd`）不取消、不等批 38、不为换工具重起；它带旧工具时若有新红，先看是否「重跑通过、只报与对比项不同」，是则点名重读那一格再下结论。
 - 1173 只留缓存目录打印行 + 注释（不加中间档，阈值不动）；1174 照做（只检查编译的轻编法）；626 不换底入批 39。
+
+## 2026-12-30T02:52+08:00 1127 旧枝判：内容已在尖，不合并，删本地旧枝
+- `lane/C-1216-1127-body-resource-one` @ `d22587b261`（12 小时没人动，警报）：卡 C-1216-1127 已关；内容已在尖——`9f4c811c14`「typecheck: read a function body's resources in one reader」同题同量（5 文件 +389/−399），`body_reader.h` 与 `err_rule_rhs_closure_let_prints.cml` 与枝逐字节同，AST 行在尖（`ast_hashes.txt:5012`）。旧枝是换底前那份，无工作树占用 → 不合并，已 `git branch -D`（本地枝删，内容在 integration，develop 快进后不留名）。
