@@ -997,3 +997,7 @@
 - 主检出 `D:\Projects\Camel` 在 develop、干净、落后 34 笔 → `git fetch origin; git merge --ff-only origin/develop`：**`df1fc1200e` → `cb9404d822`**（390 发布），branch develop、dirty 0、after `cb9404d822`。
 - 空 dev 槽 1 个（13/14）：`oversight_bind` lane-nvm-residual → dev / lane `lane/C-1216-1115-facts-path-2` / card `C-1216-1115` / worktree `D:\Projects\Camel-wt\fn-values`（按名字绑的行在插件显示 stale——它认会话 id；已告其到场后自己 bind 一次顶上）。已告其收 ②b 第一片（`653f804063`，6/6 PASS、0 red）继续 **②c → ③**，旧 `readCatalogueDeclarations` 用上 helper 后整段删净；新基线 389 表。
 - 25 张没人做的卡按线的次序候（槽释放/交回后再派）。**1097 run `67320` 出了 plan（test 1292 s）、在 checks**；1103 读数在 plan；1101 在 checks；1024 停重跑等单枝起批 19；392 晋级 measure 中（build 76 s、plan 07:57:10 起）；现尖 `05b17fe2ec`（只文档）。
+
+## 2026-12-29T08:34+08:00 批 19 已起（单枝 1024）：pin `69fd66dc00`（换底后枝尖，patch-id 同读数那趟）→ 按 D-1229-93 收原读数
+- merge-seat-1 报：**批 19 已起（08:03:2x），单枝 1024**（`batchAY-1024.log`）。1024 枝 07:58 已自行换底完成 → 枝尖 **`69fd66dc0091cd2bb7ea3946cffca3bb9b1f846b`**（父基 `ea38f7aa2256`）；原读数 sha `2e173c56f4` 不在枝上。**核过 patch-id（`ea38f7aa2256..69fd66dc00`）== patch-id（`6a77906197..2e173c56f4`）= `95d61e0a48fef57c1b5da32c17401dd913f7b9a1`**，diffstat 两边 18 文件 +352/−107 → 与 388 表读数内容一致，**按 D-1229-93 收原读数、不再重读**；pin 取现枝尖。起前对现尖 `176716d3eb` 重核：merge-tree rc=0 树 `a2b23a1a5b5e`、revertRisks 0、seat 干净。
+- 1103（枝尖 `ef0934e143` 08:02）、1101（`4dd9aec350` 08:00）读数先出、点最终后搭批 20；批 19 单枝 1024 先落。
