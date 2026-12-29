@@ -61,6 +61,8 @@ out as one message prefixed `[oversight · 提醒]`, at the loudest level among 
 | wake | the same while it runs; `agent.followup` (a new turn) when it is idle |
 | urgent | `agent.steer`: the nearest step |
 
+The slow layer's daily reading is watched by two rules. `measure.js` reads the newest `daily-all` record on `origin/integration`, accepting both `<date>-daily-all-<commit>.record.json` and the older name without a commit, and takes its clock from the record's own `measured_at` (falling back to the name's date only when the record carries no time) -- the same criterion `scripts/daily-all.mjs` reads before starting a 20-hour reading. `daily-all-due` (quiet) is news when the newest record is 30 hours old or older (`dailyAllMinutes`), and when there is no record at all, keyed by the record name; it asks why the daily reading after the last publish did not start or land. `daily-all-new-red` (wake) reads the record's `new_reds` / `new_red_names` and asks for a card per family, once per record, naming the new rows without opening the table; turned-green rows are not reminded.
+
 Two urgent rules judge **pure test-running time** (the seconds since the registry row's `planStartedAt`; the build, the merge and the queue never count, and appear in the text only as context). A row's `kind` (`merge`, `promote` or `lane`, written by `camel-remote.ps1 -Kind`; `merge-batch.mjs` and `promote.mjs` pass theirs, and `-AsMerge` defaults to `merge`) picks the limit:
 
 - `test-time-over`: a merge reading whose test phase has run past `mergeTestMinutes` (15), or a promotion past `promoteTestMinutes` (30). The text names the worktree and branch, the kind (合并 / 晋级), the test minutes and the limit, with build and queue seconds beside them.
