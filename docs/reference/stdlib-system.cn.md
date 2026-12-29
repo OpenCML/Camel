@@ -42,7 +42,7 @@
 | 函数 | 资源 | 失败 | 含义 |
 |---|---|---|---|
 | `now() => float` | `uses var clock` | 无 | 当前时刻。读时钟是写：两次调用是两次访问，不合并，也不因结果没人用而删除 |
-| `until(t: float) => float` | `uses var clock` | 故障 `InvalidArgument`（`t` 不是数） | 等到时钟到 `t` 才到达，交回到达时的时刻（不早于 `t`）。等待由运行时持有，不占执行单元；不同轮里的等待可以重叠 |
+| `until(t: float) => float` | `uses clock` | 故障 `InvalidArgument`（`t` 不是数） | 等到时钟到 `t` 才到达，交回到达时的时刻（不早于 `t`）。等待由运行时持有，不占执行单元；不同轮里的等待可以重叠 |
 | `sleep(seconds: float) => void` | `uses var clock`；函数体是 `sync` 块 | 故障 `InvalidArgument`（不是数） | `until(now() + seconds)`。负的时长表示已经过去的时刻，开始即结束；写在它之后的语句排在这次等待之后 |
 | `ticks(seconds: float) => float..` | `uses var clock` | 故障 `InvalidArgument`（`seconds` 不是正数，在造流时报） | 时钟流。第一次被拉取的时刻记为 `t0`，第 k 个元素在时钟到 `t0 + k·seconds` 时到达，值是这个计划时刻；消费者慢于周期时，错过的时刻丢掉不补发。流不会自己结束，用 `->first`、取前几个、不再拉取或 `with_timeout` 停下 |
 
@@ -82,7 +82,7 @@ let (z, s2)      = timed(func () => int { return 6 * 7 })            // (42, ...
 
 ## 2. `fs`：文件系统
 
-`import { read_text, write_text } from fs`。文件接口写 `fs` 这个资源：查询与读文件 `uses fs`，写与改变目录结构 `uses var fs`。对 `fs` 的访问按书写顺序，调用只在结果被用到或写在 `sync` 块里时才执行。相对路径从工作目录（`env::get_cwd`）起算。文件系统可以拒绝的（没有这个文件、权限、磁盘满）是错误值，其种类说明原因；错误的实参（负数的大小）是故障。
+`import { read_text, write_text } from fs`。文件接口写 `fs` 这个资源：查询与读文件 `uses fs`，写与改变目录结构 `uses var fs`。对 `fs` 的访问按书写顺序；写随所在的函数体或分支执行，读只在结果被用到或写在 `sync` 块里时才执行。相对路径从工作目录（`env::get_cwd`）起算。文件系统可以拒绝的（没有这个文件、权限、磁盘满）是错误值，其种类说明原因；错误的实参（负数的大小）是故障。
 
 路径在读时是被处理的数据（`'notes.txt'->read_text`），在写时是写者的配置（`text->write_text<'out/log.txt'>`），所以 `write_text<'out/log.txt'>` 本身就是写那个文件的函数。
 
@@ -300,7 +300,7 @@ export type Match = { start: int, end: int, text: string, groups: (string?)[] }
 | `set_if_null::<T>(r: T?&, v: T) => bool` | `uses var r`，原子 | 内容是 `null` 时写入 `v`，交回有没有写；几个调用争一份空状态，恰有一个交回 `true`，状态保留那一个的值 |
 | `compare_and_set::<T>(r: T&, expected: T, new: T) => bool` | `uses var r`，原子 | 内容按 `==` 等于 `expected` 时换成 `new`，交回有没有换。读、算、写循环到它交回 `true` 就不丢更新。`T` 是数值、`bool` 或 `string`，其他类型在调用处编译期拒绝 |
 
-三个原子操作各自在一次访问里完成读与写，只收值，不收函数。原子操作在同一函数里与别的访问按书写顺序；在 `each` 的不同轮之间，一个原子操作与自己不冲突，当且仅当它与自己可交换、且交回值不依赖资源此前的状态（`evaluation.cn.md` 第 9 节）。几次访问要连成一个整体用 `do atomic`。
+三个原子操作各自在一次访问里完成读与写，只收值，不收函数。原子操作在同一函数里与别的访问按书写顺序；在 `each` 的不同轮之间，一个原子操作与自己不冲突，当且仅当它与自己可交换、且交回值不依赖资源此前的状态或没有被用到（`evaluation.cn.md` 第 9 节）。几次访问要连成一个整体用 `do atomic`。
 
 ```camel
 let count = ref(0)

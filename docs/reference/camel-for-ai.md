@@ -70,11 +70,11 @@ parallelize.
 An effect is a node whose point is that it happened. A **sync block** orders the statements written
 *directly* in it and only those: `sync { ... }`, `func f(): T sync { ... }`, `if c then sync { ... }`.
 Outside one, a statement whose result nothing uses still runs when it writes: what a region writes is a root of
-that region (the ruling of 2026-11-17), so a call, a loop and a block run with it and nothing is reported. A read
+that region, so a call, a loop and a block run with it and nothing is reported. A read
 whose result nothing uses does not run, and nothing is reported for it either. The rule does not reach inward — an arm or a loop body written
-inside a sync block is an ordinary subgraph and needs its own `sync`. A `var` parameter is a mutable
-reference to the caller's variable, so a write in the callee is a write the caller sees, ordered
-against everything that reads or writes that variable.
+inside a sync block is an ordinary subgraph and needs its own `sync`. A `var` parameter takes a
+value in and hands a new value back: after the call the caller's name stands for the new value. It is
+not a reference, so nothing else is ordered against it.
 
 *Why:* order is written only where it is needed. If ordering propagated inward, every inner
 expression would be pinned and the scheduler would lose the freedom it exists for.
