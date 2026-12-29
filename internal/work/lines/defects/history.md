@@ -2405,3 +2405,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-29T21:36+08:00 1158 revert 已落（`66e2deeb9f`）；剩两步接卡
 - 1158 枝已合（revert `0332d714b1` 落 `66e2deeb9f`）；本卡读数的 16 计划/77 用例由 398 读（117 条按用例），四名（1146 两条各两例）还没点——1158 那趟被撤未测、rule-engine-b 那趟也未拿到槽。**1158 的 after 加 `C-1216-1146`（四名复测）与 `C-1216-1159`（1100 的新做法：每处调用有选定或明确错）**；两项绿即关 1158。
+
+## 2026-12-29T21:44+08:00 关卡 C-1216-1146（66e2deeb9f）：396 全快层读数（pin 66e2deeb9f，new_reds=0 对 392）两例不在红表、unread 只 cpu_report_termination；转绿来自 prelude-hit 批（1375ffda5d）
+
+## 2026-12-29T21:44+08:00 关卡 C-1216-1158（66e2deeb9f）：revert 0332d714b1 落 66e2deeb9f；396 全快层读数对 392：new_reds=0、new_crashes=0（117 条转绿，1146 四名绿）；1100 的新做法另见 C-1216-1159
