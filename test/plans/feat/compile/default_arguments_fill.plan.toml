@@ -18,7 +18,7 @@ desc = "Reference 6.1: `apply(scale, 5)` fills `by` and `rounds`, `let h: (x: in
 case = "../../../cases/compile/default_arguments_fill/main.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_stdout_exact = "10\n10\n6\n16\n6\n10\n10\n6\n15\n10\n"
+expect_stdout_exact = "10\n10\n6\n16\n6\n10\n10\n10\n6\n15\n10\n"
 timeout_ms = 20000
 
 [[tests]]
@@ -48,6 +48,8 @@ desc = "An extra parameter with no default is a type mismatch: `both(x: int, y: 
 kind = "negative"
 args = ["${case}"]
 expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ParamArgumentMissing"
+expect_output_contains = ["The call gives no value for the parameter 'y' of 'both', and it has no default."]
 case = "../../../cases/compile/default_arguments_fill/without_default.cml"
 
 [[tests]]
@@ -56,6 +58,8 @@ desc = "`let g = scale` keeps the declared type: a value bound with no written f
 kind = "negative"
 args = ["${case}"]
 expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DynamicCastForbidden"
+expect_output_contains = ["Dynamic cast from '(x: int, by: int, rounds: int) => int pure' to '(x: int) => int' is not allowed."]
 case = "../../../cases/compile/default_arguments_fill/let_value.cml"
 
 [[tests]]
@@ -64,6 +68,8 @@ desc = "A type-variable position is no written function type: `same(scale)` keep
 kind = "negative"
 args = ["${case}"]
 expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DynamicCastForbidden"
+expect_output_contains = ["Dynamic cast from '(x: int, by: int, rounds: int) => int pure' to '(x: int) => int' is not allowed."]
 case = "../../../cases/compile/default_arguments_fill/type_parameter_refused.cml"
 
 [[tests]]
@@ -72,4 +78,6 @@ desc = "Two declarations that fit only by filling a default are ambiguous: `dup(
 kind = "negative"
 args = ["${case}"]
 expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FunctionNameAsValue"
+expect_output_contains = ["'dup' is used as a value here, but it names 2 functions of that name"]
 case = "../../../cases/compile/default_arguments_fill/ambiguous.cml"

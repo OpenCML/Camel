@@ -31,6 +31,10 @@ func held() => (f: (x: int) => int) => (x: int) => int {
     return tidy
 }
 
+func held_scale() => (x: int) => int {
+    return scale
+}
+
 func main() sync {
     println(apply(scale, 5))
     let h: (x: int) => int = scale
@@ -40,6 +44,7 @@ func main() sync {
     let strict_t: (f: (x: int) => int) => (x: int) => int = tidy<strict: true>
     println(strict_t(add1)(5))
     println(held()(add1)(5))
+    println(held_scale()(5))
     let box: Holder = { f: scale }
     println(box.f(5))
     let funcs: ((x: int) => int)[] = [scale, add1]

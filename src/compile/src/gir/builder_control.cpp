@@ -5834,8 +5834,22 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     }
     ExpectedValueScope expectedScope(expectedValueType_, exitExpected);
     // `return f`: the function value of a function named here. The name itself is not a
-    // value, and left in place it reached the end of compilation as a DREF node.
-    node_handle_t resNode = functionValueOf(valueNodeOf(visit(gct->at(0))), gct);
+    // value, and left in place it reached the end of compilation as a DREF node. A declared
+    // function named at a function-typed exit is the declaration's value of that type, its
+    // trailing parameters the type leaves out filled from the declaration's defaults
+    // (expressions 6.1).
+    node_handle_t resNode = valueNodeOf(visit(gct->at(0)));
+    if (exitExpected != nullptr && exitExpected->code() == TypeCode::Function &&
+        isDrefNode(resNode) && !genericDrefs_.contains(resNode)) {
+        node_handle_t chosen =
+            overloadValueFor(resNode, tt::as_ptr<FunctionType>(exitExpected), gct->at(0));
+        if (chosen != nullptr) {
+            resNode = chosen;
+        } else {
+            rejectFillWithoutDefault(resNode, exitExpected, gct->at(0));
+        }
+    }
+    resNode = functionValueOf(resNode, gct);
     // The value a `return` hands back takes the declared return type: the return slot is a
     // position like a declaration, as `test/cases/compile/array_shape/rank_zero_slot_return.cml`
     // says in its own words, and a rank-zero return does take it. The position's type is already

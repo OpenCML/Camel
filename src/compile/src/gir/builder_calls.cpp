@@ -9,6 +9,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "typecheck/overload.h"
 
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/numeric_convert.h"
@@ -424,16 +425,36 @@ node_handle_t Builder::partialApplicationOf(node_handle_t target, const GCT::nod
     if (selected == nullptr) {
         return nullptr;
     }
-    return partialApplicationValue(
+    if (resolution->filledDefaults.empty()) {
+        return partialApplicationValue(
+            target,
+            const_cast<FunctionType *>(selected),
+            boundIt->second,
+            where);
+    }
+    // The position states a type shorter than the declaration's: the parameters left out are
+    // filled from the declaration's written defaults, after the ones the binding gives
+    // (expressions 6.1). The defaults are kept under the declaration's graph or its published
+    // signature, the same keys `defaultsOfCallee` reads.
+    const compile_graph_ptr_t calleeGraph =
+        singleGraphOfDref(nodeGraphOf(target)->drefTarget(target));
+    const DeclarationDefaults *defaults = defaultsOfDeclaration(
+        calleeGraph != nullptr ? calleeGraph.get() : nullptr,
+        const_cast<FunctionType *>(selected));
+    return filledValue(
         target,
+        0,
         const_cast<FunctionType *>(selected),
-        boundIt->second,
-        where);
+        defaults,
+        resolution->filledDefaults,
+        where,
+        boundIt->second);
 }
 
 node_handle_t Builder::partialApplicationValue(
     node_handle_t target, FunctionType *calleeType, const std::vector<Argument> &boundArgs,
-    const GCT::node_ptr_t &where, node_handle_t instance) {
+    const GCT::node_ptr_t &where, node_handle_t instance, const std::vector<Argument> &filledWith,
+    const std::vector<Argument> &filledNorm) {
     // The expression is the union of the node's own span (`<w>`) and its operands, as for a call
     // (design principles 7.1): the callee and the angled arguments together.
     const auto exprSpan   = callExpressionSpan(context_, where);
@@ -532,6 +553,16 @@ node_handle_t Builder::partialApplicationValue(
     for (const Argument &arg : bound) {
         boundNames.push_back(bindTemporary(arg.node != nullptr ? arg.node : arg.node));
     }
+    // The values the position fills from the declaration's defaults are captured like the bound
+    // ones: the call the function makes passes them at the trailing parameters the type leaves out.
+    std::vector<std::string> fillWithNames;
+    for (const Argument &arg : filledWith) {
+        fillWithNames.push_back(bindTemporary(arg.node));
+    }
+    std::vector<std::string> fillNormNames;
+    for (const Argument &arg : filledNorm) {
+        fillNormNames.push_back(bindTemporary(arg.node));
+    }
     const auto make = [&](GCT::node_ptr_t node) {
         node->setOrigin(at);
         return node;
@@ -544,8 +575,22 @@ node_handle_t Builder::partialApplicationValue(
         callee = nameNode(bindTemporary(instance));
     } else if (isDrefNode(target)) {
         const auto known = boundWithCallee_.find(target);
-        GUARD(known != boundWithCallee_.end(), "A bound callee has its expression recorded.");
-        callee = tree_->clone(known->second);
+        if (known != boundWithCallee_.end()) {
+            callee = tree_->clone(known->second);
+        } else {
+            // A name the position fills from the declaration's defaults is no bound `with`
+            // expression: its own written expression calls the declaration, as the name does.
+            GCT::node_ptr_t written = where;
+            while (written != nullptr && written->type() == GCT::NodeKind::WITH &&
+                   written->size() > 0) {
+                written = written->at(0);
+            }
+            GUARD(
+                written != nullptr && written->type() == GCT::NodeKind::DREF,
+                "A filled callee is a name the program wrote.");
+            callee = tree_->clone(written);
+            callee->setOrigin(at);
+        }
     } else {
         callee = nameNode(bindTemporary(target));
     }
@@ -553,23 +598,32 @@ node_handle_t Builder::partialApplicationValue(
     boundWithCallee_.erase(target);
     boundWithOrigin_.erase(target);
 
-    // The function: the `with` parameters that are left, then the ordinary parameters.
+    // The function: the `with` parameters that are left, then the ordinary parameters. A value the
+    // position fills from the declaration's defaults keeps the parameters the position states:
+    // the trailing ones filled are the position's no longer, and the call passes the filled
+    // values at them.
     FunctionTypeFactory factory;
     factory.setExitType(calleeType->exitType());
     const size_t withCount = calleeType->withTypesCount();
-    const auto nameAt      = [&](size_t argIndex, const char *prefix, size_t i) {
+    const size_t normCount = calleeType->normTypesCount();
+    if (filledWith.size() > withCount - bound.size() || filledNorm.size() > normCount) {
+        return nullptr;
+    }
+    const size_t keptWith = withCount - bound.size() - filledWith.size();
+    const size_t keptNorm = normCount - filledNorm.size();
+    const auto nameAt     = [&](size_t argIndex, const char *prefix, size_t i) {
         return argIndex < calleeType->argNamesCount() && !calleeType->argNameAt(argIndex).empty()
                    ? std::string(calleeType->argNameAt(argIndex))
                    : std::format("{}{}", prefix, i);
     };
-    for (size_t i = bound.size(); i < withCount; ++i) {
+    for (size_t i = bound.size(); i < bound.size() + keptWith; ++i) {
         factory.addWithArg(
             nameAt(i, "__w", i),
             calleeType->withTypeAt(i),
             false,
             calleeType->withNeedsCompileTimeAt(i));
     }
-    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
+    for (size_t i = 0; i < keptNorm; ++i) {
         factory.addNormArg(
             nameAt(withCount + i, "__n", i),
             calleeType->normTypeAt(i),
@@ -577,7 +631,8 @@ node_handle_t Builder::partialApplicationValue(
     }
     // The bound parameters are the new function's captures, not its parameters: each use moves
     // one place down. A bound parameter that was used, or any capture, cannot be published as a
-    // Concrete signature here, so the type says Generic instead of promising too little.
+    // Concrete signature here, so the type says Generic instead of promising too little. A filled
+    // `with` parameter is a capture too: a resource use of one cannot be stated by the new value.
     {
         const sem::ResourceSignature &sig = calleeType->resources();
         if (sig.mode == sem::ResourceSignature::Mode::Concrete) {
@@ -590,7 +645,15 @@ node_handle_t Builder::partialApplicationValue(
                     break;
                 }
                 sem::ResourceSignature::ParamUse moved = use;
-                moved.index = static_cast<uint8_t>(use.index - bound.size());
+                if (use.index < withCount) {
+                    if (use.index >= bound.size() + keptWith) {
+                        expressible = false;
+                        break;
+                    }
+                    moved.index = static_cast<uint8_t>(use.index - bound.size());
+                } else {
+                    moved.index = static_cast<uint8_t>(keptWith + (use.index - withCount));
+                }
                 remapped.params.push_back(std::move(moved));
             }
             if (expressible) {
@@ -635,12 +698,18 @@ node_handle_t Builder::partialApplicationValue(
             nodeScope_->insert(name, graph->view().ref(port));
             *with << nameNode(name);
         }
+        for (const std::string &name : fillWithNames) {
+            *with << nameNode(name);
+        }
         GCT::node_ptr_t call = make(tree_->makeLink(calleeType->normTypesCount()));
         *call << with;
         index = 0;
         for (draft_node_ref_t port : graph->view().normPorts()) {
             const std::string name = "$norm" + std::to_string(index++);
             nodeScope_->insert(name, graph->view().ref(port));
+            *call << nameNode(name);
+        }
+        for (const std::string &name : fillNormNames) {
             *call << nameNode(name);
         }
         // The call is the value of the function, so it runs whenever the function is called.
@@ -657,6 +726,213 @@ node_handle_t Builder::partialApplicationValue(
     }
     leaveScope();
     return createFuncDataNode(graph, true, false);
+}
+
+const Builder::DeclarationDefaults *
+Builder::defaultsOfDeclaration(const void *owner, FunctionType *signature) const {
+    if (owner != nullptr) {
+        if (const auto found = defaults_.find(owner); found != defaults_.end()) {
+            return &found->second;
+        }
+    }
+    if (signature != nullptr) {
+        if (const auto found = defaults_.find(signature); found != defaults_.end()) {
+            return &found->second;
+        }
+        if (const auto declared = declaredFuncTypes_.find(signature);
+            declared != declaredFuncTypes_.end() && declared->second != nullptr) {
+            if (const auto found = defaults_.find(declared->second); found != defaults_.end()) {
+                return &found->second;
+            }
+        }
+    }
+    return nullptr;
+}
+
+node_handle_t Builder::filledValue(
+    node_handle_t target, node_handle_t instance, FunctionType *calleeType,
+    const DeclarationDefaults *defaults,
+    const std::vector<GCT::TypedTree::ResolutionRecord::FilledDefault> &filled,
+    const GCT::node_ptr_t &where, const std::vector<Argument> &bound) {
+    if (calleeType == nullptr || defaults == nullptr || filled.empty()) {
+        return nullptr;
+    }
+    std::vector<Argument> filledWith;
+    std::vector<Argument> filledNorm;
+    for (const auto &slot : filled) {
+        const auto &list = slot.isWith ? defaults->with : defaults->norm;
+        Argument arg;
+        if (!defaultArgumentAt(&list, slot.index, arg)) {
+            return nullptr;
+        }
+        (slot.isWith ? filledWith : filledNorm).push_back(std::move(arg));
+    }
+    // The value is the forwarding function a hand-written lambda would be: it calls the
+    // declaration's value (or the instance the record selected) with the filled values at the
+    // trailing parameters the position leaves out, and keeps the parameters the position states.
+    return partialApplicationValue(
+        target,
+        calleeType,
+        bound,
+        where,
+        instance,
+        filledWith,
+        filledNorm);
+}
+
+void Builder::rejectFillWithoutDefault(
+    node_handle_t name, Type *expectedType, const GCT::node_ptr_t &at) const {
+    if (!isDrefNode(name) || expectedType == nullptr ||
+        expectedType->code() != TypeCode::Function) {
+        return;
+    }
+    FunctionType *expected              = tt::as_ptr<FunctionType>(expectedType);
+    const FunctionType *declared        = nullptr;
+    const DeclarationDefaults *defaults = nullptr;
+    std::string declaration;
+    if (genericDrefs_.contains(name)) {
+        // A generic declaration standing as a value: its template states the parameters the
+        // position must fill, and the template's written defaults are the ones to fill them.
+        const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(name);
+        if (candidates.size() != 1 || candidates.front() == nullptr ||
+            candidates.front()->funcType == nullptr) {
+            return;
+        }
+        declared    = candidates.front()->funcType;
+        defaults    = defaultsOfDeclaration(candidates.front().get(), nullptr);
+        declaration = candidates.front()->name;
+    } else {
+        const auto &target = nodeGraphOf(name)->drefTarget(name);
+        if (!std::holds_alternative<graph_vec_ptr_t>(target)) {
+            return;
+        }
+        auto graphs = asCompileGraphVec(target);
+        if (!graphs || graphs->size() != 1 || graphs->front() == nullptr ||
+            graphs->front()->funcType() == nullptr) {
+            return;
+        }
+        declared = graphs->front()->funcType();
+        defaults =
+            defaultsOfDeclaration(graphs->front().get(), const_cast<FunctionType *>(declared));
+        declaration = graphs->front()->name();
+    }
+    // `functionTypeFillsDefaults` states the parameters the type leaves out; a parameter left
+    // out without a written default is the one the position cannot fill, and the mismatch names
+    // it (expressions 6.1: a parameter left out with no default is not a match).
+    // Which parameters the declaration has a default for: the evaluated defaults state the same
+    // fact the declaration's written defaults state, and the reading of the position's shape is
+    // the checker's one reading.
+    typecheck::DefaultPresence presence;
+    if (defaults != nullptr) {
+        for (const auto &slot : defaults->with) {
+            presence.with.push_back(slot.has_value());
+        }
+        for (const auto &slot : defaults->norm) {
+            presence.norm.push_back(slot.has_value());
+        }
+    }
+    std::vector<GCT::TypedTree::ResolutionRecord::FilledDefault> fills;
+    std::optional<GCT::TypedTree::ResolutionRecord::FilledDefault> refusal;
+    if (typecheck::functionTypeFillsDefaults(declared, 0, expected, presence, fills, &refusal) ||
+        !refusal.has_value()) {
+        return;
+    }
+    reportFillMissingParameter(*refusal, declared, declaration, at);
+}
+
+void Builder::reportFillMissingParameter(
+    const GCT::TypedTree::ResolutionRecord::FilledDefault &refusal, const FunctionType *declared,
+    const std::string &declaration, const GCT::node_ptr_t &at) const {
+    const size_t argIndex =
+        refusal.isWith ? refusal.index : declared->withTypesCount() + refusal.index;
+    std::string parameter = argIndex < declared->argNamesCount()
+                                ? std::string(declared->argNameAt(argIndex))
+                                : std::string{};
+    if (parameter.empty()) {
+        parameter = refusal.isWith ? std::format("__w{}", refusal.index)
+                                   : std::format("__n{}", refusal.index);
+    }
+    diags_
+        ->of(
+            refusal.isWith ? SemanticDiag::WithArgumentMissing : SemanticDiag::ParamArgumentMissing)
+        .atOrigin(at != nullptr ? at->origin() : 0)
+        .commit(parameter, declaration);
+    throw BuildAbortException();
+}
+
+node_handle_t
+Builder::filledNameInType(node_handle_t node, Type *position, const GCT::node_ptr_t &at) {
+    if (node == nullptr || position == nullptr || position->code() != TypeCode::Function) {
+        return node_handle_t{};
+    }
+    // The element is a declaration's function value, built as its own written type
+    // (`functionValueOf`). A closure or a partial application has a type of its own, not the
+    // declaration's: it is no declaration name to fill from.
+    compile_graph_ptr_t graph = functionValueGraphOf(node);
+    node_handle_t instance    = node;
+    if (graph == nullptr) {
+        // A name the literal's computed part left standing: the reference names the value the name
+        // holds, whose graph is the declaration's own. The value node is the declaration's function
+        // value, the one a name read on its own gives.
+        const node_handle_t value = throughCopy(node);
+        if (!isDrefNode(value)) {
+            return node_handle_t{};
+        }
+        graph = singleGraphOfDref(nodeGraphOf(value)->drefTarget(value));
+        if (graph == nullptr || graph->funcType() == nullptr) {
+            return node_handle_t{};
+        }
+        instance = createFuncDataNode(graph, true, false);
+        if (instance == nullptr) {
+            return node_handle_t{};
+        }
+    }
+    if (graph->funcType() == nullptr) {
+        return node_handle_t{};
+    }
+    const auto declaredGraph = declaredFuncTypes_.find(graph->funcType());
+    if (declaredGraph == declaredFuncTypes_.end() || declaredGraph->second != graph.get()) {
+        return node_handle_t{};
+    }
+    Type *own = nodeTypeOf(instance);
+    if (own == nullptr || own->code() != TypeCode::Function) {
+        own = graph->funcType();
+    }
+    if (own == nullptr || own->code() != TypeCode::Function) {
+        return node_handle_t{};
+    }
+    FunctionType *declared = tt::as_ptr<FunctionType>(own);
+    if (declared == nullptr || !declared->hasExitType()) {
+        return node_handle_t{};
+    }
+    const DeclarationDefaults *defaults = defaultsOfDeclaration(graph.get(), graph->funcType());
+    typecheck::DefaultPresence presence;
+    if (defaults != nullptr) {
+        for (const auto &slot : defaults->with) {
+            presence.with.push_back(slot.has_value());
+        }
+        for (const auto &slot : defaults->norm) {
+            presence.norm.push_back(slot.has_value());
+        }
+    }
+    std::vector<GCT::TypedTree::ResolutionRecord::FilledDefault> fills;
+    std::optional<GCT::TypedTree::ResolutionRecord::FilledDefault> refusal;
+    if (!typecheck::functionTypeFillsDefaults(
+            declared,
+            0,
+            tt::as_ptr<FunctionType>(position),
+            presence,
+            fills,
+            &refusal)) {
+        if (refusal.has_value()) {
+            reportFillMissingParameter(*refusal, declared, graph->name(), at);
+        }
+        return node_handle_t{};
+    }
+    if (fills.empty()) {
+        return node_handle_t{};
+    }
+    return filledValue(0, instance, declared, defaults, fills, at);
 }
 
 compile_graph_ptr_t Builder::singleGraphOfDref(const DraftGraphBuilder::DrefTarget &target) const {
