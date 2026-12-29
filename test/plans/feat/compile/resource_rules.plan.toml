@@ -1,0 +1,20 @@
+id = "compile.resource_rules"
+order = 1022
+tier = "fast"
+tags = ["feat", "compile", "effects", "resources"]
+desc = "Resource rules decided at one place each (reference evaluation 6.9, design principles 3.3): `input`, `now` and the random stream's next key both read and write, `until` reads the clock; a read promise over the wait and a `uses [X, var X]` promise over the read-and-write calls keep their word, and the three constants hold on every back end."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+kind = "behavior"
+expect_exit = 0
+
+[[tests]]
+name = "resource_rules.time_clauses_read_and_write"
+desc = "`now`, `rand` and `input` read and write what they touch, `until` reads the clock (evaluation 6.9, design principles 3.3): a read promise over the wait and a `uses [X, var X]` promise over the read-and-write calls keep their word, and the three constants hold on every back end."
+case = "../../../cases/effects/time_clauses_read_and_write.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "true\ntrue\ntrue\n"

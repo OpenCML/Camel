@@ -3,45 +3,48 @@
 
 /**
  * A moment is a `float`: seconds since 1970-01-01 00:00 UTC, with a fraction. Reading the clock is
- * an effect, and `now` states it where the function is declared (`uses var clock`); turning a moment
- * into text and back is pure and always in UTC, so the same moment gives the same text on every
- * machine.
+ * an effect, and `now` states it where the function is declared (`uses [clock, var clock]`: reading
+ * the clock is both a read and a write); a wait only reads the clock (`until` writes `uses clock`).
+ * Turning a moment into text and back is pure and always in UTC, so the same moment gives the same
+ * text on every machine.
  */
 
 import { trunc } from math
 
 /// The current time, in seconds since the epoch.
 ///
-/// The clock is an outside thing that moves on without the program, so taking a moment is a **write**
-/// of it and not a read of a value (design principles 3.3): two calls are two accesses, neither may be
-/// reused for the other, and neither may be dropped because nothing reads what it answered.
+/// The clock is an outside thing that moves on without the program, so taking a moment is both a
+/// **read** and a **write** of it (design principles 3.3): the answer depends on the writes
+/// the clock took before it, and the read itself moves the clock on. Two calls are two accesses,
+/// neither may be reused for the other, and neither may be dropped because nothing reads what it
+/// answered.
 /// @example now()    // 1791806400.25
-export native func now() => float uses var clock from 'time:now'
+export native func now() => float uses [clock, var clock] from 'time:now'
 
 /// Waits until the clock reaches `t` and answers the moment it had when it did.
 ///
 /// The answer arrives when the clock reaches `t`: never earlier, and later by however long the
-/// schedule was late, so no moment read before the wait could have given it. Waiting is an access
-/// to the clock and therefore a write of it (design principles 3.3), ordered with the reads and
-/// writes of the function it is written in. The wait belongs to the runtime: the moment is held in
-/// its table, the runtime marks the node complete when the table takes the arrival, and only then
-/// do its successors become ready. The wait itself costs no execution unit; a back end that runs
-/// one node at a time may instead wait on its entry, which is the same wait with no other runnable
-/// work to overlap.
+/// schedule was late, so no moment read before the wait could have given it. Waiting is a **read**
+/// of the clock (design principles 3.3): it arrives when the clock reaches the moment and does
+/// not set one, ordered with the reads and writes of the function it is written in. The wait
+/// belongs to the runtime: the moment is held in its table, the runtime marks the node complete
+/// when the table takes the arrival, and only then do its successors become ready. The wait itself
+/// costs no execution unit; a back end that runs one node at a time may instead wait on its entry,
+/// which is the same wait with no other runnable work to overlap.
 /// @fails fault `InvalidArgument` when t is not a number
 /// @example until(now() + 0.05)    // 1791806400.30
-export native func until(t: float) => float panic uses var clock from 'time:until'
+export native func until(t: float) => float panic uses clock from 'time:until'
 
 /// Waits `seconds` seconds: `sleep(d)` is `until(now() + d)`, and nothing else.
 ///
-/// The body is a `sync` block, so the wait is a statement of one: waiting is a write of the clock
+/// The body is a `sync` block, so the wait is a statement of one: `now()` writes the clock
 /// (design principles 3.3), a statement that writes runs even when nothing reads it, and code
 /// written after the call is ordered after the wait it holds. A `d` that is not a number faults
 /// `InvalidArgument` (that is `until`'s check); a negative `d` names a moment already gone, so the
 /// wait is over when it starts.
 /// @fails fault `InvalidArgument` when seconds is not a number
 /// @example sleep(0.1)
-export func sleep(seconds: float) => void uses var clock sync {
+export func sleep(seconds: float) => void uses [clock, var clock] sync {
     until(now() + seconds)
 }
 
@@ -59,7 +62,7 @@ export func sleep(seconds: float) => void uses var clock sync {
 /// to plan.
 /// @fails fault `InvalidArgument` when seconds is not positive
 /// @example ticks(1.0)->take<3>->collect    // three planned instants, one second apart
-export func ticks(seconds: float) => float.. panic uses var clock {
+export func ticks(seconds: float) => float.. panic uses [clock, var clock] {
     return if !(seconds > 0.0) then fail('InvalidArgument', 'a clock stream holds at least a positive interval') else (loop planned = -1.0 while true do sync {
         let target = if planned < 0.0 then now() + seconds else planned + seconds
         let late = now() - target
@@ -85,18 +88,18 @@ export native func strptime(text: string) => float! pure from 'time:strptime'
 /// Runs `f(x)` once and answers its result with how long the call took, in seconds.
 ///
 /// The span is the difference of two `now()` moments taken around the call, and the parameter's type
-/// writes `uses var clock`, so the call through it is one write of the clock, ordered with the two
-/// reads the body makes (design principles 3.3). What `timed` answers is the result of this call, so
-/// the call cannot be computed early, moved, or merged with another, and a backend finishes the
-/// computation before it reads the clock again (design principles 3.4). `f` may be a pure function:
-/// a value with fewer resources fits a position that writes `clock` (5.2), and the call still takes
-/// its resources from the position it goes through.
+/// writes `uses var clock`, so the call through it is one write of the clock, ordered with the
+/// clock's reads and writes the body makes (design principles 3.3). What `timed` answers is the
+/// result of this call, so the call cannot be computed early, moved, or merged with another, and a
+/// backend finishes the computation before it reads the clock again (design principles 3.4). `f`
+/// may be a pure function: a value with fewer resources fits a position that writes `clock` (5.2),
+/// and the call still takes its resources from the position it goes through.
 ///
 /// `timeit` (module `bench`) is built on this: it repeats the measurement and reports the statistics
 /// a benchmark needs, and it does not read the clock itself.
 /// @fails fault `T` whatever `f(x)` raises, at the call's own position
 /// @example timed(func (x: int) => int { return x * x }, 7)    // (49, 0.000002)
-export func timed::<T, R>(f: ((x: T) => R uses var clock), x: T) => (R, float) uses var clock {
+export func timed::<T, R>(f: ((x: T) => R uses var clock), x: T) => (R, float) uses [clock, var clock] {
     let begin = now()
     let value = f(x)
     let end = now()
@@ -109,7 +112,7 @@ export func timed::<T, R>(f: ((x: T) => R uses var clock), x: T) => (R, float) u
 ///
 /// @fails fault `T` whatever `f()` raises, at the call's own position
 /// @example timed(func () => int { return 6 * 7 })    // (42, 0.000002)
-export func timed::<R>(f: (() => R uses var clock)) => (R, float) uses var clock {
+export func timed::<R>(f: (() => R uses var clock)) => (R, float) uses [clock, var clock] {
     let begin = now()
     let value = f()
     let end = now()

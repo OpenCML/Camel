@@ -575,8 +575,8 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 30000
 
 [[tests]]
-name = "clock.clause_promises_the_write"
-desc = "Taking a moment from the clock is a write of it, so a function whose clause says `uses var clock` keeps its promise and prints `1`."
+name = "clock.clause_promises_the_read_and_write"
+desc = "Taking a moment from the clock reads and writes it, so a function whose clause says `uses [clock, var clock]` keeps its promise and prints `true`."
 case = "../../../cases/effects/clock_clause_is_a_write.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -585,9 +585,19 @@ expect_stdout_exact = "true\n"
 
 [[tests]]
 name = "clock.clause_read_is_refused"
-desc = "The same body with `uses clock`: the call writes the clock, so the read-only promise is refused where it is written, and the diagnostic names the resource."
+desc = "The same body with `uses clock`: the call reads and writes the clock, so the read-only promise is refused where it is written, and the diagnostic names the resource."
 kind = "negative"
 case = "../../../cases/effects/clock_clause_read_is_refused.cml"
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
+expect_diagnostic_code = "0x030001F1"
+expect_output_contains = ["clock"]
+
+[[tests]]
+name = "clock.clause_write_only_is_refused"
+desc = "The same body with `uses var clock`: the call reads the clock as well as writing it, so the write-only promise is refused where it is written, and the diagnostic names the resource."
+kind = "negative"
+case = "../../../cases/effects/clock_clause_write_only_is_refused.cml"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"

@@ -1,7 +1,8 @@
 /**
  * The other half of `clock_clause_is_a_write.cml`: the same body with a clause that promises a read
- * alone. Taking a moment writes the clock, so the promise is not kept and the declaration is
- * refused where it is written -- `UsesPromiseViolated`, pointing at the call that writes it.
+ * alone. Taking a moment reads and writes the clock (design principles 3.3), so the promise is
+ * not kept and the declaration is refused where it is written -- `UsesPromiseViolated`, pointing at
+ * the call that reads and writes it.
  *
  * This file is expected to fail to compile; nothing here runs.
  */

@@ -37,30 +37,33 @@ bool TimeModule::load() {
         {
             // The clock.
             {"now", false},
-            // The wait. It writes the clock as `now` does, and it runs for as long as it is asked
-            // to, so nothing may order it against another access or drop it.
+            // The wait. It reads the clock and it runs for as long as it is asked to, so nothing
+            // may order it against another access or drop it.
             {"until", false},
             // Turning a moment into text and back is in UTC and reads nothing: both are pure.
             {"strftime", true},
             {"strptime", true},
         });
-    // What the time operators touch (docs/design/operators/record.cn.md 1): the clock, written
-    // rather than read (design principles 3.3: it moves on without the program, so a moment is not
-    // a value to be reused). This is the **operator's** own footprint, and it is what a
-    // declaration's clause is held to: `now` promises `uses var clock` where it is declared, and
-    // the compiler refuses that promise when the operator under it touches something else. The two
-    // are a promise and the footprint it is checked against, not the same fact written twice -- a
-    // copy could drift in silence, and this pair cannot.
+    // What the time operators touch (docs/design/operators/record.cn.md 1; design principles
+    // 3.3): reading the clock is both a read and a write -- it moves on without the program, so a
+    // moment is not a value to be reused, and the read depends on the writes the clock took before
+    // it; a wait only reads the same resource, since it arrives when the clock reaches a moment and
+    // does not set one. This is the **operator's** own footprint, and it is what a declaration's
+    // clause is held to: `now` promises `uses [clock, var clock]` and `until` promises `uses clock`
+    // where they are declared, and the compiler refuses a promise when the operator under it
+    // touches something else. The two are a promise and the footprint it is checked against, not
+    // the same fact written twice -- a copy could drift in silence, and this pair cannot.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;
         camel::core::OperatorTable::instance().declareResources(
             "time",
             {
-                {"now", externalAmbient("clock", AccessMode::Write)},
-                // A wait is an access to the same resource: the arrival is the clock reaching a
-                // moment, so it is written there and ordered with `now` like any other write.
-                {"until", externalAmbient("clock", AccessMode::Write)},
+                {"now", externalAmbient("clock", AccessMode::ReadModifyWrite)},
+                // A wait reads the same resource: the arrival is the clock reaching a moment, not
+                // the program moving the clock, so it is ordered with the writes around it and
+                // does not itself write.
+                {"until", externalAmbient("clock", AccessMode::Read)},
                 // The two pure conversions state the empty access list: their declaration in
                 // `time.cml` writes `pure`, and a clause is held to the operator's footprint.
                 {"strftime", camel::core::sem::ResourceSpec{}},

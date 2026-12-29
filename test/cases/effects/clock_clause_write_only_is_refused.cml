@@ -1,0 +1,19 @@
+/**
+ * A clause that promises only the write of the clock does not keep its promise when the body
+ * reads it too: taking a moment from the clock is both a read and a write (design principles 3.3),
+ * so `uses var clock` leaves out the read and the declaration is refused where it is
+ * written -- `UsesPromiseViolated`, pointing at the call that reads the clock.
+ *
+ * This file is expected to fail to compile; nothing here runs.
+ */
+
+import { now } from time
+
+/// A write of the clock: the entry carries `var` and no read, which the body does not keep.
+func later_than_epoch() => bool uses var clock sync {
+    return now() > 0.0
+}
+
+func main() sync {
+    println(later_than_epoch())
+}

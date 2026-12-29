@@ -3,9 +3,10 @@
 
 /**
  * The terminal as a keyboard: what has been typed and not yet read, the keys themselves, and raw
- * mode. Reading is a use of the resource `console`, so reads and the changes of mode keep their
- * written order. `input` reads a whole line after writing its prompt; writing to the terminal is
- * the prelude's (`print`, `println`, `eprintln`).
+ * mode. Taking input is both a read and a write of the resource `console` (design principles 3.3),
+ * so reads and the changes of mode keep their written order. `input` reads a whole line
+ * after writing its prompt; writing to the terminal is the prelude's (`print`, `println`,
+ * `eprintln`).
  */
 
 /// Switches the terminal to raw mode (keys arrive one by one, unechoed) or back. Turning raw mode
@@ -16,7 +17,7 @@ export native func set_terminal_raw_mode(enabled: bool) => void! uses var consol
 
 /// Writes prompt to standard output and reads one line from standard input, without its line end.
 /// @example input('name: ')
-export native func input(prompt: string) => string uses var console from 'io:input'
+export native func input(prompt: string) => string uses [console, var console] from 'io:input'
 
 /// Whether a key press is waiting to be read.
 /// @example has_input()    // true or false
@@ -26,15 +27,15 @@ export native func has_input() => bool uses console from 'io:has_input'
 /// character is read whole, so max counts code points, not bytes.
 /// @fails fault `InvalidArgument` when max is negative
 /// @example get_chars(3)    // at most three characters
-export native func get_chars(max: int) => string panic uses var console from 'io:get_chars'
+export native func get_chars(max: int) => string panic uses [console, var console] from 'io:get_chars'
 
 /// The next character of the input that is waiting; null when none is.
 /// @example get_char() ?? ''    // 'w'
-export func get_char() => string? uses var console {
+export func get_char() => string? uses [console, var console] {
     let typed = get_chars(1)
     return if typed == '' then null else typed
 }
 
 /// Discards the input that is waiting.
 /// @example clear_input_buffer()
-export native func clear_input_buffer() => void uses var console from 'io:clear_input_buffer'
+export native func clear_input_buffer() => void uses [console, var console] from 'io:clear_input_buffer'

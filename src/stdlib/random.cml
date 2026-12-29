@@ -207,18 +207,19 @@ export func sample::<T>(xs: T[]) => T[] {
 /// @example seed(42)
 export native func seed(value: int) => void uses var rng from 'rand:seed'
 
-/// The next key of the global stream, and the stream moves on: two calls give two keys.
+/// The next key of the global stream, and the stream moves on: two calls give two keys. The key
+/// follows from the stream's state before it, so taking it is both a read and a write of `rng`.
 /// @example next_key()
-export native func next_key() => Key uses var rng from 'rand:next_key'
+export native func next_key() => Key uses [rng, var rng] from 'rand:next_key'
 
 /// A number drawn uniformly from 0 (included) to 1 (excluded) from the global stream.
 /// @example rand()
-export func rand() => float {
+export func rand() => float uses [rng, var rng] {
     return next_key()->uniform::<float>
 }
 
 /// A number drawn from the normal distribution with mean 0 and deviation 1, from the global stream.
 /// @example randn()
-export func randn() => float {
+export func randn() => float uses [rng, var rng] {
     return next_key()->normal::<float>
 }
