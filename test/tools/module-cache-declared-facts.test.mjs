@@ -6,7 +6,10 @@
  * writes rows holding a function's signature entry, a value's type entry and constant; the warm
  * run takes the unit back as a cache hit, parses none of its rows (`decls=0/M`) and opens no
  * `parse` or `gct` row for it. The run's phase report says all three, and the record read back
- * from the cache says what the rows state.
+ * from the cache says what the rows state. A user module whose function makes a `Graph[]` literal
+ * from a runtime handle holds an empty slot of type `Graph` in its static area; the empty slot is
+ * written before its type is read (units.cn.md section 3.1), so the cold run writes the module's
+ * record and the warm run declares it from that record too.
  *
  * Run with `node test/tools/module-cache-declared-facts.test.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine
@@ -289,6 +292,48 @@ check(
         brokenWarm.stdout !== '42\n' &&
         String(brokenWarm.stderr).includes('missing_name'),
     `cold ${brokenCold.status}, patch ${brokenPatchProblem}, warm ${brokenWarm === null ? 'not run' : `exit ${brokenWarm.status}, stdout ${JSON.stringify(brokenWarm.stdout)}, stderr tail ${JSON.stringify(String(brokenWarm.stderr).slice(-900))}`}`
+)
+
+// A user module whose function makes a `Graph[]` literal from a runtime handle: the template in
+// the module's static area is an empty slot of type `Graph`, a handle type the block does not
+// encode as a value. The unit is written and read back like any other: the empty slot is tag 0,
+// written before the slot's type is read (units.cn.md section 3.1), so the cold run writes the
+// module's record and the warm run declares it from that record.
+const GRAPH_LIB = `import { Graph } from graph
+
+export func self_of(g: Graph) => Graph[] {
+    return [g]
+}
+`
+const GRAPH_MAIN = `import lib
+
+func main() {
+}
+`
+const graphDir = path.join(work, 'grapharray')
+writeFiles(graphDir, { lib: GRAPH_LIB, main: GRAPH_MAIN })
+const graphCold = runIn(graphDir, ['-vv', '--time-phases'])
+const graphWarm = runIn(graphDir, ['-vv', '--time-phases'])
+const graphCacheRows = (stderr) =>
+    (reportOf(stderr)?.phases ?? []).filter(
+        (row) =>
+            row.name.startsWith('cache.') &&
+            (row.detail === 'lib' || row.detail.startsWith('lib ('))
+    )
+const graphColdRows = graphCacheRows(graphCold.stderr)
+const graphWarmRows = graphCacheRows(graphWarm.stderr)
+check(
+    'a user module with a Graph[] literal of a runtime value is cached: the cold run writes its record and the warm run declares it from that record',
+    graphCold.status === 0 &&
+        !graphCold.stderr.includes("Module 'lib' is not cached") &&
+        graphColdRows.some((row) => row.name === 'cache.miss') &&
+        graphWarm.status === 0 &&
+        graphWarmRows.some((row) => row.name === 'cache.hit') &&
+        graphWarmRows.every((row) => row.name === 'cache.hit') &&
+        graphWarm.stderr.includes("Module 'lib' is declared from the ") &&
+        (phaseRowsOf(graphWarm.stderr, 'parse', 'lib') ?? []).length === 0 &&
+        (phaseRowsOf(graphWarm.stderr, 'gct', 'lib') ?? []).length === 0,
+    `cold exit ${graphCold.status}, cold rows ${JSON.stringify(graphColdRows)}, warm exit ${graphWarm.status}, warm rows ${JSON.stringify(graphWarmRows)}, stderr tail ${JSON.stringify(String(graphWarm.stderr).slice(-900))}`
 )
 
 fs.rmSync(work, { recursive: true, force: true })

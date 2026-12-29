@@ -1371,10 +1371,11 @@ func main() sync {
 // holds a function-typed constant is written with that constant in its block;
 // `rulesets.probe_missing` holds both and hits. `rulesets.transpose` and `rulesets.vmap` hold a
 // function value of `prelude::range_count`, a graph of another unit, and the value is written by
-// its environment-table key and made again in the warm run, so they hit too. `opt` still misses
-// for a write-side reason this card does not change; its cache row names it and it is neither a
-// rule nor a nested-graph reason. `rulesets.probe_batch` is the fixture that writes a wrong rule
-// on purpose: its unit is in error, is never cached, and is not a defect.
+// its environment-table key and made again in the warm run, so they hit too. `opt` hits as well:
+// the anonymous lambda templates of its `Graph[]` literals hold empty Graph slots, written as tag
+// 0 before the slot's type is read (units.cn.md section 3.1). `rulesets.probe_batch` is the
+// fixture that writes a wrong rule on purpose: its unit is in error, is never cached, and is not
+// a defect.
 
 const RULES_MAIN = `import opt
 import rules
@@ -1400,8 +1401,10 @@ const RULE_UNITS = [
 // The rule-declaring units imported here whose body the cache carries: the cold run writes its
 // container and the warm run reads it back. `rulesets.transpose` and `rulesets.vmap` are among
 // them now: a function value naming `prelude::range_count` is written by its environment-table
-// key and made again in the warm run. `opt` still misses and leaves no container.
+// key and made again in the warm run. `opt` is among them too: its `Graph[]` literal templates
+// hold empty Graph slots, written as tag 0 before the slot's type is read.
 const HIT_RULE_UNITS = [
+    'opt',
     'rules',
     'rulesets.int8',
     'rulesets.jvp',
@@ -1409,7 +1412,6 @@ const HIT_RULE_UNITS = [
     'rulesets.transpose',
     'rulesets.vmap',
 ]
-const MISS_RULE_UNITS = ['opt']
 
 const rulesDir = path.join(work, 'rules-units')
 const rulesCache = path.join(work, 'rules-units-cache')
@@ -1469,12 +1471,9 @@ check(
     fateLine(coldRules.stderr)
 )
 check(
-    'a cold run writes the container of every rule-declaring unit whose body the cache carries, the unit that holds a nested graph and a function-typed constant included',
-    HIT_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 1) &&
-        MISS_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 0),
-    [...HIT_RULE_UNITS, ...MISS_RULE_UNITS]
-        .map((unit) => `${unit}=${containersOf(rulesCache, unit).length}`)
-        .join(', ')
+    'a cold run writes the container of every rule-declaring unit whose body the cache carries, the unit that holds a nested graph and a function-typed constant and the unit whose Graph[] literal templates hold empty Graph slots included',
+    HIT_RULE_UNITS.every((unit) => containersOf(rulesCache, unit).length === 1),
+    HIT_RULE_UNITS.map((unit) => `${unit}=${containersOf(rulesCache, unit).length}`).join(', ')
 )
 const warmRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry, 'std::nvm'], {
     cwd: rulesDir,
@@ -1497,12 +1496,12 @@ check(
 )
 // `rulesets.probe_missing` is the unit whose static area holds function-typed constants and whose
 // graphs write lambdas: it is written and hit now, not compiled from source. `rulesets.transpose`
-// and `rulesets.vmap` hold a function value of another unit's graph and hit too. `opt` still
-// misses, and not for a rule reason or a nested graph: its row names a write-side refusal this
-// card does not change.
+// and `rulesets.vmap` hold a function value of another unit's graph and hit too. `opt` hits as
+// well: its anonymous lambda templates hold empty Graph slots, written as tag 0 before the slot's
+// type is read.
 check(
-    'rulesets.probe_missing：静态函数型常量与嵌套图都不再拦住写入，冷写容器、热运行命中；rulesets.transpose、rulesets.vmap：跨单位函数值按名写读，也命中；opt 仍 miss（缺的不是规则或嵌套图）',
-    ['rulesets.probe_missing', 'rulesets.transpose', 'rulesets.vmap'].every((unit) => {
+    'rulesets.probe_missing：静态函数型常量与嵌套图都不再拦住写入，冷写容器、热运行命中；rulesets.transpose、rulesets.vmap：跨单位函数值按名写读，也命中；opt：Graph[] 字面量模板里的空 Graph 槽先于类型读、也命中',
+    ['rulesets.probe_missing', 'opt', 'rulesets.transpose', 'rulesets.vmap'].every((unit) => {
         const cold = rowOfUnit(coldRules.stderr, unit)
         const warm = rowOfUnit(warmRules.stderr, unit)
         return (
@@ -1512,28 +1511,8 @@ check(
             warm !== undefined &&
             warm.name === 'cache.hit'
         )
-    }) &&
-        MISS_RULE_UNITS.every((unit) => {
-            const cold = rowOfUnit(coldRules.stderr, unit)
-            const warm = rowOfUnit(warmRules.stderr, unit)
-            const rows = rowsOf(warmRules.stderr, unit)
-            return (
-                cold !== undefined &&
-                cold.name === 'cache.miss' &&
-                containersOf(rulesCache, unit).length === 0 &&
-                warm !== undefined &&
-                warm.name === 'cache.miss' &&
-                rows.length > 0 &&
-                rows.every(
-                    (row) =>
-                        !/declares the rule|registers the rule|rule identifier|rule set/.test(
-                            row.detail
-                        )
-                ) &&
-                rows.every((row) => !/nested graph/.test(row.detail))
-            )
-        }),
-    ['rulesets.probe_missing', ...MISS_RULE_UNITS]
+    }),
+    ['rulesets.probe_missing', 'opt', 'rulesets.transpose', 'rulesets.vmap']
         .map((unit) => {
             const rows = rowsOf(warmRules.stderr, unit)
             return `${unit}: cold ${rowOfUnit(coldRules.stderr, unit)?.name ?? 'no row'}, warm ${describe(rows)}, containers ${containersOf(rulesCache, unit).length}`
