@@ -37,5 +37,5 @@ done = "9 条各有一句原因与归属枝（或经决策者的期望改动）�
 
 [[card]]
 id = "C-1216-1162"
-do = "1088 的 253c60dc72 两处缺陷：① captured->run 烘捕获后新图无捕获口、main 仍传 context，commit 报 1/1→1/0（4 红 quant）；② 特化改 closure 形参类型而 closureType 只在 removeClosureNode 重算，seal 报 port 1 int[0]& vs slot int[]&（1 红 screens）。"
-done = "两处修好（run 传捕获 / 特化后重算 closureType）；rules_quant 4 用例 + screens 1 用例绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+do = "253c60dc72 两处：① captured->run 烘捕获后新图顶了原图名位，commit 报 1/1→1/0（4 红 quant）——遍交新函数，原函数与调用者不动，顶替处修；② 草稿单独存 closureType 与捕获口类型两遍，seal 报 port 1 int[0]& vs slot int[]&（1 红 screens）——草稿不存、提交时按 closureNodes 现算。"
+done = "两处修好（新图顶替处修；closureType 不单独存、提交时现算）；rules_quant 4 用例 + screens 1 用例绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
