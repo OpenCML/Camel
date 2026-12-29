@@ -769,3 +769,10 @@
 ## 2026-12-29T22:47+08:00 关卡 C-1216-1108（b280f29c10）：落 b280f29c101c（批 32；397 读数 0 新红 0 新崩）；顶层函数按值→按名计数已交并到 0、根图子图清单只留本模块声明、role-0 重指钩子已删；-Changed NEW 0 对 396。
 
 ## 2026-12-29T23:29+08:00 不做 C-1216-1165：开卡依据是压缩时记错的一条派工（D-1229-183 只讲 1164 的修法；1145 的改动不含 graph.placeholder / module.has_program，仓内 code/docs/tests 也无这两个术语）；无真实失败或读数。
+
+## 2026-12-30T00:16+08:00 关卡 C-1216-937（e32ff9130e）：do 已在 integration 落地（0b05e13a5c(959)、4c85321457(982)、f366287906(810)、e32ff9130e(974)，is-ancestor rc=0）；验证即关，0 代码改动；七单位冷写/热命中（fs、optim、perf、re、statistics、rulesets.transpose、rulesets.vmap）；analysis 未命中因 Node 常量不在表内 → 归 1040；module_cache_nested_graphs 期望已改命中；0 提交的 937 枝已删（lane）
+
+## 2026-12-30T00:16+08:00 关卡 C-1216-1081（4ad7e85a0d）：验证即关，0 代码改动；974 已覆盖（4ad7e85a0d，is-ancestor rc=0）；三单位探针冷→热命中 perf (0/3)、rulesets.transpose (0/495)、rulesets.vmap (0/192)；module-cache-nested-graphs 22/0（冷/热/关 字节同）；974 落点期望 old→new（STDLIB_UNITS 三 miss→hit 等）；0 提交的 1081 枝已删（lane）
+
+## 2026-12-30T00:16+08:00 D-1230-3：937 与 1081 的关卡重跑 close 并提交；以后关卡只认工具写的标题
+- 两张卡的「已关」在 history 里是手写句，没有 lines.mjs close 写的 ## 时间 关卡 … 标题——当时 close 跑了但改动没提交上去（随 reset 丢），后来只补了一句话，cards.toml 条目也一直留着，旧卡列表因此又把它们列出来（1081 今晨被当新活派给 lane-fact-layer，核对后 0 码验证即关）。**已重跑两张的 close（--remote origin）并当场提交**：删 cards.toml 条目、补工具写的标题。**以后别手写「已关」，关卡一律以工具写的标题为准。**工具不改。
