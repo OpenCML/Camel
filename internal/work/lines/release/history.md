@@ -1171,3 +1171,6 @@
 - **5dc90e23dc**（规则改正）→ `0ea2f554487e522f13321fc685afd9a4ea1c9fcb`（13:58:47；父 `08e476034b`+`389e54203e`；树 `2554142a7c`；diff 只 `internal/collab/rules.md` +1/−1；无自测/无最小运行，13:56:33→13:58:47）；fsh-dev 枝未删（watcher 的枝）。
 - **395**：worker 在 gpu-plans 等（主层 13:45:30 起 `--tier fast,slow` gpu 扫；「still waiting… last stage seen: the gpu-plans stage」840 s+）——新口径多跑 46 条后端副本的耗时；判后报多了几分钟。396 待 395 判完按届时尖点名。
 - 1106 `-Changed` 在 host 跑（13:53 起）；1029 slow 24 与 1115 预核（新 pin `5d3e099852` 对 13:33 尖 rc=0）已备；1114 归 prl-each。
+
+## 2026-12-29T15:10+08:00 D-1229-120 三条输出报决策者
+- ① specialize_dim_name_grow.no_instance：期望 specializations=1、实得 2（graphs/branches 对）；② within_call_fold_then_inline：期望 exit 0/direct_calls=1/16 行、实得 exit 1，'std::cxx::inline' 交回 4 个没给它的图（prelude::last/collect/last_or×2）；③ function_value_behind_a_projection：期望 exit 0、实得 exit 1，'std::opt' 交回 1 个没给它的图 `opt::cse<…>`。详见 function-value 15:10 条；已转 lane-nvm-residual 只读归因。
