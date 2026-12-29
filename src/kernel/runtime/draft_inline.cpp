@@ -545,6 +545,32 @@ DraftStaticValue tryResolveStaticValue(const GraphDraft &draft, gc_node_ref_t no
     return resolved;
 }
 
+/// The value of the function value's closure that `actual` is, when the graph holds the closure as
+/// constants. A closure-bound version of the value's graph (`specializeClosureBoundGraphInDraft`)
+/// bound each capture port to the value its slot held; the version's static area holds those
+/// values, so an actual that resolves to the same value and type is the value the function value
+/// carries -- the functor's `this`, one for every call of it -- and not an object another name
+/// sees. Answers an empty value when `actual` is no such closure value.
+DraftStaticValue carriedClosureValueOf(
+    const GraphDraft &draft, gc_node_ref_t actual, const Tuple *tuple,
+    const camel::core::type::TupleType *tupleType) {
+    const DraftStaticValue resolved = tryResolveStaticValue(draft, actual);
+    if (!resolved.valid()) {
+        return {};
+    }
+    for (size_t slot = 0; slot < tuple->size() && slot < tupleType->size(); ++slot) {
+        if (resolved.value == tuple->get<slot_t>(slot) &&
+            camel::core::type::sameCanonicalType(resolved.type, tupleType->typeAt(slot))) {
+            return DraftStaticValue{
+                .value        = resolved.value,
+                .type         = resolved.type,
+                .runtimeFlags = 0,
+            };
+        }
+    }
+    return {};
+}
+
 /// The graph of `function`, which the session reads from now on (the function may have been
 /// made in another program).
 GCGraph *functionGraph(RuntimeGraphDraftSession &session, const ::Function *function) {
@@ -1843,6 +1869,24 @@ bool specializeFuncCallInDraft(
 
 } // namespace
 
+GCGraph *specializeClosureBoundGraphInDraft(
+    RuntimeGraphDraftSession &session, const Function *function, size_t nonce) {
+    GCGraph *graph = function != nullptr ? function->graph() : nullptr;
+    if (graph == nullptr) {
+        return nullptr;
+    }
+    const Tuple *closure = function->tuple();
+    // A value carries captures when it holds a closure tuple; one that does not is rewritten in
+    // the graph it names, its version moving with the same signature. A value that carries them is
+    // rewritten as a new graph: `specializeClosureBoundGraph` binds each capture port to the
+    // value its slot holds and asserts the graph states one port per slot
+    // (`GraphDraft::closureType`).
+    if (closure == nullptr || closure->size() == 0) {
+        return graph;
+    }
+    return specializeClosureBoundGraph(session, function, nonce);
+}
+
 bool specializeDirectFuncInDraft(
     RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
     bool functionValuesOnly) {
@@ -1855,7 +1899,9 @@ bool specializeBoundFuncCallInDraft(
     // Only a value the function value carries makes a call specializable this way: the closure it
     // holds, which the callee reads through a declared `with` parameter (`f<w>`) or a capture port.
     // The argument has to be one of this graph's captured values (`GraphDraft::closureNodes`), read
-    // through any gate.
+    // through any gate -- or, in the version of the graph a rewrite edits, the constant that value
+    // was bound to (`carriedClosureValueOf`): the version holds the closure as constants, and a
+    // call that hands one on is still the functor's `this`, not an object another name sees.
     if (function == nullptr || function->tuple() == nullptr || function->tupleType() == nullptr) {
         return false;
     }
@@ -1869,9 +1915,6 @@ bool specializeBoundFuncCallInDraft(
         return false;
     }
     const std::span<const gc_node_ref_t> closure = draft.closureNodes();
-    if (closure.empty()) {
-        return false;
-    }
     const std::vector<gc_node_ref_t> actuals = orderedFuncActualInputs(transaction, funcNodeId);
     const auto formals                       = orderedDirectCallFormalNodes(calleeGraph);
     if (actuals.size() != formals.size()) {
@@ -1886,11 +1929,30 @@ bool specializeBoundFuncCallInDraft(
         }
         const gc_node_ref_t actual = ungated(draft, actuals[i]);
         const auto found           = std::ranges::find(closure, actual);
-        if (found == closure.end()) {
+        if (found != closure.end()) {
+            const size_t slot = static_cast<size_t>(found - closure.begin());
+            if (slot >= tuple->size() || slot >= tupleType->size()) {
+                continue;
+            }
+            binder.push_back(
+                DraftFormalBinding{
+                    .kind         = formals[i].first,
+                    .index        = i,
+                    .formalNodeId = formals[i].second,
+                    .staticValue =
+                        DraftStaticValue{
+                            .value        = tuple->get<slot_t>(slot),
+                            .type         = tupleType->typeAt(slot),
+                            .runtimeFlags = 0,
+                        },
+                });
             continue;
         }
-        const size_t slot = static_cast<size_t>(found - closure.begin());
-        if (slot >= tuple->size() || slot >= tupleType->size()) {
+        if (!closure.empty()) {
+            continue;
+        }
+        const DraftStaticValue carried = carriedClosureValueOf(draft, actual, tuple, tupleType);
+        if (!carried.valid()) {
             continue;
         }
         binder.push_back(
@@ -1898,12 +1960,7 @@ bool specializeBoundFuncCallInDraft(
                 .kind         = formals[i].first,
                 .index        = i,
                 .formalNodeId = formals[i].second,
-                .staticValue =
-                    DraftStaticValue{
-                        .value        = tuple->get<slot_t>(slot),
-                        .type         = tupleType->typeAt(slot),
-                        .runtimeFlags = 0,
-                    },
+                .staticValue  = carried,
             });
     }
     if (binder.empty()) {
