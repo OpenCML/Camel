@@ -3028,34 +3028,50 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                             yieldToPipe(gct);
                         }
                         // The built types are what the call is made with. A declaration the record
-                        // selected that the arguments do not fit by any pass (a composite literal
-                        // the position does not enter, a function value whose resources a `pure`
-                        // position does not take) is not a choice this build can make: the fit
-                        // below answers the call, and the call is reported as a refusal when
-                        // nothing takes it. Both readings are the ones this path always made; the
-                        // record only decides a call its fit and the build's agree on.
-                        if (accepts(chosenType, false, false) || accepts(chosenType, true, false) ||
-                            accepts(chosenType, true, true)) {
-                            if (auto it = decoratedOf_.find(chosen.get());
-                                it != decoratedOf_.end()) {
-                                chosenDecorated = it->second;
-                            } else {
-                                targetGraph = chosen;
-                                if (!chosenType->hasExitType()) {
-                                    if (failedBodies_.contains(chosen.get())) {
-                                        // Its body is in error, which was reported there.
-                                        throw BuildAbortException();
-                                    }
-                                    diags_->of(SemanticDiag::CallingIncompleteFunction)
-                                        .atOrigin(gct->origin())
-                                        .commit(chosen->name(), chosenType->toString());
+                        // selected that the arguments fit by no pass (a composite literal the
+                        // position does not enter, a function value whose body writes what a
+                        // bounded position does not allow) cannot be built. The checker refuses
+                        // that argument in its candidate fit, so a call that reaches this build
+                        // with the record selecting this declaration is the two readings of one
+                        // declaration's type disagreeing: the compiler defect it is, reported as
+                        // one, and never answered by a second fit of the candidates.
+                        if (!(accepts(chosenType, false, false) ||
+                              accepts(chosenType, true, false) ||
+                              accepts(chosenType, true, true))) {
+                            reportInternalError(
+                                gct,
+                                std::format(
+                                    "the overload record selected function '{}' with arguments {} "
+                                    "and the build takes the call by no pass",
+                                    chosen->name(),
+                                    argumentTypes));
+                        }
+                        if (auto it = decoratedOf_.find(chosen.get()); it != decoratedOf_.end()) {
+                            chosenDecorated = it->second;
+                        } else {
+                            targetGraph = chosen;
+                            if (!chosenType->hasExitType()) {
+                                if (failedBodies_.contains(chosen.get())) {
+                                    // Its body is in error, which was reported there.
                                     throw BuildAbortException();
                                 }
+                                diags_->of(SemanticDiag::CallingIncompleteFunction)
+                                    .atOrigin(gct->origin())
+                                    .commit(chosen->name(), chosenType->toString());
+                                throw BuildAbortException();
                             }
-                            return true;
                         }
+                        return true;
                     }
-                    return false;
+                    // Every status a record that answered the call can carry was answered above,
+                    // by deciding the call or by reporting why it cannot be built.
+                    reportInternalError(
+                        gct,
+                        std::format(
+                            "the overload record for '{}' answered arguments {} with a status this "
+                            "build does not read",
+                            graphs->empty() ? std::string("?") : graphs->front()->name(),
+                            argumentTypes));
                 };
                 recordDecided = decideRecordedCall();
             }
