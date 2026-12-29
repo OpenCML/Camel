@@ -28,19 +28,17 @@ class OverloadCandidateSource {
   public:
     virtual ~OverloadCandidateSource() = default;
 
-    /// A source that gathers a generic entity's templates from the graph builder can take them
-    /// from a declaration-side provider instead: the provider is called in the entity's candidate
-    /// position, so the candidate order (and what counts as a callable of the name) does not
-    /// change. It receives the entity, its layer, and the candidates gathered so far.
+    /// A source that gathers a generic entity's templates takes them from a declaration-side
+    /// provider: the provider is called in the entity's candidate position, so the candidate
+    /// order (and what counts as a callable of the name) does not change. It receives the entity,
+    /// its layer, and the candidates gathered so far.
     using TemplateCandidateProvider = std::function<void(
         const camel::core::module::Entity &entity, int layer, std::vector<Candidate> &out)>;
 
     /// Installs the template provider (a source that does not read generic entities ignores it).
+    /// The provider is the one reader of an entity's generic templates; a source does not read
+    /// the graph builder's copies of them.
     virtual void setTemplateProvider(TemplateCandidateProvider provider) { (void)provider; }
-
-    /// Whether generic entities are read through the provider (the declaration side) rather than
-    /// through the graph builder's templates.
-    virtual void setTemplatesFromDeclarations(bool fromDeclarations) { (void)fromDeclarations; }
 
     /// The native implementation URI a declaration's function node names (`from
     /// 'module:function'`): what a selected native declaration records so the graph builder can

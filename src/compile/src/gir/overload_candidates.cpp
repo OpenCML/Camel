@@ -307,10 +307,6 @@ void OverloadCandidates::setTemplateProvider(TemplateCandidateProvider provider)
     templateProvider_ = std::move(provider);
 }
 
-void OverloadCandidates::setTemplatesFromDeclarations(bool fromDeclarations) {
-    templatesFromDeclarations_ = fromDeclarations;
-}
-
 std::string OverloadCandidates::nativeUriOf(const gct::Node *node) const {
     if (node == nullptr) {
         return {};
@@ -401,44 +397,6 @@ bool OverloadCandidates::appendGraph(
     return true;
 }
 
-bool OverloadCandidates::appendTemplate(
-    std::vector<Candidate> &out, const void *templateHandle, int layer, bool operatorPath) const {
-    if (templateHandle == nullptr) {
-        return false;
-    }
-    const auto *tmpl                         = static_cast<const GenericTemplate *>(templateHandle);
-    const gct::Node *node                    = tmpl->func;
-    const camel::core::module::Module *owner = tmpl->module.get();
-    if (node == nullptr || owner == nullptr) {
-        camel::utils::phase::count("typecheck.candidates.unmapped", 1);
-        return false;
-    }
-    Candidate candidate;
-    candidate.form            = Candidate::Form::CamelGeneric;
-    candidate.genericTemplate = true;
-    candidate.templateDecl    = tmpl->decl.get();
-    camel::utils::phase::count("typecheck.candidates.generic.from_gir", 1);
-    if (operatorPath) {
-        camel::utils::phase::count("typecheck.candidates.generic.from_gir_operator", 1);
-    }
-    candidate.node            = node;
-    candidate.module          = owner;
-    candidate.moduleName      = owner->name();
-    candidate.declaration     = declarationOf(owner, node);
-    candidate.signature       = tmpl->funcType;
-    candidate.nativeUri       = nativeUriOf(node);
-    candidate.headParams      = tmpl->headParams;
-    candidate.when            = whenOfNode(node, candidate.declaration);
-    candidate.defaults        = defaultsOfNode(node, candidate.declaration);
-    candidate.layer           = layer >= 0 ? layer : layerOf(owner);
-    if (tmpl->funcType != nullptr) {
-        candidate.restParams    = tmpl->funcType->hasRest();
-        candidate.withRest      = tmpl->funcType->hasWithRest();
-    }
-    out.push_back(std::move(candidate));
-    return true;
-}
-
 void OverloadCandidates::appendEntity(
     std::vector<Candidate> &out, const void *entityHandle, int layer) const {
     if (entityHandle == nullptr) {
@@ -446,18 +404,12 @@ void OverloadCandidates::appendEntity(
     }
     const auto &entity = *static_cast<const camel::core::module::Entity *>(entityHandle);
     Builder::OperatorOverloads set;
-    builder_.gatherOverloads(entity, set, !templatesFromDeclarations_);
+    builder_.gatherOverloads(entity, set, false);
     for (const auto &graph : set.graphs) {
         appendGraph(out, graph.get(), layer);
     }
-    if (templatesFromDeclarations_) {
-        if (templateProvider_) {
-            templateProvider_(entity, layer, out);
-        }
-    } else {
-        for (const auto &tmpl : set.templates) {
-            appendTemplate(out, tmpl.get(), layer, true);
-        }
+    if (templateProvider_) {
+        templateProvider_(entity, layer, out);
     }
     if (set.ops != nullptr) {
         appendRuleGroup(out, set.ops, layer);
@@ -1225,9 +1177,10 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
                         appendGraph(out, graph.get(), layer);
                     }
                 } else if (camel::core::module::detail::EntityAccess::isGenericTemplate(exported)) {
-                    for (const generic_template_ptr_t &tmpl :
-                         builder_.girTemplatesOfEntity(exported)) {
-                        appendTemplate(out, tmpl.get(), layer, true);
+                    // The declaring module's generic templates are read through the declaration
+                    // side, as every entity's are.
+                    if (templateProvider_) {
+                        templateProvider_(exported, layer, out);
                     }
                 }
             }

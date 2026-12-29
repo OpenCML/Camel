@@ -54,11 +54,10 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     camel::core::type::Type *rangeValueType() const override;
     camel::core::type::Type *rangeArrayType() const override;
 
-    /// The declaration side's template candidates: when installed and enabled, an entity's generic
-    /// templates are gathered by the provider in the entity's candidate position instead of from
-    /// the graph builder's templates. The operator path keeps reading the builder's templates.
+    /// The declaration side's template candidates: an entity's generic templates are gathered by
+    /// the provider in the entity's candidate position instead of from the graph builder's
+    /// templates; every entity path of this source asks it.
     void setTemplateProvider(TemplateCandidateProvider provider) override;
-    void setTemplatesFromDeclarations(bool fromDeclarations) override;
     std::string nativeUriOf(const gct::Node *node) const override;
 
   private:
@@ -66,7 +65,6 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     const camel::core::module::Module &user_;
 
     TemplateCandidateProvider templateProvider_;
-    bool templatesFromDeclarations_ = false;
 
     /// The operator groups the gathered candidates point into. The gathered candidates outlive
     /// the graph builder's export caches they were gathered from (generic bodies are checked on
@@ -79,10 +77,6 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
 
     bool appendGraph(
         std::vector<camel::compile::typecheck::Candidate> &out, const void *graph, int layer) const;
-
-    bool appendTemplate(
-        std::vector<camel::compile::typecheck::Candidate> &out, const void *templateHandle,
-        int layer, bool operatorPath = false) const;
 
     /// A declaration of the current module's operator group and the FUNC node its body built, if
     /// the name table can pair them. The node is the declaration's function, not a graph.

@@ -70,6 +70,13 @@ class DeclarationCandidates final : public OverloadCandidateSource {
     const camel::compile::name::NameTable &names_;
     OverloadCandidateSource *rest_ = nullptr;
 
+    /// The adapter's candidates with this source's generic templates: the template provider is
+    /// installed for the one gather, so an entity's generic templates are made here in the
+    /// entity's candidate position and the adapter reads no templates of its own. Every call
+    /// that gathers entities goes through this one place.
+    std::vector<Candidate>
+    withDeclarationTemplates(const std::function<std::vector<Candidate>()> &gather);
+
     /// One candidate per declaration template of the entity's generic payload, in payload order.
     void appendTemplates(
         std::vector<Candidate> &out, const camel::core::module::Entity &entity, int layer) const;
