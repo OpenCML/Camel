@@ -5447,9 +5447,13 @@ bool Builder::prepareCatalogueImports(
         if (imported == nullptr) {
             return false;
         }
+        // A read is not an import: it binds no name and takes only the module's native operator
+        // group, so the module is not declared for it. Declaring it would turn a module the
+        // compiler carries (or a `tensor.cml` beside it) into a unit of this program, and the
+        // unit's closure would then name its interface where the record named only the module.
         if (auto target =
                 std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(imported);
-            target != nullptr && !target->compiling()) {
+            target != nullptr && !target->compiling() && !import.interfaceRead) {
             bool declaredBefore = false;
             try {
                 declaredBefore = target->compile(camel::core::module::CompileStage::Declared);

@@ -148,6 +148,18 @@ check(
     `import lines ${JSON.stringify(coldRecord === null ? null : importLines(coldRecord.record))}`
 )
 check(
+    'cold: the read loads `tensor` without declaring it a unit of the program',
+    phaseRows(cold.stderr).every(
+        (row) =>
+            !(
+                (row.name === 'gir' && row.detail === 'tensor') ||
+                ((row.name === 'cache.miss' || row.name === 'cache.keymismatch') &&
+                    (row.detail === 'tensor' || row.detail.startsWith('tensor ')))
+            )
+    ),
+    `tensor rows ${JSON.stringify(phaseRows(cold.stderr).filter((row) => row.detail.startsWith('tensor')))}`
+)
+check(
     'cold: the entry `main` is not a cached unit, so only the helper has a container',
     coldFiles.length === 1 &&
         !fs
@@ -174,6 +186,21 @@ check(
         warmLib.some((row) => row.name === 'cache.hit') &&
         !warmLib.some((row) => row.name === 'cache.miss' || row.name === 'cache.keymismatch'),
     `lib rows ${JSON.stringify(warmLib)}`
+)
+check(
+    'warm: no unit but the entry is built from source',
+    phaseRows(warm.stderr)
+        .filter(
+            (row) =>
+                row.name === 'gir' || row.name === 'cache.miss' || row.name === 'cache.keymismatch'
+        )
+        .every((row) => row.detail === 'main' || row.detail.startsWith('main ')),
+    `rows ${JSON.stringify(
+        phaseRows(warm.stderr).filter(
+            (row) =>
+                row.name === 'gir' || row.name === 'cache.miss' || row.name === 'cache.keymismatch'
+        )
+    )}`
 )
 check(
     'warm: no cache entry of the program was refused and recompiled from source',
