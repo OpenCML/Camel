@@ -10,7 +10,32 @@
 #include "camel/core/type/tree.h"
 #include "typecheck/loop_types.h"
 
+#include <limits>
+
 namespace camel::compile::const_eval {
+
+/// The rounds a range names: `from, from + step, ...`, below `to` for a positive step and above
+/// it for a negative one, `to` itself never a round. A step that would take the next value out
+/// of the integer values ends the walk at the last value it holds. A step of zero names no
+/// round; each reader refuses it before it walks, and no round is the answer here.
+std::vector<int64_t> rangeRoundValues(int64_t from, int64_t to, int64_t step) {
+    std::vector<int64_t> rounds;
+    if (step == 0) {
+        return rounds;
+    }
+    for (int64_t value = from; step > 0 ? value < to : value > to;) {
+        rounds.push_back(value);
+        if (step > 0) {
+            if (value > std::numeric_limits<int64_t>::max() - step) {
+                break;
+            }
+        } else if (value < std::numeric_limits<int64_t>::min() - step) {
+            break;
+        }
+        value += step;
+    }
+    return rounds;
+}
 
 bool isIntervalExpr(const GCT::node_ptr_t &expr) {
     return expr != nullptr && expr->size() == 3 && expr->at(0)->type() == GCT::NodeKind::DREF &&
@@ -103,13 +128,14 @@ staticLoopSequenceOf(const GCT::node_ptr_t &subject, StaticSequenceScope &scope)
         }
         return intOf(scope.constantNamed(expr->name()).value_or(nullptr));
     };
-    // The rounds `from, from + step, ...` up to but not including `to`, counted exactly as the
-    // `range` that `a..b` lowers to counts them (`__range__`): below `to` for a positive step,
-    // above it for a negative one. Nothing of the sequence is built; the rounds are values.
+    // The rounds `from, from + step, ...` up to but not including `to`: below `to` for a positive
+    // step, above it for a negative one. `rangeRoundValues` is the one walk a range's rounds have
+    // (the repetition an evaluated body writes reads it too); nothing of the sequence is built
+    // here, the rounds are values.
     const auto walkIntegers = [](int64_t from, int64_t to, int64_t step) {
         StaticSequence sequence;
         sequence.elementType = Type::Int();
-        for (int64_t value = from; step > 0 ? value < to : value > to; value += step) {
+        for (const int64_t value : rangeRoundValues(from, to, step)) {
             sequence.values.push_back(
                 tt::as_shared<Data>(std::make_shared<PrimaryData<int64_t>>(value)));
         }

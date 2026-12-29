@@ -7,9 +7,6 @@
 
 #include "const_eval_call.h"
 
-#include "camel/compile/template.h"
-#include "camel/core/context/context.h"
-#include "camel/core/data/composite/composite.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
@@ -20,7 +17,6 @@
 #include "const_eval.h"
 
 #include <functional>
-#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -231,175 +227,6 @@ const GCT::TypedTree::ResolutionRecord::RoundAnswer *roundAnswerOf(
         }
     }
     return nullptr;
-}
-
-/// A prelude `map` whose closure and the shape it maps are known applies the closure here: each
-/// round gives one element, and the array is the value with the shape of the rounds. The body of
-/// `map` returns a comprehension, which is not a value the evaluation hands back, so the body is
-/// not run for this call.
-data_ptr_t evaluateKnownMapClosure(
-    const GCT::TypedTree::SelectedDecl &selected,
-    const GCT::TypedTree::ResolutionRecord &resolution,
-    const camel::core::type::type_bindings_t &boundVars, const std::vector<data_ptr_t> &arguments,
-    const std::vector<data_ptr_t> &withArguments, const ConstEvalRuntime &runtime) {
-    if (runtime.context == nullptr || runtime.context->preludeModule() == nullptr) {
-        return nullptr;
-    }
-    // The declaration's own identity says it is the prelude's `map` wherever the evaluation
-    // stands: a call in a declaration built inside the prelude has no caller row to ask.
-    const auto *declaring =
-        static_cast<const camel::compile::Template *>(resolution.selectedTemplate);
-    if (declaring == nullptr || declaring->name != "map" ||
-        declaring->module != runtime.context->preludeModule().get()) {
-        return nullptr;
-    }
-    const FunctionType *signature = selected.signature;
-    if (signature == nullptr || !signature->hasExitType() || signature->exitType() == nullptr ||
-        signature->exitType()->code() != TypeCode::Array || signature->withTypesCount() != 1 ||
-        signature->normTypesCount() != 1 || withArguments.size() != 1 || arguments.size() != 1) {
-        return nullptr;
-    }
-    const auto closure = std::dynamic_pointer_cast<ClosureData>(withArguments[0]);
-    Type *receiverType = signature->normTypeAt(0);
-    if (closure == nullptr || receiverType == nullptr ||
-        (receiverType->code() != TypeCode::Array && receiverType->code() != TypeCode::Struct)) {
-        return nullptr;
-    }
-    const data_ptr_t receiver   = arguments[0];
-    Type *exitType              = substituteTypeVars(signature->exitType(), boundVars);
-    const ArrayType *resultType = exitType != nullptr ? asArrayType(exitType) : nullptr;
-    Type *elementType           = resultType != nullptr ? resultType->elemType() : nullptr;
-    if (receiver == nullptr || resultType == nullptr || elementType == nullptr ||
-        elementType->code() == TypeCode::TypeVar) {
-        throw EvalFailure{
-            EvalProblem::Construct,
-            "map",
-            "its array of values has no concrete element type"};
-    }
-    ArrayDataFactory factory;
-    factory.setElemType(elementType);
-    const auto addMapped = [&](const data_ptr_t &mapped) {
-        if (mapped == nullptr || mapped->type() == nullptr) {
-            throw EvalFailure{
-                EvalProblem::Construct,
-                "map",
-                "its closure gives no value for an element"};
-        }
-        if (elementType->equals(mapped->type())) {
-            factory.add(mapped);
-            return;
-        }
-        data_ptr_t converted = convertDataTo(mapped, elementType);
-        if (converted == nullptr || converted->type() == nullptr ||
-            !elementType->equals(converted->type())) {
-            throw EvalFailure{
-                EvalProblem::TypeNotConcrete,
-                "map",
-                "its closure gives '" + mapped->type()->toString() + "' for an element of '" +
-                    elementType->toString() + "'"};
-        }
-        factory.add(converted);
-    };
-    if (receiverType->code() == TypeCode::Array) {
-        const auto array = std::dynamic_pointer_cast<ArrayData>(receiver);
-        const ArrayType *arrayType =
-            array != nullptr && array->type() != nullptr ? asArrayType(array->type()) : nullptr;
-        if (array == nullptr || !array->resolved() || array->isRankZero() || arrayType == nullptr ||
-            arrayType->anyRank() || arrayType->rank() != 1) {
-            throw EvalFailure{
-                EvalProblem::ArgumentNotConstant,
-                "map",
-                "its array must be a resolved one-dimensional value"};
-        }
-        for (const data_ptr_t &element : array->raw()) {
-            addMapped(ConstantEvaluator::runClosure(closure, {element}));
-        }
-        // The built value states its one dimension: the length of the receiver it mapped, not
-        // the open extent the declaration writes. A constant array is a value with a shape.
-        const int64_t lengths[1] = {static_cast<int64_t>(array->raw().size())};
-        factory.setExtents(lengths);
-        return factory.build();
-    }
-    const auto range = std::dynamic_pointer_cast<StructData>(receiver);
-    const StructType *rangeType =
-        range != nullptr && range->type() != nullptr && range->type()->code() == TypeCode::Struct
-            ? tt::as_ptr<StructType>(range->type())
-            : nullptr;
-    if (range == nullptr || !range->resolved() || rangeType == nullptr || rangeType->size() != 3) {
-        throw EvalFailure{
-            EvalProblem::ArgumentNotConstant,
-            "map",
-            "its receiver must be a resolved range value"};
-    }
-    int64_t ends[3] = {0, 0, 0};
-    for (size_t i = 0; i < 3; ++i) {
-        const data_ptr_t field = range->get(std::string(rangeType->fieldName(i)));
-        const std::optional<literal::Value> literal = literalOf(field);
-        const std::optional<int64_t> integer =
-            literal.has_value() ? literal->asInt64() : std::nullopt;
-        if (!integer.has_value()) {
-            throw EvalFailure{
-                EvalProblem::ArgumentNotConstant,
-                "map",
-                "its range must have integer ends and step"};
-        }
-        ends[i] = *integer;
-    }
-    const int64_t start = ends[0];
-    const int64_t stop  = ends[1];
-    const int64_t step  = ends[2];
-    if (step == 0) {
-        throw EvalFailure{EvalProblem::Construct, "map", "its range has a step of 0"};
-    }
-    uint64_t stride = 0;
-    uint64_t span   = 0;
-    if (step > 0) {
-        if (stop > start) {
-            span   = static_cast<uint64_t>(stop) - static_cast<uint64_t>(start);
-            stride = static_cast<uint64_t>(step);
-        }
-    } else if (start > stop) {
-        span   = static_cast<uint64_t>(start) - static_cast<uint64_t>(stop);
-        stride = static_cast<uint64_t>(-(step + 1)) + 1;
-    }
-    size_t count = 0;
-    if (span > 0) {
-        const uint64_t add = stride - 1;
-        if (span > std::numeric_limits<uint64_t>::max() - add) {
-            throw EvalFailure{EvalProblem::Construct, "map", "its range names too many elements"};
-        }
-        const uint64_t rounds = (span + add) / stride;
-        if (rounds > std::numeric_limits<size_t>::max()) {
-            throw EvalFailure{EvalProblem::Construct, "map", "its range names too many elements"};
-        }
-        count = static_cast<size_t>(rounds);
-    }
-    int64_t value = start;
-    for (size_t at = 0; at < count; ++at) {
-        data_ptr_t argument = std::make_shared<PrimaryData<int64_t>>(value);
-        addMapped(ConstantEvaluator::runClosure(closure, {argument}));
-        if (at + 1 < count) {
-            if (step > 0) {
-                if (value > std::numeric_limits<int64_t>::max() - step) {
-                    throw EvalFailure{
-                        EvalProblem::Construct,
-                        "map",
-                        "its range leaves the integer values"};
-                }
-            } else if (value < std::numeric_limits<int64_t>::min() - step) {
-                throw EvalFailure{
-                    EvalProblem::Construct,
-                    "map",
-                    "its range leaves the integer values"};
-            }
-            value += step;
-        }
-    }
-    // As for an array receiver, the mapped value states the length it has: the rounds the range
-    // names, not the open extent the declaration writes.
-    const int64_t lengths[1] = {static_cast<int64_t>(count)};
-    factory.setExtents(lengths);
-    return factory.build();
 }
 
 /// A range value the build makes from the three integers the call writes: the runtime kernel
@@ -613,42 +440,28 @@ data_ptr_t evaluateCall(
             "its result type is '" + declaredResult->toString() +
                 "', not a number, a bool or a string, or an array of them"};
     }
-    // A `map` of the prelude whose closure and receiver the build knows is applied here: the
-    // comprehension its body returns is not a value the evaluation hands back, and the array the
-    // rounds give states its own shape.
-    data_ptr_t value = evaluateKnownMapClosure(
-        target->selected,
-        resolution,
-        boundVars,
-        arguments,
-        withArguments,
-        runtime);
-    if (value == nullptr) {
-        // A checked body that is an instance copy reads its nodes' records through the instance
-        // table the stage holds: the stage puts the call's instance in force for the run and takes
-        // it off after, so a call inside the body is answered by its own record and by the table
-        // that holds it.
-        std::unique_ptr<ConstEvalInstanceScope> instanceScope;
-        if (scope.view != nullptr && !resolution.instanceKey.empty()) {
-            instanceScope = scope.view->enterInstance(resolution.instanceKey);
-        }
-        try {
-            value = ConstantEvaluator::runFunction(
-                body,
-                boundVars,
-                arguments,
-                withArguments,
-                calleeScope,
-                depth + 1,
-                &runtime);
-        } catch (const EvalFailure &failure) {
-            throw EvalFailure{
-                failure.kind,
-                failure.call.empty() ? name : failure.call,
-                failure.why};
-        }
-        value = convertResult(value, declaredResult, name);
+    // A checked body that is an instance copy reads its nodes' records through the instance
+    // table the stage holds: the stage puts the call's instance in force for the run and takes
+    // it off after, so a call inside the body is answered by its own record and by the table
+    // that holds it.
+    std::unique_ptr<ConstEvalInstanceScope> instanceScope;
+    if (scope.view != nullptr && !resolution.instanceKey.empty()) {
+        instanceScope = scope.view->enterInstance(resolution.instanceKey);
     }
+    data_ptr_t value = nullptr;
+    try {
+        value = ConstantEvaluator::runFunction(
+            body,
+            boundVars,
+            arguments,
+            withArguments,
+            calleeScope,
+            depth + 1,
+            &runtime);
+    } catch (const EvalFailure &failure) {
+        throw EvalFailure{failure.kind, failure.call.empty() ? name : failure.call, failure.why};
+    }
+    value = convertResult(value, declaredResult, name);
     if (value->type() == nullptr || (!isConstantKind(value->type()) &&
                                      !(allowComposite && isCompositeConstantKind(value->type())))) {
         throw EvalFailure{
