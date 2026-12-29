@@ -1,0 +1,13 @@
+/**
+ * A program that binds another module under the name `tensor`: the name stands for that module
+ * (`tensor::scale` is the helper's), and the numeric array's `+` still reads the operator from the
+ * module that declares it.
+ */
+import other_tensor as tensor
+
+func main() sync {
+    let a: int[] = [1, 2, 3]
+    let b: int[] = [4, 5, 6]
+    let c = a + b
+    println('sum', c, 'scale', tensor::scale(2))
+}

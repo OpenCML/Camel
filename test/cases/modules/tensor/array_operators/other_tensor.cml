@@ -1,0 +1,7 @@
+/**
+ * A helper module bound under the name `tensor` by a program: it exports one name of its own and
+ * none of the tensor library's.
+ */
+export func scale(x: int) => int {
+    return x * 10
+}

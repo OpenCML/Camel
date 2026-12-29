@@ -1,0 +1,13 @@
+/**
+ * A program that imports the helper module and prints what it computes with numeric arrays. The
+ * entry module uses no numeric array operator itself: the read of `tensor` belongs to the helper
+ * unit, and the entry's closure reaches `tensor` through the helper.
+ */
+import lib
+
+func main() sync {
+    let a: int[] = [1, 2, 3]
+    let b: int[] = [4, 5, 6]
+    let c = lib::plus(a, b)
+    println(c, lib::count(a, b))
+}

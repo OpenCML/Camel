@@ -90,14 +90,16 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
 
     /// Design principles 7.7: the operators of a numeric array belong to the module that declares
     /// them, which is `tensor`. A call of one of the operators the language gives a numeric array,
-    /// with a numeric array among its operands, brings that module in the way an import does when
-    /// this unit has not imported it: the same load, the same read interface, the same cache key.
-    /// A use of another operator, a module that imported `tensor` and an operand whose element
-    /// type is still a type variable (its instance asks again) load nothing.
-    void bringInArrayOperatorModule(
+    /// with a numeric array among its operands, reads that module's operator group for the
+    /// operator as candidates when this unit has not imported the module: the unit is recorded as
+    /// reading that module's interface (its closure and cache key count the read), and none of the
+    /// module's names is imported. A use of another operator, a module that imported `tensor` and
+    /// an operand whose element type is still a type variable (its instance asks again) add none.
+    void appendArrayOperatorCandidates(
         const camel::core::module::Module &user, const std::string &group,
         const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes);
+        const camel::core::type::type_vec_t &normTypes,
+        std::vector<camel::compile::typecheck::Candidate> &out);
 
     void appendEntity(
         std::vector<camel::compile::typecheck::Candidate> &out, const void *entityHandle,

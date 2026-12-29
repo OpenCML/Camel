@@ -319,6 +319,12 @@ std::string_view arityOf(std::string_view symbol);
 /// (`__add__`, `__neg__`, `__idx__`, ...).
 bool isOverloadableOperatorGroup(std::string_view group);
 
+/// True when `group` is one of the operators the language gives a numeric array: `+ - * / % ^`,
+/// unary `-`, the order comparisons and the element-wise `===` / `!==` (design principles 7.7).
+/// They belong to the module that declares them (`tensor`); that library's other operators (`@`,
+/// `sum`, ...) and the core's array groups (`==`, `!=`, `[]`, `for ... in`) are not here.
+bool isNumericArrayOperatorGroup(std::string_view group);
+
 /// The group the subscript `[]` is a call of: the operator's reserved name, read from the table
 /// above. This is the one place code that has to name the subscript asks, so the name is written
 /// once (in the table row) rather than in each reader.

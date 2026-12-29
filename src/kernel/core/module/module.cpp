@@ -322,6 +322,41 @@ void Module::noteImport(
     importSites_.push_back(ImportSite{mod, origin, tokenStart, tokenEnd});
 }
 
+void Module::noteInterfaceRead(const module_ptr_t &mod) {
+    if (mod == nullptr || mod.get() == this) {
+        return;
+    }
+    if (std::ranges::find(interfaceReads_, mod) == interfaceReads_.end()) {
+        interfaceReads_.push_back(mod);
+    }
+}
+
+std::vector<oper_group_ptr_t> Module::readOperatorGroups(const std::string &group) const {
+    std::vector<oper_group_ptr_t> groups;
+    for (const auto &read : interfaceReads_) {
+        if (read == nullptr || read.get() == this) {
+            continue;
+        }
+        const auto entity = read->getNativeEntity(Reference(group));
+        if (entity.has_value() && entity->isOperGroup() && entity->operGroup() != nullptr) {
+            groups.push_back(entity->operGroup());
+        }
+    }
+    return groups;
+}
+
+std::vector<const Module *> Module::dependencyModules() const {
+    std::vector<const Module *> modules;
+    modules.reserve(importSites_.size() + interfaceReads_.size());
+    for (const ImportSite &site : importSites_) {
+        modules.push_back(site.mod.get());
+    }
+    for (const auto &read : interfaceReads_) {
+        modules.push_back(read.get());
+    }
+    return modules;
+}
+
 void Module::noteImportFact(
     const std::string &fullPath, const std::string &asName,
     std::vector<std::pair<std::string, std::string>> refs) {
