@@ -21,13 +21,16 @@ OptimizeRewritePass::apply(const camel::runtime::Program *program, std::ostream 
     // without the driver choosing a step on its behalf (9.2). The step runs with its report off --
     // the program asked for the optimizer, not for a reading of the lowering, and a program that
     // wants that reading names `std::defunctionalize` itself.
-    const PassRunResult lowered =
+    PassRunResult lowered =
         applyRegisteredPass(program, "std::defunctionalize report=false", context_, os, this);
     if (lowered.program == nullptr) {
         // The step refused (a program whose values have several writings needs an extraction the
         // pipeline did not name, say): the diagnostic is recorded, and this pass answers with it.
         return nullptr;
     }
+    // The program is what this pass goes on with; the function value the step handed on with it
+    // is not the answer, so the reference the result carried comes back here.
+    lowered.releaseFunction();
     return passResultFunction(simplifyGraph(context_, lowered.program, config_, os, 16, this));
 }
 

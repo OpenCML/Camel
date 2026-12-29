@@ -2830,12 +2830,23 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             {with.get<Bool>(2), with.get<Bool>(3)},
             with.get<Bool>(4),
             std::move(selection));
-        return makeOkAt(
+        // The function value made for the answer is rooted while the box is made: that allocation
+        // can collect. The box holds a reference of its own for the value, so the reference the
+        // value was made with comes back once the box holds it: the answer is the box.
+        ::Function *produced =
+            application.captured ? functionOverBound(application.program, application.graph)
+                                 : functionOver(norm, 0, application.program);
+        mm::RootHandle producedRoot(
+            mm::autoSpace(),
+            produced,
+            norm.type(0),
+            "rewrite.rewrite.result");
+        const slot_t answer = makeOkAt(
             std::source_location::current(),
-            toSlot(
-                application.captured ? functionOverBound(application.program, application.graph)
-                                     : functionOver(norm, 0, application.program)),
+            toSlot(producedRoot.getAs<::Function>()),
             resultType);
+        producedRoot.getAs<::Function>()->releaseCount();
+        return answer;
     } catch (const camel::runtime::RuleCompileError &e) {
         return makeErrorAt(
             std::source_location::current(),
