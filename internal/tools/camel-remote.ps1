@@ -5907,6 +5907,16 @@ readings_keep_file() {
     return 1
 }
 
+# The time a run's directory was last written: the newest file in it, or, while it holds no file yet, the
+# directory's own time. A run makes its directory before it has anything to put there, and an empty
+# directory read as time zero was the oldest thing in the archive -- the cap of another run took it.
+readings_newest_write() {
+    local newest
+    newest=$(find "$1" -type f -printf '%T@\n' 2>/dev/null | sort -nr | head -n 1)
+    [ -n "$newest" ] || newest=$(stat -c %Y -- "$1" 2>/dev/null)
+    printf '%s\n' "${newest:-0}"
+}
+
 # A run's size and last-file time are recorded in `<run>.size` beside it, measured once when the run's
 # directory is written (or the first time the cap meets an unrecorded older one). The cap and the usage
 # figure add those small records; nothing walks a whole archive on a write. A sidecar is
@@ -5919,8 +5929,7 @@ readings_record_size() {
     if [ -n "$stamp" ]; then
         newest=$stamp
     else
-        newest=$(find "$unit" -type f -printf '%T@\n' 2>/dev/null | sort -nr | head -n 1)
-        [ -n "$newest" ] || newest=0
+        newest=$(readings_newest_write "$unit")
     fi
     printf '%s\t%s\n' "$size" "$newest" > "$sc" 2>/dev/null || true
     printf '%s\t%s\n' "$size" "$newest"
@@ -5947,8 +5956,7 @@ readings_unit_record() {
     if [ "$dry" = True ]; then
         size=$(du -sk -- "$unit" 2>/dev/null | awk '{print $1}')
         case "$size" in ''|*[!0-9]*) size=0;; esac
-        newest=$(find "$unit" -type f -printf '%T@\n' 2>/dev/null | sort -nr | head -n 1)
-        [ -n "$newest" ] || newest=0
+        newest=$(readings_newest_write "$unit")
         printf '%s\t%s\n' "$size" "$newest"
     else
         readings_record_size "$unit"
@@ -8406,7 +8414,7 @@ for f in '$remoteScratch'/*.out; do
 done
 printf '%s\t%s\t%s\t%s\n' '$($run.runId)' '$name' "`$(uname -n)" "`$(date -Is)" > "`$readings/where.txt"
 readings_record_size "`$readings" "`$(date +%s)" >/dev/null
-readings_cap "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrustedFlag)' 'False' "`$HOME/$($cfg.hostWorkRoot)/.records" "`${CAMEL_READINGS_CAP_MB:-20480}" '$($run.runId)'
+readings_cap "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -join ' ')' '$($readingsRefTrustedFlag)' 'False' "`$HOME/$($cfg.hostWorkRoot)/.records" "`${CAMEL_READINGS_CAP_MB:-20480}" $runName
 # The scratch directory goes with the run: doing it here saves a connection. The path carries this
 # run's id (``/tmp/camel-remote-<name>-<stamp>``, made above by ``scp -r``), so this is the one
 # 'rm -rf' here that removes a directory this run created -- a run that dies before this line
