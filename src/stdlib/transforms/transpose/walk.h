@@ -721,6 +721,19 @@ void refuseOperandCotangent(
     const std::function<bool(gc_node_ref_t)> &askForParameterValue,
     const std::vector<size_t> &portParameter);
 
+/// The parameters whose own values a value is computed from, asked for as ports: the value itself
+/// stands for a parameter's own port where it is one, and any other value -- a product the body
+/// computed, a call, a member read -- is walked through its inputs, and every parameter port behind
+/// it that the answer is about is asked for (`askForParameterValue`), so the probe hands the member
+/// a capture port for it. True when an ask learned something new. A parameter the answer is not
+/// about takes no capture port -- it already stands among the value ports -- so it is not asked.
+/// The read of a rule's value (`refuseOperandCotangent`) and a call site's value ask
+/// (`nodeCallFunc`, `nodeClosureCall`) both ask this question, and it is asked here once.
+bool askForParametersBehind(
+    const WalkContext &ctx, gc_node_ref_t value,
+    const std::function<bool(gc_node_ref_t)> &askForParameterValue,
+    const std::vector<size_t> &portParameter);
+
 /// The answer of `transposeLengthlessElementRead`.
 enum class LengthlessReadAnswer {
     /// The step is not the read of one element out of a rank-one array whose type states no length.

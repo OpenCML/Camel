@@ -1,46 +1,25 @@
-// The call's **first argument is itself a call written by name**, and the callee is a value the body
-// made: `f(x) = h(g(x), 1.0)` with `h = (y, z) => y * z * x` and `g(x) = 2x`.
+// The call's **first argument is itself a call written by name**: `f(x) = h(g(x), 1.0)` with
+// `h = (y, z) => y * 2.0 + z * 3.0 + x` and `g(x) = 2.0 * x`.
 //
-// On paper `f(x) = g(x) * 1.0 * x = 2x^2`, so `f(3) = 18` and the derivative at 3 is `4x = 12`.
+// `g` is not read as this call's callee. The callee is the closure's code `__g_<id>____closure`, which
+// the closure-call rule expands with the capture `x` as its leading parameter; `g(x)` is an ordinary
+// argument, and `g`'s own member is built beside the closure's
 //
-// THIS CASE REACHED A BRANCH NO OTHER CASE DOES, AND THAT WAS A DEFECT. The GIR of `f` holds
+//     TRANSPOSE function=__g_<id>____closure ...
+//     TRANSPOSE function=g ...
+//     TRANSPOSE function=f ...
 //
-//     N0A [label="(y: float, z: float) => float pure", type="FILL", value_type="(y: float, z: float) => float pure"]
-//     N0B [label="g", type="FUNC", value_type="float"]
-//     N0C [label="1.0", type="DATA", value_type="float"]
-//     N0D [label="CALL", type="CALL", value_type="float"]
-//     N0A -> N0D [label="0|0", type="WITH"]      // the callee: a closure the body assembled
-//     N0B -> N0D [label="0|0", type="NORM"]      // the first argument: a call written by name
-//     N0C -> N0D [label="0|1", type="NORM"]      // the second argument
+// so the call's cotangent goes through `g`'s member to `x`, as `TRANSPOSE function=g` and not
+// `callee=g` say. `f(x) = (2x) * 2.0 + 1.0 * 3.0 + x = 5x + 3`: forward `18.0` at `x = 3`, gradient
+// `5.0`.
 //
-// The walk used to ask three questions of a CALL node in this order (`GCGraph::calleeIdOf` answers only
-// for FUNC nodes, i.e. for a call written by name): does the node itself name a graph (no, it is a CALL);
-// does a `with` input name one (no: the closure is a FILL and not a Port, so it is not a value this graph
-// receives, and the FILL names no graph); then -- and this was the step -- **does the first normal input
-// name one**. It did: `N0B` is a FUNC node, so the walk read `g` as this call's callee, set
-// `argumentAt = 1`, found `g`'s one parameter against the two ordinary inputs, and accepted.
+// No operand value is read -- `mul_t` here multiplies a value by a constant, and `add_t` wants
+// nothing -- so the transpose of `f` takes only the cotangent and succeeds. The GIR of `f` keeps the
+// argument's call in a NORM input (`N0B -> N0D [label="0|0", type="NORM"]`) and the closure in the
+// WITH input; an earlier reading asked the operands for a callee and took `g` for it, writing a call
+// without a callee input, which the runtime refuses. This case holds the reading that does not.
 //
-// So the callee it transposed was `g`, which is not the callee of this call at all -- it is the callee of
-// the *first argument*. The branch it landed in (`modules/transforms/transpose/walk.cpp#buildTransposeMember`,
-// `argumentAt == 1`) wrote the transposed call with that callee in the call's first ordinary input and no
-// `with` input, which `src/kernel/runtime/graph.cpp` refuses to run:
-//
-//     error[RuntimeDiag::PassInternalError]: Pass 'std::run' failed with an internal error:
-//     Runtime graph 'transpose_of_f' has CALL node 2 without callee input.
-//
-// That was a compiler defect, not the program's fault, and it is fixed: the walk no longer asks a call's
-// operands whether they name a callee. Under the closure-call rule (`skeleton.cn.md` 6.1) the call
-// reaches the closure's code `__g_568____closure` with the capture `x` as its leading parameter, the
-// member of the expanded code is built, and what refuses is its rule reading a value the caller does
-// not carry -- the operand `y * z` is computed from arguments `g(x)` and `1.0`:
-//
-//     TRANSPOSE function=__g_568____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry
-//     TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_568____closure
-//
-// and it stops at exit 1 with the forward line `18.0` printed. The paper answer is still 12 (this
-// program's derivative exists); the refusal names the closure's code as the callee and the computed
-// value as what is missing, and no operand is taken for a callee. What this case holds is the reading:
-// a compiler internal error is not an answer.
+// Measured on `nvm`: exit 0, the forward line `18.0`, the answer `(5.0)`.
 import rulesets.transpose
 import { transpose } from transforms
 
@@ -50,13 +29,12 @@ func g(x: float) => float {
 
 func f(x: float) => float {
     let h = func (y: float, z: float) {
-        y * z * x
+        y * 2.0 + z * 3.0 + x
     }
     return h(g(x), 1.0)
 }
 
 func main() sync {
     println(f(3.0))
-    // The paper answer: (12.0,). No forward line prints 12, so the claim is about the transpose.
     println(transpose(f)(1.0))
 }

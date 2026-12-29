@@ -20,11 +20,6 @@ expect_stdout_contains = ["vjp_single y=27.0 dfdx=27.0"]
 [[tests]]
 name = "compositions.grad_vmap_f"
 desc = "grad(vmap(f)) with f(x) = x*x at x = [1, 2, 3]: the gradient of sum_j x_j^2 is [2, 4, 6]."
-known_fail = ["nvm", "fvm", "jit", "prl"]
-known_fail_owner = "lane-defects (a member of a batched rule reads the value of a parameter at a call site inside the operator's own member: the walk asks for the value as a capture port, the operator's member has no caller to fill it, so the transpose refuses by name)"
-known_fail_reason = "`vmap` batches the jvp-lifted function (`f(x) = x*x`); the transposition of the batched rule `rulesets.vmap::at<f32>` builds the chain of members it calls (`vmap_add_cell`, `vmap_add_row`, the body's closure, `prelude::map`, `vmap_add`, `laws::mul_tangent`, the jvp tangent's `mul_tangent`) and stops at `vmap_of_laws::mul_tangent<f32>`: the value its body reads at a call site is a parameter of the operator's own member (`skip=call-value-missing param=1 node=9 arg=7`), which `forward` cannot hand in and no caller can fill (the operator's transposition has its shape promised by its type), so the walk refuses at that call and the outer `transpose` refuses by name (`transpose has no transpose for this function`). The closure-call rule of `skeleton.cn.md` 6.1 is written in this branch; what remains is that member's value. The row ends when the batch's gradient prints 2, 4, 6."
-known_fail_msg = "skip=call-value-missing param=1 node=9"
-known_fail_ends_when = { prints = "2.0" }
 case = "../../../cases/trans/compositions/grad_vmap_f.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]

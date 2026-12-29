@@ -273,14 +273,6 @@ bool buildTransposeMember(
                             std::optional<size_t> param = std::nullopt) -> void {
         refuseMember(walkCtx, cause, param);
     };
-    // The spelling a `ParameterShape` sentence hands a reader: the parameter's place, the name its
-    // signature gives it, and the declared type whose extents are missing. Written in one place and
-    // asked for by both entrances to that cause -- the law-choice path (`unstatedArrayBehind`
-    // below) and the rule-expansion path that met the same fact through `vjp`/`split` -- so the two
-    // cannot name different parameters or spell the same declaration two ways.
-    const auto noteUnstatedParameter = [&](size_t param) -> void {
-        noteUnstatedParameterOf(walkCtx, param);
-    };
     // The needs are filed under the member's key: its graph's, or for the backward half of a cut
     // the graph the cut was made from and half 2. Asking for the key makes the table exist, so the
     // rule path's own `needsOf` finds it.
@@ -497,26 +489,11 @@ bool buildTransposeMember(
     // no parameter hands (a tangent's own) is not asked for and stays refused where it was.
     const std::function<bool(gc_node_ref_t)> askForParametersBehind =
         [&](gc_node_ref_t value) -> bool {
-        bool learned = false;
-        std::vector<gc_node_ref_t> pending{value};
-        std::unordered_set<gc_node_ref_t> seen;
-        while (!pending.empty()) {
-            const gc_node_ref_t at = pending.back();
-            pending.pop_back();
-            if (at >= nodeCount || !seen.insert(at).second) {
-                continue;
-            }
-            if (askForParameterValue(at)) {
-                learned = true;
-            }
-            for (const gc_node_ref_t input : function->normInputsOf(at)) {
-                pending.push_back(input);
-            }
-            for (const gc_node_ref_t input : function->withInputsOf(at)) {
-                pending.push_back(input);
-            }
-        }
-        return learned;
+        return camel::transforms::askForParametersBehind(
+            walkCtx,
+            value,
+            askForParameterValue,
+            portParameter);
     };
     gc_node_ref_t result = rt::kInvalidNodeRef;
     std::function<gc_node_ref_t(gc_node_ref_t)> knownValue;
@@ -958,45 +935,9 @@ bool buildTransposeMember(
         // other step -- an arm's, a call's -- is handed nothing it did not ask for.
         gc_node_ref_t extentsValue = rt::kInvalidNodeRef;
         walkCtx.book.extentsValue  = &extentsValue;
-        // One position's cotangent: the rule the index filed for this operator, its right side
-        // expanded where the operator stood -- `mul_cotangent(c, ct)`, `neg_cotangent(ct)` -- so no
-        // law is written here a second time, and the numbers are the library's (design principles
-        // 7.5: one writing). What the expansion is handed, the two shapes it is guarded against,
-        // and the extents a step may ask for are on `ruleCotangentOf` in `transpose/walk.h` and
-        // applied in `transpose/walkmachinery.cpp`.
-        //
-        // What stays here is the spelling the call sites read, and `knownValue` -- the walk's own
-        // lookup of an operand's value, which the expansion asks for and this file is the one that
-        // can answer.
-        const auto ruleCotangent = [&](const std::string &ruleName,
-                                       std::span<const gc_node_ref_t>
-                                           inputs,
-                                       size_t position,
-                                       gc_node_ref_t ct,
-                                       Type *ctType,
-                                       std::string &why,
-                                       bool &noInstance,
-                                       bool &refusedAtTheLaw,
-                                       std::optional<size_t> &unboundSlot) -> gc_node_ref_t {
-            return ruleCotangentOf(
-                walkCtx,
-                knownValue,
-                ruleName,
-                inputs,
-                position,
-                ct,
-                ctType,
-                why,
-                noInstance,
-                refusedAtTheLaw,
-                unboundSlot);
-        };
-        // The rules this member's answer used, once each, in first-use order. The list is the
-        // context's (`book.usedRules`); the operator it was asked about travels with it, because
-        // the record written beside the list names the step as well as the law.
-        const auto noteRule = [&](const std::string &name, std::string_view uri) {
-            noteRuleUsed(walkCtx, name, uri);
-        };
+        // `knownValue` -- the walk's own lookup of an operand's value, which the rule expansion
+        // asks for and this file is the one that can answer -- is handed to the member walk with
+        // the rest of the bookkeeping below.
         // The condition of a branch, copied: the transposed graph decides its arms with the same
         // predicate the forward graph did, at the same values -- which is why the parameters of `f`
         // are parameters of the transposed function too.
@@ -1006,11 +947,10 @@ bool buildTransposeMember(
         // site can fail on, so it is recorded where the walk stops rather than guessed at the call.
         bool stoppedAtARegion = false;
         // The forward copy of a source value, asked with the region the walk is reading it in: a
-        // value computed in that region is copied into the region of the new graph that stands for
-        // it, once per region, while a value computed outside it is the outer region's copy and is
-        // not written again inside. The table below is keyed by value and region for that reason;
-        // `forwardOf` keeps the copy for the value's own region, which is the one the shape
-        // witnesses and the zero builders read.
+        // value is copied into the region of the new graph that stands for the one it is computed
+        // in, and a value computed outside the region being read is that outer region's copy. The
+        // ask is answered for the value's own region in every case, so one table -- `forwardOf`,
+        // the copy of each value -- is the whole of it.
         std::function<gc_node_ref_t(gc_node_ref_t, uint32_t)> forward;
         std::function<gc_node_ref_t(gc_node_ref_t, uint32_t)> forwardCore;
         // The region of the new graph that stands for a region of the source: seeded with the root,
@@ -1020,13 +960,6 @@ bool buildTransposeMember(
         // arm reads it too.
         std::unordered_map<uint32_t, uint32_t> newRegionOf;
         newRegionOf.emplace(0, draft.insertRegion());
-        // One entry per (value, region): the copy the walk made for that region still. A region
-        // left behind by a walk keeps its entries -- its values stand in the region around the
-        // walk's own, which every later read can reach.
-        std::unordered_map<std::uint64_t, gc_node_ref_t> forwardedIn;
-        const auto forwardKey = [](gc_node_ref_t ref, uint32_t region) -> std::uint64_t {
-            return (static_cast<std::uint64_t>(ref) << 32) | static_cast<std::uint64_t>(region);
-        };
         // Puts a region's mapping back when the walk that set it returns.
         struct RestoreRegion {
             std::unordered_map<uint32_t, uint32_t> &map;
@@ -1056,12 +989,7 @@ bool buildTransposeMember(
             if (home != region) {
                 return forward(ref, home);
             }
-            const std::uint64_t key = forwardKey(ref, region);
-            if (const auto known = forwardedIn.find(key); known != forwardedIn.end()) {
-                return known->second;
-            }
             if (forwardOf[ref] != rt::kInvalidNodeRef) {
-                forwardedIn.emplace(key, forwardOf[ref]);
                 return forwardOf[ref];
             }
             // A value of the region is written where the new graph stands that region: into the
@@ -1084,7 +1012,6 @@ bool buildTransposeMember(
             }
             draft.setInsertRegion(saved);
             if (made != rt::kInvalidNodeRef) {
-                forwardedIn.emplace(key, made);
                 forwardOf[ref] = made;
             }
             return made;
@@ -1626,6 +1553,27 @@ bool buildTransposeMember(
                     addLocal(seed.at, seed.cotangent);
                 }
             }
+            // Inside a region the cotangent tables the member families read are the region's own:
+            // `book.cotangent` and `book.hasCotangent` name the slots the region's members fill,
+            // and the delivery below hands on what they leave there. The main walk's tables are put
+            // back when the region is done.
+            struct RegionBook {
+                std::vector<gc_node_ref_t> *&cotangent;
+                std::vector<bool> *&hasCotangent;
+                std::vector<gc_node_ref_t> *savedCotangent;
+                std::vector<bool> *savedHasCotangent;
+                RegionBook(
+                    std::vector<gc_node_ref_t> *&c, std::vector<bool> *&h,
+                    std::vector<gc_node_ref_t> *region, std::vector<bool> *regionHas)
+                    : cotangent(c), hasCotangent(h), savedCotangent(c), savedHasCotangent(h) {
+                    cotangent    = region;
+                    hasCotangent = regionHas;
+                }
+                ~RegionBook() {
+                    cotangent    = savedCotangent;
+                    hasCotangent = savedHasCotangent;
+                }
+            } regionBook{walkCtx.book.cotangent, walkCtx.book.hasCotangent, &local, &hasLocal};
             for (const gc_node_ref_t ref : walkOrder) {
                 if (executingRegionOf(*function, ref) != oldRegion || !hasLocal[ref]) {
                     continue;
@@ -1634,28 +1582,71 @@ bool buildTransposeMember(
                 if (node == nullptr) {
                     continue;
                 }
-                if (nodeOperatorOf(*function, ref) == NodeOperator::Fill) {
-                    // A construction's whole cotangent is its components' cotangents: the
-                    // projection is `projectFillCotangent`, the same rule the main walk applies
-                    // at `NodeCase::Fill`.
-                    const gc_node_ref_t whole       = local[ref];
-                    const FillProjection projection = projectFillCotangent(
-                        walkCtx,
-                        ref,
-                        whole,
-                        [&](gc_node_ref_t target, gc_node_ref_t member) {
-                            deliver(target, member, ref);
-                        });
-                    if (projection.failure != FillProjectionFailure::None) {
-                        os << "TRANSPOSE function=" << function->name()
-                           << " arm-stop region=" << oldRegion << " node=" << ref
-                           << " kind=fill why=a-member-could-not-be-read\n";
-                        armsOk = false;
-                        return {};
+                // The main walk and an arm are one walk: what a node means for a cotangent is its
+                // family file (`transpose/members/`), and what a region adds is only where the
+                // chain stops (the stops of its level) and how an answer leaves (the delivery
+                // below).
+                const auto makeMembers = [&]() {
+                    return MemberWalk{
+                        .walkCtx                 = walkCtx,
+                        .state                   = state,
+                        .group                   = group,
+                        .function                = function,
+                        .os                      = os,
+                        .participates            = participates,
+                        .reachesAParticipant     = reachesAReceiver,
+                        .draft                   = draft,
+                        .cotangent               = local,
+                        .hasCotangent            = hasLocal,
+                        .constantOf              = constantOf,
+                        .forwardOf               = forwardOf,
+                        .memberCotangents        = memberCotangents,
+                        .extentsValue            = extentsValue,
+                        .portParameter           = portParameter,
+                        .walkOrder               = walkOrder,
+                        .closurePorts            = closurePorts,
+                        .level                   = level,
+                        .pendingHome             = pendingHome,
+                        .escapes                 = escapes,
+                        .carriesClosure          = carriesClosure,
+                        .bundlesResiduals        = bundlesResiduals,
+                        .nodeCount               = nodeCount,
+                        .paramCount              = paramCount,
+                        .result                  = result,
+                        .complete                = complete,
+                        .allowEscapes            = allowEscapes,
+                        .armsOk                  = armsOk,
+                        .stoppedAtARegion        = stoppedAtARegion,
+                        .lastValueCall           = lastValueCall,
+                        .forward                 = forwardAt,
+                        .runSeeded               = runSeeded,
+                        .parameterOwnValue       = parameterOwnValue,
+                        .askForParameterValue    = askForParameterValue,
+                        .askBehind               = askForParametersBehind,
+                        .shapeWitnessOfParameter = shapeWitnessOfParameter,
+                        .knownValue              = knownValue,
+                        .transposeBranchInRegion = transposeBranchInRegion,
+                        .answerCotangent =
+                            [&](gc_node_ref_t target, gc_node_ref_t cotangent) {
+                                deliver(target, cotangent, ref);
+                            },
+                        .addCotangentInto =
+                            [&](gc_node_ref_t target, gc_node_ref_t cotangent) {
+                                deliver(target, cotangent, ref);
+                            },
+                    };
+                };
+                const NodeCase nodeCase = nodeCaseOf(*function, ref);
+                const auto failed       = [&]() -> std::vector<gc_node_ref_t> {
+                    armsOk = false;
+                    return {};
+                };
+                switch (nodeCase) {
+                case NodeCase::Port: {
+                    MemberWalk members = makeMembers();
+                    if (!members.nodePort(ref, node)) {
+                        return failed();
                     }
-                    continue;
-                }
-                if (node->kind == rt::GCNodeKind::Port) {
                     // A stop's cotangent arrives by two channels: a delivery inside this region
                     // files the law's answer on the port itself (`local`), and a branch this
                     // region holds answers its stops directly (`transposeBranchInRegion` sums the
@@ -1678,726 +1669,137 @@ bool buildTransposeMember(
                                 : local[ref];
                         break;
                     }
-                    continue;
+                    break;
                 }
-                if (node->kind == rt::GCNodeKind::Func ||
-                    (node->kind == rt::GCNodeKind::Call && !function->withInputsOf(ref).empty() &&
-                     local[ref] != rt::kInvalidNodeRef)) {
-                    // A call inside an arm. **The callee is transposed, not the call rewritten**:
-                    // the other way -- having `split` leave the un-lifted call in the arm -- would
-                    // change what the cut produces (the tangents are what the lifted call computes,
-                    // and the cut's whole point is that the tangent half still calls the lift),
-                    // while transposing here is the same move the main walk already makes at a
-                    // call, so `transpose` stays the only place that knows how to transpose a call.
-                    // The callee gets its own transposed member (once per callee, the same map the
-                    // main walk fills), and the call site passes what that member takes: the
-                    // arguments as the arm has them, then this node's cotangent.
-                    auto *callee = state.program != nullptr
-                                       ? state.program->calleeOf(
-                                             state.program->enclosingTable(*function),
-                                             *function,
-                                             ref)
-                                       : nullptr;
-                    const GraphId calleeId =
-                        callee != nullptr ? callee->id() : function->calleeIdOf(ref);
-                    if (callee == nullptr && node->kind != rt::GCNodeKind::Call) {
-                        os << "TRANSPOSE function=" << function->name()
-                           << " arm-stop region=" << oldRegion << " node=" << ref
-                           << " kind=call callee=none\n";
-                        armsOk = false;
-                        return {};
+                case NodeCase::Data: {
+                    MemberWalk members = makeMembers();
+                    if (!members.nodeData(ref, node)) {
+                        return failed();
                     }
-                    // A **lifted call** -- a JVP-lifted function or a rule helper variant
-                    // -- is flat: the value projection's parameters first, the tangent arguments
-                    // after them. Which arguments are tangents follows from the callee's type
-                    // application (`Jvp<F>` or `JvpTangent<F, T>`), not from a record on this
-                    // node: `F`'s ordinary count says the values and `T`'s tuple (or the rest of
-                    // a `Jvp` call's arguments) says the tangents. The rule is the one source;
-                    // nothing here re-derives the split, and there is no second table to keep in
-                    // step when a rule is added.
-                    const auto callInputs     = function->normInputsOf(ref);
-                    const size_t calleeParams = callee != nullptr && callee->funcType() != nullptr
-                                                    ? callee->funcType()->normTypesCount()
-                                                    : callInputs.size();
-                    const FunctionType *const calleeType =
-                        callee != nullptr ? callee->funcType() : nullptr;
-                    const bool liftedCallee = isLiftedCalleeType(calleeType);
-                    const std::optional<LiftedCallLayout> callLayout =
-                        liftedCallee ? liftedCallLayoutOf(calleeType, callInputs.size())
-                                     : std::nullopt;
-                    if (liftedCallee && !callLayout.has_value()) {
-                        os << "TRANSPOSE function=" << function->name()
-                           << " arm-stop region=" << oldRegion << " node=" << ref
-                           << " callee=" << callee->name() << " args=" << callInputs.size()
-                           << " kind=call-layout\n";
-                        armsOk = false;
-                        return {};
+                    break;
+                }
+                case NodeCase::Fill: {
+                    MemberWalk members = makeMembers();
+                    if (!members.nodeFill(ref, node)) {
+                        return failed();
                     }
-                    const bool hasTangents = callLayout.has_value() && callLayout->hasTangents();
-                    if (node->kind == rt::GCNodeKind::Call) {
-                        // A call inside an arm whose callee is a closure value the body holds: the
-                        // `Bind` over a code and the values it captured (skeleton 6.1). The arm's
-                        // call is the call of the **expanded** code -- the captures leading -- the
-                        // same graph the main walk calls (`nodeClosureCall`), so it is transposed
-                        // the same way: the expanded member, called with the captures and the
-                        // arguments the arm forwards as values, the cotangent, and the answers back
-                        // on the sources the signature is about. A closed arm-call whose callee is
-                        // a Bind read as the generic `transpose(v)` operation would hand the code's
-                        // arguments a `transpose` of the closure value, which holds no place for a
-                        // capture's cotangent: refused by name, never read as one of the others.
-                        const auto armCallWiths = function->withInputsOf(ref);
-                        const gc_node_ref_t armCarrier =
-                            armCallWiths.empty() ? rt::kInvalidNodeRef : armCallWiths.front();
-                        const camel::runtime::GCNode *const armCarrierNode =
-                            armCarrier < function->nodeCount() ? function->node(armCarrier)
-                                                               : nullptr;
-                        if (armCarrier != rt::kInvalidNodeRef && armCarrierNode != nullptr &&
-                            armCarrierNode->kind == rt::GCNodeKind::Bind) {
-                            const auto boundInputs = function->withInputsOf(armCarrier);
-                            const std::vector<gc_node_ref_t> bound(
-                                boundInputs.begin(),
-                                boundInputs.end());
-                            const camel::runtime::GCGraph *const code =
-                                state.program != nullptr
-                                    ? state.program->calleeOf(
-                                          state.program->enclosingTable(*function),
-                                          *function,
-                                          armCarrier)
-                                    : nullptr;
-                            std::string expansionWhy;
-                            const ClosureExpansion *const expansion =
-                                code != nullptr
-                                    ? expandedClosureCode(state, code, bound.size(), expansionWhy)
-                                    : nullptr;
-                            const auto stopArmClosure = [&](std::string_view why) {
-                                os << "TRANSPOSE function=" << function->name()
-                                   << " arm-stop region=" << oldRegion << " node=" << ref
-                                   << " callee=" << (code != nullptr ? code->name() : "<closure>")
-                                   << " kind=closure " << why << '\n';
-                                armsOk = false;
-                                return std::vector<gc_node_ref_t>{};
-                            };
-                            if (expansion == nullptr) {
-                                return stopArmClosure(
-                                    expansionWhy.empty() ? "why=no-code" : "why=" + expansionWhy);
-                            }
-                            FunctionType *const codeType = expansion->graph->funcType();
-                            const size_t captures        = expansion->captures.size();
-                            const size_t codeParams =
-                                codeType != nullptr ? codeType->normTypesCount() : 0;
-                            const auto armArgs = function->normInputsOf(ref);
-                            if (codeType == nullptr || bound.size() != captures ||
-                                bound.size() + armArgs.size() != codeParams ||
-                                armCallWiths.size() != 1 + codeType->withTypesCount()) {
-                                return stopArmClosure("shape");
-                            }
-                            std::vector<gc_node_ref_t> closureArgs(bound.begin(), bound.end());
-                            closureArgs.insert(closureArgs.end(), armArgs.begin(), armArgs.end());
-                            const ParticipatingPlaces places = participatingPlacesOf(
-                                walkCtx,
-                                function,
-                                closureArgs,
-                                0,
-                                codeType,
-                                codeParams,
-                                portParameter,
-                                paramCount);
-                            if (places.layoutMissing) {
-                                return stopArmClosure("layout");
-                            }
-                            const std::vector<bool> &closurePlaces = places.places;
-                            GraphId transposed                     = rt::kInvalidGraphId;
-                            const auto known =
-                                state.callees.find({expansion->graph, closurePlaces});
-                            if (known == state.callees.end()) {
-                                transposed = group.reserve(
-                                    "transpose_of_" + std::string(expansion->graph->name()),
-                                    "transpose_of_" + std::string(expansion->graph->name()),
-                                    expansion->graph->nameComesFromSource());
-                                state.callees.emplace(
-                                    TransposeState::MemberKey{expansion->graph, closurePlaces},
-                                    transposed);
-                                const rt::Program *const reading = state.program;
-                                state.program                    = expansion->program;
-                                const bool built                 = buildTransposeMember(
-                                    state,
-                                    expansion->graph,
-                                    transposed,
-                                    os,
-                                    closurePlaces,
-                                    nullptr,
-                                    true);
-                                state.program = reading;
-                                if (!built) {
-                                    const TransposeRefusal nested = state.refusal;
-                                    refuse(TransposeRefusalCause::CallNoTranspose);
-                                    state.refusal = nested;
-                                    return stopArmClosure("member");
-                                }
-                            } else {
-                                transposed = known->second;
-                            }
-                            std::vector<size_t> answersOf;
-                            FunctionType *const transposedType = transposeSignature(
-                                codeType,
-                                closurePlaces,
-                                &answersOf,
-                                &needsOf(
-                                    state,
-                                    expansion->program,
-                                    expansion->graph,
-                                    closurePlaces),
-                                expansion->graph->lineage() != rt::kInvalidGraphId);
-                            if (transposedType == nullptr) {
-                                return stopArmClosure(
-                                    transposeRefusalWord(TransposeRefusalCause::Signature));
-                            }
-                            const size_t memberValues = transposedType->normTypesCount() - 1;
-                            const auto answered       = [&](size_t i) {
-                                return std::find(answersOf.begin(), answersOf.end(), i) !=
-                                       answersOf.end();
-                            };
-                            std::vector<gc_node_ref_t> arguments;
-                            // The values the member takes are the values the arm hands it; a
-                            // parameter's own value the arm cannot forward is asked for like the
-                            // straight-line call site asks (`askForParameterValue`): the probe
-                            // gives the member of this region of the function a capture port and
-                            // the arm is walked again with it in hand. A value that is nobody's
-                            // parameter keeps the stop by name.
-                            for (size_t i = 0; i < codeParams; ++i) {
-                                if (answered(i)) {
-                                    continue;
-                                }
-                                const gc_node_ref_t forwarded = forward(closureArgs[i], oldRegion);
-                                if (forwarded == rt::kInvalidNodeRef) {
-                                    if (askForParameterValue(closureArgs[i])) {
-                                        return stopArmClosure("asked");
-                                    }
-                                    return stopArmClosure("argument");
-                                }
-                                arguments.push_back(forwarded);
-                            }
-                            for (const size_t idx : needsOf(
-                                     state,
-                                     expansion->program,
-                                     expansion->graph,
-                                     closurePlaces)) {
-                                if (idx >= codeParams) {
-                                    return stopArmClosure("need");
-                                }
-                                const gc_node_ref_t forwarded =
-                                    forward(closureArgs[idx], oldRegion);
-                                if (forwarded == rt::kInvalidNodeRef) {
-                                    if (askForParameterValue(closureArgs[idx])) {
-                                        return stopArmClosure("asked");
-                                    }
-                                    return stopArmClosure("captured");
-                                }
-                                arguments.push_back(forwarded);
-                            }
-                            if (arguments.size() != memberValues) {
-                                return stopArmClosure("values");
-                            }
-                            if (armCallWiths.size() - 1 != transposedType->withTypesCount()) {
-                                return stopArmClosure("withs");
-                            }
-                            auto *const closureType =
-                                camel::core::type::TupleType::create(std::vector<Type *>{});
-                            const gc_node_ref_t calleeValue = group.materializeFunctionValue(
-                                walkCtx.member,
-                                transposed,
-                                transposedType,
-                                closureType);
-                            if (calleeValue == rt::kInvalidNodeRef) {
-                                return stopArmClosure("value");
-                            }
-                            std::vector<gc_node_ref_t> callWiths;
-                            callWiths.push_back(calleeValue);
-                            for (size_t i = 1; i < armCallWiths.size(); ++i) {
-                                const gc_node_ref_t forwarded = forward(armCallWiths[i], oldRegion);
-                                if (forwarded == rt::kInvalidNodeRef) {
-                                    if (askForParameterValue(armCallWiths[i])) {
-                                        return stopArmClosure("asked");
-                                    }
-                                    return stopArmClosure("with");
-                                }
-                                callWiths.push_back(forwarded);
-                            }
-                            Type *const answerType              = transposedType->exitType();
-                            std::vector<gc_node_ref_t> callArgs = arguments;
-                            callArgs.push_back(local[ref]);
-                            const gc_node_ref_t made =
-                                draft.addCallNode(answerType, rt::GCCallBody{});
-                            draft.setNormInputs(made, std::span<const gc_node_ref_t>(callArgs));
-                            draft.setWithInputs(made, std::span<const gc_node_ref_t>(callWiths));
-                            const auto *const answerTuple =
-                                answerType != nullptr
-                                    ? dynamic_cast<const camel::core::type::TupleType *>(answerType)
-                                    : nullptr;
-                            for (size_t k = 0; k < answersOf.size(); ++k) {
-                                if (answersOf[k] >= codeParams) {
-                                    continue;
-                                }
-                                const gc_node_ref_t target = closureArgs[answersOf[k]];
-                                if (isConstant(target)) {
-                                    continue;
-                                }
-                                if (answerTuple == nullptr) {
-                                    deliver(target, made, ref);
-                                    continue;
-                                }
-                                const gc_node_ref_t part = draft.addMemberReadNode(
-                                    answerTuple->typeAt(k),
-                                    static_cast<uint32_t>(k));
-                                draft.setNormInputs(part, std::span<const gc_node_ref_t>(&made, 1));
-                                deliver(target, part, ref);
-                            }
-                            continue;
-                        }
-                        // A call of a function **value** inside an arm -- the linear half an arm of
-                        // the forward half carried in its variant of the residual enum -- is the
-                        // same move the main walk makes: the call of `v` becomes the call of
-                        // `transpose(v)` on the cotangent, and what it answers goes to the
-                        // arguments.
-                        const gc_node_ref_t carrier   = function->withInputsOf(ref).front();
-                        const gc_node_ref_t forwarded = forward(carrier, oldRegion);
-                        const auto *carrierNode       = function->node(carrier);
-                        const auto *linearType = carrierNode != nullptr
-                                                     ? tt::as_ptr<FunctionType>(const_cast<Type *>(
-                                                           carrierNode->dataType()))
-                                                     : nullptr;
-                        FunctionType *transposedType =
-                            linearType != nullptr
-                                ? transposeOperatorType(const_cast<FunctionType *>(linearType))
-                                : nullptr;
-                        const auto callArguments = function->normInputsOf(ref);
-                        const auto *transposedFunction =
-                            transposedType != nullptr
-                                ? tt::as_ptr<FunctionType>(transposedType->exitType())
-                                : nullptr;
-                        if (forwarded == rt::kInvalidNodeRef || transposedFunction == nullptr ||
-                            transposedFunction->exitType() == nullptr ||
-                            callArguments.size() != linearType->normTypesCount()) {
-                            os << "TRANSPOSE function=" << function->name()
-                               << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " kind=call-of-value\n";
-                            armsOk = false;
-                            return {};
-                        }
-                        const gc_node_ref_t operand =
-                            draft.addOperNode(transposedType, nullptr, transposeOperator());
-                        draft.setNormInputs(operand, std::span<const gc_node_ref_t>(&forwarded, 1));
-                        Type *const answerType             = transposedFunction->exitType();
-                        const gc_node_ref_t transposedCall = draft.addCallNode(answerType);
-                        draft.setNormInputs(
-                            transposedCall,
-                            std::span<const gc_node_ref_t>(&local[ref], size_t(1)));
-                        draft.setWithInputs(
-                            transposedCall,
-                            std::span<const gc_node_ref_t>(&operand, 1));
-                        const auto *answerTuple =
-                            answerType != nullptr &&
-                                    answerType->code() == camel::core::type::TypeCode::Tuple
-                                ? tt::as_ptr<camel::core::type::TupleType>(answerType)
-                                : nullptr;
-                        const size_t answers = answerTuple != nullptr ? answerTuple->size() : 1;
-                        if (answers != callArguments.size()) {
-                            os << "TRANSPOSE function=" << function->name()
-                               << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " kind=call-of-value answers=" << answers
-                               << " args=" << callArguments.size() << '\n';
-                            armsOk = false;
-                            return {};
-                        }
-                        for (size_t k = 0; k < callArguments.size(); ++k) {
-                            if (isConstant(callArguments[k])) {
-                                continue;
-                            }
-                            if (answerTuple == nullptr) {
-                                deliver(callArguments[k], transposedCall, ref);
-                                break;
-                            }
-                            const gc_node_ref_t part = draft.addMemberReadNode(
-                                answerTuple->typeAt(k),
-                                static_cast<uint32_t>(k));
-                            draft.setNormInputs(
-                                part,
-                                std::span<const gc_node_ref_t>(&transposedCall, 1));
-                            deliver(callArguments[k], part, ref);
-                        }
-                        continue;
+                    break;
+                }
+                case NodeCase::Access: {
+                    MemberWalk members = makeMembers();
+                    if (!members.nodeAccess(ref, node)) {
+                        return failed();
                     }
-                    // The graph whose transposition this call calls. A kernel and a plain call are
-                    // transposed as themselves; a callee that answers the pair is transposed
-                    // through its second half, and that branch answers and moves on before this is
-                    // read.
-                    auto *calleeToTranspose = callee;
-                    // The parameters the transposition answers for. Empty = every parameter, which
-                    // is what a plain call needs; a lifted call answers for its tangents.
-                    std::vector<bool> participates;
-                    size_t valueCount  = calleeParams;
-                    size_t answerCount = calleeParams;
-                    // Which argument each member of the callee's answer is the cotangent of, as a
-                    // position among the call's normal inputs; and which arguments are values the
-                    // member reads. Both follow from the same reading the member's signature was
-                    // built from: the value segment comes from the lifted application's own
-                    // expansion, and the tangent positions are the rest.
-                    std::vector<size_t> answerAt;
-                    std::vector<size_t> valueAt;
-                    if (hasTangents && callLayout.has_value()) {
-                        os << "TRANSPOSE function=" << function->name()
-                           << " arm-call region=" << oldRegion << " node=" << ref
-                           << " callee=" << callee->name() << " args=" << callInputs.size()
-                           << " tangent-args=" << callLayout->tangentCount << '\n';
-                        participates.assign(calleeParams, false);
-                        for (size_t i = 0; i < calleeParams; ++i) {
-                            if (i >= callLayout->valueCount && i < callInputs.size()) {
-                                participates[i] = true;
-                                answerAt.push_back(i);
-                            } else {
-                                valueAt.push_back(i);
-                            }
-                        }
-                        valueCount  = callLayout->valueCount;
-                        answerCount = callLayout->tangentCount;
-                    } else if (answersAPair(callee)) {
-                        // A callee that answers the pair (value, tangent). Transposed **by its
-                        // content**: the cut is made, its second half is transposed, and this call
-                        // becomes a call of that transposition, closed over the values it stands
-                        // on. The straight-line body applies the same rule through the same
-                        // function
-                        // (`transposePairCall`), so the two paths cannot answer differently;
-                        // nothing here reads a record of where the callee came from. A hand-written
-                        // graph of the same content is the same function and is answered the same
-                        // way -- that is the point, not an accident.
-                        PairCall pairCall;
-                        pairCall.callee    = callee;
-                        pairCall.ref       = ref;
-                        pairCall.cotangent = local[ref];
-                        for (const gc_node_ref_t argument : callInputs) {
-                            pairCall.arguments.push_back(argument);
-                        }
-                        for (const gc_node_ref_t with : function->withInputsOf(ref)) {
-                            pairCall.withArguments.push_back(with);
-                        }
-                        const std::function<void(gc_node_ref_t, gc_node_ref_t)> handOver =
-                            [&](gc_node_ref_t target, gc_node_ref_t value) {
-                                if (isConstant(target)) {
-                                    return;
-                                }
-                                deliver(target, value, ref);
-                            };
-                        std::string whyPair;
-                        if (!transposePairCall(
-                                state,
-                                draft,
-                                pairCall,
-                                forwardAt,
-                                handOver,
-                                os,
-                                whyPair)) {
-                            os << "TRANSPOSE function=" << function->name()
-                               << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " pair=1 why=" << whyPair << '\n';
-                            armsOk = false;
-                            return {};
-                        }
-                        // A rule's own tangent call is taken by the branch above, which reads the
-                        // callee's lifted label (`JvpTangent<F, T>`): the two answer
-                        // different questions -- which arguments are tangents, and whether the
-                        // callee answers the pair -- so neither contradicts the other.
-                        continue;
-                    } else {
-                        // An ordinary call: which places the transposition answers for and which
-                        // are values the member reads is this file's reading of the callee's
-                        // signature
-                        // (`transposedPlacesOf`, which starts from the lift law's answer in
-                        // `lift.h#liftedParametersOf`), the same entry the member's own signature
-                        // and its arguments are written from -- with the callee graph's fact about
-                        // which of the law's two readings its signature takes. The list is the
-                        // parameters' places, so an answered parameter standing before a value is
-                        // written correctly.
-                        answerCount                         = 0;
-                        const LiftedParameters calleePlaces = transposedPlacesOf(
-                            callee->funcType(),
-                            callee->lineage() != rt::kInvalidGraphId);
-                        for (size_t i = 0; i < calleeParams; ++i) {
-                            if (calleePlaces.answers(i)) {
-                                answerAt.push_back(i);
-                                ++answerCount;
-                            } else {
-                                valueAt.push_back(i);
-                            }
-                        }
-                    }
-                    std::vector<gc_node_ref_t> arguments;
-                    arguments.reserve(valueAt.size());
-                    for (const size_t at : valueAt) {
-                        if (at >= callInputs.size()) {
-                            os << "TRANSPOSE function=" << function->name()
-                               << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " arg=" << at << " callee=" << callee->name() << '\n';
-                            armsOk = false;
-                            return {};
-                        }
-                        const gc_node_ref_t argument = forward(callInputs[at], oldRegion);
-                        if (argument == rt::kInvalidNodeRef) {
-                            os << "TRANSPOSE function=" << function->name()
-                               << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " arg=" << callInputs[at] << " callee=" << callee->name() << '\n';
-                            armsOk = false;
-                            return {};
-                        }
-                        arguments.push_back(argument);
-                    }
-                    if (callInputs.size() != calleeParams) {
-                        os << "TRANSPOSE function=" << function->name()
-                           << " arm-stop region=" << oldRegion << " node=" << ref
-                           << " args=" << callInputs.size() << " values=" << valueCount << '\n';
-                        armsOk = false;
-                        return {};
-                    }
-                    GraphId transposed   = rt::kInvalidGraphId;
-                    const auto knownCall = state.callees.find({calleeToTranspose, participates});
-                    if (knownCall == state.callees.end()) {
-                        transposed = group.reserve(
-                            "transpose_of_" + std::string(calleeToTranspose->name()),
-                            "transpose_of_" + std::string(calleeToTranspose->name()),
-                            calleeToTranspose->nameComesFromSource());
-                        state.callees.emplace(
-                            TransposeState::MemberKey{calleeToTranspose, participates},
-                            transposed);
-                        if (!buildTransposeMember(
-                                state,
-                                calleeToTranspose,
-                                transposed,
-                                os,
-                                participates,
-                                nullptr,
-                                true)) {
-                            os << "TRANSPOSE function=" << function->name()
-                               << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " callee=" << calleeToTranspose->name() << '\n';
-                            armsOk = false;
-                            return {};
-                        }
-                    } else {
-                        transposed = knownCall->second;
-                    }
-                    // The values the member asked for and its own parameters cannot give it: this
-                    // arm's call has them among its arguments, one per index of the set, in the
-                    // set's order -- the order the member's capture ports stand in -- and they are
-                    // arguments of the member, not identities of the callee, so they join
-                    // `arguments` and not `callArgs`. A value the arm cannot forward stops the arm
-                    // exactly as one of the callee's values would: no partial capture.
-                    for (const size_t idx :
-                         needsOf(state, state.program, calleeToTranspose, participates)) {
-                        if (idx >= callInputs.size()) {
-                            os << "TRANSPOSE function=" << function->name()
-                               << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " arg=" << idx << " callee=" << calleeToTranspose->name() << '\n';
-                            armsOk = false;
-                            return {};
-                        }
-                        const gc_node_ref_t captured = forward(callInputs[idx], oldRegion);
-                        if (captured == rt::kInvalidNodeRef) {
-                            os << "TRANSPOSE function=" << function->name()
-                               << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " arg=" << callInputs[idx]
-                               << " callee=" << calleeToTranspose->name() << '\n';
-                            armsOk = false;
-                            return {};
-                        }
-                        arguments.push_back(captured);
-                    }
-                    // The callee's answers are cotangents, and the types they live in are the ones
-                    // its transposed signature answers with -- the tuple `transposeSignature`
-                    // built. Read from the function rather than restated as `float`: a callee that
-                    // answers an array cotangent must not be read back as a number.
-                    //
-                    // Both facts the two former fallbacks stood for are refusals, not a missing
-                    // source: `transposeSignature` answering nothing means **this callee has no
-                    // transpose**, and an answer tuple whose arity is not the count this call site
-                    // answers for means the signature and the marks do not belong together. A tuple
-                    // of `answerCount` `float`s written in that place is a type nobody computed: it
-                    // would hand the caller an `f32` cotangent to read as a `float`.
-                    //
-                    // GUARD for the arity above, so that the mismatch is not read as a case nobody
-                    // tried: the answer tuple is built by `transposeSignature` out of the same
-                    // `participates` vector this site counts -- one member per parameter it answers
-                    // for -- and `answerCount` is `answerAt.size()`, the set entries of that one
-                    // vector. The two numbers are one list read twice, in this function, and the
-                    // callee is the graph `participates` was written for (`calleeToTranspose`,
-                    // chosen above from the call's own callee). A mismatch therefore means the
-                    // callee's signature was built by something other than this walk's count.
-                    FunctionType *const calleeSignature = transposeSignature(
-                        calleeToTranspose->funcType(),
-                        participates,
-                        nullptr,
-                        &needsOf(state, state.program, calleeToTranspose, participates),
-                        calleeToTranspose->lineage() != rt::kInvalidGraphId);
-                    Type *const calleeExit =
-                        calleeSignature != nullptr ? calleeSignature->exitType() : nullptr;
-                    if (calleeExit == nullptr) {
-                        os << "TRANSPOSE function=" << function->name()
-                           << " arm-stop region=" << oldRegion << " node=" << ref
-                           << " callee=" << calleeToTranspose->name() << " signature\n";
-                        armsOk = false;
-                        return {};
-                    }
-                    const auto *calleeAnswerMembers =
-                        dynamic_cast<const camel::core::type::TupleType *>(calleeExit);
-                    std::vector<Type *> answerComponentTypesStorage;
-                    if (calleeAnswerMembers != nullptr &&
-                        calleeAnswerMembers->size() == answerCount) {
-                        answerComponentTypesStorage.assign(
-                            calleeAnswerMembers->types().begin(),
-                            calleeAnswerMembers->types().end());
-                    }
-                    if (answerCount > 1 && answerComponentTypesStorage.size() != answerCount) {
-                        // The member answers one cotangent per parameter it answers for, and this
-                        // call site delivers one per marked argument: a mismatch is a record that
-                        // does not describe this call, and no tuple invented here would describe it
-                        // either.
-                        os << "TRANSPOSE function=" << function->name()
-                           << " arm-stop region=" << oldRegion << " node=" << ref
-                           << " callee=" << calleeToTranspose->name() << " answers=" << answerCount
-                           << " signature-members=" << answerComponentTypesStorage.size() << '\n';
-                        armsOk = false;
-                        return {};
-                    }
-                    Type *const answerType              = calleeExit;
-                    const gc_node_ref_t made            = draft.addFuncNode(transposed, answerType);
-                    std::vector<gc_node_ref_t> callArgs = arguments;
-                    callArgs.push_back(local[ref]);
-                    draft.setNormInputs(made, std::span<const gc_node_ref_t>(callArgs));
-                    // The source call's `with` arguments travel with the transposed call exactly as
-                    // they travel from the main walk: the transposed member declares the same
-                    // `with` parameters (`transposeSignature`), so a call inside an arm that
-                    // dropped them would hand the member a shorter list than its signature states
-                    // (`each for x in xs do mulk<3.0>(x)`). Their values are the forward values the
-                    // arm reads, through the same `forward` every other value of the arm goes
-                    // through; one that cannot be forwarded stops the arm by name.
-                    std::vector<gc_node_ref_t> armWiths;
-                    for (const gc_node_ref_t with : function->withInputsOf(ref)) {
-                        const gc_node_ref_t copied = forward(with, oldRegion);
-                        if (copied == rt::kInvalidNodeRef) {
-                            os << "TRANSPOSE function=" << function->name()
-                               << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " callee=" << calleeToTranspose->name() << " with-value\n";
-                            armsOk = false;
-                            return {};
-                        }
-                        armWiths.push_back(copied);
-                    }
-                    if (!armWiths.empty()) {
-                        draft.setWithInputs(made, std::span<const gc_node_ref_t>(armWiths));
-                    }
-                    for (size_t i = 0; i < answerCount; ++i) {
-                        // The primal's cotangent of value i is the cotangent of the tangent that
-                        // carries it; for a plain call (no lift) it is the cotangent of the
-                        // argument the i-th answer belongs to, which `answerAt` states: a rule may
-                        // write a tangent before a value, so the position is read and not counted.
-                        const gc_node_ref_t targetAt = callInputs[answerAt[i]];
-                        if (isConstant(targetAt)) {
-                            // A constant argument is a known value: it has no cotangent to hand,
-                            // the same way the operator rules skip a constant operand (`mul_t`
-                            // does).
-                            continue;
-                        }
-                        if (answerCount == 1) {
-                            // The member answers a tuple of its one cotangent, as it does for
-                            // every count (`transposeSignature`), so the cotangent is its first
-                            // member and not the tuple.
-                            gc_node_ref_t cotangent = made;
-                            if (answerComponentTypesStorage.size() == 1) {
-                                cotangent =
-                                    draft.addMemberReadNode(answerComponentTypesStorage[0], 0);
-                                draft.setNormInputs(
-                                    cotangent,
-                                    std::span<const gc_node_ref_t>(&made, 1));
-                            }
-                            deliver(targetAt, cotangent, ref);
+                    // **A holder outside the region**: the read is in an arm and the value it
+                    // reads member by member is a state of the loop around it, or a value of an
+                    // enclosing region. The member's cotangent is the aggregate's, one place
+                    // filled and the others zero, and the aggregate leaves through this arm's
+                    // delivery like any other value the arm answers for. A holder inside the
+                    // region is the holder node's own business: its cotangent is joined where the
+                    // holder stands.
+                    if (const std::optional<MemberRead> read = memberReadOf(*function, ref);
+                        read.has_value() && local[ref] != rt::kInvalidNodeRef &&
+                        executingRegionOf(*function, read->value) != oldRegion) {
+                        const gc_node_ref_t holder = read->value;
+                        if (!wantsCotangent(holder)) {
                             break;
                         }
-                        // The component's type is the one the signature answered for it: the
-                        // two counts were compared above, so this read is the member's own type and
-                        // not a `float` standing in for a member nobody looked at.
-                        const gc_node_ref_t part = draft.addMemberReadNode(
-                            answerComponentTypesStorage[i],
-                            static_cast<uint32_t>(i));
-                        draft.setNormInputs(part, std::span<const gc_node_ref_t>(&made, 1));
-                        deliver(targetAt, part, ref);
+                        const std::optional<size_t> place = memberPlaceOf(walkCtx, ref, *read);
+                        if (!place.has_value()) {
+                            return failed();
+                        }
+                        std::vector<gc_node_ref_t> slots(
+                            aggregateSlots(holder),
+                            rt::kInvalidNodeRef);
+                        if (*place >= slots.size()) {
+                            os << "TRANSPOSE function=" << function->name()
+                               << " arm-stop region=" << oldRegion << " node=" << ref
+                               << " kind=accs why=the-place-is-past-the-aggregate\n";
+                            return failed();
+                        }
+                        slots[*place]             = local[ref];
+                        const gc_node_ref_t whole = memberJoinOf(walkCtx, holder, slots);
+                        if (whole == rt::kInvalidNodeRef) {
+                            return failed();
+                        }
+                        deliver(holder, whole, ref);
                     }
-                    continue;
+                    break;
                 }
-                if (nodeOperatorOf(*function, ref) == NodeOperator::Access) {
-                    // Reading one member of an aggregate -- a struct weight's `m.w` -- is a
-                    // projection, and its adjoint puts the cotangent in that member's place of the
-                    // aggregate's own and zero in every other (the main walk's `Accs` case, one
-                    // read at a time): the whole is delivered to the value read, so a holder
-                    // outside the region leaves through the escape channel as a struct, a holder
-                    // inside it takes the sum, and two reads of different members add member by
-                    // member.
-                    const std::optional<MemberRead> read = memberReadOf(*function, ref);
-                    if (!read.has_value()) {
+                case NodeCase::Cast:
+                case NodeCase::Copy: {
+                    MemberWalk members = makeMembers();
+                    if (!members.nodeCastCopy(ref, node)) {
+                        return failed();
+                    }
+                    break;
+                }
+                case NodeCase::Gate: {
+                    MemberWalk members = makeMembers();
+                    if (!members.nodeGate(ref, node)) {
+                        return failed();
+                    }
+                    break;
+                }
+                case NodeCase::Oper: {
+                    MemberWalk members = makeMembers();
+                    if (!members.nodeOper(ref, node)) {
+                        return failed();
+                    }
+                    break;
+                }
+                case NodeCase::Call: {
+                    // A call through a value whose callee is not in the node's `with` list is not a
+                    // call this arm can rewrite: the same arm-stop the arm had when it read the
+                    // node kind itself.
+                    if (function->withInputsOf(ref).empty() || local[ref] == rt::kInvalidNodeRef) {
                         os << "TRANSPOSE function=" << function->name()
                            << " arm-stop region=" << oldRegion << " node=" << ref
-                           << " kind=accs why=not-a-member-read\n";
-                        armsOk = false;
-                        return {};
+                           << " kind=" << static_cast<int>(node->kind) << '\n';
+                        return failed();
                     }
-                    const std::optional<size_t> place = memberPlaceOf(walkCtx, ref, *read);
-                    if (!place.has_value()) {
-                        armsOk = false;
-                        return {};
+                    MemberWalk members = makeMembers();
+                    if (!members.nodeCallFunc(ref, nodeCase, node)) {
+                        return failed();
                     }
-                    // A value the graph only reads -- a closure member the cut carried -- holds no
-                    // cotangent of this transposition, so the member cotangent is dropped here. The
-                    // aggregate may hold a function member and then has no cotangent space to join
-                    // its members in, which is not a refusal: nothing is answered for it.
-                    if (!wantsCotangent(read->value)) {
-                        continue;
-                    }
-                    std::vector<gc_node_ref_t> slots(
-                        aggregateSlots(read->value),
-                        rt::kInvalidNodeRef);
-                    if (*place >= slots.size()) {
-                        os << "TRANSPOSE function=" << function->name()
-                           << " arm-stop region=" << oldRegion << " node=" << ref
-                           << " kind=accs why=the-place-is-past-the-aggregate\n";
-                        armsOk = false;
-                        return {};
-                    }
-                    slots[*place]             = local[ref];
-                    const gc_node_ref_t whole = memberJoinOf(walkCtx, read->value, slots);
-                    if (whole == rt::kInvalidNodeRef) {
-                        armsOk = false;
-                        return {};
-                    }
-                    deliver(read->value, whole, ref);
-                    continue;
+                    break;
                 }
-                if (const NodeOperator family = nodeOperatorOf(*function, ref);
-                    family == NodeOperator::Cast || family == NodeOperator::Copy) {
-                    // A conversion passes a cotangent along when both sides can hold one. A cast
-                    // *to* an integer (`int(3x)`) ends the chain by its own type: the value it
-                    // produces is a step function, and the cotangent of a step function's output is
-                    // zero with respect to its input. A cast *from* one (`float(n)`) hands its
-                    // cotangent to the integer, and the delivery above drops it.
-                    const auto castInputs = function->normInputsOf(ref);
-                    if (!hasTangentSpace(ref)) {
-                        noteZero(ref, ref);
-                        continue;
+                case NodeCase::Func: {
+                    MemberWalk members = makeMembers();
+                    if (!members.nodeCallFunc(ref, nodeCase, node)) {
+                        return failed();
                     }
-                    // A constant takes no cotangent (an arm that yields a constant yields a copy of
-                    // it).
-                    if (!castInputs.empty() && !isConstant(castInputs.front())) {
-                        deliver(castInputs.front(), local[ref], ref);
-                    }
-                    continue;
+                    break;
                 }
-                if (function->view().isBranchValue(ref)) {
+                case NodeCase::Pick:
+                case NodeCase::Loop:
+                case NodeCase::Each:
+                    // The branch's stops and answers are the region's own (the level it was
+                    // entered with); the branch, loop and each reversals below hand the region's
+                    // answers to their stops through `level`.
+                    break;
+                default:
+                    // Named, not silent: an arm whose body holds something other than a family
+                    // with a transpose rule stops here, and the line says which node and which
+                    // kind, so the next reader sees what shape the arm has rather than only that
+                    // the arm failed.
+                    os << "TRANSPOSE function=" << function->name()
+                       << " arm-stop region=" << oldRegion << " node=" << ref
+                       << " kind=" << static_cast<int>(node->kind) << '\n';
+                    return failed();
+                }
+                if (nodeCase == NodeCase::Pick) {
+                    // A branch value whose members were read one at a time (`p.0` of a state the
+                    // branch yields) is answered by those member cotangents, joined as the other
+                    // aggregates are; a branch value also used whole keeps that cotangent in the
+                    // same sum.
+                    if (const auto memberSlots = memberCotangents.find(ref);
+                        memberSlots != memberCotangents.end()) {
+                        if (!joinMemberReadOf(walkCtx, ref, memberSlots->second)) {
+                            armsOk = false;
+                            return {};
+                        }
+                    }
                     // A control node inside the region: the cotangent of a join is the cotangent of
                     // the chain downstream of it, and which arm produced the value decides which
                     // arm's chain receives it. The reversal the top of the graph uses is called
@@ -2566,7 +1968,7 @@ bool buildTransposeMember(
                     }
                     continue;
                 }
-                if (node->kind == rt::GCNodeKind::Loop) {
+                if (nodeCase == NodeCase::Loop) {
                     // A loop inside an arm is transposed by the loop member, one layer at a time:
                     // the member builds the reverse loop in this arm and hands the values it
                     // answers for back through this arm's delivery, so they take the stops and the
@@ -2617,6 +2019,7 @@ bool buildTransposeMember(
                         .runSeeded               = runSeeded,
                         .parameterOwnValue       = parameterOwnValue,
                         .askForParameterValue    = askForParameterValue,
+                        .askBehind               = askForParametersBehind,
                         .shapeWitnessOfParameter = shapeWitnessOfParameter,
                         .knownValue              = knownValue,
                         .transposeBranchInRegion = transposeBranchInRegion,
@@ -2634,7 +2037,7 @@ bool buildTransposeMember(
                     }
                     continue;
                 }
-                if (node->kind == rt::GCNodeKind::Each) {
+                if (nodeCase == NodeCase::Each) {
                     // An each inside an arm is transposed by the each member, one layer at a time:
                     // the member builds the reverse each in this arm and hands what it answers back
                     // through this arm's delivery, so it takes the stops and the escape channel of
@@ -2684,6 +2087,7 @@ bool buildTransposeMember(
                         .runSeeded               = runSeeded,
                         .parameterOwnValue       = parameterOwnValue,
                         .askForParameterValue    = askForParameterValue,
+                        .askBehind               = askForParametersBehind,
                         .shapeWitnessOfParameter = shapeWitnessOfParameter,
                         .knownValue              = knownValue,
                         .transposeBranchInRegion = transposeBranchInRegion,
@@ -2701,200 +2105,6 @@ bool buildTransposeMember(
                     }
                     continue;
                 }
-                if (node->kind == rt::GCNodeKind::Gate) {
-                    // A gate hands its first input on and waits on the rest: the cotangent goes to
-                    // the value behind it and never to a statement it waits on, the same reading
-                    // `nodeGate` makes in the main walk. An `each` body's result stands behind a
-                    // gate the builder closed the region with, so the round's seed reaches the
-                    // round's result through this node.
-                    const gc_node_ref_t behind = valueBehindGates(*function, ref);
-                    if (behind != rt::kInvalidNodeRef) {
-                        deliver(behind, local[ref], ref);
-                    }
-                    continue;
-                }
-                if (isConstantNode(walkCtx, ref)) {
-                    // A constant takes no cotangent: `isConstantNode` is the one statement of that
-                    // kind, and the main walk's `Data` case asks it through `MemberWalk::nodeData`.
-                    // A branch's normal arm may answer a value outside its own region -- a
-                    // terminal reader's arm hands out the loop's state answer -- so this seeded
-                    // walk follows that answer into the outer loop, where the loop delivers a
-                    // cotangent to its constant state initial. What the round read from outside
-                    // leaves through the loop's escape channel; the constant contributes nothing.
-                    // Passing over it is not a refusal of the arm's region.
-                    continue;
-                }
-                if (node->kind != rt::GCNodeKind::Oper) {
-                    // Named, not silent: an arm whose body holds something other than an operator
-                    // with a transpose rule stops here, and the line says which node and which
-                    // kind, so the next reader sees what shape the arm has (a lifted call is a
-                    // FUNC) rather than only that the arm failed.
-                    os << "TRANSPOSE function=" << function->name()
-                       << " arm-stop region=" << oldRegion << " node=" << ref
-                       << " kind=" << static_cast<int>(node->kind) << '\n';
-                    armsOk = false;
-                    return {};
-                }
-                // The same rule as the caller's walk: a cotangent with nowhere to go stops at the
-                // type. Inside a loop body the shape it stops is `s + float(n)` -- `float(n)` has
-                // one operand and it is an integer, so the round's cotangent does not reach it, and
-                // the loop needs no accumulator for it.
-                {
-                    // The answer's own space is a question about this node, not about its operands:
-                    // a step whose value holds no cotangent stops here, before any law is asked.
-                    if (!hasTangentSpace(ref)) {
-                        noteZero(ref, ref);
-                        continue;
-                    }
-                    // The shared shape asks whether any operand carries a direction; what a
-                    // direction is here is a value with a cotangent space that is not a constant
-                    // whose cotangent lands in this arm -- the reachability question belongs to the
-                    // arm, not to the shape, because the receivers are the arm's stops.
-                    const bool anyReceiver = anyOperandWithADirection(
-                        function->normInputsOf(ref),
-                        [&](gc_node_ref_t operand) {
-                            return !isConstant(operand) && hasTangentSpace(operand) &&
-                                   reachesAReceiver(operand);
-                        });
-                    if (!anyReceiver) {
-                        for (const gc_node_ref_t operand : function->normInputsOf(ref)) {
-                            if (!isConstant(operand)) {
-                                noteZero(operand, ref);
-                            }
-                        }
-                        continue;
-                    }
-                }
-                const auto inputs = function->normInputsOf(ref);
-                const auto *body  = function->nodeBodyAs<camel::runtime::GCOperBody>(ref);
-                // The step's cotangent space, asked once: the law is chosen at it and the rule's
-                // right side is expanded at it. `hasTangentSpace` above is what makes this non-null
-                // -- a value with no cotangent space never reaches the law -- so a null here is the
-                // walk's own defect and not the program's.
-                Type *const armCotangentType = cotangentTypeOf(ref);
-                if (armCotangentType == nullptr) {
-                    os << "TRANSPOSE function=" << function->name()
-                       << " arm-stop region=" << oldRegion << " node=" << ref
-                       << " no-cotangent-space\n";
-                    armsOk = false;
-                    return {};
-                }
-                // A read of one element out of a rank-one array whose type states no length: the
-                // same reading the member walk calls (`transposeLengthlessElementRead`), with this
-                // arm's own forward, delivery and ask. An arm that has to ask for the array's value
-                // stops the way a call's ask does, so the probe retries with the port and this walk
-                // is handed it.
-                {
-                    const LengthlessReadAnswer reading = transposeLengthlessElementRead(
-                        walkCtx,
-                        ref,
-                        local[ref],
-                        forwardAt,
-                        [&](gc_node_ref_t target, gc_node_ref_t node) {
-                            deliver(target, node, ref);
-                        },
-                        askForParameterValue,
-                        portParameter,
-                        false);
-                    if (reading == LengthlessReadAnswer::Answered) {
-                        continue;
-                    }
-                    if (reading == LengthlessReadAnswer::Asked ||
-                        reading == LengthlessReadAnswer::Refused) {
-                        armsOk = false;
-                        return {};
-                    }
-                }
-                std::string chosenRule;
-                std::string ruleWhy;
-                // The `<>` value the node carries at each of its ports, so a law whose left side
-                // spells its own configuration is asked about the node's: `constantOf` reads the
-                // static slot a DATA node names and answers nothing for a port the node passes as a
-                // value.
-                const std::function<std::optional<slot_t>(gc_node_ref_t)> valueOf =
-                    [&](gc_node_ref_t node) -> std::optional<slot_t> {
-                    const slot_t *value =
-                        ::camel::transforms::payload_detail::constantOf(*function, node);
-                    return value != nullptr ? std::optional<slot_t>(*value) : std::nullopt;
-                };
-                const RuleChoice armChoice = chooseTransposedRule(
-                    *state.context,
-                    state.program,
-                    state.family,
-                    body->uri(),
-                    inputs,
-                    inputs.size(),
-                    [&](gc_node_ref_t node) -> const Type * {
-                        const camel::runtime::GCNode *at = function->node(node);
-                        return at != nullptr ? at->dataType() : nullptr;
-                    },
-                    armCotangentType,
-                    nullptr,
-                    nullptr,
-                    nullptr,
-                    &valueOf);
-                if (armChoice.rule.name.empty()) {
-                    armsOk = false;
-                    refuse(TransposeRefusalCause::Rule);
-                    os << " uri=" << body->uri() << " reason=" << armChoice.why << '\n';
-                    return {};
-                }
-                chosenRule = armChoice.rule.name;
-                noteRule(chosenRule, body->uri());
-                for (size_t i = 0; i < inputs.size(); ++i) {
-                    if (isConstant(inputs[i])) {
-                        continue;
-                    }
-                    if (!hasTangentSpace(inputs[i])) {
-                        // An operand that cannot hold a cotangent is not a position the law has to
-                        // answer for: `pick_at(dxs, at)` states the length in an `int[]`, and the
-                        // law's right side answers the array alone. Asking it for the position of
-                        // the length is a question with no answer, and answering it "the rule's
-                        // right side answers one name" is not what the reader did. Recorded as the
-                        // zero it is, the same way the caller's walk treats such an operand.
-                        noteZero(inputs[i], ref);
-                        continue;
-                    }
-                    if (!reachesAReceiver(inputs[i])) {
-                        // A known value of the round: nothing flows back to it.
-                        continue;
-                    }
-                    std::string why;
-                    bool noInstance      = false;
-                    bool refusedAtTheLaw = false;
-                    std::optional<size_t> unboundSlot;
-                    const gc_node_ref_t answer = ruleCotangent(
-                        chosenRule,
-                        inputs,
-                        i,
-                        local[ref],
-                        armCotangentType,
-                        why,
-                        noInstance,
-                        refusedAtTheLaw,
-                        unboundSlot);
-                    if (answer == rt::kInvalidNodeRef) {
-                        armsOk = false;
-                        refuseOperandCotangent(
-                            walkCtx,
-                            ref,
-                            body->uri(),
-                            inputs,
-                            i,
-                            chosenRule,
-                            why,
-                            noInstance,
-                            unboundSlot,
-                            refusedAtTheLaw,
-                            true,
-                            false,
-                            askForParameterValue,
-                            portParameter);
-                        return {};
-                    }
-                    deliver(inputs[i], answer, ref);
-                }
-                continue;
             }
             return portCotangents;
         };
@@ -3242,6 +2452,7 @@ bool buildTransposeMember(
             .runSeeded               = runSeeded,
             .parameterOwnValue       = parameterOwnValue,
             .askForParameterValue    = askForParameterValue,
+            .askBehind               = askForParametersBehind,
             .shapeWitnessOfParameter = shapeWitnessOfParameter,
             .knownValue              = knownValue,
             .transposeBranchInRegion = transposeBranchInRegion,

@@ -2965,9 +2965,9 @@ e3db00ad66e83a61 ok test/cases/compile/transforms/transpose_array_literal_open_e
 ab9247623d7b6fd0 ok test/cases/compile/transforms/transpose_array_product.cml
 03f38b8f83254aea ok test/cases/compile/transforms/transpose_branch.cml
 009869528d4b08f3 ok test/cases/compile/transforms/transpose_call.cml
-44a6be92793f2a84 ok test/cases/compile/transforms/transpose_call_first_argument_is_a_call.cml
-9b662bfca281c0e4 ok test/cases/compile/transforms/transpose_call_first_argument_is_a_function_value.cml
-b6cd44b501da8999 ok test/cases/compile/transforms/transpose_call_of_a_body_closure_with_a_bare_name.cml
+3796504bd3d227c6 ok test/cases/compile/transforms/transpose_call_first_argument_is_a_call.cml
+3db8388c31c79dc1 ok test/cases/compile/transforms/transpose_call_first_argument_is_a_function_value.cml
+5f3da0ca2a946820 ok test/cases/compile/transforms/transpose_call_of_a_body_closure_with_a_bare_name.cml
 a6354634a828da3c ok test/cases/compile/transforms/transpose_call_of_a_zero_argument_closure_refuses_the_kind.cml
 f9d2bbd9ad70de7e ok test/cases/compile/transforms/transpose_callee_is_a_returned_function.cml
 b8ecb3f278409b9b ok test/cases/compile/transforms/transpose_element_read_unstated.cml

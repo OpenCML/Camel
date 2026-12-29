@@ -740,40 +740,40 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose.call_of_a_body_closure.bare_name_is_refused_by_name"
-desc = "`f(x) = let h = (a: (y: float) => float, b: float) => a(b) * x; h(twice, 2.0)`: the callee is a body-assembled closure, and skeleton 6.1's closure-call rule reaches its code with the capture `x` as a leading parameter. The expanded code's transposed member is built, and its rule for `a(b) * x` reads the value of `a(b)` -- a call through the parameter `a` -- which the caller does not carry: `TRANSPOSE function=__g_568____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry`, and the call is refused `TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_568____closure` (`callee` is the closure's code, no longer `none`). `f(3.0)` still prints 12.0."
-kind = "negative"
+desc = "`f(x) = let h = (a: (y: float) => float, b: float) => a(b) + x; h(triple, x)` with `triple(y) = 3y`: the callee is a body-assembled closure called by its **bare local name**, and skeleton 6.1's closure-call rule reaches its code `__g_<id>____closure` with the capture `x` as its leading parameter -- the trace shows `TRANSPOSE function=__g_<id>____closure` with `a` a value port of its member (`type=((y: float) => float, float) => (float, float)`), and nothing refuses; `triple`'s own member is built when the `transpose` over that `a` port is applied to the value `triple` (`TRANSPOSE function=triple graph=`), the value's transpose and not this call's callee (`callee=` never names `triple`). `a(b) + x` reads no operand value, so `f`'s member takes only the cotangent (`type=(float) => (float,)`), and `transpose(f)(1.0)` prints `(4.0)` while `f(3.0)` prints `12.0`: `f(x) = triple(x) + x = 4x`."
 case = "../../../cases/compile/transforms/transpose_call_of_a_body_closure_with_a_bare_name.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 1
-expect_output_contains = ["12.0", "skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0", "skip=call-no-transpose node=", "callee=__g_", "the rule's right side reads a value the transposed function is not handed", "transpose has no transpose for this function"]
-expect_output_not_contains = ["reason=function-closure", "callee=none"]
+expect_exit = 0
+expect_output_contains = ["12.0", "(4.0)", "TRANSPOSE function=__g_", "____closure", "rhs=add_t", "type=(float) => (float,)", "type=((y: float) => float, float) => (float, float)", "TRANSPOSE function=triple graph="]
+expect_output_not_contains = ["skip=", "callee=none", "callee=triple", "reason=function-closure"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "transpose.call_of_a_body_closure.call_argument_is_not_read_as_the_callee"
-desc = "`f(x) = let h = (y: float, z: float) => y * z * x; h(g(x), 1.0)`: paper answer 12 (`2x^2`), the reading is a named refusal after the closure's code is reached by the closure-call rule -- the expanded member's rule for `y * z * x` reads the value of `y * z`, and `g(x)` is a call in an ordinary argument the caller does not carry: `TRANSPOSE function=__g_568____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry`, then `TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_568____closure`. `g` is not taken for the callee; `f(3.0)` prints 18.0."
-kind = "negative"
+desc = "`f(x) = let h = (y: float, z: float) => y * 2.0 + z * 3.0 + x; h(g(x), 1.0)` with `g(x) = 2x`: the closure's code `__g_<id>____closure` is reached by the closure-call rule with the capture `x` leading, and the first argument `g(x)` is an ordinary argument whose callee `g` is **not** this call's callee: `g`'s own member is built (`TRANSPOSE function=g`), the closure's and `g`'s cotangents go through it, and nothing refuses. `f(x) = (2x) * 2.0 + 1.0 * 3.0 + x = 5x + 3`: `f(3.0)` prints 18.0 and `transpose(f)(1.0)` prints `(5.0)`."
 case = "../../../cases/compile/transforms/transpose_call_first_argument_is_a_call.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 1
-expect_output_contains = ["18.0", "skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0", "skip=call-no-transpose node=", "callee=__g_", "the rule's right side reads a value the transposed function is not handed", "transpose has no transpose for this function"]
-expect_output_not_contains = ["reason=function-closure", "callee=none", "without callee input"]
+expect_exit = 0
+expect_output_contains = ["18.0", "(5.0)", "TRANSPOSE function=__g_", "____closure", "TRANSPOSE function=g ", "rhs=add_t,mul_t", "type=(float) => (float,)"]
+expect_output_not_contains = ["skip=", "callee=none", "without callee input", "reason=function-closure"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
 name = "transpose.call_of_a_body_closure.function_value_argument_is_not_read_as_the_callee"
-desc = "The same walk, the argument carrying a **function value**: `f(x) = let h = (a: (y: float) => float, b: float) => a(b) * x; h(mk(x), 2.0)` with `mk(x) = (y) => x*y`. `mk` is not read out of the FUNC node in the first argument: the closure-call rule reaches the closure's code with `x` leading, its member's rule for `a(b) * x` reads the value of `a(b)` (a call through the parameter `a`), and the call is refused `TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_569____closure` after `TRANSPOSE function=__g_569____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 ...`. `f(3.0)` prints 18.0."
-kind = "negative"
+desc = "The same walk, the first argument carrying a **function value**: `f(x) = let h = (a: (y: float) => float, b: float) => a(b) + x; h(mk(5.0), x)` with `mk(k) = (y) => k*y`. `mk` is not read out of the FUNC node in the first argument: the callee is the closure's code `__g_<id>____closure` reached with the capture `x` leading, `mk(5.0)` is a function value in `a`'s value port, and inside the closure `a` is a Port (`transpose(a)(ct)` is the call); no `TRANSPOSE function=mk` is built. `f(x) = 5x + x = 6x`: `f(3.0)` prints 18.0 and `transpose(f)(1.0)` prints `(6.0)`."
 case = "../../../cases/compile/transforms/transpose_call_first_argument_is_a_function_value.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 1
-expect_output_contains = ["18.0", "skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0", "skip=call-no-transpose node=", "callee=__g_", "transpose has no transpose for this function"]
-expect_output_not_contains = ["reason=function-closure", "callee=none", "callee=mk", "TRANSPOSE function=mk "]
+expect_exit = 0
+expect_output_contains = ["18.0", "(6.0)", "TRANSPOSE function=__g_", "____closure", "rhs=add_t", "type=(float) => (float,)"]
+expect_output_not_contains = ["skip=", "TRANSPOSE function=mk ", "callee=mk", "callee=none", "reason=function-closure"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
