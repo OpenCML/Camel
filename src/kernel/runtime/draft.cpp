@@ -3467,19 +3467,32 @@ void collectSlotFunctionNames(
 
 std::vector<GCGraphRef> GraphDraft::namedReferenceEntries(const std::vector<bool> *live) const {
     std::vector<GCGraphRef> namedRefs;
-    namedRefs.reserve(payloadRefNames_.size());
-    for (const camel::core::SymId name : payloadRefNames_) {
+    const auto addName = [&namedRefs](const camel::core::SymId name, const uint8_t roles) {
         if (name == camel::core::kEmptySym) {
-            continue;
+            return;
         }
         const auto found =
             std::find_if(namedRefs.begin(), namedRefs.end(), [&](const GCGraphRef &entry) {
                 return entry.name == name;
             });
         if (found == namedRefs.end()) {
-            namedRefs.push_back(
-                GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefCallee});
+            namedRefs.push_back(GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = roles});
+        } else {
+            found->roles |= roles;
         }
+    };
+    // The names a graph resolves are the ones its live nodes call by: the callee a FUNC or a BIND
+    // node names. The reference table the draft was decoded from carries every name the graph read
+    // then, among them the name of a callee a rewrite has since retargeted (to a specialization)
+    // or erased; that table is only the index the payloads use (`payloadRefNames_`), not the
+    // answer. A graph holding no live node calls none by name, whatever its decoded table says.
+    for (gc_node_ref_t id = 0; id < nodeSlotCount(); ++id) {
+        const DraftNodeHeader *nodeHeader = this->header(id);
+        if (nodeHeader == nullptr ||
+            (nodeHeader->kind != GCNodeKind::Func && nodeHeader->kind != GCNodeKind::Bind)) {
+            continue;
+        }
+        addName(calleeNameOf(id), kGraphRefCallee);
     }
     // A function value written by name names its graph through a by-name static reference entry:
     // the entry the value's environment-table key gives, which the target program resolves. The
@@ -3501,16 +3514,7 @@ std::vector<GCGraphRef> GraphDraft::namedReferenceEntries(const std::vector<bool
         }
     }
     for (const camel::core::SymId name : staticNames) {
-        const auto found =
-            std::find_if(namedRefs.begin(), namedRefs.end(), [&](const GCGraphRef &entry) {
-                return entry.name == name;
-            });
-        if (found == namedRefs.end()) {
-            namedRefs.push_back(
-                GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefStatic});
-        } else {
-            found->roles |= kGraphRefStatic;
-        }
+        addName(name, kGraphRefStatic);
     }
     return namedRefs;
 }
