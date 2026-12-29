@@ -47,7 +47,14 @@ def installation(executable):
 
 
 def camel_source(form='pipeline', phase='step', *, step_windows=False, cold_control=False):
-    """Instrument the showcase's actual training loop without changing its public entry."""
+    """Instrument the showcase's actual training loop without changing its public entry.
+
+    `time::timed` answers seconds as a float, and that is the unit the worker protocol speaks:
+    `C2_READY`, `C2_TRAIN_S` and `C2_STEP_S` carry seconds (the setup span, the whole timed
+    window and each timed step). The driver's `setup_s`, `train_s` and `step_s` fields hold the
+    same seconds; milliseconds appear only under names ending in `_ms` (such as `setup_ms`,
+    the derived millisecond form of `setup_s`).
+    """
     source = (SHOWCASE / 'train.cml').read_text(encoding='utf8')
     declarations, main = source.split('\nfunc main(', 1)
     loop = main.split('while step < steps do {\n', 1)[1].split('        (next.0, next.1, step + 1,', 1)
@@ -59,21 +66,21 @@ def camel_source(form='pipeline', phase='step', *, step_windows=False, cold_cont
     derivative, update = lines[grad_line:]
     result = 'let result = (next.0, next.1, observed)'
     setup = 'let loss_with_grad = with_grad(loss)'
-    ready = 'setup_ns'
+    ready = 'setup_s'
     forward = 'loss'
     if form == 'composed':
         def compilation(name, expr):
-            return f"""let ({name}, {name}_ns) = timed(func (u: int) {{
+            return f"""let ({name}, {name}_s) = timed(func (u: int) {{
                 return match {expr} ->tiles::compile {{
                     case error e => fail(e.kind, e.message)
                     case f => f
                 }}
             }}, 0)"""
         setup = compilation('loss_with_grad', 'loss ->with_grad')
-        ready += ' + loss_with_grad_ns'
+        ready += ' + loss_with_grad_s'
         if phase == 'forward':
             setup += '\n' + compilation('ahead', 'loss')
-            ready += ' + ahead_ns'
+            ready += ' + ahead_s'
             forward = 'ahead'
     if phase == 'step':
         # Keep the original loop-carried model/state in one graph. Wrapping each
@@ -127,9 +134,9 @@ import tiles
                 raise ValueError('independent step windows require the pipeline form')
             return declarations + imports + camel_step_windows(body, derivative_setup, cold_control)
         return declarations + imports + '''
-func start_window(setup_ns: int) => int sync {
+func start_window(setup_s: float) => int sync {
     tiles::synchronize()
-    let _ = input(`C2_READY ${setup_ns}\\n`)
+    let _ = input(`C2_READY ${setup_s}\\n`)
     return 0
 }
 
@@ -146,13 +153,13 @@ func setup(data: string) => (Mlp, f32[...], int[...], int[...]) {
 
 func main(data: string, steps: int, batch: int, lr: float, checkpoint: string) sync {
     set_num_threads(1)
-    let (prepared, setup_ns) = timed(setup, data)
+    let (prepared, setup_s) = timed(setup, data)
     let (model, train_x, train_labels, order) = prepared
     let rows = shape(train_x)[0]
     let batches = rows / batch
     @PREPARATION@
     let start = start_window(@READY@)
-    let (training, train_ns) = timed(func (u: int) {
+    let (training, train_s) = timed(func (u: int) {
         @DERIVATIVE@
         let (trained, final_state, final_step, losses) = (loop m = model,
             opt = initial_state(model), step = 0, losses = [] as float[] while step < steps do {
@@ -164,7 +171,7 @@ func main(data: string, steps: int, batch: int, lr: float, checkpoint: string) s
     }, start)
     let (trained, losses) = training
     let _ = (trained->save_tree<checkpoint>)!
-    println(`C2_TRAIN_NS ${train_ns}`)
+    println(`C2_TRAIN_S ${train_s}`)
     println(`C2_LOSSES ${losses}`)
 }
 '''.replace('@PREPARATION@', preparation).replace('@DERIVATIVE@', derivative_setup).replace(
@@ -184,20 +191,20 @@ func setup(data: string) => (Mlp, OptimizerState, f32[...], int[...], int[...]) 
 
 func main(data: string, steps: int, batch: int, lr: float, checkpoint: string) sync {
     set_num_threads(1)
-    let (prepared, setup_ns) = timed(setup, data)
+    let (prepared, setup_s) = timed(setup, data)
     let (model, state, train_x, train_labels, order) = prepared
     let rows = shape(train_x)[0]
     let batches = rows / batch
     @SETUP@
     let _ = input(`C2_READY ${@READY@}\\n`)
     let (trained, final_state, final_step, losses, durations) = (loop m = model, opt = state,
-        step = 0, losses = [] as float[], durations = [] as int[] while step < steps do {
+        step = 0, losses = [] as float[], durations = [] as float[] while step < steps do {
         @BODY@
         (result.0, result.1, step + 1, losses->append<result.2>,
          durations->append<elapsed>)
-    })->last_or<(model, state, 0, [] as float[], [] as int[])>
+    })->last_or<(model, state, 0, [] as float[], [] as float[])>
     let _ = (trained->save_tree<checkpoint>)!
-    println(`C2_NS ${durations}`)
+    println(`C2_STEP_S ${durations}`)
     println(`C2_LOSSES ${losses}`)
 }
 '''.replace('@SETUP@', setup).replace('@READY@', ready).replace('@BODY@', body)
@@ -229,9 +236,9 @@ func setup(data: string) => (Mlp, f32[...], int[...], int[...]) {
             load_npy::<i64>(data + '/train_labels.npy'), load_npy::<i64>(data + '/train_order.npy'))
 }
 
-func start_window(setup_ns: int, losses: float[]) => int sync {
+func start_window(setup_s: float, losses: float[]) => int sync {
     tiles::synchronize()
-    let _ = input(`C2_READY ${setup_ns}\\n`)
+    let _ = input(`C2_READY ${setup_s}\\n`)
     return len(losses)
 }
 
@@ -248,24 +255,24 @@ func finish_control(losses: float[]) => (Mlp?, float[]) sync {
 
 func main(data: string, steps: int, warmup: int, batch: int, lr: float, checkpoint: string) sync {
     set_num_threads(1)
-    let (prepared, setup_ns) = timed(setup, data)
+    let (prepared, setup_s) = timed(setup, data)
     let (model, train_x, train_labels, order) = prepared
     @MAIN@
 }
 '''.replace('@BODY@', body.replace('\n', '\n        ')).replace(
         '@DERIVATIVE@', derivative_setup).replace('@MAIN@', '''
     let prior = [] as float[]
-    let start = start_window(setup_ns, prior)
-    let (training, train_ns) = timed(func (u: int) => (Mlp?, float[]) {
+    let start = start_window(setup_s, prior)
+    let (training, train_s) = timed(func (u: int) => (Mlp?, float[]) {
         return finish_control(prior)
     }, start)
-    println(`C2_TRAIN_NS ${train_ns}`)
+    println(`C2_TRAIN_S ${train_s}`)
     println(`C2_LOSSES ${training.1}`)
 ''' if cold_control else '''
     let (warmed, adam, prior) = run_steps(model, initial_state(model), [] as float[],
                                          train_x, train_labels, order, 0, warmup, batch, lr)
-    let start = start_window(setup_ns, prior)
-    let (training, train_ns) = timed(func (u: int) => (Mlp?, float[]) {
+    let start = start_window(setup_s, prior)
+    let (training, train_s) = timed(func (u: int) => (Mlp?, float[]) {
         if steps == 0 then {
             return finish_control(prior)
         } else {
@@ -281,7 +288,7 @@ func main(data: string, steps: int, warmup: int, batch: int, lr: float, checkpoi
         case null => 0
         case trained => (trained->save_tree<checkpoint>)!
     }
-    println(`C2_TRAIN_NS ${train_ns}`)
+    println(`C2_TRAIN_S ${train_s}`)
     println(`C2_LOSSES ${training.1}`)
 ''')
 
@@ -300,7 +307,7 @@ def torch_child(args):
     torch.cuda.set_device(device)
     print('C2_TORCH ' + json.dumps({'version': torch.__version__, 'cuda': torch.version.cuda,
                                      'gpu': torch.cuda.get_device_name(device)}), flush=True)
-    begin = time.perf_counter_ns()
+    begin = time.perf_counter()
     data = args.data
     x, y, order = [torch.from_numpy(np.load(data / filename)) for filename in
                    ('train_images.npy', 'train_labels.npy', 'train_order.npy')]
@@ -334,30 +341,30 @@ def torch_child(args):
                       if measured and args.torch_trace and args.phase == 'step'
                       else nullcontext())
             with marker:
-                begin = time.perf_counter_ns()
+                begin = time.perf_counter()
                 offset = step // batches * len(x) + step % batches * args.batch
                 chosen = order[offset:offset + args.batch]
                 host_x, host_y = x[chosen], y[chosen]
                 if args.phase in ('forward', 'value_and_grad'):
                     torch.cuda.synchronize(device)
-                    begin = time.perf_counter_ns()
+                    begin = time.perf_counter()
                 xb, yb = host_x.to(device), host_y.to(device)
                 if args.phase == 'forward':
                     with torch.no_grad():
                         observed = objective(xb, yb).double().item()
-                    elapsed = time.perf_counter_ns() - begin
+                    elapsed = time.perf_counter() - begin
                 value = objective(xb, yb)
                 opt.zero_grad()
                 if args.phase == 'backward':
                     torch.cuda.synchronize(device)
-                    begin = time.perf_counter_ns()
+                    begin = time.perf_counter()
                 value.backward()
                 if args.phase in ('backward', 'value_and_grad'):
                     with torch.no_grad():
                         sum(p.grad.reshape(-1)[0].double() for p in model.parameters()).item()
                     value.detach().double().item()
                     torch.cuda.synchronize(device)
-                    elapsed = time.perf_counter_ns() - begin
+                    elapsed = time.perf_counter() - begin
                 opt.step()
                 if args.phase != 'forward':
                     observed = value.detach().double().item()
@@ -365,10 +372,10 @@ def torch_child(args):
                     durations.append(elapsed)
                 losses.append(observed)
 
-    setup_ns = time.perf_counter_ns() - setup_start
+    setup_s = time.perf_counter() - setup_start
     train(0, prewindow, False)
     torch.cuda.synchronize(device)
-    print('C2_READY', setup_ns if args.step_windows else time.perf_counter_ns() - setup_start, flush=True)
+    print('C2_READY', setup_s if args.step_windows else time.perf_counter() - setup_start, flush=True)
     sys.stdin.readline()
     capture = (torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU,
                                                  torch.profiler.ProfilerActivity.CUDA])
@@ -376,7 +383,7 @@ def torch_child(args):
     whole = (torch.profiler.record_function('c2.whole_loop') if args.torch_trace and args.phase == 'step'
              else nullcontext())
     with capture as trace, whole:
-        train_start = time.perf_counter_ns()
+        train_start = time.perf_counter()
         train(prewindow, prewindow + args.steps, True)
         if args.phase == 'step':
             weights = snapshot() if args.steps else {}
@@ -384,9 +391,9 @@ def torch_child(args):
                      if args.torch_trace else nullcontext())
             with fence:
                 torch.cuda.synchronize(device)
-        train_ns = time.perf_counter_ns() - train_start
+        train_s = time.perf_counter() - train_start
     if args.phase == 'step':
-        print('C2_TRAIN_NS', train_ns)
+        print('C2_TRAIN_S', train_s)
     if args.torch_trace:
         trace.export_chrome_trace(str(args.torch_trace))
     if args.phase != 'step':
@@ -394,7 +401,7 @@ def torch_child(args):
     args.checkpoint.mkdir(exist_ok=True)
     for name, array in weights.items():
         np.save(args.checkpoint / name, array)
-    print('C2_NS', json.dumps(durations))
+    print('C2_STEP_S', json.dumps(durations))
     print('C2_LOSSES', json.dumps(losses))
 
 
@@ -428,15 +435,16 @@ def leg(cmd, env, steps, timeout, stderr=subprocess.STDOUT, *, prefix="C2", log_
                 key, _, payload = line.strip().partition(' ')
                 if key == prefix + '_READY':
                     rows['startup_ms'] = (time.perf_counter_ns() - begin) / 1e6
-                    rows['setup_ms'] = int(payload) / 1e6
+                    rows['setup_s'] = float(payload)
+                    rows['setup_ms'] = rows['setup_s'] * 1e3
                     child.stdin.write('\n')
                     child.stdin.flush()
-                elif key in (prefix + '_NS', prefix + '_TRAIN_NS', prefix + '_LOSSES', prefix + '_WITNESSES', prefix + '_TORCH', 'TILES_PLACEMENT'):
+                elif key in (prefix + '_STEP_S', prefix + '_TRAIN_S', prefix + '_LOSSES', prefix + '_WITNESSES', prefix + '_TORCH', 'TILES_PLACEMENT'):
                     if key == 'TILES_PLACEMENT':
                         rows.setdefault('placements', []).append(json.loads(payload))
                     else:
                         rows[key[len(prefix) + 1:].lower()] = json.loads(payload)
-            if child.wait() or 'startup_ms' not in rows or ('train_ns' not in rows and len(rows.get('ns', [])) != steps):
+            if child.wait() or 'startup_ms' not in rows or ('train_s' not in rows and len(rows.get('step_s', [])) != steps):
                 raise RuntimeError(''.join(log)[-16000:])
         finally:
             if log_path is not None:
@@ -445,7 +453,7 @@ def leg(cmd, env, steps, timeout, stderr=subprocess.STDOUT, *, prefix="C2", log_
             stop_child()
     witnesses = rows.get('witnesses', [])
     if (len(rows['losses']) != steps or (require_witnesses and len(witnesses) != steps)
-            or ('train_ns' in rows and rows['train_ns'] <= 0)
+            or ('train_s' in rows and rows['train_s'] <= 0)
             or not all(math.isfinite(x) for x in rows['losses'] + witnesses)):
         raise ValueError(rows)
     if observer:
@@ -458,14 +466,14 @@ def timed_windows(row, warmup, minimum_ms):
     first = 1 + warmup
     sums = {k: 0 for k in ('camel', 'torch') if k in row}
     windows = []
-    for i in range(first, len(row[next(iter(sums))]['ns'])):
+    for i in range(first, len(row[next(iter(sums))]['step_s'])):
         for k in sums:
-            sums[k] += row[k]['ns'][i]
-        if min(sums.values()) >= minimum_ms * 1e6:
+            sums[k] += row[k]['step_s'][i]
+        if min(sums.values()) >= minimum_ms / 1e3:
             count = i + 1 - first
             windows.append(dict(first_step=first, steps=count,
-                                total_ms={k: v / 1e6 for k, v in sums.items()},
-                                ms_per_step={k: v / 1e6 / count for k, v in sums.items()}))
+                                total_ms={k: v * 1e3 for k, v in sums.items()},
+                                ms_per_step={k: v * 1e3 / count for k, v in sums.items()}))
             first, sums = i + 1, dict.fromkeys(sums, 0)
     if not windows:
         raise ValueError(f'no complete {minimum_ms} ms window on both backends; increase --steps')
@@ -653,9 +661,9 @@ def compare(args, observe_process=None):
                         continue
                     raise
                 if args.phase == 'step':
-                    row[k]['whole_loop_ms'] = row[k]['train_ns'] / 1e6
+                    row[k]['whole_loop_ms'] = row[k]['train_s'] * 1e3
                 else:
-                    row[k]['first_ms'] = row[k]['ns'][0] / 1e6
+                    row[k]['first_ms'] = row[k]['step_s'][0] * 1e3
                 checkpoint = {'status': 'incomplete', 'dataset_id': manifest['dataset_id'],
                               'phase': args.phase, 'form': args.form, 'pairs': [*raw, row]}
                 partial.write_text(json.dumps(checkpoint) + '\n', encoding='utf8')
@@ -788,7 +796,7 @@ def compare(args, observe_process=None):
             summary[metric]['camel_over_torch'] = dict(ratio=ratio, ci95=[low, high])
     steady_distribution = {}
     for k in engines if args.phase != 'step' else []:
-        steady = [ns / 1e6 for row in raw[1:] for ns in row[k]['ns'][1 + args.warmup:]]
+        steady = [seconds * 1e3 for row in raw[1:] for seconds in row[k]['step_s'][1 + args.warmup:]]
         steady_distribution[k] = dict(n=len(steady), min_ms=min(steady), p25_ms=percentile(steady, 25),
                                       median_ms=median(steady), p75_ms=percentile(steady, 75),
                                       p95_ms=percentile(steady, 95), max_ms=max(steady))
@@ -848,8 +856,8 @@ def whole_loop_boundary(steps, traffic, prewindow=0):
         measured_window=('updates after untimed warmup' if prewindow else
                          'one cold update' if steps == 1 else 'cold and subsequent updates together'),
         steady_window_isolated=prewindow > 0,
-        clocks={'camel_train_ns': 'time::timed (steady_clock), ending after tiles::synchronize',
-                'torch_train_ns': 'perf_counter_ns, ending after torch.cuda.synchronize'},
+        clocks={'camel_train_s': 'time::timed (steady_clock), seconds, ending after tiles::synchronize',
+                'torch_train_s': 'perf_counter, seconds, ending after torch.cuda.synchronize'},
         last_step_mismatches=traffic.get('last_step_mismatches') if traffic else None)
 
 
