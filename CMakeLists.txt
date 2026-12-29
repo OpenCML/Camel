@@ -574,6 +574,7 @@ add_subdirectory(test/tools/unitcache)
 add_subdirectory(test/tools/envtable)
 add_subdirectory(test/tools/value-handles)
 add_subdirectory(test/tools/value-allocation)
+add_subdirectory(test/tools/mm-graded)
 add_subdirectory(test/tools/child-cpu)
 camel_layout_append_catchall()
 
