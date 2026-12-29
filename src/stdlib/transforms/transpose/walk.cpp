@@ -689,10 +689,6 @@ bool buildTransposeMember(
                 withPortOf[sourceWith[i]] = port;
             }
         }
-        if (carriesClosure && function->closureType() != nullptr) {
-            draft.setClosureType(
-                const_cast<camel::core::type::TupleType *>(function->closureType()));
-        }
         // A closure member is forwarded to the member the transposed graph carries, and nothing
         // about where it came from is asked. A member the cut wrote and
         // a member a caller closed by hand are the same shape -- a port the function is handed --

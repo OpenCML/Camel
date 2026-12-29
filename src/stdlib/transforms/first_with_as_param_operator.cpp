@@ -309,10 +309,6 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         for (rt::gc_node_ref_t port : cloned.closureNodes) {
             draft.appendClosureNode(port);
         }
-        if (!cloned.closureNodes.empty()) {
-            draft.setClosureType(
-                const_cast<camel::core::type::TupleType *>(function->tupleType()));
-        }
         if (cloned.entryNode != rt::kInvalidNodeRef) {
             draft.setEntryNode(cloned.entryNode);
         }

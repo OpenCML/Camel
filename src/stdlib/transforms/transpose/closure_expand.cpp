@@ -182,7 +182,6 @@ void finishCopy(
     if (cloned.returnNode != rt::kInvalidNodeRef) {
         draft.setReturnNode(cloned.returnNode, cloned.returnKind);
     }
-    draft.setClosureType(nullptr);
     draft.setFlags(source->flags());
     draft.setDeclarationFacts(source->declarationFacts());
 }

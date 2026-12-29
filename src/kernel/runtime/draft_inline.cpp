@@ -2069,7 +2069,6 @@ GCGraph *liftClosureGraph(RuntimeGraphDraftSession &session, GCGraph *base, size
     }
     draft->setFuncType(
         camel::core::type::FunctionType::create(withTypes, normTypes, type->exitType()));
-    draft->setClosureType(nullptr);
     auto *lifted = encodeSpecializedGraph(session, *draft, base, "lift", nonce);
     session.rememberSpecialization(std::move(key), lifted);
     return lifted;

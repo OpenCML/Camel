@@ -4787,9 +4787,8 @@ SplitGraph cutBranchGraph(
             backward.closurePorts.push_back(enumPort);
         }
         // The backward half's closure ports are complete now (the residuals, then the branch's
-        // enum), so its closure type is the tuple of what they hold: the value the operator makes
-        // for the half carries this list.
-        setClosureTypeFromCapturePorts(draft);
+        // enum): the ports are the closure the half carries (`GraphDraft::closureType`), the same
+        // list and order the value the operator makes for the half carries.
         // Which parameters take a port is **read, not decided here**: `portParametersOf`
         // (`transpose/signature.h`) is the one place the rule is written, and the half's type --
         // the same `tangentParams` `splitHalvesWith` wrote for every split half -- is the list it
@@ -5340,18 +5339,10 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
     if (captures.empty()) {
         return true;
     }
-    // The type the source states for its closure, when it states one. A capture's type is on the
-    // port node either way, and a graph whose closure layout is only in the function value that
-    // carries it (`GCGraph::closureType()` is null on it -- a lambda written where it is used is
-    // one) states nothing here: the operator supplies that tuple type when it hands the half out
-    // (`splitKernel`, `function->tupleType()`), so the half writes its own closure type from the
-    // ports it declares (`setClosureTypeFromCapturePorts`), the same list and the same order. A
-    // stated layout that does not hold the captures is not copied: a type that names fewer members
-    // than the ports is worse than no type at all.
-    const auto *closureType = function->closureType();
-    if (closureType != nullptr && closureType->size() != captures.size()) {
-        return false;
-    }
+    // A capture's type is on the source's port node, and the half declares one port of that type
+    // per capture, in the same order: the ports are the closure the half carries
+    // (`GraphDraft::closureType`), and the operator that hands the half out reads the same list
+    // (`splitKernel`, `function->tupleType()`).
     for (gc_node_ref_t original : captures) {
         const rt::GCNode *node = function->node(original);
         Type *captureType      = node != nullptr ? node->dataType() : nullptr;
@@ -5362,11 +5353,6 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
             half.draft.addPortNode(captureType, half.draft.allocateRuntimeSlot(captureType));
         half.draft.appendClosureNode(port);
         half.capturePortOf[original] = port;
-    }
-    if (closureType != nullptr) {
-        half.draft.setClosureType(const_cast<camel::core::type::TupleType *>(closureType));
-    } else {
-        setClosureTypeFromCapturePorts(half.draft);
     }
     return true;
 }
@@ -6440,10 +6426,9 @@ SplitGraph buildSplitGraph(
         }
         Half backward(draft, function, program, true, &graphResiduals, &residualIndexOf);
         addResidualCaptures(draft, graphResiduals, backward);
-        // The backward half's closure ports are complete now -- one per residual -- so its closure
-        // type is the tuple of what they hold: the value the operator makes for the half carries
-        // this list.
-        setClosureTypeFromCapturePorts(draft);
+        // The backward half's closure ports are complete now -- one per residual -- and the ports
+        // are the closure the half carries (`GraphDraft::closureType`): the value the operator
+        // makes for the half carries the same list.
         if (!branchResidualAt.empty()) {
             backward.branchHook = backwardBranchHook(
                 draft,

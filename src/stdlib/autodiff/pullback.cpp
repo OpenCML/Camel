@@ -439,9 +439,8 @@ addAggregate(rt::GraphTransaction &transaction, Type *type, std::span<const gc_n
 /// A closure of `graph` (a graph of the current group) capturing `captures`.
 gc_node_ref_t addClosure(
     rt::GraphDraftGroup &group, rt::GraphTransaction &transaction, rt::GraphId graph,
-    FunctionType *type, TupleType *closureType, std::span<const gc_node_ref_t> captures) {
+    FunctionType *type, std::span<const gc_node_ref_t> captures) {
     (void)group;
-    (void)closureType;
     return transaction.edit().addBindNode(graph, type, captures);
 }
 
@@ -2957,16 +2956,12 @@ void buildReverseBody(
 /// that ran no round leaves the state's gradient as it came and every capture's zero, which is
 /// what a sum over no round contributes.
 void buildReverseClosure(
-    rt::GraphTransaction &transaction, const ReverseLoop &loop, TupleType *closureType,
-    std::vector<gc_node_ref_t> captures) {
+    rt::GraphTransaction &transaction, const ReverseLoop &loop,
+    std::span<const gc_node_ref_t> captures) {
     const std::vector<Type *> stateTypes = reverseStateTypes(loop);
     auto &draft                          = transaction.edit();
-    ASSERT(
-        captures.size() == closureType->size(),
-        "autodiff: reverse loop capture count mismatch.");
     draft.setFuncType(
         FunctionType::create(param_vec_t{}, param_vec_t{{loop.dyType, false}}, loop.tangentsType));
-    draft.setClosureType(closureType);
     const gc_node_ref_t dy = addPort(transaction, loop.dyType);
     draft.appendNormPort(dy);
     // What the reverse pass reads from outside: the tape, one array per collection slot, and the
@@ -2992,6 +2987,9 @@ void buildReverseClosure(
         iterablePort = addPort(transaction, loop.iterableType);
         draft.appendClosureNode(iterablePort);
     }
+    ASSERT(
+        captures.size() == draft.closureNodes().size(),
+        "autodiff: reverse loop capture count mismatch.");
     // The cond and the body are regions of this graph; the loop node names them by owning them,
     // and its With inputs are their results and the round port.
     const uint32_t condRegion = draft.addRegion(rt::GCRegionKind::LoopCond, 0);
@@ -3394,11 +3392,10 @@ gc_node_ref_t sumGradientArray(
 /// are summed, and the element gradients are the array the iterated array's gradient receives.
 void buildEachReverseClosure(
     rt::GraphTransaction &transaction, const EachBodyPlan &plan, TupleType *siteTangents,
-    Type *dyType, TupleType *closureType, bool carryArray) {
+    Type *dyType, bool carryArray) {
     auto &draft = transaction.edit();
     draft.setFuncType(
         rewrittenFunctionType(param_vec_t{}, param_vec_t{{dyType, false}}, siteTangents));
-    draft.setClosureType(closureType);
     const gc_node_ref_t dy = addPort(transaction, dyType);
     draft.appendNormPort(dy);
     const gc_node_ref_t tape = addPort(transaction, ArrayType::create(plan.tapeElementType));
@@ -3683,22 +3680,18 @@ void ForwardRewrite::rewriteEach(gc_node_ref_t each) {
     // element tangent, projected out of the tape. An iterated stream therefore stays out of the
     // closure's captures (a closure does not capture a stream) while still being the site port the
     // array of those element gradients belongs to.
-    std::vector<Type *> closureTypes{ArrayType::create(tapeElem)};
     std::vector<gc_node_ref_t> closureValues{each};
     for (size_t c = 0; c < plan.captureTypes.size(); ++c) {
         if (plan.graphs.tangentIndex(c)) {
-            closureTypes.push_back(plan.captureTypes[c]);
             closureValues.push_back(plan.captureValues[c]);
         }
     }
-    TupleType *const closureType = TupleType::create(closureTypes);
-    auto closure                 = rt::GraphTransaction::open(closureKey);
+    auto closure = rt::GraphTransaction::open(closureKey);
     buildEachReverseClosure(
         *closure,
         plan,
         site.tangentsType,
         site.pullbackType->normTypeAt(0),
-        closureType,
         carryArray);
     engine_.group().define(closureKey, std::move(closure));
     const gc_node_ref_t pullback = addClosure(
@@ -3706,7 +3699,6 @@ void ForwardRewrite::rewriteEach(gc_node_ref_t each) {
         transaction_,
         closureKey,
         site.pullbackType,
-        closureType,
         closureValues);
     CallSite recorded;
     recorded.pullback = pullback;
@@ -4262,7 +4254,6 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
         engine_.group().reserve("autodiff.loop/" + key, key, bodyPlan.nameComesFromSource);
     // What the reverse pass captures, in order: the tape, then the captures whose gradient it
     // starts from zero.
-    std::vector<Type *> closureTypes = bodyPlan.tapeCollectionTypes;
     std::vector<gc_node_ref_t> captures;
     for (gc_node_ref_t tape : tapes) {
         captures.push_back(tape);
@@ -4270,25 +4261,21 @@ void ForwardRewrite::rewriteLoop(gc_node_ref_t loop) {
     for (size_t c = 0; c < m; ++c) {
         if (reverse.captureSlot[c] != kNoSlot) {
             captures.push_back(bodyPlan.captureValues[c]);
-            closureTypes.push_back(bodyPlan.captureTypes[c]);
         }
     }
     // The array whose length the iterable's zero tangent is taken from (the array itself, or the
     // array standing for a stream's positions).
     if (carryArray) {
         captures.push_back(iterableCapture);
-        closureTypes.push_back(reverse.iterableType);
     }
-    TupleType *const closureType = TupleType::create(closureTypes);
-    auto closure                 = rt::GraphTransaction::open(closureKey);
-    buildReverseClosure(*closure, reverse, closureType, captures);
+    auto closure = rt::GraphTransaction::open(closureKey);
+    buildReverseClosure(*closure, reverse, captures);
     engine_.group().define(closureKey, std::move(closure));
     const gc_node_ref_t pullback = addClosure(
         engine_.group(),
         transaction_,
         closureKey,
         site.pullbackType,
-        closureType,
         captures);
     // The site: the loop's value is `state`; its gradient is the gradient of the loop's value.
     CallSite recorded;
@@ -4769,12 +4756,6 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
         setResult(*pullbackOwner, addAggregate(*pullbackOwner, types.tangentsType, tangents));
         pruneUnreachable(*pullbackOwner);
         const std::vector<gc_node_ref_t> captured = backward.finishCaptures();
-        std::vector<Type *> captureTypes;
-        for (gc_node_ref_t capture : captured) {
-            captureTypes.push_back(typeOf(transaction_, capture));
-        }
-        TupleType *const closureType = TupleType::create(captureTypes);
-        pullback.setClosureType(closureType);
         const PullbackPlan armPlan = engine_.reserveRegionPullback(
             std::format("arm{}.{}", static_cast<size_t>(region), i),
             types,
@@ -4786,7 +4767,6 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
             transaction_,
             armPlan.pullback,
             types.pullbackType,
-            closureType,
             captured);
         const std::array<gc_node_ref_t, 2> pair{value, closure};
         const gc_node_ref_t result    = addAggregate(transaction_, types.forwardValueType, pair);
@@ -4867,9 +4847,7 @@ gc_node_ref_t Backward::siteClosure(const CallSite *const site) {
     }
     const auto args = forward().normInputsOf(site->call);
     std::vector<gc_node_ref_t> captures;
-    std::vector<Type *> captureTypes;
     captures.reserve(layout->size());
-    captureTypes.reserve(layout->size());
     for (const size_t position : *layout) {
         const gc_node_ref_t captured = position == kCapturedValue ? site->value
                                        : position < args.size()   ? args[position]
@@ -4878,14 +4856,12 @@ gc_node_ref_t Backward::siteClosure(const CallSite *const site) {
             return kInvalidNodeRef;
         }
         captures.push_back(ref(captured));
-        captureTypes.push_back(typeOf(forwardTransaction_, captured));
     }
     return addClosure(
         engine_.group(),
         targetTransaction_,
         site->plan.pullback,
         site->plan.pullbackType,
-        TupleType::create(captureTypes),
         captures);
 }
 
@@ -6258,7 +6234,6 @@ const PullbackPlan &Engine::planFor(GCGraph *callee) {
             withParams.emplace_back(captureTypes[i], false);
         }
         liftedDraft.setFuncType(rewrittenFunctionType(withParams, normParams, exitType));
-        liftedDraft.setClosureType(nullptr);
         std::vector<Type *> portTypes(withTypes.begin(), withTypes.end());
         portTypes.insert(portTypes.end(), captureTypes.begin(), captureTypes.end());
         portTypes.insert(portTypes.end(), normTypes.begin(), normTypes.end());
@@ -6304,7 +6279,6 @@ const PullbackPlan &Engine::planForClosure(GCGraph *graph) {
         portTypes.push_back(captured);
     }
     liftedDraft.setFuncType(rewrittenFunctionType(withParams, normParams, type->exitType()));
-    liftedDraft.setClosureType(nullptr);
     PullbackPlan plan = reserve(
         graph->name(),
         makePlanTypes(std::move(portTypes), type->loweredExitType(), hasTangentType, &clause),
@@ -6463,12 +6437,6 @@ void Engine::build(Pending &pending) {
     pruneUnreachable(*pullbackOwner);
 
     const std::vector<gc_node_ref_t> captures = backward.finishCaptures();
-    std::vector<Type *> captureTypes;
-    for (gc_node_ref_t capture : captures) {
-        captureTypes.push_back(typeOf(*pending.source, capture));
-    }
-    TupleType *closureType = TupleType::create(std::move(captureTypes));
-    pullback.setClosureType(closureType);
     // Where the forward graph holds each captured value: one of its ports, the value the pullback
     // was seeded with, or -- see below -- a value the forward graph made on the way. The closure
     // carries them in this order, and a tape that cannot carry the closure supplies them again in
@@ -6501,7 +6469,6 @@ void Engine::build(Pending &pending) {
         *pending.source,
         plan.pullback,
         plan.pullbackType,
-        closureType,
         captures);
     const std::array<gc_node_ref_t, 2> pair{value, closure};
     setResult(*pending.source, addAggregate(*pending.source, plan.forwardValueType, pair));
@@ -6644,7 +6611,6 @@ EachBodyPlan Engine::buildEachBody(rt::GraphTransaction &transaction, gc_node_re
     }
     setResult(*pullbackOwner, addAggregate(*pullbackOwner, plan.graphs.tangentsType, tangents));
     pruneUnreachable(*pullbackOwner);
-    pullback.setClosureType(nullptr);
     param_vec_t pullbackParams{{plan.dyType, false}};
     for (Type *residual : plan.residualTypes) {
         pullbackParams.emplace_back(residual, false);
@@ -6930,7 +6896,6 @@ LoopBodyPlan Engine::buildLoopBody(
     }
     setResult(*pullbackOwner, addAggregate(*pullbackOwner, plan.graphs.tangentsType, tangents));
     pruneUnreachable(*pullbackOwner);
-    pullback.setClosureType(nullptr);
     param_vec_t pullbackParams{{plan.dyType, false}};
     for (Type *residual : plan.residualTypes) {
         pullbackParams.emplace_back(residual, false);

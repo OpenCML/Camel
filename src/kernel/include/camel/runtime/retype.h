@@ -17,9 +17,10 @@
  * What the rebuild is:
  *   - `retypeDraft` rewrites the graph one transaction owns: every live node's type, the layout of
  *     the runtime slots, the layout of the static area (but for a slot whose value is an object of
- *     the replaced type: see `leaveStaticObjects`), the function type, the closure type and the
- *     form ports of the regions. Node kinds, node ids, the five input lists, the region table, the
- *     ports and the reference table are left exactly as they are.
+ *     the replaced type: see `leaveStaticObjects`) and the function type. Node kinds, node ids,
+ *     the five input lists, the region table, the port lists and the reference table are left
+ *     exactly as they are; a capture port's own node type moves with every other node's, and the
+ *     closure a value carries is read from those ports (`GraphDraft::closureType`).
  *   - `retypeGraph` decodes one frozen graph, does that, and commits: the graph it returns is the
  *     version the program now holds, and the one it was given is untouched.
  *   - `retypeProgram` does it for every graph the program reaches, in one commit. This is the form
@@ -190,11 +191,10 @@ struct GraphRetypeReport {
     size_t leftStaticSlots     = 0; // static slots whose value is an object of the old type
     size_t retypedRegions      = 0; // region form ports
     bool signature             = false;
-    bool closure               = false;
 
     bool changed() const {
         return retypedNodes != 0 || retypedSlots != 0 || retypedStaticSlots != 0 ||
-               retypedRegions != 0 || signature || closure;
+               retypedRegions != 0 || signature;
     }
 };
 

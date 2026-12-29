@@ -179,7 +179,6 @@ bool sameTypes(const GraphDraft &draft, const UndoSnapshot &snapshot) {
     return draft.funcType() == snapshot.funcType &&
            exitTypeOf(draft.funcType()) == snapshot.exitType &&
            resourcesOf(draft.funcType()) == snapshot.resources &&
-           draft.closureType() == snapshot.closureType &&
            sameRun(draft.captureNames(), snapshot.captureNames) &&
            sameRun(draft.runtimeSlotTypes(), snapshot.runtimeSlotTypes) &&
            sameRun(draft.staticSlotTypes(), snapshot.staticSlotTypes);
@@ -232,7 +231,6 @@ std::shared_ptr<const UndoSnapshot> takeUndoSnapshot(const GraphDraft &draft) {
 snapshot->funcType         = draft.funcType();
     snapshot->exitType         = exitTypeOf(draft.funcType());
     snapshot->resources        = resourcesOf(draft.funcType());
-    snapshot->closureType      = draft.closureType();
     snapshot->captureNames.assign(draft.captureNames().begin(), draft.captureNames().end());
     snapshot->runtimeSlotTypes.assign(
         draft.runtimeSlotTypes().begin(), draft.runtimeSlotTypes().end());
@@ -432,7 +430,6 @@ void GraphDraft::noteOriginalTypes() {
             .funcType           = funcType_,
             .exitType           = exitTypeOf(funcType_),
             .resources          = resourcesOf(funcType_),
-            .closureType        = closureType_,
             .captureNames       = captureNames_,
             .runtimeSlotTypes   = runtimeSlotTypes_,
             .staticSlotTypes    = staticSlotTypes_,
@@ -586,7 +583,6 @@ void GraphDraft::replayJournal(const Savepoint &mark) {
             open->setExitType(record.exitType);
             open->setResources(record.resources);
         }
-        closureType_            = record.closureType;
         captureNames_           = record.captureNames;
         runtimeSlotTypes_       = record.runtimeSlotTypes;
         staticSlotTypes_        = record.staticSlotTypes;

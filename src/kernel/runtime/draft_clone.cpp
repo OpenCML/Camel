@@ -508,9 +508,6 @@ DraftGraphCloneResult cloneRuntimeGraphWhole(GraphTransaction &transaction, cons
     for (const gc_node_ref_t port : cloned.closureNodes) {
         draft.appendClosureNode(port);
     }
-    if (!cloned.closureNodes.empty() && sourceGraph->closureType() != nullptr) {
-        draft.setClosureType(const_cast<camel::core::type::TupleType *>(sourceGraph->closureType()));
-    }
     if (cloned.entryNode != kInvalidNodeRef) {
         draft.setEntryNode(cloned.entryNode);
     }

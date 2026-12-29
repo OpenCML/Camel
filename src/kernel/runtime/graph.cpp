@@ -725,22 +725,23 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
 
     // The captures a graph publishes (`closureNodes()`) and the closure its value carries
     // (`closureType()`) are one list read twice: the closure has one slot per capture port, and
-    // slot i has the type port i holds. A graph that makes a capture port knows the count and the
-    // type at that moment and writes the closure type beside the port; a graph that leaves it
-    // unwritten publishes a value whose slots no reader can name, and whoever needs the names
-    // (the lift of a captured function value, `capturedFunctionOf`) would have to guess that the
-    // ports line up with the slots. So the seal refuses the disagreement, in every build and for
-    // every graph a commit encodes: the missing maker is reported here, where the graph is judged,
-    // instead of being read back from the ports wherever a reader needs the slot types.
+    // slot i has the type port i holds. A draft reads the closure type from its capture ports when
+    // the commit encodes it (`GraphDraft::closureType`); a graph read from bytes, or handed over
+    // from another program, states the closure type itself, and whoever needs the slot names (the
+    // lift of a captured function value, `capturedFunctionOf`) reads it rather than guessing that
+    // the ports line up with the slots. So the seal refuses a disagreement in every build and for
+    // every graph a commit encodes: the graph that states the two differently is reported here,
+    // where the graph is judged, instead of being read back from the ports wherever a reader needs
+    // the slot types.
     if (!graph->closureNodes().empty()) {
         const camel::core::type::TupleType *closureType = graph->closureType();
         const std::span<const gc_node_ref_t> captures   = graph->closureNodes();
         if (closureType == nullptr) {
             throw std::runtime_error(
                 std::format(
-                    "Runtime graph '{}' has {} capture port(s) and no closure type: the graph that "
-                    "gives a graph a capture port writes the closure type the value carries, the "
-                    "same ports in the same order with the same types.",
+                    "Runtime graph '{}' has {} capture port(s) and no closure type: a graph states "
+                    "the closure its value carries as its capture ports in their order, with each "
+                    "port's type, and the draft encoder writes it from the ports.",
                     graph->name(),
                     static_cast<size_t>(captures.size())));
         }
