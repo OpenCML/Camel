@@ -1429,3 +1429,6 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - `20261229-214329-3de43bfd`：`phase done` 43m20s（05:43:24 起，06:26:49 `[done] no new red`）；`verdict: no new red` vs `2026-12-30-promotion-400-reds.tsv`；层 run `34388` exit 1、38 红全表内、10,544 cases、0 new、0 new crash、4/4 超时重跑绿；gpu 0 red 0 new；debug-information compile exit 0 1558 s；545/545 plan；backends all。
 - **develop = `3de43bfdd8b1`**（`promotion/401` tag 指它）；记录枝 `record/promotion-401-3de43bfdd8b1`、记录卖到 integration 为 `4082b61d6c13`；job.json `published {sha 3de43…, recordCommit 1f174c3c…, durationsCommit 3e2f7a5b…, recordPushed true, recordOnIntegration true}`；daily-all not due（上趟 15.5 h 前）。
 - 更正：计数模式（`-GcMode count`）3 个 SIGABRT（C-1216-758）不在晋级层里（层不带 `-GcMode`；401 层 38 红＝400 表、no new red 为证）→ 不挡下一趟晋级；758 是计数模式读数线的工作，照做。
+
+## 2026-12-30T07:55+08:00 402 起（pin eb37d71f905b）；D-1230-41 判词口径
+- job `20261229-234317-eb37d71f`，pin `eb37d71f905b`，07:43:15 起（merge-seat-2；`promote.mjs start --publish`，层 `test/plans -Tier fast -Jobs 自定`；develop 落后 51 笔；seat 工具过期→`checkout --detach origin/integration` 到尖后起）。**D-1230-41**：判词若表外新红——被测提交卡表里已有的（`tools.unitcache.body_bytes_survive_a_write_and_a_read`→C-1216-1186）照认领；其余先逐名归因：只是期望没跟上、程序行为正确→报 DM 名字与依据、等答了再发；行为变坏或崩溃→修好再发、这趟不发（develop 停 401 不要紧）；逐名报、不重跑。
