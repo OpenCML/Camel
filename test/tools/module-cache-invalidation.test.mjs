@@ -163,8 +163,16 @@ function rowsOf(stderr, unit) {
     return cacheRows(stderr).filter((row) => row.detail === unit || row.detail.startsWith(`${unit} `))
 }
 
+/**
+ * The unit's cache fate: the row that says what the cache answered (`cache.hit`, `cache.miss`,
+ * `cache.keymismatch`, ...). A hit whose record leaves rows pending reads them on the first
+ * lookup that asks for one of their names, and records that read as `cache.pending` and
+ * `cache.pending.parse` phases of the same unit (`modules-units.cn.md`, "待解析的行"), ahead of
+ * the hit row. Those reads are not the answer, so the fate is the unit's first row that is not
+ * one of them.
+ */
 function fateOf(stderr, unit) {
-    const rows = rowsOf(stderr, unit)
+    const rows = rowsOf(stderr, unit).filter((row) => !row.name.startsWith('cache.pending'))
     return rows.length === 0 ? null : rows[0].name
 }
 
