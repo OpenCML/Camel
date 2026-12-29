@@ -1,0 +1,27 @@
+/**
+ * A function of the program whose body is a repetition is a value the build computes: `each`
+ * over an array, a list comprehension over the integers a range names, and `each` that calls the
+ * function value the call site passes. The value is the array of the values the rounds give, in
+ * the order the rounds stand.
+ */
+
+func doubled(xs: int[]) => int[] {
+    return each for x in xs do x * 2
+}
+
+func doubled_range(n: int) => int[] {
+    return [x * 2 for x in range(0, n, 1)]
+}
+
+func applied(xs: int[], f: (x: int) => int) => int[] {
+    return each for x in xs do f(x)
+}
+
+func main() sync {
+    let a = static doubled([1, 2, 3])
+    println(a[0], a[1], a[2])
+    let b = static doubled_range(4)
+    println(b[0], b[1], b[2], b[3])
+    let c = static applied([1, 2, 3], func (x: int) => int { x * 2 })
+    println(c[0], c[1], c[2])
+}
