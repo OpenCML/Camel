@@ -917,3 +917,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-29T08:52+08:00 1098 获准先换底到 1097 换底后的尖 `b1aa7584cf` 起跑读数（落点树相等则有效）
 - lane-kernel-tidy 观察：1097 已换底成 `b1aa7584cf`（= 现尖 `14733a1365` + 1 笔，11 文件 +317/−50）；它把枝头 `ca9cd4e01e` 与 `b1aa7584cf` merge-tree rc=0 树 `85f6228143`；若 1097 以"把 `b1aa7584cf` 并进 integration"落地，落点后树 + 3 笔 == 它现在能量的树（差只 3 笔）；`-ChangedBase b1aa7584cf` 看得见 389 表。
 - 裁：**允许** `git rebase --onto b1aa7584cf e799c94029` 起跑（provenance=自己枝尖、`-ChangedBase b1aa7584cf`、判词对 389）；枝底写 `b1aa7584cf`；用新工具+`-Path`。**前提**：① 1097 若落点前因新红 amend → 换到新尖重跑；② 落点后若落点树 == `b1aa7584cf` 树 + 合并提交（无别的代码改动）→ 读数有效；带新内容/冲突 → 再判（D-1229-93 三条件）。落点 sha 仍发。
+
+## 2026-12-29T09:00+08:00 派工（空槽 2 个、按线次序）：C-1216-1099 → lane-reds-448；C-1216-1111 → lane-frontend-typing
+- **C-1216-1099 → lane-reds-448**（dev，lane `lane/C-1216-1099-nomatch-undecided`，worktree `agree-red`）：`do` = 1047 第 4 步收尾 C（D-1229-45）：① NoMatch 甲类检查器判错逐条修（accuracy.cml、fibs.cml），乙类按记录报错原文；④ Undecided 甲类如 tree.cml:62 展开包在实例检查里算出类型再选，乙类检查器说清理由；1096 先合再数④。`done` = ① 甲类逐条修、乙类记录原文；④ 甲类算出再选、乙类说清；1096 已合后重数④；例子逐条；-Changed NEW 0 对 380 表（新基线 389 逐名补对）；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。1090 在批 20（pin `ae2238f06b`），落点后 `agree-red` 切新枝；落点前先只读清点。
+- **C-1216-1111 → lane-frontend-typing**（dev，lane `lane/C-1216-1111-when-not-array`，worktree `fn-values-r2`；1024 已落、枝交合并位退）：`do` = 1076 余族：when !is_array::<T>()（array.cml:80、prelude.cml:1497）的 __not__ 算子站点在 tb=[T=int[]] 已定处仍 U（c=1 cands=[std:op/not] undec=[0]）；oracle 自己按 __not__ 折（type_checker:1750–1757），外围 when/flatten 仍答对。**先只读**。`done` = 该族站点已定处答得出（或按规格注明理由）；外围判定不变；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。先交只读结论再动。
+- 共同：新基线 389 表；换底按 D-1229-93 三条件；读数用含新工具的树+`-Path`；不动 `internal/work/`。
