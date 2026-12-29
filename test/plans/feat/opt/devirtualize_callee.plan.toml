@@ -62,7 +62,7 @@ args = ["${case}", "test::recallee_arity", "std::cxx::devirtualize", "std::stats
 verify_script = """
 const err = input.normalized.stderr
 assert(err.includes("Pass 'std::cxx::devirtualize' failed with an internal error"), err)
-assert(err.includes("Runtime graph 'main' has FUNC node 4 passing 2 arguments and 0 'with' arguments to 'shift1', which takes 1 and 0."), err)
+assert(err.includes("Runtime graph 'main' has FUNC node 4 passing 2 arguments and 0 context arguments to 'shift1', which takes 1 and 0."), err)
 assert(err.includes('name=RuntimeDiag::PassInternalError, code=0x0400000C'), err)
 """
 

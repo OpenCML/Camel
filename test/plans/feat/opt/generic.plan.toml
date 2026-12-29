@@ -869,7 +869,7 @@ verify_script = """
 const out = input.normalized.stdout + input.normalized.stderr
 assert(out.includes('"stage":"pass:test::drop_call_argument"'), `stage missing: ${out}`)
 assert(out.includes('"name":"RuntimeDiag::PassInternalError"'), `name missing: ${out}`)
-assert(/Runtime graph 'main' has FUNC node \d+ passing 0 arguments and 0 'with' arguments to 'twice', which takes 1 and 0/.test(out), `reason missing: ${out}`)
+assert(/Runtime graph 'main' has FUNC node \d+ passing 0 arguments and 0 context arguments to 'twice', which takes 1 and 0/.test(out), `reason missing: ${out}`)
 assert(!out.includes('main start'), `the program ran: ${out}`)
 }
 """
