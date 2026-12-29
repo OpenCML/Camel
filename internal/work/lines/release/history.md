@@ -1358,3 +1358,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **批 39**（626+1170，merge-seat-1，02:39 起）：落 `7383052f7693`（parents `5646cf3e24 5885eeb5c9`；`BATCH_EXIT=0`；merged 2 / skipped 0 / builds 1；build 3221.8 s、total 3699.0 s；33 文件 +1620/−65；两枝 is-ancestor rc=0；moved-entries 9051→9058、+7 条新用例；树净）。**626、1170 卡关**。批 40（1151+1150+1163）仍压着等 1174 先占编译槽。
 - **400**：03:37:33 起，pin `5646cf3e245b`（含 `ba70988c7e` 与 399 记录 `2671cc3cec`），`--publish`；红表对比 `against=2026-12-29-promotion-397-reds.tsv`、`next_promotion_compares_against=internal/reports/2026-12-30-promotion-399-reds.tsv`（即 401 对 399 表）；起跑后不碰；现在 measure。
 - 399 记录落 `5646cf3e24`（记录枝 `2671cc3cec`，2 文件，builds 0、115.9 s、树净）。
+
+## 2026-12-30T03:52+08:00 两条 12 小时老枝判定（都不是待合项）
+- **`lane/C-1216-1099-nomatch-undecided`@`5c5e28360f`**（12-29 15:08，底 `606e66c30d`）：C-1216-1099 已闭（批 28 落点 `07e3e9b9a696`，八张之一）；同题提交 `3dd26ebd03` 已在尖（批 28 的 `4600676ea2` 内）→ 此枝是换底前旧尖的重复，**不是合并债**；等车道（lane-reds-448）点头后删（规则 18）。
+- **`lane/C-1216-revert-1086`@`06752e08b4`**（12-29 15:37，底 `14475cf8a5`，「Revert binding explicit with arguments on a generic function value」）：1084/1132/1086 归因用的撤销枝（撤 1086 的显式 with 泛型函数值绑定），卡 1086 已闭、1134 已立 → **不是待合项**，按规则 12 留作物证（不删、不 rebase、不 force）。
+- 两条都不挡批，不派车道；插件提醒的「合并跟不上」按此判定。
