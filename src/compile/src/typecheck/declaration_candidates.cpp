@@ -35,23 +35,6 @@ const camel::compile::name::Declaration *DeclarationCandidates::declarationOf(
             return declaration;
         }
     }
-    // A template the name phase could not pair still names the declaration of its name, declared
-    // signature and ordinal: that is the declaration the graph builder's own lookup reads for it.
-    if (tmpl.funcType == nullptr || tmpl.overload.empty()) {
-        return nullptr;
-    }
-    const std::string signature = tmpl.funcType->toString();
-    size_t sameSignature        = 0;
-    for (const camel::compile::name::Declaration *declaration : found->second) {
-        if (declaration == nullptr || declaration->signature == nullptr ||
-            declaration->signature->toString() != signature) {
-            continue;
-        }
-        if (std::to_string(sameSignature) == tmpl.overload) {
-            return declaration;
-        }
-        ++sameSignature;
-    }
     return nullptr;
 }
 

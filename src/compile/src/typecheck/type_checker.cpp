@@ -276,28 +276,45 @@ std::vector<std::string> pathOfName(const std::string &name) {
     return path;
 }
 
-/// Whether a function node is a generic template: the same reading the name table gives the
-/// declaration (a type parameter at its head, a signature that keeps a type variable, a rest /
-/// constas / `with`-pack function, or a resource-generic function with an open callback
-/// parameter). A generic function's body is checked when it is instantiated; the body this stage
-/// pairs with a declaration is the ordinary one.
-bool functionIsGeneric(const gct::Node *func, const gct::Tree *tree) {
-    if (func == nullptr || func->type() != gct::NodeKind::FUNC || tree == nullptr) {
+/// Whether a function node writes type parameters at its head: the shape a generic function
+/// *value* has (a rest or `constas` function is a template too, but only a headed template names
+/// a value that a container of generic functions can hold).
+bool functionHasHeadTypeParams(const gct::Node *func, const gct::Tree *tree) {
+    return func != nullptr && func->type() == gct::NodeKind::FUNC && tree != nullptr &&
+           tree->headTypeParamsOf(func) != nullptr;
+}
+
+/// Whether a function node is a template by its written shape: type parameters at its head, a
+/// rest / `constas` / `with`-pack parameter, or a type variable its declared signature keeps.
+/// `declared` is the signature type the caller reads the node by. The fourth shape, a
+/// resource-generic function (`isResourceGenericTemplate`), is not a written shape: such a body
+/// is checked at its declaration (`functionSignatureStatedHere` keeps it here), while the name
+/// table and the graph builder read it as a template of the name.
+bool functionIsTemplateShape(const gct::Node *func, const gct::Tree *tree, Type *declared) {
+    if (func == nullptr) {
         return false;
     }
-    if (tree->headTypeParamsOf(func) != nullptr) {
+    if (functionHasHeadTypeParams(func, tree)) {
         return true;
     }
-    Type *type = func->size() > 0 && func->at(0) != nullptr ? func->at(0)->dataType() : nullptr;
-    auto *signature = camel::core::type::asFunctionType(type);
-    if (signature == nullptr) {
-        return false;
-    }
-    if (signature->hasRest() || signature->hasConstas() || signature->hasWithRest() ||
-        camel::core::type::containsTypeVar(type)) {
+    if (auto *signature = camel::core::type::asFunctionType(declared);
+        signature != nullptr &&
+        (signature->hasRest() || signature->hasConstas() || signature->hasWithRest())) {
         return true;
     }
-    return camel::compile::isResourceGenericTemplate(func, signature, false);
+    return declared != nullptr && camel::core::type::containsTypeVar(declared);
+}
+
+/// Whether a function's written signature is stated here: a concrete function type with no rest,
+/// `constas`, `with`-pack parameter and no headed type parameters. A signature that is not stated
+/// here is walked at its instances (a template) or read by the graph builder from the declaration
+/// itself; the sites that ask this question are the ones that walk a body or state a value type.
+bool functionSignatureStatedHere(
+    const camel::core::type::FunctionType *funcType, Type *declared, const gct::Tree *tree,
+    const gct::Node *func) {
+    return funcType != nullptr && isConcrete(declared) && tree != nullptr &&
+           tree->headTypeParamsOf(func) == nullptr && !funcType->hasRest() &&
+           !funcType->hasConstas() && !funcType->hasWithRest();
 }
 
 /// Answers a `match type` guard that is a `constas` bool parameter of the instance being checked.
@@ -593,7 +610,6 @@ struct TypeChecker::Impl {
     /// result types are not one type and are left to the transform that reads the set.
     bool moduleIsRuleSet_ = false;
     OverlayMap overlay_;
-    std::unordered_map<const name::Declaration *, const gct::Node *> bodyOfDecl_;
     size_t overlayDepth_       = 0;
     /// The `(node, placeholder)` pairs `TypeOfNotAValue` has reported for: one report per
     /// written `typeof`, however often its type is asked for.
@@ -1794,37 +1810,36 @@ struct TypeChecker::Impl {
                         return OracleAnswer::Unknown;
                     }
                 }
-                if (expr->type() == gct::NodeKind::LINK && expr->size() > 0) {
-                    const gct::Node *head = expr->at(0);
-                    while (head != nullptr && head->type() == gct::NodeKind::WITH) {
-                        head = head->size() > 0 ? head->at(0) : nullptr;
-                    }
-                    if (head != nullptr && head->type() == gct::NodeKind::TAPP) {
-                        head = head->size() > 0 ? head->at(0) : nullptr;
-                    }
-                    const std::string name =
-                        head != nullptr && head->type() == gct::NodeKind::DREF
-                            ? camel::compile::const_eval::plainName(head->name())
-                            : std::string{};
-                    if (name == "__not__" && expr->size() == 2) {
-                        const OracleAnswer inner = evaluateNode(sole(expr->at(1)));
-                        if (inner == OracleAnswer::Unknown) {
-                            return OracleAnswer::Unknown;
+                if (expr->type() == gct::NodeKind::LINK) {
+                    // The connective is the rule overload resolution selected (the type layer's
+                    // interned URI), the same identity test `literalCondition` above and the
+                    // condition oracle make; the written name decides nothing here. A program
+                    // overload or an unresolved operator is left to the graph builder.
+                    const gct::TypedTree::ResolvedOperator *identity =
+                        Impl::operatorIdentityOf(&self, expr);
+                    if (identity != nullptr && identity->native && !identity->negated) {
+                        if (identity->uri == camel::core::uri::Not && expr->size() == 2) {
+                            const OracleAnswer inner = evaluateNode(sole(expr->at(1)));
+                            if (inner == OracleAnswer::Unknown) {
+                                return OracleAnswer::Unknown;
+                            }
+                            return inner == OracleAnswer::Holds ? OracleAnswer::Fails
+                                                                : OracleAnswer::Holds;
                         }
-                        return inner == OracleAnswer::Holds ? OracleAnswer::Fails
-                                                            : OracleAnswer::Holds;
-                    }
-                    if ((name == "__and__" || name == "__or__") && expr->size() == 3) {
-                        const bool conjunction  = name == "__and__";
-                        const OracleAnswer left = evaluateNode(sole(expr->at(1)));
-                        if (left == OracleAnswer::Unknown) {
-                            return OracleAnswer::Unknown;
+                        if ((identity->uri == camel::core::uri::And ||
+                             identity->uri == camel::core::uri::Or) &&
+                            expr->size() == 3) {
+                            const bool conjunction  = identity->uri == camel::core::uri::And;
+                            const OracleAnswer left = evaluateNode(sole(expr->at(1)));
+                            if (left == OracleAnswer::Unknown) {
+                                return OracleAnswer::Unknown;
+                            }
+                            if (conjunction ? left == OracleAnswer::Fails
+                                            : left == OracleAnswer::Holds) {
+                                return left;
+                            }
+                            return evaluateNode(sole(expr->at(2)));
                         }
-                        if (conjunction ? left == OracleAnswer::Fails
-                                        : left == OracleAnswer::Holds) {
-                            return left;
-                        }
-                        return evaluateNode(sole(expr->at(2)));
                     }
                 }
                 try {
@@ -1850,7 +1865,7 @@ struct TypeChecker::Impl {
     };
     Type *exitTypeForCandidate(const Candidate &candidate) {
         if (candidate.declaration != nullptr) {
-            const gct::Node *func = functionOfDeclaration(*candidate.declaration);
+            const gct::Node *func = candidate.declaration->definition;
             if (func != nullptr) {
                 if (Type *exit = exitTypeOfFunction(func); exit != nullptr) {
                     return exit;
@@ -2361,7 +2376,7 @@ struct TypeChecker::Impl {
                 if (selectedCandidate->form == Candidate::Form::CamelFunction) {
                     facts->checkedBody =
                         selectedCandidate->declaration != nullptr
-                            ? functionOfDeclaration(*selectedCandidate->declaration)
+                            ? selectedCandidate->declaration->definition
                             : (selectedCandidate->node != nullptr &&
                                        selectedCandidate->node->type() == gct::NodeKind::FUNC
                                    ? selectedCandidate->node
@@ -2374,10 +2389,9 @@ struct TypeChecker::Impl {
                     // is the one body every instance is checked from, so a build-time call can
                     // read it. The builder still instantiates the call for the resources its
                     // arguments carry; this record only names the body a shared evaluator runs.
-                    facts->checkedBody =
-                        selectedCandidate->declaration != nullptr
-                            ? functionOfDeclaration(*selectedCandidate->declaration)
-                            : selectedCandidate->node;
+                    facts->checkedBody = selectedCandidate->declaration != nullptr
+                                             ? selectedCandidate->declaration->definition
+                                             : selectedCandidate->node;
                 }
             }
             // The same node is walked once per round of a static loop and each round's answer
@@ -2871,12 +2885,7 @@ struct TypeChecker::Impl {
                 Type *declared       = one != nullptr && one->size() > 0 && one->at(0) != nullptr
                                            ? one->at(0)->dataType()
                                            : nullptr;
-                const auto *sig      = camel::core::type::asFunctionType(declared);
-                const bool generic =
-                    (one != nullptr && gct::Tree::of(one)->headTypeParamsOf(one) != nullptr) ||
-                    (sig != nullptr &&
-                     (sig->hasRest() || sig->hasConstas() || sig->hasWithRest())) ||
-                    (declared != nullptr && camel::core::type::containsTypeVar(declared));
+                const bool generic   = functionIsTemplateShape(one, gct::Tree::of(one), declared);
                 if (!generic) {
                     return false; // one ordinary function: a function value
                 }
@@ -3487,62 +3496,6 @@ struct TypeChecker::Impl {
 
     // ---- The exit type of a function whose body is not built yet ----------------------------
 
-    /// The FUNC node of a top-level declaration's body. The name table keeps the declaration (the
-    /// DECL node) and the tree keeps the function; both are written in declaration order, so the
-    /// same name and kind pair them. A body-less declaration, and one this stage cannot pair, has
-    /// no function.
-    const gct::Node *functionOfDeclaration(const name::Declaration &decl) {
-        if (decl.node == nullptr || decl.module == nullptr) {
-            return nullptr;
-        }
-        if (decl.node->nativeDeclaration() || decl.operatorGroup) {
-            return nullptr;
-        }
-        if (decl.kind != NameKind::Function && decl.kind != NameKind::Generic) {
-            return nullptr;
-        }
-        if (const auto cached = bodyOfDecl_.find(&decl); cached != bodyOfDecl_.end()) {
-            return cached->second;
-        }
-        const gct::Node *func = nullptr;
-        if (const name::ModuleNames *mn = names.find(decl.module);
-            mn != nullptr && mn->tree != nullptr && mn->tree->root() != nullptr) {
-            const bool generic = decl.kind == NameKind::Generic;
-            const auto &list   = generic ? mn->generics : mn->functions;
-            if (const auto found = list.find(decl.name); found != list.end()) {
-                size_t ordinal = found->second.size();
-                for (size_t i = 0; i < found->second.size(); ++i) {
-                    if (found->second[i] == &decl) {
-                        ordinal = i;
-                        break;
-                    }
-                }
-                if (ordinal < found->second.size()) {
-                    size_t seen                 = 0;
-                    const gct::node_ptr_t &root = mn->tree->root();
-                    for (size_t i = 0; i < root->size(); ++i) {
-                        const gct::Node *child = root->at(i);
-                        if (child == nullptr || child->type() != gct::NodeKind::FUNC ||
-                            child->name().empty() || child->name() != decl.name ||
-                            child->nativeDeclaration() || child->ruleBinding()) {
-                            continue;
-                        }
-                        if (functionIsGeneric(child, mn->tree) != generic) {
-                            continue;
-                        }
-                        if (seen == ordinal) {
-                            func = child;
-                            break;
-                        }
-                        ++seen;
-                    }
-                }
-            }
-        }
-        bodyOfDecl_[&decl] = func;
-        return func;
-    }
-
     /// The exit type a function body states when its written signature leaves the exit open: the
     /// type of a body that is one expression; for a block, its direct returns, or its tail value
     /// when no direct return is written. All of them must be concrete and the same type; `void`
@@ -3863,9 +3816,7 @@ struct TypeChecker::Impl {
         }
         Type *declared = func->at(0) != nullptr ? func->at(0)->dataType() : nullptr;
         auto *funcType = camel::core::type::asFunctionType(declared);
-        if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
-            funcType->hasConstas() || funcType->hasWithRest() ||
-            gct::Tree::of(func)->headTypeParamsOf(func) != nullptr) {
+        if (!functionSignatureStatedHere(funcType, declared, gct::Tree::of(func), func)) {
             return;
         }
         Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
@@ -4140,9 +4091,7 @@ struct TypeChecker::Impl {
         // The same shapes the normal walk and the on-demand body check leave out: a rest,
         // `constas`, `with`-rest or headed generic body is not read here, and no fact is written
         // or counted for it.
-        if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
-            funcType->hasConstas() || funcType->hasWithRest() || gct::Tree::of(func) == nullptr ||
-            gct::Tree::of(func)->headTypeParamsOf(func) != nullptr) {
+        if (!functionSignatureStatedHere(funcType, declared, gct::Tree::of(func), func)) {
             return nullptr;
         }
         if (func->nativeDeclaration() || func->size() < 2 || func->ruleBinding()) {
@@ -4524,7 +4473,12 @@ struct TypeChecker::Impl {
         if (localShadowed(written)) {
             return nullptr;
         }
-        const std::string preludeName = moduleLevelName(written);
+        return lookupValueBindingUnder(moduleLevelName(written));
+    }
+
+    /// The module's top-level value binding of `preludeName` (`moduleLevelName`'s result): the
+    /// half of `lookupValueBinding` a read that already resolved the name asks.
+    const Binding *lookupValueBindingUnder(const std::string &preludeName) const {
         if (auto it = moduleValues_.find(preludeName); it != moduleValues_.end()) {
             return &it->second;
         }
@@ -4826,12 +4780,11 @@ struct TypeChecker::Impl {
                                 ? resolveTypeOf(node->at(0)->dataType(), node->at(0))
                                 : nullptr;
         auto *funcType    = camel::core::type::asFunctionType(declared);
-        const bool shadow = node->nativeDeclaration() || node->ruleBinding() || node->size() < 2 ||
-                            gct::Tree::of(node)->headTypeParamsOf(node) != nullptr ||
-                            funcType == nullptr || funcType->hasRest() || funcType->hasConstas() ||
-                            funcType->hasWithRest() || !isConcrete(declared) ||
-                            !funcType->hasExitType() || !isConcrete(funcType->exitType()) ||
-                            node->size() > 2;
+        const bool shadow =
+            node->nativeDeclaration() || node->ruleBinding() || node->size() < 2 ||
+            node->size() > 2 ||
+            !functionSignatureStatedHere(funcType, declared, gct::Tree::of(node), node) ||
+            !funcType->hasExitType() || !isConcrete(funcType->exitType());
         scopes_.back().functions[name] = shadow ? nullptr : declared;
         if (!node->nativeDeclaration() && !node->ruleBinding()) {
             addOverloadNode(scopes_.back().overloads[name], node);
@@ -4981,6 +4934,14 @@ struct TypeChecker::Impl {
         if (lookupLocal(written, ignored)) {
             return written;
         }
+        return moduleLevelNameOutsideLocal(written);
+    }
+
+    /// The module-level name of a name no local scope holds: the candidate the namespace chain
+    /// from the innermost namespace out names, and the written name when none is declared at the
+    /// top level. `moduleLevelName` asks the local scopes first; a read that has asked them asks
+    /// this half only.
+    std::string moduleLevelNameOutsideLocal(const std::string &written) const {
         std::string own         = written;
         const std::string &self = module.name();
         if (!self.empty() && own.starts_with(self + "::")) {
@@ -5109,7 +5070,13 @@ struct TypeChecker::Impl {
         if (lookupLocal(written, local)) {
             return local;
         }
-        const std::string preludeName = moduleLevelName(written);
+        return lookupValueTypeUnder(written, moduleLevelName(written));
+    }
+
+    /// The half of `lookupValueType` for a name no local scope holds: the module's own values and
+    /// rows, then the block heads and the import rows. `preludeName` is the name the rows answer
+    /// under (`moduleLevelName`), resolved once by a read that asks both halves.
+    Type *lookupValueTypeUnder(const std::string &written, const std::string &preludeName) const {
         if (auto it = moduleValues_.find(preludeName); it != moduleValues_.end()) {
             return it->second.type;
         }
@@ -5183,6 +5150,37 @@ struct TypeChecker::Impl {
             }
         }
         return nullptr;
+    }
+
+    /// The answers one value name read needs, resolved once: the module-level name the rows are
+    /// asked under (`moduleLevelName`), the type the name states (`lookupValueType`) and the
+    /// binding it names (`lookupValueBinding`). A name a local scope holds is answered from the
+    /// scope alone; an outer name's module-level name, type and module value binding are asked
+    /// once and handed to the walk, so a read does not look the same name up three times.
+    struct ValueName {
+        std::string preludeName;
+        Type *type             = nullptr;
+        const Binding *binding = nullptr;
+    };
+
+    /// Resolve one value name once: the local value binding, else a local shadow (the name is held
+    /// with no type), else the module-level name with the type and the binding under it.
+    ValueName resolveValueName(const std::string &written) const {
+        ValueName out;
+        if (const Binding *local = localValueBinding(written)) {
+            out.preludeName = written;
+            out.type        = local->type;
+            out.binding     = local;
+            return out;
+        }
+        if (localShadowed(written)) {
+            out.preludeName = written;
+            return out;
+        }
+        out.preludeName = moduleLevelNameOutsideLocal(written);
+        out.type        = lookupValueTypeUnder(written, out.preludeName);
+        out.binding     = lookupValueBindingUnder(out.preludeName);
+        return out;
     }
 
     /// The innermost block head whose module answers `name` as an entity: the name layer a headed
@@ -5294,10 +5292,9 @@ struct TypeChecker::Impl {
             }
             Type *declared = child->at(0)->dataType();
             auto *funcType = camel::core::type::asFunctionType(declared);
-            if (funcType == nullptr || !isConcrete(declared) || !funcType->hasExitType() ||
-                !isConcrete(funcType->exitType()) || funcType->hasRest() ||
-                funcType->hasConstas() || funcType->hasWithRest() ||
-                tree.whenOf(child) != nullptr || tree.headTypeParamsOf(child) != nullptr) {
+            if (!functionSignatureStatedHere(funcType, declared, &tree, child) ||
+                !funcType->hasExitType() || !isConcrete(funcType->exitType()) ||
+                tree.whenOf(child) != nullptr) {
                 return nullptr;
             }
             ++count;
@@ -5331,9 +5328,7 @@ struct TypeChecker::Impl {
             }
             Type *declared = child->at(0)->dataType();
             auto *funcType = camel::core::type::asFunctionType(declared);
-            if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
-                funcType->hasConstas() || funcType->hasWithRest() ||
-                tree.headTypeParamsOf(child) != nullptr) {
+            if (!functionSignatureStatedHere(funcType, declared, &tree, child)) {
                 return nullptr;
             }
             ++count;
@@ -8520,8 +8515,7 @@ struct TypeChecker::Impl {
         std::vector<const gct::Node *> local;
         const RowView row = rowForName(name, local);
         if (local.size() == 1) {
-            return local.front() != nullptr && local.front()->type() == gct::NodeKind::FUNC &&
-                   tree.headTypeParamsOf(local.front()) != nullptr;
+            return functionHasHeadTypeParams(local.front(), &tree);
         }
         return local.empty() && row.declarations.size() == 1 &&
                row.declarations.front() != nullptr &&
@@ -9363,7 +9357,8 @@ struct TypeChecker::Impl {
             tree.typeArgsOf(node) != nullptr) {
             return;
         }
-        Type *valueType = lookupValueType(written);
+        const ValueName name = resolveValueName(written);
+        Type *valueType      = name.type;
         if (valueType == nullptr) {
             valueType = importedValueType(written);
         }
@@ -9386,7 +9381,7 @@ struct TypeChecker::Impl {
         if (valueType != nullptr && typeStageStated(valueType)) {
             recordType(node, valueType);
         }
-        if (const Binding *binding = lookupValueBinding(written); binding != nullptr) {
+        if (const Binding *binding = name.binding; binding != nullptr) {
             recordBinding(node, binding->record);
             if (!isConcrete(binding->type) && bindingWaitsOnResult(*binding)) {
                 // The name reads a binding whose generic call has not settled its result; the
@@ -9394,8 +9389,8 @@ struct TypeChecker::Impl {
                 recordPending(node, true);
             }
             if (captureNormal_) {
-                const std::string bindingName = moduleLevelName(written);
-                Type *useType                 = lookupValueType(written);
+                const std::string &bindingName = name.preludeName;
+                Type *useType                  = name.type;
                 if (useType == nullptr) {
                     useType = binding->type;
                 }
@@ -10555,12 +10550,7 @@ struct TypeChecker::Impl {
             Type *declared = child->size() > 0 && child->at(0) != nullptr
                                  ? resolveTypeOf(child->at(0)->dataType(), child->at(0))
                                  : nullptr;
-            auto *funcType = camel::core::type::asFunctionType(declared);
-            const bool generic =
-                gct::Tree::of(child)->headTypeParamsOf(child) != nullptr ||
-                (funcType != nullptr &&
-                 (funcType->hasRest() || funcType->hasConstas() || funcType->hasWithRest())) ||
-                (declared != nullptr && camel::core::type::containsTypeVar(declared));
+            const bool generic = functionIsTemplateShape(child, gct::Tree::of(child), declared);
             if (generic) {
                 scopes_.back().templates.insert(name);
                 addOverloadNode(scopes_.back().overloads[name], child);
@@ -11513,9 +11503,7 @@ struct TypeChecker::Impl {
         // this walk leaves to the instances (a generic, a rest or a `with` pack) still has its
         // defaults evaluated by the builder at the declaration.
         walkParameterDefaults(node, funcType);
-        if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
-            funcType->hasConstas() || funcType->hasWithRest() ||
-            gct::Tree::of(node)->headTypeParamsOf(node) != nullptr) {
+        if (!functionSignatureStatedHere(funcType, declared, gct::Tree::of(node), node)) {
             if (node->ruleSide() != gct::RuleSide::None) {
                 walkRuleSideCaptures(node, funcType);
             }

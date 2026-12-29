@@ -260,47 +260,19 @@ const Declaration *OverloadCandidates::declarationOf(
     if (names == nullptr) {
         return nullptr;
     }
-    if (node->type() == gct::NodeKind::DECL) {
-        for (const auto &declaration : names->declarations) {
-            if (declaration != nullptr && declaration->node == node) {
-                return declaration.get();
-            }
-        }
-        return nullptr;
-    }
-    if (node->type() != gct::NodeKind::FUNC || node->name().empty() || names->tree == nullptr ||
-        names->tree->root() == nullptr) {
-        return nullptr;
-    }
-    const bool generic       = genericFunctionNode(node, names->tree);
-    const auto &declarations = generic ? names->generics : names->functions;
-    const auto found         = declarations.find(node->name());
-    if (found == declarations.end()) {
-        return nullptr;
-    }
-    // The graph's function node and the name table's declaration of a name are written in the
-    // same order. Count the functions of this name and kind before this one, and take the
-    // declaration at that position.
-    size_t ordinal              = 0;
-    const gct::node_ptr_t &root = names->tree->root();
-    for (size_t i = 0; i < root->size(); ++i) {
-        const gct::Node *child = root->at(i);
-        if (child == nullptr || child->type() != gct::NodeKind::FUNC || child->name().empty() ||
-            child->name() != node->name() || child->nativeDeclaration() || child->ruleBinding()) {
+    // The name table pairs each top-level declaration with its DECL record (`Declaration::node`)
+    // and its FUNC body (`Declaration::definition`); the node a candidate names is read from the
+    // declaration side, not counted again here.
+    for (const auto &declaration : names->declarations) {
+        if (declaration == nullptr) {
             continue;
         }
-        if (genericFunctionNode(child, names->tree) != generic) {
-            continue;
+        if ((node->type() == gct::NodeKind::DECL && declaration->node == node) ||
+            (node->type() == gct::NodeKind::FUNC && declaration->definition == node)) {
+            return declaration.get();
         }
-        if (child == node) {
-            break;
-        }
-        ++ordinal;
     }
-    if (ordinal >= found->second.size()) {
-        return nullptr;
-    }
-    return found->second[ordinal];
+    return nullptr;
 }
 
 int OverloadCandidates::layerOf(const camel::core::module::Module *owner) const {
@@ -803,54 +775,9 @@ std::vector<Candidate> OverloadCandidates::nameCandidates(
 }
 
 const gct::Node *OverloadCandidates::functionNodeOf(const Declaration &declaration) const {
-    if (declaration.node == nullptr || declaration.module == nullptr) {
-        return nullptr;
-    }
-    if (declaration.node->nativeDeclaration() || declaration.operatorGroup) {
-        return nullptr;
-    }
-    if (declaration.kind != camel::compile::NameKind::Function &&
-        declaration.kind != camel::compile::NameKind::Generic) {
-        return nullptr;
-    }
-    const ModuleNames *names = builder_.nameTables().find(declaration.module);
-    if (names == nullptr || names->tree == nullptr || names->tree->root() == nullptr) {
-        return nullptr;
-    }
-    const bool generic = declaration.kind == camel::compile::NameKind::Generic;
-    const auto &list   = generic ? names->generics : names->functions;
-    const auto found   = list.find(declaration.name);
-    if (found == list.end()) {
-        return nullptr;
-    }
-    size_t ordinal = found->second.size();
-    for (size_t i = 0; i < found->second.size(); ++i) {
-        if (found->second[i] == &declaration) {
-            ordinal = i;
-            break;
-        }
-    }
-    if (ordinal >= found->second.size()) {
-        return nullptr;
-    }
-    size_t seen                 = 0;
-    const gct::node_ptr_t &root = names->tree->root();
-    for (size_t i = 0; i < root->size(); ++i) {
-        const gct::Node *child = root->at(i);
-        if (child == nullptr || child->type() != gct::NodeKind::FUNC || child->name().empty() ||
-            child->name() != declaration.name || child->nativeDeclaration() ||
-            child->ruleBinding()) {
-            continue;
-        }
-        if (genericFunctionNode(child, names->tree) != generic) {
-            continue;
-        }
-        if (seen == ordinal) {
-            return child;
-        }
-        ++seen;
-    }
-    return nullptr;
+    // The name table pairs the declaration with its body's FUNC node when the module is declared
+    // (`Declaration::definition`); a native, operator-group or body-less declaration has none.
+    return declaration.definition;
 }
 
 bool OverloadCandidates::appendDeclaration(
