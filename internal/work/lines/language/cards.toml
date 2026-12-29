@@ -22,11 +22,6 @@ done = "半页先交（过决策者）；就地规则与具名规则改写结果
 after = ["C-1216-1089", "C-1216-1120"]
 
 [[card]]
-id = "C-1216-1142"
-do = "1129 红 A 比较处：resolveStage 的 exact 收窄按 expressions.cn.md:356 补齐——程序重载按写定方式接受操作数（!fits[i].enteredOnly）即优先于内建族规则，泛型程序候选也参与，builtinExact 保留；不按名挑 !、不加平局特判；底上 import tensor 的 Ambiguous 随之按 356 变程序胜。"
-done = "operator_overloads 三条绿；红 B 两例绿；1089 全部用例输出不变；D-1229-112 四例照旧；-Changed NEW 0 对届时表；规则 29/30（无期望改动也写明）；guards/AST/traces；树净/枝尖/底/merge-tree；改处 file:line 进交回。"
-
-[[card]]
 id = "C-1216-1154"
 do = "P142：读依赖它之前对同一资源的每一次写（不再只连最近一次）；orderEffectsOnOneResource 改记「还读得到的写」列表、读对其中每个冲突写连同步边；同一引用值上 overwriting 写（set）清掉该引用值直接写同一区域的写，同类型引用与臂/循环体里的写不清；写与写仍顺序边；原子更新算读；核内联/克隆/草稿改接后同步前驱不丢；「被盖住」只用一处判断、与死存储消除共用。"
 done = "四条用例四后端同：两次追加前一次故障读也故障；set 坏值再 set 1 get 得 1；盖住的写在 if 臂里 get 故障；同类型两引用 set(r1,坏值);set(r2,1);get(r1) 故障；报同步边总数前后与编译耗时变化；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
