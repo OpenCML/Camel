@@ -43,3 +43,8 @@ done = "warm 命中后 declaration_tags/rule_of 与冷一致（#vjp 探针 warm 
 id = "C-1216-1149"
 do = "prelude 失命中（1045 e77a66e25d 后 ruleHeads 非空→unitDeclaresRules(prelude) 真→readDeclarationRecord 跳过）：无 hit 行、每趟热跑重写记录。收窄跳过条件到规则不由本记录承载的 unit，恢复 hit（147/563）；判据：有 hit 行、mtime 不变、热命中 parse/gct/declare 降。"
 done = "prelude 有 hit 行（147/563）；记录不每趟重写（mtime 不变）；p_opt/p_multi 热命中单位前后毫秒；冷热输出与图逐字同；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1153"
+do = "新红 compile.module_cache_invalidation/table.readback_invalidation：394 未测（child-cpu 无报告），干净 13f 上 220 查 3 败，全是 prelude facts/rows 读回（属 1115 事实路）；定位来源，修到绿或按名拒。"
+done = "三败绿或按名拒；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
