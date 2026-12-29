@@ -33,9 +33,10 @@
  * host is quiet.
  *
  * The derivative is imported from the Lang library (`vjp`), which is the shape the paper reads.
- * The C2 comparison form -- `#gpu` on the forward pass and `with_grad` called at the call site
- * from `autodiff` -- is `train_gpu.cml` beside this file, and differs from it only in those lines.
- * `train_gpu_lib.cml` beside them is *this* file's library form with that `#gpu` mark and nothing else: same imports, same top-level chain.
+ * The C2 comparison form -- `#on(tiles::gpu(0))` on the forward pass and `with_grad` called at the
+ * call site from `autodiff` -- is `train_gpu.cml` beside this file, and differs from it only in
+ * those lines. `train_gpu_lib.cml` beside them is *this* file's library form with that
+ * `#on(tiles::gpu(0))` mark and nothing else: same imports, same top-level chain.
  */
 
 import { with_grad } from vjp
@@ -46,6 +47,7 @@ import { save_params, sgd, softmax_cross_entropy } from nn
 import { load_npy, max, mean, numel, relu, reshape, save_npy, sqrt, sum, take } from tensor
 import { timed } from time
 import { exit } from process
+import tiles
 
 type Net = {
     w1: f32[...],
@@ -73,9 +75,9 @@ func batch() => int {
 // ---- the model ---------------------------------------------------------------------------
 
 /// The classification forward pass: one hidden layer with a ReLU, then the logits of the classes.
-/// `#gpu` is written on this function by the C2 variant and by nothing else, which is the whole
-/// difference between the C0 and C2 sources.
-#gpu
+/// `#on(tiles::gpu(0))` is written on this function by the C2 variant and by nothing else, which
+/// is the whole difference between the C0 and C2 sources.
+#on(tiles::gpu(0))
 with <m: Net>
 func logits(x: f32[...]) => f32[...] {
     let h = relu(x @ m.w1 + m.b1)
@@ -148,10 +150,10 @@ func section_scalar(dir: string, out: string) => int sync {
     let n = numel(x) / numel(reshape<[-1]>(take(x, [0])))
 
     let (features, features_ns) = timed(func (u: int) {
-        loop s = (f32(0.0), f32(0.0), f32(0.0)), i = 0 while i < n do (
+        (loop s = (f32(0.0), f32(0.0), f32(0.0)), i = 0 while i < n do (
             add_features(s, x, i),
             i + 1
-        )
+        ))->last_or<((f32(0.0), f32(0.0), f32(0.0)), 0)>
     }, 0)
     let (__, scalar_ns) = timed(func (u: int) {
         let mu = mean<0>(x)

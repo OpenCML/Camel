@@ -5,7 +5,7 @@
  * repository's account of what is still missing (its section 一):
  * a training program with four
  * sections -- read data, scalar features, train, evaluate -- and a cumulative ablation over it
- * (C0 `std::fvm`, C1 plus `#jit`, C2 plus `#gpu` through `tiles::compile`, C3 the inference
+ * (C0 `std::fvm`, C1 plus `#jit`, C2 plus `#on(tiles::gpu(0))` through `tiles::compile`, C3 the inference
  * section taken to ONNX). The program is the stand-in `benchmarks/mlp/model.cml` grown to those
  * four sections; it is not a port of a public program yet (that is the remaining half of the item).
  *
@@ -35,6 +35,7 @@ import { model, save } from onnx
 import { save_params, sgd, softmax_cross_entropy } from nn
 import { load_npy, mean, numel, relu, save_npy, sqrt, sum } from tensor
 import { now } from time
+import tiles
 
 type Net = {
     w1: f32[...],
@@ -58,9 +59,9 @@ func steps() => int {
 // ---- the model ---------------------------------------------------------------------------
 
 /// The classification forward pass: one hidden layer with a ReLU, then the logits of the classes.
-/// `#gpu` is written on this function by the C2 variant and by nothing else, which is the whole
-/// difference between the C0 and C2 sources (design section 6.3).
-#gpu
+/// `#on(tiles::gpu(0))` is written on this function by the C2 variant and by nothing else, which
+/// is the whole difference between the C0 and C2 sources (design section 6.3).
+#on(tiles::gpu(0))
 with <m: Net>
 func logits(x: f32[...]) => f32[...] {
     let h = relu(x @ m.w1 + m.b1)

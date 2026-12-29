@@ -133,7 +133,7 @@ func start_window(setup_ns: int) => int sync {
     return 0
 }
 
-#cpu
+#on(host)
 func finish_window(weights: Mlp, losses: float[]) => (Mlp, float[]) sync {
     tiles::synchronize()
     return (weights, losses)
@@ -154,11 +154,11 @@ func main(data: string, steps: int, batch: int, lr: float, checkpoint: string) s
     let start = start_window(@READY@)
     let (training, train_ns) = timed(func (u: int) {
         @DERIVATIVE@
-        let (trained, final_state, final_step, losses) = loop m = model,
+        let (trained, final_state, final_step, losses) = (loop m = model,
             opt = initial_state(model), step = 0, losses = [] as float[] while step < steps do {
             @BODY@
             (next.0, next.1, step + 1, losses->append<value>)
-        }
+        })->last_or<(model, initial_state(model), 0, [] as float[])>
         let weights: Mlp = {w1: trained.w1, b1: trained.b1, w2: trained.w2, b2: trained.b2}
         return finish_window(weights, losses)
     }, start)
@@ -190,12 +190,12 @@ func main(data: string, steps: int, batch: int, lr: float, checkpoint: string) s
     let batches = rows / batch
     @SETUP@
     let _ = input(`C2_READY ${@READY@}\\n`)
-    let (trained, final_state, final_step, losses, durations) = loop m = model, opt = state,
+    let (trained, final_state, final_step, losses, durations) = (loop m = model, opt = state,
         step = 0, losses = [] as float[], durations = [] as int[] while step < steps do {
         @BODY@
         (result.0, result.1, step + 1, losses->append<result.2>,
          durations->append<elapsed>)
-    }
+    })->last_or<(model, state, 0, [] as float[], [] as int[])>
     let _ = (trained->save_tree<checkpoint>)!
     println(`C2_NS ${durations}`)
     println(`C2_LOSSES ${losses}`)
@@ -209,18 +209,18 @@ def camel_step_windows(body, derivative_setup, cold_control):
     return '''
 type TrainingPrefix = (Mlp, OptimizerState, float[])
 
-#gpu
+#on(tiles::gpu(0))
 func run_steps(model: Mlp, state: OptimizerState, losses: float[],
                train_x: f32[...], train_labels: int[...], order: int[...],
                first: int, end: int, batch: int, lr: float) => TrainingPrefix {
     let rows = shape(train_x)[0]
     let batches = rows / batch
     @DERIVATIVE@
-    let (trained, final_state, step, values) = loop m = model, opt = state, step = first,
+    let (trained, final_state, step, values) = (loop m = model, opt = state, step = first,
         losses = losses while step < end do {
         @BODY@
         (next.0, next.1, step + 1, losses->append<value>)
-    }
+    })->last_or<(model, state, first, losses)>
     return (trained, final_state, values)
 }
 
@@ -235,7 +235,7 @@ func start_window(setup_ns: int, losses: float[]) => int sync {
     return len(losses)
 }
 
-#cpu
+#on(host)
 func finish_window(weights: Mlp, losses: float[]) => (Mlp, float[]) sync {
     tiles::synchronize()
     return (weights, losses)

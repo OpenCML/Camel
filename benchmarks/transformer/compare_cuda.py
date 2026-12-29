@@ -46,7 +46,7 @@ def prepare(work, small, cuda):
             anchor = ('with <m: Block>\n' if name != 'step' else '') + 'func ' + name + '('
             if source.count('\n' + anchor) != 1:
                 raise ValueError('benchmark declaration changed: ' + anchor)
-            source = source.replace('\n' + anchor, '\n#gpu\n' + anchor)
+            source = source.replace('\n' + anchor, '\n#on(tiles::gpu(0))\n' + anchor)
     fields = ', '.join(f'{name}: trained.{name}' for name in NAMES)
     source += '''
 import { timed } from time
@@ -59,11 +59,11 @@ func load(u: int) => (Block, f32[...]) { WEIGHTS
 }
 
 func train(model: Block, x: f32[...], steps: int, prior: float[]) => (Block, float[]) {
-    let (trained, i, losses) = loop m = model, step_index = 0, values = prior
+    let (trained, i, losses) = (loop m = model, step_index = 0, values = prior
         while step_index < steps do {
         let (loss, next) = step(m, x)
         (next, step_index + 1, values->append<loss>)
-    }
+    })->last_or<(model, 0, prior)>
     return (trained, losses)
 }
 
@@ -109,7 +109,7 @@ func main(steps: int, warmup: int) sync {
 }
 '''.replace('WEIGHTS', weights).replace('@FIELDS@', fields).replace(
         '@DEVICE_IMPORT@', 'import tiles' if cuda else '').replace(
-        '@FENCE@', 'tiles::synchronize()' if cuda else '').replace('@HOST_TAG@', '#cpu' if cuda else '')
+        '@FENCE@', 'tiles::synchronize()' if cuda else '').replace('@HOST_TAG@', '#on(host)' if cuda else '')
     (work / 'model.cml').write_text(source, encoding='utf8')
     return shape
 
