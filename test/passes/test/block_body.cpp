@@ -440,6 +440,8 @@ const Function *BlockBodyTestPass::apply(const camel::runtime::Program *program,
         // shared by the bodies it offers.
         std::string function;
         std::string text;
+        // program-holder-exempt: kept-by-another-root -- compileBody pins each body's program to
+        // the context (Context::pinRuntimeProgram).
         camel::runtime::Program *program = nullptr;
         camel::runtime::GCGraph *graph   = nullptr;
         std::string uri;

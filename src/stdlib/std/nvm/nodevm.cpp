@@ -764,6 +764,9 @@ slot_t NodeVMSchedPass::call(
                 /// The frames this activation holds, and the collector's way to them: the store is
                 /// a root only while this object is, and letting it go frees what the walk left.
                 std::unique_ptr<ActiveFrameStore> frames_;
+                // program-holder-exempt: kept-by-another-root -- the program this activation runs
+                // in; the run roots its main program (RunPrograms::beginAt) and a called value's
+                // program is held by that value.
                 const camel::runtime::Program *rootProgram_;
                 WalkOutcome outcome_{WalkAnswer::Done, slot_t{}};
                 bool faulted_ = false;
@@ -3399,6 +3402,8 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
         std::shared_ptr<NodeVMSchedPass> owner_;
         camel::core::context::Context *context_;
         camel::runtime::GCGraph *graph_;
+        // program-holder-exempt: kept-by-another-root -- the program the join's walks read their
+        // call ids in; the run roots it, or the function value that named it holds it.
         const camel::runtime::Program *program_;
         const camel::runtime::ExecJoin *join_;
         uint32_t joinIndex_ = 0;

@@ -205,6 +205,8 @@ class MetadataProof {
     const rt::ResourceOwner &graphs_;
     const rt::GCGraph &graph_;
     const HostValues *host_;
+    // program-holder-exempt: borrow-or-foreign-type -- the program whose graph the proof reads
+    // and whose tables it asks; the caller holds it for the call.
     const rt::Program *program_;
     std::vector<std::optional<Provenance>> values_;
 };
