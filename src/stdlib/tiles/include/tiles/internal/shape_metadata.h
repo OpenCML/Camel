@@ -21,7 +21,7 @@ bool extentListPort(
     const runtime::ResourceOwner &graphs, const runtime::GCGraph &graph,
     runtime::gc_node_ref_t port, const runtime::Program *program);
 
-/// A range (possibly mapped by scalar arithmetic) used only to build plan attributes.
+/// A helper that returns a range used only to build plan attributes.
 std::optional<runtime::gc_node_ref_t> planRange(
     const runtime::ResourceOwner &graphs, const runtime::GCGraph &graph,
     const runtime::Program *program);
