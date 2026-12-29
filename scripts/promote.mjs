@@ -83,6 +83,10 @@
  *                           stress directories the tree has); tells a case that left the layer from one that is gone
  *   --cleanup <command>     ends and drops the remote run of {worktree}; used when a job ends abnormally
  *   --publish-command <c>   publishes {sha} to develop from {worktree}
+ *   --daily-all-command <c>  the independent whole-tree daily reading started after a successful publish;
+ *                           {readingTree} is the measured tree and {dir} the job directory; its output goes to
+ *                           <dir>/daily-all.log. It is never awaited and cannot change the publication; an
+ *                           explicit empty string turns the hook off
  *   --publish-worktree <p>  the tree the publish runs in (default: mergeWorktree of the local settings)
  *   --tree-maker <command>  makes a missing tree ({repo}, {tree}, {sha}); the default is
  *                           internal/tools/new-worktree.ps1, which copies the machine-local settings
@@ -325,7 +329,7 @@ function parseArgs(argv) {
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
         'layer-timeout', 'short-timeout', 'list-cases-command', 'approved-by', 'unread',
-        'reread-command', 'rerun-alone-command', 'promotion', 'compile-command',
+        'reread-command', 'rerun-alone-command', 'promotion', 'compile-command', 'daily-all-command',
     ])
     const bare = new Set(['publish', 'no-fetch', 'json', ALLOW_STALE_TOOL_FLAG.slice(2)])
     for (let i = 0; i < argv.length; i += 1) {

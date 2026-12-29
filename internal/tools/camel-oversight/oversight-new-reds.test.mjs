@@ -1,8 +1,10 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The reader of the promotion records behind the `unfixed-new-red` reminder: it reads the promotion's own
-// judgment (`comparison.new_reds` and `new_red_names` in the record) and drops the reds a card owns.
+// The readers behind the new-red reminders. The promotion's reader reads its own judgment
+// (`comparison.new_reds` and `new_red_names` in the record) and drops the reds a card owns; the
+// daily-all reader takes the commit-suffixed record name and its `measured_at`, and the daily-all-due
+// and daily-all-new-red rules read that same clock and those same names.
 // What it must do, and
 // what it did before: the entries `git ls-tree` returns carry the reports directory already, so a
 // reader that prefixed it again asked git for the directory twice, which is
@@ -20,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const plugin = here
 const { measure } = await import(pathToFileURL(path.join(plugin, 'measure.js')).href)
+const { RULES, DEFAULT_LIMITS } = await import(pathToFileURL(path.join(plugin, 'rules.js')).href)
 
 let checks = 0
 let failed = 0
@@ -143,6 +146,87 @@ check(
     typeof unreadable.unreadable === 'string' && unreadable.unreadable.includes('fetch'),
     JSON.stringify(unreadable),
 )
+
+// The daily reading's own reader: the commit-suffixed record name, the time inside the record rather
+// than the filename date, and the 30-hour reminder and new-red card reminder reading that same clock.
+// The legacy old record is 40 hours old; the commit-suffixed fresh one is 2 hours old but has an older
+// date in its name, so a reader that ignores the suffix or reads the name and not `measured_at` sees the
+// wrong record.
+const now = Date.now()
+const hoursAgo = (hours) => new Date(now - hours * 3600 * 1000).toISOString()
+const publishDaily = (name, record) => {
+    write(producer, `internal/reports/${name}`, JSON.stringify(record) + '\n')
+    commit(producer, `daily record ${name}`)
+    git(producer, ['push', '--quiet', 'origin', 'integration'])
+}
+publishDaily('2026-12-20-daily-all.record.json', {
+    kind: 'daily-all',
+    measured_at: hoursAgo(40),
+    new_reds: 0,
+    new_red_names: [],
+})
+publishDaily('2026-12-01-daily-all-935fe06ca0.record.json', {
+    kind: 'daily-all',
+    measured_at: hoursAgo(2),
+    new_reds: 0,
+    new_red_names: [],
+    turned_green: 1,
+    turned_green_names: ['r\told'],
+})
+let dailyMeasured = await measure({ repo: reader })
+check(
+    'a commit-suffixed daily-all record is read, with the time inside it rather than the filename date',
+    dailyMeasured.dailyAll?.record === '2026-12-01-daily-all-935fe06ca0.record.json' &&
+        Math.abs(dailyMeasured.dailyAll.ageMinutes - 120) <= 2,
+    JSON.stringify(dailyMeasured.dailyAll),
+)
+{
+    const dueRule = RULES.find((one) => one.id === 'daily-all-due')
+    const newRule = RULES.find((one) => one.id === 'daily-all-new-red')
+    check(
+        'a 2-hour-old daily-all record is not yet a 30-hour reminder',
+        dueRule && dueRule.check({ m: dailyMeasured, limits: DEFAULT_LIMITS }) === null,
+    )
+    check('a daily-all record with no new reds raises no new-red card reminder', newRule && newRule.check({ m: dailyMeasured }) === null)
+}
+
+// Replace the fresh record with a 31-hour-old one: the reminder reads the same `measured_at` as the
+// 20-hour start rule and names the new slow reds for a card.
+fs.rmSync(path.join(producer, 'internal/reports/2026-12-01-daily-all-935fe06ca0.record.json'))
+commit(producer, 'the fresh daily record is replaced')
+git(producer, ['push', '--quiet', 'origin', 'integration'])
+publishDaily('2026-12-29-daily-all-abc1234567.record.json', {
+    kind: 'daily-all',
+    measured_at: hoursAgo(31),
+    new_reds: 2,
+    new_red_names: ['p\tnew_one', 'q\tnew_two'],
+})
+dailyMeasured = await measure({ repo: reader })
+check(
+    'the commit-suffixed 31-hour-old record is the newest by its measured time',
+    dailyMeasured.dailyAll?.record === '2026-12-29-daily-all-abc1234567.record.json' &&
+        Math.abs(dailyMeasured.dailyAll.ageMinutes - 31 * 60) <= 2,
+    JSON.stringify(dailyMeasured.dailyAll),
+)
+{
+    const dueRule = RULES.find((one) => one.id === 'daily-all-due')
+    const newRule = RULES.find((one) => one.id === 'daily-all-new-red')
+    const dueAlert = dueRule?.check({ m: dailyMeasured, limits: DEFAULT_LIMITS })
+    check(
+        '30 hours without a new daily-all record raises the reminder with the record name',
+        Boolean(dueAlert) && /30 小时/.test(dueAlert.text) && String(dueAlert.key).includes('abc1234567'),
+        JSON.stringify(dueAlert),
+    )
+    const newAlert = newRule?.check({ m: dailyMeasured })
+    check(
+        'the new slow reds of that record raise one card reminder naming them',
+        Boolean(newAlert) && newRule.level === 'wake' && newAlert.text.includes('new_one') &&
+            newAlert.text.includes('new_two') && newAlert.text.includes('2 条'),
+        JSON.stringify(newAlert),
+    )
+    const noneAlert = dueRule?.check({ m: { dailyAll: { none: true } }, limits: DEFAULT_LIMITS })
+    check('no landed daily-all record at all is also a reminder', Boolean(noneAlert) && /还没有/.test(noneAlert.text), JSON.stringify(noneAlert))
+}
 
 fs.rmSync(dir, { recursive: true, force: true })
 console.log(`\noversight-new-reds: ${checks} checks, ${failed} failed`)

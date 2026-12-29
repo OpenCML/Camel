@@ -1737,10 +1737,10 @@ if (want('publish')) {
         const due = scenario()
         promote('start', [...due.args, '--daily-all-command', dailyCommand('records-due'), '--publish'])
         const dueJob = (await until(due, ended)).job
-        const dueLog = await waitForJobLog(due, dueJob, 'daily-all.log', /due:/)
+        const dueLog = await waitForJobLog(due, dueJob, 'daily-all.log', /^\[daily-all\] due:/m)
         check(
             'a successful publish starts the daily script, and a landed record 21 hours old is due',
-            dueJob.phase === 'done' && dueJob.published?.sha === tip && /due:/.test(dueLog) && /not due/.test(dueLog) === false,
+            dueJob.phase === 'done' && dueJob.published?.sha === tip && /^\[daily-all\] due:/m.test(dueLog) && /not due/.test(dueLog) === false,
             `${dueJob.phase} published=${JSON.stringify(dueJob.published ?? null)} log=${dueLog}`,
         )
 
@@ -1750,7 +1750,7 @@ if (want('publish')) {
         const freshLog = await waitForJobLog(fresh, freshJob, 'daily-all.log', /not due/)
         check(
             'the same hook runs after a publish, and a landed record 2 hours old is not due',
-            freshJob.phase === 'done' && freshJob.published?.sha === tip && /not due/.test(freshLog) && /due:/.test(freshLog) === false,
+            freshJob.phase === 'done' && freshJob.published?.sha === tip && /not due/.test(freshLog) && /^\[daily-all\] due:/m.test(freshLog) === false,
             `${freshJob.phase} published=${JSON.stringify(freshJob.published ?? null)} log=${freshLog}`,
         )
 

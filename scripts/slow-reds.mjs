@@ -17,10 +17,11 @@
 //   node scripts/slow-reds.mjs --from <summary.json>
 //
 // `--from` is required and names the run's `summary.json`; no run is picked by its age. A full
-// two-layer pass is made by hand through `internal/tools/camel-remote.ps1` (the only entry that
-// reaches the build host) with the whole plan tree at `--tier fast,slow --jobs 8`, and its summary is
-// read here. The pass costs half an hour of the build host that the merge gate and the promotions are
-// also waiting for, so this script is not wired into a hook, a timer, the gate or a promotion.
+// whole-tree pass is made by `scripts/daily-all.mjs` after a publish, or by hand through
+// `internal/tools/camel-remote.ps1` (the only entry that reaches the build host) with the whole plan
+// tree, and its summary is read here. The pass costs half an hour of the build host that the merge
+// gate and the promotions are also waiting for, so nothing else starts it: not a hook, a timer or the
+// gate.
 //
 // The table is the slow layer's baseline in the sense `scripts/lib/known-reds.mjs` reads: it is named
 // `<date>-daily-all-<sha10>-reds.tsv` and sits beside `<date>-daily-all-<sha10>.record.json`, whose
@@ -45,19 +46,24 @@
 //     the card of its case) is in the family of that card's item;
 //   * a case with no card is in the family of its plan id.
 //
-// The header is four lines and a column line, so the file can be read without this script:
+// The header is four lines and a column line, and a summary that carries the daily reading's pass lines
+// puts them between "approved by" and the failed count, so a table merged from two runs says so without
+// this script:
 //
 //   # tree: merge of <branch sha> onto <integration sha> (or `tree <sha>, <mode>` when the reading
 //     has no base) | <date> | host <hostname> | -Jobs 8 |
 //     tier fast,slow | wall_ms <n> | run <run id> | build <release|debug|profile>
 //   # approved by: <dispatch id> (or `(not recorded)`)
+//   # two-pass reading ... (when the daily reading merged two runs)
 //   # <n> failed in this layer; class: assertion <n>, exit <n>, signal <n>, timeout <n>
 //   # family: <family> <n>, ...
 //   # plan	test	class	evidence	family	tier
 //
-// and, below the rows, one commented section holds what the previous table did not have. "New" means
-// new in this reading and not in the previous one: the entries the previous file did not name. The
-// first table has nothing to compare against and says so instead.
+// and, below the rows, commented sections hold what changed against the previous table: "new" means
+// new in this reading and not in the previous one, and "turned green" means in the previous table and
+// not in this one. The first table has nothing to compare against and says so instead. The record
+// beside the table carries `new_reds` / `new_red_names` and `turned_green` / `turned_green_names` in
+// the same reading, so the watch can name a new slow red without opening the table.
 //
 //   node scripts/slow-reds.mjs --from <summary.json> --previous <older table>
 //
