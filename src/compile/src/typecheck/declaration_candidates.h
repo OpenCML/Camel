@@ -53,6 +53,8 @@ class DeclarationCandidates final : public OverloadCandidateSource {
         const camel::core::type::type_vec_t &normTypes, bool declaringModules,
         std::optional<camel::core::OperId> operatorRef = std::nullopt) override;
 
+    std::vector<Candidate> mergeRuleDeclarations(std::vector<Candidate> candidates) const override;
+
     /// A native group name (the prelude's `len`, a tensor module's `sum`) is not a row the
     /// declaration side spells; the graph builder's adapter knows the names it calls by group, so
     /// the checker asks that adapter rather than reading a row of its own.
@@ -67,6 +69,13 @@ class DeclarationCandidates final : public OverloadCandidateSource {
   private:
     const camel::compile::name::NameTable &names_;
     OverloadCandidateSource *rest_ = nullptr;
+
+    /// The adapter's candidates with this source's generic templates: the template provider is
+    /// installed for the one gather, so an entity's generic templates are made here in the
+    /// entity's candidate position and the adapter reads no templates of its own. Every call
+    /// that gathers entities goes through this one place.
+    std::vector<Candidate>
+    withDeclarationTemplates(const std::function<std::vector<Candidate>()> &gather);
 
     /// One candidate per declaration template of the entity's generic payload, in payload order.
     void appendTemplates(
