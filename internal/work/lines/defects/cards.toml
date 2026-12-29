@@ -34,3 +34,8 @@ done = "each/[ ] 的 0..n（常量与变量）构建期能折叠；新用例两�
 id = "C-1216-1161"
 do = "398 剩 9 红（7 用例）误挂 1158：diag_json/module_imports 端口名各 1、rules_quant 2 用例 nvm+fvm、commit_fault_shapes 1、generic 提交校验 1、screens 效果序 1；392 绿、批 28 后红。按报错分族、定到批 28 枝（1134/1088/1130/1100）；改期望前先问。"
 done = "9 条各有一句原因与归属枝（或经决策者的期望改动）；修后 7 用例绿或按名归卡；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1162"
+do = "1088 的 253c60dc72 两处缺陷：① captured->run 烘捕获后新图无捕获口、main 仍传 context，commit 报 1/1→1/0（4 红 quant）；② 特化改 closure 形参类型而 closureType 只在 removeClosureNode 重算，seal 报 port 1 int[0]& vs slot int[]&（1 红 screens）。"
+done = "两处修好（run 传捕获 / 特化后重算 closureType）；rules_quant 4 用例 + screens 1 用例绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
