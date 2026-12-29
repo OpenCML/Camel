@@ -1376,3 +1376,9 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-30T04:06+08:00 1182 落 fb546ea52dd5；400 层读数：10483 用例 38 红、8 重跑全绿
 - 1182（快车道）落 `fb546ea52dd5`（merged 1、builds 0、136.0 s、moved-entries 0/0/0、树净）。
 - 400 measure 层读数：`total 10483, pass 10388, fail 38, skip 56, skipped by build 37, not comparable 1, re-run 8, re-run passed 8`；等 compare/records/publish 判词。
+## 2026-12-30T04:26+08:00 批 40 落 ffdd73d3634d（1151+1150+1163+1110）；卡关；1179 开工
+- **批 40 落 `ffdd73d3634d`**（merge-seat-1；base `83b140845a`；parents `9ff60dca17 958b89f5af`；merged 4、skipped 0、builds 1、buildSeconds 991.3、totalSeconds 1800.8、pushed yes；47 文件 +1426/−1306）。四枝 is-ancestor 全 rc=0：1151→`ed62892ce2`（pin `151e37c3e7`）、1150→`50a11b1518`（pin `b44cd8c129`）、1163→`56456e6847`（pin `44c3456bda`）、1110→`958b89f5af`（pin `acf3250a17`）。moved-entries 9057→9061（+4：`gpu.tiles_transfer/loop_invariant_upload_once`、`modules.tiles/placement.loop_invariant_upload_is_raised_to_the_loop`、`nested.confusion_two_captures`、`refusal_names/jvp_refuses_a_recursive_answer`）；构建期间尖动两次、均无构建输入。树净。
+- **卡关**：C-1216-1151（frontend-dedup）、C-1216-1150（red-tests）、C-1216-1163（frontend-dedup）、C-1216-1110（defects）。
+- **1179**：1151 已落 → lane-kernel-tidy 从届时尖起 `lane/C-1216-1179-typechecker-split`（先报 1173 状态）。
+- **批 41**：放行 1167@`cea5564224` 单枝先起（预核对 `ffdd73d3634d` rc=0 树 `c03b1f77c760`）；1160@`75b00293cf` 等全后端点名读数。
+- **>100 笔老枝判定**：`lane/C-1216-revert-1084`、`-1084-1118`、`-1086`、`-1118` 都是 1084/1118/1086 归因/二分用的撤销枝（卡已闭或另案），**不是待合项**；按规则 12 留作物证、不 rebase 不删（revert-1084 落后 103、1084-1118 落后 102、revert-1086 落后 103、revert-1118 落后 102）。

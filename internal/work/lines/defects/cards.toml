@@ -5,11 +5,6 @@ done = "grad_vjp_g_linear 四后端绿摘 known_fail（原负例→正例）；�
 after = ["C-1216-1029", "C-1216-1123"]
 
 [[card]]
-id = "C-1216-1110"
-do = "nested.confusion.nvm/.fvm（＋confusion_two_captures）仍 XFAIL：jvp 拒体内造的函数值调用（liftCall）；目标算对，本卡只到「按名拒绝、不给错值」；期望值 d=1.0/d=10.0 不改，known_fail 与 known_fail_ends_when 留着、owner 改指 C-1216-1177。"
-done = "按名拒绝且不给错值（1177 ② 若有静默错值路径先改成拒绝再合）；期望值不改、known_fail 留着 owner 1177（规则 29 无放宽）；-Changed 对 398 表 NEW 0；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1123"
 do = "1029 step4 新墙：transpose 调 computed 函数值（closure 成员）需原值与方向参数，值半拿不到 source port 1（cube/linear 同形：source 的 tangent 即 backward 的参数）。候选：source port 1 作 linV 额外函数参数（捕获方向项进切线函数），或 transpose call 规则；先只读答选哪条。"
 done = "cube/linear 的 nvm、fvm 正确（grad_vjp_g_cube_scalar 四后端 12）；not-a-data-node/parameter-value-not-promised/PassEffectOrder 均不再出现；-Changed 对届时表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

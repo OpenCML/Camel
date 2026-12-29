@@ -2499,3 +2499,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-30T04:20+08:00 D-1230-30：1183 改判同意；FAULT=depth 支改成 try{depth} 钉住「不转换」；头注释改三种
 - 决策者同意改判（资源极限不转换，principles 3.6、errors.cn.md、expressions.cn.md 都写明，实现对、用例期望错）；两处顺手：① `framed_faults.cml` 头注释「四种都先用 try 隔离」改三种、注明递归过深不转换；② **FAULT=depth 那支改成 `println(kind(try { depth(xs, 5000) }))`、期望仍是带位置终止**（六后端都钉住「try 不转换递归过深」，不加新用例）；若 try 让位置/文字变先报原文再改期望。
 - lane-p6-audit 探针（基线装 `5646cf3e245b`，无改动）：`framed_faults_nodepth.cml`（仅删 :58）FAULT=none 六后端全 exit 0、stdout 同 `62\n14\n14\n58\nIndexOutOfRange\nDivisionByZero\nDivisionByZero\n62\n58\nisolated\ndone\n`；FAULT=index|rem|div|depth 四后端 exit 1、位置 `14:14`/`22:14`/`30:20`/`38:44` 与 plan 逐字相符 → 25 红根因只 `try { depth }` 一处。
+
+## 2026-12-30T04:21+08:00 关卡 C-1216-1110（ffdd73d363）：jvp 提升闭包按名拒（1110 枝 acf3250a17）；读数 1221/1200/14/6 known/2 slow 判边界 flaky、NEW 0；批 40 落 ffdd73d3634d。

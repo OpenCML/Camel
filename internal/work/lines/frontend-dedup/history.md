@@ -1022,3 +1022,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-30T03:42+08:00 1163 交回（不重读，换底入批 40）；lane-fmt 接 1159
 - 枝 `lane/C-1216-1163-default-fill-checker` @ `13b71608ac`，底读数 `ad0bf904c1`（批 37 落点）、merge-tree 对 `4c9bcfe2ea` rc=0；10 文件 +538/−179（`src/compile/`）；读数 run `20261230_020228_59556_44v2`：`total 4872, pass 4853, fail 6, skip 12, not comparable 1, re-run 6, passed 6`；目标 10 例全 PASS；红 = 底侧 array_read（已由 `eb731d3c8e` 修）+ 5 条 398 已知红；gate-static 底侧红另案 C-1216-1182。按 D-1230-24 不重读（落后 <100、merge-tree rc=0、不同文件）；规则 30 ①一处（resolver fit → 记录 → builder 只读）②旧路 `filledNameInType`/`slotOf` 字面量 fit 已无 ③10 例逐字；「净删行」按 D-1223-71 不作验收。换底后入批 40。
+
+## 2026-12-30T04:21+08:00 关卡 C-1216-1151（ffdd73d363）：链/等待判定按 D-1230-23 两趟收（A 170/142/44 44 NEW、B 158/156/3）；批 40 落 ffdd73d3634d；item 9 余量归 1179。
+
+## 2026-12-30T04:21+08:00 关卡 C-1216-1163（ffdd73d363）：默认填充检查收一处（10 文件 +538/−179）；target 10 例全 PASS；gate-static 底红＝1182 已修；批 40 落 ffdd73d3634d。
