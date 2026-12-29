@@ -148,7 +148,9 @@ struct UnitBodyLoadResult {
 /// load binds later -- leaves the value waiting (`deferredFunctionValues`) for the key to resolve
 /// once the program holds its graphs and tables. A key the resolver knows no number for leaves the
 /// value waiting too, and the fill refuses it naming the key if the program still holds no graph
-/// for it; a trial load passes no resolver at all and keeps every by-name value waiting.
+/// for it; a trial load passes no resolver at all and keeps every by-name value waiting. A
+/// declaration fact that names a graph by a table key resolves through the same map; a trial load
+/// leaves such a graph unnamed (the load a hit uses resolves every key).
 UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::Program &program,
     camel::runtime::GraphId unitRoot = camel::runtime::kInvalidGraphId,

@@ -2159,11 +2159,11 @@ attr::AttrValueId decodeFactValue(Reader &facts, const GraphBlockLoadContext &co
         case kFactGraphKey: {
             const std::string key = facts.text("a declaration fact's environment-table key");
             if (!context.resolveFunctionName) {
-                fail(
-                    std::format(
-                        "a declaration fact names the environment-table key '{}' and this load "
-                        "resolves no names",
-                        key));
+                // A load without a resolver is a trial load that checks the block in a scratch
+                // program holding no tables (graph_block.h): the key names no graph the trial can
+                // find, and the trial's graphs are never read. The load a hit uses resolves the
+                // key and names the graph, refusing a key the target program cannot name.
+                return attr::graphRef(kInvalidGraphId);
             }
             const GraphNameTarget target =
                 context.resolveFunctionName(camel::core::internSymbol(key));

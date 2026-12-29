@@ -66,7 +66,9 @@
  * values into its own registry and rebuilds the set, taking the unit-local graph the load placed
  * and the table entry's graph number -- which the tables name before that graph is bound. A fact
  * whose graph is neither a graph of the unit nor named by the tables refuses the encoding, and a
- * fact whose table key the target program does not know refuses the load.
+ * fact whose table key the target program does not know refuses the load. A load with no
+ * `resolveFunctionName` -- a trial load that checks the block in a scratch program holding no
+ * tables -- leaves a table-keyed fact's graph unnamed; the load a hit uses names it.
  *
  * The static area
  * ---------------
@@ -306,7 +308,9 @@ struct GraphBlockLoadContext {
     /// key the resolver does not know refuses the load, naming the key. A declaration fact's graph
     /// reference uses the same resolver and takes the graph when it is bound or the target
     /// program's number for the key while the graph is not; a key the resolver knows no number
-    /// for refuses the load, naming the key.
+    /// for refuses the load, naming the key. With no resolver, the facts of a table-keyed graph
+    /// are checked for their form and the graph is left unnamed (the trial's graphs are never
+    /// read); the load a hit uses resolves them.
     std::function<GraphNameTarget(camel::core::SymId)> resolveFunctionName;
     /// The table a function value of this block carries when the target program maps neither the
     /// value's graph nor the slot-holding graph to one. Every function value is born carrying the
