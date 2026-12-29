@@ -55,7 +55,7 @@ $script:skipped = 0
 # first `Check` after the harness's output asserts), plus its exit code and that assertion itself.
 # A run without a bash counts all of them as skipped, so the total is the same number either way and
 # a skipped part B cannot pass for a smaller green one.
-$script:partBChecks = 110
+$script:partBChecks = 111
 $script:partBTotal = $script:partBChecks + 2
 
 function Check {
