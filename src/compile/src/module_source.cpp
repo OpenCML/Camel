@@ -407,6 +407,11 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                 frontEnd->catalogueDeclared = true;
                 return !diagnostics->hasErrors();
             }
+            // Neither the record nor its declaration rows declared the module: its declarations
+            // are built from its source, counted once for the stage the cache declined at
+            // (`cache.source.<why>`). A module the cache was not asked about has no stage and is
+            // not counted.
+            builder.noteCacheSourceFallback(module);
             // The module cache is asked again by the graph builder, after this parse and the
             // declarations are done and the imports are known (camel/compile/cache/unit_cache.h):
             // a hit then stops the build of the unit's function bodies.
