@@ -774,7 +774,8 @@ struct TypeChecker::Impl {
     /// declaration for; the resolver's module-row candidates.
     std::unordered_map<std::string, std::vector<const gct::Node *>> moduleShadowOverloads_;
     /// The declaration whose `when` condition is being walked, or null outside one. A condition is
-    /// checked in the private overlay and only predicate selections are recorded from it.
+    /// checked in the private overlay; its predicate calls keep their selections and result types
+    /// there, and only the selections are published.
     const gct::Node *conditionOwner_ = nullptr;
     /// The module a condition being read for a call in another module was written in; null when
     /// the condition belongs to the module this checker is walking. A condition's predicate names
@@ -1685,10 +1686,11 @@ struct TypeChecker::Impl {
             evalScope.view    = view;
             const camel::compile::const_eval::ConstEvalRuntime runtime{
                 scope != nullptr && scope->context() != nullptr ? scope->context().get() : nullptr};
-            // The built-in logical connectives are the condition's own structure, not declarations
-            // the checker resolves: their operands are conditions (predicate calls) the shared
-            // evaluator reads one at a time. A predicate call itself is evaluated from the records
-            // the walk above published.
+            // The built-in logical connectives are the condition's own structure: the oracle
+            // folds them by name instead of evaluating the operator the walk selected, because
+            // their operands are conditions (predicate calls) the shared evaluator reads one at
+            // a time. A predicate call itself is evaluated from the records the walk above
+            // published.
             std::function<OracleAnswer(const gct::Node *)> evaluateNode;
             evaluateNode = [&](const gct::Node *node) -> OracleAnswer {
                 if (node == nullptr) {
@@ -2226,9 +2228,11 @@ struct TypeChecker::Impl {
              kind == UseSiteKind::Predicate || kind == UseSiteKind::ExplicitTypeApplication)) {
             rememberNoMatching(node, site, resolution);
         }
-        // A selected call records the result type this stage can state; a condition's predicate
-        // call records its selection only, in the private overlay.
-        if (kind != UseSiteKind::Predicate && resolution.resultType != nullptr) {
+        // A selected call records the result type this stage can state, a condition's predicate
+        // call included: its selection and result type stay in the private overlay (the tree
+        // publishes only the selection), so an operator written over the predicate's answer
+        // (`!is_array::<T>()`) fits against the type the predicate states.
+        if (resolution.resultType != nullptr) {
             Type *stated = resolution.resultType;
             if (!isConcrete(stated)) {
                 // A result written through a type function (`Vjp<F>`, `ValueAndGradient<F>`) or a
@@ -10797,9 +10801,9 @@ struct TypeChecker::Impl {
     /// Function declarations and lambdas. A generic template's body is checked when it is
     /// instantiated; a rule's binding function is a value the rule's own selection makes.
     /// A declaration's `when` condition: walked in the declaration's context, in the private
-    /// overlay so no type or expectation record reaches the graph builder, with only predicate
-    /// selections recorded where the condition asks a predicate. It never binds a value or expands
-    /// a template.
+    /// overlay so no type or expectation record reaches the graph builder; a predicate call the
+    /// condition asks keeps its selection and result type in that overlay, and the tree publishes
+    /// only the selection. It never binds a value or expands a template.
     void walkConditionOf(const gct::node_ptr_t &owner) {
         if (owner == nullptr) {
             return;

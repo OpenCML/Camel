@@ -11,19 +11,9 @@ done = "grad_vjp_g_cube_scalar 四后端正确值（12）；新拒句删净（�
 after = ["C-1216-1000"]
 
 [[card]]
-id = "C-1216-1086"
-do = "带 with 参数的泛型函数作值/作 with 实参：只做规则已允许的半——with 参数全写明的 simplify<strict: false> 应成立；检查器记录写对、bindGenericAs 照读、删个数比较；默认值补齐多出来的形参归 C-1216-1114，本卡不做；三条示例不动；排 1058 交回后同车道。"
-done = "全写明 with 的泛型函数作值/作 with 实参成立且记录写对；bindGenericAs 个数比较删净照读记录；无 with 形态不变；三条示例不动；另回一句普通函数默认 with 同位置接受/拒绝+一例；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1110"
 do = "nested.confusion.nvm/.fvm 仍 XFAIL：jvp 拒体内造的函数值调用（jvp.cpp:4925–4941 JvpLift::liftCall；blame 39643240c5 卡 668）；known_fail_ends_when 已改 {prints…}、owner lane-defects。修到过或按名拒并摘 known_fail。"
 done = "nested.confusion nvm/fvm 通过或按名拒并记行；摘 known_fail 后 -Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
-id = "C-1216-1118"
-do = "384 新红 autodiff.grad_after_inline.{fvm,jit,nvm}（归因 974 批 9）：先贴失败原文，静默算错最急；最省对照（批 9 第一父 vs 4ad7e85a0d 各只跑本案）；产出处修，不放宽期望、不加 known_fail；点名 autodiff_library_reverse+envtable。"
-done = "3 条转绿或按名拒并写进卡表；点名 autodiff_library_reverse 与 envtable 两计划过；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
 id = "C-1216-1123"

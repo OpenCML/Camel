@@ -656,3 +656,44 @@
 - **1045**（lane-prl-each）：`builder_cache.cpp:2745` 加 `diagnostics->setModuleIdentity(context_->moduleIdentity(*module))` 1 行；读数 A 36/36（21 计划，unitcache sha 真值=既有 pin 不改）；读数 B 4844/4827/5/12、[NEW] 0 对 390（5 红全在表，尾段被断线截，补树级检查）；落后 30、merge-tree `c053761809d3` rc=0、不换底。
 - **1108**（lane-p6-audit）：计数 537 plan/6714 条、pass 6628/fail 30 全表内/skip 4795；按值 static 0/callee 53752/rule 34/role-0 20279/named 66669；Q2 已答（holders/keptGraphs/collectDraftSubGraphs/debug_json/jgir/体导出）。准 (a)(b) 照做：按名 callee 项、`Program::dependencies()` 加按名 callee、`graphEdges` 解析 kEdgeDecl、root role-0 只留本模块、holders/keptGraphs 收表行声明为根；BIND 768 留 1084 后删。
 - **1116**（lane-kernel-tidy）：清单交（打开 3.57×、读入 11.6→3.2 MB、记录文本 768 KB、parseUnitRecord 3.41/7.00/6.00/2.99/3.41、digest 已满足）；裁见 release/history 13:05（(i)+真未命中、计数器加、散列保持、CPU、头文本+记录二进+版本 5、次序、等 1115 后动码）。
+
+## 2026-12-29T13:12+08:00 1116 事实路试装证据 → 裁 (A)（报决策者）；1040 等 1088、1045 尾段
+- lane-kernel-tidy 实测（现安装 `4ba9b3ff66`=3bea24fd2b，probe-lib 两函数）：事实路在声明期就试装体（`builder_cache.cpp:4689-4726` `ensureRootGraph`+`trialLoadCachedBody`；两函数 lib 今天 `cache.hit lib (decls=0/2)` 事实声明）；readback 三例今天为「事实 decline→行路→回源」已绿；采纳期才拒的事实单位（被改写容器）已声明/冻结、无源树、无重声明/重绑，`ModuleCacheBodyMissing`（program.cpp:2794-2802）是 diagnostics.md:3495 Error。裁 (A)：保留硬错与试装不动；按需解码=记录分段+行路/源路/体到采纳才解；「真未命中回源码」计数 profile 可见、正常命中=0；readback 期望不动、规则 29 写无；(B) 另开卡。只读一次部分可先落笔，其余码等 1115 落点。
+- 1040：1089 已落（批 24），②③ 与不碰 `appendStaticConstant`/`readStaticConstant` 段现在做；① 余下等 1088 落点。1045：补树级整检查后交回；交回后 lane 接 1114（red-tests，after 1086 已落）。
+
+## 2026-12-29T13:20+08:00 1116：先量事实路试装开销再定（D-1229-113）
+- 决策者：硬错留、不做 B 同意；但试装不动不能先定。先量 p_empty/p_multi/p_opt 热跑 `builder_cache.cpp:4689–4726` 试装 CPU 毫秒、解了几体、后来真采纳几体；多数未采纳或 ≥5% 热跑 → 声明期只核校验和/版本/分段边界/计数，体到采纳才解（校验和过而体坏=内部错 `ModuleCacheBodyMissing`）；readback 三例若是「容器改写但校验和仍对」的人为态 → 便宜判提前、其余期望硬错并逐条写原文/新文/依据；几乎不花时间就照 A 记数。量完先报数。
+
+## 2026-12-29T13:25+08:00 1045 收下（列下一批）
+- 枝 `e77a66e25d`（底 d8f565b788，1 笔 `builder_cache.cpp` +1/−0：`readCatalogueDeclarations` 本地 diagnostics 加 `setModuleIdentity`）；树净；落后 30、merge-tree `c053761809d3` rc=0、上游未动其文件 → 不换底。
+- 读数 A（`-Plan` 21 文件，`-Tier all -Backends all -Check ast-hashes`，run `20261229_091502_25124_25yq`，exit 0）：36/36；两同名模块各声明 rule 冷热命中、规则头各归各家（`same_name_rules.cold_and_warm`、`rule_heads.cold_and_warm` PASS）。读数 B（`-Changed -Tier fast -Check all`，run `20261229_092847_65100_r7et`）：4844/4827/5/12、`[NEW] 0` 对 390/391（5 红全在表）。读数 C（`-Check all`，run `20261229_125236_57092_zdsf`）：28 项 24 exit 0；`gate-static` 唯一决定红=既有基线 C-1216-1114（13 子查只 #7 `rewrite.cml` 三条 @example）；traces/diagnostic-ownership/operator-uses 三项报告红不判。规则 29：无期望改动（unitcache sha 真值复核=既有 pin）；规则 30：一处，无旧路，`builder_rule` 的 `empty()?moduleName()` 回落保留给名字-only 工具。guards 0、plan-fields 0、doc-links 0。
+- 1045 枝 ref 留到落点；车道接 C-1216-1114（已绑，prl-each，枝 `lane/C-1216-1114-default-arguments-fill`）。
+
+## 2026-12-29T13:30+08:00 1128 只读清单收下与三条裁；1106 补钉
+- 清单：① 所有声明行写事实（`builder_declaration_facts.cpp` `declarationInterfaceFacts` :314-1077；tag 门、无返回类型/when/默认值/类型变量/native 排除、类型泛型排除、值只标量初值、算子/pass 的 when/默认值、generic 行）；③ prelude 算子行（写侧 :711-758 已有 uri/from+`sig=`+arity/with；余带 when/默认值/9 条泛型）；④ 泛型/重载按组首次查名才解析（重载集 `namesList.size()!=1` 拒、`exportAnswer` 只问 NotExported 的误选风险、泛型归 pending、位置+散列+ns+using+传递名按 units 102）；② 规则边 4 个函数补 `result=`+按限定名与签名认领；删路：facts 拒口 :4000-4128、pending 按类拒 :4357-4530、`checkInterfaceRowFacts/AuxFacts` 改无条件+gap 内部错、ExpectedRow 补 function/type/value/generic、旧缓存读不全→miss 重编重写。**裁**：① 不抬版本（D-1229-109「旧的不完整缓存仍未命中」；若 1116 的 4→5 先落以它为准）；② 边界全写（when/默认值/tag 作用域/非标量初值；只做现有类型与 done 冲突）；③ 1128 收拒口+删「缺事实回源码」退路，1115 落点后按实际接口核；④ 同格。码等 1115 落点。
+- 1106 补钉 `75563e8d8e4`（见 release 13:30）；读数跑中。
+
+## 2026-12-29T13:40+08:00 1116 量完：声明期试装 ≤0.3 ms/≤0.16% → 照 A；计数器口径裁
+- lane-kernel-tidy（未改码，树 3bea24fd2b=安装 4ba9b3ff66，宿主 88zjwei，load 39–72；9 趟 hot，CPU=getrusage children，1 样本≈1.0–1.14 ms，gdb 断点数调用）：
+  - gdb 调用数：p_empty 1/0/0；p_multi 6/4/4；p_opt 9/0/3（declareUnitFromCatalogueFacts / 声明期 trialLoadCachedBody / 采纳期 trialLoadCachedBody）。
+  - 采样折 ms：声明期 trial p_empty 0/63=0；p_multi 3/1876≈0.32 ms（hot 200.8 ms 的 0.16%）；p_opt 0/4718（<0.11 ms，<0.02%）。整个 duf 全含：p_multi 2.09 ms（1.04%）、p_opt 1.00 ms（0.19%）、p_empty 0。
+  - 解了几个体：p_empty 0、p_multi 4、p_opt 0；真被采纳 p_multi 4/4（采纳期又各试一遍）、p_opt 声明期 0（采纳期 3 次是另一回事）。真耗时在采纳期 loaders 13.0/15.8 ms（装体真实工作）。
+  - 旁证：p_opt warm 读 .cmc 37 次/10 hit（types 7、graph 5、math 4、其余×3），一次 1.01 MB → 只读一次靶子。
+  - **裁：照 A**（声明期不动、readback 三例期望不变、② 不触发即不提前核）。
+- **计数器口径**：分两档 profile 可见——(a) 正常命中（声明 facts/rows、体命中）→ `cache.source.*`=0；(b) 声明回源、体命中（p_multi math、p_opt array/rewrite/rules）→ 单列 `cache.source.<why>`（why=keymismatch/facts/rows/unreadable），读数按单位+why 逐条列（1128 后应归 0，非坏缓存）；(c) 声明+体都回源=「真未命中回源码」进 `cache.source.*`，profile 可见、正常命中 0。`cache.record.reads/decoded`、`cache.body.decoded` 照前。只读一次部分可先做，builder 接线等 1115 甲-2 落点。
+
+## 2026-12-29T13:26+08:00 关卡 C-1216-1045（6530149e4c）：批 26 落 6530149e4c2d（69b818e11de5 合）；1 笔 builder_cache.cpp +1/−0；读数 A 36/36、B 4844/4827/5/12 对 390/391/392 表 NEW 0、C 24/28 exit 0；枝已删。
+
+## 2026-12-29T13:55+08:00 1115 与现尖冲突（1045 落 +1 行）→ 换底解冲突重读；1045 落（批 26）
+- 1045 落 `6530149e4c2d`（批 26，13:26:05）；1115 枝 `ba1417cfa1` 对现尖 `6530149e4c2d` merge-tree **CONFLICT (content): `src/compile/src/gir/builder_cache.cpp`**（1045 在同文件加 `setModuleIdentity` +1 行）→ 已令 lane-nvm-residual 换底到现尖、两处都留、重编重跑两 cache plan + `-Changed` 对 392 表 + 原读法，交回给新枝尖；旧读数作废。
+- 批 27 预核（seat-1 对 `6530149e4c2d`）：1106 `75563e8d8e` rc=0 树 `21b0111952f0`（落后 82）；1029 `84a1d7d153` rc=0 树 `6e6c4141e310`（落后 20）。
+- 395 已起（seat-2，13:25:12，pin `a91fad4a301c`，job `20261229-052512-a91fad4a`、run `20261229_132518_49588_s9p0`、槽 0、四后端、publish、基线 392 表；先于 1045 落点 → 1045 进 396）。
+
+## 2026-12-29T14:05+08:00 D-1229-114 热跑分账（p_multi/p_opt 同批采样）；新卡 C-1216-1130
+- lane-kernel-tidy（全文 `D:\Temp\c1116-accounting.md`）：逐样本最内层带名 camel 函数归段、一采样一段、ms=样本×总时/总样本（p_multi 0.1070、p_opt 0.1100），与相报表交叉核（p_multi 195.75 差 5.05；p_opt 453.55 差 65.4 按比例摊）。
+- **p_multi 200.8 ms/1876**：①启动+内建 4.9；②解析 33.2（行路 25.4+源码 7.8）；③检查 22.7；④建图 119.2（声明 58.3+gir 54.7+读记录 6.2）；⑤优化遍 0（管线只 std::nvm）；⑥编码 8.0；⑦执行 2.0；⑧退出 10.0；其它 0.7。四类：1115 49.4、1128 63.8、1116 4.0、都不管 83.2。
+- **p_opt 518.96 ms/4718**：①8.8；②60.7（行路 38.3+源码 22.4）；③133.1；④275.2（声明 148.9+gir 116.3+读记录 10.0）；⑤0；⑥15.7；⑦2.2；⑧21.1；其它 2.1。四类：1115 102、1128 162、1116 7、都不管 248（±8）。
+- top 函数：② readCatalogueDeclarations 3.3/7.1、visitModule 2.6/3.7、installCatalogueAuxRows 1.6/2.0；③ forEachExportedEntity 2.7/40.3、writableRecord 2.4、containsTypeVar 5.5、resolveStage 4.4；④ 声明 templateInterfaceFacts 4.0/45.2、moduleIdentity 8.2/14.8、typeToString 5.5、sha256Hex 4.2；gir moduleIdentity 37.7/51.1、pathFromUtf8 4.4/6.9；读记录 parseUnitRecord 3.5/6.6、readUnitCacheWith 2.1/2.3；⑥ moduleIdentity 4.2/5.4、InstanceRow 1.1/1.0；⑧ ~ProgramState 2.1/3.3 等。
+- 都不管 >20 ms 成因：p_multi ④ 57=fillUnitManifest O(n²) moduleIdentity ≈30 + environmentRows/programManifest 重算 ≈10 + 采纳期 loaders 13（真工作）+ 只读一次余 2；p_opt ③ 58=opt 自身声明检查+forEachExportedEntity 40.3（每单位重建导出视图）；p_opt ④ 128=opt 自身重编 ~65（encoder 拒 `graph '__g_383__'` 静态 Graph 常量→每次重编）+ fillUnitManifest 41 + environmentRows 18 + loaders 15.8 + 余。
+- **新发现**：`Context::moduleIdentity` 每次 fs::absolute+lexically_normal 重算 → p_multi 58.9 ms（29.3%）、p_opt 86.0 ms（16.6%）；调用者 fillUnitManifest 271/372（29.0/40.9 ms）、environmentRows 153/165（16.4/18.2）、instantiateGeneric 45/52、noteGraphCreator 24/39、buildRuleMatchTypes 15/19 等。**开 C-1216-1130**（module-cache）：moduleIdentity 按 module 记忆（值不变）、fillUnitManifest 每单位一次、environmentRows/programManifest 不重算；排 1128 后、有空车道即接。opt 自身重编与 forEachExportedEntity 另算（默认不接进本卡）。
+- 1116 只读一次量级：读记录/解码 p_multi 6.2→~2.2、p_opt 10.0→~3；缓存做完底 p_multi ≈83、p_opt ≈248。

@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-1084"
-do = "S6：BIND 目标按名（bindTargets 并进 functionValueName；graph.cpp:1464 条件扩到 Func+Bind）；删 rebindProgramGraphRefs（program.cpp:522-541、program.h:920-935、builder_cache.cpp:6218-6226 及 linkedAny）；占位空壳另卡；974 后起。"
-done = "入口 encode by-value 指向 placeholder 条数=0（编码器自检留码）；rebindProgramGraphRefs grep 0；规则 29 0 处期望变、规则 30 一处+旧路删净+快照；读数 -Changed 对届时表 NEW 0；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1087"
 do = "规则标签引用按名：kGraphRefRule 按值→按名（Program 侧按名解析规则、草稿存规则名、role 区分）；跨 autodiff/transforms/exec 约 20 处；守卫对「跨单位规则标签+缓存命中」显式报错；今天无跨单位规则实参用例、读数测不到；1084 之后起。"
 done = "跨单位规则标签冷/热命中都解析到正确规则图、不靠 rebind；自检 by-value→占位=0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

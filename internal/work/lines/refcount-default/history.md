@@ -945,3 +945,7 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-29T13:05+08:00 1106 收下（批 25 候）
 - 5 笔 `176ab08958`（`540bdc3937`/`845dc3193c`/`a2f4fbb0c7`/`8f499a8239`/`176ab08958`，21 文件）；读数 8199/8109/36/52、[NEW] 0 对 390/391；checks 3 项 71 s；guards 0；探针 value count t=8 `1.691/3.926`、bench best 35.8–35.9 ns、live_flat 1.01、small_alloc 0.62、计数钉 32 pages/32 locks、cross_thread max_held_pages=3；REPEAT 30 趟 0 崩；落后 41、merge-tree `af838d6adb`。**放宽点名**：两条墙钟判决（EXPECT_LT）移 perf 计划、快层改钉计数，依据 test-plans.md:33-39 + D-1229-92，已报决策者待认。规则 30：分级分配器一份、块即分配、`valueSpaceHolds` 一处。
+
+## 2026-12-29T13:10+08:00 626 只读复现：仍假报（三形态三后端），准按卡面旁表做
+- lane-graph-fuse：枝 `lane/C-1216-626-leak-side-table` 切自 `935fe06ca0`；探针笔 `d7c66bab16`（3 .cml + probe.plan.toml，交回前撤）。读数：3 形态（闭包捕获串/局部数组持串/顶层串被闭包捕获）× nvm/fvm/jit = 9/9 报 `[camel] GC counts leak:`；`-RunCamel` 原文 closure_string nvm：stdout 7、`premature=0 leak=0` 若干后 `leak=1`（site=unknown kind=1 type=String），exit 0。结论：死闭包/死数组 count=0 只等清扫仍持 String 被算 leak；不动 collector 语义只改判据。
+- 准：`gen.cpp reportCountMismatchesUnlocked` 建旁表（未标记受计值→剩余计数）、剩余 0 为种沿标记同一 `updateRefs` 减去引用、为 0 入队、链停剩余>0 才报（report/摘要/checked/目录/次序不动）；死值 nullptr 类型存储布局回退五处（array/collection/variant/struct/tuple）；用例 `test/probe/counts_leak/` 三条对照 nvm/fvm/jit + `test_allocation.cpp` 对照三条跑起来（多持照报/它持子值也报/互引用环仍报，leak=1/2/2）；文档 `docs/cli.md`/`cli.cn.md` counts leak 定义按新口径同笔；单笔提交；读数对 391 表（27 counts+gru_lite 重读，消失行按种列）；规则 29/30、guards/AST/traces、merge-tree。
