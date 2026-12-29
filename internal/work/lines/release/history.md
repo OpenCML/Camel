@@ -1291,3 +1291,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **1143**（fact-layer）扩范围：mnist 两源、4 生成器重写旧标签、指导注释、`import tiles`。
 - **1142**（1129 红 A 的判）：按 `docs/reference/expressions.cn.md:356` 在 `resolveStage` 窄化（`!fits[index].enteredOnly`、绑定后允许泛型程序候选、`builtinExact` 保留、不靠名字挑 `!`、不加并列特例）；lane-fmt `1c5d688d0a` 在跑 `20261229_170930_6276_2lqa`。**1141**（`expressions.cn.md:233` 例 `apply` 过时）未派。
 - **批 28 已下**（约 17:45，不等 396/1134 读数）：1130、1088、`f14d11c672`、1134；编译批只编译；落点出来验 `cat-file -p` 第二父再起 397。
+
+## 2026-12-29T18:20+08:00 晋级 394 判词：new red、不发布；32 新红对 392（含 1144/1145/1146）；394 表入仓，397 比它
+- job `20261229-090633-13f8359e` 钉 `13f8359e9f`，phase=done，verdict=new red，develop 仍 `935fe06ca04b`（未动）；主层 10440/10310/70/57/37/3，19 超时（46 首遍超时全 alone 转绿），RUN_EXIT=1；profile 编译 RelWithDebInfo exit 0 4046 s；gpu 1 红 1 新、1 未跑（private_pullback_host_observation 只报不判）；1 红挂在已开卡上（autodiff.grad_after_inline.fvm→1137）；new_crashes=0、not_judged_twice=0。
+- 32 新红为何：comparedWith=392（393/394 表此前不在仓）；18 条 hung 超时（host load 114–140、CPU 4–13%）、10 条 assertion（autodiff.* 与 nvm exit_code 不同；nvm 首遍超时后转绿）、4 条 exit（envtable×2＝1145、module_cache_same_name+defun＝1146）、graph_facts＝1134（1144）；三例点名 PASS（opt.generic grow、trans.macro function_value_behind_a_projection、opt.inline_cycle within_call_fold_then_inline）；仍红已知 inline_cycle.within_call_no_pass、graph_read_facts.pure_function_reads_graph。
+- 394 红表与记录入仓（`internal/reports/2026-12-29-promotion-394-reds.tsv` 70 行、`.record.json`；durations 不入仓，沿用 392 先例）；卡表批注 396→394 并补 1146；next_promotion_compares_against＝394；397 在批 28 落点起、按 394 表比。
