@@ -1131,3 +1131,8 @@
 
 ## 2026-12-29T14:05+08:00 D-1229-114 热跑分账收到；开 C-1216-1130
 - 分账与四类归属（1115/1128/1116/都不管）及 >20 ms 成因见 module-cache 14:05 条：p_multi 200.8 ms 底 83.2（其中 moduleIdentity 58.9）、p_opt 519 ms 底 248（moduleIdentity 86.0、opt 自身重编 ~65、forEachExportedEntity 40.3）；新卡 C-1216-1130（module-cache，identity 记忆+manifest 不 O(n²)）已开，排 1128 后；已报决策者（默认）。
+
+## 2026-12-29T14:20+08:00 fsh-dev 765f89c25f（显卡两修）；主检出 ff
+- 决策者推 fsh-dev `765f89c25f`（`d22a4b0165` "promotion: read the gpu plans on the layer's back ends and settle their earlier reds by name"）：晋级显卡那趟带与主层相同后端；旧红按用例名对、跑过且没红就销账。已告 seat-1 快车道合（工具批、不进编译）、seat-2 **396 起按新口径**、报多跑约 46 条多几分钟。
+- 11 条要 profile 计数器的 gpu 用例（`skip_unless --profile`；名单 392 跳过账）仍无人读：默认 395 判完后 **`-Build profile` 只点名这 11 条**跑一趟报首次读数；「每天一次整树慢层」按规矩 27 等负责人同意，已在同轮问决策者（仓里有 2026-12-27-daily-all 基线）。
+- 主检出 `D:\Projects\Camel` clean 在 develop、落后 origin/develop → `merge --ff-only` 到 `935fe06ca0`（392 发布）。
