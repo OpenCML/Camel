@@ -453,3 +453,5 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - lane-frontend-typing：fs 的 append_bytes/write_bytes/mkdir/mkdirs/remove/remove_dir 现声明 ReadModifyWrite（fs/module.cpp:62-74），但 P142 下 RMW 算读 → 两次追加会同步等第一次故障，与 resources.cn.md §7 例子（两次追加、第二次照常执行、读等两次）相反。裁：这六个都返回 void!、不消费旧值 → 声明改 Write；read_*/list_dir/exists 等保持 Read；set 的 overwriting 仍单独在 state/module.cpp 写访问声明。
 - 受影期望：resources.plan.toml:263,313 'fs:write_bytes': 'rmw ambient fs'→'write ambient fs'（规则 29 列旧/新与 resources.cn.md:122/130/132）；已核 stream.plan.toml 的 rmw ambient fs 是 touch 的 uses var fs 声明（非 fs 调用，不动）；stdlib_registry.plan.toml 只列算子名（不动）；跑 -Changed 再冒出的期望/快照逐条按规则 29 列出给依据。交回单列「fs 访问方式改动」段。
 - 开工顺序：state/module.cpp overwriting → effect_analysis 传 modifiers/root → builder_resources 读等所有写＋covered 一处判定 → 内核放宽（appendInput/setSyncInputs/checkSyncEdges/checkSyncChainForks 同一判定；readsOnlyTheWrite 含 RMW/原子更新；链位/链改写/回溯只认链边）；内联/克隆/草稿改接同步前驱不丢；P143③ 内联边只扩同一处判定。1154 后 1155（先跑 sync { q; f() } 看红绿）、1156；1141 等 1114。
+
+## 2026-12-29T22:02+08:00 关卡 C-1216-1141（9e15e961da）：docs 快车道落 9e15e961da6a（仅 docs/reference/expressions.cn.md +4/-3，第二父 3ecf85f7d44b）；-NoBuild -Check gate-static 13/13 PASS、doc-links 969/969、guards 0
