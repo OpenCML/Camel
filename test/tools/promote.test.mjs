@@ -993,8 +993,40 @@ const byCard = (job, files) => {
     const files = reportsOf(job)
     const record = files['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-6.record.json'], 'utf8')) : {}
     check(
-        'a gpu sweep that skipped most cases keeps the earlier reds as not read, and calls none of them gone',
+        'a gpu sweep that skipped cases without naming them keeps the earlier reds as not read, and calls none of them gone',
         record.gpu?.read === true && record.gpu.no_longer_red.length === 0 && record.gpu.unread.join() === [...GPU_CASE_NAMES, 'gpu_gone'].sort().join(),
+        JSON.stringify(record.gpu),
+    )
+}
+
+{
+    // The row names what it skipped and what the machine refused: those two earlier reds are not read,
+    // and the others ran and passed.
+    const s = scenario({
+        repo: gpuRepo,
+        tip: gpuTip,
+        rows: BASE_ROWS,
+        checks: [
+            {
+                name: 'gpu-plans',
+                plan: 'gpu',
+                status: 'skipped',
+                excerpt: [
+                    'total=9 pass=6 fail=1 skip=2 refused=1; not comparable: 0; red: 0',
+                    'not run, the machine refused its resources: gpu_case_b: out of memory',
+                    'skipped: gpu_case_a, other.jit',
+                    'red: none',
+                ],
+            },
+        ],
+    })
+    const { job } = await judged(s)
+    const files = reportsOf(job)
+    const record = files['promotion-6.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-6.record.json'], 'utf8')) : {}
+    check(
+        'an earlier gpu red is not read only when its case did not run, and is no longer red when it ran',
+        record.gpu?.unread?.join() === 'gpu_case_a,gpu_case_b' &&
+            record.gpu.no_longer_red.join() === [...GPU_CASE_NAMES.slice(2), 'gpu_gone'].sort().join(),
         JSON.stringify(record.gpu),
     )
 }

@@ -5271,7 +5271,9 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         # computed here because the command is also printed in the header, and two different asks
         # in those two places is how a reading starts lying about itself.
         $gpuJobs = [Math]::Min($Jobs, 8)
-        $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier fast,slow"
+        # The back ends are the layer's: a case of a back end the layer reads is skipped here otherwise.
+        $gpuBackends = if ($Backends) { " --backends $Backends" } else { '' }
+        $shownGpu = "node scripts/test.js test/plans/gpu --jobs $gpuJobs --tier fast,slow$gpuBackends"
         $gpuBlock = @"
 
 # --- the gpu layer: observed, never gating (see the header) -----------------
@@ -5315,7 +5317,7 @@ gpu_started_ns=`$(date +%s%N)
 # the host's disk, its cards and this run's own wrapper for as long as the queue in front of it is
 # long, and the way it ends then is a killed run -- which reads as the run's own failure although
 # every case the run was asked for had already passed.
-timeout 1800 env CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier fast,slow' > '$gpuReadingFile' 2>&1
+timeout 1800 env CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier fast,slow$gpuBackends' > '$gpuReadingFile' 2>&1
 gpu_code=`$?
 if [ "`$gpu_code" -eq 124 ]; then
     # Ended by the clock above: nothing was measured, and this observation says so instead of
@@ -10174,7 +10176,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
         # say "lines=2, truncated=true" about a text it never had.
         $checkEntries += Get-CamelGpuCheckEntry -Name $gpuObservationName -Exit ([int]$result.exit) `
             -Kind $gpuKind -Reds @($gpuReading.red) -Reason $gpuRowReason -Refused $gpuRefused `
-            -Incomparable @($gpuIncomparable) -Window $gpuComparabilityNote -Reading $gpuReading
+            -Incomparable @($gpuIncomparable) -Skipped @($gpuSkipped) -Window $gpuComparabilityNote -Reading $gpuReading
     }
     if ($checkEntries.Count -gt 0) {
         # A run that read no plan sent no summary back, and its readings would then live on the console

@@ -1526,45 +1526,48 @@ function gpuReadingOf(doc) {
     const counted = lines.some((line) => line.startsWith('total='))
     // A skipped row with no counts is a sweep that did not happen, not one that found nothing.
     if (reds.length === 0 && row.status === 'skipped' && !counted) return { read: false, why: lines[0] || 'the row gives no reason' }
-    return { read: true, reds, not_run: notRun, ...(counts ? { total: Number(counts[1]), skipped: Number(counts[2]) } : {}) }
+    const skipped = counts ? Number(counts[2]) : 0
+    return { read: true, reds, not_run: notRun, not_run_names: gpuNotRunNames(lines, skipped), ...(counts ? { total: Number(counts[1]), skipped } : {}) }
 }
 
 /**
- * Whether `now` skipped cases the reading it is compared with ran. The row counts the skipped cases and
- * does not name them, so a red that is missing from such a reading may be one that did not run. With no
- * count to compare with, a reading that skipped more than half of its cases is one.
+ * The cases a reading did not run, by name: the skipped ones and the ones the machine refused. Null when
+ * the row counts skipped cases and does not name them, so any earlier red may be one of them.
  */
-function gpuReadLess(now, last) {
-    if (now.skipped === undefined) return false
-    return Number.isFinite(last?.skipped) ? now.skipped > last.skipped : now.skipped * 2 > now.total
+function gpuNotRunNames(lines, skipped) {
+    const named = lines.find((line) => line.startsWith('skipped: '))
+    if (skipped > 0 && !named) return null
+    const refused = lines.map((line) => /^not run, the machine refused its resources: ([^:]+):/.exec(line)?.[1].trim()).filter(Boolean)
+    return [...(named ? named.slice('skipped: '.length).split(', ') : []), ...refused]
 }
 
 /**
  * `now` beside the last promotion whose record holds a gpu reading; that reading is carried on by one that
- * has none. A reading that ran fewer cases says nothing about the earlier reds it does not name: they are
- * listed as `unread`, and the next promotion still knows them.
+ * has none. An earlier red this reading did not run is listed as `unread`, and the next promotion still
+ * knows it; one it ran and does not name is no longer red.
  */
 function gpuCompared(now, before) {
     const last = before?.gpu?.read
-        ? { promotion: before.promotion, reds: [...before.gpu.reds, ...(before.gpu.unread ?? [])], ...(before.gpu.ran_like ? before.gpu.ran_like : { total: before.gpu.total, skipped: before.gpu.skipped }) }
+        ? { promotion: before.promotion, reds: [...before.gpu.reds, ...(before.gpu.unread ?? [])] }
         : (before?.gpu?.last_read ?? null)
     if (!now?.read) return { read: false, why: now?.why ?? 'the run says nothing about the gpu plans', last_read: last }
     const known = new Set(last?.reds ?? [])
     const missing = [...known].filter((name) => !now.reds.includes(name)).sort()
-    const less = last !== null && gpuReadLess(now, last)
+    const { not_run_names: notRun, ...read } = now
+    const unread = notRun === null ? missing : missing.filter((name) => notRun.includes(name))
     return {
-        ...now,
-        ...(less ? { unread: missing, ran_like: { total: last.total, skipped: last.skipped } } : {}),
+        ...read,
+        ...(unread.length ? { unread } : {}),
         against: last ? last.promotion : null,
         new_reds: last ? now.reds.filter((name) => !known.has(name)) : null,
-        no_longer_red: last ? (less ? [] : missing) : null,
+        no_longer_red: last ? missing.filter((name) => !unread.includes(name)) : null,
     }
 }
 
 function gpuLine(gpu) {
     if (!gpu.read) return `[gpu] not read: ${gpu.why}`
     const list = (names) => (names.length ? `: ${names.join(', ')}` : '')
-    const skipped = gpu.unread ? `; ${gpu.skipped} of ${gpu.total} skipped, so ${gpu.unread.length} earlier red(s) are not read` : ''
+    const skipped = gpu.unread ? `; ${gpu.unread.length} earlier red(s) did not run here: ${gpu.unread.join(', ')}` : ''
     const refused = `${gpu.not_run.length ? `; ${gpu.not_run.length} did not run` : ''}${skipped}`
     if (gpu.new_reds === null) return `[gpu] ${gpu.reds.length} red, no earlier record to compare with${refused}${list(gpu.reds)}`
     return `[gpu] ${gpu.reds.length} red, ${gpu.new_reds.length} new against promotion ${gpu.against}${refused}${list(gpu.new_reds)} (reported, does not decide the verdict)`

@@ -309,7 +309,7 @@ Check 'a refused case is named in the row and is not counted as a red' `
 # "three failed" does not read as "three were judged red".
 $threeAnswers = Get-CamelGpuCheckEntry -Name 'gpu-plans' -Exit 1 -Kind 'judged' -Reds @('case_red', 'case_both') `
     -Refused @([pscustomobject]@{ name = 'case_refused'; why = 'RuntimeDiag::DeviceUnavailable' }) `
-    -Incomparable @('case_slow') -Window 'load 34.24 of 32 cores: a timing taken in this window states the scheduling' `
+    -Incomparable @('case_slow') -Skipped @('case_off.jit', 'case_probe') -Window 'load 34.24 of 32 cores: a timing taken in this window states the scheduling' `
     -Reading ([pscustomobject]@{ total = 4; pass = 0; fail = 4; skip = 0; refused = 1 })
 $threeText = $threeAnswers.excerpt -join ' '
 Check 'the row is red for the functional failures and says how many of each it had' `
@@ -319,6 +319,7 @@ Check 'the refused case is named in the row with the language own words' `
     ($threeText -match 'not run, the machine refused its resources: case_refused: RuntimeDiag::DeviceUnavailable') $threeText
 Check 'the unreadable timing is named in the row as neither red nor a pass' `
     ($threeText -match 'not comparable in this window, so not red and not a pass.*case_slow') $threeText
+Check 'the skipped cases are named on a line of their own' ($threeAnswers.excerpt -contains 'skipped: case_off.jit, case_probe') $threeText
 Check 'the functional reds are named last, as the reds' ($threeText -match 'red: case_red, case_both') $threeText
 Check 'the row writes every line it has, and says none of it was cut' `
     ($threeAnswers.lines -eq @($threeAnswers.excerpt).Count -and $threeAnswers.truncated -eq $false)
