@@ -2,8 +2,3 @@
 id = "C-1216-908"
 do = "G5：fold 重载匹配失败（tutorial 05_map_order 传入 int[0] Range；mm/capacity perm_query_types）——候选 7088f223cbf（12-21 数组字面量按长度定型）、dd6a7dc7987（spread ranges）；点名复现、二分到引入提交，判匹配与定型哪边错。"
 done = "G5 二分到引入提交；修法一处（不双判）；点名前后读数。"
-
-[[card]]
-id = "C-1216-1150"
-do = "标题「循环外的值每轮重传」：region_outline.cpp 的 uploadControl 取完公共区域后再往外提：当前区域是循环体且值定义在循环之外就提到循环所在区域，一层层提；遇 PICK 的臂停下（没选中的臂不传）；下载不动。"
-done = "hotspot 三档步数搬运次数相同（零轮若因此传一次，只把该步断言放宽为「不多于一轮上传次数、无内核」，不传则不动）；最小用例：循环外的值在循环体 if 臂内被段读，确认停在臂里；下载不动；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

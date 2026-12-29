@@ -1327,3 +1327,5 @@ odeBlockedByFaultFrom 改每次调用带 visited 的迭代遍历（保持 marked
 - **slow**（`-Build profile -Tier slow -Plan test/plans/gpu/tiles_transfer.plan.toml -Entry loop_invariant_upload_once -KeepOutput -FetchFile … -FromThisRun`，run `20261230_022145_52728_ot7y`）：`[PASS] loop_invariant_upload_once 15.20 s`、`total 1, pass 1, fail 0`；取回 stdout `repeated=[{kernels 1, transfers 3, to_device 24, to_host 12}, {2,3,24,12}, {3,3,24,12}]`、`arm_off={0,0,0,0}`、`arm_on=[{1,3,24,12},{2,4,36,12}]`（作记录，含批 38 之前）。
 - 旧底 `66e2deeb9f` 的读（6205/6159/23/22、`[NEW] 0 against 392`、g2n8/g2n10 红留 g2r1、hotspot 三档、三次 slow PASS）沿用（无代码改动，D-150 不触发）。规则 29 只加新期望、0 放宽；规则 30 一处（`uploadControl` 3 行循环 + 既有 `parentControl`/`controlOf`/`within`/`kind`）；guards/AST/traces 同上；树净；**卡已结**。
 - **批 40 队列**：1150（`b44cd8c129`）＋ 1151（`151e37c3e7`）等批 39 落点后起；1150 车道下一步转 **1040 ① 读数**（D-1230-25：1180 不用它接）。
+
+## 2026-12-30T04:21+08:00 关卡 C-1216-1150（ffdd73d363）：循环不变量上传提升到循环里一次（2 文件 +26/−9）；读数 292/292 不变；批 40 落 ffdd73d3634d。
