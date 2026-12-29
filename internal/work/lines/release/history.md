@@ -1016,3 +1016,11 @@
 
 ## 2026-12-29T09:25+08:00 D-1229-97：393 钉批 20（1090）落点；批 21 先落则钉届时尖
 - 决策者同意：**393 钉批 20 落点**；**批 21 先落就钉届时的尖**（与 392 后的默认一致，已记）。
+
+## 2026-12-29T09:05+08:00 批 20（1090）落成 `338e4d5b37`、1090 卡关；批 21（1097）起；393 已起（pin 338e4d5b37）；1089 交回待换底重读；空槽 2 派 937 + 重绑 1089
+- **批 20 落成**：`338e4d5b37390a62f2577fb21c59b5ab45958496`，08:35:47，EXIT=0，pushed；父 `6cd66c9ac107` + `a2cd66fb99a3`（第二父父 `ef30d14e69`+pin `ae2238f06b`）；`is-ancestor ae2238f06b` rc=0（协调者核）；树 `04d23567a14ee9bfd29a62677ed5e6ca1a538cca`；`diff ef30d14e69..落点` 10 文件 +244/−137（源码 2 = `typevar.cpp/h`）；build 真编译 slot 3：`compile: 2 of 2`、`slot tree: 37 of 11270`、`BUILD_SECONDS=900.1`、762 steps、ccache 372 hit/421 miss、BUILD/RUN EXIT=0、build 1112.5 s、regen 78.5 s；无 `-Check`；moved 9005→9005 0/0/0；Rule 18：1090 枝与 1024 枝已删。
+- **1090 卡已关**（`lines.mjs close C-1216-1090 --commit 338e4d5b3739`）。
+- **批 21 已起（08:48:0x，单枝 1097，pin `b1aa7584cff5790289929eaf30faa3ff5819efd6`）**：对现尖 `338e4d5b37` merge-tree rc=0 树 `554316990f4f`、落后 31、revertRisks 0；单枝推、不等 1103/1101。
+- **393 已起**（merge-seat-2，08:47:16）：job `20261229-004716-338e4d5b`、worker run `20261229_084720_49856_mmtv`、build slot 0、pin `338e4d5b37`、`--publish`；基线 390。
+- **1089 交回**（`29960763f6`，基 `c1861fdb12`，3 笔）：基落后 298 笔 >100 → 换底重读（对 390）；重绑 lane-fmt。
+- 提醒处置（12/14、空槽 2）：lane-loop-delivery → **C-1216-937**（module-cache rank 0；lane `lane/C-1216-937-unit-body-nested-graphs`、worktree `tidy-775`；批 21 落点前切枝）；lane-fmt → 1089 换底重读（重绑）。新卡 **C-1216-1126**（defects，examples accuracy/fibs 两例过期）。

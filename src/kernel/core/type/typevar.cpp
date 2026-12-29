@@ -694,6 +694,121 @@ bool takeArrayApart(
 
 namespace {
 
+/// Whether the type names a `Match<rules>` whose rule set `bindings` leaves unknown. With
+/// `followVariables` a type variable is read through its binding; without it the walk stops at the
+/// variable and answers for what the declaration wrote at the position itself.
+bool unboundMatchInType(
+    Type *type, const type_bindings_t &bindings, bool followVariables, size_t depth = 0) {
+    if (type == nullptr || depth > 64) {
+        return false;
+    }
+    switch (type->code()) {
+    case TypeCode::TypeVar: {
+        if (!followVariables) {
+            return false;
+        }
+        Type *bound = findTypeBinding(bindings, asVar(type)->name());
+        return bound != nullptr && bound != type &&
+               unboundMatchInType(bound, bindings, followVariables, depth + 1);
+    }
+    case TypeCode::Array:
+        return unboundMatchInType(
+            static_cast<ArrayType *>(type)->elemType(),
+            bindings,
+            followVariables,
+            depth + 1);
+    case TypeCode::Stream: {
+        auto *stream = static_cast<StreamType *>(type);
+        return unboundMatchInType(stream->elemType(), bindings, followVariables, depth + 1) ||
+               (stream->terminalType() != nullptr &&
+                unboundMatchInType(stream->terminalType(), bindings, followVariables, depth + 1));
+    }
+    case TypeCode::Tuple: {
+        for (Type *member : static_cast<TupleType *>(type)->types()) {
+            if (unboundMatchInType(member, bindings, followVariables, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case TypeCode::Struct: {
+        auto *record       = static_cast<StructType *>(type);
+        const auto members = record->named() ? record->typeArgs() : record->types();
+        for (Type *member : members) {
+            if (unboundMatchInType(member, bindings, followVariables, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case TypeCode::Function: {
+        const auto *func = static_cast<FunctionType *>(type);
+        for (Type *member : func->withTypesSpan()) {
+            if (unboundMatchInType(member, bindings, followVariables, depth + 1)) {
+                return true;
+            }
+        }
+        for (Type *member : func->normTypesSpan()) {
+            if (unboundMatchInType(member, bindings, followVariables, depth + 1)) {
+                return true;
+            }
+        }
+        return func->hasExitType() &&
+               unboundMatchInType(func->exitType(), bindings, followVariables, depth + 1);
+    }
+    default:
+        break;
+    }
+    if (type->code() == MatchTypeType::typeCode()) {
+        auto *match = static_cast<MatchTypeType *>(type);
+        if (unboundMatchInType(match->subject(), bindings, followVariables, depth + 1)) {
+            return true;
+        }
+        for (Type *param : match->paramsSpan()) {
+            if (unboundMatchInType(param, bindings, followVariables, depth + 1)) {
+                return true;
+            }
+        }
+        for (size_t arm = 0; arm < match->armCount(); ++arm) {
+            if (unboundMatchInType(match->armResult(arm), bindings, followVariables, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (type->code() == TypeCallType::typeCode()) {
+        const auto *call      = static_cast<const TypeCallType *>(type);
+        const auto heldValues = call->valuesSpan();
+        if (call->name() == "Match" && call->paramCount() == 0 && heldValues.size() == 1 &&
+            heldValues.front().isParam() &&
+            findTypeBinding(bindings, "$value:" + heldValues.front().parameter) == nullptr) {
+            return true;
+        }
+        for (Type *param : call->paramsSpan()) {
+            if (unboundMatchInType(param, bindings, followVariables, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (type->isOtherType()) {
+        for (Type *param : static_cast<OtherType *>(type)->paramsSpan()) {
+            if (unboundMatchInType(param, bindings, followVariables, depth + 1)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Whether the type a declaration writes at a position itself names a rule set `bindings` leave
+/// unknown. A position written as the record (`Match<rules>`, or a type holding it) has no record
+/// to build from; a position written as a type variable a call bound to such a record is not a
+/// record at all -- the variable is the form the instantiation keeps for it.
+bool writtenUnboundMatch(Type *type, const type_bindings_t &bindings) {
+    return unboundMatchInType(type, bindings, false);
+}
+
 /// Whether `type` is nullable once the type variables `bindings` settle are followed: the empty
 /// type an unbound `Match` leaves keeps its position's nullability, so a parameter declared `T?`
 /// stays nullable and still takes `null`.
@@ -736,15 +851,32 @@ FunctionTypeFactory rebuildFunctionType(
             return binding.first == "$unbound" && binding.second == nullptr;
         });
     const auto replaced = [&](Type *type) {
-        // A `Match<rules>` whose rule set is not bound at this call has no record to be built from:
-        // the position it stands in can hold only what its nullability allows, so the whole
-        // member becomes `Never?` (or `Never` where no `null` was allowed). The empty type is
-        // decided before substituting inside the member: replacing the application alone would
-        // leave a function type that still names the unbound record.
+        // A `Match<rules>` whose rule set is not bound at this call has no record to be built from
+        // when the declaration writes the record at the position: the position it stands in can
+        // hold only what its nullability allows, so the whole member becomes `Never?` (or `Never`
+        // where no `null` was allowed). The empty type is decided before substituting inside the
+        // member: replacing the application alone would leave a function type that still names
+        // the unbound record.
+        // A position a type parameter stands in is another matter: the call bound the parameter
+        // to a type that reads such a record, so the position has no settled type at all. It keeps
+        // that variable unbound -- the form the check already reads as a type not yet settled --
+        // rather than taking the empty type the record itself would leave.
         Type *result = nullptr;
         if (!packExpansion && containsUnboundMatch(type, bindings)) {
-            result  = emptyTypeForUnboundMatch(type, bindings);
-            changed = true;
+            if (writtenUnboundMatch(type, bindings)) {
+                result  = emptyTypeForUnboundMatch(type, bindings);
+                changed = true;
+            } else {
+                type_bindings_t settled;
+                settled.reserve(bindings.size());
+                for (const auto &binding : bindings) {
+                    if (binding.second == nullptr ||
+                        !containsUnboundMatch(binding.second, bindings)) {
+                        settled.push_back(binding);
+                    }
+                }
+                result = substituteTypeVars(type, settled);
+            }
         } else {
             result = substituteTypeVars(type, bindings);
         }
@@ -1030,100 +1162,7 @@ bool containsTypeVar(Type *type) {
 }
 
 bool containsUnboundMatch(Type *type, const type_bindings_t &bindings) {
-    const auto contains = [&](auto &&self, Type *held, size_t depth) -> bool {
-        if (held == nullptr || depth > 64) {
-            return false;
-        }
-        switch (held->code()) {
-        case TypeCode::TypeVar: {
-            Type *bound = findTypeBinding(bindings, asVar(held)->name());
-            return bound != nullptr && bound != held && self(self, bound, depth + 1);
-        }
-        case TypeCode::Array:
-            return self(self, static_cast<ArrayType *>(held)->elemType(), depth + 1);
-        case TypeCode::Stream: {
-            auto *stream = static_cast<StreamType *>(held);
-            return self(self, stream->elemType(), depth + 1) ||
-                   (stream->terminalType() != nullptr &&
-                    self(self, stream->terminalType(), depth + 1));
-        }
-        case TypeCode::Tuple: {
-            for (Type *member : static_cast<TupleType *>(held)->types()) {
-                if (self(self, member, depth + 1)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        case TypeCode::Struct: {
-            auto *record       = static_cast<StructType *>(held);
-            const auto members = record->named() ? record->typeArgs() : record->types();
-            for (Type *member : members) {
-                if (self(self, member, depth + 1)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        case TypeCode::Function: {
-            const auto *func = static_cast<FunctionType *>(held);
-            for (Type *member : func->withTypesSpan()) {
-                if (self(self, member, depth + 1)) {
-                    return true;
-                }
-            }
-            for (Type *member : func->normTypesSpan()) {
-                if (self(self, member, depth + 1)) {
-                    return true;
-                }
-            }
-            return func->hasExitType() && self(self, func->exitType(), depth + 1);
-        }
-        default:
-            break;
-        }
-        if (held->code() == MatchTypeType::typeCode()) {
-            auto *match = static_cast<MatchTypeType *>(held);
-            if (self(self, match->subject(), depth + 1)) {
-                return true;
-            }
-            for (Type *param : match->paramsSpan()) {
-                if (self(self, param, depth + 1)) {
-                    return true;
-                }
-            }
-            for (size_t arm = 0; arm < match->armCount(); ++arm) {
-                if (self(self, match->armResult(arm), depth + 1)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        if (held->code() == TypeCallType::typeCode()) {
-            const auto *call      = static_cast<const TypeCallType *>(held);
-            const auto heldValues = call->valuesSpan();
-            if (call->name() == "Match" && call->paramCount() == 0 && heldValues.size() == 1 &&
-                heldValues.front().isParam() &&
-                findTypeBinding(bindings, "$value:" + heldValues.front().parameter) == nullptr) {
-                return true;
-            }
-            for (Type *param : call->paramsSpan()) {
-                if (self(self, param, depth + 1)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        if (held->isOtherType()) {
-            for (Type *param : static_cast<OtherType *>(held)->paramsSpan()) {
-                if (self(self, param, depth + 1)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-    return contains(contains, type, 0);
+    return unboundMatchInType(type, bindings, true);
 }
 
 Type *expandTypePacks(Type *type) {

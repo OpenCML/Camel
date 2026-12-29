@@ -412,3 +412,7 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-29T06:58+08:00 D-1229-75：[language] 1089「1063 的 24 条」作废、不作判据（NEW 0 就行）；八宽度用例合成一两个文件
 - **「1063 的 24 条」作废，不作判据；`-Changed` 对表 NEW 0 就行。** **八种宽度的用例合成一两个文件，别按宽度各开一条。** 卡 1089 done 已改（去掉 24 条、加"用例合成一两个文件"）；已转 lane-fmt。
+
+## 2026-12-29T09:05+08:00 1089 交回（`29960763f6`）→ 基落后 298 笔，换底重读对 390；重绑 lane-fmt；1120 等落点
+- 枝 `lane/C-1216-1089-array-operators-in-prelude` 尖 `29960763f6`（基 `c1861fdb12`，3 笔：`83c6aed7ba`/`eac40a6d2c`/`29960763f6`）；读数 run `20261229_080356_47728_0f0l`（`-Build release -Changed -Check stdlib-reference,check-doc-links`）：RUN_EXIT 1、13 红全已知、`[NEW] 0 new red(s) against promotion 383`；按 388 表 12/13 在表（`trans.cpp narrow_argmax` 是 383 旧红、388 已绿）；对 **390** 表逐名 12/13 在表、`narrow_argmax` 不在（已绿）→ 对 390 NEW 0；`tensor.array_operators.*` 全 PASS、C++ 翻译 8 整宽、ONNX `export_integer_arrays` PASS、when overlap D/E/F PASS；规则 29 五处（array_add_assign/growing_rounds/generic/rules table 14→20/body_less desc）、新测试 4 组、AST +11 行改 3 行；四个 observation（模块集合与 CPU 中位、cold/hot、依赖环无、文档三句）；ONNX int32 能力缺口如实记。
+- **裁**：基 `c1861fdb12` 落后现尖 `338e4d5b37` **298 笔（>100）** → D-1229-93 第 1 条：`git rebase origin/integration`（重放 3 笔；merge-tree 对现尖 rc=0 树 `8b90e39f45`）→ `-Changed` 对 390 重读 → 新读数即最终交回、批 22 候。已重绑 lane-fmt（C-1216-1089，free-recorded）；**C-1216-1120（after 1089）等 1089 落点后接**。
