@@ -768,6 +768,37 @@ Type *Builder::typedExpectedOf(const GCT::node_ptr_t &gct) const {
     return record == nullptr ? nullptr : record->expected;
 }
 
+GCT::node_ptr_t Builder::cloneWithRecords(const GCT::node_ptr_t &gct) {
+    if (gct == nullptr || tree_ == nullptr) {
+        return nullptr;
+    }
+    GCT::node_ptr_t copy = tree_->clone(gct);
+    // The copy made by `clone` has node numbers of its own and no records: walk it beside the
+    // node it copies and give every node the record of the node it stands for. A node of
+    // another tree has no number in this one, and a recursive reference reaches a node already
+    // walked, so both end there.
+    std::vector<std::pair<const GCT::Node *, const GCT::Node *>> pending;
+    std::unordered_set<const GCT::Node *> walked;
+    pending.emplace_back(gct, copy);
+    while (!pending.empty()) {
+        const auto [from, to] = pending.back();
+        pending.pop_back();
+        if (from == nullptr || to == nullptr || GCT::Tree::of(from) != tree_ ||
+            !walked.insert(from).second) {
+            continue;
+        }
+        const GCT::Tree::NodeId fromId = tree_->idOf(from);
+        const GCT::Tree::NodeId toId   = tree_->idOf(to);
+        if (fromId != GCT::Tree::kInvalidNodeId && toId != GCT::Tree::kInvalidNodeId) {
+            tree_->typed().adopt(fromId, toId);
+        }
+        for (size_t i = 0; i < from->size() && i < to->size(); ++i) {
+            pending.emplace_back(from->at(i), to->at(i));
+        }
+    }
+    return copy;
+}
+
 node_handle_t Builder::visitInPosition(const GCT::node_ptr_t &gct, Type *expected) {
     // The expectation a covered node's position gives it is the type-checking stage's record;
     // a node the stage has no record for keeps the position its caller names.

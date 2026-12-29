@@ -93,6 +93,14 @@ struct Declaration {
     std::string name;
     const camel::core::module::Module *module = nullptr;
     camel::compile::gct::node_ptr_t node;
+    /// The declaration's ordinal in its module's name table: its position in `declarations`.
+    /// The module and this ordinal name a declaration across the trees and copies of one program
+    /// build, where a node address does not.
+    std::uint32_t ordinal = 0;
+    /// The function node that defines the declaration, when the tree has one: the body-bearing
+    /// function a DECL record declares. The graph builder's graphs are registered under that
+    /// node, so the builder reaches a selected declaration's graph through this field.
+    camel::compile::gct::node_ptr_t definition;
     const camel::core::type::FunctionType *signature             = nullptr;
     const camel::compile::gct::Tree::ParameterDefaults *defaults = nullptr;
     const camel::compile::gct::Tree::WhenClause *when            = nullptr;

@@ -58,6 +58,13 @@ Builder::applyDecoratorAnno(const GCT::node_ptr_t &annoNode, node_handle_t funcV
     // A call of the decorator is reported at the decorator.
     linkNode->setOrigin(decorator->origin());
     linkNode->at(1)->setOrigin(decorator->origin());
+    // The call this builder makes is the application the checker resolved on the annotation the
+    // program wrote: the link reads the annotation's record (`TypedTree::adopt`, same tree), so
+    // the decorator's declaration is the one the checker chose, by its stable identity, and no
+    // call site the program never wrote is resolved a second time here.
+    if (GCT::Tree::of(annoNode) == tree_) {
+        tree_->typed().adopt(tree_->idOf(annoNode), tree_->idOf(linkNode));
+    }
 
     node_handle_t decoratedValue = visitLinkNode(linkNode);
     nodeScope_                   = nodeScope_->leave();
