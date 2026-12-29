@@ -2399,3 +2399,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **1149 落点后**：1146 等 1158 枝上点名两名（绿则关）；1128 已换底；1153 已落 bfdf3b389e05 并关。
 
 ## 2026-12-29T20:31+08:00 不做 C-1216-1137：条件未触发：1084/1118 未撤；397 读数 158 红表无 autodiff.grad_after_inline.{fvm,jit,nvm}（三后端不红），无需按 1118b 重做。
+
+## 2026-12-29T21:18+08:00 958 收尾改等 1123（after 加 C-1216-1123）
+- 958 已随批 30 落 `30d7080c4c`（`jvp-pick-at`：`linear_read` 四数分支 `as T[]`，新例 `pick_at_open_rank_under_a_second_lift` 四后端 4/4 绿）；卡还剩 done 里的 `grad_vjp_g_linear` 四后端摘 known_fail（现 nvm/fvm `known_fail`，owner「transpose of the cut's backward half」）——那一步是 1123 的读法/切法（card 1123 do：transpose 调 computed 函数值，cube/linear 同形），不是 958 这块。958 的 `after` 加 `C-1216-1123`；1123 摘掉 `grad_vjp_g_linear` 的 known_fail 后即可关 958。

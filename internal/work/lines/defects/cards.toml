@@ -2,7 +2,7 @@
 id = "C-1216-958"
 do = "grad_vjp_g_linear 收尾：split 越切口（946）之后的新墙——jvp 前向规则缺 tensor:pick_at（`transforms: jvp has no rule for tensor:pick_at`，rulesets.jvp::linear_read<f32>，jvp.cml:1243，cause=rule）；补规则或按规格给出不该如此。"
 done = "grad_vjp_g_linear 四后端绿摘 known_fail（原负例→正例）；不靠放宽；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-after = ["C-1216-1029"]
+after = ["C-1216-1029", "C-1216-1123"]
 
 [[card]]
 id = "C-1216-1110"
