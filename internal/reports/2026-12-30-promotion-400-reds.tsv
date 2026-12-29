@@ -1,8 +1,6 @@
-# 47 failed in this layer; 0 taken in as known; 48 left in this table, 1 not read here and carried from the baseline
+# 38 failed in this layer; 0 taken in as known; 40 left in this table, 2 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
-compile.diag_json	pass_internal_error_stage	assertion	verification exited 1
-compile.module_imports	imports.d6_rgir_port_names	assertion	verification exited 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
@@ -26,16 +24,10 @@ modules.onnx_loop_collect	loop_collect_for_scan_output_shape	exit	expected exit 
 modules.onnx_loop_collect	loop_collect_for_while_stops_early	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
-modules.rules_quant	rules.quant_int8_weight_by_name.fvm	exit	expected exit 0, got exit 1
-modules.rules_quant	rules.quant_int8_weight_by_name.nvm	exit	expected exit 0, got exit 1
-modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.fvm	assertion	stdout does not contain 'bound max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.02'
-modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.nvm	assertion	stdout does not contain 'bound max_abs_diff=0.023818897637795544 rewrites=1 fired=yes tol=0.02'
 modules.tiles	gpu_scope.placement_without_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
-opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	assertion	stdout does not contain 'IndexOutOfRange'
-opt.generic	broken_graph.commit_validation	assertion	verification exited 1
+opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
-opt.screens	generic.effect_order_folded	exit	expected exit 0, got exit 1
 runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'
 runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expected exit 0, got exit 1
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	exit	expected exit 1, got exit 0
