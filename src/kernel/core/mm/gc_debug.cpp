@@ -25,6 +25,12 @@ void GenerationalAllocatorWithGC::configureDebug(DebugConfig config) {
     std::lock_guard<std::mutex> lock(mutex_);
     debugConfig_                = config;
     recordLayouts_              = recordLayouts_ || config.verifyBeforeGC || config.verifyAfterGC;
+    // A diagnostic that walks the values, or runs a stress collection from an allocation, needs
+    // every value allocation to be exclusive with that walk: the count path then takes the
+    // allocator lock, as the mark-sweep path does.
+    countLocked_ = countMode_ && (heapLimitBytes_ != 0 || config.stressEveryNAllocations != 0 ||
+                                  config.stressEveryNSafepoints != 0 || config.verifyBeforeGC ||
+                                  config.verifyAfterGC || config.checkMarks || config.checkCounts);
     pendingSafepointCollection_ = CollectionKind::None;
     explicitCollectionPending_.store(false, std::memory_order_relaxed);
     // GC stress deliberately turns normal safepoints into collection opportunities. Keep the
@@ -47,7 +53,16 @@ GenerationalAllocatorWithGC::RuntimeStats GenerationalAllocatorWithGC::stats() c
     result.elderBudgetBytes      = elderBudget_;
     result.elderBlockLiveBytes   = elderBlockLiveBytes_;
     result.elderBlockBudgetBytes = elderBlockBudget_;
-    {
+    if (countMode_) {
+        // Count mode's values live in the count space, and their large ones in the large-object
+        // space: the elder reading is the count space's pages and segments, so a statistics line
+        // says what this mode holds instead of the empty elder free list.
+        const GradedReadings count = countValues_.readings();
+        result.elderLiveBytes      = count.handedOutBytes;
+        result.elderReservedBytes  = count.mappedBytes;
+        result.elderSegments       = count.segments;
+        result.elderBytesAllocated = count.requestedBytes;
+    } else {
         const SpaceUsage elder    = elderGenSpace_.usage();
         result.elderReservedBytes = elder.reservedBytes;
         result.elderSegments      = elder.segments;
@@ -212,6 +227,11 @@ bool GenerationalAllocatorWithGC::knownObjectPointer(
     }
     if (autoRegionContainsPayload(elderGenSpace_, object, "auto.elder", issues, path) ||
         autoRegionContainsPayload(largeObjSpace_, object, issues, path)) {
+        return true;
+    }
+    // Count mode's values live in the count space: the verification walk reaches them the same
+    // way it reaches the elder space's.
+    if (countMode_ && countValues_.contains(object)) {
         return true;
     }
 

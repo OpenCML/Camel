@@ -68,17 +68,17 @@ namespace {
 
 namespace type = camel::core::type;
 
-/// Whether a managed space holds the word: the value heap's two spaces while the heap exists, and
-/// the compiler's spaces: graph space for its graphs, permanent space for its types and layouts,
-/// and metadata space, whose blocks the compile-time static values live in (a graph arena, or a
-/// frozen graph arena, hands out its objects there and marks them static storage). The heap
-/// verifier proves a pointer names an object by the same question (`knownObjectPointer`,
-/// camel/core/mm/gen.h).
+/// Whether a managed space holds the word: the value heap's spaces while the heap exists (the
+/// count space in Count mode, the elder space otherwise, and the large-object space in both:
+/// `valueSpaceHolds`), and the compiler's spaces: graph space for its graphs, permanent space for
+/// its types and layouts, and metadata space, whose blocks the compile-time static values live in
+/// (a graph arena, or a frozen graph arena, hands out its objects there and marks them static
+/// storage). The heap verifier proves a pointer names an object by the same question
+/// (`knownObjectPointer`, camel/core/mm/gen.h).
 bool managedSpaceHolds(slot_t slot) {
     void *pointer = reinterpret_cast<void *>(static_cast<uintptr_t>(slot));
     if (camel::core::mm::autoSpaceExists()) {
-        const auto &heap = camel::core::mm::autoSpace();
-        if (heap.elderGenSpace().contains(pointer) || heap.largeObjSpace().contains(pointer)) {
+        if (camel::core::mm::autoSpace().valueSpaceHolds(pointer)) {
             return true;
         }
     }

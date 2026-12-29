@@ -50,13 +50,24 @@ GrowableFreeListAllocator &metaSpace();
 GrowableFreeListAllocator &graphSpace();
 GrowableBumpAllocator &permSpace();
 
-/// The data block space (core/mm/block.h). A non-moving free-list space, like the meta space:
-/// a data pointer handed to a kernel, DLPack or Python stays valid until the last reference
-/// drops. Its limit is `--spaces block_mb=<megabytes>` (default 2048 MB), chosen before the space
-/// exists; like the other space limits it only catches a runaway allocation, and a program that
-/// builds several large models in one process legitimately needs it higher.
+/// The data block space (core/mm/block.h). A size-classed space of 64-KiB pages, like the meta
+/// space never moving: a data pointer handed to a kernel, DLPack or Python stays valid until the
+/// last reference drops. Its limit is `--spaces block_mb=<megabytes>` (default 2048 MB), chosen
+/// before the space exists; like the other space limits it only catches a runaway allocation, and
+/// a program that builds several large models in one process legitimately needs it higher.
 constexpr size_t kDefaultBlockSpaceLimitBytes = 2048 * MB;
-GrowableFreeListAllocator &blockSpace();
+BlockSpace &blockSpace();
+
+/// What the count collector's value space has done (pages held -- what the heap limit counts --
+/// segments mapped, locks taken, blocks handed out). Meaningful only under `--gc kind=count`; the
+/// space holds nothing under mark-sweep, where the elder free list and the large-object space do.
+GradedReadings countValueSpaceReadings();
+/// What the data block space has done: the graded part's readings.
+GradedReadings blockSpaceReadings();
+/// Run exit: drains the caches and gives the empty pages and the pooled segments back to the OS,
+/// drops the large-object caches, and reports what a space still holds. Called once by the CLI's
+/// exit path after the values are finalized and the foreign resources disposed of.
+void releaseSpacesAtExit();
 
 /// Selects the limit of the block space for this process (`--spaces block_mb`). It has to be called
 /// before the block space is first used; it returns false, and changes nothing, when that has
