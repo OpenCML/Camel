@@ -1,0 +1,24 @@
+// The argument position is the third place a block's type comes from, and the parameter
+// declaration is where it is written: a parameter that expects a value (`int`) states no
+// function type for an edit block to take, so the block handed to it is refused where the
+// argument stands, naming what the parameter expects. Nothing runs or commits.
+func takes_value(g: int) => int {
+    return g
+}
+
+func declares_a_plain_value(f: (x: int) => int) => int {
+    return takes_value(edit d from f {
+        print("BODY RAN")
+        42
+    })
+}
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func main() => int {
+    let g = declares_a_plain_value(inc)
+    print("AFTER THE BLOCK")
+    return g
+}

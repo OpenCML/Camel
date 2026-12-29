@@ -237,6 +237,15 @@ case = "../../../cases/compile/edit_view/sec2_log_as_argument.cml"
 expect_no_diagnostics = true
 
 [[tests]]
+name = "editview.sec2_log_argument_not_a_function"
+desc = "The argument position states the block's type through the parameter declaration, and an edit block yields a function: a parameter that expects a value (`int`) refuses the block at compile time, naming what the parameter expects -- the same refusal the return position gives (`editview.block_type_not_a_function`), read where an argument's type is declared."
+case = "../../../cases/compile/edit_view/sec2_log_argument_not_a_function.cml"
+expect_exit = 1
+expect_stderr_contains = ["An edit block yields a function (the new type of the function it edits); this position expects int.", "sec2_log_argument_not_a_function.cml:10:24"]
+expect_diagnostic_name = "SemanticDiag::EditBlockTypeNotAFunction"
+expect_diagnostic_file = "sec2_log_argument_not_a_function.cml"
+
+[[tests]]
 name = "editview.argument_control_mismatch"
 desc = "The control for the argument position: a plain argument that does not match its parameter is still refused, as an argument mismatch of the call whose open callback makes it a resource-generic template, so the block's mark alone is what lets a block state its type in a parameter position."
 case = "../../../cases/compile/edit_view/argument_control_mismatch.cml"

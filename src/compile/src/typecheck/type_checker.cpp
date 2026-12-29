@@ -42,6 +42,7 @@
 #include "../const_eval.h"
 
 #include "body_reader.h"
+#include "camel/compile/block_position.h"
 #include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gct/stream_read.h"
 #include "camel/compile/gct/typed_tree.h"
@@ -7657,6 +7658,116 @@ struct TypeChecker::Impl {
         write(call, false);
     }
 
+    /// Whether `node` is a block's value (an edit or a view block): one call of the block's own
+    /// closure, the function node the graph tree marks with the block's kind (view 1, edit 2).
+    bool blockValueClosure(const gct::node_ptr_t &node, int *kind = nullptr) const {
+        if (node == nullptr || node->type() != gct::NodeKind::LINK || node->size() == 0 ||
+            node->at(0) == nullptr || node->at(0)->type() != gct::NodeKind::FUNC) {
+            return false;
+        }
+        const int blockKind = tree.blockKindOf(node->at(0));
+        if (blockKind == 0) {
+            return false;
+        }
+        if (kind != nullptr) {
+            *kind = blockKind;
+        }
+        return true;
+    }
+
+    /// A block that stands at a position which states its type takes the type the position states,
+    /// the same rule and the same function the graph builder reads where the block's head wrote no
+    /// type (`Builder::visitBlockHeaded`, `block_position.h`): the position itself is the block's
+    /// value, and an edit block's position must state a function. The graph tree gives the closure
+    /// its result at a typed `let`, a `return` and a written head; a call's declaration is chosen
+    /// after its arguments are walked, so the argument's position is the type the parameter
+    /// declaration states (blockArgumentPositions), and the block is given that type here before
+    /// the call is resolved.
+    void giveBlockPositionType(const gct::node_ptr_t &node, Type *position) {
+        int kind = 0;
+        if (!blockValueClosure(node, &kind) || position == nullptr || !isConcrete(position)) {
+            return;
+        }
+        Type *declared = node->at(0)->at(0) != nullptr ? node->at(0)->at(0)->dataType() : nullptr;
+        const auto *closureType = camel::core::type::asFunctionType(declared);
+        if (closureType != nullptr && closureType->hasExitType()) {
+            // The head wrote the type, or the position the graph tree already applied to the
+            // block (a typed `let`, a `return`): the head's declaration stands over the position,
+            // and the block keeps the type its walk computed.
+            return;
+        }
+        const BlockPositionValue place = blockValueAtPosition(kind == 2, position);
+        if (place.value != nullptr) {
+            recordType(node, place.value);
+        } else if (place.refusedAgainst != nullptr) {
+            diagnostics->of(SemanticDiag::EditBlockTypeNotAFunction)
+                .atOrigin(node->origin())
+                .commit(place.refusedAgainst->toString());
+        }
+    }
+
+    /// The position each block argument of a call fills, where the call's callee has one written
+    /// declaration and the argument is positional: the parameter the argument's index names states
+    /// the block's type before the call chooses its declaration (`use(edit d from f { ... })`).
+    /// A call through a value, an operator, a generic written with type arguments, a callee with
+    /// several declarations, and named, defaulted, spread or `with` arguments state no position
+    /// here; the call's own resolution then reads the argument as it was walked. The vector is
+    /// indexed like the call's children, null where no position is read.
+    std::vector<Type *> blockArgumentPositions(const gct::node_ptr_t &call) const {
+        std::vector<Type *> positions;
+        if (call == nullptr || call->size() < 2 || tree.argumentNamesOf(call) != nullptr) {
+            return positions;
+        }
+        bool hasBlock = false;
+        for (size_t i = 1; i < call->size() && !hasBlock; ++i) {
+            hasBlock = blockValueClosure(call->at(i));
+        }
+        if (!hasBlock) {
+            return positions;
+        }
+        gct::node_ptr_t target = call->at(0);
+        if (target == nullptr || target->type() == gct::NodeKind::WITH) {
+            return positions;
+        }
+        while (target->type() == gct::NodeKind::TAPP && target->size() > 0) {
+            target = target->at(0);
+        }
+        if (target == nullptr || target->type() != gct::NodeKind::DREF) {
+            return positions;
+        }
+        const std::string &name = target->name();
+        if (name.empty() || name.starts_with(camel::core::kBuiltinPrefix) ||
+            tree.typeArgsOf(target) != nullptr || isOperatorUse(target)) {
+            return positions;
+        }
+        std::vector<const gct::Node *> local;
+        const RowView row = rowForName(name, local);
+        if (!local.empty() || row.declarations.size() != 1) {
+            return positions;
+        }
+        const name::Declaration *declaration = row.declarations.front();
+        if (declaration == nullptr || declaration->signature == nullptr ||
+            declaration->kind != camel::compile::NameKind::Function || declaration->pass ||
+            declaration->operatorGroup) {
+            return positions;
+        }
+        const FunctionType *signature = declaration->signature;
+        if (signature->hasRest() || signature->hasWithRest() || signature->hasConstas() ||
+            signature->withTypesCount() != 0 || signature->normTypesCount() != call->size() - 1) {
+            return positions;
+        }
+        positions.assign(call->size(), nullptr);
+        for (size_t i = 1; i < call->size(); ++i) {
+            const gct::node_ptr_t &argument = call->at(i);
+            if (argument == nullptr || argument->type() == gct::NodeKind::SPRD ||
+                !blockValueClosure(argument)) {
+                continue;
+            }
+            positions[i] = signature->normTypeAt(i - 1);
+        }
+        return positions;
+    }
+
     /// Record the refusal of a lambda argument the call gives no position: the builder states it
     /// at the first parameter the position does not determine, exactly as it would state any
     /// other. The lambda's written type is read the way its walk read it.
@@ -8551,6 +8662,7 @@ struct TypeChecker::Impl {
     void walkLink(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
+            giveBlockPositionType(node, place.expected);
         }
         if (node->size() > 1 && node->at(0) != nullptr &&
             node->at(0)->type() == gct::NodeKind::DREF) {
@@ -8569,6 +8681,9 @@ struct TypeChecker::Impl {
                                       node->at(0)->type() == gct::NodeKind::FUNC &&
                                       node->at(0)->name().empty() &&
                                       !node->at(0)->decoratedBlock() && tree.isPipe(node);
+        // A block argument takes its type from the parameter declaration that fills it, before
+        // the call chooses its declaration (giveBlockPositionType).
+        const std::vector<Type *> blockPositions = blockArgumentPositions(node);
         for (size_t i = 0; i < node->size(); ++i) {
             if (i == 0 && pipeLambdaCallee) {
                 continue;
@@ -8576,9 +8691,10 @@ struct TypeChecker::Impl {
             const bool childBody =
                 node->at(i)->type() != gct::NodeKind::EXEC && place.atFunctionBody;
             const bool calleeWith = i == 0 && node->at(i)->type() == gct::NodeKind::WITH;
+            Type *expected        = i < blockPositions.size() ? blockPositions[i] : nullptr;
             walk(
                 node->at(i),
-                Place{nullptr, childBody, place.declaredExit, false, calleeWith, i > 0});
+                Place{expected, childBody, place.declaredExit, false, calleeWith, i > 0});
         }
         if (pipeLambdaCallee) {
             // The position of the pipe lambda's parameters: the arguments the pipe hands the
