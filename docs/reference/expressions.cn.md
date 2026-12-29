@@ -228,6 +228,22 @@ func hello(name: string) sync { println('hello', name) }
 - **资源子句**：`pure`、`uses S`、`uses var S`、`uses only […]`、`panic`（原则 3.3）。Camel 函数的资源由编译器推出。
 - 函数体前的 `sync` 使函数体成为同步块（[statements.cn.md](statements.cn.md) 第 6 节）。函数可以声明在模块顶层、命名空间里，也可以声明在块里；函数之间可以相互递归，不要求先声明后使用。
 - **默认值**：普通形参可以写默认值，`func scale(x: int, by: int = 2, rounds: int = 1) => int`。默认值是编译期常量表达式，在声明处求值一次，调用处补进图里；它不能读同一个声明的形参（`ParamDefaultNotConstant`），类型不合是 `ParamDefaultWrongType`；有默认值的形参之后的形参也必须有默认值（`ParamAfterDefault`）。函数值不携带默认值：`let g = scale` 之后 `g` 的每个形参都要自己给。
+- **写明了函数类型的位置用默认值补齐多出来的形参**：把声明的函数（或它的部分应用）按名字写在这样的位置上——实参、`with` 实参、带类型标注的绑定、返回值、字段、数组元素——它比那个类型多出来的形参都有默认值时，得到的函数值正是那个类型，多出来的形参取默认值。与手写一个转发的 lambda 同义：
+
+  ```camel
+  func apply(f: (x: int) => int, x: int) => int { f(x) }
+  apply(scale, 5)                        // 同 apply(func (x: int) => int { scale(x) }, 5)
+  let h: (x: int) => int = scale         // h(5) 是 10
+
+  with <strict: bool = false>
+  func tidy(f: (x: int) => int) => (x: int) => int { ... }
+  let t: (f: (x: int) => int) => (x: int) => int = tidy    // 同 tidy<strict: false>
+  ```
+
+  - 普通形参与 `with` 形参各自从左对应，多出来的是后面那些；其中有一个没有默认值就是类型不合，诊断点名这个形参。
+  - 只在需要时补：不补就合的位置不补，`let g = scale` 的类型仍是三个形参的那个。位置的类型还是类型参数时（`func id::<F>(f: F)`）没有写明的类型，也不补。
+  - 补的是名字直接指到的声明。已经是值的函数（形参、`let g = scale` 之后的 `g`、调用的结果）没有默认值可补。
+  - 重载选择先取不补就合的候选；一个都没有时才看补了才合的，那里仍有多个是歧义错误。
 
 ### 6.2 `with` 参数
 
