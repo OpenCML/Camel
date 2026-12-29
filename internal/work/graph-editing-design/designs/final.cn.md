@@ -1,6 +1,6 @@
 # 图编辑设计方案
 
-本文是图编辑（程序变换）的设计：用户怎样在 Camel 里写出"把程序改成什么样"，由谁执行，代价落在哪里。文中"原则 N.M"指 `docs/design/release/principles.cn.md`，"图编辑"指 `docs/design/graph-editing/README.cn.md`，"优化器设计"指 `docs/design/graph-native-optimizer/README.cn.md`，"图存储"指 `docs/design/graph-store/README.cn.md`；带多种写法的函数上各构造的理由与例子在同目录的 `writings-round.cn.md` 与 `writings-r2.cn.md`（两者冲突处以后者为准）；代码位置以 fsh-dev 为准。
+本文是图编辑（程序变换）的设计：用户怎样在 Camel 里写出"把程序改成什么样"，由谁执行，代价落在哪里。文中"原则 N.M"指 `docs/design/release/principles.cn.md`，"图编辑"指 `docs/design/graph-editing/README.cn.md`，"优化器设计"指 `docs/design/graph-native-optimizer/README.cn.md`，"图存储"指 `docs/design/graph-store/README.cn.md`；带多种写法的函数上各构造的理由与例子在归档仓库 `Camel-Archive/internal/work/graph-editing-design/designs/`（提交 53f95b3b1）的 `writings-round.cn.md` 与 `writings-r2.cn.md`（两者冲突处以后者为准）；代码位置以 fsh-dev 为准。
 
 ---
 
