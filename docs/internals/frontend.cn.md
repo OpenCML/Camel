@@ -76,7 +76,7 @@
 
 **导入与 `using namespace`。** 导入由内核的模块对象保存（`src/kernel/include/camel/core/module/module.h#Module`，`ImportLayer` 分 `Named` 与 `Ambient`），只绑定名字，不执行也不建节点；同名同签名的导入冲突在建函数体前报 `ImportNameConflict`。`using namespace` 只在所在的块里生效（旁表 `Tree::usingsOf`，构建器的栈 `usingFrames_`），重开同一命名空间块不带过前一块的 `using`；同一东西经几条路径到达只算一个，剩多个时参数类型两两不同的函数合成重载集，否则 `AmbiguousName`，措辞与动作只写在 `name_layers.h#reportAmbiguousName`。
 
-**模块的身份与查找。** 模块的身份是它解析到的文件，所以一个程序里可有两个同名模块；查找顺序（`src/kernel/include/camel/core/context/context.h#Context::resolveModulePath`）：导入方所在目录、模块根（`-I`，再 `CAMEL_PACKAGES`）、随安装的标准库。找不到报 `ModuleNotFound` 并列出试过的目录，找到但加载失败不再试别处。
+**模块的身份与查找。** 模块的身份是它解析到的文件，所以一个程序里可有两个同名模块；查找顺序（`src/kernel/include/camel/core/context/context.h#Context::resolveModulePath`）：导入方所在目录、模块根（`-I`，再 `CAMEL_PACKAGES`）、随安装的标准库。找不到报 `ModuleNotFound` 并列出试过的目录，找到但加载失败不再试别处。身份的拼法（`@entry/`、`@stdlib/`、`@<root>/`、`@file/`、`@builtin/`）在模块登记装载时算一次、存在模块上（`Module::identity`，`Context::moduleIdentity` 读同一处），不以旁表记，也不在调用处各自算：上下文固定的部分（入口目录、根与标准库根）第一次算身份时归一化一次，每个模块只归一化自己的路径一次。
 
 **不变式**：
 
