@@ -94,7 +94,7 @@
 #include "generics.h"
 #include "instantiation.h"
 #include "loop_types.h"
-#include "name_layers.h"
+#include "name_lookup.h"
 #include "name_table.h"
 #include "overload.h"
 #include "overload_binding.h"
@@ -1178,56 +1178,6 @@ struct TypeChecker::Impl {
     /// The local row a call/value/TAPP use starts from: the innermost local scope that holds the
     /// name, with the function or template nodes that scope declares under it. A local value
     /// binding stops the row with no candidates, as `lookupLocal` does.
-    /// The declarations a `using namespace` in force brings under `written`
-    /// (`Builder::throughUsing` for a namespace of this module): each opened namespace, relative to
-    /// the namespace the code is written in, joins with `written` to a top-level declaration of the
-    /// module. A function of a namespace is written at the module's top level under its qualified
-    /// name, so the table answers for it once the qualified name is formed; a qualified name the
-    /// module does not declare is left to the opened row.
-    bool usingNamespaceRow(const std::string &written, RowView &row) const {
-        const name::ModuleNames *table = names.find(&module);
-        if (table == nullptr) {
-            return false;
-        }
-        for (const std::vector<Reference> *frame : usingFrames_) {
-            if (frame == nullptr) {
-                continue;
-            }
-            for (const Reference &using_ : *frame) {
-                const std::string prefixed = using_.toString() + "::" + written;
-                for (size_t depth = namespacePath_.size() + 1; depth-- > 0;) {
-                    const std::string candidate =
-                        camel::compile::joinedName(namespacePath_, depth, prefixed);
-                    if (!declaresAtTopLevel(candidate)) {
-                        continue;
-                    }
-                    if (const auto functions = table->functions.find(candidate);
-                        functions != table->functions.end()) {
-                        for (const name::Declaration *declaration : functions->second) {
-                            if (declaration != nullptr) {
-                                row.declarations.push_back(declaration);
-                            }
-                        }
-                    }
-                    if (const auto generics = table->generics.find(candidate);
-                        generics != table->generics.end()) {
-                        for (const name::Declaration *declaration : generics->second) {
-                            if (declaration != nullptr) {
-                                row.declarations.push_back(declaration);
-                            }
-                        }
-                    }
-                    if (!row.declarations.empty()) {
-                        row.held = true;
-                        row.own  = false;
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
     RowView rowForName(const std::string &written, std::vector<const gct::Node *> &local) const {
         RowView row;
         // A condition read for a call from another module resolves its predicate where the
@@ -1291,21 +1241,7 @@ struct TypeChecker::Impl {
                 row.ownNative = true;
                 return row;
             }
-            const auto add = [&](const auto &found) {
-                for (const name::Declaration *declaration : found) {
-                    if (declaration != nullptr) {
-                        row.declarations.push_back(declaration);
-                    }
-                }
-            };
-            if (auto functions = table->functions.find(preludeName);
-                functions != table->functions.end()) {
-                add(functions->second);
-            }
-            if (auto generics = table->generics.find(preludeName);
-                generics != table->generics.end()) {
-                add(generics->second);
-            }
+            declarationsUnder(*table, preludeName, row.declarations);
             if (!row.declarations.empty()) {
                 row.held = true;
                 return row;
@@ -1323,93 +1259,57 @@ struct TypeChecker::Impl {
         }
         row.own = false;
 
-        for (auto head = headStack_.rbegin(); !foreign && head != headStack_.rend(); ++head) {
-            if (*head == nullptr) {
-                continue;
-            }
-            if (names.headAnswer(**head, written) != name::ExportAnswer::Entity) {
-                continue;
-            }
-            row.held                           = true;
-            const name::ModuleNames *headTable = names.find(head->get());
-            if (headTable == nullptr) {
+        if (!foreign) {
+            if (const auto *head = headExportingEntity(names, headStack_, written);
+                head != nullptr) {
+                row.held                           = true;
+                const name::ModuleNames *headTable = names.find(head);
+                if (headTable == nullptr) {
+                    return row;
+                }
+                // The head's own operator declarations are not in its declaration list
+                // (`exportedDeclarations` holds the value declarations); their group is read from
+                // the head module itself, as the caller's own layer reads the caller's groups.
+                row.owner = head;
+                for (const name::Declaration *declaration :
+                     headTable->exportedDeclarations(written)) {
+                    if (declaration != nullptr) {
+                        row.declarations.push_back(declaration);
+                    }
+                }
                 return row;
             }
-            // The head's own operator declarations are not in its declaration list
-            // (`exportedDeclarations` holds the value declarations); their group is read from the
-            // head module itself, as the caller's own layer reads the caller's groups.
-            row.owner = head->get();
-            for (const name::Declaration *declaration : headTable->exportedDeclarations(written)) {
-                if (declaration != nullptr) {
-                    row.declarations.push_back(declaration);
-                }
-            }
-            return row;
         }
 
-        for (const NameRowMeaning &meaning : rowsFrom(NameRow::ImportedByName)) {
-            switch (meaning.row) {
-            case NameRow::ImportedByName: {
-                const name::RowResult found =
-                    names.importedRow(*lookupModule, NameRow::ImportedByName, written, false);
-                if (found.status == name::RowResult::Status::Held) {
-                    row.held         = true;
-                    row.builtin      = found.builtin;
-                    row.imported     = !found.builtin;
-                    row.declarations = found.declarations;
-                    return row;
-                }
-                continue;
-            }
-            case NameRow::UsingNamespace:
-                if (!foreign && usingDepth_ > 0) {
-                    if (usingNamespaceRow(written, row)) {
-                        return row;
-                    }
-                    row.held   = true;
-                    row.opened = true;
-                    return row;
-                }
-                continue;
-            case NameRow::EveryImport: {
-                const name::RowResult found =
-                    names.importedRow(*lookupModule, NameRow::EveryImport, written, false);
-                if (found.status == name::RowResult::Status::Absent) {
-                    continue;
-                }
-                row.held         = true;
-                row.builtin      = found.builtin;
-                row.imported     = !found.builtin;
-                row.declarations = found.declarations;
-                return row;
-            }
-            case NameRow::AmbientImport: {
-                const name::RowResult found =
-                    names.importedRow(*lookupModule, NameRow::AmbientImport, written, false);
-                if (found.status == name::RowResult::Status::Absent) {
-                    continue;
-                }
-                row.held         = true;
-                row.builtin      = found.builtin;
-                row.imported     = !found.builtin;
-                row.declarations = found.declarations;
-                return row;
-            }
-            case NameRow::Prelude: {
-                const name::RowResult found =
-                    names.importedRow(*lookupModule, NameRow::Prelude, preludeName, false);
-                if (found.status != name::RowResult::Status::Held) {
-                    continue;
-                }
-                row.held         = true;
-                row.builtin      = true;
-                row.declarations = found.declarations;
-                return row;
-            }
-            default:
-                continue;
+        ImportRowAnswer usingAnswer;
+        const bool usingInForce = !foreign && usingDepth_ > 0;
+        if (usingInForce) {
+            usingAnswer.answered = true;
+            usingAnswer.held     = true;
+            if (!usingNamespaceRow(
+                    names,
+                    module,
+                    usingFrames_,
+                    namespacePath_,
+                    written,
+                    usingAnswer.declarations)) {
+                usingAnswer.opened = true;
             }
         }
+        const ImportRowAnswer answer = importRowAnswer(
+            names,
+            *lookupModule,
+            written,
+            preludeName,
+            usingInForce ? &usingAnswer : nullptr);
+        if (!answer.answered) {
+            return row;
+        }
+        row.held         = true;
+        row.builtin      = answer.builtin;
+        row.imported     = answer.imported;
+        row.opened       = answer.opened;
+        row.declarations = answer.declarations;
         return row;
     }
 
@@ -4705,20 +4605,6 @@ struct TypeChecker::Impl {
         return typeOfDeclaration(*declarations.front());
     }
 
-    Type *typeFromRow(const name::RowResult &row) const {
-        if (row.status != name::RowResult::Status::Held) {
-            return nullptr;
-        }
-        return typeFromDeclarations(row.declarations);
-    }
-
-    bool declaresAtTopLevel(const std::string &name) const {
-        if (const name::ModuleNames *table = names.find(&module); table != nullptr) {
-            return table->declaresAtTopLevel(name);
-        }
-        return false;
-    }
-
     /// The name the module row is asked under (`Builder::moduleLevelName`): a name a local scope
     /// declares is read as written; else the candidate the namespace chain from the innermost
     /// namespace out names, and the written name when none is declared at the top level.
@@ -4735,65 +4621,12 @@ struct TypeChecker::Impl {
     /// top level. `moduleLevelName` asks the local scopes first; a read that has asked them asks
     /// this half only.
     std::string moduleLevelNameOutsideLocal(const std::string &written) const {
-        std::string own         = written;
-        const std::string &self = module.name();
-        if (!self.empty() && own.starts_with(self + "::")) {
-            own.erase(0, self.size() + 2);
-        }
-        for (size_t depth = namespacePath_.size() + 1; depth-- > 0;) {
-            const std::string candidate = camel::compile::joinedName(namespacePath_, depth, own);
-            if (declaresAtTopLevel(candidate)) {
-                return candidate;
-            }
-        }
-        return written;
+        return moduleLevelNameOf(module, namespacePath_, written, names);
     }
 
-    /// The namespace path of a top-level declaration (`Builder::namespacesOf`): the tree's own
-    /// record when it has one, else the path its written name (or the first bound name of the
-    /// statement) states.
+    /// The namespace path of a top-level declaration (`Builder::namespacesOf`).
     std::vector<std::string> namespacesOf(const gct::node_ptr_t &node) const {
-        if (const std::vector<std::string> *path = tree.namespaceOf(node); path != nullptr) {
-            return *path;
-        }
-        std::string named =
-            node->type() == gct::NodeKind::DECL || node->type() == gct::NodeKind::FUNC ||
-                    node->type() == gct::NodeKind::NREF || node->type() == gct::NodeKind::DREF
-                ? node->name()
-                : std::string();
-        if (named.empty()) {
-            std::vector<std::string> bound;
-            name::collectTopLevelBoundNames(node, bound);
-            for (const std::string &candidate : bound) {
-                if (!pathOfName(candidate).empty()) {
-                    named = candidate;
-                    break;
-                }
-            }
-        }
-        return pathOfName(named);
-    }
-
-    /// The value type of a name the table lists as an operator group: a native function that also
-    /// stands as the module's operator for its own name (`nodes(d: Graph) => Node[]`). Its one
-    /// declaration's signature is the type a value use of the name has; a group of several
-    /// overloads has no one type, and a declaration with an open or rest signature no stated one.
-    Type *typeOfOperatorValue(const name::Declaration &decl) const {
-        if (decl.when != nullptr || decl.pass || decl.module == nullptr) {
-            return nullptr;
-        }
-        const name::ModuleNames *declaring = names.find(decl.module);
-        if (declaring == nullptr || declaring->decoratedNames.contains(decl.name)) {
-            return nullptr;
-        }
-        Type *signature = const_cast<camel::core::type::FunctionType *>(decl.signature);
-        auto *funcType  = camel::core::type::asFunctionType(signature);
-        if (funcType == nullptr || !isConcrete(signature) || !funcType->hasExitType() ||
-            !isConcrete(funcType->exitType()) || funcType->hasRest() || funcType->hasConstas() ||
-            funcType->hasWithRest()) {
-            return nullptr;
-        }
-        return signature;
+        return namespacePathOf(tree.namespaceOf(node), node);
     }
 
     /// Whether the module's own declarations answer for `preludeName` (`moduleLevelName`'s
@@ -4817,7 +4650,7 @@ struct TypeChecker::Impl {
         if (table->operators.contains(preludeName)) {
             const auto &group = table->operators.at(preludeName);
             type              = group.size() == 1 && group.front() != nullptr
-                                    ? typeOfOperatorValue(*group.front())
+                                    ? operatorValueType(*group.front(), names)
                                     : nullptr;
             return true;
         }
@@ -4882,67 +4715,32 @@ struct TypeChecker::Impl {
         }
         /// The BlockHead row (`resolveValueName`'s BlockHead case): the innermost head whose
         /// module exports the name as a value answers; a head that exports a tag does not.
-        for (auto head = headStack_.rbegin(); head != headStack_.rend(); ++head) {
-            if (*head == nullptr) {
-                continue;
-            }
-            if (names.headAnswer(**head, written) != name::ExportAnswer::Entity) {
-                continue;
-            }
-            const name::ModuleNames *headTable = names.find(head->get());
+        if (const auto *head = headExportingEntity(names, headStack_, written); head != nullptr) {
+            const name::ModuleNames *headTable = names.find(head);
             if (headTable == nullptr) {
                 return nullptr; // a C++ head module: its entity has no declaration to type
             }
             return typeFromDeclarations(headTable->exportedDeclarations(written));
         }
-        for (const NameRowMeaning &meaning : rowsFrom(NameRow::ImportedByName)) {
-            switch (meaning.row) {
-            case NameRow::ImportedByName: {
-                const name::RowResult row =
-                    names.importedRow(module, NameRow::ImportedByName, written, false);
-                if (row.status == name::RowResult::Status::Held) {
-                    return typeFromRow(row);
-                }
-                continue;
-            }
-            case NameRow::UsingNamespace:
-                // A `using namespace` in force opens names this stage does not read yet: the
-                // builder may take one from this module or an import, so the lookup stops here.
-                if (usingDepth_ > 0) {
-                    return nullptr;
-                }
-                continue;
-            case NameRow::EveryImport: {
-                const name::RowResult row =
-                    names.importedRow(module, NameRow::EveryImport, written, false);
-                if (row.status == name::RowResult::Status::Absent) {
-                    continue;
-                }
-                return typeFromRow(row); // held, with or without an exported value: stops here
-            }
-            case NameRow::AmbientImport: {
-                const name::RowResult row =
-                    names.importedRow(module, NameRow::AmbientImport, written, false);
-                if (row.status == name::RowResult::Status::Absent) {
-                    continue;
-                }
-                return typeFromRow(row);
-            }
-            case NameRow::Prelude: {
-                // The prelude's entity is the prelude's export of the module-qualified name; a
-                // prelude that is this module itself answers nothing (`preludeEntity`).
-                const name::RowResult row =
-                    names.importedRow(module, NameRow::Prelude, preludeName, false);
-                if (row.status != name::RowResult::Status::Held) {
-                    continue;
-                }
-                return typeFromRow(row);
-            }
-            default:
-                continue;
-            }
+        ImportRowAnswer usingAnswer;
+        const bool usingInForce = usingDepth_ > 0;
+        if (usingInForce) {
+            // A `using namespace` in force opens names this stage does not read yet: the builder
+            // may take one from this module or an import, so the lookup stops here.
+            usingAnswer.answered = true;
+            usingAnswer.held     = true;
+            usingAnswer.opened   = true;
         }
-        return nullptr;
+        const ImportRowAnswer answer = importRowAnswer(
+            names,
+            module,
+            written,
+            preludeName,
+            usingInForce ? &usingAnswer : nullptr);
+        if (!answer.answered) {
+            return nullptr;
+        }
+        return answer.entity ? typeFromDeclarations(answer.declarations) : nullptr;
     }
 
     /// The answers one value name read needs, resolved once: the module-level name the rows are
@@ -4983,15 +4781,7 @@ struct TypeChecker::Impl {
         if (conditionModule_ != nullptr && conditionModule_ != &module) {
             return nullptr;
         }
-        for (auto head = headStack_.rbegin(); head != headStack_.rend(); ++head) {
-            if (*head == nullptr) {
-                continue;
-            }
-            if (names.headAnswer(**head, name) == name::ExportAnswer::Entity) {
-                return head->get();
-            }
-        }
-        return nullptr;
+        return headExportingEntity(names, headStack_, name);
     }
 
     /// The value type of a name a module layer holds as an entity without a value declaration: a
