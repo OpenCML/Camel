@@ -1419,3 +1419,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **1040（lane-loop-delivery）**：换底 `040def3bf9`（底 `ffdd73d363`；26 文件 +728/−217；range-diff 四笔）；33 份点名计划一趟合并（含 2 条既有红在 400 表内、按名比不算 NEW）；排队等待中。
 - **老枝删（lane-reds-448 确认，均 1084/1118/1086 归因遗留、卡已闭）**：`lane/C-1216-revert-1084`=`ce5073fcaa`、`-1084-1118`=`48ed9282fb`、`-1086`=`06752e08b4`、`-1118`=`a29dbd1d2b`；空枝 `lane/C-1216-1178-oper-runtime-g`（=83b140845a，0 笔）亦删；`git branch -D`、未推远端。
 - **D-1230-33 验过**（前条已记）：fsh-dev `96290a3783` 落 `785f5ab18b5b`；`[ENDED]` 出现。
+
+## 2026-12-30T05:10+08:00 D-1230-34：省编译位；队列 7 个重审只撤 1166
+- **三条**：① 1166 底上已修旧红，不换底不重跑 23 计划、不另编干净基线 → 留 `a5016` 读数＋只补一趟 `-Changed`（对 400 表），five.py 与 1128 合到一次量；② **换底只在落后>100／有冲突／别人改到同处代码才重编重测**，其余只报 range-diff 与 merge-tree；③ 同一份安装能答的问题并一趟问；持锁后探测已有 `skip_unless` 上限不再加；1159 裁定、1184 不动 DREF 同意。
+- **队列重审（merge-seat-2 05:08 只读清单）**：等槽 5 个——**1166（call-record run 37936-20261230045422，换底重跑、落后 2、无冲突、不同码 → 撤，已让 lane-fact-layer `-Cancel`）**；1123（wait-fallback，`-RunCamel --trace` 诊断、落后 99）、1181（prl-each，解禁后重测、落后 9）、**1176**（jvp-split，`62bae0f951` 新修产物＋新 case/plan，不是换底）、**1184**（agree-red，`c268b50c73` 新修＋新 case/plan，不是换底）→ **留**；已拿槽的 tidy-775（1040，746 targets 在编）、fn-values-r2（1154，量的是换底前 04:31 快照、新内容）→ 留；fn-values（1160 全后端点名读数 417/898 在编）→ 留。
+- 1183 快车道 05:08:21 起（`no compile: none of the batch's 3 file(s)…`）。
