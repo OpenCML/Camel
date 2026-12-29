@@ -862,6 +862,20 @@ void GraphDraft::removeClosureNode(gc_node_ref_t id) {
     noteOriginalPorts();
     ++mutations_;
     std::erase(closureNodes_, id);
+    // The capture ports and the closure type are one list read twice (the commit seal checks the
+    // count and the types). A specialization that bakes a capture into a constant erases its port,
+    // so the type has to lose the same slot: rebuild it from the ports that remain.
+    if (closureType_ != nullptr) {
+        std::vector<camel::core::type::Type *> types;
+        types.reserve(closureNodes_.size());
+        for (gc_node_ref_t port : closureNodes_) {
+            const DraftNodeHeader *header = this->header(port);
+            types.push_back(header != nullptr ? header->dataType : nullptr);
+        }
+        closureType_ = closureNodes_.empty()
+                           ? nullptr
+                           : camel::core::type::TupleType::create(std::move(types));
+    }
 }
 
 void GraphDraft::appendUniqueNodeRef(std::vector<gc_node_ref_t> &refs, gc_node_ref_t id) {

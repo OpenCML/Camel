@@ -913,19 +913,14 @@ class CmlPrinter {
                 fail(camel::runtime::kInvalidNodeRef, "a lambda with 'with' parameters");
             }
             // A `with` parameter is a source parameter: it is named by the function type, and a
-            // direct call gives it in `<...>`. The rest of the context inputs are module values
-            // the function reads, which a source call does not write.
-            const size_t withCount = type->withTypesCount();
-            const auto withPorts   = graph->withPorts();
-            for (size_t i = 0; i < withPorts.size(); ++i) {
-                if (i < withCount) {
-                    continue;
-                }
+            // direct call gives it in `<...>`. A graph's captures are its capture ports; each is a
+            // module value the function reads, which a source call does not write.
+            for (const gc_node_ref_t portRef : graph->closureNodes()) {
                 const camel::passes::gir::PortInfo info =
-                    camel::passes::gir::portInfo(graph, withPorts[i]);
+                    camel::passes::gir::portInfo(graph, portRef);
                 if (!topLevelNames_.contains(info.name) && !lambda) {
                     fail(
-                        withPorts[i],
+                        portRef,
                         std::format("it reads '{}', which is not a top-level name", info.name));
                 }
             }

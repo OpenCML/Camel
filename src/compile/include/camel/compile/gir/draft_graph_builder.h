@@ -176,7 +176,6 @@ class DraftGraphBuilder {
     camel::core::type::TupleType *closureType() const { return draft().closureType(); }
     bool hasFrameLayout() const { return draft().hasFrameLayout(); }
     size_t frameSize() const { return draft().frameSize(); }
-    bool parameterized() const { return parameterized_; }
     /// Whether a cache hit left this declaration graph a placeholder, and the unit whose hit did:
     /// the unit's function bodies are not built here but loaded into the program after it is
     /// encoded, at the declarations' numbers. Empty for every graph that is not one.
@@ -193,7 +192,6 @@ class DraftGraphBuilder {
     /// The enclosing graph while it is alive, empty when there is none or it is gone. The outer
     /// graph owns its subgraphs; this link does not own it back.
     graph_ptr_t outerGraph() const { return outerGraph_.lock(); }
-    void setParameterized(bool parameterized) { parameterized_ = parameterized; }
     template <typename T, std::size_t Index> T *getExtra() const { return extras_.get<T, Index>(); }
     template <typename T, std::size_t Index> void setExtra(T *ptr) const {
         extras_.set<T, Index>(ptr);
@@ -440,7 +438,6 @@ class DraftGraphBuilder {
     /// The enclosing graph holds its subgraphs through `subGraphs_`; keeping this link weak is
     /// what lets the enclosing graph go once the builder that built them is gone.
     std::weak_ptr<DraftGraphBuilder> outerGraph_;
-    bool parameterized_ = false;
     /// The unit whose cache hit left this declaration graph without a body (see
     /// markCachedPlaceholder): empty until a hit marks it, and never cleared, since a hit unit's
     /// graph is never built from source in this program.

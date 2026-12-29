@@ -353,8 +353,8 @@ void FunctionEmitter::collectParameters(Member &member) {
                 group_.empty() ? locals_.unique(base) : locals_.unique(member.name + "_" + base),
                 type});
     };
-    // The order of the arguments of a direct call: the normal ones, then the `with` ones
-    // (declared, then captures), as a FUNC node lists its inputs.
+    // The order of the arguments of a direct call: the normal ones, then the `with` ones, then the
+    // capture ports, as a FUNC node lists its inputs.
     for (gc_node_ref_t port : graph->view().ports(PortGroup::Normal)) {
         add(port, "a parameter");
     }
@@ -367,30 +367,24 @@ void FunctionEmitter::collectParameters(Member &member) {
 }
 
 std::string FunctionEmitter::parameterName(const GCGraph *graph, gc_node_ref_t port) {
-    // The names are those of the declared parameters: the `with` ones, then the others; ports
-    // after the declared `with` ones are captures, named by what they capture (as
-    // src/stdlib/std/gir/dot/graphviz.cpp names them).
+    // The names are those of the declared parameters: the `with` ones, then the others; a capture
+    // is a capture port, named by what it captures (as src/stdlib/std/gir/dot/graphviz.cpp names
+    // it).
     const auto *type = graph->view().funcType();
     if (type == nullptr) {
         return "arg";
     }
     const auto captured    = graph->captureNames();
     const size_t withPorts = graph->view().ports(PortGroup::Context).size();
-    const size_t withCount = graph->closureNodes().empty() && captured.size() <= withPorts
-                                 ? withPorts - captured.size()
-                                 : withPorts;
     std::optional<size_t> argIndex;
     for (size_t i = 0; i < withPorts; ++i) {
         if (graph->view().ports(PortGroup::Context)[i] == port) {
-            if (i >= withCount) {
-                return cppIdentifier(camel::core::symbolText(captured[i - withCount]));
-            }
             argIndex = i;
         }
     }
     for (size_t i = 0; !argIndex && i < graph->view().ports(PortGroup::Normal).size(); ++i) {
         if (graph->view().ports(PortGroup::Normal)[i] == port) {
-            argIndex = withCount + i;
+            argIndex = withPorts + i;
         }
     }
     if (argIndex && *argIndex < type->argNamesCount() && !type->argNameAt(*argIndex).empty()) {
@@ -1113,9 +1107,9 @@ void FunctionEmitter::lowerCall(
     }
     std::vector<std::string> args;
     // The type each argument fills, in the order a direct call lists them: the normal ports' types,
-    // then the `with` ports' -- the ports, and not the callee's declared parameter list
-    // (`funcType()`), because those two disagree exactly where a writer using the declared list
-    // would be wrong.
+    // then the `with` ports', then the capture ports' -- the ports, and not the callee's declared
+    // parameter list (`funcType()`), because those two disagree exactly where a writer using the
+    // declared list would be wrong.
     //
     // A specialization that binds a value erases the formal from the copy and drops the argument
     // from the call, and the copy's declared parameter list keeps the erased position: it is
@@ -1131,7 +1125,9 @@ void FunctionEmitter::lowerCall(
     // definition by construction; a callee whose type and ports agree is unaffected.
     std::vector<const Type *> parameters;
     for (const auto ports :
-         {callee->view().ports(PortGroup::Normal), callee->view().ports(PortGroup::Context)}) {
+         {callee->view().ports(PortGroup::Normal),
+          callee->view().ports(PortGroup::Context),
+          callee->view().ports(PortGroup::Capture)}) {
         for (gc_node_ref_t port : ports) {
             const auto *node = callee->node(port);
             parameters.push_back(node != nullptr ? node->dataType() : nullptr);

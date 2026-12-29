@@ -839,10 +839,6 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // encode lays out.
         const std::vector<camel::compile::gir::graph_ptr_t> namedFunctionTargets =
             builder.buildNamedFunctionTargets();
-        // A capturing function graph of a cacheable unit is given the one shape a cache body
-        // carries (its captures as With parameters) before the encode below makes the runtime
-        // graphs the writer records.
-        builder.canonicalizeCacheableGraphs();
         directCalleeKeys = builder.environmentKeysByGraph();
         // The units compiled from source are encoded whole: a function nothing calls is still
         // part of its unit's output and a name its table holds, and a cache body read back names

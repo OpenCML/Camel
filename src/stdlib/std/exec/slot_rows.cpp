@@ -688,8 +688,8 @@ const char *slotRowsRefusalOf(
 /// a loop or an each whose shape the rows do not write, or a construction whose template is not a
 /// constant or whose slot list is not one constant per value is refused by name and keeps an empty
 /// table. For the rest the rows are the spec's rows:
-///   * a value made in this graph fills its own slot (`Make`); a formal port, a capture and a
-///     trailing `with` port arrive full; a branch's value is full at the merge, its arms having
+///   * a value made in this graph fills its own slot (`Make`); a formal port, a `with` port and a
+///     capture port arrive full; a branch's value is full at the merge, its arms having
 ///     installed their results there; a part of a packed call's value is a member read of it, its
 ///     own value at its own position; a join's terminal gate is full at the end of the segment
 ///     that hands the terminal out;
@@ -847,10 +847,10 @@ void planSlotRows(
     const auto slotRef = [](gc_data_idx_t slot) {
         return ExecPlan::SlotRef{.kind = Holder::FrameSlot, .index = static_cast<uint32_t>(slot)};
     };
-    // The slots a frame begins with full: the formals the caller hands over, the captures copied in
-    // from the function value, and a trailing `with` port. The copy is this frame's own reference,
-    // so each of them is dropped, moved or returned by the rules any other slot follows. Every
-    // other counted slot is empty at entry.
+    // The slots a frame begins with full: the formals the caller hands over (ordinary, `with` and,
+    // for a direct call, capture ports), and the captures an indirect call copies in from the
+    // function value. The copy is this frame's own reference, so each of them is dropped, moved or
+    // returned by the rules any other slot follows. Every other counted slot is empty at entry.
     for (const gc_node_ref_t port : graph.normPorts()) {
         if (port < nodeCount && incomingFormal[port] != 0 && valueIsCounted(graph.view(), port) &&
             plan.dataIndexByRef[port] != 0) {
@@ -1070,10 +1070,10 @@ void planSlotRows(
         }
         case camel::graph::NodeKind::Func:
         case camel::graph::NodeKind::Call: {
-            // Every argument -- a normal one, a `with` formal, a trailing `with` port -- is an
-            // install into the callee's formal; the callee's captures are copies the callee takes
-            // from the function value at its own entry. The function value of an indirect call is
-            // the one argument that is only read.
+            // Every argument -- a normal one, a `with` formal, a capture of a direct call -- is an
+            // install into the callee's formal; for an indirect call the callee's captures are
+            // copies it takes from the function value at its own entry. The function value of an
+            // indirect call is the one argument that is only read.
             const auto norm  = graph.normInputsOf(at);
             const auto with  = graph.withInputsOf(at);
             uint32_t ordinal = 0;

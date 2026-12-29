@@ -44,19 +44,14 @@ namespace sem = camel::core::sem;
 
 namespace camel::compile::gir {
 
-// Create a function-value node for a subgraph. When allowParameterization is
-// true, parametrizeClosure() may convert the subgraph's closure captures into
-// with parameters, which directly changes the subgraph's port structure. This
-// only happens during initial compilation while Graph is still the mutable
-// compile-time carrier.
 // Create a function-producing node for `graph` in the current owner graph.
 //
 // This helper is the canonical point where compile-time graph references become IR-level
 // dependencies. Every emitted FUNC node or static Function object must be backed by an explicit
 // dependency edge; a self-recursive graph lists itself as a dependency.
 //
-// When `allowParameterization=true`, unresolved closure captures may be rewritten into explicit
-// with-ports on the target graph. That mutation is only valid during the build phase.
+// The capture ports of a graph never change shape: a direct call hands their values as its
+// trailing context arguments, and a function value is their BIND (`createFuncDataNode`).
 node_handle_t Builder::valueNodeOf(const std::any &res) {
     if (res.type() == typeid(graph_ptr_t)) {
         return createFuncDataNode(any_cast<graph_ptr_t>(res), true, false);
@@ -273,21 +268,6 @@ node_handle_t Builder::addCallSite(const compile_graph_ptr_t &graph, Type *exitT
     return graph->addCallNode(exitType);
 }
 
-void Builder::parameterizeCallee(DraftGraphBuilder *callee) {
-    if (callee == nullptr || callee->parameterized()) {
-        return;
-    }
-    const std::vector<draft_node_ref_t> closureNodes(
-        callee->view().closureNodes().begin(),
-        callee->view().closureNodes().end());
-    for (draft_node_ref_t closureId : closureNodes) {
-        callee->edit().removeNormPort(closureId);
-        callee->edit().appendWithPort(closureId);
-        callee->edit().removeClosureNode(closureId);
-    }
-    callee->setParameterized(true);
-}
-
 node_handle_t
 Builder::staticFunctionValue(const compile_graph_ptr_t &owner, const compile_graph_ptr_t &graph) {
     // The one place a function value is made: the caller that makes one over a top-level function
@@ -317,11 +297,11 @@ Builder::bindFunctionValue(const compile_graph_ptr_t &owner, const compile_graph
     return owner->addBindNode(graph, graph->funcType(), refNodes);
 }
 
-node_handle_t Builder::createFuncDataNode(
-    const graph_ptr_t &graph, bool callableAsResult, bool allowParameterization) {
+node_handle_t
+Builder::createFuncDataNode(const graph_ptr_t &graph, bool callableAsResult, bool directCall) {
     GUARD(
-        !(callableAsResult && allowParameterization),
-        "Cannot enable both callableAsResult and allowParameterization options.");
+        !(callableAsResult && directCall),
+        "Cannot enable both callableAsResult and directCall options.");
     GUARD(currGraph_ != nullptr, "Current owner graph is null when creating a function node.");
     GUARD(graph != nullptr, "Target graph is null when creating a function node.");
     // Its captures are known once its body is built: a function of the top level is built
@@ -338,15 +318,18 @@ node_handle_t Builder::createFuncDataNode(
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     auto graphOrigin   = sourceContext ? graphOriginOf(graph) : camel::source::kInvalidOriginId;
     const bool hasClosure = !graph->view().closureNodes().empty();
-    const bool valued     = valuedGraphs_.contains(graph.get());
+    // A graph a unit cache hit left as a placeholder has its captures restored by name before the
+    // value is made: the placeholder carries the declared signature only, so the capture ports
+    // come with the loaded body. The restored captures are the ones the value closes over.
+    const auto captured = capturedValues_.find(graph.get());
+    const bool hasCaptures =
+        hasClosure || (captured != capturedValues_.end() && !captured->second.empty());
 
-    if (allowParameterization && (graph->parameterized() || !hasClosure || !valued)) {
-        // A direct call: a FUNC node. At the first one the callee's capture ports become
-        // with-ports after its declared ones (it is "parameterized"); every direct call then
-        // passes its captures as With inputs after the declared `with` arguments: linked as edges
-        // where the call is built (addCaptureSite) and placed there by the link step
-        // (linkCaptureSites).
-        parameterizeCallee(graph.get());
+    if (directCall) {
+        // A direct call: a FUNC node. The callee's captures are its capture ports; the call hands
+        // their values as its trailing context arguments, after the declared `with` arguments:
+        // linked as edges where the call is built (addCaptureSite) and placed there by the link
+        // step (linkCaptureSites).
         node_handle_t funcNode = addCallNodeOf(graph);
         addCaptureSite(funcNode, graph);
         bindGraphScopedFuncNodeDebug(
@@ -358,18 +341,8 @@ node_handle_t Builder::createFuncDataNode(
         return funcNode;
     }
 
-    if (callableAsResult && graph->parameterized() && graph->funcType()->hasExitType() &&
-        !capturedValues_[graph.get()].empty()) {
-        // A direct call has turned the captures of `graph` into with-parameters, which
-        // each direct call passes. A function value has no place for them: called through
-        // the value, the function read parameters nobody had set. The value is therefore
-        // that of a function which captures the same values and passes them on.
-        return createFuncDataNode(forwardingGraphOf(graph), true, false);
-    }
-
     // A function value. It carries the captures the graph has now, and the ones the graph takes
     // later: it is a site of the link step (linkCaptureSites), which appends those to its inputs.
-    valuedGraphs_.insert(graph.get());
     const bool bodyOpen = [&] {
         // A module function's body was built above (ensureFunctionBuilt), or came from the unit
         // cache as a finished body (BuildState::Built, with no bodyStates_ entry): its captures
@@ -383,38 +356,25 @@ node_handle_t Builder::createFuncDataNode(
         return state == bodyStates_.end() || state->second != BodyState::Built;
     }();
     node_handle_t valueNode = nullptr;
-    if (bodyOpen) {
-        // Its body is still being built (a value made in the recursive function itself, or a
-        // graph built outside the walk): the captures may still grow, so the value is a BIND node
-        // from the start, even with none; one that still has none once linked is the static
-        // function constant.
+    if (bodyOpen || hasCaptures) {
+        // A value of a graph with captures is their BIND. A value made while its body is still
+        // being built (a value of itself in its own body, or a graph built outside the walk) is a
+        // BIND from the start, even with none; one that still has none once linked is the static
+        // function constant. A graph a unit cache hit left as a placeholder closes over the
+        // captures its body records.
         valueNode = bindFunctionValue(currGraph_, graph);
-    } else if (!hasClosure) {
-        valueNode = staticFunctionValue(currGraph_, graph);
     } else {
-        valueNode = bindFunctionValue(currGraph_, graph);
+        valueNode = staticFunctionValue(currGraph_, graph);
     }
     ValueSite site;
     site.owner    = currGraph_;
     site.node     = valueNode;
     site.target   = graph;
     site.linked   = capturedValues_[graph.get()].size();
-    site.constant = !bodyOpen && !hasClosure;
+    site.constant = !bodyOpen && !hasCaptures;
     valueSites_.push_back(std::move(site));
-    node_handle_t resultNode = valueNode;
-    if (!callableAsResult) {
-        // A direct call of a graph whose value was made before: called through a value.
-        bool terminalSealed = false;
-        Type *exitType      = callExitTypeOf(graph, terminalSealed);
-        auto callNode       = addCallSite(currGraph_, exitType);
-        if (terminalSealed) {
-            terminalSealedValues_.insert(callNode);
-        }
-        linkNodes(LinkType::With, resultNode, callNode);
-        resultNode = callNode;
-    }
-    bindGraphScopedFuncNodeDebug(sourceContext, graphOrigin, unitIndexOf(graph), graph, resultNode);
-    return resultNode;
+    bindGraphScopedFuncNodeDebug(sourceContext, graphOrigin, unitIndexOf(graph), graph, valueNode);
+    return valueNode;
 }
 
 node_handle_t Builder::partialApplicationOf(node_handle_t target, const GCT::node_ptr_t &origin) {
@@ -812,80 +772,6 @@ node_handle_t Builder::ruleBindingValueOf(node_handle_t target, const GCT::node_
     node_handle_t value               = visitLinkNode(call);
     ruleBindingCallee_                = outerRuleBindingCallee;
     return value;
-}
-
-compile_graph_ptr_t Builder::forwardingGraphOf(const compile_graph_ptr_t &target) {
-    FunctionType *targetType = target->funcType();
-    // Its own type object (a graph completes its function type in place): the declared
-    // parameters and result of the target, and no captures yet.
-    FunctionTypeFactory factory;
-    factory.setExitType(targetType->exitType());
-    const auto nameAt = [&](size_t argIndex, const char *prefix, size_t i) {
-        return argIndex < targetType->argNamesCount() ? std::string(targetType->argNameAt(argIndex))
-                                                      : std::format("{}{}", prefix, i);
-    };
-    for (size_t i = 0; i < targetType->withTypesCount(); ++i) {
-        factory.addWithArg(
-            nameAt(i, "__w", i),
-            targetType->withTypeAt(i),
-            targetType->withIsVarAt(i));
-    }
-    for (size_t i = 0; i < targetType->normTypesCount(); ++i) {
-        factory.addNormArg(
-            nameAt(targetType->withTypesCount() + i, "__n", i),
-            targetType->normTypeAt(i),
-            targetType->normIsVarAt(i));
-    }
-    // The same parameters: the forwarder promises what the target promises.
-    factory.setResources(targetType->resources());
-    FunctionType *type = factory.build();
-
-    compile_graph_ptr_t graph = enterScope(type);
-    // No macro flag: a call through this forwarder is evaluated ahead of time exactly when the
-    // function it forwards is, which the callee's own graph answers (tag::declaresMacro on its
-    // exit node). Copying the answer here would be a second statement of one fact.
-    try {
-        auto sourceContext = context_ ? context_->sourceContext() : nullptr;
-        auto targetOrigin = sourceContext ? graphOriginOf(target) : camel::source::kInvalidOriginId;
-        if (sourceContext && targetOrigin != camel::source::kInvalidOriginId) {
-            sourceContext->debugMap().registerGraphOrigin(graph->graphId(), targetOrigin);
-            sourceContext->debugMap().registerUnitGraphOrigin(
-                unitIndexOf(graph),
-                static_cast<std::uint32_t>(camel::runtime::toValue(graph->graphId())),
-                targetOrigin);
-        }
-        bodyStates_[graph.get()] = BodyState::Open;
-        graph->addDependencyGraph(target);
-        // The call the target's direct callers make: the arguments, then the target's
-        // captures, which become captures of this graph: linked here as the call's `with` inputs
-        // (addCaptureSite), after the ports above.
-        node_handle_t call = addCallNodeOf(target);
-        for (draft_node_ref_t port : graph->view().withPorts()) {
-            linkNodes(LinkType::With, graph->view().ref(port), call);
-        }
-        for (draft_node_ref_t port : graph->view().normPorts()) {
-            linkNodes(LinkType::Norm, graph->view().ref(port), call);
-        }
-        addCaptureSite(call, target);
-        bindGraphScopedFuncNodeDebug(
-            sourceContext,
-            targetOrigin,
-            unitIndexOf(target),
-            target,
-            call);
-        // What the forwarder returns is what the target returns: its pack, when it has `var`
-        // parameters.
-        const draft_node_ref_t returned = nodeIdOf(call);
-        setGraphReturnFromResult(graph, nodeIdOf(call), returned, targetType->loweredExitType());
-        bodyStates_[graph.get()] = BodyState::Built;
-        registerBuiltBody(graph);
-    } catch (...) {
-        bodyStates_[graph.get()] = BodyState::Built;
-        leaveScope();
-        throw;
-    }
-    leaveScope();
-    return graph;
 }
 
 node_handle_t Builder::argumentNodeOf(const std::any &res, const GCT::node_ptr_t &origin) {

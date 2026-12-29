@@ -62,43 +62,26 @@ ExpansionCache &cacheOf(TransposeState &state) {
     return *state.expansions;
 }
 
-/// The ports of `code` that carry its `captures` captured values. A code only ever used as a value
-/// keeps them as closure ports; a code a direct call parameterized (`captures.cpp`) has them as
-/// `with` ports after its declared ones. One reading for the two shapes.
+/// The ports of `code` that carry its `captures` captured values: the graph's capture ports, in
+/// capture order (`callPortCount`). A graph that records captures has one capture port per capture.
 bool capturePortsOf(
     const rt::GCGraph *code, size_t captures, std::vector<gc_node_ref_t> &capturePorts,
     std::string &why) {
-    const FunctionType *const type = code->funcType();
-    const size_t declaredWiths     = type != nullptr ? type->withTypesCount() : 0;
-    const std::vector<gc_node_ref_t> closure(
-        code->closureNodes().begin(),
-        code->closureNodes().end());
-    const std::vector<gc_node_ref_t> withs(code->withPorts().begin(), code->withPorts().end());
-    if (captures == 0) {
-        if (!closure.empty()) {
-            why = "the-closure-has-captures-the-call-does-not-name";
-            return false;
-        }
-        return true;
+    const auto closure = code->closureNodes();
+    if (closure.size() != captures) {
+        why = captures == 0 ? "the-closure-has-captures-the-call-does-not-name"
+                            : "the-closure-has-no-port-for-its-captures";
+        return false;
     }
-    if (closure.size() == captures && withs.size() == declaredWiths) {
+    if (captures != 0) {
         capturePorts.assign(closure.begin(), closure.end());
-        return true;
     }
-    if (closure.empty() && withs.size() == declaredWiths + captures) {
-        capturePorts.assign(
-            withs.begin() + static_cast<std::ptrdiff_t>(declaredWiths),
-            withs.end());
-        return true;
-    }
-    why = "the-closure-has-no-port-for-its-captures";
-    return false;
+    return true;
 }
 
-/// The declared `with` and ordinary ports of `code`, with the captures removed from the list they
-/// stood in, in the order the signature names them. The signature and its port lists agree one to
-/// one; a code that declares a `()` parameter has no port for it and is refused rather than read
-/// one place off.
+/// The declared `with` and ordinary ports of `code`, in the order the signature names them. The
+/// signature and its port lists agree one to one; a code that declares a `()` parameter has no port
+/// for it and is refused rather than read one place off.
 bool declaredPortsOf(
     const rt::GCGraph *code, std::vector<gc_node_ref_t> &normPorts,
     std::vector<gc_node_ref_t> &withPorts, std::string &why) {
@@ -106,9 +89,6 @@ bool declaredPortsOf(
     normPorts.assign(code->normPorts().begin(), code->normPorts().end());
     withPorts.assign(code->withPorts().begin(), code->withPorts().end());
     const size_t declaredWiths = type != nullptr ? type->withTypesCount() : 0;
-    if (withPorts.size() > declaredWiths) {
-        withPorts.resize(declaredWiths);
-    }
     if (normPorts.size() != (type != nullptr ? type->normTypesCount() : 0)) {
         why = "the-closure-declares-a-unit-parameter";
         return false;
@@ -316,7 +296,7 @@ const ClosureExpansion *expandedCalleeOverBind(
     }
     if (callee->normPorts().size() != calleeType->normTypesCount() ||
         callee->withPorts().size() != calleeType->withTypesCount()) {
-        why = atWith ? "the-callee-has-a-capture-with-parameter"
+        why = atWith ? "the-callee-has-no-port-for-a-with-parameter"
                      : "the-callee-declares-a-unit-parameter";
         return nullptr;
     }

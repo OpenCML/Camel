@@ -58,16 +58,8 @@ using sem::ResultAlias;
 // -------------------------------------------------
 
 size_t declaredWithPorts(const camel::graph::Graph &graph) {
-    const camel::graph::GraphView &view = graph.view();
-    const auto with                     = view.ports(camel::graph::PortGroup::Context);
-    const std::size_t captured          = view.captureCount();
-    // A graph whose captures are closure ports holds none of them among its `with` ports, and a
-    // table longer than the list is not a graph the builder makes -- and must not underflow a
-    // count either. Both read as "every `with` port is declared".
-    if (!view.ports(camel::graph::PortGroup::Capture).empty() || captured > with.size()) {
-        return with.size();
-    }
-    return with.size() - captured;
+    // A graph's context ports are its declared `with` ports; the captures are its capture ports.
+    return graph.view().ports(camel::graph::PortGroup::Context).size();
 }
 
 std::optional<PortPlacement> portPlacement(const camel::graph::Graph &graph, gc_node_ref_t ref) {
@@ -78,16 +70,11 @@ std::optional<PortPlacement> portPlacement(const camel::graph::Graph &graph, gc_
             return PortPlacement{camel::graph::PortGroup::Capture, i};
         }
     }
-    const auto with       = view.ports(camel::graph::PortGroup::Context);
-    const size_t declared = declaredWithPorts(graph);
+    const auto with = view.ports(camel::graph::PortGroup::Context);
     for (size_t i = 0; i < with.size(); ++i) {
-        if (with[i] != ref) {
-            continue;
+        if (with[i] == ref) {
+            return PortPlacement{camel::graph::PortGroup::Context, i};
         }
-        // Past the declared ones, a `with` port is a capture, and its number is its position in
-        // the capture table -- not its index among the `with` ports.
-        return i < declared ? PortPlacement{camel::graph::PortGroup::Context, i}
-                            : PortPlacement{camel::graph::PortGroup::Capture, i - declared};
     }
     const auto norm = view.ports(camel::graph::PortGroup::Normal);
     for (size_t i = 0; i < norm.size(); ++i) {

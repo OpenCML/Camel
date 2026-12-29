@@ -2,20 +2,23 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * A capturing function graph has one shape in a cache body: its captures are With parameters.
- * The shape a program writes must not follow whether that program called the function directly.
+ * A capturing function graph has one shape in a cache body: its captures are its capture ports.
+ * The unit a program writes does not depend on whether that program only imports the module, calls
+ * the capturing function directly, or makes a function value of it.
  *
- * Two programs share one module whose function captures a top-level value of the module. In the
- * first case the first program only imports the module, so the function is never called there;
- * the second program calls it directly through another module's generic instance. In the reverse
- * case the first program makes a function value of it, and the second calls it directly. A
- * function value of a function without captures needs no closure ports: its unit is written and
- * read. A function value of a top-level function is a by-name constant: a function naming itself, a
- * pair of functions naming each other, and a function naming a top-level function of another unit
- * keep their units written and read. Each pair shares one cache root (`--cache-root-only
- * --cache-dir`): the answer of the cache off, the cold run and the warm run are compared byte for
- * byte, the hit is asserted where the container is read, and a unit that is not written says so by
- * the name of the graph that keeps it out.
+ * The case shares one module whose function captures a top-level value of the module. Three
+ * programs compile it cold into separate cache roots: one only imports the module, one makes a
+ * function value of the capturing function, and one calls it directly through another module's
+ * generic instance. The three written containers of the unit are compared byte for byte. Each
+ * writer's container is then read by a program of the other kind: the import-only writer's
+ * container by the direct call and by the value use, the value-using writer's container by the
+ * direct call, and the direct-call writer's container by the value use. A function value of a
+ * function without captures keeps its unit cached. A function value of a top-level function is a
+ * by-name constant: a function naming itself, a pair of functions naming each other, and a
+ * function naming a top-level function of another unit keep their units written and read. Each
+ * pair shares one cache root (`--cache-root-only --cache-dir`): the answer of the cache off, the
+ * cold run and the warm run are compared byte for byte, and the hit is asserted where the
+ * container is read.
  *
  * Run with `node test/tools/module-cache-capture-shape.test.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -76,6 +79,14 @@ function runOff(dir, entry) {
         env: { ...process.env, CAMEL_HOME: home },
         timeout: 180000,
     })
+}
+
+/** The one container a cache directory holds for the unit of source `stem`, or null. */
+function containerOf(cache, stem) {
+    const names = fs.existsSync(cache)
+        ? fs.readdirSync(cache).filter((name) => name.startsWith(`${stem}-`) && name.endsWith('.cmc'))
+        : []
+    return names.length === 1 ? fs.readFileSync(path.join(cache, names[0])) : null
 }
 
 function phaseRows(stderr) {
@@ -144,8 +155,85 @@ func main() sync {
 
 const ANSWER = '42\n'
 
+// 单形: the unit is written once whichever program writes it. The three programs compile it cold
+// into their own cache root and their containers of the unit are compared byte for byte. Each
+// writer's container is then read by the other two kinds of program, and the unit is a hit there.
+{
+    const dir = path.join(work, 'one-shape')
+    writeFiles(dir, {
+        lib: LIB,
+        other: OTHER,
+        direct: DIRECT,
+        import_only: IMPORT_ONLY,
+        value_use: VALUE_USE,
+    })
+    const cImport = path.join(dir, 'cmc-import')
+    const cValue = path.join(dir, 'cmc-value')
+    const cDirect = path.join(dir, 'cmc-direct')
+    const importCold = run(dir, cImport, ['--time-phases'], 'import_only.cml')
+    const valueCold = run(dir, cValue, ['--time-phases'], 'value_use.cml')
+    const directCold = run(dir, cDirect, ['--time-phases'], 'direct.cml')
+    const fromImport = containerOf(cImport, 'lib')
+    const fromValue = containerOf(cValue, 'lib')
+    const fromDirect = containerOf(cDirect, 'lib')
+    check(
+        'one-shape: the import-only, value-use and direct-call writers each compile the unit and print their answer',
+        importCold.status === 0 &&
+            importCold.stdout === '0\n' &&
+            valueCold.status === 0 &&
+            valueCold.stdout === ANSWER &&
+            directCold.status === 0 &&
+            directCold.stdout === ANSWER &&
+            namesOf(rowsOf(importCold.stderr, 'lib')).includes('gir') &&
+            namesOf(rowsOf(valueCold.stderr, 'lib')).includes('gir') &&
+            namesOf(rowsOf(directCold.stderr, 'lib')).includes('gir') &&
+            !/internal error/.test(valueCold.stderr) &&
+            !/internal error/.test(directCold.stderr),
+        `import exit ${importCold.status} stdout ${JSON.stringify(
+            importCold.stdout
+        )}, value exit ${valueCold.status} stdout ${JSON.stringify(
+            valueCold.stdout
+        )}, direct exit ${directCold.status} stdout ${JSON.stringify(directCold.stdout)}`
+    )
+    check(
+        'one-shape: the three writers write the unit byte for byte the same',
+        fromImport !== null &&
+            fromValue !== null &&
+            fromDirect !== null &&
+            fromImport.equals(fromValue) &&
+            fromImport.equals(fromDirect),
+        `lib containers: import ${fromImport ? fromImport.length : 'none'}, value ${
+            fromValue ? fromValue.length : 'none'
+        }, direct ${fromDirect ? fromDirect.length : 'none'} bytes`
+    )
+    const importByDirect = run(dir, cImport, ['--time-phases'], 'direct.cml')
+    const importByValue = run(dir, cImport, ['--time-phases'], 'value_use.cml')
+    const valueByDirect = run(dir, cValue, ['--time-phases'], 'direct.cml')
+    const directByValue = run(dir, cDirect, ['--time-phases'], 'value_use.cml')
+    const reads = [
+        ['the import-only writer read by the direct call', importByDirect],
+        ['the import-only writer read by the value use', importByValue],
+        ['the value-using writer read by the direct call', valueByDirect],
+        ['the direct-call writer read by the value use', directByValue],
+    ]
+    for (const [label, result] of reads) {
+        check(
+            `one-shape: ${label} hits the unit and prints the answer`,
+            result.status === 0 &&
+                result.stdout === ANSWER &&
+                !/internal error/.test(result.stderr) &&
+                namesOf(rowsOf(result.stderr, 'lib')).includes('cache.hit') &&
+                !namesOf(rowsOf(result.stderr, 'lib')).includes('gir'),
+            `exit ${result.status} stdout ${JSON.stringify(result.stdout)}, lib rows ${describe(
+                rowsOf(result.stderr, 'lib')
+            )} stderr ${result.stderr}`
+        )
+    }
+}
+
 // 甲: the import-only program writes the module first; the direct-call program then reads the
-// container. The body has the With shape, so the direct call's With argument finds its port.
+// container. The body's captures are its capture ports, so the direct call's trailing context
+// arguments find them.
 {
     const dir = path.join(work, 'import-only')
     writeFiles(dir, { lib: LIB, other: OTHER, direct: DIRECT, import_only: IMPORT_ONLY })
@@ -179,8 +267,8 @@ const ANSWER = '42\n'
     )
 }
 
-// 反向: the value-using program writes nothing for the unit (the function value holds the closure
-// shape); the later direct-call program compiles the unit from source and prints the same answer.
+// 反向: the value-using program writes the unit too, and the later direct-call and value-using
+// programs read it.
 {
     const dir = path.join(work, 'value-use')
     writeFiles(dir, { lib: LIB, other: OTHER, direct: DIRECT, value_use: VALUE_USE })
@@ -191,9 +279,6 @@ const ANSWER = '42\n'
     const second = run(dir, cache, ['--time-phases'], 'value_use.cml')
     const later = run(dir, cache, ['--time-phases'], 'direct.cml')
     const firstLib = rowsOf(first.stderr, 'lib')
-    const refused = firstLib.find(
-        (row) => row.name === 'cache.miss' && row.detail.includes('used as a function value')
-    )
     check(
         'value-use: the cache-off value use and the cache-off direct call print the answer',
         off.status === 0 && off.stdout === ANSWER && valueOff.status === 0 && valueOff.stdout === ANSWER,
@@ -202,33 +287,33 @@ const ANSWER = '42\n'
         } stdout ${JSON.stringify(valueOff.stdout)}`
     )
     check(
-        'value-use: the value-using program prints the answer, names the graph it does not cache, and writes nothing',
+        'value-use: the value-using program writes the unit and prints the answer',
         first.status === 0 &&
             first.stdout === ANSWER &&
             !/internal error/.test(first.stderr) &&
             namesOf(firstLib).includes('gir') &&
             !namesOf(firstLib).includes('cache.hit') &&
-            refused !== undefined &&
-            (refused ? refused.detail.includes('lib::f') : false),
+            firstLib.some((row) => row.name === 'cache.miss' && /no cache file/.test(row.detail)),
         `exit ${first.status} stdout ${JSON.stringify(first.stdout)}, lib rows ${describe(firstLib)}`
     )
     check(
-        'value-use: the second value-using program compiles the unit from source again, not from the cache',
+        'value-use: the second value-using program reads the unit from the cache and prints the answer',
         second.status === 0 &&
             second.stdout === ANSWER &&
-            namesOf(rowsOf(second.stderr, 'lib')).includes('gir') &&
-            !namesOf(rowsOf(second.stderr, 'lib')).includes('cache.hit'),
+            !/internal error/.test(second.stderr) &&
+            namesOf(rowsOf(second.stderr, 'lib')).includes('cache.hit') &&
+            !namesOf(rowsOf(second.stderr, 'lib')).includes('gir'),
         `exit ${second.status} stdout ${JSON.stringify(second.stdout)}, lib rows ${describe(
             rowsOf(second.stderr, 'lib')
         )}`
     )
     check(
-        'value-use: the later direct call compiles the unit from source and prints the answer',
+        'value-use: the later direct call reads the unit from the cache and prints the answer',
         later.status === 0 &&
             later.stdout === ANSWER &&
             !/internal error/.test(later.stderr) &&
-            namesOf(rowsOf(later.stderr, 'lib')).includes('gir') &&
-            !namesOf(rowsOf(later.stderr, 'lib')).includes('cache.hit'),
+            namesOf(rowsOf(later.stderr, 'lib')).includes('cache.hit') &&
+            !namesOf(rowsOf(later.stderr, 'lib')).includes('gir'),
         `exit ${later.status} stdout ${JSON.stringify(later.stdout)}, lib rows ${describe(
             rowsOf(later.stderr, 'lib')
         )} stderr ${later.stderr}`
@@ -347,8 +432,7 @@ func main() sync {
 
 // A function value of a top-level function of another unit is a by-name constant of the unit that
 // holds it: the body names the environment-table key, so the unit is written and read back instead
-// of being refused for a reference outside its graphs. With by-value references the holder unit had
-// no cache body at all.
+// of being refused for a reference outside its graphs.
 {
     const dir = path.join(work, 'cross-unit-value')
     writeFiles(dir, {

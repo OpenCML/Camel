@@ -78,13 +78,15 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// unit built, each with the instance key its manifest row carries and the identity that row
 /// prints. A graph's `localId` is its ordinal inside its own segment, and a callee names the
 /// segment and the ordinal of the graph it calls. The instance identity of a declared graph is
-/// empty, and a body whose segment 1 is empty is a one-segment body. Version 11 gives the body one
+/// empty, and a body whose segment 1 is empty is a one-segment body. Version 11 gave the body one
 /// capture shape for the graphs it carries at the top: every graph in its top-level segments that
-/// captures values takes them as With parameters (the shape a direct call gives a function graph),
-/// never as closure ports; a body with a capturing top-level graph in the other shape is refused
-/// by the reader, and a unit that has a function value of such a capturing graph is not written,
-/// because that graph keeps the shape the value needs. Version 12 names the type arguments of an
-/// instance key by the type's identity text
+/// captured values took them as With parameters, never as closure ports, and a unit that had a
+/// function value of such a capturing graph was not written. Version 16 writes a graph the way the
+/// program has it: a graph's captures are its capture ports, a direct call hands their values as
+/// trailing context arguments after the declared `with` ones, and the value that holds it is a BIND
+/// recording only the captured values in capture-port order; a version 15 body, which stored a
+/// top-level graph's captures as With parameters, is refused. Version 12 names the type arguments
+/// of an instance key by the type's identity text
 /// (`typeIdentityText`: a named type by its declaration's module identity and qualified name, not
 /// its printed name), so a cached body's instance keys are the keys a build of this version
 /// computes; a version 11 body names them by printed names and is refused. Version 13 names a unit,
@@ -106,9 +108,9 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// by its unit-local id. A nested graph
 /// that captures values keeps its capture ports: the value that holds it (a BIND) supplies the
 /// captured values in capture-port order and records nothing else, so the body carries their
-/// types and their order in the graph's closure type and resolves no nested capture by name. Only
-/// a capture of a top-level value by a top-level graph is named, by the module and the name the
-/// manifest gives it. Version 15 names such a capture by the value's declaration identity
+/// types and their order in the graph's closure type. A capture of a top-level value is also named,
+/// by the module and the name the manifest gives it, so a hit links the value before any body is
+/// built. Version 15 names such a capture by the value's declaration identity
 /// (`declarationIdentityText`: the module's identity and the value's name,
 /// `@entry/one/lib.cml::bias`) instead of the name a program shows (`lib::bias`), so two modules of
 /// one name are two values and a reader resolves the name with one lookup by module identity; a
@@ -119,7 +121,7 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// rather than a by-value one. A unit's function value may therefore name a graph of another unit,
 /// which the target program resolves through the key; version 14 bodies write every function
 /// constant by value and its block format has no by-name constant.
-inline constexpr std::uint32_t kBodyVersion = 15;
+inline constexpr std::uint32_t kBodyVersion = 16;
 
 /// How deep one graph may write graphs inside graphs: a unit whose nesting goes deeper is refused
 /// and compiles from source. The limit bounds the reader's recursion over the record; it is not a

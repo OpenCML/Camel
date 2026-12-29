@@ -418,12 +418,15 @@ std::vector<std::pair<FormalKind, gc_node_ref_t>>
 orderedDirectCallFormalNodes(const GCGraph *graph) {
     ASSERT(graph != nullptr, "Ordered direct-call formal collection requires a non-null graph.");
     std::vector<std::pair<FormalKind, gc_node_ref_t>> formals;
-    formals.reserve(graph->normPorts().size() + graph->withPorts().size());
+    formals.reserve(callPortCount(*graph));
     for (gc_node_ref_t ref : graph->normPorts()) {
         formals.emplace_back(FormalKind::Norm, ref);
     }
     for (gc_node_ref_t ref : graph->withPorts()) {
         formals.emplace_back(FormalKind::With, ref);
+    }
+    for (gc_node_ref_t ref : graph->closureNodes()) {
+        formals.emplace_back(FormalKind::Closure, ref);
     }
     return formals;
 }
@@ -432,12 +435,15 @@ std::vector<std::pair<FormalKind, gc_node_ref_t>>
 orderedDirectCallFormalNodes(const GraphTransaction &transaction) {
     const auto &draft = transaction.graph();
     std::vector<std::pair<FormalKind, gc_node_ref_t>> formals;
-    formals.reserve(draft.normPorts().size() + draft.withPorts().size());
+    formals.reserve(callPortCount(draft));
     for (gc_node_ref_t ref : draft.normPorts()) {
         formals.emplace_back(FormalKind::Norm, ref);
     }
     for (gc_node_ref_t ref : draft.withPorts()) {
         formals.emplace_back(FormalKind::With, ref);
+    }
+    for (gc_node_ref_t ref : draft.closureNodes()) {
+        formals.emplace_back(FormalKind::Closure, ref);
     }
     return formals;
 }
@@ -831,8 +837,17 @@ gc_node_ref_t formalNodeOfGraph(const GCGraph &graph, FormalKind kind, size_t in
         return withIndex < graph.withPorts().size() ? graph.withPorts()[withIndex]
                                                     : kInvalidNodeRef;
     }
-    case FormalKind::Closure:
-        return index < graph.closureNodes().size() ? graph.closureNodes()[index] : kInvalidNodeRef;
+    case FormalKind::Closure: {
+        // The key's positions count the ordinary ports, then the `with` ports, then the capture
+        // ports (`callPortCount`), so a capture position follows both earlier groups.
+        const size_t firstClosure = graph.normPorts().size() + graph.withPorts().size();
+        if (index < firstClosure) {
+            return kInvalidNodeRef;
+        }
+        const size_t closureIndex = index - firstClosure;
+        return closureIndex < graph.closureNodes().size() ? graph.closureNodes()[closureIndex]
+                                                          : kInvalidNodeRef;
+    }
     }
     return kInvalidNodeRef;
 }
@@ -875,8 +890,15 @@ formalIndexInGraph(const GCGraph &graph, FormalKind kind, gc_node_ref_t node) {
         }
         return graph.normPorts().size() + *withIndex;
     }
-    case FormalKind::Closure:
-        return positionOf(graph.closureNodes());
+    case FormalKind::Closure: {
+        // The key's positions count the ordinary ports, then the `with` ports, then the capture
+        // ports (`callPortCount`), so a capture position follows both earlier groups.
+        const auto closureIndex = positionOf(graph.closureNodes());
+        if (!closureIndex.has_value()) {
+            return std::nullopt;
+        }
+        return graph.normPorts().size() + graph.withPorts().size() + *closureIndex;
+    }
     }
     return std::nullopt;
 }
@@ -934,6 +956,8 @@ sem::ResourceSignature renumberClauseAfterBindings(
         if (!binding.bindsValue()) {
             continue; // a type refinement keeps the port
         }
+        // The binding's position counts the ordinary ports first, then the `with` ports, then the
+        // capture ports (`callPortCount`); each clause list is numbered from its own first port.
         switch (binding.kind) {
         case FormalKind::Norm:
             if (binding.index < normGone.size()) {
@@ -941,13 +965,14 @@ sem::ResourceSignature renumberClauseAfterBindings(
             }
             break;
         case FormalKind::With:
-            if (binding.index < withGone.size()) {
-                withGone[binding.index] = true;
+            if (binding.index >= normCount && binding.index - normCount < withGone.size()) {
+                withGone[binding.index - normCount] = true;
             }
             break;
         case FormalKind::Closure:
-            if (binding.index < closureGone.size()) {
-                closureGone[binding.index] = true;
+            if (binding.index >= normCount + withCount &&
+                binding.index - normCount - withCount < closureGone.size()) {
+                closureGone[binding.index - normCount - withCount] = true;
             }
             break;
         }
@@ -1338,11 +1363,12 @@ GCGraph *specializeClosureBoundGraph(
 
     std::vector<DraftFormalBinding> bindings;
     bindings.reserve(tupleType->size());
+    const size_t firstClosure = targetGraph->normPorts().size() + targetGraph->withPorts().size();
     for (size_t i = 0; i < tupleType->size(); ++i) {
         bindings.push_back(
             DraftFormalBinding{
                 .kind         = FormalKind::Closure,
-                .index        = i,
+                .index        = firstClosure + i,
                 .formalNodeId = targetGraph->closureNodes()[i],
                 .staticValue =
                     DraftStaticValue{
@@ -1643,13 +1669,13 @@ bool specializeFuncCallInDraft(
     std::vector<DraftFormalBinding> bindings =
         collectDirectFuncSpecializations(transaction, funcNodeId, calleeGraph, functionValuesOnly);
     // The values the caller states for a formal the collection left dynamic: a bound function value
-    // carries them as its closure, and the callee reads them through `with`. The collection keeps
-    // every GC-traced actual dynamic because a *shared* call's argument may be an object another
-    // name also sees; a value the function value itself carries is not shared that way -- it is the
-    // functor's `this`, one for every call of it, which is the closure binding's own case. The copy
-    // writes the carrier the value already is (`materializeStaticValue` keeps the same object), so
-    // nothing is copied and no identity is broken. One binding per formal; the collected one wins
-    // where both name a position.
+    // carries them as its closure, and the callee reads them through its capture ports. The
+    // collection keeps every GC-traced actual dynamic because a *shared* call's argument may be an
+    // object another name also sees; a value the function value itself carries is not shared that
+    // way -- it is the functor's `this`, one for every call of it, which is the closure binding's
+    // own case. The copy writes the carrier the value already is (`materializeStaticValue` keeps
+    // the same object), so nothing is copied and no identity is broken. One binding per formal; the
+    // collected one wins where both name a position.
     for (const DraftFormalBinding &bound : preBound) {
         if (!bound.bindsValue()) {
             continue;
@@ -1683,6 +1709,8 @@ bool specializeFuncCallInDraft(
         std::vector<gc_node_ref_t> ports(draft.normPorts().begin(), draft.normPorts().end());
         const auto withPorts = draft.withPorts();
         ports.insert(ports.end(), withPorts.begin(), withPorts.end());
+        const auto closurePorts = draft.closureNodes();
+        ports.insert(ports.end(), closurePorts.begin(), closurePorts.end());
         const std::vector<gc_node_ref_t> actuals = orderedFuncActualInputs(transaction, funcNodeId);
         bool accepts                             = ports.size() == actuals.size();
         for (size_t i = 0; accepts && i < ports.size(); ++i) {
@@ -1819,8 +1847,9 @@ bool specializeBoundFuncCallInDraft(
     RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
     const Function *function) {
     // Only a value the function value carries makes a call specializable this way: the closure it
-    // holds, which the callee reads through `with` (`f<w>`). The argument has to be one of this
-    // graph's captured values (`GraphDraft::closureNodes`), read through any gate.
+    // holds, which the callee reads through a declared `with` parameter (`f<w>`) or a capture port.
+    // The argument has to be one of this graph's captured values (`GraphDraft::closureNodes`), read
+    // through any gate.
     if (function == nullptr || function->tuple() == nullptr || function->tupleType() == nullptr) {
         return false;
     }
@@ -1846,7 +1875,7 @@ bool specializeBoundFuncCallInDraft(
     const auto *tupleType                       = function->tupleType();
     std::vector<DraftFormalBinding> binder;
     for (size_t i = 0; i < formals.size(); ++i) {
-        if (formals[i].first != FormalKind::With) {
+        if (formals[i].first != FormalKind::With && formals[i].first != FormalKind::Closure) {
             continue;
         }
         const gc_node_ref_t actual = ungated(draft, actuals[i]);
@@ -1860,7 +1889,7 @@ bool specializeBoundFuncCallInDraft(
         }
         binder.push_back(
             DraftFormalBinding{
-                .kind         = FormalKind::With,
+                .kind         = formals[i].first,
                 .index        = i,
                 .formalNodeId = formals[i].second,
                 .staticValue =

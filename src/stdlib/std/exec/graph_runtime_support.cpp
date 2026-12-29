@@ -1837,17 +1837,19 @@ void fillFrameForDirectInvoke(
                 targetNormPorts.size()));
     }
     const auto callerWithInputs = callerGraph->withInputsOf(callNodeIndex);
-    const auto targetWithPorts  = targetGraph->withPorts();
-    if (callerWithInputs.size() != targetWithPorts.size()) {
+    // The context ports are the declared `with` ports then the capture ports (`callPortCount`): a
+    // direct call hands the captures as its trailing context arguments.
+    const size_t targetContextPorts = callPortCount(*targetGraph) - targetNormPorts.size();
+    if (callerWithInputs.size() != targetContextPorts) {
         throw std::runtime_error(
             std::format(
-                "Runtime direct invoke with-arity mismatch: caller graph '{}' node {} has {} args, "
-                "target graph '{}' has {} with ports.",
+                "Runtime direct invoke with-arity mismatch: caller graph '{}' node {} has {} "
+                "context args, target graph '{}' has {} context ports.",
                 callerGraph->name(),
                 callNodeIndex,
                 callerWithInputs.size(),
                 targetGraph->name(),
-                targetWithPorts.size()));
+                targetContextPorts));
     }
 
     // All arguments are read before the first parameter is written. A self tail call refills
@@ -1872,13 +1874,12 @@ void fillFrameForDirectInvoke(
     nextDirectInvokeBind   = (nextDirectInvokeBind + 1) % directInvokeBinds.size();
     bind.epoch             = 0;
     bind.slots.clear();
-    const auto stage   = [&](std::span<const gc_node_ref_t> args,
-                             std::span<const gc_node_ref_t>
-                                 ports,
-                             const char *what) {
+    const auto stage = [&](std::span<const gc_node_ref_t> args,
+                           size_t firstPort,
+                           const char *what) {
         for (size_t i = 0; i < args.size(); ++i) {
             const auto *argRecord  = callerGraph->node(args[i]);
-            const auto *portRecord = targetGraph->node(ports[i]);
+            const auto *portRecord = targetGraph->node(callPortAt(*targetGraph, firstPort + i));
             if (argRecord == nullptr || portRecord == nullptr) {
                 throw std::runtime_error(what);
             }
@@ -1888,13 +1889,10 @@ void fillFrameForDirectInvoke(
                 from->get<slot_t>(argRecord->dataIndex)};
         }
     };
-    stage(
-        callerNormInputs,
-        targetNormPorts,
-        "Runtime direct invoke norm argument/port record is null.");
+    stage(callerNormInputs, 0, "Runtime direct invoke norm argument/port record is null.");
     stage(
         callerWithInputs,
-        targetWithPorts,
+        targetNormPorts.size(),
         "Runtime direct invoke with argument/port record is null.");
     for (size_t i = 0; i < stagedCount; ++i) {
         dest->set(staged[i].first, staged[i].second);

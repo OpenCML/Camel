@@ -66,8 +66,9 @@ static DirectCallLayout directCallLayoutOf(camel::runtime::GCGraph *targetRuntim
     DirectCallLayout layout;
     const auto normPorts = targetRuntimeGraph->view().ports(camel::graph::PortGroup::Normal);
     const auto withPorts = targetRuntimeGraph->view().ports(camel::graph::PortGroup::Context);
-    layout.slots.reserve(normPorts.size() + withPorts.size());
-    layout.types.reserve(normPorts.size() + withPorts.size());
+    const auto capturePorts = targetRuntimeGraph->view().ports(camel::graph::PortGroup::Capture);
+    layout.slots.reserve(normPorts.size() + withPorts.size() + capturePorts.size());
+    layout.types.reserve(normPorts.size() + withPorts.size() + capturePorts.size());
     auto record = [&](const auto &ports) {
         for (auto portRef : ports) {
             const auto *port = targetRuntimeGraph->node(portRef);
@@ -76,9 +77,11 @@ static DirectCallLayout directCallLayoutOf(camel::runtime::GCGraph *targetRuntim
             layout.types.push_back(port->dataType()->code());
         }
     };
-    // The order the caller passes arguments in: norm ports, then with ports.
+    // The order the caller passes arguments in: ordinary ports, declared `with` ports, then capture
+    // ports (`callPortCount`).
     record(normPorts);
     record(withPorts);
+    record(capturePorts);
     return layout;
 }
 

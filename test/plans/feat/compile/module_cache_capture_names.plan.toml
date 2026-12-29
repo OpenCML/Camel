@@ -10,9 +10,10 @@ build = ["release"]
 # module's identity and the value's name) instead of the name a program shows (`lib::bias`). The
 # reader resolves that name with one lookup among the program's units by identity and no longer
 # searches the capturing unit's imports for a module of the shown name. The body version moved
-# with the meaning (kBodyVersion 14 -> 15), so a body of the old spelling is refused as a miss.
-# The case asserts the identity names in the `one` container's body, the shown name still in its
-# interface facts, and the same bytes from the off, cold and warm runs.
+# with the meaning (kBodyVersion 14 -> 15) and again when the capture ports became the one shape
+# (15 -> 16), so a body of an older spelling is refused as a miss. The case asserts the identity
+# names in the `one` container's body, the shown name still in its interface facts, and the same
+# bytes from the off, cold and warm runs.
 
 [[tests]]
 name = "capture_names.cold_and_warm"

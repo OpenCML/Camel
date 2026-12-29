@@ -1539,6 +1539,30 @@ inline GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {
 /// it. The size after the last collection replaces it once it is larger.
 void setGraphCollectionFloorBytes(size_t bytes);
 
+/// The ports of a graph in the order a call hands over its actual inputs: the ordinary ports, the
+/// declared `with` ports, then the capture ports (`docs/design/graph-model/model.cn.md` 4; the
+/// `FUNC` and `BIND` rows of the node table). A direct call passes the captures as its trailing
+/// context arguments and a function value is their `BIND`, so one reading answers both.
+template <typename Graph> size_t callPortCount(const Graph &graph) {
+    return graph.normPorts().size() + graph.withPorts().size() + graph.closureNodes().size();
+}
+
+/// The `index`-th port in `callPortCount` order; `kInvalidNodeRef` past the last one.
+template <typename Graph> gc_node_ref_t callPortAt(const Graph &graph, size_t index) {
+    const auto normPorts = graph.normPorts();
+    if (index < normPorts.size()) {
+        return normPorts[index];
+    }
+    index -= normPorts.size();
+    const auto withPorts = graph.withPorts();
+    if (index < withPorts.size()) {
+        return withPorts[index];
+    }
+    index -= withPorts.size();
+    const auto closurePorts = graph.closureNodes();
+    return index < closurePorts.size() ? closurePorts[index] : kInvalidNodeRef;
+}
+
 class GCGraphManager;
 
 /// A watch over the graphs a context frees. A cache keyed by the address of a graph (its plan, its

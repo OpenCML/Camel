@@ -143,13 +143,15 @@ class MacroEvaluator {
     /// site has one. `ownsEntry` says the caller made `funcObj` for this call alone: the count
     /// the value was made with is given back when the call is over, read through the root the
     /// call holds it under (a collection during the macro may have moved the value).
+    /// `closureBoundByFillArgs` says `fillArgs` already bound the graph's capture ports: a direct
+    /// invoke fills every context port of the callee from the call's `with` inputs.
     slot_t executeFunction(
         ::Function *funcObj,
         const std::function<void(camel::core::context::Frame *, camel::runtime::GCGraph *)>
             &fillArgs,
         bool requireMacroGraph,
         camel::source::origin_id_t callOrigin = camel::source::kInvalidOriginId,
-        bool ownsEntry                        = false);
+        bool ownsEntry = false, bool closureBoundByFillArgs = false);
     /// Runs the native operator `op` (the operator `oper`) with its arguments. The call has a
     /// function-call scope of its own (camel/execute/function_call.h): an operator that calls
     /// graphs calls them in this evaluator, with its depth and its stack check; any other masks
