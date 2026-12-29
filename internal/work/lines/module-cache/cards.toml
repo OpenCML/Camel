@@ -53,3 +53,8 @@ done = "热跑 fs::absolute/lexically_normal 每模块至多一次（计数）�
 id = "C-1216-1131"
 do = "导出视图：ProgramExports::forEachExportedEntity 每单位重建（p_opt 40.3 ms、段 133.1 的 30%）→ 接口定稿时建一次存模块上、导入方读同一份；与 1115 同碰多则排 1115 后。"
 done = "p_opt 热跑 forEachExportedEntity/导出视图段 40.3 ms 降到可忽略并给新分账；导出结果逐例与改前相同；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；读数对届时表。"
+
+[[card]]
+id = "C-1216-1135"
+do = "缓存体块 declarationFacts 记的是写体进程全局 attr 集编号，命中读回不重建 → warm 读 declaration_tags/rule_of 为空（#vjp 跨单位探针冷 tags=1 热 0）。按 key 身份+值内容序列化、读回重建 attr 集、抬体版本；规则按名与普通标签都覆盖；warm 与冷同。"
+done = "warm 命中后 declaration_tags/rule_of 与冷一致（#vjp 探针 warm tags=1、rule_vjp=true）；旧缓存拒读或重编；guards/AST/traces；树净/枝尖/merge-tree。"

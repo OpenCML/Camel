@@ -709,3 +709,6 @@
 - **来自 opt.cml**：`Graph[]` 字面量+运行值元素只 3 处、各在匿名 lambda：`:341` `case c => [c]`（`:338` `callees_of` 的 `flat_map` lambda）、`:350` `[g]`（`reaches(c, target, concat(seen, [g]))`）、`:359` `[g]`。09:39 探针（全 stdlib `--cache-root-only`，run `20261229_093950_34036_dms8`）：opt 单位 3 个匿名图各 1 个 Graph 常量、全 null（`__g_714__/723/726`）；p_opt `__g_383__` 是三者之一（最可能 `callees_of`）。**不是 Graph 值，是 FILL 模板空位。**
 - **会不会消**：1040 ①（空值先于类型判、读端同步）落地后消失；**1088 不会**（改捕获形式，不碰 composite 模板/静态区空位）。1040 ① 后 Array 递归到 Graph 空槽写 tag 0、读回 null，模板空位被 FILL 覆写，标准库单位不多出诊断；opt 过 encoder、不再重编。
 - **已把判据挂进 C-1216-1040 的 done**（卡面改）：「含 Graph[] 运行值字面量的单位（opt 的匿名 lambda 模板与同写法用户模块）可缓存、p_opt 不再因 graph 静态常量重编（读数）」；不另开卡。
+
+## 2026-12-29T15:30+08:00 新卡 C-1216-1135：缓存体声明事实往返（1087 走 A 后另开）
+- 1087 探针：warm 的 `declaration_tags`/`rule_of` 为空——缓存体块 `declarationFacts` 是写体进程全局 attr 集编号（`graph_block.cpp:468/2250/2691`），命中读回的新进程不重建该集（holder 记录行只有 `decl tag`/`fn`，无应用标签；placehold 编译图也无标签）。#vjp 跨单位探针冷 tags=1、热 tags=0（与规则按名无关）。→ 新卡 1135：按 key 身份+值内容序列化、读回重建 attr 集、抬体版本；规则按名与普通标签都覆盖。1087 只交规则引用按名（协调者裁 A）。

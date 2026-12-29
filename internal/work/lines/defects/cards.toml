@@ -33,5 +33,5 @@ done = "先在现尖 Release 报 `let r=规则名` 今日结果；修后带 with
 
 [[card]]
 id = "C-1216-1134"
-do = "1086 显式 with 泛型函数值后 std::opt 交回未给它的实例图：trans.macro function_value_behind_a_projection 在 606e 即红（PassInternalError，opt::cse<with> 实例图），935/392 rc=0。定因并修，与 1132 分开归因。"
-done = "该例 Release 在现尖转绿、392 表无新红；with 泛型函数值路径有回归用例；guards/AST/traces；树净/枝尖/merge-tree。若判属 1132 一并归因则注明。"
+do = "区分归因：撤 1084 枝 1898684b05 与 1132 枝 73f8390d94 各跑三条新红（0 号槽）：第三例绿＝1084 归 1132，仍红＝1086 或两者归 1134（606e 里 1084 与 1086 都在，分不出）。修 1086 显式 with 泛型函数值的 std::opt 交回未给实例图；18:00 无修法则备 1086 撤回枝报决策者。"
+done = "该例 Release 在现尖转绿、392 无新红；with 泛型函数值路径有回归用例；guards/AST/traces；树净/枝尖/merge-tree。"
