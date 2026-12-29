@@ -732,3 +732,9 @@
 - 1146 并入 1149：lane-rule-engine-b 静态判定同根 prelude 失命中、串两门：① `readDeclarationRecord:5686` 跳过；② 1115 的 types pending，`freezeDeclaredInterface:1378-1391` 不发 interfaceReady/arrangementReady → `importsClosureOf:1257` false。最小修：PendingDeclaredInterface 补 interfaceFingerprint+arrangementFingerprint、pending 分支发布 info.*Ready，不动 hit 语义；判据更正：`cache.pending (types)`/`cache.pending.parse (types)` 保留不是 miss；期望 `cache.hit prelude`、除 entry 外无 miss/keymismatch、module 9/9、defun 12/12。rule-engine-b 待 1149 落点后再复测两例（绿则 0 提交关 1146、仍红接第二门）。
 ## 2026-12-29T18:40+08:00 1149 更正一条假设：prelude 失命中是 pending 未发布指纹（第二门）单独造成；5686 跳过对 prelude 未生效
 - lane-stream-s3-fuse 实证：现尖 prelude 记录 0 条 rule 行（c1/c2/c3 三份）、源里无 rule 声明、无 #ruleset 类型，ruleHeads 池只有 collectRuleHead 一处写入 → `unitDeclaresRules(prelude)` 为假，`readDeclarationRecord:5686` 跳过对 prelude 根本没生效。prelude 失命中＝1115 把 types 置待定，`freezeDeclaredInterface` 待定分支不发布 interfaceFingerprint/arrangementFingerprint，prelude 显式 import types → `importsFingerprintOf(prelude)` 热读前算不出键 → 退回源；轨迹与 1045 后 record 改写吻合只是巧合。修＝待定存储发布两指纹（值取自记录）＋按 D-147 整条删跳过、认领处加 `ruleRecordDetail` 身份校验（记录规则≠声明规则则拒读、退源重建并重写记录）；1149 新尖 `1680f92027`（底 `8dd6d9784b`）；原排队跑（旧 sha）撤掉、新尖定向跑 same_name/defun.wrap_order/readback 6 条重开。1146 两例仍并入 1149（同一根、同一门）。
+## 2026-12-29T19:04+08:00 关卡 C-1216-1088（07e3e9b9a6）：批 28 落 07e3e9b9a696（lane/C-1216-1088-output-closure @1d1cd67d30）
+
+## 2026-12-29T19:04+08:00 关卡 C-1216-1130（07e3e9b9a6）：批 28 落 07e3e9b9a696（lane/C-1216-1130-module-identity @e68b4215bb）
+
+## 2026-12-29T19:03+08:00 批 28 落 07e3e9b9a696：1088（输出闭包）、1130（模块身份）闭；1149 读数在等交回
+- 1088@1d1cd67d30、1130@68b4215bb 随批 28 闭；1134@b1cf50aa3（grow 额外特化，同处闭 1144）亦落。1149 的 plan 已跑完（run 11268，test-1），待 lane-stream-s3-fuse 交回。

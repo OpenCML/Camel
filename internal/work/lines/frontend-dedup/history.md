@@ -970,3 +970,15 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - **规则 30**：①一份 ②旧路删净无兜底无双报 ③rules 145 全绿、唯一差异是新例自身新诊断（已被新条目锁）。
 - **读数**：run `20261229_141927_21124_alzn` 尖 `d22587b261` 净树：`[SUMMARY] total 4975 / pass 4958 / fail 5 / skip 12`，判词 `[NEW] 0 new red(s) against promotion 391`；5 红全表内（392 与 391 红行逐字同，仅表头计数 40/4 vs 36/0）。AST 三步：只读（a12659664e 报 frontend.ast_record_changed）→ `-UpdateAstHashes -AstOnly`（6538 行 +1，7ea19745ece33df6）→ 只读复核 PASS；ast-hashes exit 0；process-traces exit 1 为 report-only 旧痕；guards 0、diff --check 0。
 - **换底（协调者定）**：按 D-1229-93 条件 1（落后 105>100）＋规则 16（合入前底变过的条目新底再点名），在批 28 的 pin 上 rebase 后重跑一次只读 -Changed（对届时表）再入批；对现尖 `832e797a3d` merge-tree rc=0 树 `d308dc5d68`。**批 27 之后**。1111 ref `d80085a1e5` 未动；`oversight_unbind` 被常驻线规则拒（直接 `oversight_bind` 新卡）。；**C-1216-1099 交回（`5c5e28360f7`，枝 `lane/C-1216-1099-nomatch-undecided`，底 `606e66c30dc`，树净）**：仅 `type_checker.cpp` +66/−3（using 行、case error 绑定）；`-Changed -ChangedBase 606e` run `20261229_150841_52124_397b`：`total 4847 / pass 4829 / fail 6 / skip 12`，`[NEW] 1` 仅 `trans.macro/function_value_behind_a_projection`（归 1134），本车道引入 0 NEW、原 19 红全消；其余 5 红 known；merge-tree 对 `a808ee996c` rc=0；AST 6549 行 0 变、TREE clean、guards/AST/doc-links/traces 0；规则 29/30 零改动。**批 28 候选**。后续卡条目 1)–8)（dim 同文条件二次 Unknown＋命名运算符不降级；条件 oracle 无 EvalFailure 通道＋`is_function::<F>()`；实参位置期望型传播；模板实例里经 with 形参＋静态包的值调用；流/包形参 fit；短调用/native 默认值理由通道；函数值体测量；1086=1134）见 `D:\Temp\lane-reds-448\handback-rows-1099.txt`。
+
+## 2026-12-29T19:04+08:00 关卡 C-1216-1100（07e3e9b9a6）：批 28 落 07e3e9b9a696（lane/C-1216-1100-delete-selection-paths @a83504adf7；读数由 397 覆盖）
+
+## 2026-12-29T19:04+08:00 关卡 C-1216-1099（07e3e9b9a6）：批 28 落 07e3e9b9a696（与 1127/1100/1138 同枝 @a83504adf7；读数由 397 覆盖）
+
+## 2026-12-29T19:04+08:00 关卡 C-1216-1127（07e3e9b9a6）：批 28 落 07e3e9b9a696（与 1099/1100/1138 同枝 @a83504adf7；读数由 397 覆盖）
+
+## 2026-12-29T19:04+08:00 关卡 C-1216-1138（07e3e9b9a6）：批 28 落 07e3e9b9a696（与 1100 同枝 @a83504adf7；edit_view 43/43 在树 198d26739b，-Changed 由 397 覆盖）
+
+## 2026-12-29T19:03+08:00 批 28 落 07e3e9b9a696：1100、1099、1127、1138 闭（同枝 a83504adf7）
+- lane-frontend-typing 交回：五笔 3dd26ebd03(1099) → 9f4c811c14+7c1f9ea08a(1127) →  332d714b1(1100，删三段选择 +25/−181) → 14d11c672(1138，lockValueAtPosition 一处规则＋实参位) → 83504adf79(注释根相对路径)。1138 换底前 dit_view_semantics 43/43 PASS（树 198d26739b，run 20261229_165042_56180_ycjb）；1100/1138 的单独 -Changed 未取（8340 断线、45752 撤），由 397 覆盖。四卡随批 28 闭。
+- 该车道下一条：C-1216-1141（docs/reference/expressions.cn.md:233 示例 pply 编不过；docsgen 枝）。

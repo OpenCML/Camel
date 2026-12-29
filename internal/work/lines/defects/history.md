@@ -2362,3 +2362,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 1123：删后向 A 块后 `grad_vjp_g_cube_scalar` 四后端 12.0/−6.0 全对且无 wall → 收 (a)；丢方向 → 按 skeleton 6.1 把捕获与方向作额外实参、值半不读切向。跑本地当前树（删 A＋resolver＋cube/linear 正期望），不跑 17:23 旧快照。
 - 1123 与 1110 的 split 里解析函数值只留一份：谁先落谁的那份成标准，后落者 rebase 后删自己那份（1123 的公共 resolver 名为 `functionLiftOperandOf`/`ResolveFunctionValue`/`resolveMemberFunction`）。
 - 958（lane-rule-engine-b 只读）：非缺规则——`jvp_pick_at` 已在 jvp.cml:1476，断在 `linear_read` 把开放秩 `T[...]` 结果交 `pick_at`；按设计原则 7.4 在四个数分支 `as T[]`（取旧 `wip/958-jvp-pick-at` @0de32b8051 hunk），新例 `pick_at_open_rank_under_a_second_lift.cml` 四后端；不新增/放宽规则；grad_vjp_g_linear 的 known_fail 摘除等 1123 落点后收。
+## 2026-12-29T19:04+08:00 关卡 C-1216-1134（07e3e9b9a6）：批 28 落 07e3e9b9a696（lane/C-1216-1134-grow-extra-specialization @bb1cf50aa3）
+
+## 2026-12-29T19:04+08:00 关卡 C-1216-1144（07e3e9b9a6）：随 1134 同处闭：批 28 落 07e3e9b9a696
+
+## 2026-12-29T19:03+08:00 批 28 落 07e3e9b9a696（1134/1144 闭）；C-1216-1150 开（1140 裁 (b)）；1140 换底
+- 1134/1144 随批 28 落点闭（1134 pin b1cf50aa3）。1140 交回两项语法修复（519e84172f，底 5e20da1c29，3 文件 +8/−8，ast_hashes 按并解冲突；ast-hashes 6549/0 stale；profile 读数注明换底前  9e045da4b）；搬运不变量红 → 新卡 C-1216-1150（red-tests，派 lane-loop-delivery）照 D-1229-150：region_outline.cpp uploadControl 逐层外提、遇 PICK 臂停、下载不动；steps=0 真传一次才放宽该步断言；判据 hotspot 三档搬运相同＋循环体 if 臂内最小例；显卡按剩余显存选。
