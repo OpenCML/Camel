@@ -2592,6 +2592,27 @@ orphan_pgrp() {
     set -- $s
     printf '%s' "$3"
 }
+# The out/<tag> link a run puts in its checkout -- to an install it found, or to the kept copy of a
+# build whose tree it left for a slot -- is removed by the run's own cleanup on its normal exit. An
+# ending that never reaches that line (an early refusal, the watchdog ending it for a gone reader,
+# -Cancel) must take the link too: left in the checkout it answers the next run's out/<tag> with this
+# run's install, and the next -NoBuild run reads its own sources as newer than that install's binary
+# and refuses with exit 4. The run writes the link's path to a note beside its scratch when it makes
+# the link; only the link the note names, and only while it is a symlink, is unlinked here. What it
+# points at (a kept install, or another tree's) is never touched, and a real out/<tag> directory is
+# not this note's to remove. The note is read before the scratch that holds it goes.
+orphan_drop_out_link() {
+    local note="${orphan_out_link:-}" link target
+    [ -n "$note" ] && [ -f "$note" ] || return 0
+    while IFS= read -r link; do
+        [ -n "$link" ] && [ -L "$link" ] || continue
+        target=$(readlink -- "$link" 2>/dev/null)
+        rm -f -- "$link" 2>/dev/null || continue
+        echo "[camel-remote] out/${link##*/}: the symlink to ${target:-?} is removed with the run that made it: the run was ended before its own cleanup, and the install it points at is not touched"
+    done < "$note"
+    rm -f -- "$note" 2>/dev/null
+    return 0
+}
 orphan_watch() {
     local reader="$1" run="$2" log="$3" poll="${CAMEL_ORPHAN_POLL_S:-5}" grace="${CAMEL_ORPHAN_GRACE_S:-10}"
     local me="$BASHPID" now seen=" " my_pg
@@ -2703,6 +2724,10 @@ orphan_watch() {
                 echo "[camel-remote] the slot holder record naming pid $run is cleared" >> "$log" ;;
         esac
     done
+    # The out/<tag> link the run put in its checkout goes the way the normal exit takes it, and this
+    # was the ending that never reached that line. `tee` because the run's own watchdog writes its
+    # log to /dev/null while -Cancel's caller reads this output.
+    orphan_drop_out_link | tee -a "$log"
     # <<< ended_run_cleanup
     exit 0
 }
@@ -2811,6 +2836,10 @@ orphan_end() {
         [ "$pass" = TERM ] && sleep "$grace"
     done
     [ -n "${orphan_seen:-}" ] && rm -f "$orphan_seen" 2>/dev/null
+    # A run that refuses early (or leaves by any other way that reaches this trap) may already have
+    # put its out/<tag> link in the checkout: the normal cleanup line never ran, so it goes here,
+    # before the scratch that holds the note is removed.
+    orphan_drop_out_link
     # The run's scratch goes with it on every way out that reaches a trap: the watchdog's end, a
     # signal or an early refusal never reaches the line that removes it on the normal path.
     [ -n "${orphan_scratch:-}" ] && rm -rf -- "$orphan_scratch" 2>/dev/null
@@ -3212,8 +3241,13 @@ if flock -n 6; then
     else
         echo "[camel-remote] -Cancel: this checkout has no run in progress; nothing to end"
     fi
-    # The run the record named is over: its scratch goes with it, as on the path below.
+    # The run the record named is over: its scratch goes with it, as on the path below, and so does
+    # an out/<tag> link it may have put in the checkout. The note naming the link is in the scratch;
+    # the run's own watchdog takes it when it got there, and a run that ended before the guard read
+    # the note is cleaned here, before the scratch goes.
     sdir="/tmp/camel-remote-`$(basename -- "`$R")-`$run_id"
+    orphan_out_link="`$sdir/out-link"
+    orphan_drop_out_link
     [ -n "`$run_id" ] && rm -rf -- "`$sdir"
     exit 0
 fi
@@ -3253,6 +3287,12 @@ if [ -n "`$run_id" ] && [ -d "`$R/test/results" ]; then
             > "`$R/test/results/log/`$run_id/CANCELLED" 2>/dev/null
 fi
 echo "[camel-remote] -Cancel: ending pid `$holder and everything it started (the watchdog's own shutdown)"
+# The ended run never reaches the two lines its normal exit has: the one that removes the out/<tag>
+# link it put in its checkout, and the one that removes its scratch. The link's note is in the
+# scratch, so the watchdog below and this script both name the note before the scratch that holds
+# it goes.
+sdir="/tmp/camel-remote-`$(basename -- "`$R")-`$run_id"
+orphan_out_link="`$sdir/out-link"
 # Zero as the reader: it is not this script's pid, so the watch does not wait for anybody to go away
 # and ends the run on its first pass -- freeze, TERM what it started and the groups it leads, KILL.
 # In a subshell: orphan_watch ends by exiting, which is right for the run it belongs to and
@@ -3260,8 +3300,9 @@ echo "[camel-remote] -Cancel: ending pid `$holder and everything it started (the
 ( orphan_watch 0 "`$holder" /dev/null )
 if flock -n 6; then
     echo "[camel-remote] -Cancel: the checkout is free"
-    # The ended run never reaches the line that removes its scratch on the normal path.
-    sdir="/tmp/camel-remote-`$(basename -- "`$R")-`$run_id"
+    # A run that ended before its guard read the note (or whose watchdog ended before it got there)
+    # leaves the link to this script: the link goes, and the scratch holding the note goes with it.
+    orphan_drop_out_link
     [ -n "`$run_id" ] && rm -rf -- "`$sdir"
 else
     on_lock=""
@@ -6531,6 +6572,10 @@ echo "[camel-remote] cleanup-only: host sweeps finished"
 set -u
 $slotPrioritySh
 $waitNoticeSh
+# The note naming the install link this run may put in its checkout (out/<tag> toward an install it
+# found or a kept copy), read by the guard's endings when the normal exit, which removes the link
+# itself, is not reached. Set before the guard, whose watchdog is a child and reads it from there.
+orphan_out_link='$remoteScratch/out-link'
 orphan_run_id='$($run.runId)'
 orphan_dir="`$HOME/$($cfg.hostWorkRoot)/.remote-runs"
 $orphanGuard
@@ -7576,6 +7621,9 @@ if [ '$NoBuild' = 'True' ]; then
         fi
         ln -s "`$verify_dir" "out/$verifyTag"
         symlinked_install='True'
+        # The guard's endings read this note when the normal exit, which removes the link, is not
+        # reached; the note sits in the scratch, which those endings remove after reading it.
+        [ -n "`${orphan_out_link:-}" ] && printf '%s\n' "`$R/out/$verifyTag" > "`$orphan_out_link"
     else
         # The first candidate answers, which is the ordinary case: the reading says so, so that
         # "which install did this run read" has one answer in every -NoBuild run, found here or found
@@ -7736,6 +7784,7 @@ plan_from_kept() {   # plan_from_kept <checkout> <kept install> <tag>: move this
     done
     clear_own_install "`$at/out/`$tag" || return 1
     ln -s "`$kept_at" "`$at/out/`$tag" || return 1
+    [ -n "`${orphan_out_link:-}" ] && printf '%s\n' "`$at/out/`$tag" > "`$orphan_out_link"
     # Descriptor 5 leaves the slot's install and takes the kept one. The slot is still held here, so
     # nothing writes the slot's install in between.
     exec 5>>"`$lock_file"

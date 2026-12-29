@@ -745,7 +745,7 @@ timeout_ms = 8000
 [[tests]]
 name = "simplify_growth_budget.calls_remain"
 tier = "slow"
-desc = "After the budget is spent the program still holds direct calls of fib (it is not the whole call tree) and stays small: std::stats reports fewer than 4000 nodes and more than 100 direct calls."
+desc = "After the budget is spent the program still holds direct calls of fib (it is not the whole call tree) and stays small: the pass reports the growth budget of 4096 nodes as the bound it reached, and std::stats reports fewer than 4000 nodes and more than 50 direct calls. The count is how far the budget unrolls (a remaining call would copy a few nodes), not a quantity of its own."
 case = "../../../cases/opt/generic/simplify_growth_budget.cml"
 args = ["${case}", "std::opt", "std::stats", "std::nvm"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -754,7 +754,9 @@ verify_script = """
 const out = input.normalized.stdout.trim()
 const stats = JSON.parse(out.match(/GRAPH_STATS (\{.*\})/)[1])
 assert(stats.nodes < 4000, `program too large: ${stats.nodes} nodes`)
-assert(stats.direct_calls > 100, `expected remaining calls, got ${stats.direct_calls}`)
+assert(/growth_budget of 4096 node\(s\) is reached/.test(input.normalized.stderr),
+    'the growth budget was not the bound: ' + input.normalized.stderr)
+assert(stats.direct_calls > 50, `expected remaining calls, got ${stats.direct_calls}`)
 assert(out.endsWith('55\n2584\n2639'), `unexpected output: ${out}`)
 }
 """
