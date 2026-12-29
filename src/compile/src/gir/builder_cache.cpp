@@ -2742,6 +2742,7 @@ bool Builder::readCatalogueDeclarations(
             diagPath,
             sourceContext);
         diagnostics->setConfig(context_->diagConfig());
+        diagnostics->setModuleIdentity(context_->moduleIdentity(*module));
         for (std::size_t i = 0; i < slices.size(); ++i) {
             const Slice &slice                       = slices[i];
             camel::parse::syntax::TokenBuffer tokens = camel::parse::syntax::Lexer::tokenizeRange(
