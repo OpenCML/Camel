@@ -59,7 +59,8 @@
  * shows (`attr::keyIdentity`, `attr::keyName`), and the value's kind and content (unit, flags,
  * integer, float, symbol, a tuple of values, or a graph reference) -- not as a set number (version
  * 3.6; before it a block wrote the writing process's interned set number, which names no set in
- * the reader's process, so a loaded graph read no declaration tags at all). A graph reference in a
+ * the reader's process, so a loaded graph read no declaration tags at all). A graph with no facts
+ * writes a count of 0 and nothing more, the word the format wrote before. A graph reference in a
  * value names a graph of the unit by its unit-local reference token, or a graph the target
  * program's environment tables name by its environment-table key; a reader interns the keys and
  * values into its own registry and rebuilds the set, taking the unit-local graph the load placed

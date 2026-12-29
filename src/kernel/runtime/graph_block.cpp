@@ -477,12 +477,12 @@ void encodeFactValue(
             static_cast<std::uint32_t>(value.kind)));
 }
 
-std::string encodeDeclarationFacts(const GCGraph &graph, const GraphBlockEncodeContext &context) {
+void encodeDeclarationFacts(
+    std::string &out, const GCGraph &graph, const GraphBlockEncodeContext &context) {
     const attr::AttrSetId set = graph.declarationFacts();
-    std::string out;
     if (set == attr::kNoAttrs) {
         appendU32(out, 0);
-        return out;
+        return;
     }
     const std::vector<attr::Attr> facts = attr::entries(set);
     if (facts.size() > kCountCeiling) {
@@ -494,7 +494,6 @@ std::string encodeDeclarationFacts(const GCGraph &graph, const GraphBlockEncodeC
         appendText(out, attr::keyName(fact.key));
         encodeFactValue(out, fact.value, context);
     }
-    return out;
 }
 
 void appendWireNode(std::string &out, const WireNode &node) {
@@ -586,8 +585,9 @@ encodeMeta(const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTab
     appendU32(meta, graph.returnNodeRef());
     appendU32(meta, static_cast<std::uint32_t>(graph.returnKind()));
     // The facts are rebuilt by the reader in its own process: the set's number is a number of the
-    // writing process (graph_block.h, "The declaration facts").
-    appendText(meta, encodeDeclarationFacts(graph, context));
+    // writing process (graph_block.h, "The declaration facts"). A graph without facts writes the
+    // count alone, which is the word the format wrote before the facts were written by content.
+    encodeDeclarationFacts(meta, graph, context);
     const auto captures = graph.captureNames();
     if (captures.size() > kCountCeiling) {
         fail("the graph captures more names than this block format counts");
@@ -2200,9 +2200,7 @@ attr::AttrValueId decodeFactValue(Reader &facts, const GraphBlockLoadContext &co
     }
 }
 
-attr::AttrSetId
-decodeDeclarationFacts(std::string_view bytes, const GraphBlockLoadContext &context) {
-    Reader facts(bytes, "the declaration facts");
+attr::AttrSetId decodeDeclarationFacts(Reader &facts, const GraphBlockLoadContext &context) {
     const std::uint32_t count = facts.u32("the declaration fact count");
     if (count > kCountCeiling) {
         fail("the block declares more facts than this format counts");
@@ -2219,7 +2217,6 @@ decodeDeclarationFacts(std::string_view bytes, const GraphBlockLoadContext &cont
         const attr::AttrValueId value = decodeFactValue(facts, context);
         attrs.push_back(attr::Attr{key, value});
     }
-    facts.expectEnd("the declaration facts");
     if (attrs.empty()) {
         return attr::kNoAttrs;
     }
@@ -2575,7 +2572,7 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     // The facts come back as a set interned in this process, from their keys and the content of
     // their values (their number is the writing process's; graph_block.h, "The declaration
     // facts").
-    decoded.declarationFacts = decodeDeclarationFacts(meta.text("the declaration facts"), context);
+    decoded.declarationFacts         = decodeDeclarationFacts(meta, context);
     const std::uint32_t captureCount = meta.u32("the capture count");
     if (captureCount > kCountCeiling) {
         fail("the block captures more names than this format counts");
