@@ -89,7 +89,7 @@ import { Worker } from 'node:worker_threads'
 import { execFileSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { loadOwnership, TABLE_PATH } from './lib/home-ownership.mjs'
-import { includeDirsOf, mayHoldSwitch, repoIncludes, unitsForChange } from './lib/kind-prefilter.mjs'
+import { includeDirsOf, includeReader, mayHoldSwitch, repoIncludes, unitsForChange } from './lib/kind-prefilter.mjs'
 import { resolveChangedBase } from './lib/changed-base.mjs'
 import { printGuardCount } from './lib/guard-count.mjs'
 import { shellWords } from './lib/shell-words.mjs'
@@ -438,7 +438,7 @@ const SCRIPT_VERSION = (() => {
 function cacheKeyOf(rel, file, flags) {
     const hash = createHash('sha256')
     hash.update(JSON.stringify({ scheme: CACHE_SCHEME, version: SCRIPT_VERSION, driver: version, rel, flags }))
-    const closure = repoIncludes(ROOT, file, includeDirsOf(flags))
+    const closure = repoIncludes(ROOT, file, includeDirsOf(flags), includes)
     const deps = [file, ...closure.files].sort()
     for (const one of deps) {
         hash.update(`\n${path.relative(ROOT, one).split(path.sep).join('/')}\n`)
@@ -602,7 +602,8 @@ function changedFilesSince(ref) {
 
 const touched = changedSince === null ? null : changedFilesSince(changedSince)
 const unitOf = new Map(units.map((entry) => [entry, unitAt(entry)]))
-const forChange = touched === null ? null : unitsForChange(ROOT, [...unitOf.values()], touched.files)
+const includes = includeReader(ROOT)
+const forChange = touched === null ? null : unitsForChange(ROOT, [...unitOf.values()], touched.files, includes)
 const readSet = forChange === null ? units : forChange.chosen.map((unit) => unit.entry)
 
 const work = []
@@ -611,7 +612,7 @@ for (const entry of readSet) {
     // The prefilter reads the unit and the repository headers it includes; a unit whose text names no
     // kind cannot hold a switch over the enum, so it is not dumped, and it is counted as a unit
     // without the enum rather than dropped from the census.
-    if (!allUnits && sample === null && !mayHoldSwitch(ROOT, unit.file, unit.flags)) {
+    if (!allUnits && sample === null && !mayHoldSwitch(ROOT, unit.file, unit.flags, includes)) {
         census.prefiltered += 1
         census.withoutEnum += 1
         continue
