@@ -9,11 +9,6 @@ do = "932 落后续：先答 p_multi 热跑 0 命中原因（没写出来/键对
 done = "五程序分段表（热/关两列、中位）；问题答案与依据；若命中仍重解析/重检查，写出命中只装接口的改法清单（先报后改）。"
 
 [[card]]
-id = "C-1216-1024"
-do = "Match<rule> 形状表按短名：builder_rule.cpp:347 shape.module=moduleName→rule_match.cpp:43 ruleMatchShapesOfModule(短名)，gct/builder_type.cpp:1543 以 module_->name() 调；两同名模块各声明 Match 规则时形状注册表互串（按规则名全局注册+按短名筛）。"
-done = "注册表键改模块身份（同 1016 身份）、两同名模块各声明 Match<rule> 的用例各归各家；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1040"
 do = "§3.1 产出封闭（一）常量与类型：①图常量区只留一个入口、只收 3.1 列的种类，表外值改回建出它的节点，空值先于类型判，补枚举写法；②登记类型必须同给稳定描述的写与读（接口必填），补齐现有登记；③单位交出产出时检查（与缓存开关无关、入口模块也查），诊断点名模块/声明/种类、程序照常运行；先交清单再改。"
 done = "analysis 与 opt 能写能读；标准库各单位交出零诊断；开关缓存输出逐字同；报首次查出多少处各哪种；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
