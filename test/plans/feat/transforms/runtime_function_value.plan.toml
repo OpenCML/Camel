@@ -1,0 +1,47 @@
+# The function value a `jvp` differentiates is known at run time only: the arm of a conditional,
+# an element of an array at a run-time index, and a struct field the body fills with such a Pick.
+# `n` is the entry's argument (`--arg n=1`), so no arm is folded: the graph holds the Pick and
+# `jvp(g)` is an operator applied to whichever closure it answers. Each row reads
+# `(g(1.0), g'(1.0))` for both a cube (1.0, 3.0) and a line (3.0, 2.0), on all four backends.
+
+[[tests]]
+name = "runtime_function_value.if_g"
+tier = "fast"
+desc = "A conditional picks the function value `jvp` differentiates: `n` comes from the entry's argument, so the `if` stays a Pick and `jvp(g)` lifts whichever closure it answers. Both arms are read at `x = 1.0`: a cube `(1.0, 3.0)`, a line `(3.0, 2.0)`."
+kind = "behavior"
+case = "../../../cases/trans/runtime_function_value/runtime_if_g.cml"
+args = ["${case}", "--arg", "n=1", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "if cube v=1.0 t=3.0\nif linear v=3.0 t=2.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "runtime_function_value.array_g"
+tier = "fast"
+desc = "An array read at a run-time index yields the function value `jvp` differentiates: `i` is a Pick of two ints, so `fs[i]` is a Pick and `jvp(g)` lifts whichever closure it answers. Both elements are read at `x = 1.0`: a cube `(1.0, 3.0)`, a line `(3.0, 2.0)`."
+kind = "behavior"
+case = "../../../cases/trans/runtime_function_value/runtime_array_g.cml"
+args = ["${case}", "--arg", "n=1", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "array cube v=1.0 t=3.0\narray linear v=3.0 t=2.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "runtime_function_value.struct_g"
+tier = "fast"
+desc = "A struct's field filled by a conditional holds the function value `jvp` differentiates: the field is a Pick, so `st.f` is that Pick and `jvp(st.f)` lifts whichever closure it answers. Both arms are read at `x = 1.0`: a cube `(1.0, 3.0)`, a line `(3.0, 2.0)`."
+kind = "behavior"
+case = "../../../cases/trans/runtime_function_value/runtime_struct_g.cml"
+args = ["${case}", "--arg", "n=1", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "field cube v=1.0 t=3.0\nfield linear v=3.0 t=2.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

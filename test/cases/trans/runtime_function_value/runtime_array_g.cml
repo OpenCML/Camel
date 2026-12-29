@@ -1,0 +1,21 @@
+/**
+ * The function value a `jvp` differentiates is read out of an array at a run-time index: `i` is a
+ * Pick of two ints, so `fs[i]` is a Pick of two function values and `jvp(g)` is an operator
+ * applied to whichever closure it answers. `jvp(g)(1.0, 1.0)` is `(g(1.0), g'(1.0))` -- a cube
+ * `(1.0, 3.0)`, a line `(3.0, 2.0)`.
+ */
+import { jvp } from transforms
+
+func cube(x: float) => float { return x * x * x }
+func linear(x: float) => float { return 2.0 * x + 1.0 }
+func main(n: int) sync {
+    let fs = [cube, linear]
+    let i = if n > 0 then 0 else 1
+    let g = fs[i]
+    let (v, t) = jvp(g)(1.0, 1.0)
+    'array cube v={} t={}'->format<v, t>->println
+    let j = if n <= 0 then 0 else 1
+    let h = fs[j]
+    let (v2, t2) = jvp(h)(1.0, 1.0)
+    'array linear v={} t={}'->format<v2, t2>->println
+}
