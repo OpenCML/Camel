@@ -384,6 +384,42 @@ assert(ended < caught, 'the independent call ended after the catch: ' + JSON.str
 """
 
 [[tests]]
+name = "fault_independent_work"
+tier = "slow"
+kind = "negative"
+desc = "A fault raised in one of a long loop's rounds leaves the run going: the rounds after it and the loop's value are lost, while forty layers of split-and-join values and a long loop that reads them still run. The run reports the loop's fault on the four backends within the default limit."
+case = "../../../cases/para/handoff/fault_independent_work.cml"
+args = ["-t", "4", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 18
+expect_diagnostic_column = 28
+
+[[tests]]
+name = "fault_independent_work.work_runs"
+tier = "slow"
+kind = "negative"
+desc = "The work after the fault runs and is printed: the split-and-join value and the second loop's last element are on stdout, and the faulting loop's value is not read. std::jit reports the same fault but prints nothing of the work in this build, so the output is read on the three backends that print it."
+case = "../../../cases/para/handoff/fault_independent_work.cml"
+args = ["-t", "4", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 18
+expect_diagnostic_column = 28
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trimEnd().split('\n').map((l) => l.trim()).filter(Boolean)
+assert(lines.length === 2, `the work after the fault printed ${lines.length} line(s), not 2: ${JSON.stringify(lines)}`)
+assert(lines[0] === 'diamonds 77', `the split-and-join value is not the one the layers make: ${JSON.stringify(lines)}`)
+assert(lines[1] === 'loop 1099', `the second loop's last element is not the one it makes: ${JSON.stringify(lines)}`)
+}
+"""
+
+[[tests]]
 name = "runtime_graph_appended"
 tier = "slow"
 build = ["profile"]

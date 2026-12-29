@@ -2102,11 +2102,11 @@ inline bool loopEnd(
     // The state is read once a round and asked the four questions below: a frame that never
     // faulted has a null state and answers all of them from the one load.
     const auto *graph          = frame.graph();
-    const auto *faults         = frame.faultState();
+    auto *faults               = frame.faultState();
     const bool hasFaults       = faults != nullptr && !faults->empty();
-    const bool loopNodeBlocked = hasFaults && graph != nullptr &&
-                                 loop.position < plan.topo.size() &&
-                                 nodeBlockedByFaultFrom(*graph, plan.topo[loop.position], faults);
+    const bool loopNodeBlocked =
+        hasFaults && graph != nullptr && loop.position < plan.topo.size() &&
+        nodeBlockedByFaultFrom(*graph, &plan, plan.topo[loop.position], faults);
     if (loopNodeBlocked || loopConditionFaultedFrom(faults, loop, &plan) ||
         nodeIsFaultedFrom(faults, loop.filterResultNode) ||
         nodeIsFaultedFrom(faults, loop.bodyResultNode)) {
@@ -2366,7 +2366,7 @@ inline size_t stepLoops(
                 // to close, because the loop never started.
                 if (const auto *graph = frame.graph(); graph != nullptr) {
                     const camel::runtime::gc_node_ref_t loopNode = plan.topo[loop.position];
-                    if (nodeBlockedByFault(frame, *graph, loopNode)) {
+                    if (nodeBlockedByFault(frame, *graph, &plan, loopNode)) {
                         for (uint32_t pos = loop.begin; pos <= loop.position; ++pos) {
                             markNodeFaulted(frame, plan.topo[pos]);
                         }
