@@ -2542,3 +2542,12 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **卡 C-1216-1178 已关**（`0decc90d4428`）。
 
 ## 2026-12-30T06:43+08:00 关卡 C-1216-1178（0decc90d44）：三例运行期函数值正例四后端绿（-Changed 157/157）、AST 6594/0、guards 0、traces 0；test-only 快车道落 0decc90d4428；对 400 表 NEW 0。
+
+## 2026-12-30T06:52+08:00 关卡 C-1216-1181（ce9da832b1）：prl_jit 跨图 callee 故障修：callee loop 跑、caller 余下链保持；-Changed 6 计划 78 项 78 pass、AST 1714/0、guards 0、对 400 表 NEW 0；批 43 落 ce9da832b14b。
+
+## 2026-12-30T06:52+08:00 关卡 C-1216-1184（ce9da832b1）：声明检查分离图终止捕获走步（captures.cpp 一处判据）＋新例 jvp_parameter_is_a_function 四后端 4/4；-Changed 6289/6271/5 全表内 NEW 0；AST 6592/0；批 43 落 ce9da832b14b。
+
+## 2026-12-30T06:52+08:00 批 43 落 `ce9da832b14b`：1181、1184 落，卡关
+- **落点** `ce9da832b14bd3a6cc520e22a37973d7dd9dd176`（tree `09034cd7d164`；parents `b95dd6c7ac42`＋`1d880bc1f249`＝批 43 构建提交）；merge-batch：`base d49ff27b94`、`merged 3`（1181 `de84115b072f`、1184 `98ed1f7d66b2`、1040 `7bb2eb4a17ec`）、`skipped 0`、`builds 1, 1088.2 s`、`total 1767.9 s`、`BATCH_EXIT=0`、`pushed yes`；中间到达 `b95dd6c7ac`（1178 快车道＋记录批，非构建输入）re-merge，regen 193.2 s exit 0；moved-entries 9075→9076 +1（`transforms/transforms.jvp_parameter_is_a_function`）。核：`de84115b072f`/`98ed1f7d66b2`/`7bb2eb4a17ec`/`1025ac085643`/`ae9906887762`/`040def3bf9` 皆 `is-ancestor` rc=0。
+- 1181（枝 `lane/C-1216-1181-prl-jit-chain-scope`）：prl_jit 跨图 callee 故障（callee 的 loop 会跑、caller 在 call 后的余下链被坏）修；交回读数 `-Changed` 6 计划/78 项 78 pass（run 55304）、AST 1714/0、guards 0、对 400 表 NEW 0；**C-1216-1181 已关**。
+- 1184（枝 `lane/C-1216-1184-named-param-jvp`，`fcb654eaca`＋`ae99068877`）：`captures.cpp` GUARD 加 `isDeclarationCheckGraph` 让声明检查分离图终止捕获走步（`src/compile/src/gir/` 仅此一处判据）＋新例 `jvp_parameter_is_a_function`（四后端 4/4）；`-Changed` 6289/6271/5 全表内 NEW 0；AST 6592/0、guards 0、规则 30 一处；**C-1216-1184 已关**。
