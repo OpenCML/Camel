@@ -2503,6 +2503,75 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// The identity text of the module that declares `tmpl`: the instance key and the rest guard
+    /// name the declaration by it, not by the module's short name.
+    static std::string declaringModuleIdentityOf(const camel::compile::Template *tmpl) {
+        return tmpl->module->context() != nullptr
+                   ? tmpl->module->context()->moduleIdentity(*tmpl->module)
+                   : tmpl->module->name();
+    }
+
+    /// One `constas` parameter of an instance: the compile-time value the call fixes and the
+    /// integer extent an extent-valued parameter reads from it, recorded the same way for an
+    /// ordinary call and a rest expansion.
+    static void noteConstasValue(
+        const std::string &name, const camel::core::data::data_ptr_t &value,
+        std::map<std::string, camel::core::data::data_ptr_t> &constas,
+        camel::core::type::ExtentValues &extents) {
+        if (auto integer =
+                std::dynamic_pointer_cast<camel::core::data::PrimaryData<int64_t>>(value)) {
+            extents[name] = integer->data();
+        } else if (
+            auto integer =
+                std::dynamic_pointer_cast<camel::core::data::PrimaryData<int32_t>>(value)) {
+            extents[name] = static_cast<int64_t>(integer->data());
+        }
+        constas.emplace(name, value);
+    }
+
+    /// The instance key one use asks for: the declaring module's identity, the template's
+    /// qualified name, signature, overload and outer bindings, the call's bindings and constas,
+    /// and the declaration and enclosing instance of a template written in a body; a rest
+    /// expansion adds the expanded argument type table (`expandedArgs`).
+    InstanceKey instanceKeyAtUse(
+        const std::string &declaringModule, const camel::compile::Template *tmpl,
+        const camel::core::type::type_bindings_t &fullBindings,
+        const std::map<std::string, camel::core::data::data_ptr_t> &constas,
+        const std::vector<std::string> *expandedArgs = nullptr) {
+        std::string declarationIdentity;
+        std::string enclosingInstance;
+        instanceIdentityFields(tmpl, declarationIdentity, enclosingInstance);
+        return camel::compile::typecheck::instanceKeyOf(
+            declaringModule,
+            tmpl->qualifiedName,
+            tmpl->funcType,
+            tmpl->overload,
+            tmpl->outerBindings,
+            fullBindings,
+            &constas,
+            declarationIdentity,
+            enclosingInstance,
+            expandedArgs);
+    }
+
+    /// Ask the candidate source for the checked copy of one instance, under the checker's walk
+    /// scope, request origin and catch. The ordinary instance (built from the declaration's
+    /// signature and the call's bindings) and the rest expansion (built from the open call
+    /// signature) differ only in `request`; a throw answers no copy, and the caller decides what
+    /// that leaves unrecorded.
+    template <typename Request>
+    gct::node_ptr_t requestCheckedInstance(
+        const camel::compile::Template *tmpl, const std::string &guardKey,
+        gct::TypedBodySource *source, Request &&request) {
+        try {
+            InstanceRequestScope requestScope(InstanceRequestOrigin::Checker);
+            InstanceWalkScope walkScope(guardKey, tmpl);
+            return request(source);
+        } catch (...) {
+            return nullptr;
+        }
+    }
+
     /// A rest/with-rest call selected by the resolver: one call expansion is one instance -- the
     /// declaration body under the concrete argument types -- so the checker asks the instance
     /// table for its checked copy, the same copy the builder builds inline at the call; the key
@@ -2582,16 +2651,7 @@ struct TypeChecker::Impl {
             if (!argument.value.known || argument.value.value == nullptr) {
                 return;
             }
-            camel::core::data::data_ptr_t data = argument.value.value;
-            if (auto integer =
-                    std::dynamic_pointer_cast<camel::core::data::PrimaryData<int64_t>>(data)) {
-                extents[name] = integer->data();
-            } else if (
-                auto integer =
-                    std::dynamic_pointer_cast<camel::core::data::PrimaryData<int32_t>>(data)) {
-                extents[name] = static_cast<int64_t>(integer->data());
-            }
-            constas.emplace(name, std::move(data));
+            noteConstasValue(name, argument.value.value, constas, extents);
         }
         const camel::core::type::type_bindings_t fullBindings = resolvedBindings;
         camel::core::type::FunctionType *instanceType =
@@ -2649,26 +2709,11 @@ struct TypeChecker::Impl {
         if (source == nullptr) {
             return;
         }
-        const std::string declaringModule =
-            tmpl->module->context() != nullptr
-                ? tmpl->module->context()->moduleIdentity(*tmpl->module)
-                : tmpl->module->name();
+        const std::string declaringModule = declaringModuleIdentityOf(tmpl);
         // The expansion is the instance the builder builds: the same key, the expanded argument
         // type table included, so both sides find the one checked copy.
-        std::string declarationIdentity;
-        std::string enclosingInstance;
-        instanceIdentityFields(tmpl, declarationIdentity, enclosingInstance);
-        const InstanceKey instanceKey = camel::compile::typecheck::instanceKeyOf(
-            declaringModule,
-            tmpl->qualifiedName,
-            tmpl->funcType,
-            tmpl->overload,
-            tmpl->outerBindings,
-            fullBindings,
-            &constas,
-            declarationIdentity,
-            enclosingInstance,
-            &expandedArgs);
+        const InstanceKey instanceKey =
+            instanceKeyAtUse(declaringModule, tmpl, fullBindings, constas, &expandedArgs);
         // The guard names the declaration, its overload and the call's expanded signature: the
         // signature is the call's concrete type, so it is the identity text, where two modules'
         // same-named types are two signatures.
@@ -2676,26 +2721,19 @@ struct TypeChecker::Impl {
                                      tmpl->overload + ":" +
                                      camel::core::type::typeIdentityText(signature);
         if (!canWalkInstance(guardKey, tmpl)) {
-
             return;
         }
-        try {
-            InstanceWalkScope walkScope(guardKey, tmpl);
-            // The checker's own request: the capture walk runs with the instance body as its
-            // lexical root and sends its capture diagnostics to the declaring module's sink.
-            InstanceRequestScope requestScope(InstanceRequestOrigin::Checker);
-            if (source->restFunction(
+        // The checker's own request: the capture walk runs with the instance body as its lexical
+        // root and sends its capture diagnostics to the declaring module's sink.
+        if (requestCheckedInstance(tmpl, guardKey, source, [&](gct::TypedBodySource *bodySource) {
+                return bodySource->restFunction(
                     tmpl->func,
                     synthetic,
                     fullBindings,
                     instanceKey.text,
                     &constas,
-                    site.node) == nullptr) {
-
-                return;
-            }
-        } catch (...) {
-
+                    site.node);
+            }) == nullptr) {
             return;
         }
         // A declaration that writes no result type states it by its body: the record the
@@ -3338,16 +3376,7 @@ struct TypeChecker::Impl {
                 found->second.value == nullptr) {
                 return;
             }
-            camel::core::data::data_ptr_t data = found->second.value;
-            if (auto integer =
-                    std::dynamic_pointer_cast<camel::core::data::PrimaryData<int64_t>>(data)) {
-                extents[name] = integer->data();
-            } else if (
-                auto integer =
-                    std::dynamic_pointer_cast<camel::core::data::PrimaryData<int32_t>>(data)) {
-                extents[name] = static_cast<int64_t>(integer->data());
-            }
-            constas.emplace(name, std::move(data));
+            noteConstasValue(name, found->second.value, constas, extents);
         }
         camel::core::type::FunctionType *instanceType =
             camel::core::type::instantiateFunctionType(tmpl->funcType, fullBindings, &extents);
@@ -3381,26 +3410,11 @@ struct TypeChecker::Impl {
         if (generics == nullptr) {
             return;
         }
-        const camel::core::module::Module *declaring = tmpl->module;
-        const std::string moduleIdentity = declaring->context() != nullptr
-                                               ? declaring->context()->moduleIdentity(*declaring)
-                                               : declaring->name();
+        const std::string declaringModule = declaringModuleIdentityOf(tmpl);
         // A template written inside a body is told apart by its declaration node and by the
         // instance whose body it is written in. A module's top-level template carries neither
         // field.
-        std::string declarationIdentity;
-        std::string enclosingInstance;
-        instanceIdentityFields(tmpl, declarationIdentity, enclosingInstance);
-        const InstanceKey key = instanceKeyOf(
-            moduleIdentity,
-            tmpl->qualifiedName,
-            tmpl->funcType,
-            tmpl->overload,
-            tmpl->outerBindings,
-            fullBindings,
-            &constas,
-            declarationIdentity,
-            enclosingInstance);
+        const InstanceKey key = instanceKeyAtUse(declaringModule, tmpl, fullBindings, constas);
         if (key.text.empty()) {
             return;
         }
@@ -3424,17 +3438,13 @@ struct TypeChecker::Impl {
             (existing.state == InstanceRecord::State::Checked && existing.body == nullptr)) {
             return;
         }
-        gct::node_ptr_t checked;
         const size_t keyRefusalsBefore = staticKeyRefusals_;
         const size_t captureBefore     = captureSink().count();
-        try {
-            InstanceRequestScope requestScope(InstanceRequestOrigin::Checker);
-            InstanceWalkScope walkScope(key.text, tmpl);
-            checked =
-                source
+        const gct::node_ptr_t checked =
+            requestCheckedInstance(tmpl, key.text, source, [&](gct::TypedBodySource *bodySource) {
+                return bodySource
                     ->instanceFunction(tmpl->func, instanceType, fullBindings, key.text, &constas);
-        } catch (...) {
-        }
+            });
         if (site.node != nullptr && captureSink().count() > captureBefore) {
             const std::string label = instanceDiagnosticLabel(tmpl, key, fullBindings, constas);
             captureSink().addRelatedToErrorsFrom(
