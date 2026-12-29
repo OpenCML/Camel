@@ -642,3 +642,4 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 复现（改前）：取消残留 out/latest → 下一 -NoBuild exit 4（-NoBuild refused: ... newer than out/latest/bin/camel, state=build-not-requested）。修后：取消 run 61004_n3nt 清链接（kept 在、scratch/锁清、exit 10）；紧接正常 -NoBuild run 65984_ylu5 无拒绝、check-doc-links exit 0、RUN_EXIT=0、TREE_STATE=clean、out/ 无 latest。
 - 自测 51 检 2 失败皆既有计时用例（I i_gone 已知基线、A 负载下 4.2–5.0 s vs 6 s 窗口，隔离 3/3 过；未改既有用例/窗口）；run-script 33/0、retained-install 37/0、args 183/0、run 81/0、attach 18/0；guards 0、traces 0、diff-check 净。
 - 改运行链路 → fast-lane 批推前在合并树跑不带计划最小运行（按 lane 四点清单核）。
+## 2026-12-29T23:32+08:00 关卡 C-1216-1136（22c86bd8cb）：快车道落 22c86bd8cb（与 1147，no compile）：camel-remote guard/取消/早退清 out/latest 残留符号链接（只 unlink 链接、不动 target/retained）；自测 51 检 2 失败皆既有计时用例；合并树最小运行 RUN_EXIT=0/TREE_STATE clean、out/ 无 latest、安装仍在、无 -NoBuild refused；19 条 camel-remote 自检 exit 0。

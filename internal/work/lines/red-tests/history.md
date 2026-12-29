@@ -1289,3 +1289,4 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 odeBlockedByFaultFrom（90-98 行）无 memo/visited、每节点分配 vector；fault 后 aultGateSkipsNode 对每条后续指令再走；共享前驱 DAG 路径数爆掉。计时（66e2e 装、load 89→82）：blocked 腿 159.04 s 墙/59.9 s CPU（pass:std::nvm 157.36 s，compile 0.38 s）；去链接 normal 腿 0.09 s。gdb 栈 ≥24 帧同函数。两装同栈 → 批 32 四枝解除嫌疑；blame 017d465441（12-18）。
 - 修：
 odeBlockedByFaultFrom 改每次调用带 visited 的迭代遍历（保持 marked ∪ 可达 marked 前驱；Order 跳/非 Gate 跳 Control）；不动 FaultState/executionPredecessorsOf；旧递归删净；不抬 180 s。
+## 2026-12-29T23:32+08:00 关卡 C-1216-1147（22c86bd8cb）：快车道落 22c86bd8cb（与 1136，no compile）：bench 固定冷跑（--no-cache、报告/自检 cache: off）、generic.plan calls_remain 放宽点名（direct_calls 100→50 + growth_budget 4096 达界 stderr 断言）、process_state 两臂按次数（--gc-stress safepoint=1）；读数：终读 4/4、stw 两臂 PASS、AST 0、-Changed [NEW] 0 against 396。

@@ -2421,3 +2421,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **1161（lane-kernel-tidy）**：枝 c96e4fd6a4（底 bef9111650，5 文件 +51/-36）；-AsMerge 215/211/4（known 1, new 3 = 1162 D 的 seal 错，归 1162）；1161 改的 4 条全绿、fig5 mnist 删；规则 29 四条（3 处 with→context 措辞、d6_rgir_port_names 收紧、删一条；无放宽）；guards/doc-links/traces/AST 6566/0；进批 34。1088 未碰 7 例原因＝33 计划点名 fast 层不含那 7 计划。
 - **1145（lane-nvm-residual）**：枝 159f80619d（底 66e2deeb9f，1 笔 2 文件 +50/-17）；-Changed run 20261229_204950_60856_q941：1359/1348/3/8，[NEW] 0 against promotion 392，3 红在 390/392 表内；点名 envtable 8/8 pass（1b 711.90 ms、1c 277.32 ms）；guards 0、doc-links 0、traces 0、AST 未动、merge-tree 对 5cbcb45620 rc=0。底已旧（现尖 22c86）→ 换底后重读 -Changed 对 397 表 + envtable 8/8 点名，再交回排批 35。
 - **1165 开卡（module-cache，窄缺陷）**：program 自己的 graph.placeholder 角色未断言（export 只断言 module.has_program 的非程序形状）；补程序形状断言；接口行：函数 A 引用函数 B 的成员 → A 的叶子带上它。
+## 2026-12-29T23:31+08:00 关卡 C-1216-1157（fc0a1897dd）：批 34 落 fc0a1897dd（与 1161）：compile 读区间拼写并折叠（src/compile/src/const_eval.h），新增 range_spelling_comprehension/each 两例；8 条点名四后端绿、AST 整表 6568 行无 stale、guards/traces 净；合后 moved-entries 加 2。
+
+## 2026-12-29T23:31+08:00 关卡 C-1216-1161（fc0a1897dd）：批 34 落 fc0a1897dd（与 1157）：3 处 with→context 措辞、d6_rgir_port_names 认 PORT/CLOSURE_PORT、删 fig5 mnist_anchor_unreachable 一条；-AsMerge 215/211/4（known 1 旧红、new 3 归 1162 D）；AST 6566/0、guards/doc-links/traces 净。
