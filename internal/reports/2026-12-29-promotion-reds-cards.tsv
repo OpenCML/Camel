@@ -17,14 +17,14 @@ defun	defun.wrap_order	C-1216-1146
 # New reds of promotion 397 at 07e3e9b9a696 (batch 28; table 394 green; most likely 0332d714b1 C-1216-1100): a generic call whose checker record leaves the choice open is reported as a call error; one card owns them.
 compile.namespace	module_import_using	C-1216-1158
 compile.namespace	nested_namespace_using	C-1216-1158
-compile.diag_json	pass_internal_error_stage	C-1216-1158
+compile.diag_json	pass_internal_error_stage	C-1216-1161
 opt.generic	shape_unroll.simplify	C-1216-1158
 opt.generic	shape_unroll.fold_fuse_cse_simplify_specialize.nvm	C-1216-1158
-opt.generic	broken_graph.commit_validation	C-1216-1158
+opt.generic	broken_graph.commit_validation	C-1216-1161
 opt.screens	nn.lr	C-1216-1158
 opt.screens	onnx.export_gated_gru_step	C-1216-1158
 opt.screens	onnx.export_slice_loop	C-1216-1158
-opt.screens	generic.effect_order_folded	C-1216-1158
+opt.screens	generic.effect_order_folded	C-1216-1162
 opt.screens	generic.shape_unroll	C-1216-1158
 compile.generics	explicit_type_arguments	C-1216-1158
 compile.function_value_positions	partial_application_span	C-1216-1158
@@ -45,7 +45,7 @@ opt.splice_place	var_parameter.opt.prl	C-1216-1158
 compile.module_imports	imports.d3_mutual	C-1216-1158
 compile.module_imports	imports.d3_mutual_check	C-1216-1158
 compile.module_imports	imports.d3_ring	C-1216-1158
-compile.module_imports	imports.d6_rgir_port_names	C-1216-1158
+compile.module_imports	imports.d6_rgir_port_names	C-1216-1161
 compile.module_load	load.mutual	C-1216-1158
 compile.module_load	load.mutual_jit	C-1216-1158
 opt.effects_kept	inline_argument_effect.reference.nvm	C-1216-1158
@@ -121,11 +121,11 @@ modules.rules_quant	rules.quant_int8_tolerance_is_compared.nvm	C-1216-1158
 modules.rules_quant	rules.quant_int8_tolerance_is_compared.fvm	C-1216-1158
 modules.rules_quant	rules.quant_int8_needs_the_precision_permission.nvm	C-1216-1158
 modules.rules_quant	rules.quant_int8_needs_the_precision_permission.fvm	C-1216-1158
-modules.rules_quant	rules.quant_int8_weight_by_name.nvm	C-1216-1158
-modules.rules_quant	rules.quant_int8_weight_by_name.fvm	C-1216-1158
-modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.nvm	C-1216-1158
-modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.fvm	C-1216-1158
-opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	C-1216-1158
+modules.rules_quant	rules.quant_int8_weight_by_name.nvm	C-1216-1162
+modules.rules_quant	rules.quant_int8_weight_by_name.fvm	C-1216-1162
+modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.nvm	C-1216-1162
+modules.rules_quant	rules.quant_int8_weight_by_name_tolerance_is_compared.fvm	C-1216-1162
+opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	C-1216-1161
 modules.debug_observation	debug.print_observes_and_gives_the_value_back	C-1216-1158
 modules.debug_observation	debug.print_survives_opt	C-1216-1158
 modules.debug_observation	debug.print_survives_inline_opt	C-1216-1158

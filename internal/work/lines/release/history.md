@@ -1313,3 +1313,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-29T19:35+08:00 D-1229-154（回复）：397 已在跑；批 29 不凑车；P133/P108/P142 分派；1149 表不等合并
 - 决策者 D-1229-154（taken）：① 397 已起（19:04:54、pin 07e3e9b9a696、--publish）；878 落 19:13:48 晚于起跑，按「没落不等它」不重起、397 pin 不含 878。② 1134 的单独 -Changed 已撤（18:50），由 397 读。③ 批 29：1145、1149 哪个先绿哪个先走，不凑车；1140、1148、1133 就绪一起带；不为等第三条压着缓存修复。④ 空位 4~5：P133=C-1216-1151 → lane-kernel-tidy（frontend-dedup 常驻第 1 条，底含批 28）；P108=C-1216-1152 → lane-fmt（常驻第 2 条）；P142=C-1216-1154 → lane-frontend-typing（language）。⑤ 1149 五程序热/关对照表出来即发决策者、不等合并。
 - 1140（519e84172f）＋1148（6478b2f0c9）交 seat-2 快车道；1114 换底到 93baa30a91 后枝尖 4e52cabaab、run 58348（-Changed）；878 落 93baa30a91f0（第二父 78db72a1ba）。
+
+## 2026-12-29T23:44+08:00 D-1229-186：晋级报告带「turned red under existing card」原文；396 的 11 条逐条核过，9 条挂错已改
+- 以后报晋级结果带日志 N red(s) turned red this reading under an existing card: … 原文（没有写 0），点名的卡逐条核是否真管这条红。
+- 396 的 	urned_red_with_card = 11 条：1158 ×9 + 1145 ×2。1145 ×2（envtable 1b.rebind_direct_call / 1c.value_rewrite_two_graphs）对（1145 读数 envtable 8/8 绿）；**1158 ×9 挂错**——1158 只做 revert 0332，这 9 条是 revert 后剩下的：**1161 ×4**（compile.diag_json pass_internal_error_stage、compile.module_imports imports.d6_rgir_port_names、opt.generic broken_graph.commit_validation、opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable）与 **1162 ×5**（modules.rules_quant rules.quant_int8_weight_by_name 4 例 + opt.screens generic.effect_order_folded）。已在 internal/reports/2026-12-29-promotion-reds-cards.tsv 改这 9 行。
+- 397 的 	urned_red_with_card 为空、new_reds=0、new_crashes=0（47 红全表内）。
