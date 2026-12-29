@@ -1013,11 +1013,29 @@ void Array::setFromDouble(uint64_t flatIndex, double value) {
     case TypeCode::Float64:
         dataAs<double>()[flatIndex] = value;
         break;
+    case TypeCode::Int8:
+        dataAs<int8_t>()[flatIndex] = static_cast<int8_t>(value);
+        break;
+    case TypeCode::Int16:
+        dataAs<int16_t>()[flatIndex] = static_cast<int16_t>(value);
+        break;
     case TypeCode::Int32:
         dataAs<int32_t>()[flatIndex] = static_cast<int32_t>(value);
         break;
     case TypeCode::Int64:
         dataAs<int64_t>()[flatIndex] = static_cast<int64_t>(value);
+        break;
+    case TypeCode::UInt8:
+        dataAs<uint8_t>()[flatIndex] = static_cast<uint8_t>(value);
+        break;
+    case TypeCode::UInt16:
+        dataAs<uint16_t>()[flatIndex] = static_cast<uint16_t>(value);
+        break;
+    case TypeCode::UInt32:
+        dataAs<uint32_t>()[flatIndex] = static_cast<uint32_t>(value);
+        break;
+    case TypeCode::UInt64:
+        dataAs<uint64_t>()[flatIndex] = static_cast<uint64_t>(value);
         break;
     case TypeCode::Bool:
         dataAs<uint8_t>()[flatIndex] = value != 0.0 ? 1 : 0;
@@ -1045,11 +1063,29 @@ void Array::setFromInt64(uint64_t flatIndex, int64_t value) {
     case TypeCode::Float64:
         dataAs<double>()[flatIndex] = static_cast<double>(value);
         break;
+    case TypeCode::Int8:
+        dataAs<int8_t>()[flatIndex] = static_cast<int8_t>(value);
+        break;
+    case TypeCode::Int16:
+        dataAs<int16_t>()[flatIndex] = static_cast<int16_t>(value);
+        break;
     case TypeCode::Int32:
         dataAs<int32_t>()[flatIndex] = static_cast<int32_t>(value);
         break;
     case TypeCode::Int64:
         dataAs<int64_t>()[flatIndex] = value;
+        break;
+    case TypeCode::UInt8:
+        dataAs<uint8_t>()[flatIndex] = static_cast<uint8_t>(value);
+        break;
+    case TypeCode::UInt16:
+        dataAs<uint16_t>()[flatIndex] = static_cast<uint16_t>(value);
+        break;
+    case TypeCode::UInt32:
+        dataAs<uint32_t>()[flatIndex] = static_cast<uint32_t>(value);
+        break;
+    case TypeCode::UInt64:
+        dataAs<uint64_t>()[flatIndex] = static_cast<uint64_t>(value);
         break;
     case TypeCode::Bool:
         dataAs<uint8_t>()[flatIndex] = value != 0 ? 1 : 0;
@@ -1077,11 +1113,29 @@ void Array::setFromBool(uint64_t flatIndex, bool value) {
     case TypeCode::Float64:
         dataAs<double>()[flatIndex] = value ? 1.0 : 0.0;
         break;
+    case TypeCode::Int8:
+        dataAs<int8_t>()[flatIndex] = value ? 1 : 0;
+        break;
+    case TypeCode::Int16:
+        dataAs<int16_t>()[flatIndex] = value ? 1 : 0;
+        break;
     case TypeCode::Int32:
         dataAs<int32_t>()[flatIndex] = value ? 1 : 0;
         break;
     case TypeCode::Int64:
         dataAs<int64_t>()[flatIndex] = value ? 1 : 0;
+        break;
+    case TypeCode::UInt8:
+        dataAs<uint8_t>()[flatIndex] = value ? 1 : 0;
+        break;
+    case TypeCode::UInt16:
+        dataAs<uint16_t>()[flatIndex] = value ? 1 : 0;
+        break;
+    case TypeCode::UInt32:
+        dataAs<uint32_t>()[flatIndex] = value ? 1 : 0;
+        break;
+    case TypeCode::UInt64:
+        dataAs<uint64_t>()[flatIndex] = value ? 1 : 0;
         break;
     case TypeCode::Bool:
         dataAs<uint8_t>()[flatIndex] = value ? 1 : 0;

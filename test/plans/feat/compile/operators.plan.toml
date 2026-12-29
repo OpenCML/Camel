@@ -41,9 +41,9 @@ expect_output_not_contains = ["never printed", "UnknownInternalError"]
 
 [[tests]]
 name = "array_add_assign"
-desc = "+= on arrays is rejected when compiled; it used to compile and do nothing"
+desc = "+= on a string array is rejected when compiled: a string array has no + (docs/design/values/arrays.cn.md 6.1). A numeric array's += exists: its operators are the element type's, the tensor module's (design principles 7.7)"
 case = "../../../cases/compile/operators/array_add_assign.cml"
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "array_add_assign.cml:8:5:", "(int[1], int[1])", "operator '+=' is not defined for these operand types"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "array_add_assign.cml:10:5:", "(string[1], string[1])", "operator '+=' is not defined for these operand types"]
 expect_output_not_contains = ["never printed", "UnknownInternalError"]
 
 [[tests]]

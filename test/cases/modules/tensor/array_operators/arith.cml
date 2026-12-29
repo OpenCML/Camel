@@ -1,0 +1,52 @@
+/**
+ * `+ - * / % ^`, unary `-` and the comparisons over an integer array of any of the eight widths,
+ * with no `import tensor` written: the operators travel with the element type, and a program that
+ * applies them to a numeric array loads the tensor module the normal way (design principles 7.7,
+ * design/values/arrays 6.1). The answers are the scalar operators' in the array's own width
+ * (design principles 8.3): integer quotient and remainder truncate towards zero, the power is the
+ * integer power, and a comparison gives a bool array.
+ */
+
+func i8s(a: i8[], b: i8[]) {
+    println('i8 add', a + b, 'sub', a - b, 'mul', a * b, 'div', a / b, 'mod', a % b, 'pow', a ^ 2, 'neg', -a)
+    println('i8 lt', a < b, 'le', a <= b, 'gt', a > b, 'ge', a >= b, 'eq', a === b, 'ne', a !== b)
+}
+func i16s(a: i16[], b: i16[]) {
+    println('i16 add', a + b, 'sub', a - b, 'mul', a * b, 'div', a / b, 'mod', a % b, 'pow', a ^ 2, 'neg', -a)
+    println('i16 lt', a < b, 'le', a <= b, 'gt', a > b, 'ge', a >= b, 'eq', a === b, 'ne', a !== b)
+}
+func i32s(a: i32[], b: i32[]) {
+    println('i32 add', a + b, 'sub', a - b, 'mul', a * b, 'div', a / b, 'mod', a % b, 'pow', a ^ 2, 'neg', -a)
+    println('i32 lt', a < b, 'le', a <= b, 'gt', a > b, 'ge', a >= b, 'eq', a === b, 'ne', a !== b)
+}
+func ints(a: int[], b: int[]) {
+    println('int add', a + b, 'sub', a - b, 'mul', a * b, 'div', a / b, 'mod', a % b, 'pow', a ^ 2, 'neg', -a)
+    println('int lt', a < b, 'le', a <= b, 'gt', a > b, 'ge', a >= b, 'eq', a === b, 'ne', a !== b)
+}
+func u8s(a: u8[], b: u8[]) {
+    println('u8 add', a + b, 'sub', a - b, 'mul', a * b, 'div', a / b, 'mod', a % b, 'pow', a ^ 2, 'neg', -a)
+    println('u8 lt', a < b, 'le', a <= b, 'gt', a > b, 'ge', a >= b, 'eq', a === b, 'ne', a !== b)
+}
+func u16s(a: u16[], b: u16[]) {
+    println('u16 add', a + b, 'sub', a - b, 'mul', a * b, 'div', a / b, 'mod', a % b, 'pow', a ^ 2, 'neg', -a)
+    println('u16 lt', a < b, 'le', a <= b, 'gt', a > b, 'ge', a >= b, 'eq', a === b, 'ne', a !== b)
+}
+func u32s(a: u32[], b: u32[]) {
+    println('u32 add', a + b, 'sub', a - b, 'mul', a * b, 'div', a / b, 'mod', a % b, 'pow', a ^ 2, 'neg', -a)
+    println('u32 lt', a < b, 'le', a <= b, 'gt', a > b, 'ge', a >= b, 'eq', a === b, 'ne', a !== b)
+}
+func u64s(a: u64[], b: u64[]) {
+    println('u64 add', a + b, 'sub', a - b, 'mul', a * b, 'div', a / b, 'mod', a % b, 'pow', a ^ 2, 'neg', -a)
+    println('u64 lt', a < b, 'le', a <= b, 'gt', a > b, 'ge', a >= b, 'eq', a === b, 'ne', a !== b)
+}
+
+func main() sync {
+    i8s([7, 3, -8] as i8[], [2, 5, 3] as i8[])
+    i16s([7, 3, -8] as i16[], [2, 5, 3] as i16[])
+    i32s([7, 3, -8] as i32[], [2, 5, 3] as i32[])
+    ints([7, 3, -8] as int[], [2, 5, 3] as int[])
+    u8s([7, 3, 8] as u8[], [2, 5, 3] as u8[])
+    u16s([7, 3, 8] as u16[], [2, 5, 3] as u16[])
+    u32s([7, 3, 8] as u32[], [2, 5, 3] as u32[])
+    u64s([7, 3, 8] as u64[], [2, 5, 3] as u64[])
+}

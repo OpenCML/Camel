@@ -1,11 +1,13 @@
 /**
- * Rejected when compiled, at the operator: `+=` is not defined for arrays. A combination of operator and type without an
- * implementation used to compile and then do nothing, or fault, when run.
+ * Rejected when compiled: `+=` is not defined for a string array, which has no `+`
+ * (docs/design/values/arrays.cn.md 6.1). A numeric array's `+=` is its element type's
+ * elementwise addition, the `tensor` module's (design principles 7.7). An operator that has no
+ * implementation for its operand types is refused at compile time.
  */
 
 func main() sync {
-    var xs = [1]
-    xs += [2]
+    var xs = ['a']
+    xs += ['b']
     println(xs)
     println('never printed')
 }

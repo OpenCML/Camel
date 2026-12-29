@@ -228,6 +228,21 @@ LowerFn sameTypeOp(std::string opType, size_t operands) {
     };
 }
 
+/// `tensor:mod` (`%` elementwise, modules/tensor/ops/elementwise_ops.cpp): ONNX `Mod` from opset
+/// 10 with `fmod=1`. ONNX's default `fmod=0` is the Python-style remainder whose sign follows the
+/// divisor; the language's `%` is the truncated remainder whose sign follows the dividend (the
+/// kernel's `applyBinary(BinaryOp::Mod)` is `camel::utils::remainder`, and `std::fmod` for a
+/// float element): C's `fmod`, which `fmod=1` selects for both an integer and a float element.
+LowerFn modOp() {
+    return [](const LowerContext &ctx) {
+        std::optional<TypeCode> dtype = operandDtype(ctx);
+        if (!dtype) {
+            dtype = ctx.elementDtype();
+        }
+        return ctx.emit("Mod", {ctx.input(0, dtype), ctx.input(1, dtype)}, {intAttr("fmod", 1)});
+    };
+}
+
 /// Whether an argument is a scalar Camel number rather than tensor data: a constant scalar has a
 /// numeric Camel type, a symbolic one says Form::Scalar.
 bool isScalarOperand(const Value &value) {
@@ -1575,6 +1590,8 @@ LoweringRegistry::LoweringRegistry() {
     add("tensor:multiply", sameTypeOp("Mul", 2));
     add("tensor:divide", sameTypeOp("Div", 2));
     add("tensor:pow", sameTypeOp("Pow", 2));
+    // `%` elementwise (`tensor:mod`): ONNX `Mod` from opset 10, with the attribute `modOp` sets.
+    add("tensor:mod", modOp(), 10);
     add("tensor:maximum", sameTypeOp("Max", 2));
     add("tensor:minimum", sameTypeOp("Min", 2));
     add("tensor:lt", compareOp("Less", false));

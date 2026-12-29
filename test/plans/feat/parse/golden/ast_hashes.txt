@@ -1225,7 +1225,7 @@ b3d5b77596d0afeb ok test/cases/compile/escapes/plain.cml
 a935fadb5d532357 ok test/cases/compile/expected_type_loop/err_state_type.cml
 f1621e5a6854563d ok test/cases/compile/expected_type_loop/err_state_types_partial.cml
 0e838af2c0c82a01 ok test/cases/compile/expected_type_loop/err_untyped_empty_state.cml
-22b70e09aadf2c13 ok test/cases/compile/expected_type_loop/growing_rounds.cml
+686f7e7550d18c8b ok test/cases/compile/expected_type_loop/growing_rounds.cml
 adfeb68a07dd849a ok test/cases/compile/expected_type_loop/loop_parts.cml
 6531b2883e5d8bce ok test/cases/compile/expected_type_loop/loop_state_from_a_return.cml
 b243a7b7c09cbc74 ok test/cases/compile/expected_type_loop/stated_state.cml
@@ -1986,7 +1986,7 @@ a1d16e7e2f0e32fe no test/cases/compile/numeric/invalid.cml
 c3a4bff23be25a6c ok test/cases/compile/numeric/library_gemm.cml
 99dbbf67e5cfccaf ok test/cases/compile/numeric/permissions.cml
 50dadc74e7d07a73 ok test/cases/compile/operators/add_assign_result_type.cml
-d61574ba154b1b1e ok test/cases/compile/operators/array_add_assign.cml
+de01a233bfa24c25 ok test/cases/compile/operators/array_add_assign.cml
 dde32dae9ff047e5 ok test/cases/compile/operators/bool_add_assign.cml
 b8ada32689acdf69 ok test/cases/compile/operators/contains_string.cml
 fc3be1d8c39e3159 ok test/cases/compile/operators/float_mod_assign.cml
@@ -3559,7 +3559,7 @@ e26dceab76804e8e ok test/cases/consistency/operator_overloads/ambiguous_generic.
 e209d45bbe338252 ok test/cases/consistency/operator_overloads/compound_assignment.cml
 8645d6275a0fba4a ok test/cases/consistency/operator_overloads/conflict_builtin.cml
 126e5fd3d984cbf8 ok test/cases/consistency/operator_overloads/entering.cml
-34f2465874aad66e ok test/cases/consistency/operator_overloads/generic.cml
+b0c2bfee2bf50480 ok test/cases/consistency/operator_overloads/generic.cml
 eb7128a16ee917ec ok test/cases/consistency/operator_overloads/named_operator.cml
 0d8b00cb2e933446 ok test/cases/consistency/operator_overloads/not_overloadable_branch.cml
 3489ec776295397a ok test/cases/consistency/operator_overloads/not_overloadable_logical.cml
@@ -4752,6 +4752,7 @@ dacd49cce7102fca ok test/cases/modules/onnx/export_grad_mean.cml
 6247316d834eca50 ok test/cases/modules/onnx/export_impure.cml
 fe4bcbfbc5023757 ok test/cases/modules/onnx/export_index_axis.cml
 f690d936060b1a39 ok test/cases/modules/onnx/export_input_element_read.cml
+12d03b8d67b65f68 ok test/cases/modules/onnx/export_integer_arrays.cml
 1f43dc584ea73f58 ok test/cases/modules/onnx/export_library_gradient.cml
 3c1f9f790b660cc5 ok test/cases/modules/onnx/export_linear_recursion.cml
 ff7da2c53354e3e5 ok test/cases/modules/onnx/export_loop.cml
@@ -5378,6 +5379,15 @@ c4092d8f2f330c07 ok test/cases/modules/tensor/whole_extrema_on_an_empty_tensor.c
 68af516f1265df14 ok test/cases/modules/tensor/whole_reduction_element_type.cml
 5fb43c1347fe60ca ok test/cases/modules/tensor/whole_reduction_rounding.cml
 30eea2174b84c308 ok test/cases/modules/tensor/with_after_norm.cml
+d21949139e0782ac ok test/cases/modules/tensor/array_operators/arith.cml
+52a67fc59e411d6a ok test/cases/modules/tensor/array_operators/broadcast.cml
+8f3deb36b978ff3e ok test/cases/modules/tensor/array_operators/div_zero.cml
+f9352923c25d82b5 ok test/cases/modules/tensor/array_operators/float_width.cml
+41a089854b470af2 ok test/cases/modules/tensor/array_operators/import_tensor.cml
+ace49749e83a5d70 ok test/cases/modules/tensor/array_operators/mixed_element_types.cml
+226ebdcfb38f759a ok test/cases/modules/tensor/array_operators/mod_zero.cml
+8403b742ee3940a9 ok test/cases/modules/tensor/array_operators/pow_zero.cml
+17a31d547c85f2c3 ok test/cases/modules/tensor/array_operators/wrap.cml
 67295193c32263c1 ok test/cases/modules/tensor/axis_negative/dim_positions.cml
 dd437b62b2b8d53d ok test/cases/modules/tensor/axis_negative/layout_axis_negative.cml
 3edff3bbbb78abf2 ok test/cases/modules/tensor/axis_negative/negative_dim.cml
@@ -6302,6 +6312,7 @@ ca60f66f3ea34589 ok test/cases/trans/cpp/fault_narrow_text_range.cml
 2bca088e6799cb49 ok test/cases/trans/cpp/format_array.cml
 80d626fab922ec9d ok test/cases/trans/cpp/fstring.cml
 51ba695c5b43e842 ok test/cases/trans/cpp/index_rank.cml
+080e26ff95a14d48 ok test/cases/trans/cpp/integer_array_operators.cml
 e3f84161b3e0f3be ok test/cases/trans/cpp/integer_widths.cml
 cfa62445a38815bb ok test/cases/trans/cpp/is_empty_and_last_or.cml
 ccbfcd09fc387748 ok test/cases/trans/cpp/iterate_rows.cml

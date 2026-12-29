@@ -64,7 +64,7 @@ expect_stdout_exact = "[0, 1, 2]\n"
 
 [[tests]]
 name = "expected_type_loop.growing_rounds"
-desc = "A loop whose state is written as `int[]` and starts as the empty array keeps that type, whatever grows it: a spread literal, a call returning a new array, `concat`, `append`, `a + [e]` through a program-defined concatenating operator, a branch that keeps the state on one arm, and a tuple of states all give the state the same array type."
+desc = "A loop whose state is written as `int[]` and starts as the empty array keeps that type, whatever grows it: a spread literal, a call returning a new array, `concat`, `append`, `a @ [e]` through a program-defined concatenating operator, a branch that keeps the state on one arm, and a tuple of states all give the state the same array type."
 case = "../../../cases/compile/expected_type_loop/growing_rounds.cml"
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]

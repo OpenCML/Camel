@@ -40,18 +40,25 @@ struct Operand {
 /// Scalar storage for a rank-0 operand built from a Camel scalar.
 ///
 /// The union has a member for every scalar type an operator takes, the two reduced-precision
-/// floats included: beside a tensor the scalar takes the element type the operator declares
-/// (design principles 7.1), and a kernel computing in that element type reads the operand where it
-/// lies (`asDType` hands the caller the operand's own bytes when the two dtypes agree), so a bf16
-/// or an f16 scalar has to be stored as its own two-byte pattern. Stored through a wider member it
-/// is not that value: a bool writes 0 or 1 into the low byte, which read as an element of the type
-/// is the pattern 0x0001 - the smallest bf16 subnormal, 9.18e-40 - and never the number written.
+/// floats and every integer width included: beside a tensor the scalar takes the element type the
+/// operator declares (design principles 7.1), and a kernel computing in that element type reads
+/// the operand where it lies (`asDType` hands the caller the operand's own bytes when the two
+/// dtypes agree), so an i8 or an f16 scalar has to be stored at its own width and pattern. Stored
+/// through a wider member it is not that value: a bool writes 0 or 1 into the low byte, which read
+/// as an element of the type is the pattern 0x0001 - the smallest bf16 subnormal, 9.18e-40 - and
+/// never the number written.
 struct ScalarOperand {
     union Value {
         double d;
         float f;
+        int8_t i8;
+        int16_t i16;
         int32_t i32;
         int64_t i;
+        uint8_t u8;
+        uint16_t u16;
+        uint32_t u32;
+        uint64_t u64;
         bool_t b;
         rtdata::BFloat16 bf16;
         rtdata::Float16 f16;
@@ -115,8 +122,9 @@ enum class CompareOp {
 /// True when the unary op always produces a floating element type (transcendentals, sqrt, ...):
 /// f32 for an f32 or integer input, f64 for an f64 one.
 bool unaryProducesFloat(UnaryOp op);
-/// True when the binary op always produces a floating element type (Div, Pow).
-bool binaryProducesFloat(BinaryOp op);
+/// No binary op changes the element type: an integer tensor's `+ - * / % ^` result is that
+/// integer width (`int_div.h` defines their wrap, quotient, remainder and power), and a float
+/// tensor's is its own width.
 
 /// Result shape of broadcasting `lhs` with `rhs`. Throws std::invalid_argument on conflict.
 Shape broadcastShapes(std::span<const int64_t> lhs, std::span<const int64_t> rhs);
@@ -128,8 +136,9 @@ Tensor unary(UnaryOp op, const Array *input, mm::IAllocator &allocator);
 /// computation (softmax's exp) calls this so that it gives the bits the operator gives.
 void unaryF32(UnaryOp op, const float *src, float *dst, int64_t count);
 
-/// Result dtype is the promotion of both operands (f64 when either tensor operand is f64, f32
-/// for an integer operand of Div/Pow). A scalar operand takes the other operand's element type.
+/// Result dtype is the element type both operands are computed in: the tensor's own element type,
+/// integer or float (no binary operator changes the width). A scalar operand takes the other
+/// operand's element type.
 Tensor binary(BinaryOp op, Operand lhs, Operand rhs, mm::IAllocator &allocator);
 
 /// Result dtype is bool. Operands are compared in their promoted dtype.

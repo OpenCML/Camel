@@ -115,91 +115,244 @@ bool sameImplSignatureIgnoringResources(const FunctionType *function, const Func
 /// (an application of a type function, for one) it says they can agree: refusing a pair that
 /// cannot overlap is a diagnostic to remove, while letting one through is a call whose meaning
 /// the declaration order decides.
-bool typesCanAgree(
-    Type *left, Type *right, std::unordered_map<std::string, Type *> &leftBindings,
-    std::unordered_map<std::string, Type *> &rightBindings) {
-    if (left == nullptr || right == nullptr) {
-        return true;
+/// The bindings one pair of written parameter types has made while they are being asked to
+/// agree: what a type variable of each side stands for. A binding of one side names a type of
+/// the other side, so what it holds belongs to the other side's variables.
+struct Agreement {
+    std::unordered_map<std::string, Type *> leftBindings;
+    std::unordered_map<std::string, Type *> rightBindings;
+
+    std::unordered_map<std::string, Type *> &bindingsOf(bool left) {
+        return left ? leftBindings : rightBindings;
     }
-    if (left->code() == TypeCode::TypeVar) {
-        const auto *var = static_cast<const TypeVarType *>(left);
-        if (const auto bound = leftBindings.find(var->name()); bound != leftBindings.end()) {
-            if (bound->second == left) {
-                // The variable is bound to itself: two signatures that write the same variable
-                // name in two parameters of one kind (`k::<T>(a: T, b: T)` twice) equate it with
-                // itself here, and following that binding again asks the same question forever
-                // (such a pair would run the compiler out of stack). The binding already
-                // answers this question, and the answer is yes.
-                return true;
+
+    /// `type` with the variable at its head replaced by what it is bound to until it is no
+    /// variable or an unbound one; `left` follows the side whose type it then is.
+    Type *resolve(Type *type, bool &left) {
+        for (int steps = 0; type != nullptr && type->code() == TypeCode::TypeVar && steps < 64;
+             ++steps) {
+            const auto *var      = static_cast<const TypeVarType *>(type);
+            const auto &bindings = bindingsOf(left);
+            const auto found     = bindings.find(var->name());
+            if (found == bindings.end() || found->second == type) {
+                return type;
             }
-            return typesCanAgree(bound->second, right, leftBindings, rightBindings);
+            type = found->second;
+            left = !left;
         }
-        leftBindings.emplace(var->name(), right);
-        return true;
+        return type;
     }
-    if (right->code() == TypeCode::TypeVar) {
-        const auto *var = static_cast<const TypeVarType *>(right);
-        if (const auto bound = rightBindings.find(var->name()); bound != rightBindings.end()) {
-            if (bound->second == right) {
-                return true; // the mirror of the case above
+
+    /// Whether the variable `name` of `variableSide` occurs in `type`, which holds the types of
+    /// `typeSide`, following the bindings: a binding must not make a variable stand for a type
+    /// that contains itself, which no finite type satisfies (`k::<T>(a: T, b: T[])` and
+    /// `k::<T>(a: T[], b: T)` have no argument list that both take). The types nested inside a
+    /// type belong to the side the outer type belongs to -- `T` of the left declaration is not
+    /// the `T` of the right one inside the right one's `T[]` -- so a child is searched with the
+    /// side its parent was resolved on.
+    bool occurs(const std::string &name, bool variableSide, bool typeSide, Type *type) {
+        type = resolve(type, typeSide);
+        if (type == nullptr) {
+            return false;
+        }
+        if (type->code() == TypeCode::TypeVar) {
+            const auto *var = static_cast<const TypeVarType *>(type);
+            return typeSide == variableSide && var->name() == name;
+        }
+        if (TupleType *tagged = asTagged(type)) {
+            return occurs(name, variableSide, typeSide, tagged->payloadType());
+        }
+        switch (type->code()) {
+        case TypeCode::Array:
+            return occurs(name, variableSide, typeSide, static_cast<ArrayType *>(type)->elemType());
+        case TypeCode::Tuple: {
+            auto *tuple = static_cast<TupleType *>(type);
+            for (size_t i = 0; i < tuple->size(); ++i) {
+                if (occurs(name, variableSide, typeSide, tuple->typeAt(i))) {
+                    return true;
+                }
             }
-            return typesCanAgree(left, bound->second, leftBindings, rightBindings);
+            return false;
         }
-        rightBindings.emplace(var->name(), left);
-        return true;
+        case TypeCode::Struct: {
+            auto *structure = static_cast<StructType *>(type);
+            for (size_t i = 0; i < structure->typeArgCount(); ++i) {
+                if (occurs(name, variableSide, typeSide, structure->typeArgAt(i))) {
+                    return true;
+                }
+            }
+            for (size_t i = 0; i < structure->size(); ++i) {
+                if (occurs(name, variableSide, typeSide, structure->typeAt(i))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        case TypeCode::Function: {
+            auto *signature = static_cast<FunctionType *>(type);
+            for (size_t i = 0; i < signature->withTypesCount(); ++i) {
+                if (occurs(name, variableSide, typeSide, signature->withTypeAt(i))) {
+                    return true;
+                }
+            }
+            for (size_t i = 0; i < signature->normTypesCount(); ++i) {
+                if (occurs(name, variableSide, typeSide, signature->normTypeAt(i))) {
+                    return true;
+                }
+            }
+            return signature->hasExitType() &&
+                   occurs(name, variableSide, typeSide, signature->exitType());
+        }
+        default:
+            return false;
+        }
     }
-    if (TupleType *tagged = asTagged(left)) {
-        TupleType *other = asTagged(right);
-        return typesCanAgree(
-            tagged->payloadType(),
-            other != nullptr ? other->payloadType() : right,
-            leftBindings,
-            rightBindings);
-    }
-    if (TupleType *tagged = asTagged(right)) {
-        return typesCanAgree(left, tagged->payloadType(), leftBindings, rightBindings);
-    }
-    if (!containsTypeVar(left) && !containsTypeVar(right)) {
-        return left->equals(right);
-    }
-    if (left->code() != right->code()) {
+};
+
+/// Whether one value can have both array shapes: the ranks and extents the two state must
+/// leave a shape in common. Two fixed ranks must be the same rank; an open rank (`T[..]`,
+/// `T[3, ..rest]`) accepts every rank at least its prefix; a constant extent agrees with
+/// anything but a different constant; a non-constant extent is a dimension name or expression
+/// that is bound at the call and asks nothing here.
+bool arrayShapesCanAgree(const ArrayType &left, const ArrayType &right) {
+    const bool leftOpen    = left.anyRank();
+    const bool rightOpen   = right.anyRank();
+    const size_t leftRank  = left.rank();
+    const size_t rightRank = right.rank();
+    if (!leftOpen && !rightOpen && leftRank != rightRank) {
         return false;
     }
-    switch (left->code()) {
-    case TypeCode::Array:
-        return typesCanAgree(
-            static_cast<ArrayType *>(left)->elemType(),
-            static_cast<ArrayType *>(right)->elemType(),
-            leftBindings,
-            rightBindings);
+    if (leftOpen && !rightOpen && rightRank < leftRank) {
+        return false;
+    }
+    if (rightOpen && !leftOpen && leftRank < rightRank) {
+        return false;
+    }
+    const size_t common = std::min(leftRank, rightRank);
+    for (size_t i = 0; i < common; ++i) {
+        const ExtentForm &a = left.extents()[i];
+        const ExtentForm &b = right.extents()[i];
+        if (a.isConstant() && b.isConstant() && a.constant() != b.constant()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Whether `leftType` and `rightType` can be the same type after substituting for the type
+/// variables of both sides: a call could be an instance of both parameter types. `leftSide` /
+/// `rightSide` say whose variables each type currently holds (a resolved binding moves to the
+/// other side).
+bool typesCanAgreeOn(
+    Type *leftType, bool leftSide, Type *rightType, bool rightSide, Agreement &agreement) {
+    leftType  = agreement.resolve(leftType, leftSide);
+    rightType = agreement.resolve(rightType, rightSide);
+    if (leftType == nullptr || rightType == nullptr) {
+        return true;
+    }
+    if (leftType->code() == TypeCode::TypeVar) {
+        const auto *var = static_cast<const TypeVarType *>(leftType);
+        // One variable met with itself (after a binding replaced a variable by the other side's
+        // type that names the same variable): it agrees with itself, and a binding is not needed.
+        if (rightType->code() == TypeCode::TypeVar && rightSide == leftSide &&
+            static_cast<const TypeVarType *>(rightType)->name() == var->name()) {
+            return true;
+        }
+        if (agreement.occurs(var->name(), leftSide, rightSide, rightType)) {
+            return false;
+        }
+        agreement.bindingsOf(leftSide).emplace(var->name(), rightType);
+        return true;
+    }
+    if (rightType->code() == TypeCode::TypeVar) {
+        const auto *var = static_cast<const TypeVarType *>(rightType);
+        if (leftType->code() == TypeCode::TypeVar && leftSide == rightSide &&
+            static_cast<const TypeVarType *>(leftType)->name() == var->name()) {
+            return true;
+        }
+        if (agreement.occurs(var->name(), rightSide, leftSide, leftType)) {
+            return false;
+        }
+        agreement.bindingsOf(rightSide).emplace(var->name(), leftType);
+        return true;
+    }
+    if (TupleType *tagged = asTagged(leftType)) {
+        TupleType *other = asTagged(rightType);
+        return typesCanAgreeOn(
+            tagged->payloadType(),
+            leftSide,
+            other != nullptr ? other->payloadType() : rightType,
+            rightSide,
+            agreement);
+    }
+    if (TupleType *tagged = asTagged(rightType)) {
+        return typesCanAgreeOn(leftType, leftSide, tagged->payloadType(), rightSide, agreement);
+    }
+    // What rank a type allows: an open-rank array with no prefix also allows rank 0, a value of
+    // its element type, so the two sides can meet on that value (or on any array rank).
+    const bool leftIsArray  = leftType->code() == TypeCode::Array;
+    const bool rightIsArray = rightType->code() == TypeCode::Array;
+    if (leftIsArray != rightIsArray) {
+        auto *array = static_cast<ArrayType *>(leftIsArray ? leftType : rightType);
+        if (!array->anyRank() || array->rank() != 0 || array->rankZeroType() == nullptr) {
+            return false;
+        }
+        return typesCanAgreeOn(
+            array->rankZeroType(),
+            leftIsArray ? leftSide : rightSide,
+            leftIsArray ? rightType : leftType,
+            leftIsArray ? rightSide : leftSide,
+            agreement);
+    }
+    if (!containsTypeVar(leftType) && !containsTypeVar(rightType)) {
+        return leftType->equals(rightType);
+    }
+    if (leftType->code() != rightType->code()) {
+        return false;
+    }
+    switch (leftType->code()) {
+    case TypeCode::Array: {
+        auto *want = static_cast<ArrayType *>(leftType);
+        auto *have = static_cast<ArrayType *>(rightType);
+        if (!arrayShapesCanAgree(*want, *have)) {
+            return false;
+        }
+        return typesCanAgreeOn(want->elemType(), leftSide, have->elemType(), rightSide, agreement);
+    }
     case TypeCode::Tuple: {
-        auto *want = static_cast<TupleType *>(left);
-        auto *have = static_cast<TupleType *>(right);
+        auto *want = static_cast<TupleType *>(leftType);
+        auto *have = static_cast<TupleType *>(rightType);
         if (want->size() != have->size() || want->isCell() != have->isCell() ||
             want->tag() != have->tag()) {
             return false;
         }
         for (size_t i = 0; i < want->size(); ++i) {
-            if (!typesCanAgree(want->typeAt(i), have->typeAt(i), leftBindings, rightBindings)) {
+            if (!typesCanAgreeOn(
+                    want->typeAt(i),
+                    leftSide,
+                    have->typeAt(i),
+                    rightSide,
+                    agreement)) {
                 return false;
             }
         }
         return true;
     }
     case TypeCode::Struct: {
-        auto *want = static_cast<StructType *>(left);
-        auto *have = static_cast<StructType *>(right);
+        auto *want = static_cast<StructType *>(leftType);
+        auto *have = static_cast<StructType *>(rightType);
         if (want->named() || have->named()) {
             if (!want->named() || !have->named() || want->decl() != have->decl() ||
                 want->typeArgCount() != have->typeArgCount()) {
                 return false;
             }
             for (size_t i = 0; i < want->typeArgCount(); ++i) {
-                if (!typesCanAgree(
+                if (!typesCanAgreeOn(
                         want->typeArgAt(i),
+                        leftSide,
                         have->typeArgAt(i),
-                        leftBindings,
-                        rightBindings)) {
+                        rightSide,
+                        agreement)) {
                     return false;
                 }
             }
@@ -210,43 +363,51 @@ bool typesCanAgree(
         }
         for (size_t i = 0; i < want->size(); ++i) {
             const auto field = have->findField(want->fieldName(i));
-            if (!field.has_value() || !typesCanAgree(
+            if (!field.has_value() || !typesCanAgreeOn(
                                           want->typeAt(i),
+                                          leftSide,
                                           have->typeAt(*field),
-                                          leftBindings,
-                                          rightBindings)) {
+                                          rightSide,
+                                          agreement)) {
                 return false;
             }
         }
         return true;
     }
     case TypeCode::Function: {
-        auto *want = static_cast<FunctionType *>(left);
-        auto *have = static_cast<FunctionType *>(right);
+        auto *want = static_cast<FunctionType *>(leftType);
+        auto *have = static_cast<FunctionType *>(rightType);
         if (want->withTypesCount() != have->withTypesCount() ||
             want->normTypesCount() != have->normTypesCount()) {
             return false;
         }
         for (size_t i = 0; i < want->withTypesCount(); ++i) {
-            if (!typesCanAgree(
+            if (!typesCanAgreeOn(
                     want->withTypeAt(i),
+                    leftSide,
                     have->withTypeAt(i),
-                    leftBindings,
-                    rightBindings)) {
+                    rightSide,
+                    agreement)) {
                 return false;
             }
         }
         for (size_t i = 0; i < want->normTypesCount(); ++i) {
-            if (!typesCanAgree(
+            if (!typesCanAgreeOn(
                     want->normTypeAt(i),
+                    leftSide,
                     have->normTypeAt(i),
-                    leftBindings,
-                    rightBindings)) {
+                    rightSide,
+                    agreement)) {
                 return false;
             }
         }
         if (want->hasExitType() && have->hasExitType()) {
-            return typesCanAgree(want->exitType(), have->exitType(), leftBindings, rightBindings);
+            return typesCanAgreeOn(
+                want->exitType(),
+                leftSide,
+                have->exitType(),
+                rightSide,
+                agreement);
         }
         return true;
     }
@@ -256,6 +417,10 @@ bool typesCanAgree(
     return true;
 }
 
+bool typesCanAgree(Type *left, Type *right, Agreement &agreement) {
+    return typesCanAgreeOn(left, true, right, false, agreement);
+}
+
 /// Whether one call could be an instance of both signatures: the same number of parameters of
 /// both kinds, and one argument list that both can take (`typesCanAgree` above).
 bool signaturesCanAgree(FunctionType *left, FunctionType *right) {
@@ -263,23 +428,14 @@ bool signaturesCanAgree(FunctionType *left, FunctionType *right) {
         left->normTypesCount() != right->normTypesCount()) {
         return false;
     }
-    std::unordered_map<std::string, Type *> leftBindings;
-    std::unordered_map<std::string, Type *> rightBindings;
+    Agreement agreement;
     for (size_t i = 0; i < left->withTypesCount(); ++i) {
-        if (!typesCanAgree(
-                left->withTypeAt(i),
-                right->withTypeAt(i),
-                leftBindings,
-                rightBindings)) {
+        if (!typesCanAgree(left->withTypeAt(i), right->withTypeAt(i), agreement)) {
             return false;
         }
     }
     for (size_t i = 0; i < left->normTypesCount(); ++i) {
-        if (!typesCanAgree(
-                left->normTypeAt(i),
-                right->normTypeAt(i),
-                leftBindings,
-                rightBindings)) {
+        if (!typesCanAgree(left->normTypeAt(i), right->normTypeAt(i), agreement)) {
             return false;
         }
     }

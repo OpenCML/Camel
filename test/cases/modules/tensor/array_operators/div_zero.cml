@@ -1,0 +1,11 @@
+/**
+ * An integer array divided by zero is the integer quotient's fault at the run (operators/
+ * integers 2, design principles 8.3): the arithmetic of `tensor` raises RuntimeDiag::
+ * DivisionByZero, the same fault the scalar `/` raises, not an infinity.
+ */
+
+func main() sync {
+    let a: i8[] = [1, 2]
+    let b: i8[] = [0, 1]
+    println(a / b)
+}

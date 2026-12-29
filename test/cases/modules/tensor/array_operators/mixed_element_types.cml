@@ -1,0 +1,11 @@
+/**
+ * Two integer arrays of different widths are a mixed pair: there is no implicit conversion
+ * between numeric types and no widening (design principles 7.1), so the operator is refused at
+ * the call, not computed in one width or the other.
+ */
+
+func main() sync {
+    let a: i32[2] = [1, 2]
+    let b: i16[2] = [1, 2]
+    println(a + b)
+}

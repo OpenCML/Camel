@@ -1,0 +1,11 @@
+/**
+ * An integer array remainder by zero is the integer remainder's fault at the run (operators/
+ * integers 2, design principles 8.3): RuntimeDiag::DivisionByZero, the fault the scalar `%`
+ * raises.
+ */
+
+func main() sync {
+    let a: u16[] = [7, 9]
+    let b: u16[] = [2, 0]
+    println(a % b)
+}

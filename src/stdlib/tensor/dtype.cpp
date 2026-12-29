@@ -30,10 +30,11 @@ size_t elementSize(TypeCode dtype) {
 }
 
 bool isSupportedTensorScalar(TypeCode code) {
-    return code == TypeCode::Int32 || code == TypeCode::Int64 || code == TypeCode::Float32 ||
+    return code == TypeCode::Int8 || code == TypeCode::Int16 || code == TypeCode::Int32 ||
+           code == TypeCode::Int64 || code == TypeCode::UInt8 || code == TypeCode::UInt16 ||
+           code == TypeCode::UInt32 || code == TypeCode::UInt64 || code == TypeCode::Float32 ||
            code == TypeCode::Float64 || code == TypeCode::Bool || code == TypeCode::BFloat16 ||
-           code == TypeCode::Float16 || code == TypeCode::Complex64 ||
-           code == TypeCode::Complex128;
+           code == TypeCode::Float16 || code == TypeCode::Complex64 || code == TypeCode::Complex128;
 }
 
 bool isFloatingTensorType(TypeCode code) {
@@ -55,10 +56,22 @@ std::string elementTypeSpelling(TypeCode code) {
         return "bf16";
     case TypeCode::Float16:
         return "f16";
+    case TypeCode::Int8:
+        return "i8";
+    case TypeCode::Int16:
+        return "i16";
     case TypeCode::Int32:
         return "i32";
     case TypeCode::Int64:
         return "i64";
+    case TypeCode::UInt8:
+        return "u8";
+    case TypeCode::UInt16:
+        return "u16";
+    case TypeCode::UInt32:
+        return "u32";
+    case TypeCode::UInt64:
+        return "u64";
     case TypeCode::Bool:
         return "bool";
     default:
@@ -76,10 +89,22 @@ std::string_view dtypeName(TypeCode dtype) {
         return "bfloat16";
     case TypeCode::Float16:
         return "float16";
+    case TypeCode::Int8:
+        return "int8";
+    case TypeCode::Int16:
+        return "int16";
     case TypeCode::Int32:
         return "int32";
     case TypeCode::Int64:
         return "int64";
+    case TypeCode::UInt8:
+        return "uint8";
+    case TypeCode::UInt16:
+        return "uint16";
+    case TypeCode::UInt32:
+        return "uint32";
+    case TypeCode::UInt64:
+        return "uint64";
     case TypeCode::Bool:
         return "bool";
     default:
