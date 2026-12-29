@@ -552,3 +552,5 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 - 改点（约 18 符号/25 项）：Program 侧新增 `ruleGraphs(graph)` 按名解析（`graphEdges` 按名项按角色出 `kEdgeStatic`/`kEdgeRule` 边；`sameUsedBindings` 左右表解名）；草稿 `GraphDraft::ruleNames_`/`addRuleGraphNameRef`、decode、`namedReferenceEntries`（规则名不得打成 kGraphRefCallee）、clone 两处、commit 两处、`first_with_as_param` 副本；读侧 `hasRule`/`ruleOf`/`ruleOfGraph`/`jvp`/`reverse_rule` 走 `Program::ruleGraphs`；编码器 `preallocateRuntimeGraphs` 按 `functionValueName` 分按名/按值 + 显式 GUARD（规则标签+缓存命中）+ 自检 by-value→占位=0；`spliceUnitTopGraphs` 自动通；缓存写/读/`namedFunctionTargetsOf` 预计零改。
 - 今天测不到原因：28 个带 `#vjp|#jvp|#transpose` 的 .cml 规则实参全同单位、不走模块缓存。补例（新 plan+node 工具，照 module_cache_same_name_rules 三跑写法）：跨单位规则标签+缓存命中，冷/热/关输出同、热跑有 `cache.hit`、规则确被用、参考表规则项按名、by-value→占位自检 0；`graph.declaration_tags`/`rule_of` 热跑非空。
 - 规则 29 预计无行为期望改（若图快照把规则项 id→名则逐条列，依据 principles.cn.md:60）；规则 30 唯一落点 + 旧按值读点归零。
+
+## 2026-12-29T13:04+08:00 关卡 C-1216-1084（e004591d40）：批 24 落 e004591d40bd7737bbad15a753cb46e2753e1424（4d851e042606 合）；读数 6103/6057/9/36 对 389/391 表 NEW 0；rebind 删净、自检 by-value→占位 0；枝已删。

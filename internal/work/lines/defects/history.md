@@ -2320,3 +2320,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-29T13:05+08:00 1126 派给 lane-rule-engine-b
 - C-1216-1126（examples 两例过期：`examples/models/naive-in-expert-out/accuracy.cml:39`、`examples/perf/fibs.cml:11`；按现行签名改对、`examples.plan` 收上或注明不收；不改语言规则/检查器）；车道原 1100 清单已交、等 1099 落点后再出码。
+
+## 2026-12-29T13:04+08:00 关卡 C-1216-1086（e004591d40）：批 24 落 e004591d40bd7737bbad15a753cb46e2753e1424（cd113c16d3b6 合）；读数 4974/4957/5/12 对 390/391 表 NEW 0；枝已删。
+
+## 2026-12-29T13:04+08:00 关卡 C-1216-1118（e004591d40）：批 24 落 e004591d40bd7737bbad15a753cb46e2753e1424（第二笔 956efdeeca 合，4d851e042606；第一笔 3bc94babfb20 早落）；读数 191/189/2 对 390 NEW 0；枝已删。

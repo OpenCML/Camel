@@ -423,3 +423,5 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 ## 2026-12-29T13:05+08:00 1120 裁 A（lane-fmt）
 - 硬约束：规则左边 `h(x)` 不匹配带 with 实参的 FUNC 调用（`last_or<d>(xs)` 是带 WITH 的 FUNC 节点）；`opt::inline`/`fold`/`optimize` 碰不到 `last_or<d>`，只有 C++ `std::opt` 能 inline 并折 PICK。可匹配可折的是读算子 `last_arr`/`is_empty_arr`/`len_arr`/`first`/`idx_arr`。
 - 裁 A：删路照做；opt.cml 规则族覆盖读算子（`sequence_use` 判据 + 新读导出 + 新用例）；8 图断言改跑 `std::opt` 看优化后图=手写展开；不碰 `opt::inline`；**B（扩规则匹配器）不批**（另开卡）；Camel 路不折 `last_or<d>` 的差写进交回并报决策者。1089 落点后实测 `rules_static_array(_gc)` RHS 折叠。
+
+## 2026-12-29T13:04+08:00 关卡 C-1216-1089（e004591d40）：批 24 落 e004591d40bd7737bbad15a753cb46e2753e1424（a13053cc36d3 合）；读数对 390 NEW 0；枝已删；形状复查另开 C-1216-1129 紧接修。
