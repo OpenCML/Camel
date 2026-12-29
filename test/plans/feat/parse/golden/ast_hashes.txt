@@ -1286,6 +1286,7 @@ feadd2b8446e99bc ok test/cases/compile/function_values/operator_name_has_a_graph
 03de179e0edd4aa9 ok test/cases/compile/function_values/partial_application_span.cml
 34c0535172162ffe ok test/cases/compile/function_values/return_named_function.cml
 714c450612326394 ok test/cases/compile/function_values/return_operator_name.cml
+8bf3abb6cd74e69e ok test/cases/compile/function_values/rule_name_value.cml
 3e7ca0b0646f816d ok test/cases/compile/function_values/two_arguments_to_a_one_port_member.cml
 d11a248ec5295415 ok test/cases/compile/function_values/value_positions.cml
 a0984dcf1ee720bb ok test/cases/compile/generic_function_values/container.cml

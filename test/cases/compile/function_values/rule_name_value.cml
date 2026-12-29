@@ -1,0 +1,21 @@
+/**
+ * A rule with `with` parameters, every one defaulted, read as a value (`let r = add_k`): the
+ * name stands for the `Rule` the defaults make, not for a function value (design principles
+ * 7.5). An ordinary function name read as a value (`let g = inc`) keeps its function value.
+ */
+
+import { rule_name } from rewrite
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+with <k: int = 3>
+rule add_k(x: int) { x + 0 => x + k }
+
+func main() sync {
+    let r = add_k
+    println(rule_name(r))
+    let g = inc
+    println(g(41))
+}

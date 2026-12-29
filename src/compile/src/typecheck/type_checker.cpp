@@ -5061,8 +5061,20 @@ struct TypeChecker::Impl {
             return nullptr;
         }
         const std::string name = moduleLevelName(written);
-        size_t count           = 0;
-        Type *value            = nullptr;
+        // A rule binding's value is the `Rule` the name stands for (`ruleBindingValueType`), not
+        // a function value, so the name answers null here. The mark is the binding function's
+        // own: the declaration record of the same name is a DECL, which never carries it, so the
+        // function node is what the root is scanned for. Asking a DECL for the mark asserted in a
+        // debug build (`Node::check`).
+        for (size_t i = 0; i < root->size(); ++i) {
+            const gct::node_ptr_t &child = root->at(i);
+            if (child != nullptr && child->type() == gct::NodeKind::FUNC && child->ruleBinding() &&
+                child->name() == name) {
+                return nullptr;
+            }
+        }
+        size_t count = 0;
+        Type *value  = nullptr;
         for (size_t i = 0; i < root->size(); ++i) {
             const gct::node_ptr_t &child = root->at(i);
             if (child == nullptr || child->type() != gct::NodeKind::DECL || !child->isFunc() ||
@@ -5070,8 +5082,7 @@ struct TypeChecker::Impl {
                 continue;
             }
             if (child->size() != 1 || child->at(0) == nullptr ||
-                child->at(0)->type() != gct::NodeKind::TYPE || child->nativeDeclaration() ||
-                child->ruleBinding()) {
+                child->at(0)->type() != gct::NodeKind::TYPE || child->nativeDeclaration()) {
                 return nullptr;
             }
             Type *declared = child->at(0)->dataType();
