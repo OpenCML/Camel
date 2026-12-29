@@ -688,3 +688,12 @@
 - 1045 落 `6530149e4c2d`（批 26，13:26:05）；1115 枝 `ba1417cfa1` 对现尖 `6530149e4c2d` merge-tree **CONFLICT (content): `src/compile/src/gir/builder_cache.cpp`**（1045 在同文件加 `setModuleIdentity` +1 行）→ 已令 lane-nvm-residual 换底到现尖、两处都留、重编重跑两 cache plan + `-Changed` 对 392 表 + 原读法，交回给新枝尖；旧读数作废。
 - 批 27 预核（seat-1 对 `6530149e4c2d`）：1106 `75563e8d8e` rc=0 树 `21b0111952f0`（落后 82）；1029 `84a1d7d153` rc=0 树 `6e6c4141e310`（落后 20）。
 - 395 已起（seat-2，13:25:12，pin `a91fad4a301c`，job `20261229-052512-a91fad4a`、run `20261229_132518_49588_s9p0`、槽 0、四后端、publish、基线 392 表；先于 1045 落点 → 1045 进 396）。
+
+## 2026-12-29T14:05+08:00 D-1229-114 热跑分账（p_multi/p_opt 同批采样）；新卡 C-1216-1130
+- lane-kernel-tidy（全文 `D:\Temp\c1116-accounting.md`）：逐样本最内层带名 camel 函数归段、一采样一段、ms=样本×总时/总样本（p_multi 0.1070、p_opt 0.1100），与相报表交叉核（p_multi 195.75 差 5.05；p_opt 453.55 差 65.4 按比例摊）。
+- **p_multi 200.8 ms/1876**：①启动+内建 4.9；②解析 33.2（行路 25.4+源码 7.8）；③检查 22.7；④建图 119.2（声明 58.3+gir 54.7+读记录 6.2）；⑤优化遍 0（管线只 std::nvm）；⑥编码 8.0；⑦执行 2.0；⑧退出 10.0；其它 0.7。四类：1115 49.4、1128 63.8、1116 4.0、都不管 83.2。
+- **p_opt 518.96 ms/4718**：①8.8；②60.7（行路 38.3+源码 22.4）；③133.1；④275.2（声明 148.9+gir 116.3+读记录 10.0）；⑤0；⑥15.7；⑦2.2；⑧21.1；其它 2.1。四类：1115 102、1128 162、1116 7、都不管 248（±8）。
+- top 函数：② readCatalogueDeclarations 3.3/7.1、visitModule 2.6/3.7、installCatalogueAuxRows 1.6/2.0；③ forEachExportedEntity 2.7/40.3、writableRecord 2.4、containsTypeVar 5.5、resolveStage 4.4；④ 声明 templateInterfaceFacts 4.0/45.2、moduleIdentity 8.2/14.8、typeToString 5.5、sha256Hex 4.2；gir moduleIdentity 37.7/51.1、pathFromUtf8 4.4/6.9；读记录 parseUnitRecord 3.5/6.6、readUnitCacheWith 2.1/2.3；⑥ moduleIdentity 4.2/5.4、InstanceRow 1.1/1.0；⑧ ~ProgramState 2.1/3.3 等。
+- 都不管 >20 ms 成因：p_multi ④ 57=fillUnitManifest O(n²) moduleIdentity ≈30 + environmentRows/programManifest 重算 ≈10 + 采纳期 loaders 13（真工作）+ 只读一次余 2；p_opt ③ 58=opt 自身声明检查+forEachExportedEntity 40.3（每单位重建导出视图）；p_opt ④ 128=opt 自身重编 ~65（encoder 拒 `graph '__g_383__'` 静态 Graph 常量→每次重编）+ fillUnitManifest 41 + environmentRows 18 + loaders 15.8 + 余。
+- **新发现**：`Context::moduleIdentity` 每次 fs::absolute+lexically_normal 重算 → p_multi 58.9 ms（29.3%）、p_opt 86.0 ms（16.6%）；调用者 fillUnitManifest 271/372（29.0/40.9 ms）、environmentRows 153/165（16.4/18.2）、instantiateGeneric 45/52、noteGraphCreator 24/39、buildRuleMatchTypes 15/19 等。**开 C-1216-1130**（module-cache）：moduleIdentity 按 module 记忆（值不变）、fillUnitManifest 每单位一次、environmentRows/programManifest 不重算；排 1128 后、有空车道即接。opt 自身重编与 forEachExportedEntity 另算（默认不接进本卡）。
+- 1116 只读一次量级：读记录/解码 p_multi 6.2→~2.2、p_opt 10.0→~3；缓存做完底 p_multi ≈83、p_opt ≈248。
