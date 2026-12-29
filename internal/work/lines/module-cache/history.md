@@ -712,3 +712,9 @@
 
 ## 2026-12-29T15:30+08:00 新卡 C-1216-1135：缓存体声明事实往返（1087 走 A 后另开）
 - 1087 探针：warm 的 `declaration_tags`/`rule_of` 为空——缓存体块 `declarationFacts` 是写体进程全局 attr 集编号（`graph_block.cpp:468/2250/2691`），命中读回的新进程不重建该集（holder 记录行只有 `decl tag`/`fn`，无应用标签；placehold 编译图也无标签）。#vjp 跨单位探针冷 tags=1、热 tags=0（与规则按名无关）。→ 新卡 1135：按 key 身份+值内容序列化、读回重建 attr 集、抬体版本；规则按名与普通标签都覆盖。1087 只交规则引用按名（协调者裁 A）。
+
+## 2026-12-29T15:35+08:00 1130 交回（`e68b4215bbe`）：module identity 算一次存 Module；-Changed NEW 0；批 28 候选
+- 枝 `lane/C-1216-1130-module-identity@e68b4215bbe`（6 files +202/−62，底 `0e0cb271`；merge-tree 对 `b7e42ec956` rc=0 树 `eb922751295c`；树净；guards/traces 0）。做法（规则 30）：拼写只一处 `Context::computeModuleIdentity`（context.cpp:1164–1216），算一次落 `Module::identity_`（module.h:298–299），登记点/首问 `Context::ensureModuleIdentity`（context.cpp:1101–1113），读者全走 `Context::moduleIdentity`（1095–1099）；`Builder::moduleIdentitiesByName`（program.cpp:3284）每趟一次；`identityOfModule`（program.cpp:3313）空指针名字回退不变。
+- 读数：6 工具计划 run `20261229_142923_37516_27he` 18/18 PASS（RUN_EXIT=0，tree clean，三检 0）；`-Changed -Tier fast -Backends all` run `20261229_150226_69700_ts2t`（42 plans，base `0e0cb271`）：`total 5253 / pass 5225 / fail 9 / skip 19 / skipped by build 16`，`[NEW] 0 new red(s) against promotion 392, 1 more owned by a standing card`；9 红＝8 条在 392 表＋`trans.macro/function_value_behind_a_projection`（现挂 1134，见 15:30 补记十三）；三检 0。规则 29：0 条。
+- 探针（host `~/camel-work/.tmp/C-1216-1130/`、`D:\Temp\c1130\`）：计数 `fs.module=computed=modules=N`（12/9/8/3）、`fs.context=5`、`fs.absolute=fs.normal=N+5`、`read 11896/8902/8108/846`；A/B 热 CPU 中位 p_opt 465.5→387.9 ms、p_rules 294.3→220.6、p_multi 184.6→127.1；采样段 `Context::moduleIdentity` 78.87→0.38 / 60.50→0.15 / 54.78→0.30 ms；缓存键/record/payload 等价条件逐字节不变（同路径同 mtime；头字段仅 `compiler` 安装指纹）；冷/off/热 stdout sha 前后一致。
+- **批 28 候选**（批 27 之后；pin 时核 merge-tree）；lane 下一张 1128（等 1115）。探针待 1130 落 integration 并过一趟晋级后清。
