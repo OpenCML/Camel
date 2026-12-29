@@ -1424,3 +1424,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **三条**：① 1166 底上已修旧红，不换底不重跑 23 计划、不另编干净基线 → 留 `a5016` 读数＋只补一趟 `-Changed`（对 400 表），five.py 与 1128 合到一次量；② **换底只在落后>100／有冲突／别人改到同处代码才重编重测**，其余只报 range-diff 与 merge-tree；③ 同一份安装能答的问题并一趟问；持锁后探测已有 `skip_unless` 上限不再加；1159 裁定、1184 不动 DREF 同意。
 - **队列重审（merge-seat-2 05:08 只读清单）**：等槽 5 个——**1166（call-record run 37936-20261230045422，换底重跑、落后 2、无冲突、不同码 → 撤，已让 lane-fact-layer `-Cancel`）**；1123（wait-fallback，`-RunCamel --trace` 诊断、落后 99）、1181（prl-each，解禁后重测、落后 9）、**1176**（jvp-split，`62bae0f951` 新修产物＋新 case/plan，不是换底）、**1184**（agree-red，`c268b50c73` 新修＋新 case/plan，不是换底）→ **留**；已拿槽的 tidy-775（1040，746 targets 在编）、fn-values-r2（1154，量的是换底前 04:31 快照、新内容）→ 留；fn-values（1160 全后端点名读数 417/898 在编）→ 留。
 - 1183 快车道 05:08:21 起（`no compile: none of the batch's 3 file(s)…`）。
+
+## 2026-12-30T06:27+08:00 晋级 401 落成
+- `20261229-214329-3de43bfd`：`phase done` 43m20s（05:43:24 起，06:26:49 `[done] no new red`）；`verdict: no new red` vs `2026-12-30-promotion-400-reds.tsv`；层 run `34388` exit 1、38 红全表内、10,544 cases、0 new、0 new crash、4/4 超时重跑绿；gpu 0 red 0 new；debug-information compile exit 0 1558 s；545/545 plan；backends all。
+- **develop = `3de43bfdd8b1`**（`promotion/401` tag 指它）；记录枝 `record/promotion-401-3de43bfdd8b1`、记录卖到 integration 为 `4082b61d6c13`；job.json `published {sha 3de43…, recordCommit 1f174c3c…, durationsCommit 3e2f7a5b…, recordPushed true, recordOnIntegration true}`；daily-all not due（上趟 15.5 h 前）。
+- 更正：计数模式（`-GcMode count`）3 个 SIGABRT（C-1216-758）不在晋级层里（层不带 `-GcMode`；401 层 38 红＝400 表、no new red 为证）→ 不挡下一趟晋级；758 是计数模式读数线的工作，照做。
