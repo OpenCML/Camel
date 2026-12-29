@@ -238,7 +238,7 @@ const PENDING_ALL = [
     },
     {
         file: 'docs/reference/evaluation.cn.md',
-        key: '1b99503b4eed7090',
+        key: '967e401610e0fa1a',
         reason: 'a page mistake: the fence writes a typographic `…` as a placeholder inside the program',
     },
     {
@@ -443,7 +443,7 @@ const PENDING_ALL = [
     },
     {
         file: 'docs/reference/stdlib-system.cn.md',
-        key: 'f7db212bb020202a',
+        key: '81885d141ac7958b',
         reason: 'a page fragment, not a program: the fence is the signature of the `time` module\'s `timed`, not a program',
     },
     {
