@@ -230,3 +230,9 @@
 
 文件帽已到 300/300（integration 尖 300）：`internal/reports/2026-12-29-promotion-reds-cards.tsv`（384 的三条新红 `modules.autodiff_library_reverse` / `autodiff.grad_after_inline.{fvm,jit,nvm}` 归 C-1216-1118）是新加的 1 个文件 → 301。按留存表清一份无引用的读数原件：`reports/2026-12-27-daily-all-8826c7d331.record.json`（全树只有它自己与 README 索引提过这行；被引用的是 `-reds.tsv`，那份留着）。原件原样进归档目录 `D:\Projects\Camel-Archive\internal\reports\`（同路径），本目录删那一份（内容在提交历史）。另 docs 枝上两份 12-28 的 record 原件（`2026-12-28-promotion-378.record.json`、`-379.record.json`，integration 里本来就没有）同路径移走，免得再被 `git add -A` 带回来。清完 `internal/` 回到 300 文件；`reports/README.md` 只索引 `.cn.md` 页，json 不在索引内，不用重生成。
 
+
+## 2026-12-29 internal 留存清理（三）：晋级 394 记录落点，退役 391 旧记录与两份旧报告页
+
+晋级 394（钉 `13f8359e9f`，`new red` 不发布）的 reds 与 record 随本批入 `internal/reports/`。按「留存」表「晋级记录 最近 2 次」，更早的 391 两份同批删（`2026-12-29-promotion-391-reds.tsv` 39 行、`2026-12-29-promotion-391.record.json` 665 行；内容在提交历史与 record 枝 `record/promotion-391-338e4d5b3739`）。为让出 394 record 的 980 行，另退两份无活读者的按日期报告（内容在提交历史）：`2026-12-24-coordinator.cn.md`（107 行，报点页只当轮看，全树只 release history 与索引点名）、`2026-12-25-duplicate-concepts.cn.md`（173 行，全树只 architecture history 与索引点名）。
+
+**数**：`internal/` 从 298 文件 / 85825 行（含 394 两文件与两处 history 追加）降到 294 文件 / 84845 行（含本节；cap 300 / 85000）；`internal/reports/README.md` 索引由 `scripts/reports-index.mjs` 重生成；`check-doc-links` 无断。

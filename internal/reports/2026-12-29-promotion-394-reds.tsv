@@ -1,0 +1,72 @@
+# 70 failed in this layer; 0 taken in as known; 1 ended by the host and not reds here (0 passed once alone, 0 read as the window's, 1 unmeasured); 70 left in this table, 1 not read here and carried from the baseline
+# plan	test	class	evidence
+arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
+broadcast_product_gradient	broadcast_product_gradient.library_answers_the_engine_number.nvm	timeout	expected exit 0, got timeout after 20000 ms
+compile.module_cache_same_name	same_name.cold_and_warm	exit	expected exit 0, got exit 1
+cotangent_enter	cotangent_enter.the_numbers.nvm	timeout	expected exit 0, got timeout after 20000 ms
+defun	defun.wrap_order	exit	expected exit 0, got exit 1
+feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
+lifted_member_call	lifted_member_call.nest_quartic	timeout	expected exit 0, got timeout after 30000 ms
+lifted_member_call	lifted_member_call.nested_grad_min	timeout	expected exit 0, got timeout after 30000 ms
+loop_gradient	loop_gradient.for_while.fvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.for_while.nvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.struct_weight.fvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.struct_weight.nvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.two_states.fvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.two_states.nvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exit 1
+loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exit 1
+modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
+modules.autodiff_library_forward	autodiff.capture_in_a_higher_order_call.fvm	assertion	differs from autodiff.capture_in_a_higher_order_call.nvm: exit_code
+modules.autodiff_library_forward	autodiff.capture_in_a_higher_order_call.jit	assertion	differs from autodiff.capture_in_a_higher_order_call.nvm: exit_code
+modules.autodiff_library_forward	autodiff.capture_in_a_higher_order_call.prl	assertion	differs from autodiff.capture_in_a_higher_order_call.nvm: exit_code
+modules.autodiff_library_reverse	autodiff.batch_norm_train_both_legs.fvm	assertion	differs from autodiff.batch_norm_train_both_legs.nvm: exit_code
+modules.autodiff_library_reverse	autodiff.batch_norm_train_both_legs.jit	assertion	differs from autodiff.batch_norm_train_both_legs.nvm: exit_code
+modules.autodiff_library_reverse	autodiff.batch_norm_train_both_legs.prl	assertion	differs from autodiff.batch_norm_train_both_legs.nvm: exit_code
+modules.autodiff_library_reverse	autodiff.grad_after_inline.fvm	assertion	differs from autodiff.grad_after_inline.nvm: exit_code
+modules.autodiff_library_reverse	autodiff.library_member_read_under_macro.fvm	assertion	differs from autodiff.library_member_read_under_macro.nvm: exit_code
+modules.autodiff_library_reverse	autodiff.scatter_into_both_halves.fvm	assertion	differs from autodiff.scatter_into_both_halves.nvm: exit_code
+modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
+modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
+modules.graph_facts	rewrite_inline	assertion	stdout does not contain 'FACTS gone 219'
+modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_names	assertion	stdout does not contain '[commit] refused:'
+modules.graph_read_facts	graph_read_facts.pure_function_reads_graph	assertion	verification exited 1
+modules.index_semantics	declaration_evaluator	assertion	verification exited 1
+modules.onnx	export_array_fold	exit	expected exit 0, got exit 1
+modules.onnx	export_each_if	exit	expected exit 0, got exit 1
+modules.onnx	ort_library_gradient	exit	expected exit 0, got exit 1
+modules.onnx_loop_collect	loop_collect_for_scan_output	exit	expected exit 0, got exit 1
+modules.onnx_loop_collect	loop_collect_for_scan_output_shape	exit	expected exit 0, got exit 1
+modules.onnx_loop_collect	loop_collect_for_while_stops_early	exit	expected exit 0, got exit 1
+modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0, got exit 1
+modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
+modules.pass_params_defaults	entry_pass_parameter_written_on_the_command_line	timeout	expected exit 0, got timeout after 20000 ms
+modules.pass_params_defaults	library_pass_named_on_the_command_line_keeps_its_default	timeout	expected exit 0, got timeout after 20000 ms
+modules.tiles	gpu_scope.placement_without_a_device	assertion	output does not contain 'TILES_PLACEMENT {"body":"gpu-required","body_fact":"tiles.gpu(0)","gpu":0,"gpu_required":7,"graph":"accumulated"'
+opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
+opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
+runtime.block_body	runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form	assertion	stdout does not contain 'BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9'
+runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expected exit 0, got exit 1
+runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	exit	expected exit 1, got exit 0
+runtime.block_identity	runtime.block_identity.a_body_names_its_content	exit	expected exit 0, got exit 1
+runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_scheduler	exit	expected exit 0, got exit 1
+runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
+tools.envtable	1b.rebind_direct_call	exit	expected exit 0, got exit 1
+tools.envtable	1c.value_rewrite_two_graphs	exit	expected exit 0, got exit 1
+tools.program_facts	program_facts.known_targets	assertion	verification exited 1
+transforms	first_with_as_param_moves_the_weight.fvm	assertion	differs from first_with_as_param_moves_the_weight.nvm: exit_code
+transforms	first_with_as_param_moves_the_weight.nvm	timeout	expected exit 0, got timeout after 20000 ms
+transforms	grad_across_a_call.nvm	timeout	expected exit 0, got timeout after 20000 ms
+transforms	linear_gradient_both_legs.nvm	timeout	expected exit 0, got timeout after 20000 ms
+transforms	open_shape_loop_round_counts.fvm	exit	expected exit 0, got exit 1
+transforms	open_shape_loop_round_counts.nvm	exit	expected exit 0, got exit 1
+transforms	scalar_extremum_library.fvm	timeout	expected exit 0, got timeout after 20000 ms
+transforms	scalar_extremum_library.nvm	timeout	expected exit 0, got timeout after 20000 ms
+transforms	staged_pullback_captures	timeout	expected exit 0, got timeout after 10000 ms
+transforms	transforms.library_grad_is_the_composition	timeout	expected exit 0, got timeout after 8000 ms
+transforms	transforms.vjp_of_a_with_function	timeout	expected exit 0, got timeout after 8000 ms
+transforms	transpose_loop_condition_reads_state	assertion	output does not contain 'skip=state'
+transforms	transpose_loop_escape.names_the_value_one_read.nvm	timeout	expected exit 0, got timeout after 20000 ms
+transforms	transpose_refuses_a_nonlinear_operator	timeout	expected exit 1, got timeout after 20000 ms
+transforms	transpose_refuses_maximum	timeout	expected exit 1, got timeout after 20000 ms
+transforms	vjp_arities.fvm	timeout	expected exit 0, got timeout after 8000 ms
