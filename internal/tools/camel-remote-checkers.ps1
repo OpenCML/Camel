@@ -166,6 +166,7 @@ function Get-CamelGpuCheckEntry {
         [string]$Reason = '',
         [object]$Refused = @(),
         [string[]]$Incomparable = @(),
+        [string[]]$Skipped = @(),
         [string]$Window = '',
         [object]$Reading = $null,
         [object]$Result = $null
@@ -201,13 +202,16 @@ function Get-CamelGpuCheckEntry {
                 $Reading.total, $Reading.pass, $Reading.fail, $Reading.skip, $Reading.refused,
             $incomparableLines.Count, $reds.Count)
     }
+    # The skipped cases by name: a red an earlier reading named is gone only if the case ran here.
+    $skippedLines = @($Skipped | Where-Object { $_ })
+    if ($skippedLines.Count -gt 0) { $skippedLines = @("skipped: " + ($skippedLines -join ', ')) }
     $windowLines = if ($Window) { @("the window this sweep ran in: $Window") } else { @() }
     $redLines = if ($reds.Count -gt 0) { @("red: " + ($reds -join ', ')) } else { @('red: none') }
     # The row is a summary of the reading and keeps no capture of its own, so every line it has is in
     # it: `lines` is what it writes and `truncated` says nothing was cut. What it leaves out is the
     # sweep's own output, which the console carried whole.
     $captured = if ($null -ne $Result) { @($Result.excerpt) } else { @() }
-    $excerpt = @($readingLines) + $windowLines + $refusalLines + $incomparableLines + $redLines + $captured
+    $excerpt = @($readingLines) + $windowLines + $refusalLines + $incomparableLines + $skippedLines + $redLines + $captured
     $failures = 0
     if ($null -ne $Reading -and $null -ne $Reading.fail) { $failures = [int]$Reading.fail }
     $green = $reds.Count -eq 0 -and $failures -eq 0 -and $Exit -eq 0
