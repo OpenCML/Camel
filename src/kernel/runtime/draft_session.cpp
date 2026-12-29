@@ -2607,13 +2607,19 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         // reference holds the callee graph itself -- a call, a static entry, a rule, or a graph
         // held as a value (a lambda, a branch arm, a nested declaration) -- and makes the caller's
         // program depend on the callee; a value-holding reference makes the caller's function
-        // value run in this program; and a by-name call works only through the table the running
-        // program holds. A function value written by name is a value-holding reference too: the
-        // reference table holds its key, not a graph id, so the edge is read through the one
-        // listing of graph edges, which resolves the key in the table of the program the graph
+        // value run in this program; and a reference resolved by name works only through the table
+        // the running program holds. A function value written by name is a value-holding reference
+        // too: the reference table holds its key, not a graph id, so the edge is read through the
+        // one listing of graph edges, which resolves the key in the table of the program the graph
         // runs in. A graph that holds such a value reaches the graph the key names exactly as a
         // by-value holder reaches its graph: the value names one graph version, and the holder
         // must be a new version for the value to follow a replaced graph.
+        //
+        // `GraphEdge::byName` tells the two apart. A by-name call and a by-name callee or rule
+        // reference entry (a recorded dependency, a rule maker's side) are answered by the table:
+        // their caller keeps its version and only passes the reach backwards. A reference that
+        // names the graph itself (by value, or a by-name static function value) versions the
+        // caller that reaches the new version.
         struct Edges {
             std::vector<uint32_t> first;
             std::vector<uint32_t> from;
@@ -2640,6 +2646,9 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
                 auto *graph = closure[from];
                 for (const GraphEdge &edge :
                      graphEdges(program_, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+                    if (edge.byName && (edge.roles & kGraphRefStatic) == 0) {
+                        continue; // read through the table: namedCallers passes the reach backwards
+                    }
                     if (edge.target != nullptr) {
                         if (const uint32_t to = indexOfId(edge.target->id()); to != kNone) {
                             visit(from, to);
@@ -2654,6 +2663,10 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
                 for (const GraphEdge &edge :
                      graphEdges(program_, *graph, {kEdgeStatic, kEdgeRule})) {
                     if ((edge.roles & kValueRoles) != 0 && edge.target != nullptr) {
+                        if (edge.byName && (edge.roles & kGraphRefStatic) == 0) {
+                            continue; // a by-name rule: the table answers it, namedCallers passes
+                                      // on
+                        }
                         if (const uint32_t to = indexOfId(edge.target->id()); to != kNone) {
                             visit(from, to);
                         }
@@ -2663,15 +2676,26 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         });
         // A by-name call is a node, not a reference-table id: the callee is the entry the
         // program this session started from names for the call's key. A key that program does
-        // not name is a callee this commit adds, so its caller's program changed as well. Only
-        // the calls are walked here: a by-name function value is an entry of the reference table,
-        // so its edge is already in `callers` and `valueCallers` (`graphEdges` reads the table's
-        // names), and a value names the row of a function that program already names -- a commit
-        // adds no new function name.
+        // not name is a callee this commit adds, so its caller's program changed as well. A
+        // by-name callee or rule reference entry is answered by that same table: a recorded
+        // dependency and a rule maker's side no node calls reach the graph only through the
+        // table, so their caller keeps its version too and only its holder follows the new one.
+        // A by-name function value is a value-holding reference and stays in `callers` and
+        // `valueCallers` (`graphEdges` reads the table's names), and a value names the row of a
+        // function that program already names -- a commit adds no new function name.
         std::vector<uint32_t> addedCallers;
         const Edges namedCallers = buildEdges([&](auto &&visit) {
             for (uint32_t from = 0; from < closure.size(); ++from) {
                 auto *graph = closure[from];
+                for (const GraphEdge &edge :
+                     graphEdges(program_, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+                    if (edge.byName && (edge.roles & kGraphRefStatic) == 0 &&
+                        edge.target != nullptr) {
+                        if (const uint32_t to = indexOfId(edge.target->id()); to != kNone) {
+                            visit(from, to);
+                        }
+                    }
+                }
                 if (!graph->hasNodePayload()) {
                     continue;
                 }
