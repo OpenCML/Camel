@@ -1089,7 +1089,7 @@ a2b8884b587072c2 ok test/cases/compile/diag_render/sem_error_limit.cml
 21e10bb913c898ea ok test/cases/compile/diag_render/sem_failed_function.cml
 7fbbd90cc9f09698 ok test/cases/compile/diag_render/sem_failed_type.cml
 b1f23e77e933622d ok test/cases/compile/diag_render/sem_generic_decl_name.cml
-5cfbbb2090a93a79 ok test/cases/compile/diag_render/sem_generic_instance.cml
+9aa3ad6c375fe91e ok test/cases/compile/diag_render/sem_generic_instance.cml
 da640274d34b60ae ok test/cases/compile/diag_render/sem_import_errors.cml
 a8fc016a3181b08d ok test/cases/compile/diag_render/sem_independent.cml
 877056ce07c39a10 ok test/cases/compile/diag_render/sem_long_line.cml
@@ -1340,7 +1340,7 @@ a9e4e7588dcbd1dd ok test/cases/compile/generic_join/named_anonymous.cml
 71eb7e2aca963546 ok test/cases/compile/generics/dependent_names.cml
 8afd83b6f8c6ba31 ok test/cases/compile/generics/effects.cml
 2e462bab3e0c0af9 ok test/cases/compile/generics/err_as_value.cml
-3d6b74d542a341a5 ok test/cases/compile/generics/err_body.cml
+fb21cf4bbf81b550 ok test/cases/compile/generics/err_body.cml
 9cd61697e269d8f8 ok test/cases/compile/generics/err_count.cml
 34b29da3066fa951 ok test/cases/compile/generics/err_decl_name.cml
 fa116b13a39fa1c2 ok test/cases/compile/generics/err_decorated.cml
