@@ -205,33 +205,6 @@ $rt = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'test/tools/run-tests.m
 Check 'run-tests prints the restored field on the [provenance] line' `
     ($rt -match '\[provenance\]\$\{COLORS\.reset\} \$\{readProvenance\(options\)\}\$\{treeRestoredMark\(\)\}') 'run-tests.mjs does not append treeRestoredMark()'
 
-# --- 4. the -AsMerge check for uncommitted paths ----------------------------------------------
-$am = [regex]::Match($src, '\$dirty = @\((git -C \$Path status --porcelain [^\r\n]*?) \| Where-Object')
-Check 'the -AsMerge check reads status with the mode attached (-unormal)' `
-    ($am.Success -and $am.Groups[1].Value.Contains('-unormal') -and -not $am.Groups[1].Value.Contains('-u normal')) 'the -AsMerge dirty check is not written with -unormal'
-if ($am.Success) {
-    $asWork = Join-Path ([System.IO.Path]::GetTempPath()) ("asmerge-test-" + [guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $asWork | Out-Null
-    try {
-        $Path = Join-Path $asWork 'seat'
-        New-Item -ItemType Directory -Path $Path | Out-Null
-        function Seat([string[]]$a) { $ErrorActionPreference = 'Continue'; & git -C $Path -c core.autocrlf=false @a 2>&1 | Out-Null }
-        Seat @('init', '--quiet'); Seat @('config', 'user.email', 'a@example.invalid'); Seat @('config', 'user.name', 'a')
-        [System.IO.File]::WriteAllText((Join-Path $Path 'a.txt'), "a`n")
-        Seat @('add', '-A'); Seat @('commit', '--quiet', '-m', 'base')
-        $expr = '@(' + $am.Groups[1].Value + ' | Where-Object { "$_".Trim() -ne [string]::Empty })'
-        $clean = @(Invoke-Expression $expr)
-        Check 'the -AsMerge check accepts a clean seat' ($clean.Count -eq 0) ($clean -join "`n")
-        [System.IO.File]::WriteAllText((Join-Path $Path 'a.txt'), "changed`n")
-        $dirtyList = @(Invoke-Expression $expr)
-        Check 'the -AsMerge check refuses a seat with an uncommitted tracked change' ($dirtyList.Count -eq 1) ($dirtyList -join "`n")
-        $old = @(& git -C $Path status --porcelain -u normal 2>$null | Where-Object { "$_".Trim() -ne '' })
-        Check 'the old spelling (-u normal) listed nothing for the same seat' ($old.Count -eq 0) ($old -join "`n")
-    } finally {
-        Remove-Item -LiteralPath $asWork -Recurse -Force -ErrorAction SilentlyContinue
-    }
-}
-
 # --- report -----------------------------------------------------------------------------------
 $failed = 0
 foreach ($one in $checks) {

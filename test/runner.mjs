@@ -7,12 +7,8 @@ import os from 'os'
 import { spawnSync } from '../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'url'
 import { MIRRORED_KINDS } from './tools/plan-kinds.mjs'
-// The one implementation of what a `--tier` value names (`all` -> every layer but `debug`, and the
-// order two layers are written in): this run reads it to decide whether a caller's `--tier` names the
-// layer the merge selection does. Importing it is the point -- a second copy here is a copy that drifts.
-import { canonicalTier, planTargetRefusalLine } from './tools/run-tests.mjs'
+import { planTargetRefusalLine } from './tools/run-tests.mjs'
 import { describeChangedBase, resolveChangedBase } from '../scripts/lib/changed-base.mjs'
-import { mergeSelection } from '../scripts/lib/merge-selection.mjs'
 import { defaultBackend } from '../scripts/lib/plan-scope.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -171,7 +167,7 @@ function parseArgs(argv) {
     // directory of cases and the change touches some of them; the case list is the answer the
     // selection can be held to, and `scripts/selection-cases.mjs` records it.
     let listCases = false
-    // `--changed --list-backends`: the back ends a merge reads for this change (see `backendsForChanges`).
+    // `--changed --list-backends`: the back ends a change reads (see `backendsForChanges`).
     let listBackends = false
     // `--tier-report` asks what a layer's entry count is made of -- the entries the plan files
     // declare and the entries a `[[sweeps]]` entry derives from them -- instead of running
@@ -185,10 +181,6 @@ function parseArgs(argv) {
     // rather than "nothing changed"; the list is computed where the base exists and handed over.
     // Same selection either way, so a run here and a run through the gate answer one question.
     let changedFilesList = null
-    // `--as-merge`: read what a merge of this branch would read (`scripts/lib/merge-selection.mjs`: the
-    // plans `--changed --list` names, whole, on the back ends `--list-backends` names, fast layer),
-    // against the integration tip the branch was rebased on. With `--list` it prints that selection.
-    let asMerge = false
 
     for (let i = 0; i < argv.length; ++i) {
         const arg = argv[i]
@@ -202,8 +194,6 @@ function parseArgs(argv) {
             listCases = true
         } else if (arg === '--list-backends') {
             listBackends = true
-        } else if (arg === '--as-merge') {
-            asMerge = true
         } else if (arg === '--tier-report') {
             tierReport = true
         } else if (
@@ -250,7 +240,6 @@ function parseArgs(argv) {
                 ? []
                 : DEFAULT_TARGETS,
         changed,
-        asMerge,
         list,
         listCases,
         listBackends,
@@ -281,22 +270,10 @@ export function backendsAskedIn(runnerArgs) {
 }
 
 /**
- * The `--backends` value a `--as-merge` run forwards. A list the caller gave stands: it is what the run
- * reads, and replacing it here is the one thing the caller cannot see (`-AsMerge -Backends nvm,fvm,jit,prl`
- * used to reach the cases as `fvm`, and neither the printed line nor the record said so). The merge
- * selection's own answer stands in only when no list was given. Exported so a test can decide it with
- * fixed arguments, without a host and without a build.
- */
-export function asMergeBackends({ askedBackends = null, wantedBackends = null } = {}) {
-    if (askedBackends !== null && String(askedBackends).trim() !== '') return String(askedBackends)
-    return wantedBackends && wantedBackends.length > 0 ? wantedBackends.join(',') : 'all'
-}
-
-/**
  * What a `--changed` run adds to its arguments when the caller named no back end: every back end when
  * the change touches a path that implements one, and nothing otherwise, since the case runner reads the
  * default back end by itself. It is the answer `--list-backends` prints for the same change, so a
- * branch's own reading and the merge's reading of it name the same copies. A list the caller gave stands.
+ * `--changed` reading and a `--list-backends` query name the same copies. A list the caller gave stands.
  *
  * @returns {{ args: string[], why: string } | null}  null when the arguments stay as they are
  */
@@ -1008,6 +985,21 @@ function selectChangedTargets(options = {}) {
 }
 
 export function main(argv = process.argv.slice(2)) {
+    // The merge-selection reading is gone: the flag below read a branch as the merge seat would -- the
+    // plans `--changed --list` names, whole, on the back ends `--list-backends` names, on the two
+    // layers a merge reads, against the integration tip. A branch is read as what its change touches
+    // (`--changed`) or by name, and a merge seat makes its own selection. Refused by name and
+    // exit 2 here rather than left to the case runner's "unknown option ... (the caller is newer than
+    // this tree)": that sentence is the wrong answer for a flag that will never come back, and
+    // `--list` beside it would otherwise have printed the whole fast layer as the selection.
+    const retired = argv.find((arg) => arg === '--as-merge')
+    if (retired) {
+        console.error(
+            `[ERROR] ${retired} was the merge-selection reading, which is gone; --changed reads what a ` +
+                "branch's change touches, --list-backends names the back ends, and a plan named by hand is read as given",
+        )
+        process.exit(2)
+    }
     const options = parseArgs(argv)
     // `--all` is the whole plan tree, the full-tier reading: it needs the owner's approval, named by
     // the dispatch id that carries it. The run-tests runner enforces the same rule for `--tier all`
@@ -1018,20 +1010,20 @@ export function main(argv = process.argv.slice(2)) {
     }
     if (
         options.runnerArgs.some((arg) => arg === '--gc-mode' || arg.startsWith('--gc-mode=')) &&
-        (options.list || options.listCases || options.listBackends || options.asMerge || options.tierReport)
+        (options.list || options.listCases || options.listBackends || options.tierReport)
     ) {
         // A GC reading is a run of selected cases. The query forms print a selection or a plan-tree
         // count and start no case, so a GC setting beside them would be accepted and never applied.
         console.error(
             '[拒绝] --gc-mode runs the selected cases and has no query form: it cannot be combined with ' +
-                '--list, --list-cases, --list-backends, --as-merge or --tier-report',
+                '--list, --list-cases, --list-backends or --tier-report',
         )
         process.exit(2)
     }
-    if (options.changedFilesList && !options.changed && !options.asMerge) {
+    if (options.changedFilesList && !options.changed) {
         // The list only ever answers `--changed`; accepting it silently would be a run that reads a
         // flag and does nothing with it.
-        console.error('[ERROR] --changed-files is only read together with --changed or --as-merge')
+        console.error('[ERROR] --changed-files is only read together with --changed')
         process.exit(2)
     }
     if (options.tierReport) {
@@ -1078,75 +1070,6 @@ export function main(argv = process.argv.slice(2)) {
         if (answer.backends === null) console.log('(no back end limit: every back end is read)')
         else for (const name of answer.backends) console.log(name)
         return
-    }
-    if (options.asMerge) {
-        if (options.changed || options.namedTarget) {
-            console.error('[ERROR] --as-merge names the selection itself: a target or --changed beside it names another one')
-            process.exit(2)
-        }
-        const baseName = process.env.CAMEL_TEST_BASE || 'origin/integration'
-        const resolved = spawnSync('git', ['rev-parse', '--verify', `${baseName}^{commit}`], { cwd: REPO_ROOT, encoding: 'utf8' })
-        if (resolved.status !== 0) {
-            console.error(`[ERROR] --as-merge: cannot read ${baseName}; fetch it and rebase onto it first, the selection is unknown so nothing is selected`)
-            process.exit(2)
-        }
-        const base = resolved.stdout.trim()
-        let wanted
-        try {
-            wanted = mergeSelection(REPO_ROOT, base, options.changedFilesList)
-        } catch (error) {
-            console.error(`[ERROR] --as-merge: the selection could not be computed (${error.message})`)
-            process.exit(2)
-        }
-        if (options.list) {
-            for (const plan of wanted.plans) console.log(plan)
-            console.log(`backends: ${wanted.backends.backends ? wanted.backends.backends.join(',') : 'all'}`)
-            return
-        }
-        // A `--tier` the caller gave is read only when it names the layer this run is about to take
-        // (the merge selection's own). Any other value is replaced below, and a caller who wrote
-        // `--tier fast` while the reading covered `fast,slow` read a transcript that said nothing
-        // about the widening -- the same silent replacement `--backends` was fixed for.
-        const askedTier = tierRequested(options.runnerArgs)
-        // Read through the one implementation of what a tier names, never a copy: `slow,fast` and
-        // `fast,slow` are the same layer, and `all` is the three the merge layer never is. A table of
-        // its own here is what this line carried, and it read `layerKeyOf is not defined`.
-        if (askedTier !== null && canonicalTier(askedTier) !== canonicalTier(wanted.tier)) {
-            console.error(
-                `[ERROR] --as-merge reads the layer the merge selection names (${wanted.tier}); ` +
-                    `--tier '${askedTier}' names another one and would be replaced in silence`,
-            )
-            process.exit(2)
-        }
-        if (wanted.plans.length === 0) {
-            console.log('[INFO] --as-merge: this branch selects no plan; nothing is started')
-            process.exit(0)
-        }
-        console.log(`[INFO] --as-merge: ${wanted.plans.length} plan(s) read whole against ${base.slice(0, 12)}; back ends: ${wanted.backends.backends ? wanted.backends.backends.join(',') : 'all'} -- ${wanted.backends.why}`)
-        options.targets = wanted.plans.map((plan) => path.join(REPO_ROOT, plan))
-        // A `--backends` the caller gave is kept: the parameter is what the run reads, and a list that
-        // is quietly replaced here is the one thing a caller cannot see. The merge's own answer stands
-        // in only when no list was given. A `--tier` gets the other treatment above, because the merge's
-        // layer is authoritative: a caller's `--tier` is accepted only when it *is* that layer, and
-        // refused otherwise instead of being replaced.
-        const askedBackends = backendsAskedIn(options.runnerArgs)
-        const rest = []
-        for (let i = 0; i < options.runnerArgs.length; i += 1) {
-            if (options.runnerArgs[i] === '--tier' || options.runnerArgs[i] === '--backends') i += 1
-            else if (!/^--(tier|backends)=/.test(options.runnerArgs[i])) rest.push(options.runnerArgs[i])
-        }
-        const backendsArg = asMergeBackends({ askedBackends, wantedBackends: wanted.backends.backends })
-        options.runnerArgs = [...rest, '--tier', wanted.tier, '--backends', backendsArg]
-        // The plan run prints this sentence as the head of its reading, so it travels with the run: the
-        // selection answered it against `base`, and the run must say what the selection said rather than
-        // recompute it there against a different one. A list the caller asked for is said as the caller's,
-        // because that is what the run reads -- the selection's sentence would name a set the run was told
-        // to replace.
-        process.env.CAMEL_TEST_BACKENDS_WHY = askedBackends
-            ? `${backendsArg} (asked on the command line)`
-            : wanted.backends.why
-        process.env.CAMEL_READING_MODE = 'merge'
-        process.env.CAMEL_READING_BASE = base
     }
     const selection = options.changed && options.targets.length === 0
         ? selectChangedTargets({ changedFilesList: options.changedFilesList })
@@ -1299,7 +1222,7 @@ export function main(argv = process.argv.slice(2)) {
     }
     const proc = spawnSync(
         process.execPath,
-        [RUNNER, ...options.runnerArgs, ...(options.changed || options.asMerge ? ['--relevance-order'] : []), ...runTargets, ...(runEmpty ? ['--selection-empty'] : []), ...caseArgs],
+        [RUNNER, ...options.runnerArgs, ...(options.changed ? ['--relevance-order'] : []), ...runTargets, ...(runEmpty ? ['--selection-empty'] : []), ...caseArgs],
         {
             cwd: REPO_ROOT,
             stdio: 'inherit',

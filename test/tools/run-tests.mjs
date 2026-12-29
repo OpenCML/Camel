@@ -1830,9 +1830,8 @@ function tierLayers(tier) {
 /**
  * The same value, written one way: layers in the order above, a selection of its own as it is.
  *
- * Exported because `test/runner.mjs` decides by it whether the `--tier` a caller wrote names the same
- * layer the merge selection does, and that decision must be *this* rule: a second copy of "which
- * layers `all` means, and in which order" is a copy that drifts from `--tier`.
+ * Exported because a caller that compares two `--tier` spellings decides by *this* rule: a second
+ * copy of "which layers `all` means, and in which order" is a copy that drifts from `--tier`.
  */
 export function canonicalTier(tier) {
     if (tier === 'all') return tier
@@ -2941,9 +2940,9 @@ function printProvenance(options) {
 function backendsHeaderLine(options) {
     const fromSelection = process.env.CAMEL_TEST_BACKENDS_WHY
     const names = options.backends === null ? 'all' : Array.isArray(options.backends) ? options.backends.join(',') : String(options.backends ?? '')
-    // The selection's sentence first: it is the one that names the change, and a `--as-merge` run is
-    // told its list by the selection, so "asked on the command line" there would be a sentence about
-    // nobody. A caller's own list beside `--as-merge` is said as the caller's, by the selection too.
+    // The selection's sentence first: it is the one that names the change, and a run told its list by
+    // the selection would otherwise be described as "asked on the command line", a sentence about
+    // nobody.
     if (fromSelection) return fromSelection
     if (options.backendsAsked) return `${names} (asked on the command line)`
     return `default (${names})`
@@ -3118,7 +3117,7 @@ async function flushOutput() {
  * and a record by another would disagree about the same red. A claim that cannot be judged is not
  * known: the count says `refused` and the red is new.
  *
- * Only a merge reading (`CAMEL_READING_MODE=merge`, which `test/runner.mjs` sets for `--as-merge`)
+ * Only a merge reading (`CAMEL_READING_MODE=merge`, set by whoever reads a merge's two layers)
  * prints it: a single-layer run's summary keeps exactly the shape it had.
  */
 export function mergeReadingKnownCounts(options, outcome) {
@@ -6071,9 +6070,9 @@ export function planLineOf(planPath, needle) {
 
 /**
  * Where a plan stands among the targets of a selection: the index of the first target that is the
- * plan or a directory holding it. A `--changed` or `--as-merge` run lists the plans the changed files
- * name before the plans a directory rule adds, so reading plans in this order starts the most
- * relevant first -- which is what the test-time cap cuts last. A plan no target holds ranks last.
+ * plan or a directory holding it. A `--changed` run lists the plans the changed files name before
+ * the plans a directory rule adds, so reading plans in this order starts the most relevant first --
+ * which is what the test-time cap cuts last. A plan no target holds ranks last.
  */
 function relevanceRank(planPath, targets) {
     const plan = path.resolve(planPath)
