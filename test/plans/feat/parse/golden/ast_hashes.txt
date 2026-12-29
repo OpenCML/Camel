@@ -6438,6 +6438,7 @@ bd2f274768219443 ok test/cases/trans/each/refuse_each_space_transpose.cml
 c50f5cf9b65f611c ok test/cases/trans/hand_on/hand_on.cml
 51a8437f7860ec31 ok test/cases/trans/hand_on/nop_params.cml
 c133dbbcded7e0bb ok test/cases/trans/jvp_call/jvp_closure_map_fold.cml
+f404c2755866cadf ok test/cases/trans/jvp_call/jvp_closure_pair_same_signature.cml
 c7b6da7262984ae6 ok test/cases/trans/macro/basic.cml
 d2ffe1eb5a3779d2 ok test/cases/trans/macro/branch_chain.cml
 e44d53cf02a0d732 ok test/cases/trans/macro/branch_head_captured_array.cml
