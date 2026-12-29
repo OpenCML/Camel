@@ -724,3 +724,5 @@
 ## 2026-12-29T18:10+08:00 968 交回（只读 0 提交，尖 f69449b9be）与 1149 新开
 - p_multi 现尖 6 命中＋1 未命中（历史 0 命中＝被拒，969 已删两守卫）；十三段热/关表（9 趟中位）；热/关 CPU：p_empty −10.0、p_opt +28.8、p_rules +20.7、p_autodiff +0.6、p_multi +21.1 → 热 4/5 不优于关。命中仍重解析重查：事实 0 行仍跑一次 runDeclarationCheck；types-only 首查读整源；行路读整源；源路重编整源；p_opt 热命中单位 parse+gct+declare≈225 ms（38%）。
 - 新发现（回归）：prelude 现无 cache.hit 行（旧安装有 147/563），每趟热跑重写其记录（encode 20.7 vs 关 6.85/旧 8.13；mtime+1、sha 变）；疑 1045 e77a66e25d 后 ruleHeads(moduleKey) 非空 → unitDeclaresRules(prelude) 真 → readDeclarationRecord(:5686) 跳过。裁：另开 C-1216-1149 给 lane-stream-s3-fuse（先只改命中恢复，单点）；「记录未变不重写」兜底归 1116；1128 卡面已含 ②③（prelude 算子行带签名/from/URI、规则推出返回类型），照卡面。
+
+## 2026-12-29T18:07+08:00 关卡 C-1216-1115（13f8359e9f）：批 27 落 13f8359e9f（1115 甲-2）；乙（删行路/回源）未落，由 1128 承接（卡面「全行带事后删缺事实回源码路」）；prelude 失命中另开 1149；命中仍重解析重查见 968 交回。
