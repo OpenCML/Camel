@@ -21,11 +21,12 @@
 import { with_grad } from autodiff
 import { load_tree, save_tree } from ckpt
 import { read_text } from fs
+import tiles
 import { OptimizerState, adam, adam_state, softmax_cross_entropy } from nn
 import { trim } from str
 import { abs, argmax, load_npy, numel, relu, set_num_threads, shape, sum, take } from tensor
 import { now } from time
-import { tree_paths, tree_map, tree_reduce } from tree
+import { tree_paths, tree_map, tree_fold } from tree
 
 // The parameter tree: one type, four tensors.  `b1`/`b2` broadcast over the rows of the
 // batch, the same way PyTorch's `nn.Linear` adds its bias.
@@ -128,9 +129,9 @@ func setup(data: string) => (Mlp, f32[...], int[...], int[...]) {
             load_npy::<i64>(data + '/train_labels.npy'), load_npy::<i64>(data + '/train_order.npy'))
 }
 
-func start_window(setup_ns: int, losses: float[]) => int sync {
+func start_window(setup_s: float, losses: float[]) => int sync {
     tiles::synchronize()
-    let _ = input(`C2_READY ${setup_ns}\n`)
+    let _ = input(`C2_READY ${setup_s}\n`)
     return len(losses)
 }
 
@@ -147,13 +148,13 @@ func finish_control(losses: float[]) => (Mlp?, float[]) sync {
 
 func main(data: string, steps: int, warmup: int, batch: int, lr: float, checkpoint: string) sync {
     set_num_threads(1)
-    let (prepared, setup_ns) = timed(setup, data)
+    let (prepared, setup_s) = timed(setup, data)
     let (model, train_x, train_labels, order) = prepared
     
     let (warmed, adam, prior) = run_steps(model, initial_state(model), [] as float[],
                                          train_x, train_labels, order, 0, warmup, batch, lr)
-    let start = start_window(setup_ns, prior)
-    let (training, train_ns) = timed(func (u: int) => (Mlp?, float[]) {
+    let start = start_window(setup_s, prior)
+    let (training, train_s) = timed(func (u: int) => (Mlp?, float[]) {
         if steps == 0 then {
             return finish_control(prior)
         } else {
@@ -169,7 +170,7 @@ func main(data: string, steps: int, warmup: int, batch: int, lr: float, checkpoi
         case null => 0
         case trained => (trained->save_tree<checkpoint>)!
     }
-    println(`C2_TRAIN_NS ${train_ns}`)
+    println(`C2_TRAIN_S ${train_s}`)
     println(`C2_LOSSES ${training.1}`)
 
 }

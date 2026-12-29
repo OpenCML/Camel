@@ -68,4 +68,8 @@ updates by default and must reach 10 ms on both legs. The report retains the raw
 whole-window durations and summarizes cold startup, first execution and average
 cost per steady update, with median/min/p95 and paired bootstrap 95% intervals
 across the ten retained trials. Increase `--steps` if the steady window is too short.
+`time::timed` answers seconds as a float, and the worker handshake speaks the same unit:
+`TX_READY` (setup) and `TX_TRAIN_S` (whole window) carry seconds. The driver's `setup_s`
+and `train_s` fields hold those seconds, and the report converts them to the milliseconds
+its fields are named for (`startup_ms`, `window_ms`, `ms_per_step`).
 Run formal trials on an otherwise idle GPU.

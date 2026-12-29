@@ -408,7 +408,7 @@ e7f55453e68a7290 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/p1_fib.c
 c3cc2c46eaa95b20 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v2_helper.cml
 d7208867927b0380 ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v3_loop.cml
 23150293a9fd7a2e ok benchmarks/cc/readings/optimizer/sharp-da7c07491f8a/v4_match.cml
-2886ccf1304a8a35 ok benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml
+88597f485aaed3cf ok benchmarks/cc/readings/tiles-c2-standard-b100-20261203-225936/c2_timed.cml
 0b1d7174ff47d88e ok benchmarks/classic/binary_trees/main.cml
 fe1a55e9a28f4c95 ok benchmarks/classic/fannkuch/main.cml
 5981f0b6b3b77f48 ok benchmarks/classic/mandelbrot/main.cml
@@ -492,8 +492,8 @@ c8988ed0645a7c0a ok benchmarks/rq2/c3_onnx_vs_direct.cml
 58b360ad92251a59 ok benchmarks/rq2/four_stage.cml
 f497297f10ee5612 ok benchmarks/rq2/four_stage_gpu.cml
 ce4e90763c15509d ok benchmarks/rq2/opt_local.cml
-8a10bda254d18f32 ok benchmarks/rq2/hotspot/hotspot.cml
-35d73589eae0cfc7 ok benchmarks/rq2/hotspot/window.cml
+7e022342652a1e82 ok benchmarks/rq2/hotspot/hotspot.cml
+d230e31a17e3987f ok benchmarks/rq2/hotspot/window.cml
 24e9833f8bdc0c5d ok benchmarks/rq2/mnist/train.cml
 74a59c6845cb53e4 ok benchmarks/rq2/mnist/train_gpu.cml
 6b332e39da25c4aa ok benchmarks/rq2/mnist/train_gpu_lib.cml
