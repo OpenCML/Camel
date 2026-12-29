@@ -755,11 +755,6 @@ camel::runtime::GraphId buildClosureLayer(
             closurePorts.push_back(port);
         }
     }
-    if (!closurePorts.empty() && closureType != nullptr) {
-        draft.setClosureType(
-            const_cast<camel::core::type::TupleType *>(
-                capturesMove ? liftedCaptureLayoutOf(closureType, true) : closureType));
-    }
     // What `member` is bound over: the closure layout its lift declares -- the lifted captures the
     // layer lifted, or, in the lifted form, the lifted closure's own layout.
     std::vector<gc_node_ref_t> bound;
@@ -6924,11 +6919,6 @@ bool JvpLift::run() {
                 transaction.edit().appendClosureNode(port);
                 captureTangentPortOf[original] = port;
             }
-        }
-        if (!capturePortOf.empty() && closureType != nullptr) {
-            transaction.edit().setClosureType(
-                const_cast<camel::core::type::TupleType *>(
-                    liftedCaptureLayoutOf(closureType, capturesMove)));
         }
     }
     loopGiveUp = nullptr;

@@ -1421,48 +1421,24 @@ struct Application {
     // context, and the function value handed back reaches it through the heap.
     const camel::runtime::Program *program = nullptr;
     camel::runtime::RewriteStats stats;
-    /// The subject's captured values became constants of `program` (see `bindCapturedValues`): the
-    /// function value the caller gets has no closure to carry.
+    /// The subject's captured values became constants of the new graph the subject was rewritten as
+    /// (see `specializeClosureBoundGraphInDraft`): the function value the caller gets has no
+    /// closure to carry.
     bool captured = false;
+    /// The graph of `program` the function value the caller gets names: the subject's own graph
+    /// when it was edited in place, or the new graph the subject's graph was rewritten as when the
+    /// value carried captures (`specializeClosureBoundGraphInDraft`).
+    camel::runtime::GraphId graph = camel::runtime::kInvalidGraphId;
 };
 
-/// Makes the values `function` captured constants of the draft its graph is being edited as, through
-/// the entry the ONNX exporter binds captures with (`camel::runtime::bindFunctionCall`, the one
-/// `exportBound` calls -- `src/stdlib/onnx/exporter.cpp#exportBound`): each captured value becomes a
-/// constant node, the uses of the closure formal are replaced by it, and the formal is erased.
-///
-/// A rule that asks `graph::is_constant` then sees the constant the program wrote however the value
-/// reached the body: a closure capture, a `with` parameter bound at the value (`f<w>`, including an
-/// argument bound by `--arg`, which is partial application and leaves the value as a constant of the
-/// entry graph), or a module-level name. Before this, all of them were ports of the subject's graph
-/// and no rule that needs a constant could match; only a literal written in the body could.
-///
-/// The declared type of each captured slot is kept: a value whose type is more precise than its
-/// slot (a tensor that carries its shape) is read through the slot's own layout, and the shape it
-/// actually has comes in through the constant node's value.
-void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Function *function) {
-    const ::Tuple *closure = function->tuple();
-    const auto *layout     = function->closureType();
-    if (closure == nullptr || layout == nullptr || closure->size() == 0) {
-        return;
-    }
-    const auto *graph = function->graph();
-    ASSERT(graph != nullptr, "A function value the rules rewrite names no graph.");
-    const std::vector<camel::core::type::Type *> normTypes(
-        graph->normPorts().size(), nullptr);
-    camel::runtime::bindFunctionCall(transaction, function, normTypes, {});
-}
-
-/// The function `norm[index]` is, over `committed`, with no closure: `bindCapturedValues` made the
-/// values it captured constants of `committed`, so the value has none to carry and the graph it
-/// names keeps the signature it had (design principles 10.1: a transform gives a function of the
-/// type it was given).
-::Function *functionOverBound(ArgsView &norm, size_t index, const camel::runtime::Program *committed) {
-    ::Function *subject = subjectOf(norm, index);
-    const camel::runtime::GraphId id =
-        subject->graph() != nullptr ? subject->graph()->id() : camel::runtime::kInvalidGraphId;
+/// The function the rules rewrote from a subject that carried captures, over `committed` and with
+/// no closure: the captured values became constants of the new graph `graph` the subject was
+/// rewritten as, so the value has none to carry and the graph it names keeps the signature it had
+/// (design principles 10.1: a transform gives a function of the type it was given).
+::Function *
+functionOverBound(const camel::runtime::Program *committed, camel::runtime::GraphId graph) {
     mm::NoCollectionScope noCollection;
-    auto *target   = committed->graph(id);
+    auto *target                          = committed->graph(graph);
     auto *named                           = target != nullptr ? target : committed->root();
     const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*committed, named);
     auto *function = ::Function::create(named, TupleType::create(), mm::autoSpace(), table);
@@ -1584,10 +1560,11 @@ rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime
 /// rewrite may edit: the copy of the callee the call names has that formal erased and the value
 /// written as a constant.
 ///
-/// This is the half `bindCapturedValues` cannot reach. `f<w>` is a `BIND` over the declaration's
-/// graph, and the product that reads `w` is in the *callee's* graph, where `w` is a `with` port fed
-/// by the value at the call -- so binding the function value's own closure leaves the graph a rule
-/// matches holding a port. Specializing the call puts the constant where the product is.
+/// This is the half binding the value's closure into its own graph does not reach. `f<w>` is a
+/// `BIND` over the declaration's graph, and the product that reads `w` is in the *callee's* graph,
+/// where `w` is a `with` port fed by the value at the call -- so binding the function value's own
+/// closure leaves the graph a rule matches holding a port. Specializing the call puts the constant
+/// where the product is.
 ///
 /// Two entries, one rule each. A call the *subject* makes on a value it carries (its own closure,
 /// the functor's `this`) goes through `specializeBoundFuncCallInDraft`
@@ -1615,7 +1592,9 @@ bool specializeConstantCalls(
         const size_t count = draft.nodeSlotCount();
         // The subject is the value the rules were handed, so its own closure is a value the caller
         // holds: a call it makes into a declaration that reads `with` is specialized on it
-        // (`specializeBoundFuncCallInDraft`). Every other graph only specializes on constants.
+        // (`specializeBoundFuncCallInDraft`) -- as a capture port, or as the constant a
+        // closure-bound version of the graph bound that port to. Every other graph only specializes
+        // on constants.
         const bool boundGraph = bound && graph->id() == subject->id();
         for (camel::runtime::gc_node_ref_t ref = 0; ref < count; ++ref) {
             const auto *node = draft.header(ref);
@@ -2440,8 +2419,18 @@ Application applyRewrite(
     size_t maxRounds, RewriteRecord *record = nullptr,
     camel::runtime::DeletionProtection protection = {}, bool ordered = false,
     const camel::runtime::RewriteSelection &selection = {}) {
-    camel::runtime::GCGraph *subject = function->graph();
-    camel::runtime::RuntimeGraphDraftSession session(ctx.shared_from_this(), base, subject);
+    camel::runtime::GCGraph *const namedSubject = function->graph();
+    // A value that carries captures is rewritten as a **new** graph: its closure is baked into a
+    // closure-bound version of the graph (design principles 11.3: a rewrite hands out a new graph,
+    // leaving the value it was). The graph the value named keeps its capture ports, because its
+    // callers still call it by name and pass the captures (`main`'s direct call of a captured
+    // declaration, the BIND over a bound value's graph); a rule edit of that version would hand
+    // them a graph of another arity. A value that carries no captures is edited in place, its
+    // version moving with the same signature. Which of the two is the case is the kernel helper's
+    // answer: it returns the graph the rewrite edits, the value's own when it carries no captures
+    // and a new graph otherwise.
+    camel::runtime::GCGraph *subject = namedSubject;
+    camel::runtime::RuntimeGraphDraftSession session(ctx.shared_from_this(), base, namedSubject);
     session.setKeepValueHeldFunctions(true);
     camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
     camel::runtime::RewriteStats total;
@@ -2452,37 +2441,43 @@ Application applyRewrite(
     std::vector<camel::runtime::ActionRuleReport> actionReports;
     // The values the subject captured are constants of the graph the rules read, before the first
     // round: `matmul(x, w)` with `w` bound (`f<w>`, `--arg`) or captured is a product over a
-    // constant, not over a port (see `bindCapturedValues`).
-    bool captured = function->tuple() != nullptr && function->tuple()->size() != 0;
+    // constant, not over a port (see `specializeClosureBoundGraphInDraft`).
+    bool captured = false;
+    if (camel::runtime::GCGraph *bound = camel::runtime::specializeClosureBoundGraphInDraft(
+            session,
+            function,
+            session.nextSpecializationNonce());
+        bound != nullptr && bound != namedSubject) {
+        subject  = bound;
+        captured = true;
+        // A graph this edit made is delivered by the commit whether or not a draft names it yet;
+        // nothing in the program the commit starts from names this one.
+        session.noteMadeGraph(subject);
+    }
     // The calls that pass a value the subject carries, or a constant, into their callee are
-    // specialized before the rules run, to a fixpoint over the copies each specialization makes: the
-    // product that reads a bound weight is in the callee's graph, and only the specialized copy holds
-    // the constant where it is read (see `specializeConstantCalls`). This runs **before** the
-    // closure is bound away below, because the bound-call entry recognizes the argument as one of
-    // the graph's captured values (`GraphDraft::closureNodes`), which `bindCapturedValues` replaces
-    // with a constant. Eight rounds is the guard: a chain of calls deeper than that is left to
+    // specialized before the rules run, to a fixpoint over the copies each specialization makes:
+    // the product that reads a bound weight is in the callee's graph, and only the specialized copy
+    // holds the constant where it is read (see `specializeConstantCalls`). The bound-call entry
+    // recognizes the argument as one of the graph's captured values (`GraphDraft::closureNodes`)
+    // or, in the new version of a captured value's graph, as the constant that version's closure
+    // binding put there. Eight rounds is the guard: a chain of calls deeper than that is left to
     // whatever runs next, and the graph is sound either way.
     for (size_t round = 0; round < 8; ++round) {
         if (!specializeConstantCalls(session, subject, function, captured)) {
             break;
         }
     }
-    // The values the subject captured are constants of the graph the rules read, before the first
-    // round: `matmul(x, w)` with `w` bound (`f<w>`, `--arg`) or captured is a product over a
-    // constant, not over a port (see `bindCapturedValues`).
-    if (captured) {
-        bindCapturedValues(session.edit(subject), function);
-    }
     // A member read on a constant is a constant before the first rule asks: a weight the program
-    // wrote inside a struct reads `m.w` (an access node) until the optimizer's own static-access fold
-    // runs, and `is_constant` asks about the node, not about what it reads. The fold is the one
-    // `std::cxx::fold` runs (`camel::passes::opt::foldStaticAccess`,
+    // wrote inside a struct reads `m.w` (an access node) until the optimizer's own static-access
+    // fold runs, and `is_constant` asks about the node, not about what it reads. The fold is the
+    // one `std::cxx::fold` runs (`camel::passes::opt::foldStaticAccess`,
     // `src/stdlib/std/cxx/opt/include/camel/passes/opt/static_access.h#foldStaticAccess`).
     //
     // It is asked here with no bound, and that is not a second budget policy: the engine already
-    // materializes the values a function value carries with no bound (`bindCapturedValues`), and the
-    // bounded policy belongs to `std::opt`, whose `constant_budget` is a pass parameter this function
-    // is not given (`rewrite(p, rules)` has no such word). The bound a caller writes still decides
+    // materializes the values a function value carries with no bound
+    // (`specializeClosureBoundGraphInDraft`), and the bounded policy belongs to `std::opt`, whose
+    // `constant_budget` is a pass parameter this function is not given (`rewrite(p, rules)` has no
+    // such word). The bound a caller writes still decides
     // what `std::opt` folds; the same fold reading "everything" here keeps the one implementation.
     // Folding repeats until it stops, because folding one read can expose another (a field of a
     // struct the fold held back before the struct itself was folded).
@@ -2541,8 +2536,9 @@ Application applyRewrite(
     // and a warning naming the rule, not an error value.
     warnActionRules(ctx, actionReports, actionRuleNames(compiled), "rewrite", false);
     // The commit returns the program the caller's function value is made over; the context's entry
-    // stays as it is (design principles 10.1).
-    return {session.commit(), total, captured};
+    // stays as it is (design principles 10.1). The value names the graph the rules edited: the
+    // subject's own version, or the new graph a captured subject was rewritten as.
+    return {session.commit(), total, captured, subject->id()};
 }
 
 /// `rewrite(p, rules)` and `rewrite(p, rules, strict)`: the program with the rules applied one way,
@@ -2837,7 +2833,7 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         return makeOkAt(
             std::source_location::current(),
             toSlot(
-                application.captured ? functionOverBound(norm, 0, application.program)
+                application.captured ? functionOverBound(application.program, application.graph)
                                      : functionOver(norm, 0, application.program)),
             resultType);
     } catch (const camel::runtime::RuleCompileError &e) {
@@ -2915,8 +2911,8 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         // The function the run produced is rooted while the struct is made: that allocation can
         // collect.
         ::Function *produced = application.captured
-                                  ? functionOverBound(norm, 0, application.program)
-                                  : functionOver(norm, 0, application.program);
+                                   ? functionOverBound(application.program, application.graph)
+                                   : functionOver(norm, 0, application.program);
         mm::RootHandle producedRoot(mm::autoSpace(), produced, norm.type(0), "rewrite.run.result");
         // The struct is rooted while the fallible box is made: that allocation can collect.
         Struct *run = Struct::create(8, mm::autoSpace());

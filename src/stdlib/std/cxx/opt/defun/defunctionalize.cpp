@@ -620,7 +620,6 @@ void parameterizeCaptures(Draft &draft, const camel::runtime::GraphFootprint &fo
     factory.setResources(capturesAsParameters(type->resources(), footprint, moved));
     factory.setExitType(type->hasExitType() ? type->exitType() : ty::Type::Void());
     draft.setFuncType(factory.build());
-    draft.setClosureType(nullptr);
 }
 
 /// A call through a value of `family` where the variant is not known until the program runs: the

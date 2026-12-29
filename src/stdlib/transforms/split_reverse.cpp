@@ -155,9 +155,6 @@ Ref stagePullback(
     auto &reverse          = session.edit(transposed.graph).edit();
     const auto transposeOp = transposeOperator();
     const auto ports       = transposed.graph->closureNodes();
-    std::vector<Type *> captureTypes;
-    for (const auto port : ports)
-        captureTypes.push_back(const_cast<Type *>(transposed.graph->node(port)->dataType()));
     for (size_t slot = 0; slot < ports.size(); ++slot) {
         std::vector<Ref> uses;
         for (const auto use : reverse.normUsersOf(ports[slot]))
@@ -177,15 +174,12 @@ Ref stagePullback(
         auto *type      = const_cast<Type *>(forward.edit().header(staged)->dataType);
         const auto port = reverse.addPortNode(type, reverse.allocateRuntimeSlot(type));
         reverse.appendClosureNode(port);
-        captureTypes.push_back(type);
         bound.captures.push_back(staged);
         for (const auto use : uses) {
             reverse.replaceAllValueUses(use, port);
             reverse.eraseNode(use);
         }
     }
-    if (captureTypes.size() != ports.size())
-        reverse.setClosureType(TupleType::create(captureTypes));
     active.erase(bound.target);
     return forward.edit().addBindNode(
         transposed.graph->id(),

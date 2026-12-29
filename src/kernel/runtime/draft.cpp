@@ -952,6 +952,25 @@ DraftNode *GraphDraft::createDecodedNode(
     return draftNode;
 }
 
+camel::core::type::TupleType *GraphDraft::closureType() const {
+    using camel::core::type::TupleType;
+    using camel::core::type::Type;
+    const std::span<const gc_node_ref_t> ports = closureNodes_;
+    if (ports.empty()) {
+        return nullptr;
+    }
+    std::vector<Type *> types;
+    types.reserve(ports.size());
+    for (const gc_node_ref_t port : ports) {
+        const DraftNodeHeader *node = header(port);
+        ASSERT(
+            node != nullptr && node->dataType != nullptr,
+            "A capture port of the draft graph states no type.");
+        types.push_back(const_cast<Type *>(node->dataType));
+    }
+    return TupleType::create(std::move(types));
+}
+
 std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCGraph *graph) {
     ASSERT(graph != nullptr, "Runtime graph draft decode requires a non-null graph.");
     CAMEL_LOG_INFO_S(
@@ -978,7 +997,6 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
         const FrameTail tail = frameTailOf(*graph);
         draft->setRuntimeSlotTypes(types.first(std::min(tail.nodeSlots, types.size())));
     }
-    draft->closureType_ = const_cast<camel::core::type::TupleType *>(graph->closureType());
     draft->returnKind_  = graph->returnKind();
     draft->staticSlots_.assign(graph->staticSlots().begin(), graph->staticSlots().end());
     if (const auto *staticType = graph->staticDataType()) {
@@ -3609,7 +3627,7 @@ GCGraph *GraphDraft::encode(
         frameSlotTypes(),
         collectionFrameSlots,
         staticDataType,
-        closureType_,
+        closureType(),
         outerGraphId_,
         refs,
         payloadShape,
