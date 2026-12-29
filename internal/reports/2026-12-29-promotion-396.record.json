@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 392,
-  "tip": "935fe06ca04b070b24cfdf6de93c9d1d05ebf14e",
+  "promotion": 396,
+  "tip": "66e2deeb9fae754c825fac16d97c3646a06411ff",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/include/camel/compile/gct/typed_tree.h (shared), src/compile/src/gir/builder.cpp (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_annotated_blocks.cpp (shared), src/compile/src/gir/builder_call.cpp (shared), src/compile/src/gir/builder_calls.cpp (shared) and 7 more changed)",
-    "note": "1581 entries of the fast layer declare more than one back end (5296 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1581,
-    "copies": 5296,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cpp/include/camel/standalone/array.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cml/cml.cpp (cml) and 51 more changed)",
+    "note": "1590 entries of the fast layer declare more than one back end (5332 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1590,
+    "copies": 5332,
     "names": [
       "fvm",
       "inline_fvm",
@@ -117,6 +117,7 @@
       "test/plans/feat/compile/module_cache_graph_compare.plan.toml",
       "test/plans/feat/compile/module_cache_invalidation.plan.toml",
       "test/plans/feat/compile/module_cache_nested_graphs.plan.toml",
+      "test/plans/feat/compile/module_cache_output_closure.plan.toml",
       "test/plans/feat/compile/module_cache_readback.plan.toml",
       "test/plans/feat/compile/module_cache_region_ports.plan.toml",
       "test/plans/feat/compile/module_cache_rule_declarations.plan.toml",
@@ -278,6 +279,7 @@
       "test/plans/feat/mm/slot_contract.plan.toml",
       "test/plans/feat/mm/value_allocation.plan.toml",
       "test/plans/feat/mm/value_allocation_modules.plan.toml",
+      "test/plans/feat/mm/value_space.plan.toml",
       "test/plans/feat/mm/writings.plan.toml",
       "test/plans/feat/modules/array_conversion.plan.toml",
       "test/plans/feat/modules/array_kernels.plan.toml",
@@ -382,6 +384,7 @@
       "test/plans/feat/modules/stream_library.plan.toml",
       "test/plans/feat/modules/tag_reads.plan.toml",
       "test/plans/feat/modules/tensor.plan.toml",
+      "test/plans/feat/modules/tensor/array_operators.plan.toml",
       "test/plans/feat/modules/tensor/axis_negative.plan.toml",
       "test/plans/feat/modules/tensor/bounds.plan.toml",
       "test/plans/feat/modules/tensor/comparison.plan.toml",
@@ -566,16 +569,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 537,
-    "hash": "c2f406eb49a6bc5c03a29185b56a90e403e6e71867f68c3ad4b19b34cb7aacae"
+    "count": 540,
+    "hash": "a45b78a2247a76d8f3e6b5951d60934c745e9f43d9749fe24b04a334318d3173"
   },
   "jobs": 16,
-  "measured_at": "2026-12-29T05:21:29.085Z",
+  "measured_at": "2026-12-29T13:40:12.581Z",
   "readings": {
-    "total": 10401,
-    "pass": 10309,
-    "fail": 36,
-    "red": 36,
+    "total": 10449,
+    "pass": 10345,
+    "fail": 47,
+    "red": 47,
     "not_run": 0,
     "skip": 56,
     "known": 0,
@@ -583,7 +586,7 @@
     "known_names": []
   },
   "comparison": {
-    "against": "2026-12-29-promotion-391-reds.tsv",
+    "against": "2026-12-29-promotion-392-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -599,59 +602,202 @@
     "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-29-promotion-392-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "compile.diag_json pass_internal_error_stage",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "compile.module_imports imports.d6_rgir_port_names",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name.fvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name.nvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name_tolerance_is_compared.fvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name_tolerance_is_compared.nvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "opt.generic broken_graph.commit_validation",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "opt.screens generic.effect_order_folded",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "tools.envtable 1b.rebind_direct_call",
+        "card": "C-1216-1145"
+      },
+      {
+        "case": "tools.envtable 1c.value_rewrite_two_graphs",
+        "card": "C-1216-1145"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "compile.diag_json pass_internal_error_stage",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "compile.module_imports imports.d6_rgir_port_names",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name.fvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name.nvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name_tolerance_is_compared.fvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name_tolerance_is_compared.nvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "opt.generic broken_graph.commit_validation",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "opt.screens generic.effect_order_folded",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "tools.envtable 1b.rebind_direct_call",
+        "card": "C-1216-1145"
+      },
+      {
+        "case": "tools.envtable 1c.value_rewrite_two_graphs",
+        "card": "C-1216-1145"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-29-promotion-396-reds.tsv"
   },
   "gpu": {
     "read": true,
     "reds": [],
     "not_run": [],
     "total": 211,
-    "skipped": 57,
-    "unread": [
+    "skipped": 11,
+    "against": 392,
+    "new_reds": [],
+    "no_longer_red": [
       "[TREE]",
       "c2_training_cpu_cuda",
       "reshape_shape_metadata",
       "returned_closure_captures",
       "returned_loss_pullback",
       "softmax_operators"
-    ],
-    "ran_like": {
-      "total": 205,
-      "skipped": 51
-    },
-    "against": 391,
-    "new_reds": [],
-    "no_longer_red": []
+    ]
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 0,
+    "count": 12,
     "run_alone": true,
     "limit_factor": 2,
-    "green": [],
+    "green": [
+      "opt.generic/specialization_survives_the_round.results_are_unchanged",
+      "trans.macro/library_instance_dropped",
+      "opt.budget_bound/budget_bound.2048",
+      "modules.nn/autoencoder.opt.nvm",
+      "modules.autodiff/second_order_refused_vjp_func",
+      "modules.onnx/export_train_step_adam",
+      "modules.onnx/pass_export_grad_matmul_vector",
+      "transforms/transforms.library_grad_is_the_composition",
+      "transforms/transforms.vjp_of_a_with_function",
+      "transforms/transforms.jvp_lifts_a_higher_order_parameter",
+      "transforms/vjp_answers_abs_log_maximum_and_minimum",
+      "transforms/staged_pullback_captures"
+    ],
     "still_red_not_timeout": []
   },
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 479
+    "seconds": 1040
   },
-  "red_table": "internal/reports/2026-12-29-promotion-392-reds.tsv",
-  "red_table_rows": 36,
-  "durations_file": "internal/reports/2026-12-29-promotion-392-durations.tsv",
-  "durations_on": "record/promotion-392-935fe06ca04b",
-  "next_promotion_compares_against": "internal/reports/2026-12-29-promotion-392-reds.tsv",
-  "cards_read_at": "935fe06ca04b070b24cfdf6de93c9d1d05ebf14e",
+  "red_table": "internal/reports/2026-12-29-promotion-396-reds.tsv",
+  "red_table_rows": 47,
+  "durations_file": "internal/reports/2026-12-29-promotion-396-durations.tsv",
+  "durations_on": "record/promotion-396-66e2deeb9fae",
+  "next_promotion_compares_against": "internal/reports/2026-12-29-promotion-396-reds.tsv",
+  "cards_read_at": "66e2deeb9fae754c825fac16d97c3646a06411ff",
   "cards_at_publish": {
-    "read_at": "935fe06ca04b070b24cfdf6de93c9d1d05ebf14e",
-    "known_by_card": [],
+    "read_at": "66e2deeb9fae754c825fac16d97c3646a06411ff",
+    "known_by_card": [
+      {
+        "case": "compile.diag_json pass_internal_error_stage",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "compile.module_imports imports.d6_rgir_port_names",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name.fvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name.nvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name_tolerance_is_compared.fvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "modules.rules_quant rules.quant_int8_weight_by_name_tolerance_is_compared.nvm",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "opt.generic broken_graph.commit_validation",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "opt.screens generic.effect_order_folded",
+        "card": "C-1216-1158"
+      },
+      {
+        "case": "tools.envtable 1b.rebind_direct_call",
+        "card": "C-1216-1145"
+      },
+      {
+        "case": "tools.envtable 1c.value_rewrite_two_graphs",
+        "card": "C-1216-1145"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "338e4d5b37390a62f2577fb21c59b5ab45958496",
-  "pushed_develop_sha": "935fe06ca04b070b24cfdf6de93c9d1d05ebf14e",
+  "develop_before": "935fe06ca04b070b24cfdf6de93c9d1d05ebf14e",
+  "pushed_develop_sha": "66e2deeb9fae754c825fac16d97c3646a06411ff",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
