@@ -913,3 +913,12 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **落点**（车道计划）：`captureInto` 按种类定端口；`parameterized` 标志删（或建图一次设好）；`parameterizeCallee`/写前/命中后循环/`valueHoldsClosureShape` 与 `unitIsCacheWritable`/`canonicalizeCacheableGraphs` 对应分支删；`createFuncDataNode` 直接调用恒 FUNC+addCaptureSite、取值无捕获→静态常量、有捕获→forwardingGraphOf+BIND（不看 valued/parameterized 先后）；读端 612–628 接受 closure 形并核捕获名与端口数、5712 不再一律置 parameterized、`restoreCachedCaptures`/`addCaptureSite`/装载核对按目标图自己的捕获端口分形交值；docs 43/55 行与英文页、internals 段同改。跨单位：被用函数在定义方单位（With 形），转发图在使用方单位（closure 形，随使用方体一起写读）。
 - **std::opt 折叠点（决策者问）**：**没找到**把"捕获全是常量的 BIND"折成常量的地方（`src/stdlib/opt.cml` 只在 may_be_rearranged 提到 Bind，C++ 各 pass 无此折）；唯一存在的是 builder 链接期把**无捕获** BIND 折成静态函数常量（`captures.cpp:418–439`）。按令只报不改。
 - 已转：按 D-1229-94 开工（半页+三点补充；互递归一例+跨单位一例写进判据；新基线 389；新工具+`-Path`）。
+
+## 2026-12-29T08:56+08:00 D-1229-95：1088 ④ 落点改——只有一种形式（捕获是第三组端口），先只读答三问再动码
+- 决策者：只读核做得清楚，但**落点要改，先别按"声明的函数图用 With 形、值的图用 closure 形"写**（那仍是两种形式、还要靠转发图来回换）。**规格只有一种**：捕获是图的第三组端口（`graph-model/model.cn.md` 第 45 行）；FUNC 直接调用时把捕获的值接在声明的 with 实参之后、**按捕获端口的次序**交过去（第 93 行）；BIND 按同一次序交（第 95 行）。**捕获端口从建图起就是捕获端口，不搬成 With 端口，直接调用与取值读的是同一张图**；这样 `parameterized` 标志、`parameterizeCallee`、转发图、写前改形、命中后改形都没有了，写端自然一份。
+- **动码前先只读答一次（一小时内），逐处文件与行**：
+  一、**FUNC 指向带捕获端口的图，今天哪些地方不接受**：建图、编码与校验、**四个后端进帧时怎么填端口**、变换里把 With 端口和捕获端口分开处理的地方，逐处列。
+  二、每处**改一行取数**还是要**改结构**；估改动行数、净增减多少。
+  三、**转发图删掉后，谁还依赖它的名字或存在**。
+- 判：**若主要是进帧填端口和校验，本卡就直接做到这一种形式；若牵动变换很广，把清单给决策者，他再定要不要分两步。** std::opt 那点收到（没有就好）。
+- 已转 lane-stream-s3-fuse（先不动码、树净；只读答完报协调者转决策者）。
