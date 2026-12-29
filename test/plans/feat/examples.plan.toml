@@ -4,14 +4,16 @@ tier = "slow"
 tags = ["feat", "examples"]
 desc = "Every program under examples/ that can run on its own runs as its header says and prints the recorded output, on the four back ends"
 
-# One entry per program under examples/, except the three that no entry here can run:
-# examples/perf/fibs.cml prints timings, examples/tty/snake.cml is interactive, and
-# examples/models/naive-in-expert-out/accuracy.cml is the showcase's measurement harness (the plan
-# that runs that example, test/plans/feat/modules/naive_in_expert_out.plan.toml, runs its training
-# step). Each entry runs on std::nvm, std::fvm, std::jit and std::prl; the four agree on exit code
-# and standard output, and the output is the golden file's. The entries at the end run the other
-# command lines the headers give, and examples.python.rules_basket runs the Python project of
-# examples/python/rules, which needs `camel-lang` installed in the interpreter and skips without it.
+# One entry per program under examples/, except the two that no entry here can run:
+# examples/perf/fibs.cml prints timings, so its output is a measurement and is not recorded here,
+# and examples/tty/snake.cml is interactive. The showcase's measurement harness,
+# examples/models/naive-in-expert-out/accuracy.cml, prints deterministic f32 readings and is
+# recorded here; its training step has its own plan,
+# test/plans/feat/modules/naive_in_expert_out.plan.toml. Each entry runs on std::nvm, std::fvm,
+# std::jit and std::prl; the four agree on exit code and standard output, and the output is the
+# golden file's. The entries at the end run the other command lines the headers give, and
+# examples.python.rules_basket runs the Python project of examples/python/rules, which needs
+# `camel-lang` installed in the interpreter and skips without it.
 #
 # The programs under examples/files and examples/ml, and examples/text/log_filter.cml, write
 # their files into CAMEL_TEST_TMPDIR (the test's own scratch directory) when the runner sets it,
@@ -125,6 +127,12 @@ name = "examples.ml.train_linear"
 desc = "Gradient descent on a linear model with autodiff.grad and nn.sgd."
 case = "../../../examples/ml/train_linear.cml"
 golden = "golden/examples/ml_train_linear.txt"
+
+[[tests]]
+name = "examples.models.naive_in_expert_out.accuracy"
+desc = "The f32 accuracy harness: naive and stable softmax, log-softmax and cross-entropy readings at the input offsets where the naive forms stop being finite."
+case = "../../../examples/models/naive-in-expert-out/accuracy.cml"
+golden = "golden/examples/models_naive_in_expert_out_accuracy.txt"
 
 [[tests]]
 name = "examples.numeric.monte_carlo_pi"

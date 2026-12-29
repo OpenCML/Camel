@@ -13,7 +13,7 @@ import { exp, log, log_softmax, one_hot, reshape, softmax, sum, transpose, zeros
 
 func naive_softmax(x: f32[...]) => f32[...] {
     let e = exp(x)
-    return e / sum<-1, true>(e)
+    return e / sum<0, true>(e)
 }
 
 func naive_log_softmax(x: f32[...]) => f32[...] {
@@ -35,33 +35,33 @@ func main() sync {
     // is the first one whose exp becomes zero.  The scan prints every probed value.
     let softmax_values = [85.0, 88.0, 89.0, 90.0, 100.0, 1000.0]
     let _ = loop n = 0 for m in softmax_values do sync {
-        let x = [m, 0.0]
-        let bad = !finite(sum(naive_softmax(x)))
-        let ok = finite(sum(softmax(x)))
+        let x = [f32(m), f32(0.0)]
+        let bad = !finite(float(sum(naive_softmax(x))))
+        let ok = finite(float(sum(softmax(x))))
         'accuracy camel softmax m={} naive_bad={} stable_finite={}'->format<m, bad, ok>->println
         n + 1
     }
     
     let underflow_values = [90.0, 93.0, 100.0, 103.0, 104.0, 105.0, 1000.0]
     let _ = loop n = 0 for m in underflow_values do sync {
-        let x = [0.0 - m, -1.0 - m]
-        let bad = !finite(sum(naive_softmax(x)))
-        let ok = finite(sum(softmax(x)))
+        let x = [f32(0.0 - m), f32(-1.0 - m)]
+        let bad = !finite(float(sum(naive_softmax(x))))
+        let ok = finite(float(sum(softmax(x))))
         'accuracy camel softmax_underflow m={} naive_bad={} stable_finite={}'->format<m, bad, ok>->println
         n + 1
     }
     
     let _ = loop n = 0 for m in underflow_values do sync {
-        let x = [0.0 - m, -1.0 - m]
-        let bad = !finite(sum(naive_log_softmax(x)))
-        let ok = finite(sum(log_softmax(x)))
+        let x = [f32(0.0 - m), f32(-1.0 - m)]
+        let bad = !finite(float(sum(naive_log_softmax(x))))
+        let ok = finite(float(sum(log_softmax(x))))
         'accuracy camel log_softmax m={} naive_bad={} stable_finite={}'->format<m, bad, ok>->println
         n + 1
     }
     
     let offsets = [85.0, 87.0, 88.0, 89.0, 100.0, 1000.0]
     let _ = loop n = 0 for k in offsets do sync {
-        let logits = zeros::<f32>([1, 8]) + k
+        let logits = zeros::<f32>([1, 8]) + f32(k)
         let bad = !finite(naive_cross_entropy(logits, 0))
         let ok = finite(softmax_cross_entropy(logits, [0] as int[]))
         'accuracy camel cross_entropy_offset k={} naive_bad={} expert_finite={}'->format<k, bad, ok>->println
@@ -69,7 +69,7 @@ func main() sync {
     }
     
     let _ = loop n = 0 for m in underflow_values do sync {
-        let logits = zeros::<f32>([1, 8]) - f32(one_hot([0] as int[], 8)) * m
+        let logits = zeros::<f32>([1, 8]) - f32(one_hot([0] as int[], 8)) * f32(m)
         let bad = !finite(naive_cross_entropy(logits, 0))
         let ok = finite(softmax_cross_entropy(logits, [0] as int[]))
         'accuracy camel cross_entropy_true_class m={} naive_bad={} expert_finite={}'->format<m, bad, ok>->println

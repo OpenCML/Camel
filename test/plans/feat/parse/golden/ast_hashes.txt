@@ -589,13 +589,13 @@ c7b55e4391fda3f6 ok examples/files/read_write.cml
 c963ddfa59371a4b ok examples/functions/generic_helpers.cml
 7f21c515a676061f ok examples/ml/export_onnx.cml
 c70250f791f133fb ok examples/ml/train_linear.cml
-6f6890f80681d99d ok examples/models/naive-in-expert-out/accuracy.cml
+e3c201564d0a1ce7 ok examples/models/naive-in-expert-out/accuracy.cml
 4dbc224b7f0242b6 ok examples/models/naive-in-expert-out/train_step.cml
 7de9dcc2522b6cf4 ok examples/numeric/monte_carlo_pi.cml
 ec11fa4a1843f060 ok examples/numeric/ode_euler.cml
 d9337208485d584a ok examples/numeric/random_walk.cml
 59d5f58660821246 ok examples/parallel/parallel_map.cml
-a6d4e158b84f2d59 ok examples/perf/fibs.cml
+54167008850d95fa ok examples/perf/fibs.cml
 b7c560ea5639c538 ok examples/python/rules/rules.cml
 c7fb7f85517cd1e8 ok examples/text/csv_parse.cml
 4692322e44c63863 ok examples/text/log_filter.cml
