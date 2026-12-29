@@ -1141,3 +1141,12 @@
 - seat-1：13:42:0x 现场 `D:\Projects\Camel\.git\camel-fast-lane.lock` holder pid 17928（`fast-lane.mjs --seat …\fast-lane`，13:39:23 起，landing=fsh-dev@765f89c25f），子进程 17356 = `merge-batch.mjs --seat …\fast-lane --lane fsh-dev@765f89c25f… --records-branch fsh-dev --no-build --atomic --push`，跑 `self-tests.mjs`（camel-remote-ast-writeback.test.ps1、camel-remote-build-floor.test…）；seat-1 自己不再另起（避免双跑），只盯落点/why，failed 就用自己树重跑。13:43:44 尖仍 `84118cbfa6` 未含 `765f89c25f`，锁在。
 - **更正**：`d22a4b0165` 除 `scripts/promote.mjs`(+test) 还改 `internal/tools/camel-remote.ps1`、`internal/tools/camel-remote-checkers.ps1`（+gpu-applicability test），5 文件 +63/−21；`host-*` 没动。
 - **规矩 10 不一致（报决策者）**：改 `camel-remote` 的批应在合并树上经 camel-remote 真跑一次不带计划的最小运行；这趟 `--no-build` 跑的是工具自测而非最小运行。默认不拦 watcher、落点如实报（diff + 是否含最小运行）；failed 交 seat-1 重跑。
+
+## 2026-12-29T14:35+08:00 D-1229-117：每日整树负责人已批；今天没跑的根因＝卡 878 从未派；395 后起整树+11 条 profile
+- **负责人早已批准每日一趟整树**（D-1216-30，12-16 批、12-27 再确认；范围：每天第一次晋级发布后在刚发布的 develop 尖上跑 fast+slow、不含压力测试、只记账不挡流程）。规矩 27「等负责人定」那句是旧的，决策者已改正推 fsh-dev。**今天（12-29）整树没跑**。
+- **根因（查清）**：自动起跑＝卡 **C-1216-878**（tools 线，12-27 21:05 D-1227-147 开卡）——**从未派给车道**（无分支、无接手记录），**promote.mjs 尖上无 dailyAll/daily-all 逻辑**（grep 无），构建机无 cron；12-27 那趟是 seat-2 手动两趟合计（8826c7d331），12-16 只跑过一次。392 13:22 发布后无任何机制起跑，今天也没人手动起。
+- **已令 seat-2：395 判完（判词+落点报完）立刻起今天这趟**：树刚发布的 develop 尖 `935fe06ca0`（detached clean，392 保留安装、`-NoBuild`）；快层用 392 同提交晋级读数不重跑；慢层照 12-27 口径：整树 `-Tier slow -Backends fvm -NoBuild -ApprovedBy D-1216-30`、并发 8、**30 分钟测试时间截断不放宽**、剩项 `-Jobs 16` 点名补一次、两趟合表写明、仍剩逐名列记录不算通过；报两趟用时、CPU top20、与 12-27 表比新增红/转绿；落 `2026-12-29-daily-all-935fe06ca0-{reds.tsv,record}` 交我（不挡合并/发布/不加闸）。
+- **11 条 profile 用例**：照默认，395 判完后 seat-2 `-Build profile` + 395 pin 树 + `-Tier 'fast,slow' -Entry <11 名>` 点名跑，报首次读数（PASS/FAIL、秒数、探针是否放行）；**以后每天跟在整树后面点一次**，不算整树、不替代整树。
+- **878 默认由我派下一条空车道做**（tools 线：promote 发布后满 20h 自动起 slow、并发 16、截断后隔趟点名补、落表+record+比上一份、measure.js dailyAll 匹配带提交号记录+30h 提醒；promote/插件自测各加例）——若决策者元层自己做则撤卡。
+- **1029 裁 A**：lane-moved-witness 2cce 底/391 表读数照收不换底（枝只动 split.cpp/split_internal.h/compositions 用例+plan+ast_hashes；2cce..尖 33 笔无碰；merge-tree rc=0；391/392 两表 37 行逐行同）；slow 24 读完交回 → 1123。
+- fsh-dev 现 `5dc90e23d`（2 笔未合）→ 待 765f89c25f 落后整枝快车道再合一次。
