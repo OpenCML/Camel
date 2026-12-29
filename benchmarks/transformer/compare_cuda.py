@@ -1,7 +1,13 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-"""Compare stateful Transformer SGD in fresh Camel and PyTorch processes."""
+"""Compare stateful Transformer SGD in fresh Camel and PyTorch processes.
+
+`time::timed` answers seconds as a float, and the worker protocol speaks that same unit:
+`TX_READY` carries the setup span in seconds and `TX_TRAIN_S` the whole timed window in
+seconds. The driver's `setup_s` and `train_s` fields hold those seconds; report fields named
+`*_ms` are milliseconds.
+"""
 import argparse
 from contextlib import nullcontext
 from dataclasses import replace
@@ -67,9 +73,9 @@ func train(model: Block, x: f32[...], steps: int, prior: float[]) => (Block, flo
     return (trained, losses)
 }
 
-func start_window(setup: int, losses: float[]) => int sync {
+func start_window(setup_s: float, losses: float[]) => int sync {
     @FENCE@
-    let _ = input(`TX_READY ${setup}\\n`)
+    let _ = input(`TX_READY ${setup_s}\\n`)
     return len(losses)
 }
 
@@ -86,10 +92,10 @@ func finish_control(losses: float[]) => (Block?, float[]) sync {
 
 func main(steps: int, warmup: int) sync {
     set_num_threads(1)
-    let (data, setup) = timed(load, 0)
+    let (data, setup_s) = timed(load, 0)
     let (model, x) = data
     let (warmed, prior) = train(model, x, warmup, [] as float[])
-    let ready = start_window(setup, prior)
+    let ready = start_window(setup_s, prior)
     let (result, elapsed) = timed(func (u: int) => (Block?, float[]) {
         if steps == 0 then {
             return finish_control(prior)
@@ -104,7 +110,7 @@ func main(steps: int, warmup: int) sync {
         case null => 0
         case weights => save_params(weights, get_env('CAMEL_BENCH_PARAMS') ?? '')
     }
-    println(`TX_TRAIN_NS ${elapsed}`)
+    println(`TX_TRAIN_S ${elapsed}`)
     println(`TX_LOSSES ${result.1}`)
 }
 '''.replace('WEIGHTS', weights).replace('@FIELDS@', fields).replace(
@@ -122,7 +128,7 @@ def torch_worker(args):
     torch.set_num_threads(1)
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
-    start = time.perf_counter_ns()
+    start = time.perf_counter()
     w = {n: np.load(args.out / 'weights' / (n + '.npy')) for n in NAMES}
     x = torch.from_numpy(np.load(args.out / 'input.npy'))
     model = torch_model('transformer', w)
@@ -150,13 +156,13 @@ def torch_worker(args):
     sync()
     print('TX_TORCH', json.dumps(dict(version=torch.__version__, device=str(device),
           hardware=torch.cuda.get_device_name(device) if device.type == 'cuda' else 'CPU')), flush=True)
-    print('TX_READY', time.perf_counter_ns() - start, flush=True)
+    print('TX_READY', time.perf_counter() - start, flush=True)
     sys.stdin.readline()
     capture = torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU,
                     torch.profiler.ProfilerActivity.CUDA]) if args.trace else nullcontext()
     marker = torch.profiler.record_function(WINDOW_MARKER) if args.trace else nullcontext()
     with capture as profile, marker:
-        start = time.perf_counter_ns()
+        start = time.perf_counter()
         train(args.steps)
         params = dict(model.named_parameters())
         snapshot = ({name: params[param].detach().cpu().numpy() for name, (param, _) in mapping.items()}
@@ -164,7 +170,7 @@ def torch_worker(args):
         fence = torch.profiler.record_function(FENCE_MARKER) if args.trace else nullcontext()
         with fence:
             sync()
-        elapsed = time.perf_counter_ns() - start
+        elapsed = time.perf_counter() - start
     if args.steps + args.warmup and (x.device != device or any(
             p.grad is None or p.grad.device != device or p.dtype != torch.float32 for p in params.values())):
         raise ValueError('unexpected input or gradient device, or parameter dtype')
@@ -173,7 +179,7 @@ def torch_worker(args):
     for name, a in snapshot.items():
         _, transpose = mapping[name]
         np.save(args.saved / name, a.T if transpose else a)
-    print('TX_TRAIN_NS', elapsed)
+    print('TX_TRAIN_S', elapsed)
     print('TX_LOSSES', json.dumps(losses))
 
 
@@ -501,7 +507,7 @@ def compare(args):
         for name, window in windows.items():
             reading = pair(f'trial-{trial}-{name}', window['steps'], window['warmup'], order)
             for engine in order:
-                reading[engine]['window_ms'] = reading[engine]['train_ns'] / 1e6
+                reading[engine]['window_ms'] = reading[engine]['train_s'] * 1e3
                 reading[engine]['ms_per_step'] = reading[engine]['window_ms'] / window['steps']
             row[name] = reading
             if not args.smoke and name == 'steady' and min(reading[k]['window_ms'] for k in order) < 10:
