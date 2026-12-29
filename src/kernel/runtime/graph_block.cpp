@@ -4,6 +4,7 @@
 #include "camel/runtime/graph_block.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/complex.h"
@@ -45,6 +46,8 @@
 
 namespace camel::runtime {
 namespace {
+
+namespace attr = camel::core::attr;
 
 using camel::core::OperatorTable;
 using camel::core::SymbolTable;
@@ -365,6 +368,135 @@ refTokenForEncode(GraphId id, std::string_view what, const GraphBlockEncodeConte
             toText(id)));
 }
 
+// A declaration fact is written by its key's identity and shown name and its value's kind and
+// content; a graph value names a graph of the unit by its unit-local reference token, or a graph
+// the target program's environment tables name by that entry's key. The writer's graph number and
+// the interned set number are process-local and are never written (graph_block.h).
+constexpr std::uint8_t kFactValueUnit   = 0;
+constexpr std::uint8_t kFactValueFlags  = 1;
+constexpr std::uint8_t kFactValueInt    = 2;
+constexpr std::uint8_t kFactValueFloat  = 3;
+constexpr std::uint8_t kFactValueSymbol = 4;
+constexpr std::uint8_t kFactValueGraph  = 5;
+constexpr std::uint8_t kFactValueTuple  = 6;
+
+constexpr std::uint8_t kFactGraphNone  = 0;
+constexpr std::uint8_t kFactGraphLocal = 1;
+constexpr std::uint8_t kFactGraphKey   = 2;
+
+/// A graph of the unit or its root: the reference token the block writes for it. Nullopt for a
+/// graph outside the unit.
+std::optional<std::uint32_t> localFactRefToken(GraphId id, const GraphBlockEncodeContext &context) {
+    if (!isValid(id)) {
+        return std::nullopt;
+    }
+    if (context.unitRoot != nullptr && id == context.unitRoot->id()) {
+        return kGraphBlockRefUnitRoot;
+    }
+    for (std::size_t i = 0; i < context.unitGraphs.size(); ++i) {
+        if (context.unitGraphs[i] != nullptr && context.unitGraphs[i]->id() == id) {
+            return static_cast<std::uint32_t>(i);
+        }
+    }
+    return std::nullopt;
+}
+
+void encodeFactValue(
+    std::string &out, attr::AttrValueId id, const GraphBlockEncodeContext &context) {
+    const attr::Value value = attr::value(id);
+    switch (value.kind) {
+    case attr::ValueKind::Unit:
+        appendU8(out, kFactValueUnit);
+        return;
+    case attr::ValueKind::Flags:
+        if (value.words.size() > kCountCeiling) {
+            fail("a declaration fact's flags have more words than this block format counts");
+        }
+        appendU8(out, kFactValueFlags);
+        appendU32(out, static_cast<std::uint32_t>(value.words.size()));
+        for (const std::uint64_t word : value.words) {
+            appendU64(out, word);
+        }
+        return;
+    case attr::ValueKind::Int:
+        appendU8(out, kFactValueInt);
+        appendU64(out, static_cast<std::uint64_t>(value.integer));
+        return;
+    case attr::ValueKind::Float:
+        appendU8(out, kFactValueFloat);
+        appendU64(out, std::bit_cast<std::uint64_t>(value.real));
+        return;
+    case attr::ValueKind::Symbol:
+        appendU8(out, kFactValueSymbol);
+        appendText(out, value.text);
+        return;
+    case attr::ValueKind::Graph: {
+        GraphId graph = kInvalidGraphId;
+        try {
+            graph = static_cast<GraphId>(std::stoul(value.text));
+        } catch (const std::exception &) {
+            graph = kInvalidGraphId;
+        }
+        appendU8(out, kFactValueGraph);
+        if (!isValid(graph)) {
+            appendU8(out, kFactGraphNone);
+            return;
+        }
+        if (const std::optional<std::uint32_t> local = localFactRefToken(graph, context);
+            local.has_value()) {
+            appendU8(out, kFactGraphLocal);
+            appendU32(out, *local);
+            return;
+        }
+        const std::string key = context.factGraphKey ? context.factGraphKey(graph) : std::string();
+        if (key.empty()) {
+            fail(
+                std::format(
+                    "a declaration fact names graph {}, which is neither a graph of the unit nor "
+                    "named by the environment tables",
+                    toText(graph)));
+        }
+        appendU8(out, kFactGraphKey);
+        appendText(out, key);
+        return;
+    }
+    case attr::ValueKind::Tuple:
+        if (value.items.size() > kCountCeiling) {
+            fail("a declaration fact's tuple has more items than this block format counts");
+        }
+        appendU8(out, kFactValueTuple);
+        appendU32(out, static_cast<std::uint32_t>(value.items.size()));
+        for (const attr::AttrValueId item : value.items) {
+            encodeFactValue(out, item, context);
+        }
+        return;
+    }
+    fail(
+        std::format(
+            "a declaration fact has value kind {}",
+            static_cast<std::uint32_t>(value.kind)));
+}
+
+std::string encodeDeclarationFacts(const GCGraph &graph, const GraphBlockEncodeContext &context) {
+    const attr::AttrSetId set = graph.declarationFacts();
+    std::string out;
+    if (set == attr::kNoAttrs) {
+        appendU32(out, 0);
+        return out;
+    }
+    const std::vector<attr::Attr> facts = attr::entries(set);
+    if (facts.size() > kCountCeiling) {
+        fail("a graph declares more facts than this block format counts");
+    }
+    appendU32(out, static_cast<std::uint32_t>(facts.size()));
+    for (const attr::Attr &fact : facts) {
+        appendText(out, attr::keyIdentity(fact.key));
+        appendText(out, attr::keyName(fact.key));
+        encodeFactValue(out, fact.value, context);
+    }
+    return out;
+}
+
 void appendWireNode(std::string &out, const WireNode &node) {
     appendU8(out, static_cast<std::uint8_t>(node.kind));
     appendU8(out, node.flags);
@@ -453,7 +585,9 @@ encodeMeta(const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTab
     appendU32(meta, graph.outputNodeRef());
     appendU32(meta, graph.returnNodeRef());
     appendU32(meta, static_cast<std::uint32_t>(graph.returnKind()));
-    appendU32(meta, graph.declarationFacts());
+    // The facts are rebuilt by the reader in its own process: the set's number is a number of the
+    // writing process (graph_block.h, "The declaration facts").
+    appendText(meta, encodeDeclarationFacts(graph, context));
     const auto captures = graph.captureNames();
     if (captures.size() > kCountCeiling) {
         fail("the graph captures more names than this block format counts");
@@ -1969,6 +2103,133 @@ splitSections(std::string_view bytes, std::uint32_t &flagsOut) {
     return sections;
 }
 
+attr::AttrValueId decodeFactValue(Reader &facts, const GraphBlockLoadContext &context) {
+    const std::uint8_t kind = facts.u8("a declaration fact's value kind");
+    switch (kind) {
+    case kFactValueUnit:
+        return attr::unit();
+    case kFactValueFlags: {
+        const std::uint32_t count = facts.u32("a declaration fact's flag word count");
+        if (count > kCountCeiling) {
+            fail("a declaration fact's flags have more words than this block format counts");
+        }
+        std::vector<std::uint64_t> words;
+        words.reserve(count);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            words.push_back(facts.u64("a declaration fact's flag word"));
+        }
+        return attr::flagWords(std::move(words));
+    }
+    case kFactValueInt:
+        return attr::integer(static_cast<std::int64_t>(facts.u64("a declaration fact's integer")));
+    case kFactValueFloat:
+        return attr::real(std::bit_cast<double>(facts.u64("a declaration fact's float")));
+    case kFactValueSymbol:
+        return attr::symbol(facts.text("a declaration fact's symbol"));
+    case kFactValueGraph: {
+        const std::uint8_t where = facts.u8("a declaration fact's graph reference kind");
+        switch (where) {
+        case kFactGraphNone:
+            return attr::graphRef(kInvalidGraphId);
+        case kFactGraphLocal: {
+            const std::uint32_t token = facts.u32("a declaration fact's graph reference");
+            if (token == kGraphBlockRefNone) {
+                return attr::graphRef(kInvalidGraphId);
+            }
+            if (token == kGraphBlockRefUnitRoot) {
+                if (!isValid(context.unitRoot)) {
+                    fail("a declaration fact names the unit root and this load has no unit root");
+                }
+                return attr::graphRef(context.unitRoot);
+            }
+            if (token >= kGraphBlockRefExternal) {
+                fail(
+                    std::format("a declaration fact names the reserved graph reference {}", token));
+            }
+            const GraphId graph =
+                context.resolveLocal ? context.resolveLocal(token) : kInvalidGraphId;
+            if (!isValid(graph)) {
+                fail(
+                    std::format(
+                        "a declaration fact names local graph {}, which the unit does not hold",
+                        token));
+            }
+            return attr::graphRef(graph);
+        }
+        case kFactGraphKey: {
+            const std::string key = facts.text("a declaration fact's environment-table key");
+            if (!context.resolveFunctionName) {
+                fail(
+                    std::format(
+                        "a declaration fact names the environment-table key '{}' and this load "
+                        "resolves no names",
+                        key));
+            }
+            const GraphNameTarget target =
+                context.resolveFunctionName(camel::core::internSymbol(key));
+            if (isValid(target.graph)) {
+                return attr::graphRef(target.graph);
+            }
+            if (isValid(target.number)) {
+                return attr::graphRef(target.number);
+            }
+            fail(
+                std::format(
+                    "a declaration fact names the environment-table key '{}', which the target "
+                    "program does not hold",
+                    key));
+        }
+        default:
+            fail(std::format("a declaration fact names graph reference kind {}", where));
+        }
+    }
+    case kFactValueTuple: {
+        const std::uint32_t count = facts.u32("a declaration fact's tuple count");
+        if (count > kCountCeiling) {
+            fail("a declaration fact's tuple has more items than this block format counts");
+        }
+        std::vector<attr::AttrValueId> items;
+        items.reserve(count);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            items.push_back(decodeFactValue(facts, context));
+        }
+        return attr::tuple(items);
+    }
+    default:
+        fail(std::format("a declaration fact has value kind {}", kind));
+    }
+}
+
+attr::AttrSetId
+decodeDeclarationFacts(std::string_view bytes, const GraphBlockLoadContext &context) {
+    Reader facts(bytes, "the declaration facts");
+    const std::uint32_t count = facts.u32("the declaration fact count");
+    if (count > kCountCeiling) {
+        fail("the block declares more facts than this format counts");
+    }
+    std::vector<attr::Attr> attrs;
+    attrs.reserve(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const std::string identity = facts.text("a declaration fact's key identity");
+        const std::string shown    = facts.text("a declaration fact's key name");
+        if (identity.empty() || shown.empty()) {
+            fail("a declaration fact's key has no identity or no name");
+        }
+        const attr::AttrKey key       = attr::key(identity, shown);
+        const attr::AttrValueId value = decodeFactValue(facts, context);
+        attrs.push_back(attr::Attr{key, value});
+    }
+    facts.expectEnd("the declaration facts");
+    if (attrs.empty()) {
+        return attr::kNoAttrs;
+    }
+    try {
+        return attr::intern(attrs);
+    } catch (const std::exception &error) {
+        fail(std::format("the declaration facts cannot be read: {}", error.what()));
+    }
+}
+
 GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadContext &context) {
     if (context.program == nullptr) {
         fail("no target program was given");
@@ -2311,7 +2572,10 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     decoded.output                   = meta.u32("the output node");
     decoded.returned                 = meta.u32("the return node");
     decoded.returnKind               = meta.u32("the return kind");
-    decoded.declarationFacts         = meta.u32("the declaration facts");
+    // The facts come back as a set interned in this process, from their keys and the content of
+    // their values (their number is the writing process's; graph_block.h, "The declaration
+    // facts").
+    decoded.declarationFacts = decodeDeclarationFacts(meta.text("the declaration facts"), context);
     const std::uint32_t captureCount = meta.u32("the capture count");
     if (captureCount > kCountCeiling) {
         fail("the block captures more names than this format counts");

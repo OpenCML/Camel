@@ -526,6 +526,10 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
                 return target;
             }
             const GraphId targetId = static_cast<GraphId>(*number);
+            // The number the tables name the key's graph by, even while the graph is not bound: a
+            // declaration fact written by the table key names this number as the block is read
+            // (graph_block.h, "The declaration facts"). A function constant still waits.
+            target.number = targetId;
             if (!*unitBound && std::find(numbersCopy->begin(), numbersCopy->end(), targetId) !=
                                    numbersCopy->end()) {
                 target.pending = true;

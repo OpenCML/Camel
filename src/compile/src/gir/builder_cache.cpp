@@ -7755,6 +7755,29 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         detail = "it is not a file of a module of this program";
         return false;
     };
+    // A declaration fact names a rule graph another unit declares by that graph's environment-table
+    // key, the way a by-name reference names its target, so a reader rebuilds the fact set in its
+    // own process (graph_block.h, "The declaration facts"). The keys are the graph's own table
+    // entry's: the manifest rows and instance rows the program's tables are built from name every
+    // graph a body's facts can name outside the unit.
+    std::unordered_map<camel::runtime::GraphId, std::string> factGraphKeys;
+    if (const camel::runtime::EnvTableSet *tables = program.envTables(); tables != nullptr) {
+        for (const camel::runtime::EnvTable *table : tables->all()) {
+            if (table == nullptr) {
+                continue;
+            }
+            for (const camel::runtime::EnvEntry &entry : table->entries()) {
+                if (entry.graph == nullptr || !camel::runtime::isValid(entry.graph->id())) {
+                    continue;
+                }
+                const std::string key        = camel::runtime::envEntryKey(entry.key);
+                const auto [found, inserted] = factGraphKeys.try_emplace(entry.graph->id(), key);
+                if (!inserted && key < found->second) {
+                    found->second = key;
+                }
+            }
+        }
+    }
     for (ModuleUnit *unit : program_->unitOrder_) {
         if (unit == nullptr || unit->module == nullptr) {
             continue;
@@ -8480,6 +8503,12 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             std::span<const camel::runtime::GCGraph *const>(unitGraphs.data(), unitGraphs.size());
         context.unitRoot  = program.root();
         context.typeTable = &typeWriter;
+        // A declaration fact's graph outside the unit and its root is written by the table key the
+        // program's tables name it by, which a reader resolves through its own tables.
+        context.factGraphKey = [&factGraphKeys](camel::runtime::GraphId id) -> std::string {
+            const auto found = factGraphKeys.find(id);
+            return found != factGraphKeys.end() ? found->second : std::string();
+        };
         context.operatorIndex = [&](const std::uint32_t id) -> std::optional<std::uint32_t> {
             if (id >= operators.size()) {
                 return std::nullopt;

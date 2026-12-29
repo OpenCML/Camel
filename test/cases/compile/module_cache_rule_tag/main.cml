@@ -4,11 +4,11 @@
  * run and the warm run print the same gradient, value and `used` reading: the rule the
  * declaration of `scale` names is the one that answered in every run.
  *
- * The declaration facts of `scale` (`declaration_tags`, `rule_of`) are read in `facts.cml`: they
- * are facts on the compiled declaration of the unit that declares the function. A warm run takes
- * `holder`'s body from the cache, and that body does not carry the facts yet (a cache body holds
- * the declaration facts set of the writing process; the reader does not rebuild it), so the
- * facts are read with the cache off and in the cold run.
+ * The declaration facts of `scale` (`declaration_tags`, `declaration_tag_names`, `rule_of`) are
+ * read in `facts.cml`: they are facts on the compiled declaration of the unit that declares the
+ * function. A warm run takes `holder`'s body from the cache; the cached body carries the facts and
+ * the load rebuilds them, so the facts are read with the cache off, in the cold run and in the
+ * warm run.
  */
 
 import { grad } from autodiff
