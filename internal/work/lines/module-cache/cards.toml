@@ -14,12 +14,6 @@ do = "§3.1 产出封闭（一）常量与类型：①图常量区只留一个�
 done = "analysis 与 opt 能写能读；标准库各单位交出零诊断；开关缓存输出逐字同；报首次查出多少处各哪种；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1045"
-do = "1016 笔二（承接 1016）：换底到含 1013 的尖；补 Builder::readCatalogueDeclarations 的 moduleIdentity 一行（builder_cache.cpp:2548）；unitcache.plan.toml 的 sha 以 run 真值为准；重跑 19 个 module-cache 计划+unitcache 检查并点名；规则 29/30。"
-done = "两同名模块各声明 rule 的用例冷热命中、规则头各归各家；19 计划+unitcache 绿点名；guards/AST/traces；树净/枝尖/merge-tree。"
-after = ["C-1216-1013"]
-
-[[card]]
 id = "C-1216-1081"
 do = "函数值记录里跨单位图按名记/取：perf、rulesets.transpose、rulesets.vmap 未命中——a function value of type '(r: Range) => int pure' names graph 'prelude::range_count'，缓存体只收本单位声明的图/实例图/体内写的图；按 3.1「别的单位的图」记名、装载后取；三单位命中。"
 done = "三单位命中；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
