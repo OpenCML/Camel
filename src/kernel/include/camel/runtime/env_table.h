@@ -85,9 +85,11 @@ std::string envEntryKey(const EnvEntryKey &key);
 std::string_view envEntryKeyModule(std::string_view encodedKey);
 
 /// One entry: its key and the graph it names. The graph is not owned by the table; a program
-/// that holds the table roots every entry graph (a declaration is kept whether or not a call
-/// reaches it, and a by-name reference names an entry rather than a graph id). A table entry is
-/// looked up by its encoded key, which is also what a by-name reference stores.
+/// that holds the table roots its declaration entries (a declaration is kept whether or not a call
+/// reaches it, and a by-name reference names an entry rather than a graph id), while an instance
+/// entry's graph is kept only while a holder reaches it -- an instance was made for a use, and the
+/// rewrite that removes the last use takes it away. A table entry is looked up by its encoded key,
+/// which is also what a by-name reference stores.
 struct EnvEntry {
     EnvEntryKey key;
     GCGraph *graph = nullptr;

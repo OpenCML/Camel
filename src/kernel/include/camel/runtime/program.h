@@ -73,9 +73,13 @@ struct GraphEdge {
 /// then each live node's call (kEdgeCall by name, kEdgeCallValue for its by-value callee) and the
 /// function value it holds (kEdgeFunctionValue), in node order, then the lineage edges
 /// `resolveLineage` gives; `resolveCall` resolves a by-name call, and `program` may be null if
-/// nothing asked needs it. `run` (graph_walk.h#forEachRunTarget) takes kEdgeStatic, kEdgeCall,
-/// kEdgeCallValue, kEdgeFunctionValue; `keep` (reachableFrom, collectReachableGraphs, the closure
-/// walk) also takes kEdgeRule, kEdgeDecl; kEdgeLineage is the closure walk's alone.
+/// nothing asked needs it. A by-name reference-table entry holds a table key instead of a graph:
+/// it is read as the by-value entry it replaced is read -- a static one resolves to kEdgeStatic,
+/// a rule one to kEdgeRule, and any other one (a direct call, a bind target or a recorded
+/// dependency) to kEdgeDecl. `run` (graph_walk.h#forEachRunTarget) takes
+/// kEdgeStatic, kEdgeCall, kEdgeCallValue, kEdgeFunctionValue; `keep` (reachableFrom,
+/// collectReachableGraphs, the closure walk) also takes kEdgeRule, kEdgeDecl; kEdgeLineage is the
+/// closure walk's alone.
 template <class ResolveCall = std::nullptr_t, class ResolveLineage = std::nullptr_t>
 std::vector<GraphEdge> graphEdges(
     const Program *program, const GCGraph &graph, std::initializer_list<GraphEdgeKind> kinds,
@@ -301,14 +305,28 @@ class Program final : public camel::core::rtdata::Object {
     }
     /// Views of the reference table of `graph` by role (GCGraphRefRole). A direct call by name is
     /// a callee too: its reference entry holds no graph, so the environment table is what turns the
-    /// name into the graph, and a walk that stops at the held graphs would leave it out.
+    /// name into the graph, and a walk that stops at the held graphs would leave it out. A
+    /// dependency the build recorded on a declared function is written the same way -- a by-name
+    /// callee entry with no node calling it -- so its key is resolved here too, by the same table
+    /// the call would read.
     std::vector<GCGraph *> dependencies(const GCGraph &graph) const {
         std::vector<GCGraph *> resolved = graph.dependencies();
+        const GCGraph *held             = dynamic_cast<const GCGraph *>(&graph);
+        const EnvTable *table           = enclosingTable(held);
+        const auto names                = graph.refNames();
+        for (size_t i = 0; i < names.size(); ++i) {
+            if (names[i] == camel::core::kEmptySym || (graph.refRoles(i) & kGraphRefCallee) == 0) {
+                continue;
+            }
+            GCGraph *callee = calleeOfName(table, names[i]);
+            if (callee != nullptr &&
+                std::find(resolved.begin(), resolved.end(), callee) == resolved.end()) {
+                resolved.push_back(callee);
+            }
+        }
         if (!graph.hasNodePayload()) {
             return resolved;
         }
-        const GCGraph *held   = dynamic_cast<const GCGraph *>(&graph);
-        const EnvTable *table = enclosingTable(held);
         for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
             if (graph.calleeNameOf(it.ref()) == camel::core::kEmptySym) {
                 continue;
@@ -470,20 +488,27 @@ class Program final : public camel::core::rtdata::Object {
         }
         return bodies;
     }
-    /// The graphs that hold what this program holds: its root, the graphs the module declares
-    /// inside that root, the semantic body of each `#impl` function, the graph of each type
-    /// specialization, and the graphs a static entry table names. A graph only one of these reaches
-    /// is still read on demand (design principles 8.8), so this is the one list of holders -- a
-    /// commit asks each of them whether it reaches a graph before taking it away, and a consumer
-    /// that looks inside a graph reads what they hold here.
+    /// The graphs that hold what this program holds: its root, the graphs the entry module declares
+    /// inside that root, the declarations the environment tables name, the semantic body of each
+    /// `#impl` function, the graph of each type specialization, and the graphs a static entry table
+    /// names. A graph only one of these reaches is still read on demand (design principles 8.8), so
+    /// this is the one list of holders -- a commit asks each of them whether it reaches a graph
+    /// before taking it away, and a consumer that looks inside a graph reads what they hold here.
     ///
     /// A declaration of the module is a graph of its own that nothing has to call: the module holds
     /// it because the module wrote it. The compiler makes every top-level function graph inside the
     /// module root and registers it there as a nested graph of that root (`createCompileGraph`,
-    /// src/compile/src/gir/builder_helpers.h), so the root's nested graphs are the module's
-    /// declarations -- the entry is one of them, and a function no call reaches (`fault_case` in
-    /// mm/writings) is another. Reading them off the root rather than off a call walk is what makes
-    /// a declaration a root of what the program keeps: only deleting the declaration takes it away.
+    /// src/compile/src/gir/builder_helpers.h), so the entry module's declarations are the root's
+    /// nested graphs -- the entry is one of them, and a function no call reaches (`fault_case` in
+    /// mm/writings) is another. Another module's declarations are named by that module's table and
+    /// held through it: a declaration is a root of what the program keeps whether or not a call
+    /// reaches it, and only deleting the declaration takes it away.
+    ///
+    /// An instance in a table is not a root. Unlike a declaration it was made for a use, so a
+    /// rewrite that walks the last use out of it takes it away (`std::cxx::inline` drops a prelude
+    /// instance the entry no longer calls; test/plans/feat/modules/graph_facts.plan.toml), while an
+    /// instance a graph calls, binds, reads as a function value or names in a recorded dependency
+    /// is reached from the holder that names it.
     std::vector<GCGraph *> holders() const {
         std::vector<GCGraph *> holders;
         std::unordered_set<const GCGraph *> seen;
@@ -510,9 +535,25 @@ class Program final : public camel::core::rtdata::Object {
             }
         }
         // A table entry names a graph the module declares or an instance of one of its templates.
-        // The table is a resolution index, not an owner: a graph it names is held where a call or
-        // a declaration reaches it (this walk follows a by-name direct callee too), and an entry
-        // no held graph reaches does not become a pass root merely because the table lists it.
+        // A declaration is rooted here: the entry module's root lists its own declarations, and
+        // another module's are rooted by the table that names them. An instance is not rooted --
+        // it was made for a use, and a rewrite that removes the last use removes it -- so a graph
+        // of this program reached through one is kept only while a holder reaches it. Only a graph
+        // this program holds is added: a program of its own carries a copy of the set whose entries
+        // may name the source program's graphs.
+        if (const EnvTableSet *tables = envTables()) {
+            for (const EnvTable *table : tables->all()) {
+                if (table == nullptr) {
+                    continue;
+                }
+                for (const EnvEntry &entry : table->entries()) {
+                    if (entry.key.kind == EnvEntryKind::Plain && entry.graph != nullptr &&
+                        contains(entry.graph)) {
+                        add(entry.graph);
+                    }
+                }
+            }
+        }
         return holders;
     }
     /// One more than the largest id the table has room for.
