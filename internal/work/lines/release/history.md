@@ -1154,3 +1154,7 @@
 ## 2026-12-29T14:40+08:00 1126 交回（三条 -Changed 新红不在 1126 范围，等 395 定因）；fsh-dev 5dc90e23d
 - lane-rule-engine-b 1126：枝 `lane/C-1216-1126-examples-current` 换底 `6530149e4c` 尖 `9bfc69d08c`；examples 修好（accuracy f32 入型/转换+`sum<0,true>`；fibs 回调回 int），accuracy 四后端 4/4 PASS、fibs RunCamel exit 0；`-Changed -Tier fast` Release（run `20261229_132648_43436_iywf`）33 红、**NEW 3 对 392 表**：`opt.generic specialize_dim_name_grow.no_instance`、`opt.inline_cycle inline_cycle.within_call_fold_then_inline`、`trans.macro function_value_behind_a_projection`；均不在 392 表。**裁：不在 1126 里追**——它只动 examples/plan/golden/AST，底 `6530149e4c` 含批 24/25/26（392 的 pin 935fe06ca0 在其前）→ 最可能来自批 24–26 代码，等 **395**（pin `a91fad4a301c`）整树快层定因；1126 照交回、进批 27。已报决策者。
 - fsh-dev 现 `5dc90e23d`（765f89c25f 之上 2 笔未合）→ 已告 seat-1 待 765f89c25f 落后整枝快车道再合一次。
+
+## 2026-12-29T14:45+08:00 D-1229-118 答：快车道自会跑最小运行（已见）；1040 判据加 opt 可缓存
+- D-1229-118：不拦、不另补最小运行——`merge-batch#checkChangedTools` 先自测，过了且批动到构建机入口脚本，再经 camel-remote 真跑最小运行（`--host-check` 默认命令），不过不推。**已见**：`D:\Temp\camel-remote-fast-lane-46464-20261229135038\stream.out` `-RunCamel: out/latest/bin/camel test/cases/modules/graph_pass/typed_target.cml` `RUN_EXIT=0`、`TREE_STATE=clean stage=after-plan`；读数 `20261229_135036_46464_r9qx`、`CAMEL_RUN d404b9f5c9eb lane=fast-lane branch=camel-sha-ee9b4c04d91a`；批树 `ee9b4c04d91a`（5 文件 +63/−21）。13:51:59 尖 `4b8bd9f8da` 未含 `765f89c25f`，watcher（pid 17928）仍在；落点报 run 号。
+- 1040 判据加：含 Graph[] 运行值字面量单位（opt 匿名 lambda 模板+同写法用户模块）可缓存、p_opt 不再因 graph 静态常量重编（读数）——D-1229-116 二 的只读答案挂进该卡，不另开卡（详见 module-cache 14:45 条）。
