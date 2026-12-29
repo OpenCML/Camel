@@ -72,53 +72,103 @@ export function textNamesKind(file) {
 }
 
 /**
- * The repository headers one file includes, transitively, and whether the closure is unknown -- a
- * directive that could not be resolved, or a file that could not be read.
+ * The include graph of one tree, read once: thousands of units include the same few hundred headers,
+ * so a file's directives are taken from its text once, and what they name is looked up once for each
+ * set of include directories. A reader holds what it read, so it answers for the tree as it stood; a
+ * caller that changes files makes another one.
  */
-export function repoIncludes(root, file, dirs, seen = new Set([file])) {
-    const files = new Set()
-    let unknown = false
-    let text
-    try {
-        text = fs.readFileSync(file, 'utf8')
-    } catch {
-        return { files, unknown: true }
+export function includeReader(root) {
+    const directives = new Map()
+    const present = new Map()
+    const named = new Map()
+    const exists = (file) => {
+        let answer = present.get(file)
+        if (answer === undefined) present.set(file, (answer = fs.existsSync(file)))
+        return answer
     }
-    for (const line of text.split('\n')) {
-        if (!/^\s*#\s*include\b/.test(line)) continue
-        const directive = line.match(/^\s*#\s*include\s*([<"])([^>"]*)[>"]/)
-        if (directive === null) {
-            // `#include SOMETHING_COMPUTED`: which header this names is not in the text.
-            unknown = true
-            continue
+    /** What a file's text includes: `{ quoted, name }` each, `null` for a computed one; a file that
+     *  cannot be read has none to give. */
+    const directivesOf = (file) => {
+        let answer = directives.get(file)
+        if (answer !== undefined) return answer
+        try {
+            answer = [...fs.readFileSync(file, 'utf8').matchAll(/^[ \t]*#[ \t]*include\b(.*)$/gm)].map((line) => {
+                const directive = line[1].match(/^\s*([<"])([^>"]*)[>"]/)
+                return directive === null ? null : { quoted: directive[1] === '"', name: directive[2] }
+            })
+        } catch {
+            answer = null
         }
-        const name = directive[2]
-        const looked = directive[1] === '"' ? [path.dirname(file), ...dirs.quotes] : dirs.angles
-        let found = null
-        for (const dir of looked) {
+        directives.set(file, answer)
+        return answer
+    }
+    const lookUp = (within, name) => {
+        for (const dir of within) {
             const candidate = path.resolve(root, dir, name)
-            if (fs.existsSync(candidate)) {
-                found = candidate
-                break
-            }
+            if (exists(candidate)) return candidate
         }
-        if (found === null) {
-            // A standard-library header if the include path says so, but the same not-found is what a
-            // repository header outside the flags looks like: the two cannot be told apart here, so
-            // the closure is unknown and the unit is read.
-            unknown = true
-            continue
-        }
-        const rel = path.relative(root, found)
-        if (rel.startsWith('..') || path.isAbsolute(rel)) continue
-        if (seen.has(found)) continue
-        seen.add(found)
-        files.add(found)
-        const deeper = repoIncludes(root, found, dirs, seen)
-        for (const one of deeper.files) files.add(one)
-        if (deeper.unknown) unknown = true
+        return null
     }
-    return { files, unknown }
+    /** The repository headers a file includes itself, and whether one of its directives is unknown. */
+    const direct = (file, dirs, known) => {
+        const already = known.get(file)
+        if (already !== undefined) return already
+        const answer = { files: [], unknown: false }
+        const written = directivesOf(file)
+        if (written === null) answer.unknown = true
+        for (const one of written ?? []) {
+            // `#include SOMETHING_COMPUTED`: which header this names is not in the text. A header not
+            // found is a standard-library one if the include path says so, and the same not-found is
+            // what a repository header outside the flags looks like: the two cannot be told apart
+            // here, so the closure is unknown and the unit is read.
+            const beside = one?.quoted ? path.resolve(path.dirname(file), one.name) : null
+            const found =
+                one === null ? null : beside !== null && exists(beside) ? beside : dirs.found(one.quoted, one.name)
+            if (found === null) {
+                answer.unknown = true
+                continue
+            }
+            const rel = path.relative(root, found)
+            if (!rel.startsWith('..') && !path.isAbsolute(rel)) answer.files.push(found)
+        }
+        known.set(file, answer)
+        return answer
+    }
+    return {
+        /** The repository headers `file` includes, transitively, and whether the closure is unknown. */
+        closure(file, dirs) {
+            const key = JSON.stringify([dirs.quotes, dirs.angles])
+            let known = named.get(key)
+            if (known === undefined) {
+                const answers = new Map()
+                const found = (quoted, name) => {
+                    const asked = `${quoted ? '"' : '<'}${name}`
+                    let answer = answers.get(asked)
+                    if (answer === undefined) answers.set(asked, (answer = lookUp(quoted ? dirs.quotes : dirs.angles, name)))
+                    return answer
+                }
+                named.set(key, (known = { edges: new Map(), dirs: { found } }))
+            }
+            const files = new Set()
+            let unknown = false
+            const waiting = [file]
+            while (waiting.length > 0) {
+                const step = direct(waiting.pop(), known.dirs, known.edges)
+                if (step.unknown) unknown = true
+                for (const one of step.files) {
+                    if (one === file || files.has(one)) continue
+                    files.add(one)
+                    waiting.push(one)
+                }
+            }
+            return { files, unknown }
+        },
+    }
+}
+
+/** The closure of one file, for a caller that asks about one. */
+export function repoIncludes(root, file, dirs, reader = includeReader(root)) {
+    return reader.closure(file, dirs)
 }
 
 /**
@@ -127,9 +177,9 @@ export function repoIncludes(root, file, dirs, seen = new Set([file])) {
  * what keeps a unit whose own text says only `switch (k)` -- through an alias, a macro, or a
  * `using enum` in a header -- inside the reading.
  */
-export function mayHoldSwitch(root, file, flags) {
+export function mayHoldSwitch(root, file, flags, reader = includeReader(root)) {
     if (textNamesKind(file)) return true
-    const closure = repoIncludes(root, file, includeDirsOf(flags))
+    const closure = reader.closure(file, includeDirsOf(flags))
     if (closure.unknown) return true
     for (const one of closure.files) if (textNamesKind(one)) return true
     return false
@@ -161,13 +211,13 @@ function writesSwitch(file) {
  * `/` separators. The answer is the chosen units, the changed files that hold a `switch`, and those
  * of them that no unit compiles.
  */
-export function unitsForChange(root, units, changed) {
+export function unitsForChange(root, units, changed, reader = includeReader(root)) {
     const relOf = (one) => path.relative(root, one).split(path.sep).join('/')
     const asked = [...changed].filter((rel) => INCLUDABLE.test(rel) && writesSwitch(path.resolve(root, rel))).sort()
     if (asked.length === 0) return { chosen: [], asked, uncovered: [] }
     const reached = units.map((unit) => {
         const files = new Set([relOf(unit.file)])
-        for (const one of repoIncludes(root, unit.file, includeDirsOf(unit.flags)).files) files.add(relOf(one))
+        for (const one of reader.closure(unit.file, includeDirsOf(unit.flags)).files) files.add(relOf(one))
         return { unit, own: relOf(unit.file), files }
     })
     const chosen = new Set(reached.filter((one) => asked.includes(one.own)))
