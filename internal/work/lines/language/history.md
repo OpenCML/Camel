@@ -448,3 +448,8 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-29T20:05+08:00 D-1229-159：文档三处已改（fsh-dev）；1154 默认全同意；P143 ③ 内联边同一处放宽
 - 决策者 D-1229-159（taken）：model 5.2 节、evaluation 设计页第 2 节、参考 evaluation 第 2 节三处已改：「链只管同步块里相邻语句；读等写、内联进来的效应、出口 GATE 等写，都在链外，可以有多条」。1154 默认都同意（放宽只认这三种链外边；set 的 overwriting 写在访问声明上；「被盖住」立一处共享判定；臂与循环体里的读不享覆盖例外）。P143 第三条的内联边也走同一处放宽，别开第二个口子。批 29 落地后不等决策者；398 在 397 判词后接着起。
+
+## 2026-12-29T20:20+08:00 1154（P142）开工：fs 纯写改 Write（准）；顺序照车道 2)；文档依据 resources.cn.md:122/130/132
+- lane-frontend-typing：fs 的 append_bytes/write_bytes/mkdir/mkdirs/remove/remove_dir 现声明 ReadModifyWrite（fs/module.cpp:62-74），但 P142 下 RMW 算读 → 两次追加会同步等第一次故障，与 resources.cn.md §7 例子（两次追加、第二次照常执行、读等两次）相反。裁：这六个都返回 void!、不消费旧值 → 声明改 Write；read_*/list_dir/exists 等保持 Read；set 的 overwriting 仍单独在 state/module.cpp 写访问声明。
+- 受影期望：resources.plan.toml:263,313 'fs:write_bytes': 'rmw ambient fs'→'write ambient fs'（规则 29 列旧/新与 resources.cn.md:122/130/132）；已核 stream.plan.toml 的 rmw ambient fs 是 touch 的 uses var fs 声明（非 fs 调用，不动）；stdlib_registry.plan.toml 只列算子名（不动）；跑 -Changed 再冒出的期望/快照逐条按规则 29 列出给依据。交回单列「fs 访问方式改动」段。
+- 开工顺序：state/module.cpp overwriting → effect_analysis 传 modifiers/root → builder_resources 读等所有写＋covered 一处判定 → 内核放宽（appendInput/setSyncInputs/checkSyncEdges/checkSyncChainForks 同一判定；readsOnlyTheWrite 含 RMW/原子更新；链位/链改写/回溯只认链边）；内联/克隆/草稿改接同步前驱不丢；P143③ 内联边只扩同一处判定。1154 后 1155（先跑 sync { q; f() } 看红绿）、1156；1141 等 1114。
