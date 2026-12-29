@@ -105,6 +105,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseRecord, readContainer } from './unit-cache-record.mjs'
 
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const camel =
@@ -182,40 +183,15 @@ function describe(rows) {
         : rows.map((row) => `${row.name}(${row.detail})`).join(', ')
 }
 
-/** The header fields and the record text of the container a run wrote, as the reader parses them. */
+/** The container a run wrote, as the reader parses it: header fields, record and body. */
 function containerOf(text) {
-    const headerEnd = text.indexOf('\n\n')
-    const fields = {}
-    for (const line of text.slice(0, headerEnd).split('\n')) {
-        if (!line || line.startsWith('CAMELCMC ')) continue
-        const space = line.indexOf(' ')
-        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
-    }
-    const recordSize = Number(fields.record ?? 0)
-    const record = text.slice(headerEnd + 2, headerEnd + 2 + recordSize)
-    return { fields, record }
+    return readContainer(text)
 }
 
-/** The record's single-valued fields and its effect rows, as `renderUnitRecord` writes them. */
+/** The record's fields and arrays of the container, read the way the reader reads them. */
 function recordOf(text) {
-    const { fields, record } = containerOf(text)
-    const map = { effects: [] }
-    for (const line of record.split('\n')) {
-        if (!line) continue
-        const space = line.indexOf(' ')
-        const name = space > 0 ? line.slice(0, space) : line
-        const value = space > 0 ? line.slice(space + 1) : ''
-        if (name === 'effect') {
-            const parts = value.split(' ')
-            map.effects.push({
-                localId: Number(parts[0]),
-                freelyArranged: parts[parts.length - 1],
-            })
-        } else if (!(name in map)) {
-            map[name] = value
-        }
-    }
-    return { fields, record: map }
+    const container = readContainer(text)
+    return { fields: container.fields, record: parseRecord(container.record) }
 }
 
 function cacheFileOf(dir, unit) {
@@ -961,19 +937,19 @@ for (const row of ROWS) {
     check(
         `${row.name}: the library's interface fingerprint is ${row.interface === 'changed' ? 'changed' : 'the same'}`,
         row.interface === 'changed'
-            ? beforeRecord.record.interface !== afterRecord.record.interface
-            : beforeRecord.record.interface === afterRecord.record.interface,
-        `before ${beforeRecord.record.interface}, after ${afterRecord.record.interface}`
+            ? beforeRecord.record.interfaceFingerprint !== afterRecord.record.interfaceFingerprint
+            : beforeRecord.record.interfaceFingerprint === afterRecord.record.interfaceFingerprint,
+        `before ${beforeRecord.record.interfaceFingerprint}, after ${afterRecord.record.interfaceFingerprint}`
     )
     // The arrangement of the changed function is part of the dependent's interface too: the
     // function that calls it is no longer freely arrangeable, so the dependent's own interface
     // moves on the arrangement row and only there.
     const dependentInterfaceSame =
-        targetBeforeRecord.record.interface === targetAfterRecord.record.interface
+        targetBeforeRecord.record.interfaceFingerprint === targetAfterRecord.record.interfaceFingerprint
     check(
         `${row.name}: the dependent's own interface fingerprint is ${row.arrangement === 'changed' ? 'changed' : 'unchanged'}`,
         row.arrangement === 'changed' ? !dependentInterfaceSame : dependentInterfaceSame,
-        `before ${targetBeforeRecord.record.interface}, after ${targetAfterRecord.record.interface}`
+        `before ${targetBeforeRecord.record.interfaceFingerprint}, after ${targetAfterRecord.record.interfaceFingerprint}`
     )
     check(
         `${row.name}: the dependent's imports key is ${row.invalidates ? 'changed' : 'the same'}`,
@@ -987,9 +963,9 @@ for (const row of ROWS) {
         const afterFlags = afterRecord.record.effects.map((effect) => effect.freelyArranged).join(',')
         check(
             `${row.name}: the library's arrangement facts move with its interface`,
-            beforeFlags === '1' &&
+            beforeFlags === 'true' &&
                 afterFlags !== beforeFlags &&
-                afterFlags.split(',').every((flag) => flag === '0'),
+                afterFlags.split(',').every((flag) => flag === 'false'),
             `before ${beforeFlags}, after ${afterFlags}`
         )
     }
@@ -1001,11 +977,11 @@ for (const row of ROWS) {
         const middleAfterText = cacheText(dir, 'y')
         check(
             `${row.name}: the unit in the middle keeps its interface while its imports key moves`,
-            recordOf(middleBeforeText).record.interface ===
-                recordOf(middleAfterText).record.interface &&
+            recordOf(middleBeforeText).record.interfaceFingerprint ===
+                recordOf(middleAfterText).record.interfaceFingerprint &&
                 containerOf(middleBeforeText).fields.imports !==
                     containerOf(middleAfterText).fields.imports,
-            `interface ${recordOf(middleBeforeText).record.interface} -> ${recordOf(middleAfterText).record.interface}, imports ${containerOf(middleBeforeText).fields.imports} -> ${containerOf(middleAfterText).fields.imports}`
+            `interface ${recordOf(middleBeforeText).record.interfaceFingerprint} -> ${recordOf(middleAfterText).record.interfaceFingerprint}, imports ${containerOf(middleBeforeText).fields.imports} -> ${containerOf(middleAfterText).fields.imports}`
         )
     }
 
@@ -1200,9 +1176,10 @@ func main() sync {
     check(
         '带警告的单位写缓存：记录里存着那条警告的文档，不是容器之外的一句字',
         libRecord !== null &&
-            typeof libRecord.warning === 'string' &&
-            libRecord.warning.startsWith('{') &&
-            libRecord.warning.includes('UnusedAssignedValue'),
+            Array.isArray(libRecord.warnings) &&
+            libRecord.warnings.length > 0 &&
+            libRecord.warnings[0].startsWith('{') &&
+            libRecord.warnings[0].includes('UnusedAssignedValue'),
         `record ${JSON.stringify(libRecord).slice(0, 400)}`
     )
 
@@ -1257,7 +1234,7 @@ func main() sync {
         settled.status === 0 &&
             fateOf(settled.stderr, 'lib') === 'cache.hit' &&
             !settled.stderr.includes('warning[') &&
-            !recordOf(cacheText(dir, 'lib')).record.warning,
+            recordOf(cacheText(dir, 'lib')).record.warnings.length === 0,
         `rows ${describe(cacheRows(settled.stderr))}, record ${JSON.stringify(recordOf(cacheText(dir, 'lib')).record).slice(0, 300)}`
     )
 }
@@ -1281,7 +1258,7 @@ func main() sync {
         cold.status === 0 &&
             cold.stdout === '8\n' &&
             coldRecord !== null &&
-            coldRecord['function-graphs'] === '0',
+            coldRecord.functionGraphs === 0,
         `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, record ${JSON.stringify(coldRecord)}, rows ${describe(cacheRows(cold.stderr))}`
     )
     const warm = runIn(dir, ['--time-phases'])
@@ -1461,35 +1438,11 @@ function containersOf(cacheDir, unit) {
         .filter((name) => name.startsWith(`${stem}-`) && name.endsWith('.cmc'))
 }
 
-/** The rule rows of a unit's record: text fields decoded and count fields as numbers. */
+/** The rule rows of a unit's record, read the way the reader reads them. */
 function ruleRowsOfRecord(cacheDir, unit) {
     const names = containersOf(cacheDir, unit)
     if (names.length !== 1) return []
-    const text = fs.readFileSync(path.join(cacheDir, names[0]), 'latin1')
-    const headerEnd = text.indexOf('\n\n')
-    const fields = {}
-    for (const line of text.slice(0, headerEnd).split('\n')) {
-        if (!line || line.startsWith('CAMELCMC ')) continue
-        const space = line.indexOf(' ')
-        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
-    }
-    const record = text.slice(headerEnd + 2, headerEnd + 2 + Number(fields.record ?? 0))
-    const decode = (token) => (token === '-' ? '' : Buffer.from(token, 'hex').toString('utf8'))
-    return record
-        .split('\n')
-        .filter((line) => line.startsWith('rule '))
-        .map((line) => {
-            const [, module, name, head, operatorHead, arity, uriCount, ...uris] = line.split(' ')
-            return {
-                module: decode(module),
-                name: decode(name),
-                head: decode(head),
-                operatorHead,
-                arity: Number(arity),
-                uriCount: Number(uriCount),
-                uris: uris.map(decode),
-            }
-        })
+    return parseRecord(readContainer(fs.readFileSync(path.join(cacheDir, names[0]))).record).rules
 }
 
 const coldRules = spawnSync(camel, [...CACHED_ARGS, '--time-phases', rulesEntry, 'std::nvm'], {
@@ -1613,11 +1566,10 @@ check(
             (row) =>
                 row.module.length > 0 &&
                 row.name.length > 0 &&
-                /^[01]$/.test(row.operatorHead) &&
+                typeof row.operatorHead === 'boolean' &&
                 Number.isInteger(row.arity) &&
-                row.uriCount >= 1 &&
-                row.uris.length === row.uriCount &&
-                row.uris.every((uri) => uri.length > 0)
+                row.operatorUris.length >= 1 &&
+                row.operatorUris.every((uri) => uri.length > 0)
         ),
     `int8 rows ${JSON.stringify(int8RuleRows)}, rules rows ${JSON.stringify(rulesUnitRows)}`
 )
@@ -1781,15 +1733,11 @@ const tagRecord =
     fs.existsSync(cacheFileOf(tagDir, 'marked')) ? recordOf(cacheText(tagDir, 'marked')) : null
 check(
     'a module declaring a tag and a function writes a record that carries its bodies',
-    tagRecord !== null && tagRecord.record.bodies === '1',
-    `record ${JSON.stringify(tagRecord?.record?.bodies)}`
+    tagRecord !== null && tagRecord.record.hasBody === true,
+    `record ${JSON.stringify(tagRecord?.record?.hasBody)}`
 )
 const tagRecordRows =
-    tagRecord === null
-        ? []
-        : containerOf(cacheText(tagDir, 'marked'))
-              .record.split('\n')
-              .filter((line) => line.startsWith('tag '))
+    tagRecord === null ? [] : parseRecord(readContainer(cacheText(tagDir, 'marked')).record).tags
 check(
     'a module declaring a tag and a function writes the tag declaration into its record',
     tagRecordRows.length === 1,
@@ -1832,9 +1780,7 @@ const onlyWarmRows = (stderr) =>
     )
 const onlyTagRows = (dir) => {
     if (!fs.existsSync(cacheFileOf(dir, 'tagsonly'))) return []
-    return containerOf(cacheText(dir, 'tagsonly'))
-        .record.split('\n')
-        .filter((line) => line.startsWith('tag '))
+    return parseRecord(readContainer(cacheText(dir, 'tagsonly')).record).tags
 }
 const onlyCold = runIn(onlyDir, ['--time-phases'])
 const onlyColdRecord = fs.existsSync(cacheFileOf(onlyDir, 'tagsonly'))
@@ -1845,7 +1791,7 @@ check(
     onlyCold.status === 0 &&
         onlyCold.stdout === '42\n1\n' &&
         onlyColdRecord !== null &&
-        onlyColdRecord.record['function-graphs'] === '0' &&
+        onlyColdRecord.record.functionGraphs === 0 &&
         onlyTagRows(onlyDir).length === 2,
     `exit ${onlyCold.status}, stdout ${JSON.stringify(onlyCold.stdout)}, record ${JSON.stringify(onlyColdRecord?.record)}, tag rows ${JSON.stringify(onlyTagRows(onlyDir))}, rows ${describe(cacheRows(onlyCold.stderr))}, stderr ${JSON.stringify(onlyCold.stderr).slice(-600)}`
 )
@@ -1915,9 +1861,9 @@ const preludeRows = (dir) => {
     if (cacheDir === undefined) return null
     const file = fs.readdirSync(cacheDir).find((name) => name.startsWith('prelude') && name.endsWith('.cmc'))
     if (file === undefined) return null
-    const hex = recordOf(fs.readFileSync(path.join(cacheDir, file), 'latin1')).record['declared-interface-bytes']
-    if (hex === undefined) return null
-    const rows = Buffer.from(hex, 'hex').toString('utf8').split('decl names=').slice(1)
+    const rowsText = recordOf(fs.readFileSync(path.join(cacheDir, file), 'latin1')).record.declaredInterface
+    if (rowsText.length === 0) return null
+    const rows = rowsText.toString('utf8').split('decl names=').slice(1)
     // A signature fact names its entry in the record's type table (a table index, not type text).
     // The reader takes as facts the single-name operator and pass rows that state their rule's
     // facts (uri, sig, arity, with); every other row that states facts is parsed from its source

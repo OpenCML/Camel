@@ -38,6 +38,7 @@
 #include "camel/core/resource_semantics.h"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -59,8 +60,18 @@ inline constexpr std::string_view kMagic = "CAMELCMC";
 /// module, its name in that module, its operand count and the operator head URIs the declaration
 /// resolved to, never by a rule table number: another program numbers its rules otherwise. A
 /// version-3 record carries none of them and is a miss, since a rule-declaring unit was never
-/// written under it.
-inline constexpr std::uint32_t kFormatVersion = 4;
+/// written under it. Version 5 has the record area binary (`kRecordMagic` and `kRecordVersion`)
+/// instead of lines of text; a version-4 container's record is text and is a miss.
+inline constexpr std::uint32_t kFormatVersion = 5;
+
+/// The magic the record area starts with and the record format's own version, one little-endian
+/// u32 after it. The record is a format of its own inside the container: its bytes are read after
+/// the header's `record` count and before the unit's body, and its version moves with the fields it
+/// carries, so a reader names the magic or the version it cannot read rather than guessing at
+/// bytes. It is the container's version that decides whether a file is asked about at all; this
+/// one says what the bytes inside it are.
+inline constexpr std::string_view kRecordMagic = "CAMELCMR";
+inline constexpr std::uint32_t kRecordVersion  = 1;
 
 /// The line `payload <bytes>` counts: a container with nothing after the header carries no unit.
 inline constexpr std::uint64_t kNoPayload = 0;
@@ -242,16 +253,34 @@ struct UnitRecord {
     std::string declaredInterface;
 };
 
-/// The record as the container stores it: one `name value` line per field, one `effect` line per
-/// declared function graph, then one `instance` line per generic instance and one `warning` line
-/// per warning. The import statements and the units they reach are one `import` and one
-/// `import-unit` line each, the declared interface is its bytes in hex, and a line's `%`,
-/// newlines, carriage returns and tabs are written as `%25`, `%0A`, `%0D` and `%09`; the effect's
-/// signature, exit mangle and resource bytes are hex, so a record always occupies whole lines. The
-/// effect line's sixth field is the freely-arranged flag, 0 or 1; a record written before that
-/// field has none and reads as 0, since its compiler key cannot be this build's. The `bodies` line
-/// says whether the payload carries the unit's bodies (`1`) or the record stands for the declared
-/// unit alone (`0`); it is required, and a record without it is not one this format writes. One
+/// The record as the container stores it: `kRecordMagic`, one little-endian u32 version, then the
+/// fields in a fixed order, each string as a little-endian u32 length and its bytes (no escaping
+/// and no hex), each count as a u32 and each flag as one byte holding 0 or 1: `unit`, the
+/// interface fingerprint, the declared interface fingerprint, one entry per declared function graph
+/// (`localId`, the exit-type-changed flag, signature, exit type, resources, the freely-arranged
+/// flag), `topLevelSegments`, `functionGraphs`, `hasBody`, the tags (ident, position, exported
+/// flag, the type parameters and function type parameters, the condition, the aliases and the
+/// parameters, each with its name, type, kind and value type, sorted by ident), the rules (module,
+/// name, head, the operator-head flag, arity and the operator URIs, sorted as `describeUnitRecord`
+/// sorts them), the generic instances (sorted and without repeats), the warnings in the order they
+/// were produced, the import statements, the units those imports reach, and the declared interface
+/// bytes. The bytes after the version are all the record holds: a reader refuses trailing bytes.
+std::string renderUnitRecord(const UnitRecord &record);
+
+/// The inverse of `renderUnitRecord`. False when the bytes are not a record this format writes --
+/// another magic or version, a field or count that runs past the end, a flag other than 0 or 1, a
+/// tag that breaks the tag invariants, or bytes after the last field; a caller treats that as a
+/// miss, never as a partial record.
+bool parseUnitRecord(std::string_view text, UnitRecord &record);
+
+/// The record as a reader reads it: one `name value` line per field, one `effect` line per declared
+/// function graph, then one `instance` line per generic instance and one `warning` line per
+/// warning. The import statements and the units they reach are one `import` and one `import-unit`
+/// line each, the declared interface is its bytes in hex, and a line's `%`, newlines, carriage
+/// returns and tabs are written as `%25`, `%0A`, `%0D` and `%09`; the effect's signature, exit
+/// mangle and resource bytes are hex, so a record always occupies whole lines. The effect line's
+/// sixth field is the freely-arranged flag, 0 or 1. The `bodies` line says whether the payload
+/// carries the unit's bodies (`1`) or the record stands for the declared unit alone (`0`). One
 /// `tag` line carries one tag declaration the unit makes: every field of it is hex (or `-` for an
 /// empty one) so a tag's written condition or parameter type, which may hold spaces, is one token;
 /// the line is `tag <ident> <on> <exported> <type-param count> <hex...> <function-type-param
@@ -261,11 +290,8 @@ struct UnitRecord {
 /// <name> <head> <operator head> <arity> <URI count> <URI...>`, every text field hex (or `-` for
 /// an empty one), sorted by module, name, operand count, head URIs, head and operator-head flag, so
 /// that two records of the same unit's rules are one line each and no rule table number appears.
-std::string renderUnitRecord(const UnitRecord &record);
-
-/// The inverse of `renderUnitRecord`. False when a line is not one this format writes; a caller
-/// treats that as a miss, never as a partial record.
-bool parseUnitRecord(std::string_view text, UnitRecord &record);
+/// This is the form `camel-unitcache` prints; the container holds the binary record above.
+std::string describeUnitRecord(const UnitRecord &record);
 
 /// What a write did, and one line saying why when it wrote nothing.
 struct UnitCacheWrite {
@@ -277,6 +303,13 @@ struct UnitCacheWrite {
 /// cache root when one was named, `__cmc__/<stem>.cmc` beside the source otherwise, through a
 /// temporary file renamed over the old one, so that a reader never sees a half-written container
 /// and two processes writing the same unit cannot corrupt it. Called on a miss only.
+///
+/// A container already on disk that holds exactly the bytes this write would write (the header,
+/// the record and the body) is not rewritten: the answer says the container is there, the file and
+/// its time stay as they are, and the source's write epoch does not move. A unit rebuilt to the
+/// same record and body therefore leaves the file it found, where a rewrite would have moved the
+/// file's time for no change and made the next read compare the source's content digest where the
+/// unchanged time alone would have kept it unread.
 ///
 /// `body` is the unit body as `unit_body.h` formats it, and it is written after the record; an
 /// empty one writes `payload 0`, which is a container with a record and no unit. A body that is not
@@ -406,20 +439,70 @@ bool prepareCacheDirectory(const std::string &directory, std::string &detail);
 /// Empty for a source path that is empty.
 std::string unitCachePath(const std::string &source);
 
+/// One container as a run has read it: its bytes, the fields of its header, and whatever has been
+/// made of them so far. An implementation shape of `UnitCacheImages`, not part of this header's
+/// contract.
+struct UnitCacheImage;
+
+/// The containers a run has already read, one image per source, so that a unit's container is read
+/// from the file and its record and body are decoded once (`docs/design/modules/cache.cn.md` §4).
+/// A run keeps one of these and hands it to every `readUnitCache` it makes; a read handed no images
+/// keeps the old behaviour -- one file, one record decode and one body decode per call -- which is
+/// what a tool asking a container one question wants.
+///
+/// An image answers what a fresh read would: every key is compared on every call, in the same order
+/// and with the same sentences, so a key that moved between two reads is still the one that refuses
+/// the container. The image keeps the file's bytes, the header fields, and -- once a call has asked
+/// for them -- the decoded record and the decoded body. The record and the body are decoded at most
+/// once per image: `cache.record.reads` counts the file reads, `cache.record.decoded` the record
+/// decodes and `cache.body.decoded` the body decodes.
+///
+/// A container this run writes is never answered from an image made under the write's own epoch:
+/// every successful `writeUnitCache` moves that source's epoch and an older image is read again the
+/// next time it is asked, so a unit written and then asked about is not served a stale answer.
+///
+/// One compile is one thread, and the images are that thread's: they are not locked.
+class UnitCacheImages {
+  public:
+    UnitCacheImages();
+    ~UnitCacheImages();
+    UnitCacheImages(UnitCacheImages &&) noexcept;
+    UnitCacheImages &operator=(UnitCacheImages &&) noexcept;
+    UnitCacheImages(const UnitCacheImages &)            = delete;
+    UnitCacheImages &operator=(const UnitCacheImages &) = delete;
+
+    /// Drops the image of `source`, so the next read of it reads the file again. A container this
+    /// run writes needs no call: its write moved the source's epoch already.
+    void forget(const std::string &source);
+
+    /// Drops every image.
+    void clear();
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+    friend UnitCacheImage *imageForSource(UnitCacheImages &images, const std::string &source);
+};
+
 /// Reads the unit's container and decides. Without a cache root that is the file beside
 /// `keys.source`; under a root it is the one under the root first and, when there is none there,
 /// the one beside the source, which is read and never written (`setCacheRootOnly` turns that second
 /// read off). It never throws and never reports an error: a cache file that cannot be understood is
 /// a miss, because the compile that follows produces the right answer anyway, and a run may not
 /// fail over an optimization's bookkeeping.
-UnitCacheReading readUnitCache(const UnitCacheKeys &keys);
+///
+/// A non-null `images` makes the read use the images a run keeps (`UnitCacheImages`): the container
+/// is read from the file once and its record decoded once for all the reads of the unit. With none,
+/// every call reads and decodes the file again.
+UnitCacheReading readUnitCache(const UnitCacheKeys &keys, UnitCacheImages *images = nullptr);
 
 /// The same read before the unit's imports are known: every key is checked except the imports
 /// one, which the caller fills in and checks itself from what it resolves out of the record's
 /// import statements. The answer carries the record the rest of the check and the declaration
 /// read need; it is a `Hit` or `RecordOnly` only when every other key agrees, so a caller that
 /// resolves the imports from the record never trusts a container this build would not read.
-UnitCacheReading readUnitCacheBeforeImports(const UnitCacheKeys &keys);
+UnitCacheReading
+readUnitCacheBeforeImports(const UnitCacheKeys &keys, UnitCacheImages *images = nullptr);
 
 /// The graph format's version both the key and the body are under: `graph_block.h`'s major and
 /// minor versions, major in the high half. No second version is invented for the cache.

@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseRecord, readContainer } from './unit-cache-record.mjs'
 
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const camel =
@@ -74,35 +75,13 @@ function phaseRowsOf(stderr, name, detail) {
     return (report.phases ?? []).filter((row) => row.name === name && row.detail === detail)
 }
 
-/** The record's single-valued fields, as `renderUnitRecord` writes them. */
-function recordOf(text) {
-    const headerEnd = text.indexOf('\n\n')
-    const fields = {}
-    for (const line of text.slice(0, headerEnd).split('\n')) {
-        if (!line || line.startsWith('CAMELCMC ')) continue
-        const space = line.indexOf(' ')
-        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
-    }
-    const recordSize = Number(fields.record ?? 0)
-    const record = text.slice(headerEnd + 2, headerEnd + 2 + recordSize)
-    const map = {}
-    for (const line of record.split('\n')) {
-        if (!line) continue
-        const space = line.indexOf(' ')
-        const name = space > 0 ? line.slice(0, space) : line
-        const value = space > 0 ? line.slice(space + 1) : ''
-        if (!(name in map)) map[name] = value
-    }
-    return map
-}
-
 /** The declaration rows the record of `unit` carries, or null when it wrote none. */
 function rowsOfUnit(dir, unit) {
     const file = path.join(dir, '__cmc__', `${unit}.cmc`)
     if (!fs.existsSync(file)) return null
-    const hex = recordOf(fs.readFileSync(file, 'latin1'))['declared-interface-bytes']
-    if (hex === undefined) return null
-    const bytes = Buffer.from(hex, 'hex')
+    const record = parseRecord(readContainer(fs.readFileSync(file)).record)
+    if (record.declaredInterface.length === 0) return null
+    const bytes = record.declaredInterface
     // The interface bytes are binary: the rows sit in the declarations section after its magic,
     // version and count, each row a length and its text. They are read byte for byte (one
     // character of a latin1 string is one byte), so the bytes around them stay as they are.
@@ -191,26 +170,20 @@ check(
 // value row's type entry becomes a function's signature entry, so the constant and the declared
 // type disagree and the facts path cannot take the value.
 function patchRowsInPlace(file, edit) {
-    const text = fs.readFileSync(file, 'latin1')
-    const headerEnd = text.indexOf('\n\n')
-    if (headerEnd < 0) throw new Error('the record has no header and section')
-    const head = text.slice(0, headerEnd + 2)
-    const section = text.slice(headerEnd + 2)
-    const prefix = 'declared-interface-bytes '
-    const at = section.indexOf(prefix)
-    if (at < 0 || (at > 0 && section[at - 1] !== '\n')) {
-        throw new Error('the record has no declared-interface-bytes line')
-    }
-    const lineEnd = section.indexOf('\n', at)
-    const hex = section.slice(at + prefix.length, lineEnd < 0 ? section.length : lineEnd)
-    const rowsText = Buffer.from(hex, 'hex').toString('latin1')
-    const changed = edit(rowsText)
-    if (changed === rowsText) throw new Error('the patch changed no row text')
+    const bytes = fs.readFileSync(file)
+    const container = readContainer(bytes)
+    const rowsAt = container.recordStart
+    const rows = container.record
+    const rowsText = parseRecord(rows).declaredInterface
+    const changed = edit(rowsText.toString('latin1'))
+    if (changed === rowsText.toString('latin1')) throw new Error('the patch changed no row text')
     if (changed.length !== rowsText.length) throw new Error('the patch changed the rows text length')
-    const line = prefix + Buffer.from(changed, 'latin1').toString('hex')
-    const patched = section.slice(0, at) + line + section.slice(lineEnd < 0 ? section.length : lineEnd)
-    if (patched.length !== section.length) throw new Error('the patch changed the record section length')
-    fs.writeFileSync(file, head + patched, 'latin1')
+    // The rows sit in the record's `declaredInterface` field, which the container holds byte for
+    // byte: find those bytes in the record and write the same-length text over them.
+    const at = bytes.indexOf(rowsText, rowsAt)
+    if (at < 0) throw new Error('the record does not hold the declared interface bytes')
+    bytes.write(changed, at, 'latin1')
+    fs.writeFileSync(file, bytes)
 }
 
 /** A numeric field of one declaration row, located in the rows text the interface bytes carry. */

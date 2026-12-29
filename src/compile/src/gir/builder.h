@@ -571,6 +571,18 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// program this context builds, the cache is in force from here: the records of the units
     /// the program imports are read before their source is parsed.
     void noteSourceRead(const camel::core::module::Module &module);
+    /// Notes that the cache declined to state `module`'s declarations, and at which stage: a key
+    /// refused the container (`keymismatch`), the container could not be read or is not one this
+    /// build reads (`unreadable`), the record's declaration facts declined (`facts`), or its
+    /// declaration rows declined (`rows`). The last note before the module's source is read is
+    /// what `noteCacheSourceFallback` counts; an empty stage (no container was there at all) is
+    /// not recorded.
+    void noteCacheDecline(const camel::core::module::Module &module, std::string_view why);
+    /// The source of `module` is about to be read with the cache having declined its
+    /// declarations: counts `cache.source.<why>` once for the stage the cache last declined at,
+    /// and forgets it. Called by the source reader when both the record and the declaration rows
+    /// left the module to its source; a module the cache was not asked about is not counted.
+    void noteCacheSourceFallback(const camel::core::module::Module &module);
     /// Reads the record of a unit whose source has not been read yet and declares its module
     /// from the declarations the record carries, before any source is parsed: a unit whose
     /// declarations are a catalogue of keys is declared as those keys describe, a unit whose
@@ -6520,6 +6532,19 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // library compiled afterwards, as a program of its own or into the program's tables,
         // reads its source as before.
         bool cacheEntryCompiling_ = false;
+        // The containers this program's build has read, one image a source: its bytes, its header
+        // fields and -- once a read asked for them -- its decoded record and body. Every read a
+        // unit's declaration, its imports and its adoption make asks this one table, so the
+        // container is read from the file once and its record and body decoded once
+        // (`docs/design/modules/cache.cn.md` §4). The unit builders and the encoder share it, as
+        // they share the cache state above; a write the run makes moves that source's epoch, so a
+        // read after the write reads the file again without a call here.
+        camel::compile::cache::UnitCacheImages unitCacheImages_;
+        // Why a unit's declaration fell back to its source after the cache was asked, by the
+        // stage that declined last (`cache.source.<why>`, cache.cn.md §4). Set by the declaration
+        // readers and counted once when the source is read; a module no container answered for
+        // (the entry, a first compile, the switch off) has no entry.
+        std::unordered_map<const camel::core::module::Module *, std::string> cacheSourceWhys_;
         // The modules this program's source reads have rebuilt from their record's catalogue.
         std::unordered_set<const camel::core::module::Module *> catalogueDeclaredModules_;
         // The signature a catalogue operator row states. The rule made from the row and the
@@ -6906,6 +6931,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool &cacheReadEnabled_                                = program_->cacheReadEnabled_;
     bool &cacheProgram_                                    = program_->cacheProgram_;
     bool &cacheEntryCompiling_                             = program_->cacheEntryCompiling_;
+    camel::compile::cache::UnitCacheImages &unitCacheImages_ = program_->unitCacheImages_;
 };
 
 } // namespace camel::compile::gir

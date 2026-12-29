@@ -26,6 +26,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseRecord, readContainer } from './unit-cache-record.mjs'
 
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const camel =
@@ -99,31 +100,15 @@ function containersOf(dir, stem) {
 }
 
 /**
- * The unit a container names and its rule rows: the record's `unit` field as written, and each
- * `rule` row's module key, rule name and head, hex fields decoded.
+ * The unit a container names and its rule rows: the record's `unit` field, and each rule's module
+ * key, rule name and head, read the way the reader reads them.
  */
 function readRecord(dir, fileName) {
-    const text = fs.readFileSync(path.join(dir, fileName), 'latin1')
-    const headerEnd = text.indexOf('\n\n')
-    const fields = {}
-    for (const line of text.slice(0, headerEnd).split('\n')) {
-        if (!line || line.startsWith('CAMELCMC ')) continue
-        const space = line.indexOf(' ')
-        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
+    const record = parseRecord(readContainer(fs.readFileSync(path.join(dir, fileName))).record)
+    return {
+        unit: record.unit,
+        rules: record.rules.map(({ module, name, head }) => ({ module, name, head })),
     }
-    const record = text.slice(headerEnd + 2, headerEnd + 2 + Number(fields.record ?? 0))
-    const decode = (token) => (token === '-' ? '' : Buffer.from(token, 'hex').toString('utf8'))
-    let unit = ''
-    const rules = []
-    for (const line of record.split('\n')) {
-        if (line.startsWith('unit ')) {
-            unit = line.slice(5)
-        } else if (line.startsWith('rule ')) {
-            const [, module, name, head] = line.split(' ')
-            rules.push({ module: decode(module), name: decode(name), head: decode(head) })
-        }
-    }
-    return { unit, rules }
 }
 
 function describeRules(record) {
