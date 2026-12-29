@@ -643,3 +643,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 自测 51 检 2 失败皆既有计时用例（I i_gone 已知基线、A 负载下 4.2–5.0 s vs 6 s 窗口，隔离 3/3 过；未改既有用例/窗口）；run-script 33/0、retained-install 37/0、args 183/0、run 81/0、attach 18/0；guards 0、traces 0、diff-check 净。
 - 改运行链路 → fast-lane 批推前在合并树跑不带计划最小运行（按 lane 四点清单核）。
 ## 2026-12-29T23:32+08:00 关卡 C-1216-1136（22c86bd8cb）：快车道落 22c86bd8cb（与 1147，no compile）：camel-remote guard/取消/早退清 out/latest 残留符号链接（只 unlink 链接、不动 target/retained）；自测 51 检 2 失败皆既有计时用例；合并树最小运行 RUN_EXIT=0/TREE_STATE clean、out/ 无 latest、安装仍在、无 -NoBuild refused；19 条 camel-remote 自检 exit 0。
+
+## 2026-12-30T03:23+08:00 关卡 C-1216-1173（3ad13035d1）：ccache 报告两行点名缓存目录（版本行 cache $CCACHE_DIR、build 后行 (cache …)）+ 注释，无中间档、阈值不动；自测 22/23 .ps1+2 .mjs（1 条既有 pwsh 7.7 Int64 失败）、最小运行 CAMEL_REMOTE_EXIT=0；快车道落 3ad13035d192。
+
+## 2026-12-30T03:28+08:00 关卡 C-1216-1173（快车道落 3ad13035d192）
+- 两处 print 点名 ccache 目录：版本行 `ccache: …, cache $CCACHE_DIR, bound $CCACHE_MAXSIZE`；build 后行 `ccache after build (cache ${CCACHE_DIR:-}): …`；+6/−3 一文件，无中间档、阈值不动。自测 22/23 .ps1 + 2 .mjs（1 条既有 pwsh 7.7 `ConvertFrom-Json` Int64 失败，5.1 下 68/0）；最小运行 `CAMEL_REMOTE_EXIT=0`、`[camel-remote] ccache: ccache version 4.5.1, cache /home/zjwei/.cache/ccache-camel, bound 20G`；自测/最小运行在合并树上重跑全绿（`check-tail 68 s`）；快车道 `3ad13035d192`。真实缓存 91.12%（裸 `ccache -s` 读默认缓存 3.55% 是量错）。

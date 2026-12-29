@@ -34,3 +34,8 @@ done = "新例四后端不再 PassInternalError 且按规格正确（或写明�
 id = "C-1216-1177"
 do = "nested confusion 按名拒之外：① split 不会把 lifted 函数值（移动闭包）还原成 primal/forward，值半读参数 0 切线只能拒；② liftCall 对 0 参移动闭包 liftedShapeOf=nullptr 却按 liftSignature(code,kMovingCaptures) 造闭包，答案调用走常量拷贝记切线 0，值会错。"
 done = "nested confusion 与 confusion_two_captures 四后端值正确（d=1.0/d=10.0 原期望）、known_fail 摘除；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1178"
+do = "运行期形参的函数值落 `Oper` 时静默给 0.0（D-1230-20 c）：最小例 jvp(f)（f 为运行期形参）cube/linear 出 0.0；写最小 runtime-only-g 例（仅运行期知 g），若仍 0.0 则修到算对，算不出必须按名拒绝、绝不给 0。"
+done = "runtime-only-g 最小例四后端算对或按名拒绝且不输出 0.0；Oper 不再静默 0；known_fail 摘除；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"

@@ -1014,3 +1014,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - 卡号：关掉的卡编号不复用（`lines.mjs` 拒已关编号），1100 的重开落在 **C-1216-1159**，做法即 D-161 原文；本行写明映射。
 
 ## 2026-12-30T02:32+08:00 关卡 C-1216-1152（a6f0622670）：构建期求值删 const_eval_call.cpp 的 evaluateKnownMapClosure（求值器里不再出现标准库函数名），推导式与范围循环构建期能算、范围轮数只一处算法；fold_calls 四后端结果不变；-Changed 对表 NEW 0；批 38 落 a6f062267032。
+
+## 2026-12-30T03:22+08:00 1151 清单收口：项 6 交回排队；补记第一段五笔；项 9 余下开 C-1216-1179
+- **补记（history 缺）**：项 1/3 与 2/4/5/8、7、9 第一段随 12-29 21:05 的 `13bfffc051` 进 integration——`a40fd858f6` 项 1（规则+声明合成候选收进 `gir/overload_candidates.cpp#mergeRuleDeclarations`，`overload_resolver.cpp` −269）、`b00ada4f8e` 项 3（泛型模板只走声明侧，`setTemplatesFromDeclarations`/`appendTemplate` 删）、`85e9b36ade` 2/4/5/8、`bdb44446fb` 7、`64e2269be2` 9 第一段（`checker_helpers.h`/`enum_construction.h`/`field_tag_uses.h`，`type_checker.cpp` −525）。1129 落点后在 `a5016fb1a7` 复核：两旧路没被加回（模板仍只走 `templateProvider_`）。
+- **项 6 交回**：`lane/C-1216-1151-checker-dedup` @ `151e37c3e7`（底 `a5016fb1a7`，2 文件 +26/−9：`overload.h` +19 `Resolution::positionSignature`、`type_checker.cpp` +7/−9 四处重复判定换它）；读数保留在 `ad0bf904c1` 底/尖 `4978a92321`、run `20261230_020003_31840_55y6`：16 计划 `total 292 / pass 292 / fail 0`、对 398 表 NEW 0、checks 0 failed、guards/AST/traces 0；按 D-1230-24 不重量（落后 30 笔、不同处、merge-tree rc=0）；已排队落点。
+- **项 9 余下**：开 **C-1216-1179**（type_checker.cpp 拆自足面：值/名查找含导入行、规则侧、实例请求、参数绑定区；每处先确认不持 Impl 状态）；「模块装载」在现尖 checker 里无独立 loader，归值/名查找不单列。
