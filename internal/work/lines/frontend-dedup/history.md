@@ -980,5 +980,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-29T19:04+08:00 关卡 C-1216-1138（07e3e9b9a6）：批 28 落 07e3e9b9a696（与 1100 同枝 @a83504adf7；edit_view 43/43 在树 198d26739b，-Changed 由 397 覆盖）
 
 ## 2026-12-29T19:03+08:00 批 28 落 07e3e9b9a696：1100、1099、1127、1138 闭（同枝 a83504adf7）
-- lane-frontend-typing 交回：五笔 3dd26ebd03(1099) → 9f4c811c14+7c1f9ea08a(1127) →  332d714b1(1100，删三段选择 +25/−181) → 14d11c672(1138，lockValueAtPosition 一处规则＋实参位) → 83504adf79(注释根相对路径)。1138 换底前 dit_view_semantics 43/43 PASS（树 198d26739b，run 20261229_165042_56180_ycjb）；1100/1138 的单独 -Changed 未取（8340 断线、45752 撤），由 397 覆盖。四卡随批 28 闭。
-- 该车道下一条：C-1216-1141（docs/reference/expressions.cn.md:233 示例 pply 编不过；docsgen 枝）。
+- lane-frontend-typing 交回：五笔 3dd26ebd03(1099) → 9f4c811c14+7c1f9ea08a(1127) → 0332d714b1(1100，删三段选择 +25/−181) → f14d11c672(1138，blockValueAtPosition 一处规则＋实参位) → a83504adf79(注释根相对路径)。1138 换底前 edit_view_semantics 43/43 PASS（树 198d26739b，run 20261229_165042_56180_ycjb）；1100/1138 的单独 -Changed 未取（8340 断线、45752 撤），由 397 覆盖。四卡随批 28 闭。
+- 该车道下一条：C-1216-1141（docs/reference/expressions.cn.md:233 示例 apply 编不过；docsgen 枝）。
+## 2026-12-29T19:15+08:00 D-1229-151（frontend-dedup 删除（三））→ 开 C-1216-1151；排在上一件第 3 步之后，不打断在做的活
+- 决策者派工 D-1229-151（taken）：按各线次序排，不停下在做的活；有车道空出来时再接。删除（三）：检查器内部同一判断的几份收成一份——规则与其声明合成候选（四处，收到候选来源）；名字表声明与函数节点配对（四处，改由声明直接带节点）；泛型模板两个来源（算子调用也走声明侧）；判断函数是不是泛型（九处，条件不一致，先列差别）；同一个值名字查两三遍；选完重载后重算实参位置的签名（三处）；普通实例与 rest 实例两条请求路；条件求值里按 __and__ 等名字的特判改用 condition_oracle；再把 type_checker.cpp 按职责拆开。P88 做时连 type_checker.cpp 约 8264-8330 的小型效应分析一起删。判据：不改诊断与期望，净行数为负。排在上一件第 3 步之后，避免同改一处。
+- 起卡 C-1216-1151（frontend-dedup）；排给下一条空出来的前端去重车道（lane-frontend-typing 现做 1141 docs；lane-fmt 在 1129/1142）。

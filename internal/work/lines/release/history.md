@@ -1308,4 +1308,4 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-29T19:03+08:00 批 28 落 07e3e9b9a696（builds 1, 3614.9 s；到达到 5e20da1c29 后重生成＋便宜检查，不重编）；397 起
 - 批 28：1134@bb1cf50aa3、1088@1d1cd67d30、1130@e68b4215bb、1100@a83504adf7；第二父 4600676ea2bb（链尾），第一父 5e20da1c29；四 pin＋1143 689a3e687a＋5124d177ab/9712a694d3 全 is-ancestor rc=0；落点第二父核过。build 17:53→18:50（等槽 1086 s）；到达到（33 笔、无构建输入）触发重合并、生成物重生成（merge-seat-2-69848，docs/stdlib 参考/ast_hashes）＋便宜检查，19:02:41 exit=0 推。
 - 卡闭：1134、1144、1088、1130、1100、1099、1127、1138（八张，--commit 07e3e9b9a696 --remote origin）。
-- 397 由 seat-1 在  7e3e9b9a696 起（promote.mjs start --publish，对 394 表）；878 由 seat-2 在 merge-seat-2 树快车道。
+- 397 由 seat-1 在 07e3e9b9a696 起（promote.mjs start --publish，对 394 表）；878 由 seat-2 在 merge-seat-2 树快车道。
