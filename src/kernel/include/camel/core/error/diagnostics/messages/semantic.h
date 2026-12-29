@@ -633,6 +633,11 @@ enum class SemanticDiag : uint32_t {
     StreamConsumedTwice = 0x1001C6,
     /// A stream whose type carries resource writes is a recipe no consumer runs: the writes its elements would do never happen.
     StreamWritesUnread = 0x1001C7,
+    /// A constant in a unit's output is of a kind the table of what a unit can produce does not name: a
+    /// map, a set, a stream, a reference, a graph or node handle or an external object stands in a graph's
+    /// static area, where the node that makes it should be. The program still compiles and runs; the
+    /// report is about the compiler's own output (docs/design/modules/units.cn.md, 3.1).
+    UnitOutputOutsideTheTable = 0x1001C8,
 };
 
 constexpr DiagType diagTypeOf(SemanticDiag) { return DiagType::SemanticDiag; }

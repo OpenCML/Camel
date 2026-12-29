@@ -2373,6 +2373,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "A stream is a recipe: it runs only where something consumes it. A loop or an each that reads it runs its writes; returning it hands it to another place. If the writes were meant to run, consume the stream or return it; if they were not, remove them.",
             },
         },
+        {
+            SemanticDiag::UnitOutputOutsideTheTable,
+            {
+                "UnitOutputOutsideTheTable",
+                "Module '{0}', declaration '{1}': {2} is not part of what a unit's output can carry.",
+                "A constant of a kind the table does not name is the node that makes it: a map, a set, a stream, a reference, a graph or node handle and an external object each have a node, and a null is in the table whatever its type. The program still compiles and runs; this is a defect of the compiler, not of the program, so report the module and the declaration it names.",
+            },
+        },
     };
     return infoMap;
 }
