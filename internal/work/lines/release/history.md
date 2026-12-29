@@ -1165,3 +1165,9 @@
 
 ## 2026-12-29T15:00+08:00 D-1229-120：三条新红归 395 但不等待；1084 归因只读查
 - 决策者答：三条（opt.generic specialize_dim_name_grow.no_instance、opt.inline_cycle within_call_fold_then_inline、trans.macro function_value_behind_a_projection）归 395 记账；先读 1126 run 实际输出报期望/实得；首疑 1084（按名目标漏看）→ 1084 原车道 lane-nvm-residual 只读查 specialize/fold/inline/macro 的 BIND 目标收集是否都走同一按名入口；不许直接改期望数；修好随最近一批；395 判出新红按卡归属照常发不挡。详见 function-value 15:00 条。
+
+## 2026-12-29T15:05+08:00 fsh-dev 两笔落（fade0ed923、0ea2f55448）；395 在 gpu-plans（新口径多 46 条）
+- **765f89c25f** → `fade0ed923151787859c60cf7345fc1dfe3077db`（13:54:12；父 `ccfbceadf6`+`ee9b4c04d91a`（tree，父 `9f493da6ae`+`765f89c25f`）；树 `445597a19c`；diff `ccfbceadf6..落点` 5 文件 +63/−21）。**快车道两步都真做了**：① `scripts/lib/self-tests.mjs` 23 个 camel-remote*/promote* 测试（13:40:12 起约 13:49 完）；② `merge-batch` 自己经 camel-remote 最小运行 **run `20261229_135036_46464_r9qx`**（`-Path …\fast-lane -Reserved -Kind merge -Build release -RunCamel "out/latest/bin/camel test/cases/modules/graph_pass/typed_target.cml"`，limit 300 s；BUILD_SECONDS=0.0、BUILD_EXIT=0、RUN_EXIT=0、TREE_STATE=clean）——无工具缺陷（D-1229-118 机制）。
+- **5dc90e23dc**（规则改正）→ `0ea2f554487e522f13321fc685afd9a4ea1c9fcb`（13:58:47；父 `08e476034b`+`389e54203e`；树 `2554142a7c`；diff 只 `internal/collab/rules.md` +1/−1；无自测/无最小运行，13:56:33→13:58:47）；fsh-dev 枝未删（watcher 的枝）。
+- **395**：worker 在 gpu-plans 等（主层 13:45:30 起 `--tier fast,slow` gpu 扫；「still waiting… last stage seen: the gpu-plans stage」840 s+）——新口径多跑 46 条后端副本的耗时；判后报多了几分钟。396 待 395 判完按届时尖点名。
+- 1106 `-Changed` 在 host 跑（13:53 起）；1029 slow 24 与 1115 预核（新 pin `5d3e099852` 对 13:33 尖 rc=0）已备；1114 归 prl-each。
