@@ -1305,3 +1305,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 我办的：杀叶子 `node scripts/autodiff-parity.mjs`（pid 3795092，1129 的检查；1129 已放 slot 1 转 test 槽 2 跑 plan；1087 的该检查早已 exit 0 findings=7）；撤 1100（fn-values-r2 8340）与 1134 的 -Changed（fn-values-26728，在 6333e3a38d 上含 1134 栈；nvm-residual 18:41 已重起，排第 2）；1149 拿 slot 1（18:43:37 起编，run 11268），1145 排第 2；1108 在 slot 2；撤 1114 重起（19980）让 1133 排前，余下 1123→1110→1116 等点名；1116 的 run 14052 18:47 抢到 slot 1 后 18:50 被撤（首撤因 stale tool 被拒）、自行重起那趟又被 stale tool 拒、未入队。
 - 1123/1110 裁[defects]：1123 先看实测（删 A 后数值全对收 (a)，否则 skeleton 6.1 额外实参、值半不读切向）；两枝 split 里只留一份解析函数值的函数，后落用先落（1123 的 `functionLiftOperandOf`/`ResolveFunctionValue`/`resolveMemberFunction`）。
 - 1143 快车道落 `7496102ce2`（no compile，19 文件，第二父 689a3e687a rc=0）；fsh-dev 又落 `0bc5769dd2`；批 28 仍在 slot 3 编（18:12 起；18:46 日志 [720/864]）。
+## 2026-12-29T19:03+08:00 批 28 落 07e3e9b9a696（builds 1, 3614.9 s；到达到 5e20da1c29 后重生成＋便宜检查，不重编）；397 起
+- 批 28：1134@bb1cf50aa3、1088@1d1cd67d30、1130@e68b4215bb、1100@a83504adf7；第二父 4600676ea2bb（链尾），第一父 5e20da1c29；四 pin＋1143 689a3e687a＋5124d177ab/9712a694d3 全 is-ancestor rc=0；落点第二父核过。build 17:53→18:50（等槽 1086 s）；到达到（33 笔、无构建输入）触发重合并、生成物重生成（merge-seat-2-69848，docs/stdlib 参考/ast_hashes）＋便宜检查，19:02:41 exit=0 推。
+- 卡闭：1134、1144、1088、1130、1100、1099、1127、1138（八张，--commit 07e3e9b9a696 --remote origin）。
+- 397 由 seat-1 在  7e3e9b9a696 起（promote.mjs start --publish，对 394 表）；878 由 seat-2 在 merge-seat-2 树快车道。
