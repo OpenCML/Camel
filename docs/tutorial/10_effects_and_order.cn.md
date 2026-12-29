@@ -115,7 +115,7 @@ func save(p: Params) => void uses var fs {
 }
 ```
 
-- `uses fs` 读，`uses var fs` 写。资源子句写在返回类型之后、函数体之前；几项时用方括号：`uses [console, var fs]`。
+- `uses fs` 只读，`uses var fs` 只写，既读又写的两样都写：`uses [fs, var fs]`。资源子句写在返回类型之后、函数体之前；几项时用方括号：`uses [console, var fs]`。
 - `pure` 承诺没有写入：纯函数可以读任何资源，但不写。纯函数的结果取决于参数与它读到的东西。
 - 函数类型上的资源有四种写法：不写子句（开放：按传进来的实参自己的资源算）、`uses S`（至少碰 S）、`uses only [...]`（只许碰所列的，超出在实例化处报错）、`pure`（`uses only *` 的简写：可以读任何资源，不写任何资源）。
 - 要求回调是纯函数，写 `f: (x: int) => int pure`。一个不碰资源的 lambda，或没写子句但不碰资源的具名函数，都能传过去；会打印的函数不能。
