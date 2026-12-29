@@ -751,3 +751,7 @@
 - lane-fact-layer（1153）：干净 13f（安装 tree-2724191469）与现尖 93baa30a91（安装 merge-seat-2-2708786034）各 220 查 3 败，同一组：① 模板实例缓存读回（warm 有 cache.hit(lib)/cache.hit(mid)，但 fateOf 取该单位第一条 cache.* 行＝cache.pending(lib)）→ 1115 事实路的报告读法（D-158「fateOf 不在 1149 里动」、归 1153）；②③ prelude facts 两条（warm 无 prelude hit 行）＝ 1149 的 prelude 根（待定分支指纹）；在 1149 枝尖 1680f92027 上两条 PASS。
 - 1153 已提交：枝 lane/C-1216-1153-readback-invalidation，底 56f27b29b9，尖 a828722ad7（1 文件 test/tools/module-cache-invalidation.test.mjs +9/−1）：fateOf 取第一条非 cache.pending/cache.pending.parse 行；规则 29 一条（旧/新/依据 modules-units.cn.md 第 6 节＋unit_cache.cpp#recordCacheReading）。13f/93baa 上改后 220 查 2 败（只剩 1149 两条）；**1149 树＋此改 220 查 0 败、exit 0**。
 - 裁：不现在交；等 1149 落（判据 git merge-base --is-ancestor 1680f92027 <落点> rc=0），rebase 后跑 module_cache_invalidation 计划＋-Changed -Tier fast -Backends all＋AST/traces，交回后接 1131。
+
+## 2026-12-29T20:10+08:00 1128 只读：①+③→④→②；非标量初值写成行事实（允许记录加字段）；不与 1145 碰撞
+- lane-stream-s3-fuse 1128 只读（枝 lane/C-1216-1128-facts-in-record @ 1680f92027，已自绑）：prelude 563 行里 434 有事实、非事实 129（泛型 66+59、type 3、value host 1）；math 185 只有 4 有事实（138 泛型 native/when）；rules 179 中 value 41 全无事实、4 个规则边函数无 sig、generic 131；types 45 pending。落点：①+③ 先（签名含本地/导入类型的写侧门槛、参数默认值、非标量初值、Error 裸类型、when 文本、tag 作用域门、去 prelude 拒口）；④ ensurePending 改按名组；② 规则边函数写 fn result=；收尾删「缺事实回源码」路并删旧源读路；⑤ 按需解码接 1116 的读一次层（惰性解 declared interface）。1145 只改 program.h/draft_session.cpp，不碰 1128 文件，无碰撞；读数在含 1145 的尖上量并注明。
+- 裁：①+③→④→②；非标量初值（host 结构体、rules 41 数组/规则值）写成行事实，允许记录加字段（按现有声明模型序列化，不新造值表达式模型；要抬版本就抬），承载不了的才留按需并点名；⑤ 先与 lane-nvm-residual 对 1116 接缝、不另写一份。
