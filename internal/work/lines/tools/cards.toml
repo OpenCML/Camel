@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-1171"
+do = "删掉按合并选测试的读法（-AsMerge）：从 camel-remote 与运行器删掉 -AsMerge 路径及其测试/文档/选项，调用处明确拒绝；-Changed 快层与点名照常。"
+done = "工具里无 -AsMerge/按合并选测试路径（grep 0）；-Changed 与点名照常；工具自测全绿（删改用例单列）；guards/AST/traces；树净/merge-tree；规则 29/30。"
