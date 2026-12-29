@@ -2484,3 +2484,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **规则 30**：不改 `src/compile`，N/A。**AST**：`test/plans/feat/parse/golden/ast_hashes.txt` +7 行（新 case）；run 4 / run 5 `ast-hashes exit 0`。**guards**：run 5 process-traces report-only 1091（未增）、check-doc-links 0。gate-static：run 4 12/13，唯一红 `document snippets` 为底侧红，另案 **C-1216-1182**（尖上 `f3b46263d8`/`fb546ea52d` 已修，届时尖 `aece371360`）。
 - **1154**：`read_dependency` 仍在 1154 枝（`0d3b259f96`），`known_fail = ["jit"]` 未动，可摘在 1154 落点后。**C-1216-1181**：prl_jit 跨图 callee 故障另案（既有）。**run 3**：exit 4（noslot；run 2 遗留 checkout 锁）→ `-Cancel -CancelCheckout 'tangent-tuple'` 清锁（原文 `no run holds the lock; the record it left was stale and is cleared: host=tangshan88 pid=424702 since=2026-12-29T18:29:39Z run=30820-20261230022926`）→ run 4。
 
+
+## 2026-12-30T04:14+08:00 D-1230-29：1178 改成三例探查；1184 优先；1128 照编
+- **1178 无逐字原文**（决策者：当时只有 1123 枝上 cube/linear 出 0.0 的读数，(c) 是推出的要求、非现成程序；主线复现不到 0.0 是好事、照实记）→ **改成一次探查**：写三个只有运行期才知道函数的例子，问主线与 1123 枝各给什么——① 按运行期条件选 `let g = if n > 0 { cube } else { linear }` 再 `jvp(g)(1.0, 1.0)`，n 从参数或 process 参数来、不能折叠；② 函数数组按运行期下标取 `fs[i]`；③ 结构体字段取、字段值由①那样的条件定。**判据只有一条：算对，或按名拒绝；0.0 与 abort 都算错。** 三例在两边都算对或拒绝 → 收成一份小计划、关 1178；1123 枝上仍出 0.0 的由 1123 自己交回前修掉、不放进主线。
+- **1184 优先于 1178**（具名函数当形参直接 SIGABRT、lambda 却对，普通写法就崩）：先看 `captures.cpp:117` 为什么只对具名函数成立，具名与 lambda 当实参应走同一条路；若与 1123「在提升前把已知函数的调用特化掉」同一处，就等 1123 落了再复测、别修两遍。
+- 派：lane-reds-448 改绑 **1184**（`lane/C-1216-1184-named-param-jvp`，先做）→ 再 1178 三例探查；lane-moved-witness 提供 1123 枝/tree sha 与改法要点。
+- 1128 照编完（D-1230-28：构建活着、在最后收集步）。
