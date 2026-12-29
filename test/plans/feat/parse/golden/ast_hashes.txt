@@ -1152,6 +1152,7 @@ ae05c6c9265bdcff ok test/cases/compile/edit_view/sec12_escape.cml
 794092de2df926d0 ok test/cases/compile/edit_view/sec2_count.cml
 7030609bf8e393f0 ok test/cases/compile/edit_view/sec2_fold.cml
 2186c7fd687eff44 ok test/cases/compile/edit_view/sec2_log.cml
+7b33a54f53f9234c ok test/cases/compile/edit_view/sec2_log_argument_not_a_function.cml
 9648a2c7b4d0b50b ok test/cases/compile/edit_view/sec2_log_as_argument.cml
 87c121f635724fc4 ok test/cases/compile/edit_view/sec2_log_effect_exceeds_declared.cml
 d10141cad3b01f64 ok test/cases/compile/edit_view/sec2_log_no_expected_type.cml
@@ -4990,6 +4991,7 @@ db514888d12570b3 ok test/cases/modules/rules/err_requires_on_func.cml
 83e1fdb193a25cf6 ok test/cases/modules/rules/err_rule_generic_two_way.cml
 f4d3f928fef5d9db no test/cases/modules/rules/err_rule_in_body.cml
 0d78ae2db29e6b61 ok test/cases/modules/rules/err_rule_maker_lhs.cml
+7ea19745ece33df6 ok test/cases/modules/rules/err_rule_rhs_closure_let_prints.cml
 0cde8eb0f32622ac ok test/cases/modules/rules/err_rule_rhs_closure_prints.cml
 40c8b9747f3a0d1c ok test/cases/modules/rules/err_rule_rhs_static_access_range.cml
 3ce55774b6f31127 ok test/cases/modules/rules/err_rule_sides_result.cml

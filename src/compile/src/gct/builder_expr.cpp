@@ -7,6 +7,7 @@
 #include "builder.h"
 #include <exception>
 
+#include "camel/compile/block_position.h"
 #include "camel/compile/semantic_recorder.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
@@ -403,26 +404,18 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
             declaredResult = isEdit ? TupleType::fallible(writtenResult) : writtenResult;
         }
     } else if (expected != nullptr) {
-        // The expectation itself, not its payload: an edit block's body ends with the commit, whose
-        // value is `F!`, and the fault boundary adds no second `!` -- so declaring the closure's
-        // result `G!` is what makes the block's value `G!`. A view block's value is its body's,
-        // and its expectation is that body's type; both are the type the position wrote.
-        Type *payload = determinedByPosition(expected);
-        // An edit block's position states the function it yields or, for a reference, the void
-        // the commit writes back. A view block's states the value its body gives, at whatever type
-        // that is. So only an edit's payload is asked to be a function or void, and the question
-        // goes to the type rather than to a cast: `as_ptr` is a static cast
-        // (kernel/utils/type.h), so a release build answers non-null for every type while a build
-        // that keeps the assertion aborts here for a view block standing where its body's value is
-        // expected. An edit block whose position expects another kind is refused here, where it is
-        // told what the position would have to be.
-        if (payload != nullptr &&
-            (!isEdit || tt::is_instance_of<FunctionType>(payload) || containsTypeVar(payload))) {
-            declaredResult = expected;
-        } else if (isEdit && payload != nullptr && payload->code() != TypeCode::Void) {
+        // What the position gives the block, where the head wrote no type: the rule is read from
+        // the same function for every place a block stands (`block_position.h`), the position
+        // itself for a view block and, for an edit block, the function its commit answers for or
+        // the type it is refused against. Here the expectation is the block's own value: an edit
+        // block's body ends with the commit, whose value is `F!`, and the fault boundary adds no
+        // second `!`, so the closure's result is the position itself (`G!`).
+        const BlockPositionValue place = blockValueAtPosition(isEdit, expected);
+        declaredResult                 = place.value;
+        if (declaredResult == nullptr && place.refusedAgainst != nullptr) {
             diags_->of(SemanticDiag::EditBlockTypeNotAFunction)
                 .at(ast->loadAs<AST::BlockHeadLoad>()->tokenRange())
-                .commit(payload->toString());
+                .commit(place.refusedAgainst->toString());
         }
     }
     if (declaredResult != nullptr) {
