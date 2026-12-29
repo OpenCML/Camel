@@ -66,6 +66,19 @@ Check 'the build slot goes back after that move and before the plan' ($callAt -g
 Check 'only a copy this build kept is read' ($runScript.Contains('if [ -z "`$kept_now" ]; then slot_stays=')) 'the move does not ask whether this build kept its install'
 $slotChecksAt = $runScript.IndexOf('run_slot_checks > ')
 Check 'the checks that read the build tree run after the build and before the slot goes back' ($slotChecksAt -gt $retainAt -and $slotChecksAt -lt $callAt -and $runScript.Contains('$slotCheckList = @($checkNames | Where-Object { $checkers[$_].buildTree })')) "retain $retainAt, checks $slotChecksAt, move $callAt"
+# They hold the slot, so they run at once: each of the two below waits for the other's mark, which one
+# after another could not both see. The output keeps the table's order and the first failure decides.
+. (Join-Path $PSScriptRoot 'camel-remote-checkers.ps1')
+. (Join-Path $PSScriptRoot 'git-bash.ps1')
+$meet = 'touch "$S/{0}"; for i in $(seq 100); do [ -e "$S/{1}" ] && break; sleep 0.1; done; [ -e "$S/{1}" ] && echo "{0} met {1}"; checkfail={2}'
+$pair = Get-CamelSlotCheckBlocks -RemoteScratch '$S' -Blocks @(
+    @{ name = 'one'; block = ($meet -f 'one', 'two', 3) }, @{ name = 'two'; block = ($meet -f 'two', 'one', 5) })
+$pairScript = "set -u`nS=`$(mktemp -d)`ncheckfail=0`n" + $pair.Replace("'", '"') + "`necho fail=`$checkfail`nrm -rf `"`$S`"`n"
+$pairFile = [IO.Path]::GetTempFileName()
+[IO.File]::WriteAllText($pairFile, $pairScript.Replace("`r`n", "`n"))
+$pairSaid = (& (Get-GitBash) ($pairFile -replace '\\', '/')) -join '|'
+Remove-Item $pairFile
+Check 'the checks that hold the slot run at once and are read in order' ($pairSaid -eq 'one met two|two met one|fail=3') $pairSaid
 Check 'no check keeps the slot through the plan' (-not $runScript.Contains('these checks read the build tree: $slotCheckList')) 'a run with such a check still holds the slot to its end'
 $checksStageAt = $runScript.IndexOf("echo '__CAMEL_REMOTE_CHECKS_START__'")
 $printedAt = $runScript.IndexOf("then cat '`$remoteScratch/slot-checks.out'; else run_slot_checks; fi")

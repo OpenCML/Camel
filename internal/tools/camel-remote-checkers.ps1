@@ -143,6 +143,30 @@ echo "[camel-remote] --- __NAME__: exit $c ---"
         Replace('__BODY__', $body)
 }
 
+# The checks that read the build tree hold the run's build slot, so they run at the same time and the
+# slot waits for the slowest of them instead of for their sum. Each writes its own output and its own
+# deciding failure; the two are read back in the table's order, so the stage prints what it would have
+# printed one check after another, and the first deciding failure is the same one.
+function Get-CamelSlotCheckBlocks {
+    param([object[]]$Blocks, [string]$RemoteScratch)
+    if (@($Blocks).Count -eq 0) { return '' }
+    $start = ''
+    foreach ($entry in $Blocks) {
+        $own = "$RemoteScratch/slot-check-$($entry.name)"
+        $start += "`n(`ncheckfail=0`n$($entry.block)`necho `"`$checkfail`" > '$own.fail'`n) > '$own.log' 2>&1 &`nslot_check_pids=`"`$slot_check_pids `$!`"`n"
+    }
+    $names = (@($Blocks) | ForEach-Object { $_.name }) -join ' '
+    $read = @'
+wait $slot_check_pids || true
+for slot_check in __NAMES__; do
+    cat "__SCRATCH__/slot-check-$slot_check.log"
+    slot_check_fail=$(cat "__SCRATCH__/slot-check-$slot_check.fail" 2>/dev/null || echo 1)
+    if [ "$slot_check_fail" -ne 0 ] && [ $checkfail -eq 0 ]; then checkfail=$slot_check_fail; fi
+done
+'@
+    return "`nslot_check_pids=''" + $start + $read.Replace('__NAMES__', $names).Replace('__SCRATCH__', $RemoteScratch)
+}
+
 # One row for the gpu observation, as the run's reading states it. The observation is not a checker:
 # it is a plan run whose functional results are judged in every window, and its row has three answers
 # to give, kept apart here instead of in the middle of the run:
