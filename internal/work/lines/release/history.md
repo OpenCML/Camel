@@ -1031,3 +1031,11 @@
 - **批 22 已起（09:03:4x）**：两枝 1103 `d3cf0dfd90` + 1101 `b5e14ddda8`（1103 先、1101 后；`--atomic --push`）；起前对现尖 `ddd041dc10` merge-tree 均 rc=0（树 `0dea4674e169` / `f2ed9e14bb62`；落后 80/53）、revertRisks 0；日志 `batchBB-1103-1101.log`。
 - **D-1229-99 两件**：`2cb460434c` 已进尖（08:58–09:01 快车道）；merge-seat-1 开工：①两 node-kind-switch 测试（含 tip `d68cb36bc8` 树）②1084/1103 改动的新脚本单元数+用时；结果随下报。
 - 1101 卡、1103 卡落点关；1081 已派 lane-p6-audit（module-cache，tangent-tuple）；1086 绑定补回（e679c6d8）。
+
+## 2026-12-29T09:55+08:00 批 22（1103+1101）落成 `3f843f309f`；1103/1101 卡关；批 23 起（1098 单枝）；D-1229-99 在做
+- **批 22 落成**：`3f843f309fbe9f2c4761c476a4b617ff6b959b47`，09:14:16，EXIT=0，pushed；父 `75719aac93cd` + `3091dbb7c190`；`a2b3868bb5ae`=1103 合并（父 `ddd041dc10` + pin `d3cf0dfd90`；diff `ddd041dc10..a2b3868bb5ae` 14 文件 +547/−1215）、`3091dbb7c190`=1101 合并（父 `a2b3868bb5ae` + pin `b5e14ddda8`；diff 8 文件 +131/−69）；两 pin `is-ancestor` rc=0；树 `ccd3f689b0e0`；推时尖动 `ddd041dc10→75719aac93`（6 笔无 build input）重并；`diff 75719aac93..落点` 21 文件 +678/−1284。build 真编译 slot 0、run `20261229_090402_69116_wcf1`：`compile: 14 of the batch's 21`、`slot tree: 33 of 11271`、`BUILD_SECONDS=203.0`、`BUILD_EXIT=0`、`RUN_EXIT=0`、`steps=0 compile_ms=0 link_ms=0`、ccache hits=0/misses=37、build 364.4 s、regen 184.7 s；无 `-Check`；guards 300/300、84684/85000、26/26、143/143、1/1；traces 4 read/3 merges/0 traces；moved 9005→9006：1 added `modules.tiles/shape_metadata_list.chosen_helper_falls_back`（0 removed/0 moved）；Rule 18 三枝（1103/1101/1097）已删（删前 holders=0、head==pin）。
+- **1103、1101 卡已关**（commit `3f843f309f`）。
+- **批 23 已起**（约 09:16）：**1098 单枝**，pin `0503edd29131730f2a272f86037c7fb0b8a887b6`（基 `ddd041dc10`，现尖落后 13，对 `3f843f309f` merge-tree rc=0 树 `5973f8d4d50f`；4 文件 +530/−27、读数 run `20261229_081115_43044_2d2n` 4842/4825/5/12 对 389/390 均 NEW 0）。
+- **D-1229-99**：merge-seat-1 已起两件（构建机两个 node-kind-switch 测试 + 1084/1103 改动的新脚本单元数/用时）；原文随其下报。0084 reading：TERM 后 layer-symbols/autodiff-parity exit 0（findings=7 报告），plan 自 09:02 起在跑。
+- 1084（run `57880`）plan 自 09:02 起跑，09:17 仍 PASS 中；1106 新起 run `29528-20261229090133`（09:01:33）读数在跑。
+- 1115（lane-nvm-residual）热跑发现两处本步引入的回归（`typesOnlyPending` 误置 `catalogueFactModules_` → `ModuleCacheBodyMissing`；`buildSlicesCore` 在 pass 2 第一个 type 切片后即调 `resolveCoreTagParamTypes`，`Place` 未声明），已定位并修（`gct/builder.cpp` 移调用、`gir/builder_cache.cpp` 守卫），重建约 25 分钟。
