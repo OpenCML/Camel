@@ -231,12 +231,13 @@ func hello(name: string) sync { println('hello', name) }
 - **写明了函数类型的位置用默认值补齐多出来的形参**：把声明的函数（或它的部分应用）按名字写在这样的位置上——实参、`with` 实参、带类型标注的绑定、返回值、字段、数组元素——它比那个类型多出来的形参都有默认值时，得到的函数值正是那个类型，多出来的形参取默认值。与手写一个转发的 lambda 同义：
 
   ```camel
+  func scale(x: int, by: int = 2, rounds: int = 1) => int { x * by }
   func apply(f: (x: int) => int, x: int) => int { f(x) }
-  apply(scale, 5)                        // 同 apply(func (x: int) => int { scale(x) }, 5)
-  let h: (x: int) => int = scale         // h(5) 是 10
+  func main() sync { println(apply(scale, 5)) }    // 同 apply(func (x: int) => int { scale(x) }, 5)，打出 10
+  let h: (x: int) => int = scale                   // h(5) 是 10
 
   with <strict: bool = false>
-  func tidy(f: (x: int) => int) => (x: int) => int { ... }
+  func tidy(f: (x: int) => int) => (x: int) => int { f }
   let t: (f: (x: int) => int) => (x: int) => int = tidy    // 同 tidy<strict: false>
   ```
 
