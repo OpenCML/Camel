@@ -10,22 +10,24 @@
  *
  * The fixture sits under `test/cases/compile/module_cache_array_read/` and is copied to a scratch
  * directory. `lib` compiles its `plus` and `count` graphs from source on the cold run and writes
- * its container with `import read%09tensor` and no import of `tensor`; the warm run takes `lib`
+ * its container with the statement `read tensor` and no import of `tensor`; the warm run takes `lib`
  * from the cache with the same output, and a run with the cache off prints it too. The entry
  * `main` is not cached (entry units never are): the read belongs to `lib` alone.
  *
- * Run with `node test/tools/module-cache-array-read.test.mjs`. It needs an install (this tree's
+ * Run with `node test/cases/compile/module_cache_array_read/array_read.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
  * built the tree has measured nothing and a check that answers nothing must not read as a pass.
  */
 
-import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import { spawnSync } from '../../../../scripts/lib/child-process.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseRecord, readContainer } from '../../../tools/unit-cache-record.mjs'
 
-const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
+const fixtureDir = path.dirname(fileURLToPath(import.meta.url))
+const repoRoot = path.resolve(fixtureDir, '..', '..', '..', '..')
 const camel =
     process.env.CAMEL_BIN ??
     path.join(repoRoot, 'out', 'latest', 'bin', process.platform === 'win32' ? 'camel.exe' : 'camel')
@@ -37,7 +39,6 @@ if (!fs.existsSync(camel)) {
     process.exit(3)
 }
 const home = path.dirname(path.dirname(camel))
-const fixtureDir = path.join(repoRoot, 'test', 'cases', 'compile', 'module_cache_array_read')
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'module-cache-array-read-'))
 for (const relative of ['main.cml', 'lib.cml']) {
     const target = path.join(work, relative)
@@ -93,35 +94,19 @@ function libContainers(dir) {
     return fs.readdirSync(dir).filter((name) => name.startsWith('lib-') && name.endsWith('.cmc'))
 }
 
-/** The unit a container names and the record text that precedes its body. */
-function readContainer(dir, fileName) {
-    const bytes = fs.readFileSync(path.join(dir, fileName))
-    const headerEnd = bytes.indexOf(Buffer.from('\n\n'))
-    const fields = {}
-    const header = bytes.subarray(0, headerEnd).toString('latin1')
-    for (const line of header.split('\n')) {
-        if (!line || line.startsWith('CAMELCMC ')) continue
-        const space = line.indexOf(' ')
-        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
-    }
-    const recordBytes = Number(fields.record ?? 0)
-    const recordStart = headerEnd + 2
-    const record = bytes.subarray(recordStart, recordStart + recordBytes).toString('latin1')
-    const unit = record.split('\n').find((line) => line.startsWith('unit '))
-    return { unit: unit === undefined ? '' : unit.slice(5), record }
+/** The record of the container a run wrote: the unit it names and the statements its imports replay. */
+function recordOf(dir, fileName) {
+    return parseRecord(readContainer(fs.readFileSync(path.join(dir, fileName))).record)
 }
 
-/** The `import` lines of a record: each is `import` plus a tab-escaped statement. */
-function importLines(record) {
-    return record.split('\n').filter((line) => line.startsWith('import '))
-}
+const readsTensorOnly = (record) => JSON.stringify(record.imports) === JSON.stringify(['read\ttensor'])
 
 // `--cache-root-only` keeps every container under the scratch cache, so the cache directory is the
 // whole cache the run can read.
 const cold = run(['--cache-root-only', '--cache-dir', cacheDir, '--time-phases'])
 const coldLib = libCacheRows(cold.stderr)
 const coldFiles = libContainers(cacheDir)
-const coldRecord = coldFiles.length === 1 ? readContainer(cacheDir, coldFiles[0]) : null
+const coldRecord = coldFiles.length === 1 ? recordOf(cacheDir, coldFiles[0]) : null
 
 check(
     'cold: the program prints what the helper computes with numeric arrays from source',
@@ -142,10 +127,8 @@ check(
 )
 check(
     'cold: the `lib` record carries the read of `tensor` and no import of it',
-    coldRecord !== null &&
-        importLines(coldRecord.record).length === 1 &&
-        importLines(coldRecord.record)[0] === 'import read%09tensor',
-    `import lines ${JSON.stringify(coldRecord === null ? null : importLines(coldRecord.record))}`
+    coldRecord !== null && readsTensorOnly(coldRecord),
+    `import statements ${JSON.stringify(coldRecord?.imports)}`
 )
 check(
     'cold: the read loads `tensor` without declaring it a unit of the program',
@@ -173,7 +156,7 @@ check(
 const warm = run(['--cache-root-only', '--cache-dir', cacheDir, '--time-phases', '-v'])
 const warmLib = libCacheRows(warm.stderr)
 const warmFiles = libContainers(cacheDir)
-const warmRecord = warmFiles.length === 1 ? readContainer(cacheDir, warmFiles[0]) : null
+const warmRecord = warmFiles.length === 1 ? recordOf(cacheDir, warmFiles[0]) : null
 
 check(
     'warm: the program prints the same values from the cache',
@@ -212,9 +195,8 @@ check(
     'warm: the hit replays the read, so the helper keeps its read line and no import of `tensor`',
     warmRecord !== null &&
         warmRecord.unit === coldRecord?.unit &&
-        importLines(warmRecord.record).length === 1 &&
-        importLines(warmRecord.record)[0] === 'import read%09tensor',
-    `unit ${warmRecord?.unit}, import lines ${JSON.stringify(warmRecord === null ? null : importLines(warmRecord.record))}`
+        readsTensorOnly(warmRecord),
+    `unit ${warmRecord?.unit}, import statements ${JSON.stringify(warmRecord?.imports)}`
 )
 
 const off = run(['--no-cache'])

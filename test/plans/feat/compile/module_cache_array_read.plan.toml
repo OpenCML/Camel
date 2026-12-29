@@ -4,10 +4,9 @@ tags = ["feat", "compile", "module-cache"]
 desc = "A cached helper unit uses a numeric array's `+` without importing `tensor`: the read of the module that declares the operator is a dependency of the unit (in its cache key and closure, kept as a `read` line in its record and replayed before the key on a warm run), so the cold, warm and cache-off runs agree."
 build = ["release"]
 
-# The case is `test/tools/module-cache-array-read.test.mjs`; the fixture is
-# `test/cases/compile/module_cache_array_read/` (`lib.cml` computes with `a + b` and imports nothing;
+# The case is `array_read.mjs` beside its fixture, `test/cases/compile/module_cache_array_read/` (`lib.cml` computes with `a + b` and imports nothing;
 # `main.cml` imports `lib` and uses no numeric array operator itself). The cold run writes the `lib`
-# container carrying `import read%09tensor` and no import of `tensor`; the warm run takes `lib` from
+# container carrying the statement `read tensor` and no import of `tensor`; the warm run takes `lib` from
 # the cache with the same output and the same record, so the replayed read reaches the key; `--no-cache`
 # prints the same values. The entry `main` is never a cached unit.
 
@@ -16,7 +15,7 @@ name = "array_read.cold_and_warm"
 desc = "The cold run records the `lib` unit's read of `tensor` as a `read` line and no import of it; the warm run hits `lib`, replays that read before computing the key and prints the same values; the cache-off run prints them too."
 kind = "behavior"
 tool = "node"
-case = "../../../../test/tools/module-cache-array-read.test.mjs"
+case = "../../../cases/compile/module_cache_array_read/array_read.mjs"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["checks, 0 failed", "module-cache-array-read: ok"]
