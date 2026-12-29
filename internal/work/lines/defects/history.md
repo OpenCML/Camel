@@ -2390,3 +2390,10 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 处置：新卡 **C-1216-1158**（defects）＝这几条的总卡，派 lane-rule-engine-b（先于 1157；同族则并）；卡表 2026-12-29-promotion-reds-cards.tsv 补 117 行→1158、1 行 compile.module_cache_invalidation table.readback_invalidation→1153。397 读的卡表取自所测尖（07e3e9b9a696），看不到新行；397 判词出后由 398 在新尖上带这些行重读（DM：398 在 397 判词后接着起）。
 - **D-1229-161（已 ack taken）**：1158 改为从主线尖 revert 0332d714b1（批 28 的 1100；决策者读码定责：检查器对这几类调用还没给选定，删除兜底后一律报「没有匹配」）；不跑 -Changed，跑 16 个计划 + 卡表本卡 77 个用例 + 1146 四名；1157 往后放，1158 先用槽。1100 重开于 frontend-dedup：先让检查器对每处函数调用给选定或明确错（先在兜底入口数到零），再删三段选择。派 lane-rule-engine-b（卡表 1158 的 77 行已按用例去重，1 行 readback_invalidation 归 1153）。
 - **D-1229-162（已 ack taken）**：① 397/395 的 158 条处理同意；395 表/记录不入仓。② 1108：正确答案 0，准许改 no_instance 断言为 0（理由：specializations 只数本程序里的特化实例，graphs=3 同范围，sum 的那 1 个实例不在这三张图里）；注释换成该口径、desc 不动；列同类「靠库实例凑数」断言给决策者（只列不改）——lane 核后：仅 generic.plan 五处，另四处都是程序自己的实例，无可列。③ 1110 按 A（撤 lift_shape 那行、split 走结构读法）；另要求：空捕获也走同一读法，非走原路不可须点名用例与断行。④ 1087/run 40856 的 BUILD_EXIT 后停在「the checks that read the build tree run now: clang-syntax node-kind-switch layer-symbols」，约 18 分钟（19:53:51→~20:12）；决策者 D-1229-163 已把三检查改成并行（fsh-dev a7442aeb6a，快车道），换底后第一趟要报 BUILD_EXIT→build slot returned 的用时与 node-kind-switch 是否读出数。
+
+## 2026-12-29T20:26+08:00 1133 换底与 1108/1110/1158 状态
+- **1133**（lane-graph-fuse）：换底到 30d7080c4c，新三笔 8e7fbb7429/286c95ec57/b813e8392b（range-diff 每笔 =），新尖 b813e8392b，6 文件 +69/−13，merge-tree 对尖 rc=0；旧底 b2b37a9dfa 的 Debug 63544 / Release 17148 作废；Debug 重出 run 4808（三 plan、-Backends all）在跑，出后再起 Release。626 已改绑 dev/C-1216-626、用 prl-584b 树（1133 交回后开工）。
+- **1158**：枝 bd702bd75fd0（底 bfdf3b389e05，1 笔 revert，3 文件 +181/−25）；卡表 117 行跨 31 个计划（此前说的 16 个作废）；读数按 31 计划作目标 + -Entry 点名 117 个 full name + 1146 两名，-Backends all，不跑 -Changed 不跑整层。
+- **1110**：D-1229-162 三：按 A；split 按答案结构读、空捕获也走同一读法，非走原路不可须点名用例与断行。
+- **1108**：D-1229-162 二：断言改 0、注释换口径、desc 待换底取新尖；同类断言核完无别处；等 1158 落点换底重跑。
+- **1149 落点后**：1146 等 1158 枝上点名两名（绿则关）；1128 已换底；1153 已落 bfdf3b389e05 并关。

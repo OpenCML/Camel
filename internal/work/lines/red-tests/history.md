@@ -1267,3 +1267,9 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 ## 2026-12-29T20:30+08:00 1150 风险点：hotspot 的 thermal_step 是 #on(tiles::gpu(0)) 函数体、从主机调用；若入口上传写在 callee 图里则提级到不了
 - lane-loop-delivery：hotspot `thermal_step` 是 `#on(tiles::gpu(0))` 的**函数体设备单元、从主机调用**（`thermal_run` 未贴标，调用点在主机）；按现行 placement/hostBoundaryCall/planResidency 读法，这种调用的入口上传写在 callee 自己的图里、每次调用都执行（设备上已有状态块时运行时 no-op），不是 caller 的 LoopBody 段输入；若确认，`uploadControl` 提级改不到它，hotspot 三档步数仍 348/608/868。先跑探针 dump 定性。
 - 裁：先 dump 定性；若确认是 callee 图每调用一次的入口上传 → 1150 不改 placement/hostBoundaryCall/planResidency；本卡做完 uploadControl 提级（最小用例：循环外的值在循环体 if 臂内被段读，停在臂里）＋下载不动，hotspot 三档搬运次数如实记＋dump 证据＋「为什么提级到不了」报我转决策者定另开卡；若 dump 显示上传在 caller 的 LoopBody 段输入，就照卡做（提级后三档相同；零轮若因此传一次，只把该步断言放宽为「不多于一轮上传次数、无内核」）。
+
+## 2026-12-29T20:26+08:00 C-1216-1114 交回（lane-prl-each；枝 29e6b6e6b5，底 0b433b0236）
+- 3 笔（2d62137680 tests、7c43b41b68 fill、29e6b6e6b5 struct slot 与 overloaded-name 返回），20 文件 +1237/−69，树净，merge-tree 对现尖 rc=0。
+- 读数（-Changed，枝尖 4e52cabaab、底 93baa30a91）：total 4991 / pass 4925 / fail 54 / skip 12，49 NEW 对 394 表；49 NEW 全是底红（同树 A/B：revert 10 个 src 文件回 93baa30a91，38+6+5+5 条复现；本枝新增红 0）；其 10 条计划全 PASS，function_value_behind_a_projection 换底后自绿；剩 5 条属 394 表旧红。AST 6560/0 stale、traces/guards 绿、gate-static 只 1141 的 doc snippet + inline_argument_effect 底红。
+- 规则 29：无旧期望改动，全为新增用例（8 个新用例 + 1 计划 + ast_hashes）；规则 30：functionTypeFillsDefaults 单一落点、recordValueArgumentPosition 取代 recordGenericWithArgumentPosition。
+- 排批 32（批 31 是 1158 revert）；等 1158 落点换底再跑一次 -Changed，绿了报一句。
