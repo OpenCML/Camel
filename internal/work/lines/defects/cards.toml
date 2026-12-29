@@ -30,3 +30,8 @@ done = "两例对现行编译器不再失配；examples.plan 收上两个文件�
 id = "C-1216-1133"
 do = "Debug 下 stdlib 崩：ownFunctionValueType 把 DECL 送 ruleBinding（builder.cpp:2012 只记 FUNC）；Release 也漏：带 with 的规则名当值读没答 null。修：扫根时另看同名 FUNC 子节点，ruleBinding 真则答 null；DECL 不问、不另存标志。用例：let r=规则名＋函数名当值读。"
 done = "先在现尖 Release 报 `let r=规则名` 今日结果；修后带 with 规则名当值读 Release/Debug 都对（答 null）；普通函数名当值读不变；Debug 下 stdlib 全库恢复；626 在该尖跑 27 条 counts；guards/AST/traces；树净/枝尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1134"
+do = "1086 显式 with 泛型函数值后 std::opt 交回未给它的实例图：trans.macro function_value_behind_a_projection 在 606e 即红（PassInternalError，opt::cse<with> 实例图），935/392 rc=0。定因并修，与 1132 分开归因。"
+done = "该例 Release 在现尖转绿、392 表无新红；with 泛型函数值路径有回归用例；guards/AST/traces；树净/枝尖/merge-tree。若判属 1132 一并归因则注明。"
