@@ -53,20 +53,26 @@ struct StableTypeContext {
 };
 
 /// How a module type (an `OtherType` whose identity only its own class knows) describes itself.
-/// A module that owns such a type registers one pair per type name; a type with no hooks is a
-/// gap. `encode` appends the payload after the type name, using `encodeStableType` for any type it
+/// A module that owns such a type registers one pair per type name; a type with no pair is a gap.
+/// `encode` appends the payload after the type name, using `encodeStableType` for any type it
 /// names; `decode` reads the whole payload, leaves `in` empty, and returns the interned type.
+/// The pair is the registration: without both a writer and a reader the type has no description
+/// the table can write and none it can read back, so a registration names both and neither may be
+/// empty.
 struct StableOtherTypeHooks {
     using Encode =
         std::function<bool(const OtherType &, std::string &payload, std::string &detail)>;
     using Decode = std::function<Type *(
         std::string_view &in, const StableTypeContext *context, std::string &detail)>;
 
+    /// The writer and the reader of one description: both are asked for together.
+    StableOtherTypeHooks(Encode encode, Decode decode);
+
     Encode encode;
     Decode decode;
 };
 
-/// Registers the hooks under the type name `OtherType::typeName()` answers. Called by the module
+/// Registers the pair under the type name `OtherType::typeName()` answers. Called by the module
 /// that owns the type when the type is first made; a later registration with the same name
 /// replaces the earlier pair.
 void registerStableOtherType(std::string_view typeName, StableOtherTypeHooks hooks);

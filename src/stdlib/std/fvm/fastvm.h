@@ -904,6 +904,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     }
 #endif
 
+    /// `rootActivation`: the frame is the activation this run (or this host chain) entered, so a
+    /// fault that ends it is answered for here instead of being handed to a caller's call node
+    /// (gotovm.cpp, `handleFaultedReturn`). The host's entries pass true; an activation this pass
+    /// runs for a callee -- the driver's remainder or its interpreted callee -- passes false and
+    /// hands its fault on.
     CallResult callBorrowed(size_t pc, ctx::Frame *rootFrame);
     CallResult callBorrowed(size_t pc, ctx::Frame *rootFrame, bool rootActivation);
     /// One call of `callBorrowed` that is a producer's run: it ends at the round boundary of

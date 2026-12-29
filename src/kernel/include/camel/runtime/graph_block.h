@@ -58,15 +58,22 @@
  * The static area
  * ---------------
  * The STAT section names the static data type as a local type index, then the slot count, then one
- * value per slot. A slot whose type is a scalar is the eight-byte word itself. An object constant
- * is a one-byte tag followed by its payload, and the slot's type says how the payload reads: tag 0
- * is an empty slot; tag 1 a string (its length and bytes); tag 2 a complex number (two IEEE
- * doubles); tags 3 and 4 an array (its rank, its extents, then for 3 the byte count and the compact
- * element bytes, for 4 one value per element); tag 5 a tuple or tag 6 a struct (one value per
- * member, read by the member type); tag 7 a function value (version 3.3): the index of the graph's
- * reference entry that holds the graph the value names, then the closure type index, which is 0: a
- * function constant carries no captured values, and a non-zero closure index refuses the load. A
- * value of an object type nested in another is written the same
+ * value per slot. A slot whose type is a scalar is the eight-byte word itself. Any other slot
+ * begins with a one-byte tag; an empty slot is tag 0, and it is written and read before the slot's
+ * type is asked about (version 3.5): an empty slot is no value of its type (units.cn.md section
+ * 3.1), so the slot's type may be any type at all, including a type the format does not encode,
+ * while a non-empty value of such a type refuses the encoding. Otherwise the slot holds an object
+ * constant of the kind its type names: tag 1 a string (its length and bytes); tag 2 a complex
+ * number (two IEEE doubles); tags 3 and 4 an array (its rank, its extents, then for 3 the byte
+ * count and the compact element bytes, for 4 one value per element); tag 5 a tuple or tag 6 a
+ * struct (one value per member, read by the member type); tag 7 a function value (version 3.3):
+ * the index of the graph's reference entry that holds the graph the value names, then the closure
+ * type index, which is 0: a function constant carries no captured values, and a non-zero closure
+ * index refuses the load; tag 8 an enum value (version 3.5): its variant as a 32-bit index, then
+ * one value per field of that variant, read by the field's type. The slot's type says the
+ * declaration and its arguments; an enum constant whose type's variants are not known, whose
+ * variant index is out of range or whose field count differs from the variant's refuses the
+ * encoding. A value of an object type nested in another is written the same
  * way, by its member's or element's type. The target of a function value is the graph of the
  * reference entry: a graph the encoder named by value, never by name and never outside the unit,
  * because a value's graph has to be bound when the value is built and the names of a unit's
@@ -82,18 +89,21 @@
  * What encoding refuses, instead of dropping it: the unit root graph itself (a graph with no
  * owner), a graph in the non-executable state (one that has writings), an object constant of a
  * type this format does not encode (anything outside scalars, strings, complex numbers, arrays,
- * tuples, structs and function values), a graph-scoped reference outside the unit and its root, and
- * a function value that captures values, names a graph by name the holding graph has no by-name
- * static reference entry for, or names a graph by value the holding graph does not reference by
- * value. A named function value may name a graph of another unit: its holding graph's reference
- * table carries the key, and the target program resolves it at load. A type with no stable
- * description refuses the unit before its static area is reached, like any other type the block's
- * type table cannot name; an open function type is one, because the table names a function type by
- * its closed, interned form. Loading refuses the same non-executable state, an object constant of
- * a type the format does not encode, an external reference, a missing local reference, a by-name
- * function constant whose key the resolver does not know, a function value whose closure type
- * index is not 0, and a function value whose target is not bound yet and whose loader offers no
- * deferral. A load that offers a deferral
+ * tuples, structs, function values and enum values), an enum constant whose type's variants are
+ * not known or whose variant index or field count disagrees with its variant, a graph-scoped
+ * reference outside the unit and its root, and a function value that captures values, names a
+ * graph by name the holding graph has no by-name static reference entry for, or names a graph by
+ * value the holding graph does not reference by value. A named function value may name a graph of
+ * another unit: its holding graph's reference table carries the key, and the target program
+ * resolves it at load. A type with no stable description refuses the unit before its static area
+ * is reached, like any other type the block's type table cannot name; an open function type is
+ * one, because the table names a function type by its closed, interned form. Loading refuses the
+ * same non-executable state, an object constant of a type the format does not encode, an enum
+ * constant whose type's variants are not known or whose variant index or field count disagrees
+ * with its variant, an external reference, a missing local reference, a by-name function constant
+ * whose key the resolver does not know, a function value whose closure type index is not 0, and a
+ * function value whose target is not bound yet and whose loader offers no deferral. A load that
+ * offers a deferral
  * (`deferFunctionTarget`) stops before it binds anything and answers `deferred` when a function
  * value names a target the target program does not hold yet, so the caller can load the block
  * again once more graphs are bound. A by-name function constant whose key the resolver knows but
@@ -127,18 +137,20 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 3.4 is the current-column block
+/// The block format this build writes and reads. Version 3.5 is the current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
 /// local index in its unit body's type table and captures as text. A block written for a unit body
 /// also names its operators by local index in the body's operator URI table; a bare block keeps
-/// the process-local operator id. Version 3.4 lets a function constant (tag 7) name its graph by a
-/// by-name static reference entry (its environment-table key) instead of a by-value entry; version
-/// 3.3 added the function constant, version 3.2 wrote the static area without function values,
-/// version 3.1 wrote the static area as scalar slots only and refused every object constant,
-/// version 3.0 wrote captures as process-local symbol ids, version 2 wrote the tangent-argument
-/// mask, and version 1 wrote raw process TypeIds.
+/// the process-local operator id. Version 3.5 adds the enum constant (tag 8) and writes an empty
+/// slot (tag 0) before the slot's type is read, so an empty slot of any type is carried; version
+/// 3.4 let a function constant (tag 7) name its graph by a by-name static reference entry (its
+/// environment-table key) instead of a by-value entry; version 3.3 added the function constant,
+/// version 3.2 wrote the static area without function values, version 3.1 wrote the static area
+/// as scalar slots only and refused every object constant, version 3.0 wrote captures as
+/// process-local symbol ids, version 2 wrote the tangent-argument mask, and version 1 wrote raw
+/// process TypeIds.
 inline constexpr std::uint16_t kGraphBlockMajorVersion = 3;
-inline constexpr std::uint16_t kGraphBlockMinorVersion = 4;
+inline constexpr std::uint16_t kGraphBlockMinorVersion = 5;
 
 /// A graph-scoped reference in the block's metadata: a local graph of the unit, the unit root, or
 /// no graph.

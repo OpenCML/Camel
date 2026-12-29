@@ -390,7 +390,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callChainEntry(
     chainBaseDepth_ = stackDepth_;
     nestedCalls_    = openCalls;
     try {
-        CallResult result  = callBorrowed(pc, frame);
+        CallResult result = callBorrowed(pc, frame, /*rootActivation=*/true);
 #if ENABLE_FASTVM_JIT
         if (result.tailFn != nullptr) {
             // The chain activation ended in a tail call of compiled code: run that code here, as
@@ -442,7 +442,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callEachRange(
     borrowedRootFrame_ = frame;
     eachHook_          = eachHook;
     try {
-        CallResult result  = callBorrowedEachRange(roundStartPc, frame, &loop);
+        CallResult result =
+            callBorrowedEachRange(roundStartPc, frame, &loop, /*rootActivation=*/true);
         nestedCalls_       = savedNested;
         producerDelivered_ = savedDelivered;
         producerElement_   = savedElement;
@@ -513,8 +514,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callHosted(
     try {
         // callBorrowed, not call(): a host does not hand graphs over while an execution
         // observer is installed, so the inspected loop is never wanted here.
-        const CallResult result =
-            callBorrowed(pc, frame, nullptr, nullptr, allowWait && !wasActive);
+        const CallResult result = callBorrowed(
+            pc,
+            frame,
+            nullptr,
+            nullptr,
+            allowWait && !wasActive,
+            /*rootActivation=*/true);
         if (result.waiting) {
             // The activation's frames and call stack stay as they are, and the host resumes this
             // same call after the wait; the caller's depth and wait permission are restored then.
@@ -636,7 +642,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait(FastVmEachHook eac
             activation->resume.rootFrame,
             nullptr,
             &activation->resume,
-            /*mayWait=*/true);
+            /*mayWait=*/true,
+            /*rootActivation=*/true);
         if (result.waiting) {
             // The resumed code reached another arrivesLater operator; the host waits again.
             eachHook_ = savedHook;

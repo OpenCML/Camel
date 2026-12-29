@@ -18,6 +18,7 @@
 #include "camel/core/type/ref.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/typevar.h"
+#include "camel/utils/assert.h"
 
 #include <algorithm>
 #include <cstring>
@@ -39,7 +40,7 @@ constexpr std::uint32_t kResourceCountCeiling  = 1u << 20;
 constexpr std::uint32_t kResourceStringCeiling = 1u << 24;
 constexpr int kMaxTypeDepth                    = 256;
 
-bool findHooks(const std::string &typeName, StableOtherTypeHooks &hooks);
+std::optional<StableOtherTypeHooks> findHooks(const std::string &typeName);
 
 void appendByte(std::string &out, std::uint8_t value) { out.push_back(static_cast<char>(value)); }
 
@@ -1003,14 +1004,14 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
     if (isOtherType(type->code())) {
         const auto *other          = static_cast<const OtherType *>(type);
         const std::string typeName = other->typeName();
-        StableOtherTypeHooks hooks;
-        if (findHooks(typeName, hooks) && hooks.encode) {
+        if (const std::optional<StableOtherTypeHooks> hooks = findHooks(typeName);
+            hooks.has_value()) {
             appendByte(out, static_cast<std::uint8_t>(Tag::Other));
             if (!appendText(out, typeName, detail)) {
                 return false;
             }
             std::string payload;
-            if (!hooks.encode(*other, payload, detail)) {
+            if (!hooks->encode(*other, payload, detail)) {
                 return false;
             }
             return appendText(out, payload, detail);
@@ -1473,13 +1474,13 @@ bool decodeType(
         if (!takeText(in, payload, detail)) {
             return false;
         }
-        StableOtherTypeHooks hooks;
-        if (!findHooks(typeName, hooks) || !hooks.decode) {
+        const std::optional<StableOtherTypeHooks> hooks = findHooks(typeName);
+        if (!hooks.has_value()) {
             detail = std::format("the type '{}' has no stable description registered", typeName);
             return false;
         }
         std::string_view payloadIn = payload;
-        type                       = hooks.decode(payloadIn, context, detail);
+        type                       = hooks->decode(payloadIn, context, detail);
         if (type == nullptr) {
             return false;
         }
@@ -1540,21 +1541,27 @@ std::unordered_map<std::string, StableOtherTypeHooks> &hooksTable() {
     return table;
 }
 
-bool findHooks(const std::string &typeName, StableOtherTypeHooks &hooks) {
+std::optional<StableOtherTypeHooks> findHooks(const std::string &typeName) {
     std::lock_guard<std::mutex> lock(hooksMutex());
     const auto found = hooksTable().find(typeName);
     if (found == hooksTable().end()) {
-        return false;
+        return std::nullopt;
     }
-    hooks = found->second;
-    return true;
+    return found->second;
 }
 
 } // namespace
 
+StableOtherTypeHooks::StableOtherTypeHooks(Encode encode, Decode decode)
+    : encode(std::move(encode)), decode(std::move(decode)) {
+    GUARD(
+        this->encode != nullptr && this->decode != nullptr,
+        "a registered type gives both the writer and the reader of its stable description");
+}
+
 void registerStableOtherType(std::string_view typeName, StableOtherTypeHooks hooks) {
     std::lock_guard<std::mutex> lock(hooksMutex());
-    hooksTable()[std::string(typeName)] = std::move(hooks);
+    hooksTable().insert_or_assign(std::string(typeName), std::move(hooks));
 }
 
 bool encodeStableResources(

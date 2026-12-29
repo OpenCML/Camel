@@ -772,6 +772,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     std::vector<camel::runtime::GraphId> declaredFunctionGraphs(const ModuleUnit &unit) const;
     /// The graphs the unit owns under the root, sorted by id.
     std::vector<const DraftGraphBuilder *> ownedGraphs(const ModuleUnit &unit) const;
+    /// Checks the constants of the unit's output where the unit hands it over: every constant in
+    /// the static area of a graph the unit owns is one the table in
+    /// `camel/runtime/static_constant_table.h` names (docs/design/modules/units.cn.md, 3.1). A
+    /// constant the table does not name is a defect of the compiler, reported as a warning naming
+    /// the module, the declaration and the kind; the program still compiles and runs, and the
+    /// check is made whatever the cache does with the unit (the entry module included).
+    void checkUnitOutput(const ModuleUnit &unit);
     /// True when the unit's module declares rules at its name phase: a rule set (`declaresRuleSet`)
     /// or a rule head the declarations collected. A rule-declaring unit is cacheable: the record
     /// carries its rules by identity, and a hit re-registers those rules from the same declarations
