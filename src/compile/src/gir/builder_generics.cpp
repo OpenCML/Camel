@@ -1983,6 +1983,101 @@ Type *Builder::genericFunctionListTypeOf(node_handle_t node) {
     return ArrayType::create(elementType, std::span<const std::int64_t>(&extent, 1));
 }
 
+node_handle_t Builder::genericPartialValueFor(
+    node_handle_t node, FunctionType *expected, const GCT::node_ptr_t &origin, std::string &why) {
+    if (expected == nullptr || expected->code() != TypeCode::Function ||
+        containsTypeVar(expected)) {
+        return node_handle_t{};
+    }
+    const auto boundIt = boundWithArgs_.find(node);
+    if (boundIt == boundWithArgs_.end()) {
+        return node_handle_t{};
+    }
+    if (!genericDrefs_.contains(node)) {
+        return node_handle_t{};
+    }
+    const GCT::TypedTree::TypedNode *const typed = typedRecordOf(origin);
+    const GCT::TypedTree::ResolutionRecord *const record =
+        typed != nullptr ? typed->resolution.get() : nullptr;
+    if (record == nullptr || record->status != GCT::TypedTree::ResolutionRecord::Status::Selected ||
+        typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Template) {
+        return node_handle_t{};
+    }
+    generic_template_ptr_t chosen;
+    for (const auto &candidate : genericOverloadsOf(node)) {
+        if (candidate == nullptr) {
+            continue;
+        }
+        if (candidate->decl.get() != record->selectedTemplate &&
+            candidate->func != record->selectedNode &&
+            candidate->funcType != record->selectedSourceSignature) {
+            continue;
+        }
+        chosen = candidate;
+        break;
+    }
+    if (chosen == nullptr) {
+        why = "the record selected a declaration that is not among the generic declarations "
+              "this name carries";
+        return node_handle_t{};
+    }
+    // Only a value whose every `with` parameter is bound is an ordinary function: the template's
+    // remaining signature is then the type the position states, with no context parameter left.
+    if (boundIt->second.size() != chosen->funcType->withTypesCount() ||
+        expected->withTypesCount() != 0 || expected->hasRest() || expected->hasWithRest()) {
+        return node_handle_t{};
+    }
+    // A generic template value may name its `with` arguments (generics 5.2). Put them in
+    // parameter order and drop the names before the instance becomes an ordinary function: the
+    // partial application below binds positions, as any function value does.
+    std::vector<Argument> bound = boundIt->second;
+    const bool namedBound       = std::any_of(bound.begin(), bound.end(), [](const Argument &arg) {
+        return arg.name.has_value();
+    });
+    if (namedBound) {
+        const size_t withCount = chosen->funcType->withTypesCount();
+        std::vector<Argument> ordered(withCount);
+        std::vector<bool> seen(withCount, false);
+        for (size_t i = 0; i < bound.size(); ++i) {
+            Argument arg = bound[i];
+            size_t slot  = i;
+            if (arg.name) {
+                bool found = false;
+                for (size_t p = 0; p < withCount; ++p) {
+                    if (std::string(chosen->funcType->argNameAt(p)) == *arg.name) {
+                        slot  = p;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    return node_handle_t{};
+                }
+            }
+            if (slot >= withCount || seen[slot]) {
+                return node_handle_t{};
+            }
+            seen[slot] = true;
+            arg.name.reset();
+            ordered[slot] = std::move(arg);
+        }
+        if (std::find(seen.begin(), seen.end(), false) != seen.end()) {
+            return node_handle_t{};
+        }
+        bound = std::move(ordered);
+    }
+    compile_graph_ptr_t graph = instantiateGeneric(chosen, record->bindings, {}, {}, origin);
+    if (graph == nullptr || graph->funcType() == nullptr || !graph->funcType()->hasExitType()) {
+        why = "its body does not compile for these types";
+        return node_handle_t{};
+    }
+    node_handle_t instance = createFuncDataNode(graph, true, false);
+    if (instance == 0) {
+        return node_handle_t{};
+    }
+    return partialApplicationValue(node, graph->funcType(), bound, origin, instance);
+}
+
 node_handle_t Builder::genericValueFor(
     node_handle_t node, Type *expected, const GCT::node_ptr_t &origin, bool allowBareBinding) {
     const auto generic = genericDrefs_.find(node);
@@ -2028,8 +2123,23 @@ node_handle_t Builder::genericValueFor(
     const auto valueFromRecord = [&]() -> node_handle_t {
         if (record == nullptr ||
             record->status != GCT::TypedTree::ResolutionRecord::Status::Selected ||
-            typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Template ||
-            record->instanceKey.empty()) {
+            typed->selected.kind != GCT::TypedTree::SelectedDecl::Kind::Template) {
+            return node_handle_t{};
+        }
+        if (boundWithArgs_.contains(node)) {
+            Type *stated = typedExpectedOf(origin);
+            FunctionType *partialExpected =
+                stated != nullptr && stated->code() == TypeCode::Function
+                    ? tt::as_ptr<FunctionType>(stated)
+                    : (expected != nullptr && expected->code() == TypeCode::Function
+                           ? tt::as_ptr<FunctionType>(expected)
+                           : nullptr);
+            std::string why;
+            if (node_handle_t value = genericPartialValueFor(node, partialExpected, origin, why)) {
+                return value;
+            }
+        }
+        if (record->instanceKey.empty()) {
             // No instance of the selected declaration was completed for this use: the record
             // carries no bindings to instantiate from, and the declarations are read as before.
             return node_handle_t{};
@@ -3629,6 +3739,21 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                                      ? "its parameter has no type of its own for it to take"
                                      : "its parameter is not a function";
                     continue;
+                }
+                if (inputAt(i).expr != nullptr && boundWithArgs_.contains(inputAt(i).node)) {
+                    std::string partialWhy;
+                    if (node_handle_t partial = genericPartialValueFor(
+                            inputAt(i).node,
+                            tt::as_ptr<FunctionType>(wanted),
+                            inputAt(i).expr,
+                            partialWhy)) {
+                        inputAt(i).node = partial;
+                        typeAt(i)       = valueTypeOf(nodeTypeOf(partial));
+                        waiting[i]      = nullptr;
+                        unifyTypeVars(patternAt(i), actualAt(i), bindings);
+                        progress = true;
+                        continue;
+                    }
                 }
                 compile_graph_ptr_t instance = instantiateGenericAs(
                     waiting[i],

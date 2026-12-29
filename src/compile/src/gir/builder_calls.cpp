@@ -423,9 +423,7 @@ node_handle_t Builder::partialApplicationOf(node_handle_t target, const GCT::nod
         return nullptr;
     }
     // Where the whole binding is: the `f<w>` expression (boundWithOrigin_), otherwise the position
-    // the caller gives (a value passed where a function of a type is expected). The expression is
-    // the union of the node's own span (`<w>`) and its operands, as for a call (design
-    // principles 7.1): the callee and the angled arguments together.
+    // the caller gives (a value passed where a function of a type is expected).
     const auto originIt         = boundWithOrigin_.find(target);
     const GCT::node_ptr_t where = originIt != boundWithOrigin_.end() ? originIt->second : origin;
     const auto exprSpan         = callExpressionSpan(context_, where);
@@ -438,25 +436,18 @@ node_handle_t Builder::partialApplicationOf(node_handle_t target, const GCT::nod
         exprSpan);
     const camel::source::origin_id_t at =
         exprOrigin != camel::source::kInvalidOriginId ? exprOrigin : where->origin();
-    std::vector<Argument> bound = boundIt->second;
-    for (const Argument &arg : bound) {
+    for (const Argument &arg : boundIt->second) {
         if (arg.name) {
             // A function value has no parameter names to bind a name to, and the binding it
             // would make is not the prefix of parameters a value carries: name a parameter
-            // only in a call (design principles 6.4).
+            // only in a call (design principles 6.4). This binding is refused before the record
+            // is read: an ordinary function value names no `with` parameter, whether or not the
+            // checker could select the function.
             diags_->of(SemanticDiag::WithArgumentInValue)
                 .atOrigin(arg.expr != nullptr ? arg.expr->origin() : at)
                 .commit(*arg.name);
             throw BuildAbortException();
         }
-    }
-    type_vec_t boundTypes;
-    for (Argument &arg : bound) {
-        arg.node = functionValueOf(arg.node, arg.expr);
-        if (isDrefNode(arg.node)) {
-            return nullptr; // a name without a function value among the arguments
-        }
-        boundTypes.push_back(valueTypeOf(nodeTypeOf(arg.node)));
     }
     // The checker selected the one declaration whose signature takes these `with` arguments,
     // with the position's expected type applied (design principles 6.4, 7.1). The graph builder
@@ -473,7 +464,37 @@ node_handle_t Builder::partialApplicationOf(node_handle_t target, const GCT::nod
     if (selected == nullptr) {
         return nullptr;
     }
-    FunctionType *calleeType = const_cast<FunctionType *>(selected);
+    return partialApplicationValue(
+        target,
+        const_cast<FunctionType *>(selected),
+        boundIt->second,
+        where);
+}
+
+node_handle_t Builder::partialApplicationValue(
+    node_handle_t target, FunctionType *calleeType, const std::vector<Argument> &boundArgs,
+    const GCT::node_ptr_t &where, node_handle_t instance) {
+    // The expression is the union of the node's own span (`<w>`) and its operands, as for a call
+    // (design principles 7.1): the callee and the angled arguments together.
+    const auto exprSpan   = callExpressionSpan(context_, where);
+    const auto exprOrigin = deriveGirOrigin(
+        context_,
+        where,
+        camel::source::OriginKind::GirNode,
+        "gir.with.expr",
+        {},
+        exprSpan);
+    const camel::source::origin_id_t at =
+        exprOrigin != camel::source::kInvalidOriginId ? exprOrigin : where->origin();
+    std::vector<Argument> bound = boundArgs;
+    type_vec_t boundTypes;
+    for (Argument &arg : bound) {
+        arg.node = functionValueOf(arg.node, arg.expr);
+        if (isDrefNode(arg.node)) {
+            return nullptr; // a name without a function value among the arguments
+        }
+        boundTypes.push_back(valueTypeOf(nodeTypeOf(arg.node)));
+    }
     // A `with` parameter declared `var` is a variable the function writes: the call passes it in,
     // the body writes it, and the call hands the new value back (design principles 3.5). The
     // function value a partial application makes has no call of its own to write it back to, so
@@ -557,7 +578,11 @@ node_handle_t Builder::partialApplicationOf(node_handle_t target, const GCT::nod
     };
     const auto nameNode    = [&](const std::string &name) { return make(tree_->makeDRef(name)); };
     GCT::node_ptr_t callee = nullptr;
-    if (isDrefNode(target)) {
+    if (instance != 0) {
+        // The concrete instance the record selected is an ordinary function value; the partial
+        // application binds it like any other function value.
+        callee = nameNode(bindTemporary(instance));
+    } else if (isDrefNode(target)) {
         const auto known = boundWithCallee_.find(target);
         GUARD(known != boundWithCallee_.end(), "A bound callee has its expression recorded.");
         callee = tree_->clone(known->second);
