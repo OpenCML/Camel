@@ -26,11 +26,6 @@ do = "nested confusion 按名拒之外：① split 不会把 lifted 函数值（
 done = "nested confusion 与 confusion_two_captures 四后端值正确（d=1.0/d=10.0 原期望）、known_fail 摘除；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1178"
-do = "三例只有运行期才知道函数：① 条件选 cube/linear 再 jvp(g)；② 函数数组按运行期下标 fs[i]；③ 结构体字段取（字段由条件定）。判据：算对或按名拒，0.0 与 abort 都错；主线与 1123 枝各读数。"
-done = "三例在主线与 1123 枝都算对或按名拒 → 收成小计划、关 1178；1123 枝仍 0.0 的由 1123 交回前修、不进主线；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1181"
 do = "prl_jit 跨图 callee 故障：callee 的 loop 会跑，但 caller 在 call 后的余下链被丢（compiled_callee、frameless_callee、compiled_callee_of_interpreter 三探针；基线同样坏）；根子在 prl 链故障范围（prl/handoff.cpp）与 jit 驱动。"
 done = "prl_jit 跨图 callee 故障 3 探针绿（caller 余下工作保留）、与其他后端一致；1167 的 3 条 known_fail 摘除；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
