@@ -133,6 +133,32 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "fold_calls.range_spelling_each"
+desc = "An `each` over the interval spelling `0..n` folds at build time: a parameter and the constant `0..4` both give the four doubled integers, and the explicit `range(0, n, 1)` call keeps its own reading and gives the same array. The interval is not a call the checker selected, so the evaluator reads its two bounds the way a `static loop` reads a written sequence."
+kind = "behavior"
+case = "../../../cases/compile/fold_calls/range_spelling_each.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "4 0 6\n4 0 6\n4 0 6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "fold_calls.range_spelling_comprehension"
+desc = "A list comprehension over the interval spelling `0..n` folds at build time like an `each`: a parameter and the constant `0..4` both give the four doubled integers, and the explicit `range(0, n, 1)` call keeps its own reading and gives the same array."
+kind = "behavior"
+case = "../../../cases/compile/fold_calls/range_spelling_comprehension.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "4 0 6\n4 0 6\n4 0 6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "fold_calls.positions_refused_constas"
 desc = "A call that is refused at a `constas` value is refused with the reason its evaluation gives: `eff(1)` writes a `var` parameter, so `label(eff(1))` is FoldCallHasEffects and the message names the parameter."
 case = "../../../cases/compile/fold_calls/positions_refused_constas.cml"

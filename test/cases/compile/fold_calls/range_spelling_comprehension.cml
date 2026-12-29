@@ -1,0 +1,26 @@
+/**
+ * A list comprehension over the interval spelling `0..n` is the same repetition as an `each`,
+ * and folds at build time for a parameter and for the constant `0..4`. The explicit
+ * `range(0, n, 1)` call is the regression: the range spelling is not rewritten through it.
+ */
+
+func doubled(n: int) => int[] {
+    return [x * 2 for x in 0..n]
+}
+
+func doubled_constant() => int[] {
+    return [x * 2 for x in 0..4]
+}
+
+func doubled_range(n: int) => int[] {
+    return [x * 2 for x in range(0, n, 1)]
+}
+
+func main() sync {
+    let variable = static doubled(4)
+    let constant = static doubled_constant()
+    let explicit = static doubled_range(4)
+    println(len(variable), variable[0], variable[3])
+    println(len(constant), constant[0], constant[3])
+    println(len(explicit), explicit[0], explicit[3])
+}

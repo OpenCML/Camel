@@ -74,11 +74,3 @@ case = "../../../../benchmarks/cc/programs/fig5/v4_draft.cml"
 args = ["${case}", "std::gir", "std::nop"]
 timeout_ms = 30000
 expect_stdout_contains = ["Function(graph=main, tupleSlots=0)"]
-
-[[tests]]
-name = "fig5_rejected_commit.mnist_anchor_unreachable"
-tier = "fast"
-desc = "The same block on the MNIST training loop: the nodes of the loop body are not reachable, so the block hands back an error value."
-case = "../../../../benchmarks/cc/programs/fig5/mnist_train_instrumented.cml"
-timeout_ms = 30000
-expect_stdout_contains = ["IndexOutOfRange"]

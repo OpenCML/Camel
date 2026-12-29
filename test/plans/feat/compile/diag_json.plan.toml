@@ -148,7 +148,7 @@ assert(d.data.stage === 'pass:test::drop_call_argument', 'stage names the pass, 
 assert(d.data.name === 'RuntimeDiag::PassInternalError', 'name is RuntimeDiag::PassInternalError, got ' + d.data.name)
 assert(d.code === '0x0400000C', 'code is 0x0400000C, got ' + d.code)
 assert(d.message.startsWith("Pass 'test::drop_call_argument' failed with an internal error: "), 'message names the pass, got ' + d.message)
-assert(d.message.includes("passing 0 arguments and 0 'with' arguments to 'twice'"), 'message carries the exception text, got ' + d.message)
+assert(d.message.includes("passing 0 arguments and 0 context arguments to 'twice'"), 'message carries the exception text, got ' + d.message)
 assert(d.data.moduleName === '' && d.data.modulePath === '', 'a pass that gives up has no file to name: ' + JSON.stringify(d.data))
 """
 
