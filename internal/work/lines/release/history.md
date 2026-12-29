@@ -1401,3 +1401,11 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **D-1230-33**：fsh-dev `96290a3783`（内容 `7120e4753e` "A run ended from outside names the cases it was in"）——截断（SIGTERM）时未结束用例写 `[ENDED]`（停在哪步/多久/是否握显卡锁）；落尖后由 merge-seat-2 在构建机点名一份显卡计划、用自己 timeout 中途截断验一次（有 → 过；无 → 信号没传到运行器、报原文）。现 fsh-dev 未进 integration（快车道待落）。
 - **1176 派工**：lane-exec-unify（空槽）接 defects 1176、`lane/C-1216-1176-closure-pair-jvp`、树 `jvp-split-forward-rules`、底 `1acb5721d2`；原文无存档、按卡片造同签名闭包 pair＋`jvp(first_with_as_param(lambda))`（`test/cases/trans/jvp_call/`＋`jvp_closure_call.plan.toml`）；已问 lane-moved-witness 有无原文。
 - **1159 探针枝 WIP**：lane-exec-unify 把 `jvp-split-forward-rules` 里的 WIP 存成 `lane/C-1216-1159-call-site-selection` 一笔 `75ef35103e`（父 `e1d1107116`）；lane-fmt 判：三段选择删除不能取（count3 兜底入口 61 条未到零）、`bodyFunctionOf` 穿 CAST 与 `completeNormDefaults` 两小 hunk 已独立做等价修改、+572 读常量/结果类型不整取。
+
+## 2026-12-30T04:48+08:00 D-1230-33 验过：fsh-dev 96290a3783 落 785f5ab18b5b；截断时 [ENDED] 出现
+- **落尖**：fsh-dev `96290a3783` 进 integration（快车道，落点 `785f5ab18b5b` = `Merge fsh-dev into integration`，04:39:27；is-ancestor rc=0）。
+- **验法（merge-seat-2）**：点名 `test/plans/gpu/tiles.plan.toml`、`--tier fast,slow --jobs 8 --backends all`、`timeout -s TERM` 45 s／90 s；只占 test slot 0、未碰 build 1/2/3。
+  - run1 `ended-sigterm-20261230_044249`（45 s、exit 124）：`[ENDED] gpu.tiles/dynamic_gpu_shapes: running for 3.1 s, holding the GPU case lock`（0 PASS、95 条等锁行、pid 2228962）。
+  - run2 `ended-sigterm-b-20261230_044431`（90 s）：5 PASS（`dynamic_gpu_shapes 8.80 s`、`projected_closures 12.14`、`returned_closure_captures 1.21`、`returned_loss_pullback 5.72`、`adam_tree 5.02`）后 `[ENDED] gpu.tiles/f32_gemm_dispatch: running for 27.6 s, holding the GPU case lock`（pid 2388042）。
+  - 结论：SIGTERM 到达运行器、handler 写出 step/elapsed/是否握锁 → **过**；清理干净。
+- **旁证（读数、非结论）**：`dynamic_gpu_shapes` 起步即拿锁，持锁→`running`（`clock.acquiredAt`）有 28 s／42 s 的 pre-run 段（`acquireGpuCaseLock`→`probes.acquire`→`probeAt`→`checkPrecondition`）；`timeout_ms=120000` 只管 case 进程、管不到持锁 pre-run 段——399 若卡在 pre-run 锁会被一直握着、后到者都写它名字；文件仍判不出；是否给 pre-run 设上限归决策者。
