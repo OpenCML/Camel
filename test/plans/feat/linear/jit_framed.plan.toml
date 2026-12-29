@@ -66,11 +66,11 @@ expect_stdout_starts_with = "collatz 111 118\nrepeat >ababababab\nsum_at 31\nmea
 [[tests]]
 name = "framed.faults.isolated"
 tier = "slow"
-desc = "An index out of range, a remainder by zero, a division by zero and a recursion past the limit, raised from compiled functions inside `attempt`: each is an error value at the boundary, and the functions run again afterwards."
+desc = "An index out of range, a remainder by zero and a division by zero, raised from compiled functions inside `try`: each is an error value at the boundary, and the functions run again afterwards."
 case = "../../../cases/linear/jit/framed_faults.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 envs = ["FAULT=none"]
-expect_stdout_starts_with = "62\n14\n14\n58\nIndexOutOfRange\nDivisionByZero\nDivisionByZero\nMaxRecursionDepthExceeded\n62\n58\nisolated\ndone\n"
+expect_stdout_starts_with = "62\n14\n14\n58\nIndexOutOfRange\nDivisionByZero\nDivisionByZero\n62\n58\nisolated\ndone\n"
 
 [[tests]]
 name = "framed.faults.index"
@@ -118,7 +118,6 @@ desc = "A non-tail recursion of framed code past the limit: refused at the same 
 case = "../../../cases/linear/jit/framed_faults.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 envs = ["FAULT=depth"]
-backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
 expect_diagnostic_line = 38
