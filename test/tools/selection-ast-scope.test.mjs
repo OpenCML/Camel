@@ -8,9 +8,10 @@
  * drift, so this test holds them to one set: every tracked `.cml` and a list of edge paths are put to
  * both, and a file one takes and the other leaves is a failure.
  *
- * It also reads the three routes a change takes to a selection -- the runner's `--changed`, its
- * `--as-merge`, and the merge seat's `selectedPlans` -- for a `.cml` added under benchmarks/ (the smoke plan
- * and the AST record's plan both) and for one outside both (neither).
+ * It also reads the route a change takes to a selection -- the runner's `--changed` -- for a `.cml`
+ * added under benchmarks/ (the smoke plan and the AST record's plan both) and for one outside both
+ * (neither), and that the merge-selection reading is gone: its flag is refused by name, and no plan
+ * is printed.
  *
  * Exit: 0 when every check holds, 1 when one does not.
  */
@@ -22,7 +23,6 @@ import { execFileSync, spawnSync } from '../../scripts/lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { everywherePlans, plansForChanges } from '../runner.mjs';
 import { inAstScope } from '../../scripts/lib/reading-scope.mjs';
-import { selectedPlans } from '../../scripts/lib/merge-selection.mjs';
 import { WHOLE_TREE_EXCLUDED_KINDS } from './plan-kinds.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -60,7 +60,7 @@ const txt = named(['benchmarks/rq2/x.txt']);
 check('a text file under benchmarks/rq2 selects the smoke plan and not the AST record', txt && txt.includes(SMOKE) && !txt.includes(FRONTEND), JSON.stringify(txt));
 check('a .cml under internal/ selects nothing', plansForChanges(['internal/x.cml']) === null);
 
-// The three routes, each with a changed-file list: the runner's --changed and --as-merge, and the merge seat.
+// The route, with a changed-file list: the runner's `--changed`.
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'selection-ast-'));
 try {
     const list = (name, lines) => {
@@ -79,21 +79,10 @@ try {
     const has = (out, plan) => out.split(/\r?\n/).some((line) => line.trim().replace(/\\/g, '/').endsWith(`test/plans/${plan}`));
     const changed = run(['--changed', '--list'], bench);
     check('the runner\'s --changed selects both for benchmarks/rq2/x.cml', changed.status === 0 && has(changed.stdout, SMOKE) && has(changed.stdout, FRONTEND), `${changed.stdout}${changed.stderr}`);
-    const asMerge = run(['--as-merge', '--list'], bench);
-    check('the runner\'s --as-merge selects both for benchmarks/rq2/x.cml', asMerge.status === 0 && has(asMerge.stdout, SMOKE) && has(asMerge.stdout, FRONTEND), `${asMerge.stdout}${asMerge.stderr}`);
-    const seat = selectedPlans(repo, 'HEAD', bench);
-    check('the merge seat\'s selection selects both for benchmarks/rq2/x.cml', seat.includes(`test/plans/${SMOKE}`) && seat.includes(`test/plans/${FRONTEND}`), JSON.stringify(seat));
+    const retired = run(['--as-merge', '--list'], bench);
+    check('the merge-selection flag is gone: refused by name, and no plan is printed', retired.status === 2 && /was the merge-selection reading, which is gone/.test(retired.stderr) && !has(retired.stdout, SMOKE) && !has(retired.stdout, FRONTEND), `${retired.status} ${retired.stdout}${retired.stderr}`);
     const innerChanged = run(['--changed', '--list'], inner);
     check('the runner\'s --changed selects nothing for internal/x.cml: exit 2 with no plan', innerChanged.status === 2 && !has(innerChanged.stdout, FRONTEND) && !has(innerChanged.stdout, SMOKE), `${innerChanged.status} ${innerChanged.stdout}${innerChanged.stderr}`);
-    const innerMerge = run(['--as-merge', '--list'], inner);
-    check('the runner\'s --as-merge selects nothing for internal/x.cml', innerMerge.status === 2 && !has(innerMerge.stdout, FRONTEND), `${innerMerge.status} ${innerMerge.stdout}${innerMerge.stderr}`);
-    let seatInner = null;
-    try {
-        seatInner = selectedPlans(repo, 'HEAD', inner);
-    } catch {
-        seatInner = [];
-    }
-    check('the merge seat\'s selection selects nothing for internal/x.cml', seatInner.length === 0, JSON.stringify(seatInner));
 } finally {
     fs.rmSync(root, { recursive: true, force: true });
 }
