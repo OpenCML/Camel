@@ -1136,3 +1136,8 @@
 - 决策者推 fsh-dev `765f89c25f`（`d22a4b0165` "promotion: read the gpu plans on the layer's back ends and settle their earlier reds by name"）：晋级显卡那趟带与主层相同后端；旧红按用例名对、跑过且没红就销账。已告 seat-1 快车道合（工具批、不进编译）、seat-2 **396 起按新口径**、报多跑约 46 条多几分钟。
 - 11 条要 profile 计数器的 gpu 用例（`skip_unless --profile`；名单 392 跳过账）仍无人读：默认 395 判完后 **`-Build profile` 只点名这 11 条**跑一趟报首次读数；「每天一次整树慢层」按规矩 27 等负责人同意，已在同轮问决策者（仓里有 2026-12-27-daily-all 基线）。
 - 主检出 `D:\Projects\Camel` clean 在 develop、落后 origin/develop → `merge --ff-only` 到 `935fe06ca0`（392 发布）。
+
+## 2026-12-29T14:25+08:00 fsh-dev 765f89c25f 快车道在合（watcher）；d22a4b0165 还改 camel-remote.ps1；规矩 10 不一致报决策者
+- seat-1：13:42:0x 现场 `D:\Projects\Camel\.git\camel-fast-lane.lock` holder pid 17928（`fast-lane.mjs --seat …\fast-lane`，13:39:23 起，landing=fsh-dev@765f89c25f），子进程 17356 = `merge-batch.mjs --seat …\fast-lane --lane fsh-dev@765f89c25f… --records-branch fsh-dev --no-build --atomic --push`，跑 `self-tests.mjs`（camel-remote-ast-writeback.test.ps1、camel-remote-build-floor.test…）；seat-1 自己不再另起（避免双跑），只盯落点/why，failed 就用自己树重跑。13:43:44 尖仍 `84118cbfa6` 未含 `765f89c25f`，锁在。
+- **更正**：`d22a4b0165` 除 `scripts/promote.mjs`(+test) 还改 `internal/tools/camel-remote.ps1`、`internal/tools/camel-remote-checkers.ps1`（+gpu-applicability test），5 文件 +63/−21；`host-*` 没动。
+- **规矩 10 不一致（报决策者）**：改 `camel-remote` 的批应在合并树上经 camel-remote 真跑一次不带计划的最小运行；这趟 `--no-build` 跑的是工具自测而非最小运行。默认不拦 watcher、落点如实报（diff + 是否含最小运行）；failed 交 seat-1 重跑。
