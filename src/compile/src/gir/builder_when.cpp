@@ -256,6 +256,11 @@ class Builder::ConditionContext {
     bool active_ = false;
 };
 
+auto Builder::unitOfFunction(const compile_graph_ptr_t &graph) const -> const ModuleUnit * {
+    const auto owner = program_->rootSubGraphOwners_.find(graph.get());
+    return owner == program_->rootSubGraphOwners_.end() ? nullptr : owner->second;
+}
+
 bool Builder::whenPredicateAmbiguous(const std::string &written, WhenResult &problem) {
     if (module_ == nullptr) {
         return false;
