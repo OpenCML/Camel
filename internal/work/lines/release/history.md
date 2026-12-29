@@ -1270,3 +1270,6 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-29T15:36+08:00 收尾补记十四：1130 交回（批 28 候选）；交接最上口径行加上 0 号槽两趟
 - **1130**（lane-fact-layer）交回：枝 `lane/C-1216-1130-module-identity@e68b4215bbe`（6 files +202/−62，底 `0e0cb271`，merge-tree vs `b7e42ec956` rc=0 树 `eb922751295c`，树净）；6 工具计划 18/18 PASS；`-Changed -Tier fast -Backends all` run `20261229_150226_69700_ts2t`：`total 5253 / pass 5225 / fail 9 / skip 19`、`[NEW] 0 new red(s) against promotion 392`（9 红＝8 在 392 表＋`trans.macro` 挂 1134）；A/B 热 CPU p_opt −16.7%、p_rules −25.0%、p_multi −31.1%，`Context::moduleIdentity` 78.87→0.38 ms；缓存键/record/payload 等价条件字节不变；规则 29 零改动。→ **批 28 候选**；lane 下一张 1128（等 1115）。探针留到落 integration 过一趟晋级后清。详见 module-cache/history 15:35。
 - **交接最上口径行已加**（D-1229-128）：新会话开场第一件构建（0 号槽）＝撤 1084 枝 `1898684b05` 与 1132 枝 `73f8390d94` 各只跑三条新红；第三例绿＝1084 归 1132，仍红＝1086/两者归 1134；1132 done 两例、第三例挂 1134；396 等第三例。
+
+## 2026-12-29T15:40+08:00 收尾补记十五：878 代码/自测全绿；不换底、两趟真读数等新会话
+- **878**（lane-rule-engine-b）枝 `lane/C-1216-878-daily-slow-auto@7ff421ccf59a`，树净；promote publish 46/46、daily-all 24/24、slow-reds 29/29、插件 13/13、self-check 0 failed、guards 0/0、AST 0、traces 0、doc-links 0；merge-tree 对 `e446edeb19` rc=0。**裁**：不换底（批 28 pin 时按当刻尖核 merge-tree）；今日整树两趟真读数等新会话先补完第二趟（525 名）＋合表＋落记录后再做；**现在不起**。

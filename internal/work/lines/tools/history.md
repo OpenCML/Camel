@@ -631,3 +631,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 决策者答：**878 由协调者派，下一条空车道就接，不再往后排**。**形状定死**：起跑、合表、比上一份全放**一个独立小脚本**；`promote.mjs` 只在发布成功后调它一句，它起不来只记一行、不影响发布；「满 20h」从已落 daily-all 记录**文件名与其中时间**读，**不另存状态**；读红表/比新增**复用 `slow-reds.mjs`、`known-reds` 现成函数**，不另写解析；**11 条 profile 用例也由它在后面点名跑**；上报缺席：30 小时无新记录提醒，提醒读同一判据。今天整树与 1029 裁 A 都同意。
 - **卡面已改**（do 200 字 / done 186 字）：do="promote 发布后调一句独立小脚本（失败记一行）：满 20h（读已落 daily-all 记录名与时间、不存状态）在发布提交起整树 slow（无 stress、并发 16、D-1216-30、11 条 profile 跟后）；截断剩项隔趟 -Jobs 16 点名补、两趟合表、剩的逐名录；落表/比新增用 slow-reds.mjs、known-reds 现成函数；30h 无新记录提醒读同一判据。"
 - **派 lane-rule-engine-b**：1126 交回后立刻接（枝 `lane/C-1216-878-daily-slow-auto`，worktree count-mode），不另等空位；已把形状与判据发它（今天 seat-2 手动起的 935fe06ca0 落表后脚本要认得出、11 条 profile 跟后）。
+
+## 2026-12-29T15:40+08:00 878 代码/自测全绿（`7ff421ccf59a`）；不换底、两趟真读数等新会话
+- lane-rule-engine-b：枝 `lane/C-1216-878-daily-slow-auto@7ff421ccf59a`（树净）；promote publish 46/46、daily-all 24/24、slow-reds 29/29、插件 13/13、self-check 11 files/0 failed、guards 0/0、AST 0 stale、traces 0、doc-links 0、internal 299 files/84983 lines；merge-tree 对 `e446edeb19` rc=0。**裁**：① 不换底——留 `7ff421ccf59a` 作 pin；批 28 pin 时按当刻尖核 merge-tree（现 rc=0；若当刻落后 >100 或有冲突再换底并重跑必要自测）。② 今日 `935fe06ca0` 的整树两趟真读数**等新会话**：先由新会话补完今天整树第二趟（cappedRows 525 名）＋合表＋落 `2026-12-29-daily-all-935fe06ca0-*` 记录，878 再据该记录做/补读数；**现在不起**。收尾期间待命。
