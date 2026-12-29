@@ -1,0 +1,20 @@
+/**
+ * A frameless compiled callee faults inside the compiled caller: the caller's call node takes the
+ * fault, the caller's `println` of the call is not printed, and the caller's independent
+ * `println` and loop run.
+ */
+import state
+
+func pure(a: int, b: int) => int { return 100 / b + a }
+
+func main() {
+    let s = state::ref(0)
+    println('before')
+    let x = pure(1, 0)
+    println('mid', x)
+    println('after')
+    loop for i in 0 .. 2 do {
+        state::set(s, i)
+    }
+    println('end', state::get(s))
+}

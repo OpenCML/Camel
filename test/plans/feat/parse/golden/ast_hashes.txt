@@ -3970,6 +3970,11 @@ fe889158e7e62b21 ok test/cases/linear/jit/builtin_operator_chain.cml
 0f4cdbd72c18d379 ok test/cases/linear/jit/call_chain_hot.cml
 c0bfd8b057771be0 ok test/cases/linear/jit/comparison_after_branch.cml
 d73faaf4d4430bea ok test/cases/linear/jit/comparison_matrix.cml
+032b7d6e479b3d95 ok test/cases/linear/jit/fault_before_after_loop.cml
+ecc0a8511479fc6d ok test/cases/linear/jit/fault_in_compiled_callee.cml
+77e0c74e6f49e89c ok test/cases/linear/jit/fault_in_compiled_callee_of_interpreter.cml
+8090bc85d6031b63 ok test/cases/linear/jit/fault_in_frameless_callee.cml
+466583f08308a7a0 ok test/cases/linear/jit/fault_in_loop_body.cml
 d293af4f4c5f771c ok test/cases/linear/jit/fib_recursive.cml
 c79201f7bda6b360 ok test/cases/linear/jit/float_arith.cml
 541ba5c016df9a21 ok test/cases/linear/jit/framed_faults.cml
@@ -3978,6 +3983,8 @@ ec2079817dd33421 ok test/cases/linear/jit/framed_operators.cml
 e9ab2bd778e12409 ok test/cases/linear/jit/lambda_points.cml
 5c84a31f891a43ad ok test/cases/linear/jit/list_transform.cml
 80855f728345fd39 ok test/cases/linear/jit/list_transform_chain.cml
+1791e8d32a215434 ok test/cases/linear/jit/loop_reads_faulty_local.cml
+fb2b8735807c7286 ok test/cases/linear/jit/loop_reads_faulty_state.cml
 cab35215497da96b ok test/cases/linear/jit/mutual_tail_check.cml
 f154710b1926d60e ok test/cases/linear/jit/native_calls.cml
 945ae27ee2b31a58 ok test/cases/linear/jit/native_division.cml

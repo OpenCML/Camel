@@ -1,0 +1,12 @@
+/**
+ * A fault inside a loop body: the node that carries it does not run, and the `println` after the
+ * loop, which does not read it, runs.
+ */
+func main() {
+    let zero = 0
+    println('before')
+    loop for x in [0] do {
+        println('body', 100 / zero)
+    }
+    println('after')
+}
