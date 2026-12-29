@@ -934,3 +934,11 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **默认（已令开工）**：直接做这一种形式；**draft_inline 三处按"跳过"落**（本卡允许的退化），支持另开卡 **C-1216-1125**（refcount-default，after 1088）；`onnx/exporter.cpp`、`autodiff/pullback.cpp` 逐个只读、要改同一笔取数、不改注明。
 - **英文页**：`docs/design/modules/` 只有 `.cn.md`，全 docs 的 `.en.md` 只有 7 个（design-principles/build-minimal/build-options/debugging/editor-support/setup/why），**units 英文页不存在** → 只改 `units.cn.md:43`（及 55 相关行）+ 核 `docs/internals/modules-units.cn.md:64` 单位字节那段；已报决策者点名别的英文页再说。
 - 旧读 68592 在旧树仍在跑 → 已令 `-Cancel -CancelCheckout refcount-base` 停掉后换底到当尖开写。
+
+## 2026-12-29T08:21+08:00 不做 C-1216-1125：并入 C-1216-1088（D-1229-96：draft_inline 三处不许跳过，本卡内支持）
+
+## 2026-12-29T09:12+08:00 D-1229-96：1088 ④ 准、直接做单形；draft_inline 三处不许跳过、本卡内支持（C-1216-1125 撤并）
+- 决策者：**准，直接做单形**。**唯一改动：`draft_inline` 三处不许跳过，要在本卡支持。** 理由：今天这些图的捕获已搬成 With 端口，内联和特化都认得；改成捕获端口后若跳过，凡用到外层值的函数从此不再内联，std::opt、求导、fusion 都会退步，而测试多半还是绿的（"变换本就不认带捕获的 FUNC"说的是新形，不是现状）。
+- **做法**：actuals 里已含捕获实参，**formals 补齐第三列**，**次序固定为普通、声明的 with、捕获**（与 `model.cn.md:93` 相同）；`formalNodeAt` 下标按**同一次序往后接**、不另设约定；**各处自己拼 with+closure 的，收成图上一个"按 FUNC 实参次序列出端口"的取法**，进帧、校验、canonical、内联都用它，别拼五遍。
+- **判据加一条**：取两三个带捕获的现成例子，改前改后比 **std::opt 之后的图，内联次数与结点数相同**；`onnx/exporter.cpp` 与 `autodiff/pullback.cpp` 逐个核的结果列在交回里。英文页不存在就不用补；**`units.cn.md` 43、55 行与 internals 那段同笔改**。
+- **C-1216-1125 已撤**（`lines.mjs close C-1216-1125 --drop "并入 C-1216-1088（D-1229-96：draft_inline 三处不许跳过，本卡内支持）"`）。
