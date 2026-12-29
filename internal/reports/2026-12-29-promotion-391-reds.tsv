@@ -1,4 +1,4 @@
-# 43 failed in this layer; 4 taken in as known; 40 left in this table, 1 not read here and carried from the baseline
+# 40 failed in this layer; 4 taken in as known; 37 left in this table, 1 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
@@ -11,9 +11,6 @@ loop_gradient	loop_gradient.two_states.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.grad_after_inline.fvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.grad_after_inline.jit	exit	expected exit 0, got exit 1
-modules.autodiff_library_reverse	autodiff.grad_after_inline.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
 modules.graph_inline	a_function_nodes_refusal_reads_the_clause_of_the_body_it_names	assertion	stdout does not contain '[commit] refused:'
