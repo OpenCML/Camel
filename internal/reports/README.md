@@ -15,7 +15,6 @@
 | 2026-12-24 | [`2026-12-24-coordinator.cn`](2026-12-24-coordinator.cn.md) — 2026-12-24 协调者报点（01:20 落笔） |
 | 2026-12-24 | [`2026-12-24-p6-audit.cn`](2026-12-24-p6-audit.cn.md) — P6 线测试期望/说明只读审计 |
 | 2026-12-23 | [`2026-12-23-coordinator.cn`](2026-12-23-coordinator.cn.md) — 2026-12-23 协调者报点（04:00 落笔；10:00、14:00 续写） |
-| 2026-12-22 | [`2026-12-22-coordinator.cn`](2026-12-22-coordinator.cn.md) — 2026-12-22 协调者报点（00:00 落笔；10:00、14:00、18:00 续写） |
 | 2026-12-21 | [`2026-12-21-count-mode-release-baseline.cn`](2026-12-21-count-mode-release-baseline.cn.md) — 计数模式整层基线：Release count 989 红 / Debug counts 46 红 |
 
 ## 格式不合：0 页

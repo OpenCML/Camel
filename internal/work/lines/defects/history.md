@@ -2324,3 +2324,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T13:04+08:00 关卡 C-1216-1086（e004591d40）：批 24 落 e004591d40bd7737bbad15a753cb46e2753e1424（cd113c16d3b6 合）；读数 4974/4957/5/12 对 390/391 表 NEW 0；枝已删。
 
 ## 2026-12-29T13:04+08:00 关卡 C-1216-1118（e004591d40）：批 24 落 e004591d40bd7737bbad15a753cb46e2753e1424（第二笔 956efdeeca 合，4d851e042606；第一笔 3bc94babfb20 早落）；读数 191/189/2 对 390 NEW 0；枝已删。
+
+## 2026-12-29T15:10+08:00 1029 交回（A-only；尖 84a1d7d153）：-Changed NEW 0、slow 24 22/0/2；进批 27；1123 开工
+- lane-moved-witness：枝 `lane/C-1216-1029-scalar-cube-vjp` 尖 `84a1d7d153`（底 `2cce28ef53`，A 不换底）；`-Changed -Tier fast` run `20261229_131038_62128_4zfs` 1289/793/7/489、**NEW 0**（7 红全在 391 表＝392 表，3 条未转绿）；slow 24 run `20261229_134109_9856_ft0g` 22 pass/0 fail/2 known（cube 四后端 PASS，linear nvm/fvm XFAIL PassEffectOrder）；AST PASS、guards 0；merge-tree 对 `0cf3292a89` rc=0 树 `b078b1993a`。规则 29 单列（cube negative desc/三句 expect 改 call-value-computed-by-the-body；linear known_fail 改 PassEffectOrder，expect_output_not_contains 不变）。**进批 27（1132 单枝先合后起批）**。1123 按 D-1229-101 开工：先只读「一」（vjp 内层求值次序/外层 jvp 为何仍见 vjp 调用、graph=589 提升；贴行号证据），再按「二」写递归「函数值→代码/捕获/所在图」解析（readFunctionAnswer 与 liftedMemberCallSiteOf 都问它、去 transforms:jvp 名字分支、468–470 静默 return true 写明停点），后做 cube 12、jvp(jvp) 对照、g 捕获外层值一例；自绑 C-1216-1123。
