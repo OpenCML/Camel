@@ -195,6 +195,11 @@ void Variant::updateRefs(const RefRelocator &relocate, const Type *type) {
             static_cast<size_t>(fieldCount_));
         std::fflush(stderr);
     }
+    // A dead value is no longer on the mark walk and is followed without the slot's type; the
+    // enum type the value was made as still names the fields it holds.
+    if (type == nullptr) {
+        type = type_;
+    }
     if (UNLIKELY(type == nullptr)) {
         reportUntraceableVariant(
             this,

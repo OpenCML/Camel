@@ -1,0 +1,9 @@
+// A top-level counted String captured by a local closure. The root graph gives its own holder
+// back at its last use; the closure is dead after the call and is the only holder left. The count
+// check reports no leak.
+let top = 'top {}'->format<1>
+
+func main() {
+    let g = func () => int { return top->len() }
+    println(g())
+}

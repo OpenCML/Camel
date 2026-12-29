@@ -30,3 +30,48 @@ desc = "The same cases under mark-sweep with the count reading on: after every t
 args = ["--gtest_color=no", "--gc", "kind=mark-sweep", "--gc-check", "counts"]
 expect_stdout_contains = ["VALUE_ALLOCATION_OK", "[  PASSED  ] 14 tests."]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+
+# The leak criterion's controls: each disabled case leaves one deliberate positive-count leak
+# shape; the reading must still name it. A run selects one case so the leak count is exactly that
+# shape's.
+[[tests]]
+name = "allocation.count_check_multi_hold"
+desc = "A String retained twice and reachable from no root under `--gc-check counts`: the side table has no zero-count holder to clear it through, so the count reading still names one leaked value."
+kind = "behavior"
+tool = "camel-value-allocation-test"
+case = "../../../tools/value-allocation/test_allocation.cpp"
+args = ["--gtest_color=no", "--gtest_also_run_disabled_tests", "--gtest_filter=ValueAllocation.DISABLED_CountCriterionMultiHold", "--gc", "kind=mark-sweep", "--gc-check", "counts"]
+expect_exit = 0
+expect_stdout_contains = ["VALUE_ALLOCATION_OK"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=1"]
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "allocation.count_check_held_child"
+desc = "A leaked tuple holding a counted String under `--gc-check counts`: the tuple's positive count gives the side table no zero-count owner, so the tuple and the child it holds are both named as leaks."
+kind = "behavior"
+tool = "camel-value-allocation-test"
+case = "../../../tools/value-allocation/test_allocation.cpp"
+args = ["--gtest_color=no", "--gtest_also_run_disabled_tests", "--gtest_filter=ValueAllocation.DISABLED_CountCriterionHeldChild", "--gc", "kind=mark-sweep", "--gc-check", "counts"]
+expect_exit = 0
+expect_stdout_contains = ["VALUE_ALLOCATION_OK"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=2"]
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "allocation.count_check_mutual_cycle"
+desc = "Two Ref boxes holding each other and nothing else under `--gc-check counts`: each has a positive count held by the other, there is no zero-count value to seed the release chain, and the reading still names both as leaks."
+kind = "behavior"
+tool = "camel-value-allocation-test"
+case = "../../../tools/value-allocation/test_allocation.cpp"
+args = ["--gtest_color=no", "--gtest_also_run_disabled_tests", "--gtest_filter=ValueAllocation.DISABLED_CountCriterionMutualCycle", "--gc", "kind=mark-sweep", "--gc-check", "counts"]
+expect_exit = 0
+expect_stdout_contains = ["VALUE_ALLOCATION_OK"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=2"]
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000

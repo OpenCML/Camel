@@ -205,6 +205,11 @@ void Table::print(std::ostream &os, const type::Type *type) const {
 // Nothing derives from the address of a table.
 
 void Table::updateRefs(const RefRelocator &relocate, const type::Type *type) {
+    // A dead value is no longer on the mark walk and is followed without the slot's type; the
+    // collection type its construction recorded still names its keys and values.
+    if (type == nullptr) {
+        type = type_;
+    }
     const CollectionType *collType = type::asCollectionType(type);
     if (collType == nullptr) {
         return;
