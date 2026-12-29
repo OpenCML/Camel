@@ -2837,6 +2837,7 @@ a766b8d137e6ec75 ok test/cases/compile/transforms/jvp_loop_terminal_stream.cml
 d6814d2181f3ec82 ok test/cases/compile/transforms/jvp_of_a_pow_call.cml
 5781510c67f6689b ok test/cases/compile/transforms/jvp_of_a_power.cml
 ffd375fa9e7a9bc1 ok test/cases/compile/transforms/jvp_of_a_transpose.cml
+e36962193bb3a498 ok test/cases/compile/transforms/jvp_parameter_is_a_function.cml
 79f19d0158b15836 ok test/cases/compile/transforms/jvp_range_loop_is_lifted.cml
 b52496273b2debf7 ok test/cases/compile/transforms/jvp_returns_a_closure.cml
 ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.cml
