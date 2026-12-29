@@ -780,64 +780,14 @@ node_handle_t Builder::filledValue(
         filledNorm);
 }
 
-void Builder::rejectFillWithoutDefault(
-    node_handle_t name, Type *expectedType, const GCT::node_ptr_t &at) const {
-    if (!isDrefNode(name) || expectedType == nullptr ||
-        expectedType->code() != TypeCode::Function) {
+void Builder::rejectFillWithoutDefault(const GCT::node_ptr_t &at) const {
+    const GCT::TypedTree::TypedNode *typed = typedRecordOf(at);
+    if (typed == nullptr || typed->resolution == nullptr ||
+        !typed->resolution->refusedFill.has_value()) {
         return;
     }
-    FunctionType *expected              = tt::as_ptr<FunctionType>(expectedType);
-    const FunctionType *declared        = nullptr;
-    const DeclarationDefaults *defaults = nullptr;
-    std::string declaration;
-    if (genericDrefs_.contains(name)) {
-        // A generic declaration standing as a value: its template states the parameters the
-        // position must fill, and the template's written defaults are the ones to fill them.
-        const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(name);
-        if (candidates.size() != 1 || candidates.front() == nullptr ||
-            candidates.front()->funcType == nullptr) {
-            return;
-        }
-        declared    = candidates.front()->funcType;
-        defaults    = defaultsOfDeclaration(candidates.front().get(), nullptr);
-        declaration = candidates.front()->name;
-    } else {
-        const auto &target = nodeGraphOf(name)->drefTarget(name);
-        if (!std::holds_alternative<graph_vec_ptr_t>(target)) {
-            return;
-        }
-        auto graphs = asCompileGraphVec(target);
-        if (!graphs || graphs->size() != 1 || graphs->front() == nullptr ||
-            graphs->front()->funcType() == nullptr) {
-            return;
-        }
-        declared = graphs->front()->funcType();
-        defaults =
-            defaultsOfDeclaration(graphs->front().get(), const_cast<FunctionType *>(declared));
-        declaration = graphs->front()->name();
-    }
-    // `functionTypeFillsDefaults` states the parameters the type leaves out; a parameter left
-    // out without a written default is the one the position cannot fill, and the mismatch names
-    // it (expressions 6.1: a parameter left out with no default is not a match).
-    // Which parameters the declaration has a default for: the evaluated defaults state the same
-    // fact the declaration's written defaults state, and the reading of the position's shape is
-    // the checker's one reading.
-    typecheck::DefaultPresence presence;
-    if (defaults != nullptr) {
-        for (const auto &slot : defaults->with) {
-            presence.with.push_back(slot.has_value());
-        }
-        for (const auto &slot : defaults->norm) {
-            presence.norm.push_back(slot.has_value());
-        }
-    }
-    std::vector<GCT::TypedTree::ResolutionRecord::FilledDefault> fills;
-    std::optional<GCT::TypedTree::ResolutionRecord::FilledDefault> refusal;
-    if (typecheck::functionTypeFillsDefaults(declared, 0, expected, presence, fills, &refusal) ||
-        !refusal.has_value()) {
-        return;
-    }
-    reportFillMissingParameter(*refusal, declared, declaration, at);
+    const auto &refusal = *typed->resolution->refusedFill;
+    reportFillMissingParameter(refusal.slot, refusal.declared, refusal.declaration, at);
 }
 
 void Builder::reportFillMissingParameter(
@@ -860,20 +810,19 @@ void Builder::reportFillMissingParameter(
     throw BuildAbortException();
 }
 
-node_handle_t
-Builder::filledNameInType(node_handle_t node, Type *position, const GCT::node_ptr_t &at) {
-    if (node == nullptr || position == nullptr || position->code() != TypeCode::Function) {
+node_handle_t Builder::fillValueFor(
+    node_handle_t node, const std::vector<GCT::TypedTree::ResolutionRecord::FilledDefault> &fills,
+    const FunctionType *selectedSourceSignature, const GCT::node_ptr_t &at) {
+    if (node == nullptr || fills.empty() || selectedSourceSignature == nullptr) {
         return node_handle_t{};
     }
-    // The element is a declaration's function value, built as its own written type
-    // (`functionValueOf`). A closure or a partial application has a type of its own, not the
-    // declaration's: it is no declaration name to fill from.
+    // The node is the declaration's function value, built as its own written type
+    // (`functionValueOf`), or the name the literal's computed part left standing, whose graph is
+    // the declaration's own. A closure or a partial application has a type of its own, not the
+    // declaration's: it is no declaration value to fill from.
     compile_graph_ptr_t graph = functionValueGraphOf(node);
     node_handle_t instance    = node;
     if (graph == nullptr) {
-        // A name the literal's computed part left standing: the reference names the value the name
-        // holds, whose graph is the declaration's own. The value node is the declaration's function
-        // value, the one a name read on its own gives.
         const node_handle_t value = throughCopy(node);
         if (!isDrefNode(value)) {
             return node_handle_t{};
@@ -887,11 +836,7 @@ Builder::filledNameInType(node_handle_t node, Type *position, const GCT::node_pt
             return node_handle_t{};
         }
     }
-    if (graph->funcType() == nullptr) {
-        return node_handle_t{};
-    }
-    const auto declaredGraph = declaredFuncTypes_.find(graph->funcType());
-    if (declaredGraph == declaredFuncTypes_.end() || declaredGraph->second != graph.get()) {
+    if (graph->funcType() == nullptr || graph->funcType() != selectedSourceSignature) {
         return node_handle_t{};
     }
     Type *own = nodeTypeOf(instance);
@@ -905,34 +850,32 @@ Builder::filledNameInType(node_handle_t node, Type *position, const GCT::node_pt
     if (declared == nullptr || !declared->hasExitType()) {
         return node_handle_t{};
     }
+    // The value's own type states the parameters it leaves to the position: a default the record
+    // fills is one of them (a `with` parameter the value bound is no longer one of its type's).
+    for (const auto &fill : fills) {
+        const size_t count = fill.isWith ? declared->withTypesCount() : declared->normTypesCount();
+        if (fill.index >= count) {
+            return node_handle_t{};
+        }
+    }
     const DeclarationDefaults *defaults = defaultsOfDeclaration(graph.get(), graph->funcType());
-    typecheck::DefaultPresence presence;
-    if (defaults != nullptr) {
-        for (const auto &slot : defaults->with) {
-            presence.with.push_back(slot.has_value());
-        }
-        for (const auto &slot : defaults->norm) {
-            presence.norm.push_back(slot.has_value());
-        }
-    }
-    std::vector<GCT::TypedTree::ResolutionRecord::FilledDefault> fills;
-    std::optional<GCT::TypedTree::ResolutionRecord::FilledDefault> refusal;
-    if (!typecheck::functionTypeFillsDefaults(
-            declared,
-            0,
-            tt::as_ptr<FunctionType>(position),
-            presence,
-            fills,
-            &refusal)) {
-        if (refusal.has_value()) {
-            reportFillMissingParameter(*refusal, declared, graph->name(), at);
-        }
-        return node_handle_t{};
-    }
-    if (fills.empty()) {
+    if (defaults == nullptr) {
         return node_handle_t{};
     }
     return filledValue(0, instance, declared, defaults, fills, at);
+}
+
+node_handle_t Builder::fillValueFromRecord(node_handle_t node, const GCT::node_ptr_t &at) {
+    const GCT::TypedTree::TypedNode *typed = typedRecordOf(at);
+    if (typed == nullptr || typed->resolution == nullptr) {
+        return node_handle_t{};
+    }
+    const GCT::TypedTree::ResolutionRecord &record = *typed->resolution;
+    if (record.status != GCT::TypedTree::ResolutionRecord::Status::Selected ||
+        record.filledDefaults.empty()) {
+        return node_handle_t{};
+    }
+    return fillValueFor(node, record.filledDefaults, record.selectedSourceSignature, at);
 }
 
 compile_graph_ptr_t Builder::singleGraphOfDref(const DraftGraphBuilder::DrefTarget &target) const {

@@ -1653,10 +1653,11 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         position = genericWithParameterAt(i);
                     }
                     if (position != nullptr && position->code() == TypeCode::Function) {
-                        if (node_handle_t filled =
-                                filledNameInType(node, position, inputs[i].expr)) {
+                        if (node_handle_t filled = fillValueFromRecord(node, inputs[i].expr)) {
                             inputs[i].node = filled;
                             types[i]       = valueTypeOf(nodeTypeOf(filled));
+                        } else {
+                            rejectFillWithoutDefault(inputs[i].expr);
                         }
                     }
                     continue;
@@ -1716,8 +1717,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         overloadValueFor(node, tt::as_ptr<FunctionType>(expected), inputs[i].expr);
                     if (chosen == nullptr) {
                         // The position's type leaves out trailing parameters the declaration does
-                        // not default: the mismatch names the parameter it cannot fill.
-                        rejectFillWithoutDefault(node, expected, inputs[i].expr);
+                        // not default: the record names the parameter it cannot fill.
+                        rejectFillWithoutDefault(inputs[i].expr);
                     }
                 }
                 if (chosen == nullptr && !boundWithArgs_.contains(node) && isDrefNode(targetNode) &&
