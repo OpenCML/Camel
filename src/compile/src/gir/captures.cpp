@@ -13,7 +13,9 @@
  * the link step (`linkCaptureSites`), in the same least fixpoint. In every case the caller
  * supplies the value of the same origin as the caller sees it, which may give the caller a
  * capture port of its own: captures travel up the call chain to the graph the value is computed
- * in, the root graph for a top-level value.
+ * in, the root graph for a top-level value. A graph a declaration check builds is detached from
+ * that chain by design; the walk ends there too and the port stands for the value while the
+ * checked body is built.
  */
 
 #include "builder.h"
@@ -96,11 +98,16 @@ node_handle_t Builder::captureInto(
     // handle rather than in the draft.
     // The root is the program's top level: it has no enclosing graph to hand a capture on to.
     // Its port stands for a value of a unit's top graph and the splice makes it a root node.
+    // A declaration check's graph is detached by design -- no owner, no subgraph link, no
+    // manifest row -- and no emitted graph reads it: the walk ends there too, and the port it
+    // makes stands for the captured value while the checked body is built and goes when the
+    // check does. The body the check builds, and the helper instances it carries (`jvp`'s lift,
+    // with the ruleset that lift names), read a top-level value of a module this way.
     if (const compile_graph_ptr_t outer = graph->outerGraph(); outer != nullptr) {
         (void)captureInto(outer, origin, name, capturingGraph);
     } else {
         GUARD(
-            graph.get() == program_->rootGraph_.get(),
+            graph.get() == program_->rootGraph_.get() || isDeclarationCheckGraph(graph),
             std::format(
                 "A captured value must belong to a graph that encloses the capturing one: node {} "
                 "of graph '{}' (#{}) is captured into graph '{}' (#{}), and the walk up from it "
