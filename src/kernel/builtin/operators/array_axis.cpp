@@ -36,6 +36,7 @@
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/axis.h"
 #include "camel/core/rtdata/bytes.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/type.h"
 #include "camel/core/type/composite/array.h"
@@ -305,11 +306,14 @@ slot_t __array_numel__(ArgsView &, ArgsView &norm, Context &) {
 }
 
 /// `array:elements`: the elements in row-major order as an array of one dimension. A contiguous
-/// array shares its data block.
+/// array shares its data block; a one-dimensional or non-compact one is the answer itself, and the
+/// answer takes a reference of its own because an operator result is owned.
 slot_t __array_elements__(ArgsView &, ArgsView &norm, Context &) {
     Array *input = norm.arrayValue(0);
     if (input->rank() <= 1 || !input->isCompact()) {
-        return toSlot(input);
+        const slot_t answer = toSlot(input);
+        retainReturnedValue(answer);
+        return answer;
     }
     const std::array<int64_t, 1> extents{static_cast<int64_t>(input->numel())};
     return toSlot(Array::view(input, extents, 0));
