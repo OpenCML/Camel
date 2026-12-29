@@ -1292,6 +1292,25 @@ static const runtime::Program *outlineRegionsAttempt(
                 found->second = common;
             }
         }
+        // A loop body is a segment's region, not the upload's: the body runs once per round, and a
+        // value defined outside the loop is the same in every round, so its upload is written
+        // where the loop runs, raised one level at a time through nested loops while the value's
+        // definition stays outside (docs/design/targets/gpu/values.cn.md 4: "a host value read by
+        // a segment is uploaded once"). It stops at an arm of a PICK: an arm runs only when it is
+        // taken, and a value read only in that arm is not uploaded for the arm that was not
+        // chosen. A value a round produces (a state's port, an operator's result) stays in the
+        // region that reads it, and downloads are not raised: what the host observes is read
+        // where the reader is.
+        const auto &view = control.graph();
+        for (auto &[value, where] : uploadControl) {
+            while (where != 0 && view.region(where).kind == camel::graph::RegionKind::LoopBody) {
+                const uint32_t around  = control.parentControl(where);
+                const uint32_t defined = control.controlOf(static_cast<rt::gc_node_ref_t>(value));
+                if (!control.within(around, defined))
+                    break;
+                where = around;
+            }
+        }
         if (device) {
             for (auto value : analysis.residency.uploads) {
                 const auto input     = static_cast<rt::gc_node_ref_t>(value);

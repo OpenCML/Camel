@@ -5635,6 +5635,7 @@ c32cddac41fc694f ok test/cases/modules/tiles/loop_boundaries.cml
 c8b5b047ee3326f1 ok test/cases/modules/tiles/loop_device.cml
 b16d0ce4f810e1e3 ok test/cases/modules/tiles/loop_fault.cml
 d489ce1b39f006ba ok test/cases/modules/tiles/loop_inspect_closure.cml
+14990930d9875885 ok test/cases/modules/tiles/loop_invariant_upload.cml
 4edb8196d92933bf ok test/cases/modules/tiles/loop_multi_device.cml
 4ca1797753654f20 ok test/cases/modules/tiles/loop_nested_state.cml
 63a1094dfa3dfd0e ok test/cases/modules/tiles/loop_source.cml

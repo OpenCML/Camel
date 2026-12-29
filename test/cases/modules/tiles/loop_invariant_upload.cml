@@ -1,0 +1,42 @@
+/**
+ * A loop body is a segment's region, not the upload's (docs/design/targets/gpu/values.cn.md 4:
+ * "a host value read by a segment is uploaded once").
+ *
+ * `repeated` writes its operators in a `#on(tiles::gpu(0))` scope and its rounds in a `for` loop
+ * over a range, so the loop is not lowered whole and the operator in its body is a segment of the
+ * loop body. The invariant `bias`, defined outside the loop, is read by that segment: its upload
+ * is written where the loop runs, once, before the first round. The loop's state is produced by a
+ * round, so its upload stays in the loop body: it is what the first round needs and no later
+ * round does.
+ *
+ * `arm` reads `bias` only in the `if` arm `flag` selects: the upload stops at that arm, so the arm
+ * that was not taken runs no upload. Downloads are not raised with an upload: the loop's value is
+ * read after the loop, so its download stays in the scope's body after it, and the arm's result
+ * is downloaded in the arm that wrote it.
+ *
+ * `mode` picks one function per run so a profile counts that function's transfers alone:
+ * 0 `repeated`, 1 `arm` with the `flag` given.
+ */
+
+import tiles
+
+import { reshape, sum } from tensor
+
+#on(tiles::gpu(0))
+func repeated(x: f32[3], bias: f32[3], steps: int) => f32[3] {
+    let ys = loop y = x for k in (0 .. steps) do y + bias
+    return ys->last
+}
+
+#on(tiles::gpu(0))
+func arm(flag: bool, x: f32[3], bias: f32[3], steps: int) => f32[3] {
+    let ys = loop y = x for k in (0 .. steps) do (if flag then y + bias else y)
+    return ys->last
+}
+
+func main(steps: int, mode: int = 0, flag: bool = false) sync {
+    let x = reshape<[3]>([1.0, 2.0, 3.0] as f32[])
+    let bias = reshape<[3]>([10.0, 20.0, 30.0] as f32[])
+    if mode == 0 then println(sum(repeated(x, bias, steps)))
+    if mode == 1 then println(sum(arm(flag, x, bias, steps)))
+}
