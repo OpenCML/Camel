@@ -18,3 +18,8 @@ id = "C-1216-1169"
 do = "④泛型/重载按组首次查名才解析：单位体的泛型与重载成员首次被查名时才解析，不做整组预解析；读侧按记录事实的引用取。"
 done = "p_opt/p_rules/p_multi 热命中单位词法、语法、检查、建树四段为 0；④按名查的逐个列出（到 0 或列清）；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/merge-tree。"
 after = ["C-1216-1128"]
+
+[[card]]
+id = "C-1216-1186"
+do = "图块 3.5 的拒读期望没跟上：test/tools/unitcache/main.cpp 还期望 'reads 3.4'，尖上实得 3.5 → tools.unitcache.body_bytes_survive_a_write_and_a_read 表外红（1040 只升了块格式）。"
+done = "期望与块版本对齐（随 3.6 升版即 'reads 3.6'），该条绿；对 401 表 NEW 0；规则 29 单列原文/新文/依据。"

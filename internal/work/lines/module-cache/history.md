@@ -815,3 +815,7 @@
 ## 2026-12-30T06:52+08:00 批 43 落 `ce9da832b14b`：1040 落，卡关
 - **落点** `ce9da832b14bd3a6cc520e22a37973d7dd9dd176`（tree `09034cd7d164`；parents `b95dd6c7ac42`＋`1d880bc1f249`）；merge-batch `merged 3` 含 1040 `7bb2eb4a17ec`、`builds 1, 1088.2 s`、`BATCH_EXIT=0`。
 - 1040（枝 `lane/C-1216-1040-output-closure-one`，`040def3bf9`）：产出封闭（一）常量与类型——常量区唯一入口 `materializeStaticValue`＋空值先于类型/tag 8 枚举/格式 3.5；稳定描述写读成对 `StableOtherTypeHooks`；`staticConstantOutsideTable`＋`semantic UnitOutputOutsideTheTable 0x1001C8 warn`（registry 390 codes）；点名 run `7884` 116/114/2（2 红全 400 表→NEW 0）；`module_cache_*` 24 份全过；checks 5 run 0 failed；规则 29 五、规则 30 三；**图块格式升 3.5**（1135 随后须升 3.6）。**C-1216-1040 已关**。
+
+## 2026-12-30T07:30+08:00 卡 C-1216-1186 开：图块 3.5 的 unitcache 拒读期望没跟上；卡表 `2026-12-30-promotion-reds-cards.tsv` 立
+- **表外红（尖上、非任何车道）**：`tools.unitcache.body_bytes_survive_a_write_and_a_read` FAIL——期望 `block version 3.2; this build reads 3.4`，实得 `reads 3.5`（lane-fmt 在 1159 probe5 里点名）。来源：1040（批 43）把图块格式升 3.5、`test/tools/unitcache/main.cpp:1539` 的拒读期望没跟（1040 交回规则 29 五条漏了这一处）；401 层（`3de43bfdd8`）该条绿、401 表无此名 → 402 层会是新红。1135 枝（`58f1291e08`）已把该行改 `reads 3.6`（随 3.6 升版）→ 1135 落点后自然转绿。
+- **开卡 C-1216-1186**（module-cache 线，`lines.mjs add`）：do＝图块 3.5 拒读期望没跟上（main.cpp 期望 3.4 实得 3.5，表外红）；done＝期望与块版本对齐（随 3.6 升版）、该条绿、对 401 表 NEW 0、规则 29 单列。**卡表** `internal/reports/2026-12-30-promotion-reds-cards.tsv` 以 12-29 表为底＋本行（`tools.unitcache\tbody_bytes_survive_a_write_and_a_read\tC-1216-1186`）——402 若先于 1135 落点起，该行认领它。
