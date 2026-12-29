@@ -1,0 +1,15 @@
+/**
+ * The same binding as `alias_tensor_covers_its_own_names`, with a name only the tensor library
+ * exports: `tensor` names the helper the program imported, so `tensor::numel` is not a name of
+ * that module and is refused. A `+` over numeric arrays in the program does not add the tensor
+ * library under that name.
+ */
+import other_tensor as tensor
+
+func main() sync {
+    let a: int[] = [1, 2, 3]
+    let b: int[] = [4, 5, 6]
+    let c = a + b
+    println('sum', c, 'scale', tensor::scale(2))
+    println('numel', tensor::numel(c))
+}

@@ -259,6 +259,9 @@ class Module : public std::enable_shared_from_this<Module> {
     std::vector<ImportSite> importSites_;
     /// Every import statement of a module, as it was written (see noteImportFact).
     std::vector<ImportFact> importFacts_;
+    /// The modules whose interface this one reads without importing them, in the order they were
+    /// first read (see noteInterfaceRead).
+    std::vector<std::shared_ptr<Module>> interfaceReads_;
     /// Where each type this module declares was declared: the reference it was declared under in
     /// this module (see visitTypeDecl) to the origin of the declaration's name. The compiler
     /// fills it as it declares the types; the language server reads it to answer where a type
@@ -413,6 +416,25 @@ class Module : public std::enable_shared_from_this<Module> {
         size_t tokenEnd);
     /// Every import of a module this module has, in the order they were written.
     const std::vector<ImportSite> &importSites() const { return importSites_; }
+    /// Records that this module reads `mod`'s interface without importing it: the operators of a
+    /// numeric array are the ones the module that declares them exports (design principles 7.7),
+    /// so a unit that uses one reads that module's interface for the operator group; none of its
+    /// names, namespaces or default references is brought in, and no import site is noted. The
+    /// read is a dependency of the unit (its closure and its cache key) like an import, and a
+    /// recorded unit replays it the same way.
+    void noteInterfaceRead(const std::shared_ptr<Module> &mod);
+    /// The modules whose interface this module reads without importing them, in the order they
+    /// were first read.
+    const std::vector<std::shared_ptr<Module>> &interfaceReads() const { return interfaceReads_; }
+    /// The operator group `group` names in the modules whose interface this module reads, in the
+    /// order they were first read: the group a numeric array's operators belong to (design
+    /// principles 7.7). A read module without that group is skipped.
+    std::vector<oper_group_ptr_t> readOperatorGroups(const std::string &group) const;
+    /// The modules this module depends on: the ones it imports, in the order written, then the
+    /// ones whose interface it reads (see noteInterfaceRead), in the order first read. The
+    /// dependency graph, a unit's import closure, the unit order and the program's import rows
+    /// are all read from this one list.
+    std::vector<const Module *> dependencyModules() const;
     /// Records an import statement with what it binds (see ImportFact).
     void noteImportFact(
         const std::string &fullPath, const std::string &asName,

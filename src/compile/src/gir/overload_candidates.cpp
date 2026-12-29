@@ -9,6 +9,7 @@
 
 #include "camel/compile/gct/tree.h"
 #include "camel/core/module/module.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/ref.h"
 #include "camel/core/type/resolver.h"
@@ -19,15 +20,8 @@
 #include <algorithm>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
-
-namespace camel::compile::gct {
-/// The namespace an import of the module at `path` binds when it writes no `as` (the GCT
-/// builder derives it from the path; the read that replays that import uses the same rule).
-Reference defaultImportNamespace(const std::string &path);
-} // namespace camel::compile::gct
 
 namespace camel::compile::gir {
 
@@ -197,65 +191,23 @@ bool sameSignatureShape(const FunctionType *a, const FunctionType *b) {
 /// on the module that implements them, `tensor`.
 constexpr const char *kArrayOperatorModule = "tensor";
 
-/// The groups whose members the language gives a numeric array (design principles 7.7): `+ - *
-/// / % ^`, unary `-`, the order comparisons and the element-wise `===` / `!==`. The tensor
-/// library's own functions (`@`, `sum`, `softmax`, ...) stay behind its import, and the core's
-/// groups a numeric array also takes part in (`==`, `!=`, `[]`, `for ... in`) belong to the core.
-bool numericArrayOperatorGroup(const std::string &group) {
-    static const std::unordered_set<std::string> kGroups = {
-        "__add__",
-        "__sub__",
-        "__mul__",
-        "__div__",
-        "__mod__",
-        "__pow__",
-        "__neg__",
-        "__lt__",
-        "__le__",
-        "__gt__",
-        "__ge__",
-        "__strict_eq__",
-        "__strict_neq__",
-    };
-    return kGroups.contains(group);
-}
-
-/// Whether `type` is an array of numbers: one of the eight integer widths, f32/f64 or the
-/// reduced floats. A `bool`, string, struct or enum array is not a numeric array. An element
-/// that is still a type variable is not answered here: the instance gives the element type and
-/// the operator lookup happens there.
-bool numericArrayType(Type *type) {
+/// Whether `type` is an array of numbers: one of the eight integer widths, f32/f64 or the reduced
+/// floats (`isNumericScalar`). A `bool`, string, struct or enum array is not one, and an element
+/// still a type variable is not answered here (its instance does). `mask` admits the bool array of
+/// a mask too: `!` over the mask is `!==`'s negation.
+bool arrayOperatorOperandType(Type *type, bool mask = false) {
     type = valueTypeOf(type);
-    if (type == nullptr || type->code() != TypeCode::Array) {
-        return false;
-    }
-    const auto *array = tt::as_ptr<ArrayType>(type);
-    Type *element     = array != nullptr ? array->elemType() : nullptr;
-    if (element == nullptr || containsTypeVar(element)) {
-        return false;
-    }
-    switch (element->code()) {
-    case TypeCode::Int8:
-    case TypeCode::Int16:
-    case TypeCode::Int32:
-    case TypeCode::Int64:
-    case TypeCode::UInt8:
-    case TypeCode::UInt16:
-    case TypeCode::UInt32:
-    case TypeCode::UInt64:
-    case TypeCode::Float32:
-    case TypeCode::Float64:
-    case TypeCode::BFloat16:
-    case TypeCode::Float16:
-        return true;
-    default:
-        return false;
-    }
+    const auto *array =
+        type != nullptr && type->code() == TypeCode::Array ? tt::as_ptr<ArrayType>(type) : nullptr;
+    Type *element = array != nullptr ? array->elemType() : nullptr;
+    return element != nullptr && !containsTypeVar(element) &&
+           (camel::core::type::isNumericScalar(element->code()) ||
+            (mask && element->code() == TypeCode::Bool));
 }
 
-bool numericArrayOperand(const type_vec_t &types) {
-    return std::any_of(types.begin(), types.end(), [](Type *type) {
-        return numericArrayType(type);
+bool arrayOperatorOperand(const type_vec_t &types, bool mask = false) {
+    return std::any_of(types.begin(), types.end(), [&](Type *type) {
+        return arrayOperatorOperandType(type, mask);
     });
 }
 
@@ -264,18 +216,19 @@ bool numericArrayOperand(const type_vec_t &types) {
 OverloadCandidates::OverloadCandidates(Builder &builder, const camel::core::module::Module &user)
     : builder_(builder), user_(user) {}
 
-void OverloadCandidates::bringInArrayOperatorModule(
+void OverloadCandidates::appendArrayOperatorCandidates(
     const camel::core::module::Module &user, const std::string &group,
-    const camel::core::type::type_vec_t &withTypes,
-    const camel::core::type::type_vec_t &normTypes) {
-    if (!numericArrayOperatorGroup(group) || builder_.context_ == nullptr) {
+    const camel::core::type::type_vec_t &withTypes, const camel::core::type::type_vec_t &normTypes,
+    std::vector<Candidate> &out) {
+    const bool mask = group == "__not__"; // `!==` is `!` of `===` on the bool mask
+    if ((!camel::core::isNumericArrayOperatorGroup(group) && !mask) ||
+        builder_.context_ == nullptr) {
         return;
     }
-    if (!numericArrayOperand(withTypes) && !numericArrayOperand(normTypes)) {
+    if (!arrayOperatorOperand(withTypes, mask) && !arrayOperatorOperand(normTypes, mask)) {
         return;
     }
-    // A written `import tensor`, or one an earlier call of this unit brought in: the unit
-    // already reads the module.
+    // A written `import tensor` already has these candidates below, with its names and namespace.
     for (const auto &site : user.importSites()) {
         if (site.mod != nullptr && site.mod->name() == kArrayOperatorModule) {
             return;
@@ -287,20 +240,14 @@ void OverloadCandidates::bringInArrayOperatorModule(
     if (module == nullptr || module.get() == &importer) {
         return;
     }
-    // The same records a written whole-module import makes (`gct::Builder::visitImport`): the
-    // import site, the fact its record replays, the default references the ambient operator group
-    // is merged from, and the namespace. They are what the unit's cache key and closure are read
-    // from, so the interface of the module is read by the unit as it is when it is imported.
-    const camel::source::origin_id_t nowhere = camel::source::kInvalidOriginId;
-    importer.noteImport(module, nowhere, 0, 0);
-    importer.noteImportFact(kArrayOperatorModule, "", {});
-    importer.importDefaultRefsFromMod(module);
-    importer.markImportedNamespaceFromMod(
-        camel::compile::gct::defaultImportNamespace(kArrayOperatorModule),
-        module,
-        nowhere,
-        0,
-        0);
+    // The candidates are the declaring module's operator group for this operator, read directly:
+    // the unit is recorded as reading that module's interface (its closure and its cache key
+    // count the read, and a recorded unit replays it), and no import site, name, namespace or
+    // default reference is written into the unit.
+    importer.noteInterfaceRead(module);
+    for (const auto &operatorGroup : importer.readOperatorGroups(group)) {
+        appendRuleGroup(out, operatorGroup, layerOf(module.get()));
+    }
 }
 
 void OverloadCandidates::setTemplateProvider(TemplateCandidateProvider provider) {
@@ -877,9 +824,6 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
     if (user.name().empty() || group.empty()) {
         return out;
     }
-    // Design principles 7.7: a numeric array's operators belong to the module that declares
-    // them, `tensor`, so a unit that uses one of them reads that module as an import does.
-    bringInArrayOperatorModule(user, group, withTypes, normTypes);
     // An operator DREF the compiler made (`view` lowers to `graph_of::<F>`) names a rule group
     // by its operator identity, not by a name any row of this module holds: read the group's
     // rules from the identity, as the graph builder's `operRef` branch reads the group itself.
@@ -975,6 +919,10 @@ std::vector<Candidate> OverloadCandidates::operatorCandidates(
             const int layer = overload.mod != nullptr ? layerOf(overload.mod.get()) : 2;
             appendEntity(out, &overload.overloads, layer);
         }
+        // Design principles 7.7: a numeric array's operators belong to the module that declares
+        // them, `tensor`, whose operator group is read for the call without importing the module
+        // (so nothing of it is among the imports above when no `import tensor` was written).
+        appendArrayOperatorCandidates(user, group, withTypes, normTypes, out);
         // An imported name written through an alias (`whole_sum`) reaches its source name's
         // overloads; the graph builder resolves the alias to that group, so the checker does too.
         for (const auto &[sourceModule, remoteName] :

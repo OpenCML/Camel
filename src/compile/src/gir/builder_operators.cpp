@@ -151,6 +151,25 @@ Builder::OperatorOverloads Builder::operatorOverloadsOf(const std::string &group
             set.ops = OperatorGroup::merged(group, std::move(resolvers));
         }
     }
+    // A numeric array's operators are those of the module that declares them (design principles
+    // 7.7): a unit that reads that module's interface gets its rule group here, after its own
+    // rules and its imports' and beside nothing else of the module. `!` over a mask is read so too.
+    if (module_ != nullptr &&
+        (camel::core::isNumericArrayOperatorGroup(group) || group == "__not__")) {
+        std::vector<std::pair<std::string, resolver_ptr_t>> resolvers(
+            set.ops->resolvers().begin(),
+            set.ops->resolvers().end());
+        for (const auto &readGroup : module_->readOperatorGroups(group)) {
+            for (const auto &overload : readGroup->resolvers()) {
+                if (std::ranges::none_of(resolvers, [&](const auto &have) {
+                        return have.first == overload.first && have.second == overload.second;
+                    })) {
+                    resolvers.push_back(overload);
+                }
+            }
+        }
+        set.ops = OperatorGroup::merged(group, std::move(resolvers));
+    }
     return set;
 }
 

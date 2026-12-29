@@ -1,0 +1,13 @@
+/**
+ * A numeric array's `+` reads the module that declares the operator, `tensor`, for that operator
+ * alone; it is not an import of `tensor`. The name `tensor::zeros` after the sum is therefore a
+ * name of a module the unit never imported, refused like any other unwritten import.
+ */
+func main() sync {
+    let a: int[] = [1, 2, 3]
+    let b: int[] = [4, 5, 6]
+    let c = a + b
+    println(c->len())
+    let z = tensor::zeros::<int>([2, 3])
+    println(z->len())
+}
