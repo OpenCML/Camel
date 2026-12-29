@@ -576,3 +576,6 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-29T14:50+08:00 1132 甲型坐实：fold given 有 77–80、inline given 无；修在建 given 程序处
 - 探针 run `20261229_143700_24052_80cf`（fn-values @`317486a4e7` + 脏 `pass.cpp`/`draft_session.cpp`，build 47 s；`-vv … fold inline stats nop`）：fold given 55 含 77–80；inline given 43 不含；stderr `retain drops 'prelude::last<(int,int),pure>' id=77…80` 四行、末尾 introduced 77–80 `made=0 record=1` 与 `PassInternalError: … holds 4 graph(s) it was not given`。根因：fold 交付/retain 丢按名引用的 4 张，inline given 无而 `adoptProgram`(wholeTable) 又收进来。修法：只在「建 given 程序」一处统一口径；不撤 1084。
+
+## 2026-12-29T14:55+08:00 D-1229-125：期限改 18:00；修法先别定 wholeTable，先答哪张图/哪个名字/为何闭包没走到
+- 1084 撤回期限 16:00 → **18:00**；到点没有可合修复枝按 seat-1 方案撤。修法先别定 wholeTable（整表进给定会让每遍程序变大、图数/耗时涨、掩盖真分歧；同一图集一种算法：交付走真正用到的闭包，给定也走它）；先答：交付时哪张图的哪个名字引到 77–80；`reachable.cpp walkFunctionGraphs`（`holdClosureOf` 的走法，已走 `forEachNamedReference`）为何没走到那张图/那个名字（表不同 / `isImplBody` 被跳 / 死的静态槽一边算一边不算）；只有查实「给定本来就该是整张表」才用 wholeTable 并报三例之外图数与编译毫秒。`73f8390d94` 的两处（`graphEdges` 按 role 归边、`collectCommitClosure` 全 drafted 走 `forEachNamedReference`）不是 wholeTable，待答后定稿。
