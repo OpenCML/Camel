@@ -462,3 +462,8 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - merge-batch 落 8fd5dc9b4715（parents 479d63c83a 4d3eec4b7c；base 2d9e85a9ac57；builds 1、3383.4 s；total 3799.8 s；build 期间尖动了 11 笔无 build input，重合并后推送）；`git merge-base --is-ancestor 32c9f9387432 8fd5dc9b4715` rc=0。
 - 1129 交回（lane-fmt）：32 文件 +645/−131；四例按没导入拒绝、写没写 import 同路、1089 用例输出不变、冷热编译同判；D-1230-7 一：只解了文档冲突（`docs/internals/modules-units.cn.md`），按旧读数 run10 5432/5404/8/19，NEW 0 对 397，checks 27 run 0 failed。
 - 卡 C-1216-1129 已随落点关（commit=落点）；批 38 = 1164 + 1152 起。
+
+## 2026-12-30T05:48+08:00 1142 只读定位（已落、无改动）与 1155/1159
+- **1142**（lane-p6-audit）：8247「typecheck: prefer the operator overload that takes the operands as written」与 1129 交回 patch 逐行同、已在 `8fd5dc9b47` 落；尖上 `resolveStage` operator 块即此版（`!fits[i].enteredOnly` 收窄、`exact.size()==1`）；尖上读数 `operator_overloads` 49/49（run `26396`，量在 `15ec96a495`）、ast-hashes 0、traces 1085、doc-links 0；探针 `std::nvm` 证 356（程序按写定方式胜族规则、泛型参与、`!` 不靠名）。按「已落、无改动」交回。
+- **1155**（lane-prl-each，1181 交回后接）：P143 资源规则五处收口；枝 `lane/C-1216-1155-resource-rules`、树 `prl-each`；先报 ③ 在现尖红不红。
+- **1159**（lane-fmt）：probe2（旧底 c96，诊断）兜底 61 条 = NoMatchN 30（recordNoMatch）、NoMatch0 3（p29/p33 using-block）、Undecided 28（15 args＋5 condition＋8 `inline_argument_effect first`，后者由 probe 树残留 debug::print(9) 引起）；using-Undecided 0、no-typed 0；using-block 3 条在 `a31fed0ae0` 修（FunctionUsingGuard/NamespacePathGuard 读函数声明的 `Tree::usingsOf`，同 builder 一路）；换底 `500a496a67`→`7ef8970cc7`、树净、probe3 起。判词：NoMatchN/Undecided 要变检查器明确错或选定，兜底入口计数在新尖全层到零才删三段选择。
