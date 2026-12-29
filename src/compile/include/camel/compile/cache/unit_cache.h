@@ -299,6 +299,8 @@ struct UnitCacheWrite {
     std::string detail;
 };
 
+class UnitCacheImages;
+
 /// Writes the container for `keys`, `record` and the unit's own bytes at `unitCachePath`: under the
 /// cache root when one was named, `__cmc__/<stem>.cmc` beside the source otherwise, through a
 /// temporary file renamed over the old one, so that a reader never sees a half-written container
@@ -306,10 +308,15 @@ struct UnitCacheWrite {
 ///
 /// A container already on disk that holds exactly the bytes this write would write (the header,
 /// the record and the body) is not rewritten: the answer says the container is there, the file and
-/// its time stay as they are, and the source's write epoch does not move. A unit rebuilt to the
-/// same record and body therefore leaves the file it found, where a rewrite would have moved the
-/// file's time for no change and made the next read compare the source's content digest where the
-/// unchanged time alone would have kept it unread.
+/// its time stay as they are, and an image the caller holds for the source stays valid. A unit
+/// rebuilt to the same record and body therefore leaves the file it found, where a rewrite would
+/// have moved the file's time for no change and made the next read compare the source's content
+/// digest where the unchanged time alone would have kept it unread.
+///
+/// `images` is the context's set of container images (`UnitCacheImages`), when the caller keeps
+/// one. A write that replaces the container on disk drops the source's image, so the next read of
+/// the unit opens the file again; the caller's own context is the only one whose images the write
+/// touches, and a write that found the bytes already there drops nothing.
 ///
 /// `body` is the unit body as `unit_body.h` formats it, and it is written after the record; an
 /// empty one writes `payload 0`, which is a container with a record and no unit. A body that is not
@@ -320,8 +327,9 @@ struct UnitCacheWrite {
 /// right answer either way, a cache that cannot be written is a miss next time, and a run may not
 /// fail over an optimization's bookkeeping. The switch covers both sides -- with it off nothing is
 /// read and nothing is written.
-UnitCacheWrite
-writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::string &body = {});
+UnitCacheWrite writeUnitCache(
+    const UnitCacheKeys &keys, const UnitRecord &record, const std::string &body = {},
+    UnitCacheImages *images = nullptr);
 
 /// Whether a container written under `keys` would ever be read back, and when it would not, the one
 /// sentence naming the key that stops it. A writer asks this before it writes: a container whose
@@ -446,7 +454,8 @@ struct UnitCacheImage;
 
 /// The containers a run has already read, one image per source, so that a unit's container is read
 /// from the file and its record and body are decoded once (`docs/design/modules/cache.cn.md` §4).
-/// A run keeps one of these and hands it to every `readUnitCache` it makes; a read handed no images
+/// The images are the compile state of one `Context`: the context keeps them, and the graph
+/// builders of every program it compiles read and write the same set. A read handed no images
 /// keeps the old behaviour -- one file, one record decode and one body decode per call -- which is
 /// what a tool asking a container one question wants.
 ///
@@ -457,9 +466,10 @@ struct UnitCacheImage;
 /// once per image: `cache.record.reads` counts the file reads, `cache.record.decoded` the record
 /// decodes and `cache.body.decoded` the body decodes.
 ///
-/// A container this run writes is never answered from an image made under the write's own epoch:
-/// every successful `writeUnitCache` moves that source's epoch and an older image is read again the
-/// next time it is asked, so a unit written and then asked about is not served a stale answer.
+/// A container this context writes is never answered from an image made before it: the successful
+/// write drops the source's image (`forget`), so the next read of the unit opens the file again. A
+/// write in another context touches that context's images only: the images belong to the context,
+/// and so does the evidence about which files it wrote.
 ///
 /// One compile is one thread, and the images are that thread's: they are not locked.
 class UnitCacheImages {
@@ -471,8 +481,9 @@ class UnitCacheImages {
     UnitCacheImages(const UnitCacheImages &)            = delete;
     UnitCacheImages &operator=(const UnitCacheImages &) = delete;
 
-    /// Drops the image of `source`, so the next read of it reads the file again. A container this
-    /// run writes needs no call: its write moved the source's epoch already.
+    /// Drops the image of `source`, so the next read of it reads the file again. A write through
+    /// `writeUnitCache` that replaced the container drops it for the source it wrote; a container
+    /// written some other way is dropped here.
     void forget(const std::string &source);
 
     /// Drops every image.

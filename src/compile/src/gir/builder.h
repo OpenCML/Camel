@@ -124,6 +124,22 @@ class Builder : public std::enable_shared_from_this<Builder> {
     camel::core::module::ProgramExports &exports() { return *program_->exports_; }
     const camel::core::module::ProgramExports &exports() const { return *program_->exports_; }
 
+    /// The containers this context has read, one image per source: its bytes, its header fields and
+    /// -- once a read asked for them -- its decoded record and body. The table is the context's
+    /// (`Context::unitCacheImages`), so every program the context compiles shares it and two
+    /// contexts share nothing; made on first use. Every read a unit's declaration, its imports and
+    /// its adoption make asks this table, so the container is read from the file once and its
+    /// record and body decoded once (`docs/design/modules/cache.cn.md` §4). A write through
+    /// `writeUnitCache` that replaces a container drops that source's image, so a read after the
+    /// write opens the file again without a call here.
+    camel::compile::cache::UnitCacheImages &unitCacheImages() {
+        std::shared_ptr<void> &slot = context_->unitCacheImages();
+        if (!slot) {
+            slot = std::make_shared<camel::compile::cache::UnitCacheImages>();
+        }
+        return *static_cast<camel::compile::cache::UnitCacheImages *>(slot.get());
+    }
+
     /// The context's registry of the drafts this builder and its unit builders made. The
     /// constructor makes this builder's registry the current one for its free helpers and
     /// restores the previous one when the builder is destroyed.
@@ -6549,14 +6565,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // library compiled afterwards, as a program of its own or into the program's tables,
         // reads its source as before.
         bool cacheEntryCompiling_ = false;
-        // The containers this program's build has read, one image a source: its bytes, its header
-        // fields and -- once a read asked for them -- its decoded record and body. Every read a
-        // unit's declaration, its imports and its adoption make asks this one table, so the
-        // container is read from the file once and its record and body decoded once
-        // (`docs/design/modules/cache.cn.md` §4). The unit builders and the encoder share it, as
-        // they share the cache state above; a write the run makes moves that source's epoch, so a
-        // read after the write reads the file again without a call here.
-        camel::compile::cache::UnitCacheImages unitCacheImages_;
         // Why a unit's declaration fell back to its source after the cache was asked, by the
         // stage that declined last (`cache.source.<why>`, cache.cn.md §4). Set by the declaration
         // readers and counted once when the source is read; a module no container answered for
@@ -6948,7 +6956,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool &cacheReadEnabled_                                = program_->cacheReadEnabled_;
     bool &cacheProgram_                                    = program_->cacheProgram_;
     bool &cacheEntryCompiling_                             = program_->cacheEntryCompiling_;
-    camel::compile::cache::UnitCacheImages &unitCacheImages_ = program_->unitCacheImages_;
 };
 
 } // namespace camel::compile::gir
