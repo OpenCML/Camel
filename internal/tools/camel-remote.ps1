@@ -5197,7 +5197,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
     # The console shows one line per checker and the run summarises them at the end; `checkfail` carries
     # the first deciding failure out of the stage, which the caller turns into the run's exit code.
     $checkBlocks = ''
-    $slotCheckBlocks = ''
+    $slotCheckEntries = @()
     # The commit the run's change is measured from, resolved here where the base branch exists; a row
     # that reads the change names it with `{base}`.
     $checkBaseSha = ''
@@ -5251,8 +5251,10 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         }
         $checkBlock = Get-CamelCheckerBlock -Name $checkName -Spec $checkerSpec `
             -VerifyTag $verifyTag -Jobs $Jobs -RemoteScratch $remoteScratch -ChangedBase $checkBaseSha
-        if ($checkerSpec.buildTree) { $slotCheckBlocks += $checkBlock } else { $checkBlocks += $checkBlock }
+        if ($checkerSpec.buildTree) { $slotCheckEntries += @{ name = $checkName; block = $checkBlock } } else { $checkBlocks += $checkBlock }
     }
+
+    $slotCheckBlocks = Get-CamelSlotCheckBlocks -Blocks $slotCheckEntries -RemoteScratch $remoteScratch
 
     # --- the gpu observation -------------------------------------------------
     # The shape of a `reportOnly` entry, for a thing that is not a checker: the plan run's output is
