@@ -342,7 +342,9 @@ struct RegionOpenerScope {
 slot_t FastVMSchedPass::invokeJitEntry(jit::JitEntryFn fn, Frame *frame, void *jitCtx) {
     CurrentPassScope currentPassScope(this);
     RegionOpenerScope regionOpenerScope(&openRegionOnFastVm);
-    return invokeOwnedJitFrame(fn, frame, jitCtx);
+    // The entry activation of a run (or of a host's chain): a fault that ends it is answered here,
+    // as the interpreter's `callBorrowed` answers for its entry activation.
+    return invokeOwnedJitFrame(fn, frame, jitCtx, true);
 }
 #endif
 
@@ -1592,10 +1594,23 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 
             _timer.pause();
             ++nestedCalls_;
-            const auto &result =
-                jitEnabled()
-                    ? invokeCallOrJit(entryPc, runtimeTarget, funcFrame, currentJitCtx_, callCount)
-                    : call(entryPc, funcFrame);
+            slot_t result = NullSlot;
+            try {
+                result = jitEnabled() ? invokeCallOrJit(
+                                            entryPc,
+                                            runtimeTarget,
+                                            funcFrame,
+                                            currentJitCtx_,
+                                            callCount)
+                                      : call(entryPc, funcFrame);
+            } catch (...) {
+                // A fault the callee hands up to this activation's call node is recorded by the
+                // dispatch's handler, which goes on in this activation: the call is no longer open
+                // then, and its count comes back before the handler runs.
+                --nestedCalls_;
+                _timer.resume();
+                throw;
+            }
             --nestedCalls_;
             _timer.resume();
 

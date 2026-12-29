@@ -1,0 +1,13 @@
+/**
+ * A loop whose body reads a value a fault took does not run; the `println` after the loop does
+ * not read it and runs.
+ */
+func main() {
+    let zero = 0
+    println('before')
+    let bad = 100 / zero
+    loop for x in [0] do {
+        println('in', bad)
+    }
+    println('after')
+}

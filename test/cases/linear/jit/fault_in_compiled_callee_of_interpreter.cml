@@ -1,0 +1,19 @@
+/**
+ * A compiled callee faults inside a caller the interpreter runs: the caller's call node takes the
+ * fault, the `println` of the call is not printed, and the `println` after it runs.
+ */
+func f(n: int) => int {
+    let zero = 0
+    let bad = 100 / zero
+    println('f mid', bad)
+    loop for x in [0] do {
+        println('f loop', x)
+    }
+    return n + 1
+}
+
+func main() {
+    println('before')
+    println(f(3))
+    println('after')
+}

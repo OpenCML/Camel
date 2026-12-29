@@ -1115,13 +1115,37 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// run of the interpreter enters it (`callBorrowed`): the code can pull a producer through a
     /// stream consumption the way the interpreter's loop events do.
     slot_t invokeJitEntry(jit::JitEntryFn fn, ctx::Frame *frame, void *jitCtx);
-    slot_t invokeOwnedJitFrame(jit::JitEntryFn fn, ctx::Frame *frame, void *jitCtx);
+    /// `rootActivation`: the frame is the activation this run (or this host chain) entered, so a
+    /// fault that ends it is reported (or, for a hosted pass, described) here instead of being
+    /// handed to a caller's call node.
+    slot_t invokeOwnedJitFrame(
+        jit::JitEntryFn fn, ctx::Frame *frame, void *jitCtx, bool rootActivation = false);
     /// The driver of framed code (x64::JitExitKind): runs `fn` on `frame` and does, for every
     /// exit the code takes, what the interpreter does for that bytecode, until the activation
     /// entered here has returned. Calls between framed graphs stay in this loop, on the
     /// interpreter's call stack (push / pop), and do not nest on the native stack.
-    slot_t runFramedJit(jit::JitEntryFn fn, ctx::Frame *frame, void *jitCtx);
+    ///
+    /// A fault a node of an activation takes is recorded at its node and the activation's
+    /// remaining bytecodes run on in the interpreter, as they do in a run without the JIT: the
+    /// compiled code's fault is the interpreter's fault, not the end of the activation.
+    slot_t
+    runFramedJit(jit::JitEntryFn fn, ctx::Frame *frame, void *jitCtx, bool rootActivation = false);
     bool jitFramedOf(camel::runtime::GCGraph *graph) const;
+    /// Whether the bytecode at `pc` in the frame's graph is an instruction of a node, and where
+    /// that node's instructions end: the table the interpreter's fault gate reads (gotovm.cpp,
+    /// `faultNodeAtPc`).
+    bool jitFaultNodeAtPc(
+        const ctx::Frame *frame, size_t pc, size_t &end, camel::runtime::gc_node_ref_t &node) const;
+    /// Records the fault compiled code reported in the JitContext at the node of its bytecode in
+    /// `cur` and returns the bytecode after that node's instructions. A fault no node takes (a
+    /// limit of the run, a diagnostic, memory) ends the activation here, at the bytecode's place.
+    size_t recordJitFaultAtNode(void *jitCtx, ctx::Frame *cur);
+    /// Runs the remaining bytecodes of `frame` from `startPc` in the interpreter, with `frame` as
+    /// the activation whose exit answers for the faults the frame holds. The activation's exit
+    /// throws its fault on (a PropagatedFault when not at a fault boundary, the boundary's
+    /// diagnostic at one); a tail call of compiled code comes back as that call (tailFn), and a
+    /// tail call of interpreted code replaces the faulted frame and runs to its end (a value).
+    CallResult runRemainderInInterpreter(ctx::Frame *frame, size_t startPc);
     /// Raises the located diagnostic of the fault compiled code recorded in the JitContext
     /// before it returned (`frame` is the frame it was entered on).
     [[noreturn]] void raiseJitFault(void *jitCtx, ctx::Frame *frame);

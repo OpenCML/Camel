@@ -1,0 +1,17 @@
+/**
+ * A write that computes a fault does not happen; the loop whose body reads the state waits on
+ * the write (a sync edge) and does not run; the `println` before the write and the one after the
+ * loop run.
+ */
+import state
+
+func main() {
+    let counter = state::ref(0)
+    let zero = 0
+    println('before')
+    state::set(counter, 100 / zero)
+    loop for x in [0] do {
+        println(state::get(counter))
+    }
+    println('after')
+}

@@ -1,0 +1,16 @@
+/**
+ * A fault in a plain body does not stop the work that does not read it: the `println` that
+ * carries the fault is not printed, the `println` before the fault and the loop that follows it
+ * do not read it and run, and the `println` after the loop runs. The loop makes the graph
+ * compiled code on jit.
+ */
+func main() {
+    let zero = 0
+    println('before')
+    let bad = 100 / zero
+    println('mid', bad)
+    loop for x in [0] do {
+        println('loop', x)
+    }
+    println('after')
+}

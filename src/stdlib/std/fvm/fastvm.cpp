@@ -1646,18 +1646,52 @@ void FastVMSchedPass::runFaultBoundaryCall(
 
 #if ENABLE_FASTVM_JIT
 
+namespace {
+
+/// The fault compiled code names by its fault kind, for the graph whose code raised it: the fault
+/// the interpreter's own instruction raises for the same case. `budgetLeft` and `nestedCalls` are
+/// the run's at the fault (`raiseJitFault` had them).
+RuntimeFault jitFaultOfKind(
+    x64::JitFaultKind kind, const std::string &graphName, size_t maxRecursionDepth,
+    size_t budgetLeft, size_t nestedCalls) {
+    switch (kind) {
+    case x64::JitFaultKind::DivisionByZero:
+        return RuntimeFault::make(RuntimeDiag::DivisionByZero);
+    case x64::JitFaultKind::MaxRecursionDepthExceeded:
+        return RuntimeFault::make(
+            RuntimeDiag::MaxRecursionDepthExceeded,
+            graphName,
+            maxRecursionDepth);
+    case x64::JitFaultKind::NativeStackExhausted:
+        return RuntimeFault::make(
+            RuntimeDiag::MaxRecursionDepthExceeded,
+            graphName,
+            camel::execute::nativeStackExhaustedDetail(
+                maxRecursionDepth - std::min(budgetLeft + 1, maxRecursionDepth) + nestedCalls));
+    default:
+        return RuntimeFault::make(
+            RuntimeDiag::RuntimeError,
+            std::format(
+                "compiled code reported an unknown fault ({})",
+                static_cast<uint32_t>(kind)));
+    }
+}
+
+} // namespace
+
 #if defined(_MSC_VER)
 __declspec(noinline)
 #elif defined(__GNUC__) || defined(__clang__)
 __attribute__((noinline))
 #endif
-slot_t FastVMSchedPass::invokeOwnedJitFrame(JitEntryFn fn, Frame *frame, void *jitCtx) {
+slot_t FastVMSchedPass::invokeOwnedJitFrame(
+    JitEntryFn fn, Frame *frame, void *jitCtx, bool rootActivation) {
     // Framed code has a driver of its own. What follows is for frameless code only: code that
     // calls nothing, keeps frames on the machine stack, and so must not have a safepoint of the
     // collector under it.
     fastVmSelectEntryOfJit(frame->graph(), fn);
     if (fastVmJitFramedOf(frame->graph())) {
-        return runFramedJit(fn, frame, jitCtx);
+        return runFramedJit(fn, frame, jitCtx, rootActivation);
     }
     slot_t *slots = frame->slotBase();
     // Slot 0 of a frame is always present: the kernel's frame layout reserves at least one storage
@@ -1693,9 +1727,44 @@ slot_t FastVMSchedPass::invokeOwnedJitFrame(JitEntryFn fn, Frame *frame, void *j
         throw;
     }
     camel::core::mm::detail::nativeCodeDepth.fetch_sub(1, std::memory_order_relaxed);
-    // Compiled code cannot throw: it reports a fault by returning with it recorded.
-    if (jc->faultKind != 0) [[unlikely]]
-        raiseJitFault(jitCtx, frame);
+    // Compiled code cannot throw: it reports a fault by returning with it recorded. A fault a node
+    // of this frame takes is recorded at its node and the rest of the activation runs in the
+    // interpreter, as a framed activation's does (runFramedJit); the activation is its own here,
+    // so its exit answers for the faults it holds.
+    if (jc->faultKind != 0) [[unlikely]] {
+        const size_t nodeEnd = recordJitFaultAtNode(jitCtx, frame);
+        try {
+            CallResult tail = runRemainderInInterpreter(frame, nodeEnd);
+            if (tail.tailFn != nullptr) {
+                // The remainder ended in a tail call of compiled code: that code is this
+                // activation's code now, and the root activation stays the one entered here.
+                return invokeOwnedJitFrame(
+                    reinterpret_cast<JitEntryFn>(tail.tailFn),
+                    tail.rootFrame,
+                    jitCtx,
+                    rootActivation);
+            }
+            // A tail call of interpreted code replaced the faulted frame and ran to its end: the
+            // fault went with the frame, and the value that returned is this activation's.
+            if (tail.rootFrame) {
+                fastVmFrameReturns(tail.rootFrame);
+                tail.rootFrame->releaseHeldCounts(true);
+                framePool_.release(tail.rootFrame);
+            }
+            return tail.result;
+        } catch (const camel::execute::PropagatedFault &passed) {
+            if (!rootActivation) {
+                throw;
+            }
+            throw camel::core::error::reportRuntimeFault(*context_, passed.fault, passed.site);
+        } catch (const camel::core::error::Diagnostic &diagnostic) {
+            if (rootActivation && camel::core::error::isIsolatedFault(diagnostic)) {
+                // A fault boundary's activation answers with the error value of its exit.
+                return camel::execute::faultToExitError(diagnostic);
+            }
+            throw;
+        }
+    }
     camel::execute::retainBorrowedGraphReturn(frame->runtimeGraph(), frame, result);
     if (framePool_.isActive(frame)) {
         fastVmFrameReturns(frame);
@@ -1730,32 +1799,149 @@ void FastVMSchedPass::raiseJitFault(void *jitCtx, Frame *frame) {
     // `releaseWithOpenLoops`).
     camel::execute::releaseWithOpenLoops(framePool_, frame, false);
     const RuntimeFault fault =
-        kind == x64::JitFaultKind::DivisionByZero ? RuntimeFault::make(RuntimeDiag::DivisionByZero)
-        : kind == x64::JitFaultKind::MaxRecursionDepthExceeded
-            ? RuntimeFault::make(
-                  RuntimeDiag::MaxRecursionDepthExceeded,
-                  graphName,
-                  maxRecursionDepth_)
-        : kind == x64::JitFaultKind::NativeStackExhausted
-            ? RuntimeFault::make(
-                  RuntimeDiag::MaxRecursionDepthExceeded,
-                  graphName,
-                  camel::execute::nativeStackExhaustedDetail(
-                      maxRecursionDepth_ - std::min(budgetLeft + 1, maxRecursionDepth_) +
-                      nestedCalls_))
-            : RuntimeFault::make(
-                  RuntimeDiag::RuntimeError,
-                  std::format(
-                      "compiled code reported an unknown fault ({})",
-                      static_cast<uint32_t>(kind)));
+        jitFaultOfKind(kind, graphName, maxRecursionDepth_, budgetLeft, nestedCalls_);
     throw reportRuntimeFault(*context_, fault, site);
+}
+
+bool FastVMSchedPass::jitFaultNodeAtPc(
+    const Frame *frame, size_t pc, size_t &end, camel::runtime::gc_node_ref_t &node) const {
+    end  = pc;
+    node = camel::runtime::kInvalidNodeRef;
+    if (frame == nullptr) {
+        return false;
+    }
+    const auto *graph = frame->runtimeGraph();
+    if (graph == nullptr) {
+        return false;
+    }
+    // The compiler's table for the graph whose code holds `pc`: a hosted image keeps its own, the
+    // same table the interpreter's fault gate reads (gotovm.cpp, `faultNodeAtPc`).
+    const camel::runtime::FastVmCodeEntry *entry = nullptr;
+    if (hostImage_ != nullptr) {
+        entry = hostImage_->compileEntryAtPc(graph, pc);
+    }
+    if (entry == nullptr) {
+        entry = camel::runtime::fastVmStateOf(*graph).entryAtPc(pc);
+    }
+    if (entry == nullptr || pc < entry->countedEntryPc) {
+        return false;
+    }
+    const size_t local = pc - entry->countedEntryPc;
+    const auto row     = entry->faultNodeAtPc.find(local);
+    if (row == entry->faultNodeAtPc.end() || row->second == camel::runtime::kInvalidNodeRef) {
+        return false;
+    }
+    size_t stop = local + 1;
+    for (;;) {
+        const auto next = entry->faultNodeAtPc.find(stop);
+        if (next == entry->faultNodeAtPc.end() || next->second != row->second) {
+            break;
+        }
+        ++stop;
+    }
+    node = row->second;
+    end  = entry->countedEntryPc + stop;
+    return true;
+}
+
+size_t FastVMSchedPass::recordJitFaultAtNode(void *jitCtx, Frame *cur) {
+    auto *jc                           = static_cast<JitContext *>(jitCtx);
+    const auto kind                    = static_cast<x64::JitFaultKind>(jc->faultKind);
+    const size_t pc                    = jc->faultPc;
+    size_t nodeEnd                     = 0;
+    camel::runtime::gc_node_ref_t node = camel::runtime::kInvalidNodeRef;
+    if (!jitFaultNodeAtPc(cur, pc, nodeEnd, node)) {
+        // Not a fault of a node: a limit of the run, a place the plan gave no node, or a
+        // diagnostic a helper reported. It ends the activation here, as compiled code has always
+        // ended it, at the bytecode's place in the graph.
+        raiseJitFault(jitCtx, cur);
+    }
+    if (kind == x64::JitFaultKind::PendingException) {
+        // What a helper caught: a fault a callee handed to an operator's node (with the place it
+        // was raised, which the node keeps as the fault's site), the operator's own fault, or
+        // something that is no fault of a node (raiseJitFault rethrows that).
+        try {
+            std::rethrow_exception(jc->pending);
+        } catch (const camel::execute::PropagatedFault &passed) {
+            jc->pending   = nullptr;
+            jc->faultKind = 0;
+            jc->faultPc   = 0;
+            camel::execute::recordFrameFault(*cur, passed.fault, passed.site, node);
+            return nodeEnd;
+        } catch (const RuntimeFault &fault) {
+            jc->pending   = nullptr;
+            jc->faultKind = 0;
+            jc->faultPc   = 0;
+            if (!camel::core::error::isIsolatableFault(fault.diag())) [[unlikely]] {
+                // A limit of the run is raised where the operator stood, as the interpreter
+                // raises it, not recorded at a node.
+                throw reportRuntimeFault(
+                    *context_,
+                    fault,
+                    makePcExecutionSite(
+                        context_->sourceContext(),
+                        cur,
+                        pc,
+                        0,
+                        "",
+                        ExecutionSiteKind::JitPc));
+            }
+            const auto site = camel::execute::makeNodeFaultSite(
+                context_.get(),
+                cur->runtimeGraph(),
+                node,
+                stackDepth_ + nestedCalls_);
+            camel::execute::recordFrameFault(*cur, fault, site, node);
+            return nodeEnd;
+        } catch (...) {
+            raiseJitFault(jitCtx, cur);
+        }
+    }
+    if (kind == x64::JitFaultKind::DivisionByZero) {
+        jc->faultKind   = 0;
+        jc->faultPc     = 0;
+        const auto site = camel::execute::makeNodeFaultSite(
+            context_.get(),
+            cur->runtimeGraph(),
+            node,
+            stackDepth_ + nestedCalls_);
+        camel::execute::recordFrameFault(
+            *cur,
+            RuntimeFault::make(RuntimeDiag::DivisionByZero),
+            site,
+            node);
+        return nodeEnd;
+    }
+    raiseJitFault(jitCtx, cur);
+}
+
+FastVMSchedPass::CallResult
+FastVMSchedPass::runRemainderInInterpreter(Frame *frame, size_t startPc) {
+    // The activation runs on in the interpreter with `frame` as the activation whose exit answers
+    // for its faults: the fault recorded at the node the compiled code left stands in the frame
+    // as the interpreter's own recording does, so the fault gate, the recording of a callee's
+    // fault at a call node and the canonical choice at the exit all apply unchanged. The call
+    // stack is the driver's: entries it pushed stay, and an activation whose exit hands a fault up
+    // (a PropagatedFault) leaves its caller's call node to record it, as this activation does for
+    // its own callee. A frame that holds a fault ends through the interpreter's exit, which throws,
+    // or in a tail call: of compiled code (tailFn) or of interpreted code, whose frame replaces the
+    // faulted one and runs to its end (a value). Both are for the caller of this function.
+    HostedResume resume;
+    resume.rootFrame       = frame;
+    resume.rootActiveFrame = frame;
+    resume.currFrame       = frame;
+    resume.pc              = startPc;
+    resume.stackDepthBase  = stackDepth_;
+    resume.nestedCallsBase = nestedCalls_;
+    return callBorrowed(startPc, frame, nullptr, &resume, false);
 }
 
 bool FastVMSchedPass::jitFramedOf(camel::runtime::GCGraph *graph) const {
     return fastVmJitFramedOf(graph);
 }
 
-slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) {
+slot_t
+FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx, bool rootActivation) {
     auto *jc                = static_cast<JitContext *>(jitCtx);
     const size_t depthBase  = stackDepth_;
     const size_t nestedBase = nestedCalls_;
@@ -1831,8 +2017,136 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
         callerEntryStack_[depth] = entry;
     };
 
+    // A value an activation the driver ended produced: it goes to the caller entry this driver
+    // pushed for the activation, as the return of a compiled activation does, and the driver is
+    // pointed at the caller's code; at the driver's root the value is the driver's result and is
+    // returned.
+    slot_t endedValue            = NullSlot;
+    bool endedWithValue          = false;
+    auto deliverActivationReturn = [&](slot_t value) -> std::optional<slot_t> {
+        if (stackDepth_ == depthBase) {
+            return value;
+        }
+        auto [callPc, caller]        = pop();
+        pc                           = callPc;
+        const Bytecode &callBytecode = bytecodes_[callPc];
+        const data_idx_t callResult  = callBytecode.result;
+        const slot_t settled         = camel::execute::finishCallResult(
+            value,
+            (callBytecode.flags & BytecodeHeader::kDropsResult) != 0,
+            caller);
+        writeCallSlot(caller, callResult, settled);
+        if (callResult != 0) {
+            // The pre-call rows ran when the call entered the callee; the rows at the call's
+            // position run here, where the call's value is born, as the interpreter's
+            // `leaveActivationWith` runs them (camel/execute/operator_call.h, `runNode`).
+            (void)camel::execute::runNode(
+                camel::execute::siteOfSlot(*caller, callResult, camel::execute::planOf(*caller)),
+                [&] { return settled; },
+                false);
+        }
+        cur    = caller;
+        curFn  = callerEntryStack_[stackDepth_];
+        resume = resumeStack_[stackDepth_];
+        return std::nullopt;
+    };
+
+    // Runs the remaining bytecodes of `activation` from `startPc` in the interpreter, with the
+    // activation as the one whose exit answers for the faults it holds (runRemainderInInterpreter).
+    // The interpreter hands an activation's fault to its caller's call node and runs that caller's
+    // remaining bytecodes on; the compiled callers this driver pushed are walked the same way: a
+    // fault that reaches the top of the driver's stack belongs to the activation the driver's root
+    // ended in and leaves the driver (`throw`), while every other activation's caller takes it at
+    // its call node and runs on in the interpreter too. A remainder that ends in a tail call of
+    // compiled code comes back as that call, which the driver takes as its next activation. A
+    // remainder that ends with a value does so after a tail call of interpreted code replaced the
+    // faulted frame, the fault going with it (gotovm.cpp, `label_TAIL`): the value is the
+    // activation's and is left in endedValue for the driver to deliver.
+    auto continueFaulted = [&](Frame *activation, size_t startPc) {
+        for (;;) {
+            cur = activation;
+            pc  = startPc;
+            try {
+                CallResult interpreted = runRemainderInInterpreter(activation, startPc);
+                if (interpreted.tailFn != nullptr) {
+                    cur    = interpreted.rootFrame;
+                    curFn  = reinterpret_cast<JitEntryFn>(interpreted.tailFn);
+                    resume = 0;
+                    return;
+                }
+                if (interpreted.rootFrame) {
+                    fastVmFrameReturns(interpreted.rootFrame);
+                    interpreted.rootFrame->releaseHeldCounts(true);
+                    framePool_.release(interpreted.rootFrame);
+                }
+                endedValue     = interpreted.result;
+                endedWithValue = true;
+                return;
+            } catch (const camel::execute::PropagatedFault &passed) {
+                if (stackDepth_ <= depthBase) {
+                    throw;
+                }
+                auto [callPc, caller]                  = pop();
+                size_t nodeEnd                         = 0;
+                camel::runtime::gc_node_ref_t callNode = camel::runtime::kInvalidNodeRef;
+                GUARD(
+                    jitFaultNodeAtPc(caller, callPc, nodeEnd, callNode),
+                    "A faulted activation returned to a bytecode that is not a node of its "
+                    "caller.");
+                camel::execute::recordFrameFault(*caller, passed.fault, passed.site, callNode);
+                activation = caller;
+                startPc    = nodeEnd;
+            }
+        }
+    };
+
+    // A fault a callee the driver started ended with (it ran as interpreted or frameless code):
+    // the caller entry the call pushed is on the driver's stack, and the call's node takes the
+    // fault, as the interpreter's return from a faulted callee takes it. The caller's remaining
+    // bytecodes run on in the interpreter; the activation adopted here is the one its end lands
+    // in. Throws when the fault reaches the driver's root (see continueFaulted).
+    auto takeFaultFromCallee = [&](const camel::execute::PropagatedFault &passed) {
+        auto [callPc, caller]                  = pop();
+        size_t nodeEnd                         = 0;
+        camel::runtime::gc_node_ref_t callNode = camel::runtime::kInvalidNodeRef;
+        GUARD(
+            jitFaultNodeAtPc(caller, callPc, nodeEnd, callNode),
+            "A faulted callee returned to a bytecode that is not a node of its caller.");
+        camel::execute::recordFrameFault(*caller, passed.fault, passed.site, callNode);
+        continueFaulted(caller, nodeEnd);
+    };
+
+    // As the interpreters: release what this driver holds and bring the call stack back to where
+    // it was entered. What it holds is every active frame at or above the frame it was entered
+    // with: every outer frame is below that frame, so anything still active above it was acquired
+    // during this driver's own run. The pool, not the driver's pushed entries, is the authority
+    // for that set. `cur` and `frameStack_` do not name every frame the driver holds: when a fault
+    // leaves a compiled callee, the interpreter's current frame can still be active above the
+    // deepest tracked frame without a live `frameStack_` entry (its inner handler pops that entry
+    // as it rethrows). Sorting such a partial list released a caller under its still-active
+    // callee. The pool is a stack, so take every active frame in the driver's range and release
+    // it highest first. The pool's own ordering assertion stays in force.
+    auto releaseDriverFrames = [&]() {
+        // A fault ends the activation while a chain it offered may still be running: wait for
+        // it while this activation's frames still exist, as the interpreter's unwind path does.
+        fastVmUnwindChains();
+        std::vector<Frame *> mine;
+        framePool_.foreach ([&](Frame *active) {
+            if (reinterpret_cast<uintptr_t>(active) >= reinterpret_cast<uintptr_t>(frame))
+                mine.push_back(active);
+        });
+        std::sort(mine.begin(), mine.end(), [](const Frame *left, const Frame *right) {
+            return reinterpret_cast<uintptr_t>(left) > reinterpret_cast<uintptr_t>(right);
+        });
+        for (Frame *held : mine)
+            camel::execute::releaseWithOpenLoops(framePool_, held, false);
+        stackDepth_  = depthBase;
+        nestedCalls_ = nestedBase;
+    };
+
     try {
         for (;;) {
+            endedWithValue = false;
             slot_t *slots  = cur->slotBase();
             // Slot 0 is the kernel's reserved activation-pointer word (see invokeOwnedJitFrame).
             slots[0]       = reinterpret_cast<slot_t>(cur);
@@ -1841,7 +2155,25 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
             slot_t result  = curFn(slots, jitCtx);
             if (jc->faultKind != 0) [[unlikely]] {
                 pc = jc->faultPc;
-                raiseJitFault(jitCtx, cur);
+                // Compiled code reported a fault. A fault a node takes is recorded at that node
+                // and the activation's remaining bytecodes run on in the interpreter, as they do
+                // in the interpreter when one of its own instructions faults; the faults that end
+                // an activation at once (a limit of the run, a diagnostic, memory) are raised by
+                // recordJitFaultAtNode as before. The activation's end then hands its fault on to
+                // the callers the driver pushed, one call node at a time.
+                const size_t nodeEnd = recordJitFaultAtNode(jitCtx, cur);
+                continueFaulted(cur, nodeEnd);
+                if (endedWithValue) {
+                    // The remainder ended the activation with a value: the fault went with the
+                    // frame a tail call replaced. The value is delivered as the activation's
+                    // return below.
+                    if (auto value = deliverActivationReturn(endedValue)) {
+                        return *value;
+                    }
+                    continue;
+                }
+                resume = 0;
+                continue;
             }
             const auto exitKind  = static_cast<x64::JitExitKind>(jc->exitKind);
             bool activationEnded = false;
@@ -1912,9 +2244,23 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         targetPlan,
                         callee,
                         false);
-                    if (auto value = startCallee(target, callee, entry, framedEntry)) {
-                        result          = *value;
-                        activationEnded = true;
+                    try {
+                        if (auto value = startCallee(target, callee, entry, framedEntry)) {
+                            result          = *value;
+                            activationEnded = true;
+                        }
+                    } catch (const camel::execute::PropagatedFault &passed) {
+                        // The callee ended with a fault (interpreted or frameless code): this
+                        // activation's call node takes it and its remaining bytecodes run on.
+                        if (stackDepth_ <= depthBase) {
+                            throw;
+                        }
+                        takeFaultFromCallee(passed);
+                        if (endedWithValue) {
+                            if (auto value = deliverActivationReturn(endedValue)) {
+                                return *value;
+                            }
+                        }
                     }
                     break;
                 }
@@ -1952,9 +2298,24 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     if (ownsClosureCaptures) {
                         callee->markClosureCapturesOwned();
                     }
-                    if (auto value = startCallee(target, callee, entry, framedEntry)) {
-                        result          = *value;
-                        activationEnded = true;
+                    try {
+                        if (auto value = startCallee(target, callee, entry, framedEntry)) {
+                            result          = *value;
+                            activationEnded = true;
+                        }
+                    } catch (const camel::execute::PropagatedFault &passed) {
+                        // The tail target ended with a fault (interpreted or frameless code). A
+                        // tail call replaced this activation, so the fault is the caller's call
+                        // node's -- if there is one inside this driver; at the root it leaves.
+                        if (stackDepth_ <= depthBase) {
+                            throw;
+                        }
+                        takeFaultFromCallee(passed);
+                        if (endedWithValue) {
+                            if (auto value = deliverActivationReturn(endedValue)) {
+                                return *value;
+                            }
+                        }
                     }
                     break;
                 }
@@ -2130,8 +2491,36 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                             callee,
                             false);
                         ++nestedCalls_;
-                        const slot_t value =
-                            invokeCallOrJit(targetEntryPc, target, callee, jitCtx, callCount);
+                        slot_t value = NullSlot;
+                        try {
+                            value =
+                                invokeCallOrJit(targetEntryPc, target, callee, jitCtx, callCount);
+                        } catch (const camel::execute::PropagatedFault &passed) {
+                            // The callee ran nested and ended with a fault: this activation's own
+                            // call node takes it, as the interpreter's inner handler records a
+                            // callee's fault at the node whose bytecode threw, and its remaining
+                            // bytecodes run on in the interpreter.
+                            --nestedCalls_;
+                            size_t nodeEnd = 0;
+                            camel::runtime::gc_node_ref_t callNode =
+                                camel::runtime::kInvalidNodeRef;
+                            GUARD(
+                                jitFaultNodeAtPc(cur, pc, nodeEnd, callNode),
+                                "A faulted callee returned to a bytecode that is not a node of its "
+                                "caller.");
+                            camel::execute::recordFrameFault(
+                                *cur,
+                                passed.fault,
+                                passed.site,
+                                callNode);
+                            continueFaulted(cur, nodeEnd);
+                            if (endedWithValue) {
+                                if (auto value = deliverActivationReturn(endedValue)) {
+                                    return *value;
+                                }
+                            }
+                            break;
+                        }
                         --nestedCalls_;
                         const slot_t settled = camel::execute::finishCallResult(
                             value,
@@ -2160,74 +2549,43 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
             if (!activationEnded) {
                 continue;
             }
-            // `result` is the value of an activation whose frame is released. Either it was
-            // the one this driver was entered for, or its caller is a framed activation that
-            // left for the call: store the result and continue behind the call.
-            if (stackDepth_ == depthBase) {
-                return result;
+            // `result` is the value of an activation whose frame is released.
+            if (auto value = deliverActivationReturn(result)) {
+                return *value;
             }
-            auto [callPc, caller] = pop();
-            pc                    = callPc;
-            const Bytecode &callBytecode = bytecodes_[callPc];
-            const data_idx_t callResult  = callBytecode.result;
-            const slot_t settled         = camel::execute::finishCallResult(
-                result,
-                (callBytecode.flags & BytecodeHeader::kDropsResult) != 0,
-                caller);
-            writeCallSlot(caller, callResult, settled);
-            if (callResult != 0) {
-                // The pre-call rows ran when the call entered the callee; the rows at the call's
-                // position run here, where the call's value is born, as the interpreter's
-                // `leaveActivationWith` runs them (camel/execute/operator_call.h, `runNode`).
-                (void)camel::execute::runNode(
-                    camel::execute::siteOfSlot(
-                        *caller,
-                        callResult,
-                        camel::execute::planOf(*caller)),
-                    [&] { return settled; },
-                    false);
-            }
-            cur    = caller;
-            curFn  = callerEntryStack_[stackDepth_];
-            resume = resumeStack_[stackDepth_];
         }
+    } catch (const camel::execute::PropagatedFault &passed) {
+        releaseDriverFrames();
+        // The activation the driver's root ended in handed its fault on: the run (or the host,
+        // for a hosted pass) answers for it as it answers for the interpreter's entry activation
+        // (gotovm.cpp, `handleFaultedReturn`).
+        if (hostImage_ != nullptr) {
+            throw camel::execute::describeFrameFault(
+                *context_,
+                camel::core::error::ActivatedFault{passed.fault, passed.site});
+        }
+        if (rootActivation) {
+            throw camel::core::error::reportRuntimeFault(*context_, passed.fault, passed.site);
+        }
+        throw;
+    } catch (const camel::core::error::Diagnostic &diagnostic) {
+        releaseDriverFrames();
+        // A fault boundary at the exit of the activation the driver was entered for answers with
+        // the error value of its exit, as the interpreter's `handleFaultedReturn` does; any other
+        // diagnostic was recorded where it was raised and leaves as it is.
+        if (rootActivation && camel::core::error::isIsolatedFault(diagnostic)) {
+            return camel::execute::faultToExitError(diagnostic);
+        }
+        throw;
     } catch (...) {
-        // As the interpreters: release what this driver holds, bring the call stack back to
-        // where it was entered, and pass the fault on; a fault that has no position yet gets
-        // the one of the bytecode the driver was at.
-        //
-        // What it holds is every active frame at or above the frame it was entered with: every
-        // outer frame is below that frame, so anything still active above it was acquired during
-        // this driver's own run. The pool, not the driver's pushed entries, is the authority for
-        // that set. `cur` and `frameStack_` do not name every frame the driver holds: when a fault
-        // leaves a compiled callee, the interpreter's current frame can still be active above the
-        // deepest tracked frame without a live `frameStack_` entry (its inner handler pops that
-        // entry as it rethrows). Sorting such a partial list released a caller under its
-        // still-active callee. The pool is a stack, so take every active frame in the driver's
-        // range and release it highest first. The pool's own ordering assertion stays in force.
-        Frame *siteFrame = cur;
-        // A fault ends the activation while a chain it offered may still be running: wait for
-        // it while this activation's frames still exist, as the interpreter's unwind path does.
-        fastVmUnwindChains();
-        std::vector<Frame *> mine;
-        framePool_.foreach ([&](Frame *active) {
-            if (reinterpret_cast<uintptr_t>(active) >= reinterpret_cast<uintptr_t>(frame))
-                mine.push_back(active);
-        });
-        std::sort(mine.begin(), mine.end(), [](const Frame *left, const Frame *right) {
-            return reinterpret_cast<uintptr_t>(left) > reinterpret_cast<uintptr_t>(right);
-        });
-        for (Frame *held : mine)
-            camel::execute::releaseWithOpenLoops(framePool_, held, false);
-        stackDepth_  = depthBase;
-        nestedCalls_ = nestedBase;
+        releaseDriverFrames();
         try {
             throw;
         } catch (const RuntimeFault &fault) {
             throw reportRuntimeFault(
                 *context_,
                 fault,
-                makePcExecutionSite(context_->sourceContext(), siteFrame, pc));
+                makePcExecutionSite(context_->sourceContext(), cur, pc));
         }
     }
 }
@@ -2398,6 +2756,66 @@ bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *j
     camel::core::mm::detail::nativeCodeDepth.fetch_add(1, std::memory_order_relaxed);
     const slot_t result = fn(block, jitCtx);
     camel::core::mm::detail::nativeCodeDepth.fetch_sub(1, std::memory_order_relaxed);
+    if (jc->faultKind != 0) [[unlikely]] {
+        // The callee's code reported a fault, kept at the callee's own bytecode in the callee's
+        // graph: the place it was raised. The caller's call node takes it as it takes the fault
+        // of a callee the interpreter ran (gotovm.cpp, `handleFaultedReturn`): the fault keeps the
+        // place it was raised in, and the caller's remaining nodes run on. The caller is compiled
+        // code, so the handed fault waits in the JitContext for the driver: a fault a node takes,
+        // or the diagnostic of one that ends the activation at once (a limit of the run, a
+        // reported diagnostic, memory).
+        const auto kind          = static_cast<x64::JitFaultKind>(jc->faultKind);
+        const size_t callPc      = static_cast<size_t>(&bc - bytecodes_.data());
+        const size_t calleePc    = jc->faultPc;
+        ExecutionSite calleeSite = camel::core::error::makeGraphExecutionSite(
+            context_->sourceContext(),
+            target,
+            stackDepth_ + nestedCalls_);
+        calleeSite.kind = camel::core::error::ExecutionSiteKind::JitPc;
+        calleeSite.pc   = calleePc;
+        if (auto sourceContext = context_->sourceContext()) {
+            calleeSite.cachedOrigin = sourceContext->debugMap().pcOrigin(target->id(), calleePc);
+        }
+        std::exception_ptr handed;
+        if (kind == x64::JitFaultKind::PendingException) {
+            // What a helper of the callee caught at its bytecode: a fault a callee of it handed
+            // up, the callee's own node fault, a diagnostic, or a failure of memory.
+            const std::exception_ptr pending = jc->pending;
+            try {
+                std::rethrow_exception(pending);
+            } catch (const camel::execute::PropagatedFault &passed) {
+                handed = std::make_exception_ptr(
+                    camel::execute::PropagatedFault(passed.fault, passed.site));
+            } catch (const RuntimeFault &fault) {
+                handed =
+                    camel::core::error::isIsolatableFault(fault.diag())
+                        ? std::make_exception_ptr(
+                              camel::execute::PropagatedFault(fault, calleeSite))
+                        : std::make_exception_ptr(
+                              camel::core::error::reportRuntimeFault(*context_, fault, calleeSite));
+            } catch (...) {
+                handed = pending;
+            }
+        } else if (kind == x64::JitFaultKind::DivisionByZero) {
+            handed = std::make_exception_ptr(
+                camel::execute::PropagatedFault(
+                    RuntimeFault::make(RuntimeDiag::DivisionByZero),
+                    calleeSite));
+        } else {
+            const RuntimeFault fault = jitFaultOfKind(
+                kind,
+                target->name(),
+                maxRecursionDepth_,
+                jc->depthBudget,
+                nestedCalls_);
+            handed = std::make_exception_ptr(
+                camel::core::error::reportRuntimeFault(*context_, fault, calleeSite));
+        }
+        jc->pending   = handed;
+        jc->faultKind = static_cast<uint32_t>(x64::JitFaultKind::PendingException);
+        jc->faultPc   = static_cast<uint32_t>(callPc);
+        return true;
+    }
     const slot_t settled = camel::execute::finishCallResult(
         result,
         (bc.flags & BytecodeHeader::kDropsResult) != 0,
@@ -2788,11 +3206,13 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame, bool rootActivation) {
 #if ENABLE_FASTVM_JIT
     if (result.tailFn != nullptr) {
         // The interpreted activation ended in a tail call of compiled code (it has returned
-        // from the native stack by now).
+        // from the native stack by now): the code runs as this activation, so a fault that ends
+        // it answers where the interpreted activation's own would (rootActivation).
         return invokeOwnedJitFrame(
             reinterpret_cast<JitEntryFn>(result.tailFn),
             result.rootFrame,
-            currentJitCtx_);
+            currentJitCtx_,
+            rootActivation);
     }
 #endif
     if (result.rootFrame) {

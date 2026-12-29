@@ -1,0 +1,24 @@
+/**
+ * A compiled callee (its loop makes it compiled code on jit) faults: the caller's call node takes
+ * the fault, the caller's node that reads the call is not printed, and the caller's loop and the
+ * `println` after it run.
+ */
+func g(n: int) => int {
+    let zero = 0
+    let bad = 100 / zero
+    println('g mid', bad)
+    loop for x in [0] do {
+        println('g loop', x)
+    }
+    return n + 1
+}
+
+func main() {
+    println('before')
+    let a = g(1)
+    println('a', a)
+    loop for x in [0] do {
+        println('main loop', x)
+    }
+    println('after')
+}
