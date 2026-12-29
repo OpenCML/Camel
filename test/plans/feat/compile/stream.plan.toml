@@ -1459,7 +1459,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.resource_join_arms_footprint"
-desc = "A branch's stream reaches the union of its arms: `choose` returns an open stream whose arms read `fs` and write the module-local `network`, `choose_loop` does the same through open loop producers, and `consume` reads a local branch between them. Every consumer `each` of a branch value reaches `read ambient fs; rmw ambient network; external` whether the selector is `true` or `false`."
+desc = "A branch's stream reaches the union of its arms: `choose` returns an open stream whose arms read `fs` and write the module-local `network`, `choose_loop` does the same through open loop producers, and `consume` reads a local branch between them. Every consumer `each` of a branch value reaches `read ambient fs; write ambient network; external` whether the selector is `true` or `false`."
 case = "../../../cases/compile/stream/resource_join_arms.cml"
 args = ["${case}", "test::resources"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

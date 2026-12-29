@@ -66,7 +66,7 @@ assert(capture.length === 0, "a captured value is not a cell: " + JSON.stringify
 
 [[tests]]
 name = "resources_effects"
-desc = "The resource plan's program, asked through both views of the one walk: a `var` parameter, a recursion through one, a closure writing a handle it captured and an ambient set all come out the same. The closure's captured handle is read as `rmw handle state::Ref capture 0 whole` on both; `main` reads the file system, the ambient rng and the console on both; no view adds an `rmw object (any)`."
+desc = "The resource plan's program, asked through both views of the one walk: a `var` parameter, a recursion through one, a closure writing a handle it captured and an ambient set all come out the same. The closure's captured handle is read as `rmw handle state::Ref capture 0 whole` on both; `main` reads the file system, reads and writes the ambient rng and writes the console on both; no view adds an `rmw object (any)`."
 case = "../../../cases/modules/resources/effects.cml"
 verify_script = """
 ({ input, assert }) => {
