@@ -1,0 +1,12 @@
+/**
+ * A helper module that uses a numeric array's `+` without importing `tensor`: the operators travel
+ * with the element type, and the module that declares them (`tensor`) is a read dependency of this
+ * unit, counted in its cache key and its closure.
+ */
+export func plus(a: int[], b: int[]) => int[] {
+    return a + b
+}
+
+export func count(a: int[], b: int[]) => int {
+    return (a + b)->len()
+}

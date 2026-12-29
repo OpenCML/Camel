@@ -1147,8 +1147,8 @@ bool Builder::importsClosureOf(const ModuleUnit &unit, std::vector<ImportClosure
         }
     };
     if (unit.module != nullptr) {
-        for (const auto &site : unit.module->importSites()) {
-            enqueue(site.mod.get());
+        for (const camel::core::module::Module *dependency : unit.module->dependencyModules()) {
+            enqueue(dependency);
         }
     }
     while (!pending.empty()) {
@@ -1166,8 +1166,8 @@ bool Builder::importsClosureOf(const ModuleUnit &unit, std::vector<ImportClosure
                  module->path(),
                  found->second.interfaceFingerprint,
                  found->second.arrangementFingerprint});
-            for (const auto &site : module->importSites()) {
-                enqueue(site.mod.get());
+            for (const camel::core::module::Module *dependency : module->dependencyModules()) {
+                enqueue(dependency);
             }
         } else {
             // A module the compiler is built with, not one of this program's units: its identity
@@ -2140,11 +2140,13 @@ std::string trimCatalogueRight(std::string text) {
 }
 
 /// One import statement the record carries: the path it names, its `as` name and the pairs of
-/// local and remote names it binds.
+/// local and remote names it binds. A `read` line names a module whose interface the unit reads
+/// without importing it (`Module::noteInterfaceRead`) and binds nothing.
 struct CatalogueImport {
     std::string fullPath;
     std::string asName;
     std::vector<std::pair<std::string, std::string>> refs;
+    bool interfaceRead = false;
 };
 
 bool parseCatalogueImport(const std::string &line, CatalogueImport &import) {
@@ -2159,6 +2161,10 @@ bool parseCatalogueImport(const std::string &line, CatalogueImport &import) {
         field += character;
     }
     fields.push_back(std::move(field));
+    if (fields.size() == 2 && fields[0] == "read") {
+        import = CatalogueImport{fields[1], {}, {}, true};
+        return true;
+    }
     if (fields.size() < 3 || fields[0] != "import" || (fields.size() - 3) % 2 != 0) {
         return false;
     }
@@ -5441,9 +5447,13 @@ bool Builder::prepareCatalogueImports(
         if (imported == nullptr) {
             return false;
         }
+        // A read is not an import: it binds no name and takes only the module's native operator
+        // group, so the module is not declared for it. Declaring it would turn a module the
+        // compiler carries (or a `tensor.cml` beside it) into a unit of this program, and the
+        // unit's closure would then name its interface where the record named only the module.
         if (auto target =
                 std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(imported);
-            target != nullptr && !target->compiling()) {
+            target != nullptr && !target->compiling() && !import.interfaceRead) {
             bool declaredBefore = false;
             try {
                 declaredBefore = target->compile(camel::core::module::CompileStage::Declared);
@@ -5491,8 +5501,8 @@ bool Builder::prepareCatalogueImports(
                      member->path(),
                      memberReading.record.interfaceFingerprint,
                      arrangementFingerprintOf(memberReading.record.effects)});
-                for (const auto &site : member->importSites()) {
-                    enqueue(site.mod.get());
+                for (const camel::core::module::Module *dependency : member->dependencyModules()) {
+                    enqueue(dependency);
                 }
             } else {
                 current.push_back(
@@ -5570,6 +5580,12 @@ bool Builder::noteCatalogueImports(
         const CatalogueImport &import                     = imports[i];
         const camel::core::module::module_ptr_t &imported = importedModules[i];
         if (imported == nullptr || imported.get() == module.get()) {
+            continue;
+        }
+        if (import.interfaceRead) {
+            // A read of that module's interface (Module::noteInterfaceRead) is not an import:
+            // it replays the read and binds no name.
+            module->noteInterfaceRead(imported);
             continue;
         }
         const std::size_t nsAt = import.fullPath.find("::");
@@ -7592,11 +7608,13 @@ void Builder::loadCachedUnitBodies(
 
 /// The import statements of a module as the record keeps them: one tab-separated line per
 /// statement, the path, the `as` name (empty when there is none) and each named ref's local name
-/// and the name taken from the module. The record renders the line with tabs escaped; the read
-/// before the source is parsed parses it back and replays the import without the AST.
+/// and the name taken from the module, then a `read` line per module whose interface the unit
+/// reads without importing it (`Module::noteInterfaceRead`). The record renders the line with
+/// tabs escaped; the read before the source is parsed parses it back and replays it without the
+/// AST.
 static std::vector<std::string> importFactLines(const camel::core::module::Module &module) {
     std::vector<std::string> lines;
-    lines.reserve(module.importFacts().size());
+    lines.reserve(module.importFacts().size() + module.interfaceReads().size());
     for (const camel::core::module::Module::ImportFact &fact : module.importFacts()) {
         std::string line = "import\t" + fact.fullPath + '\t' + fact.asName;
         for (const auto &[local, remote] : fact.refs) {
@@ -7606,6 +7624,11 @@ static std::vector<std::string> importFactLines(const camel::core::module::Modul
             line += remote;
         }
         lines.push_back(std::move(line));
+    }
+    for (const auto &read : module.interfaceReads()) {
+        if (read != nullptr) {
+            lines.push_back("read\t" + read->name());
+        }
     }
     return lines;
 }

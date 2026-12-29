@@ -2881,17 +2881,17 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // body is measured (resource_conflict.h).
     ResourceConflictScope conflictScope(*this);
 
-    // The modules in the order of their imports: a module after those it imports, except
-    // around a cycle of imports, where one of them comes first (its uses of the others build
-    // what it needs of them on demand).
+    // The modules in the order of their imports: a module after those it imports and those whose
+    // interface it reads, except around a cycle, where one of them comes first (its uses of the
+    // others build what it needs of them on demand).
     std::vector<ModuleUnit *> order;
     std::unordered_set<ModuleUnit *> seen;
     std::function<void(ModuleUnit &)> visitUnit = [&](ModuleUnit &unit) {
         if (!seen.insert(&unit).second) {
             return;
         }
-        for (const auto &site : unit.module->importSites()) {
-            if (auto it = program_->units_.find(site.mod.get()); it != program_->units_.end()) {
+        for (const camel::core::module::Module *dependency : unit.module->dependencyModules()) {
+            if (auto it = program_->units_.find(dependency); it != program_->units_.end()) {
                 visitUnit(*it->second);
             }
         }
@@ -3745,6 +3745,14 @@ void Builder::fillUnitManifest(
         ref.targetModule     = identityOfModule(site.mod.get(), site.mod->name());
         ref.targetUnitModule = ref.targetModule;
         ref.syntaxImport     = true;
+        manifest.imports.push_back(ref);
+    }
+    // A read of a module's interface is a dependency like an import, with no syntax import written.
+    for (const auto &read : unit.module->interfaceReads()) {
+        UnitManifest::ModuleRef ref;
+        ref.module           = moduleKey;
+        ref.targetModule     = identityOfModule(read.get(), read->name());
+        ref.targetUnitModule = ref.targetModule;
         manifest.imports.push_back(ref);
     }
     for (const auto &row : manifest.captureRoots) {

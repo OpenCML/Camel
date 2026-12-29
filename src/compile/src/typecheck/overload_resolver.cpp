@@ -3574,10 +3574,11 @@ Resolution resolveStage(
     }
     // An operator group's rules are one candidate to the call: a built-in or C++ group answers
     // with one rule, and the rules of all such groups are merged into one set (Builder::
-    // operatorOverloadsOf). A program overload exactly matching the arguments wins over a built-in
-    // or generic one when no built-in rule is exact, and a built-in exact rule is not displaced.
-    // This is now the one operator choice; a choice the rules above leave unclear stays ambiguous
-    // or undecided.
+    // operatorOverloadsOf). A program overload that takes the operands as written (it does not
+    // need them entered into its parameters) is more specific than a built-in rule that takes
+    // them only as members of a type family; it wins when no built-in rule is exact, and a
+    // built-in exact rule is not displaced. This is now the one operator choice; a choice the
+    // rules above leave unclear stays ambiguous or undecided.
     const auto exactForSignature = [&](const FunctionType *signature) {
         if (signature == nullptr || signature->normTypesCount() != effectiveSite.normArgs.size()) {
             return false;
@@ -3644,11 +3645,15 @@ Resolution resolveStage(
                 logical.push_back(rules.front());
                 std::ranges::sort(logical);
                 if (!builtinExact) {
+                    // The program overloads that take the operands as written: an operand that only
+                    // enters a parameter (`T?`, `T!`, a literal at another numeric type) is not
+                    // the parameter's type, so it is not the more specific one. A generic one
+                    // whose type parameters the operands bind is as written as a plain one.
                     std::vector<size_t> exact;
                     for (size_t index : logical) {
                         const Candidate &candidate = resolution.candidates[index];
                         if (candidate.form != Candidate::Form::OperatorRule &&
-                            !candidate.isGeneric() && exactForSignature(candidate.signature)) {
+                            !fits[index].enteredOnly) {
                             exact.push_back(index);
                         }
                     }

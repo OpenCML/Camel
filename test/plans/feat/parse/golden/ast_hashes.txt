@@ -1089,7 +1089,7 @@ a2b8884b587072c2 ok test/cases/compile/diag_render/sem_error_limit.cml
 21e10bb913c898ea ok test/cases/compile/diag_render/sem_failed_function.cml
 7fbbd90cc9f09698 ok test/cases/compile/diag_render/sem_failed_type.cml
 b1f23e77e933622d ok test/cases/compile/diag_render/sem_generic_decl_name.cml
-5cfbbb2090a93a79 ok test/cases/compile/diag_render/sem_generic_instance.cml
+9aa3ad6c375fe91e ok test/cases/compile/diag_render/sem_generic_instance.cml
 da640274d34b60ae ok test/cases/compile/diag_render/sem_import_errors.cml
 a8fc016a3181b08d ok test/cases/compile/diag_render/sem_independent.cml
 877056ce07c39a10 ok test/cases/compile/diag_render/sem_long_line.cml
@@ -1340,7 +1340,7 @@ a9e4e7588dcbd1dd ok test/cases/compile/generic_join/named_anonymous.cml
 71eb7e2aca963546 ok test/cases/compile/generics/dependent_names.cml
 8afd83b6f8c6ba31 ok test/cases/compile/generics/effects.cml
 2e462bab3e0c0af9 ok test/cases/compile/generics/err_as_value.cml
-3d6b74d542a341a5 ok test/cases/compile/generics/err_body.cml
+fb21cf4bbf81b550 ok test/cases/compile/generics/err_body.cml
 9cd61697e269d8f8 ok test/cases/compile/generics/err_count.cml
 34b29da3066fa951 ok test/cases/compile/generics/err_decl_name.cml
 fa116b13a39fa1c2 ok test/cases/compile/generics/err_decorated.cml
@@ -1583,6 +1583,8 @@ cad31b42908f4bb9 ok test/cases/compile/match_type_guard/guarded_arm_foreign.cml
 024f9b58ae151997 ok test/cases/compile/match_type_guard/guarded_arm_type.cml
 10dc998303450578 ok test/cases/compile/match_type_guard/shape_of_before.cml
 8199a237d0425a2e ok test/cases/compile/match_type_guard/value_argument_guard.cml
+875a4103e7f034f7 ok test/cases/compile/module_cache_array_read/lib.cml
+c44d3f7d0e2b7801 ok test/cases/compile/module_cache_array_read/main.cml
 e199707a5e79253a ok test/cases/compile/module_cache_capture_names/main.cml
 fdab8c0eaee72e13 ok test/cases/compile/module_cache_capture_names/one/lib.cml
 3091220c2938723a ok test/cases/compile/module_cache_capture_names/one/one.cml
@@ -5399,14 +5401,20 @@ c4092d8f2f330c07 ok test/cases/modules/tensor/whole_extrema_on_an_empty_tensor.c
 68af516f1265df14 ok test/cases/modules/tensor/whole_reduction_element_type.cml
 5fb43c1347fe60ca ok test/cases/modules/tensor/whole_reduction_rounding.cml
 30eea2174b84c308 ok test/cases/modules/tensor/with_after_norm.cml
+f42b7fe4b278596c ok test/cases/modules/tensor/array_operators/alias_tensor_covers_its_own_names.cml
+3ad8b3e67623c49b ok test/cases/modules/tensor/array_operators/alias_tensor_has_no_tensor_names.cml
 d21949139e0782ac ok test/cases/modules/tensor/array_operators/arith.cml
 52a67fc59e411d6a ok test/cases/modules/tensor/array_operators/broadcast.cml
 8f3deb36b978ff3e ok test/cases/modules/tensor/array_operators/div_zero.cml
 f9352923c25d82b5 ok test/cases/modules/tensor/array_operators/float_width.cml
 41a089854b470af2 ok test/cases/modules/tensor/array_operators/import_tensor.cml
+bcda3daf57944b84 ok test/cases/modules/tensor/array_operators/matmul_stays_behind_import.cml
 ace49749e83a5d70 ok test/cases/modules/tensor/array_operators/mixed_element_types.cml
 226ebdcfb38f759a ok test/cases/modules/tensor/array_operators/mod_zero.cml
+a5e00064cfaeaf0e ok test/cases/modules/tensor/array_operators/other_tensor.cml
 8403b742ee3940a9 ok test/cases/modules/tensor/array_operators/pow_zero.cml
+727ced2bcececd45 ok test/cases/modules/tensor/array_operators/unimported_tensor_name_after_use.cml
+b0ff4daf27f95a1a ok test/cases/modules/tensor/array_operators/unimported_tensor_name_before_use.cml
 17a31d547c85f2c3 ok test/cases/modules/tensor/array_operators/wrap.cml
 67295193c32263c1 ok test/cases/modules/tensor/axis_negative/dim_positions.cml
 dd437b62b2b8d53d ok test/cases/modules/tensor/axis_negative/layout_axis_negative.cml

@@ -5,6 +5,6 @@ func twice::<T>(x: T) => T {
 
 func main() sync {
     println(twice(21))
-    println(twice([1]))
+    println(twice([true]))
     println(twice(true))
 }
