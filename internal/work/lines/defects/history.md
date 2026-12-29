@@ -2409,3 +2409,9 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T21:44+08:00 关卡 C-1216-1146（66e2deeb9f）：396 全快层读数（pin 66e2deeb9f，new_reds=0 对 392）两例不在红表、unread 只 cpu_report_termination；转绿来自 prelude-hit 批（1375ffda5d）
 
 ## 2026-12-29T21:44+08:00 关卡 C-1216-1158（66e2deeb9f）：revert 0332d714b1 落 66e2deeb9f；396 全快层读数对 392：new_reds=0、new_crashes=0（117 条转绿，1146 四名绿）；1100 的新做法另见 C-1216-1159
+
+## 2026-12-29T22:40+08:00 1133 落 `e31240f397`（批 33 第一）：规则名当值读修好，626 在该尖接续
+- 枝 `lane/C-1216-1133-rule-name-value` @ `08fc3a359861`（底 `5dae47f91e`；3 笔 6 文件 +69/-13）；批 33 落点 `e31240f397`（父 `575608c9e5` + `08fc3a359861`，tree `8bba3c3d4e`，`exit=0 end=22:38:32`，builds 1 / 215.9 s，生成物 regenerate 317.4 s，guards 0/0）。
+- 读数：新底 Release 67/67 四后端（run `58024`）；Debug `30d7` 两红是 1158 撤掉的 `0332` 路径（新底 Release 复绿，预期 67/0）；规则 29：唯一新期望 `rule_name_value` `expect_stdout_exact = "add_k\n42\n"`，无既有期望改动；规则 30：规则绑定 mark 只 FUNC 一处、`Rule` 值类型只 `ruleBindingValueType` 一处、tuple 文本只 `constasText` 一 walk、`declarationTypeOf` 一 helper 供四处。
+- 626 在该尖跑 Debug 27 条 counts（改前/改后）与两 plan Release → 交回排批 34。
+## 2026-12-29T22:39+08:00 关卡 C-1216-1133（e31240f397）：落 e31240f397（3 笔 6 文件 +69/-13）；新底 Release 67/67 四后端；Debug 旧红归 1158 撤的 0332；规则 29 新期望 1 条、无旧期望改；626 该尖跑 27 条。

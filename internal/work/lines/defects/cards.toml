@@ -16,11 +16,6 @@ done = "cube/linear 的 nvm、fvm 正确（grad_vjp_g_cube_scalar 四后端 12�
 after = ["C-1216-1029"]
 
 [[card]]
-id = "C-1216-1133"
-do = "Debug 下 stdlib 崩：ownFunctionValueType 把 DECL 送 ruleBinding（builder.cpp:2012 只记 FUNC）；Release 也漏：带 with 的规则名当值读没答 null。修：扫根时另看同名 FUNC 子节点，ruleBinding 真则答 null；DECL 不问、不另存标志。用例：let r=规则名＋函数名当值读。"
-done = "先在现尖 Release 报 `let r=规则名` 今日结果；修后带 with 规则名当值读 Release/Debug 都对（答 null）；普通函数名当值读不变；Debug 下 stdlib 全库恢复；626 在该尖跑 27 条 counts；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1145"
 do = "1132 回归：按名 callee 条目成 decl 边，draft_session.cpp:2638 callers 把按名调用者 markReencode。GraphEdge 加 byName，callers 里 byName 非 static 进 namedCallers 只 markReaches（static 照旧）；rule 边同；envtable 断言不动；叠 1134 枝同笔交。"
 done = "envtable 整份、opt.generic、trans.macro、opt.inline_cycle、graph_facts 全过；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
