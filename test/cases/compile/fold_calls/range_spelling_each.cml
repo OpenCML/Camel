@@ -1,0 +1,27 @@
+/**
+ * An `each` over the interval spelling `0..n` is a repetition the build can count out, so a
+ * pure function that writes it folds where a constant is required: both a parameter and the
+ * constant `0..4` give the same four doubled values. The explicit `range(0, n, 1)` call keeps
+ * its own reading and gives the same array.
+ */
+
+func doubled_each(n: int) => int[] {
+    return (each for x in 0..n do x * 2) as int[]
+}
+
+func doubled_each_constant() => int[] {
+    return (each for x in 0..4 do x * 2) as int[]
+}
+
+func doubled_each_range(n: int) => int[] {
+    return (each for x in range(0, n, 1) do x * 2) as int[]
+}
+
+func main() sync {
+    let variable = static doubled_each(4)
+    let constant = static doubled_each_constant()
+    let explicit = static doubled_each_range(4)
+    println(len(variable), variable[0], variable[3])
+    println(len(constant), constant[0], constant[3])
+    println(len(explicit), explicit[0], explicit[3])
+}

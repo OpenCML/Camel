@@ -1451,65 +1451,89 @@ class ConstantEvaluator {
                 "a repetition over several names is not a value this evaluation reads");
         }
         const std::string name = node->eachElementName();
-        const data_ptr_t space = eval(node->eachSpace());
-        if (space == nullptr) {
-            fail(EvalProblem::Construct, {}, "the space of a repetition has no known value");
-        }
+        // `a..b` is the interval spelling: GCT carries it as the compiler's composition call,
+        // which the checker does not select as a call, so reading it through the call path asks
+        // for a selection that does not exist. The sequence reader a `static loop` uses reads the
+        // two bounds and builds the integers the interval names, constants and known names alike.
+        const GCT::node_ptr_t spaceNode = node->eachSpace();
         std::vector<data_ptr_t> elements;
-        if (const auto array = std::dynamic_pointer_cast<ArrayData>(space)) {
-            const auto *arrayType = array->type() != nullptr ? asArrayType(array->type()) : nullptr;
-            if (!array->resolved() || array->isRankZero() || arrayType == nullptr ||
-                arrayType->anyRank() || arrayType->rank() != 1) {
+        if (isIntervalExpr(spaceNode)) {
+            SequenceAdapter adapter(*this);
+            const std::optional<std::vector<int64_t>> integers =
+                staticLoopIntSequenceOf(spaceNode, adapter);
+            if (!integers.has_value()) {
                 fail(
                     EvalProblem::ArgumentNotConstant,
                     {},
-                    "the space of a repetition is not a resolved one-dimensional array");
+                    "the interval a repetition walks has no known integer ends");
             }
-            elements = array->raw();
-        } else if (const auto range = std::dynamic_pointer_cast<StructData>(space)) {
-            const auto *rangeType =
-                range->type() != nullptr && range->type()->code() == TypeCode::Struct
-                    ? tt::as_ptr<StructType>(range->type())
-                    : nullptr;
-            if (rangeType == nullptr || rangeType->size() != 3) {
+            for (const int64_t value : *integers) {
+                elements.push_back(std::make_shared<PrimaryData<int64_t>>(value));
+            }
+        } else {
+            const data_ptr_t space = eval(spaceNode);
+            if (space == nullptr) {
+                fail(EvalProblem::Construct, {}, "the space of a repetition has no known value");
+            }
+            if (const auto array = std::dynamic_pointer_cast<ArrayData>(space)) {
+                const auto *arrayType =
+                    array->type() != nullptr ? asArrayType(array->type()) : nullptr;
+                if (!array->resolved() || array->isRankZero() || arrayType == nullptr ||
+                    arrayType->anyRank() || arrayType->rank() != 1) {
+                    fail(
+                        EvalProblem::ArgumentNotConstant,
+                        {},
+                        "the space of a repetition is not a resolved one-dimensional array");
+                }
+                elements = array->raw();
+            } else if (const auto range = std::dynamic_pointer_cast<StructData>(space)) {
+                const auto *rangeType =
+                    range->type() != nullptr && range->type()->code() == TypeCode::Struct
+                        ? tt::as_ptr<StructType>(range->type())
+                        : nullptr;
+                if (rangeType == nullptr || rangeType->size() != 3) {
+                    fail(
+                        EvalProblem::ArgumentNotConstant,
+                        {},
+                        "the space of a repetition is not a resolved array or range");
+                }
+                int64_t ends[3] = {0, 0, 0};
+                for (size_t i = 0; i < 3; ++i) {
+                    const data_ptr_t field = range->get(std::string(rangeType->fieldName(i)));
+                    const std::optional<literal::Value> literal = literalOf(field);
+                    const std::optional<int64_t> integer =
+                        literal.has_value() ? literal->asInt64() : std::nullopt;
+                    if (!integer.has_value()) {
+                        fail(
+                            EvalProblem::ArgumentNotConstant,
+                            {},
+                            "the range a repetition walks has no integer ends and step");
+                    }
+                    ends[i] = *integer;
+                }
+                if (ends[2] == 0) {
+                    fail(
+                        EvalProblem::Construct,
+                        {},
+                        "the range a repetition walks has a step of 0");
+                }
+                for (int64_t value = ends[0]; ends[2] > 0 ? value < ends[1] : value > ends[1];) {
+                    elements.push_back(std::make_shared<PrimaryData<int64_t>>(value));
+                    if (ends[2] > 0) {
+                        if (value > std::numeric_limits<int64_t>::max() - ends[2]) {
+                            break;
+                        }
+                    } else if (value < std::numeric_limits<int64_t>::min() - ends[2]) {
+                        break;
+                    }
+                    value += ends[2];
+                }
+            } else {
                 fail(
                     EvalProblem::ArgumentNotConstant,
                     {},
                     "the space of a repetition is not a resolved array or range");
             }
-            int64_t ends[3] = {0, 0, 0};
-            for (size_t i = 0; i < 3; ++i) {
-                const data_ptr_t field = range->get(std::string(rangeType->fieldName(i)));
-                const std::optional<literal::Value> literal = literalOf(field);
-                const std::optional<int64_t> integer =
-                    literal.has_value() ? literal->asInt64() : std::nullopt;
-                if (!integer.has_value()) {
-                    fail(
-                        EvalProblem::ArgumentNotConstant,
-                        {},
-                        "the range a repetition walks has no integer ends and step");
-                }
-                ends[i] = *integer;
-            }
-            if (ends[2] == 0) {
-                fail(EvalProblem::Construct, {}, "the range a repetition walks has a step of 0");
-            }
-            for (int64_t value = ends[0]; ends[2] > 0 ? value < ends[1] : value > ends[1];) {
-                elements.push_back(std::make_shared<PrimaryData<int64_t>>(value));
-                if (ends[2] > 0) {
-                    if (value > std::numeric_limits<int64_t>::max() - ends[2]) {
-                        break;
-                    }
-                } else if (value < std::numeric_limits<int64_t>::min() - ends[2]) {
-                    break;
-                }
-                value += ends[2];
-            }
-        } else {
-            fail(
-                EvalProblem::ArgumentNotConstant,
-                {},
-                "the space of a repetition is not a resolved array or range");
         }
 
         Type *elementType = nullptr;
