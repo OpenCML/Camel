@@ -25,3 +25,8 @@ after = ["C-1216-1029"]
 id = "C-1216-1126"
 do = "examples 两例过期：accuracy.cml:39 \\\naive_softmax([m, 0.0])\\ float[] 对 \\32[...]\\；fibs.cml:11 \\perfms<runs>(func () => void …)\\ 对 \\() => int\\ 签名。按现行签名改对并让 examples.plan 收上（或注明不收）；不改语言规则。"
 done = "两例对现行编译器不再失配；examples.plan 收上两个文件（或注明不收）；检查器不改；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1133"
+do = "Debug 下 stdlib 全库编译崩：ownFunctionValueType 对 DECL 调 ruleBinding()（要求 FUNC）触发 gct/node.h:873 断言（12-27 6c71ca0127 起，b966/f924 都在，Release 看不出）。修：仅 FUNC 才调 ruleBinding()，加用例；落定后 626 在该尖跑 27 条 counts。"
+done = "Debug 下 stdlib 全库编译恢复；用例锁住 DECL 不调 ruleBinding；626 的 27 条改前/改后 counts 在该尖跑出并给消失行对照；guards/AST/traces；树净/枝尖/merge-tree。"

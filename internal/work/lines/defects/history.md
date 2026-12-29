@@ -2339,3 +2339,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-29T14:50+08:00 1123「二」只读结论：走 (a) 值半重造，等 1029 落点
 - 只传 code 到 `memberCallCaptures`（772–810）仍失败：答案调用 callee 是 `vjp(g)(w)` 的 Call、不是 Bind，`.1` 的 BIND 与捕获在 Vjp 闭包代码图 677 的出口；**定 (a)**＝把 A 的「重造答案调用→split→取 `.1` 线性成员」整段搬到值半、`linV` 作后半捕获端口（transpose 走 Port 分支，不补 call 规则）＝ D-1229-81 落点；不在解析器里另做捕获映射。等 1029 落点换底后实现、读 cube 12 / `jvp(jvp)` / `g` 捕获外层值。
+
+## 2026-12-29T15:10+08:00 626 被 Debug 全局断言挡住；开 C-1216-1133
+- 626 的 `-GcMode counts`（只认 Debug；`gc-mode.mjs:135` 要 site）在现尖跑不起来：**Debug 下 stdlib 全部库编译崩**（`Camel Debug Assertion Failed`）：`src/compile/include/camel/compile/gct/node.h(873) Node::check(kind_==expected)` ← `ruleBinding()` ← `type_checker.cpp:5234 ownFunctionValueType`（对 DECL 调 `ruleBinding()`，其开头 `check(NodeKind::FUNC)`）。改后终树 `92928d69a1` run `20261229_143428_52004_1fgd`：27 条 19 crash/8 skip/0 pass；b966 同 run `20261229_133504_66524_3nw3` 同样 19 crash/46 lib fail；代码来自 `6c71ca0127`（12-27），Release 不崩（断言编掉）→ 快车表看不出。
+- **裁**：开卡 **C-1216-1133**（defects；do/done 见卡）：`ownFunctionValueType` 仅 FUNC 才调 `ruleBinding()` + 最小用例；落定后 626 在该尖跑 27 条改前/改后 counts。**不采用** Release 口径（口径变更＋失 site 归因）；要改由决策者另裁。626 其他读数收：Release run `20261229_130627_71632_8gi5` 37 total/35 pass/0 fail/2 build-skip；9 探针（3 形态×nvm/fvm/jit）pass 且 stderr 无 `GC counts leak:`；3 对照实跑 pass leak=1/2/2；终树 ast-hashes/check-doc-links exit 0、process-traces 1094 既存、本段 0。**收尾期间不起 run**；新会话把 1133 排进（一行修），落定后 626 再交回。
