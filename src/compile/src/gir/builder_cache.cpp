@@ -1379,7 +1379,9 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
     // froze the interface its record states: its rows are that interface's declaration surface,
     // and the record's declared interface is the one the unit has until a lookup reads them
     // (units.cn.md 6). The interface, its fingerprint and the row count are the record's; none of
-    // the rows was parsed from the record's catalogue here.
+    // the rows was parsed from the record's catalogue here. The settled interface and the
+    // arrangement facts the record carries are published here as a declaration hit publishes
+    // them, so an importer whose key closure names this unit has both fingerprints.
     if (const auto pending = program_->pendingDeclaredInterfaces_.find(unit.module.get());
         pending != program_->pendingDeclaredInterfaces_.end()) {
         info.declaredInterfaceFingerprint = pending->second.fingerprint;
@@ -1387,6 +1389,10 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
         info.declaredReady                = true;
         info.declarationsTotal            = pending->second.rows;
         info.declarationsParsed           = 0;
+        info.interfaceFingerprint         = pending->second.interfaceFingerprint;
+        info.interfaceReady               = true;
+        info.arrangementFingerprint       = pending->second.arrangementFingerprint;
+        info.arrangementReady             = true;
         info.declaredDetail.clear();
         return;
     }
@@ -5261,9 +5267,11 @@ bool Builder::declareUnitFromCatalogueFacts(
         static_cast<PendingUnits *>(program_->pendingUnits_.get())->units[module.get()] =
             std::move(pendingUnit);
         ProgramState::PendingDeclaredInterface declaredInterface;
-        declaredInterface.bytes                            = record.declaredInterface;
-        declaredInterface.fingerprint                      = record.declaredInterfaceFingerprint;
-        declaredInterface.rows                             = declared.declarations.rows.size();
+        declaredInterface.bytes                  = record.declaredInterface;
+        declaredInterface.fingerprint            = record.declaredInterfaceFingerprint;
+        declaredInterface.rows                   = declared.declarations.rows.size();
+        declaredInterface.interfaceFingerprint   = record.interfaceFingerprint;
+        declaredInterface.arrangementFingerprint = arrangementFingerprintOf(record.effects);
         program_->pendingDeclaredInterfaces_[module.get()] = std::move(declaredInterface);
     }
     declareModule(module, *built, user->diagnostics());
@@ -5683,12 +5691,6 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     if (context_->mainModule() == unit.module || unit.module->path().empty() || unit.failed) {
         return false;
     }
-    if (unitDeclaresRules(unit)) {
-        // The rule heads and the operator URIs they resolve to are read from the declarations, not
-        // from a record: a rule-declaring unit is declared from its source, and only its body is
-        // what the cache answers (`readUnitFromTheCache`).
-        return false;
-    }
     if (!info.declaredReady || info.declaredInterfaceBytes.empty()) {
         return false;
     }
@@ -5710,6 +5712,13 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
         return false;
     }
     const camel::compile::cache::UnitRecord &record = reading.record;
+    // The rules the module declares were filed with its declarations, and the record carries
+    // them by identity: a record that lists a rule the module does not declare as it describes
+    // it, or lacks one it declares, is no answer for the declarations. Nothing is taken and the
+    // source build repeats the declaration and files the rules again.
+    if (const std::string ruleWhy = ruleRecordDetail(unit, record); !ruleWhy.empty()) {
+        return false;
+    }
     // The ambient prelude declared from its record's catalogue rows: the rows are its declarations
     // (the declared interface derived from them is checked against the record's below), its
     // functions are built where they are called from those declarations, and the body the record

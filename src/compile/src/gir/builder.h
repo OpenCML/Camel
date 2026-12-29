@@ -6607,11 +6607,16 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // The declared interface the record states for a unit whose declaration rows were left
         // pending (units.cn.md 6): the interface the unit froze while its rows are unread, so the
         // body build answers from the record's interface. The record's declared interface bytes
-        // and fingerprint, and the rows it states (the total the read-back reports).
+        // and fingerprint and the rows it states (the total the read-back reports), and the
+        // settled interface and arrangement fingerprints the record carries: an importer's key
+        // names the units its closure depends on by those two, and a pending unit publishes them
+        // from its record as a declaration hit does.
         struct PendingDeclaredInterface {
             std::string bytes;
             std::string fingerprint;
             std::size_t rows = 0;
+            std::string interfaceFingerprint;
+            std::string arrangementFingerprint;
         };
         std::unordered_map<const camel::core::module::Module *, PendingDeclaredInterface>
             pendingDeclaredInterfaces_;
