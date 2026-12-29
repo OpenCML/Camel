@@ -2313,3 +2313,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **1086 换底重读交回**见 module-cache/release 行；列批 24（pin `1a7cce38f9`）。
 - **1100 → lane-rule-engine-b**（dev，lane `lane/C-1216-1100-closeout-d`，worktree `count-mode`）：1047 第 4 步收尾 D；先只读清单（三段选择是哪三段、只为它活着的辅助函数、谁还在用、是否删到 1099 落点才空出来的）；1099 未落（lane-reds-448 读数），码等落点；读数 391 表。
 - **1084 分类转 1108**（lane-p6-audit）：64 GUARD = 记录依赖按值（kGraphRefCallee，来源 spliceUnitTopGraphs 从 @stdlib#2/rulesets/jvp.cml 顶层图并入的规则 maker 侧函数值；目标 rulesets.jvp::jvp_*__lhs/__rhs 占位声明图）归 graph_encode:885 一线；145 role-0 = __root__ subGraphs/声明归属（首报占位 73 test_support::impl_ordinary / 64 str::index_of / 8 re::has_match；-vvv 实读 12 条）归根图清单只列本模块声明；1084 窄重指一处 `Builder::loadCachedUnitBodies` 里 `bindLoadedDeclarations(program, installedGraphs)`（builder_cache.cpp:7172），待 1084 落点后删；role-0 单独计数不算进按值为 0。
+
+## 2026-12-29T12:49+08:00 关卡 C-1216-1103（3f843f309f）：批 22 落 3f843f309fbe9f2c4761c476a4b617ff6b959b47（落点已核）；读数对 390 NEW 0；枝已删。
+
+## 2026-12-29T12:50+08:00 关卡 C-1216-1101（3f843f309f）：批 22 落 3f843f309fbe9f2c4761c476a4b617ff6b959b47（落点已核）；读数对 390 NEW 0；枝已删。
