@@ -96,8 +96,3 @@ id = "C-1216-518"
 do = "旧回收器退场到默认 Count，两笔依次：①删 MarkSweep ③默认改计数（②值空间换分级分配已拆出：C-1216-1105/1106，D-1229-48，772 根因与判据见 history）。"
 done = "两笔依次；MarkSweep/collectorMode/--gc-mode 在 src/test/tools 为 0；默认即 Count；③前先达：N=1000/2000/4000 线性、budget_bound 两例时限内同默认；ref.* 6 条期望改；default NEW0；规则29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-727", "C-1216-757", "C-1216-758", "C-1216-759", "C-1216-760", "C-1216-761", "C-1216-762", "C-1216-763", "C-1216-768", "C-1216-772"]
-
-[[card]]
-id = "C-1216-1185"
-do = "1168 落点后尖上 3 个 SIGABRT：GradedAllocator::free（graded.cpp:923）page->allocator == this（Object::release→runDeferredReleases→Context::~Context）；modules.graph 2 例、graph_function 1 例。查因（是否 1168）并修、复测；4 红另记。"
-done = "现尖上那 3 例不再崩（run 复测）、Context 析构不跨空间 free；4 红转绿或归因在 400 表；对 400 表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
