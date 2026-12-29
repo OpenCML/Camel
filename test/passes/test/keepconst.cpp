@@ -161,7 +161,7 @@ bool makeEscapedConstant(
     // A program of its own made over `middle` (`makeProgram`, a program for graphs created while
     // the program runs) that holds `middle`'s graphs and owns none of them; the value's table for
     // the case's graph comes from it or from the case's program. A commit adopts the graph and
-    // table closure of a static function value from the value itself (`adoptProgram`,
+    // table closure of a static function value from the value itself (`adoptFunction`,
     // `cloneStaticSlot`), so the delivered copy names a fresh graph of `made`.
     const Program *target = makeProgram(*context, middle, std::span<GCGraph *const>{});
     if (target == nullptr || target->graph(madeId) != made) {

@@ -1057,7 +1057,7 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
     // was handed and the library function value it calls): the draft has to see the graphs its
     // graph and table reach to name it.
     if (function != state.function) {
-        state.session.adoptProgram(*function);
+        state.session.adoptFunction(*function);
     }
     auto [transaction, atRef]                             = draftOf(at, site);
     auto &draft                                           = transaction.edit();
