@@ -957,3 +957,9 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - 1111 `d80085a1e5`：`type_checker.cpp` +15/−11；读数 4844/4827/5/12、对 390/391 两表 NEW 0；规则 29 无改、规则 30 一处；落后 34、merge-tree `3646333b8086`。已列批 25 候（与 1099 同批时核 merge-tree）。
 - 1100 清单：`builder_call.cpp:3078–3276` 三段、独占状态与 `unitOfFunction`（唯一调用 3126）；1099 前无安全先删项，等 1099 落点；期间车道接 C-1216-1126。
 - 1127 派给 lane-frontend-typing（D-1229-102，P140 收成一份；承接 1098）。1128 派 lane-fact-layer（module-cache，D-1229-109）。
+
+## 2026-12-29T13:13+08:00 关卡 C-1216-1111（03c8063318）：批 25 落 03c8063318cab9d3e74fc51ba03c62180d22b6b1（ea2abfe1c75b 合）；读数 4844/4827/5/12 对 390/391 两表 NEW 0；1 文件 type_checker.cpp +15/−11；枝已删。
+
+## 2026-12-29T13:30+08:00 1111 落（批 25）；1127 进行中
+- 1111 落 `03c8063318`（批 25，合并 `ea2abfe1c7`；1 文件 `type_checker.cpp` +15/−11；读数 4844/4827/5/12 对 390/391 两表 NEW 0；卡关；枝删）。
+- 1127（BodyReader 收成一份）：代码已做完未提交（BodyReader 移 `body_reader.h`、`ambientClauseOfBody` 删、规则两侧改问它、深 4 换正在读函数表遇自身停、新用例 `err_rule_rhs_closure_let_prints.cml`+rules.plan 条目）；裁不换底、读数对 391 表、提交在 1127 枝、1111 枝 ref 不动。
