@@ -648,3 +648,10 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-30T03:28+08:00 关卡 C-1216-1173（快车道落 3ad13035d192）
 - 两处 print 点名 ccache 目录：版本行 `ccache: …, cache $CCACHE_DIR, bound $CCACHE_MAXSIZE`；build 后行 `ccache after build (cache ${CCACHE_DIR:-}): …`；+6/−3 一文件，无中间档、阈值不动。自测 22/23 .ps1 + 2 .mjs（1 条既有 pwsh 7.7 `ConvertFrom-Json` Int64 失败，5.1 下 68/0）；最小运行 `CAMEL_REMOTE_EXIT=0`、`[camel-remote] ccache: ccache version 4.5.1, cache /home/zjwei/.cache/ccache-camel, bound 20G`；自测/最小运行在合并树上重跑全绿（`check-tail 68 s`）；快车道 `3ad13035d192`。真实缓存 91.12%（裸 `ccache -s` 读默认缓存 3.55% 是量错）。
+
+## 2026-12-30T03:42+08:00 1171 交回（删 -AsMerge 与合并选测试读法）→ 快车道
+- 枝 `lane/C-1216-1171-remove-as-merge` @ `5d94bcc44dc`，底 `308f20a622`，17 文件 +119/−1082（净 −963）；树净；merge-tree 对 `a5016fb1a7` rc=0（树 `062deb6dd1`，只差 `internal/work/lines/defects/cards.toml`）。
+- 删：`camel-remote.ps1` 的 `-AsMerge` 开关/帮助、base+reading-tree 块、`Get-CamelAsMergeBase/Layer/SelectionVerdict/CheckoutDrift/Restore-CamelCheckout/AsMergeArgRefusal` 及 `Get-CamelLayerKey`、只服务它的 `-Entry/-GcMode` 拒绝与 push refspec/注释；`camel-remote-args.ps1` 上列 helper；`scripts/lib/merge-selection.mjs`；`test/tools/as-merge-args.test.mjs`；`runner.mjs` 的 `--as-merge` 解析与选择分支、`asMergeBackends`、`asMerge` 选项、`--relevance-order` 条件。留：`-Changed` 基与快层、`-Plan/-Entry`、`--changed --list`、`--list-backends`、`CAMEL_READING_MODE=merge` 记录机制；`-Kind` 缺省 lane、`-Kind merge` 显式仍可。
+- 拒绝：camel-remote `-AsMerge` → 参数绑定「找不到与参数名称 'AsMerge' 匹配的参数」exit 1；runner `--as-merge --list` → stderr「--as-merge was the merge-selection reading, which is gone; …」exit 2、stdout 空（在 --list 短路之前拒）。
+- 读数：PS 自测全绿（`camel-remote-args` 154/0、`internal/tools/camel-remote-*.test.ps1` 23 个 + new-worktree + 其余 12 个 internal/tools/*.test.ps1、check-tail 68/0；`hook-integration.test.ps1` 12/4 是尖上既有、相关文件不在本枝 diff）；merge-batch 自测 18/18（61 checks）；node multi-backend-records 6/0、selection-ast-scope 7/0；宿主 selfchecks run `20261230_031340_9012_nonz`：`total 36, pass 35, fail 0, skip 1`；最小运行 run `20261230_030716_50000_h5vn` exit 0；guards/plan-fields/plan-dir-markers/doc-links/traces 全 0；规则 29 逐条列出、30 n/a。
+- 处置：工具/测试批 → 快车道（含 `camel-remote.ps1`，合并树上跑一次不带计划的最小运行再推）。
