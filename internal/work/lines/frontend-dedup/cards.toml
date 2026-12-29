@@ -15,5 +15,5 @@ done = "BodyReader 一份在自己文件、ambientClauseOfBody 删净、规则�
 
 [[card]]
 id = "C-1216-1138"
-do = "④甲 后续：1099 收窄后余下的 U 记录（检查器未作答、建图器曾靠旧 fit 兜住）逐条让检查器给出回答，不再留 U；含 editview.sec2_log_as_argument（1100 删三段选择后会红）。先列清单再改；规则 29 无期望放宽。"
-done = "U 条各有答案进检查器记录；1100 换底后该例转绿、-Changed NEW 0；guards/AST/traces；树净/枝尖/底/merge-tree。"
+do = "实参是 edit 块时块类型由形参声明给出（与带类型 let、返回位置同一规则同一函数，不为实参另写一份）；检查器据此选候选写进记录、不留 U；用例：现 editview.sec2_log_as_argument＋形参类型对不上时报形参期望的类型；核两处 file:line。"
+done = "编辑块实参有型进记录不留 U，两例绿；1100 删三段选择后该例不红、-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；核的 file:line 进交回。"
