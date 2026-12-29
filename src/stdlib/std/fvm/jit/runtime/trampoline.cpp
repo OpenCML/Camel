@@ -210,14 +210,16 @@ namespace {
 
 // An exception must not leave a helper: the frame above it is compiled code, which has no
 // unwind information. It is kept for the driver, and the compiled code, which checks faultKind
-// after every helper call, leaves through its fault exit.
-template <typename Body> inline slot_t runJitHelper(void *ctx, Body &&body) noexcept {
+// after every helper call, leaves through its fault exit. `pc` is the helper's bytecode: the
+// fault is taken at the node of that bytecode, so the record carries the instruction that ran.
+template <typename Body> inline slot_t runJitHelper(void *ctx, size_t pc, Body &&body) noexcept {
     try {
         return body();
     } catch (...) {
         auto *jc      = static_cast<JitContext *>(ctx);
         jc->pending   = std::current_exception();
         jc->faultKind = static_cast<uint32_t>(x64::JitFaultKind::PendingException);
+        jc->faultPc   = static_cast<uint32_t>(pc);
         return NullSlot;
     }
 }
@@ -236,7 +238,7 @@ inline void syncHelperOrigin(FastVMSchedPass *vm, const Frame *frame, size_t pc)
 } // extern "C++"
 
 static slot_t jitHelperOperImpl(slot_t *slots, void *ctx, size_t pc, bool runRows) {
-    return runJitHelper(ctx, [&]() -> slot_t {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
         auto *vm     = jc->vm;
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
@@ -249,15 +251,12 @@ static slot_t jitHelperOperImpl(slot_t *slots, void *ctx, size_t pc, bool runRow
                     sourceContext->debugMap().pcOrigin(frame->runtimeGraph()->id(), pc));
             }
         }
+        // A fault of the operator is the fault of the bytecode it ran at: it leaves the helper for
+        // the driver (runJitHelper), which records it at that bytecode's node and runs the
+        // activation's remaining bytecodes on, as the interpreter does for such a fault.
         slot_t result;
         try {
             result = vm->invokeNativeOperator(bc, *frame, pc, runRows, false);
-        } catch (const RuntimeFault &fault) {
-            // The fault of the operator, at this bytecode: what the interpreter reports.
-            throw reportRuntimeFault(
-                vm->context(),
-                fault,
-                makePcExecutionSite(vm->context().sourceContext(), frame, pc));
         } catch (const camel::core::mm::MemoryExhausted &e) {
             // The exception is stored by runJitHelper and rethrown by the JIT; it carries the
             // place the program asked for the memory.
@@ -374,7 +373,7 @@ slot_t jitHelperDirectCall(slot_t *slots, void *ctx, size_t pc) {
 }
 
 slot_t jitHelperTailSelf(slot_t *slots, void *ctx, size_t pc) {
-    return runJitHelper(ctx, [&]() -> slot_t {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
         auto *vm     = jc->vm;
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
@@ -422,74 +421,67 @@ slot_t jitHelperSqrt(slot_t *slots, void *ctx, size_t pc) {
 }
 
 slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
-    return runJitHelper(ctx, [&]() -> slot_t {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
         auto *vm     = jc->vm;
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
         syncHelperOrigin(vm, frame, pc);
         slot_t result = NullSlot;
-        try {
-            switch (bc.opcode) {
-            case OpCode::CAST: {
-                result = camel::fvm::castOf(*frame, bc);
-                break;
+        switch (bc.opcode) {
+        case OpCode::CAST: {
+            result = camel::fvm::castOf(*frame, bc);
+            break;
+        }
+        case OpCode::COPY: {
+            result = camel::fvm::copyOf(*frame, bc);
+            break;
+        }
+        case OpCode::LEN: {
+            result = camel::fvm::lenOf(*frame, bc, "JIT helper");
+            break;
+        }
+        case OpCode::ACCS: {
+            result = camel::fvm::accsOf(*frame, bc, "JIT helper");
+            break;
+        }
+        case OpCode::CONSTRUCT: {
+            result = camel::fvm::constructOf(*frame, bc);
+            break;
+        }
+        case OpCode::JOIN: {
+            // Reached for a JOIN of more than two arms, and for one whose position has rows; a
+            // void JOIN yields null.
+            if (bc.extra()->pType != Type::Void()) {
+                const auto arm = static_cast<size_t>(frame->get<int32_t>(bc.nargs()[0]));
+                GUARD(arm < bc.withCnt(), "JOIN arm index out of range in JIT helper.");
+                result = frame->get<slot_t>(bc.wargs()[arm]);
             }
-            case OpCode::COPY: {
-                result = camel::fvm::copyOf(*frame, bc);
-                break;
-            }
-            case OpCode::LEN: {
-                result = camel::fvm::lenOf(*frame, bc, "JIT helper");
-                break;
-            }
-            case OpCode::ACCS: {
-                result = camel::fvm::accsOf(*frame, bc, "JIT helper");
-                break;
-            }
-            case OpCode::CONSTRUCT: {
-                result = camel::fvm::constructOf(*frame, bc);
-                break;
-            }
-            case OpCode::JOIN: {
-                // Reached for a JOIN of more than two arms, and for one whose position has rows; a
-                // void JOIN yields null.
-                if (bc.extra()->pType != Type::Void()) {
-                    const auto arm = static_cast<size_t>(frame->get<int32_t>(bc.nargs()[0]));
-                    GUARD(arm < bc.withCnt(), "JOIN arm index out of range in JIT helper.");
-                    result = frame->get<slot_t>(bc.wargs()[arm]);
+            break;
+        }
+        case OpCode::IMOD:
+        case OpCode::LMOD: {
+            // The remainder of the language: x % -1 is 0, and a zero divisor is a fault
+            // (camel/utils/int_div.h, the same as the interpreters' IMOD / LMOD).
+            if (bc.opcode == OpCode::IMOD) {
+                const Int32 rhs = frame->get<Int32>(bc.fastop[1]);
+                if (rhs == 0) {
+                    throwRuntimeFault(RuntimeDiag::DivisionByZero);
                 }
-                break;
-            }
-            case OpCode::IMOD:
-            case OpCode::LMOD: {
-                // The remainder of the language: x % -1 is 0, and a zero divisor is a fault
-                // (camel/utils/int_div.h, the same as the interpreters' IMOD / LMOD).
-                if (bc.opcode == OpCode::IMOD) {
-                    const Int32 rhs = frame->get<Int32>(bc.fastop[1]);
-                    if (rhs == 0) {
-                        throwRuntimeFault(RuntimeDiag::DivisionByZero);
-                    }
-                    result = toSlot(camel::utils::remainder(frame->get<Int32>(bc.fastop[0]), rhs));
-                } else {
-                    const Int64 rhs = frame->get<Int64>(bc.fastop[1]);
-                    if (rhs == 0) {
-                        throwRuntimeFault(RuntimeDiag::DivisionByZero);
-                    }
-                    result = toSlot(camel::utils::remainder(frame->get<Int64>(bc.fastop[0]), rhs));
+                result = toSlot(camel::utils::remainder(frame->get<Int32>(bc.fastop[0]), rhs));
+            } else {
+                const Int64 rhs = frame->get<Int64>(bc.fastop[1]);
+                if (rhs == 0) {
+                    throwRuntimeFault(RuntimeDiag::DivisionByZero);
                 }
-                break;
+                result = toSlot(camel::utils::remainder(frame->get<Int64>(bc.fastop[0]), rhs));
             }
-            default:
-                throw std::runtime_error(
-                    "Unsupported opcode in jitHelperBytecode.: the dispatch reached a case no "
-                    "handler covers");
-            }
-        } catch (const RuntimeFault &fault) {
-            throw reportRuntimeFault(
-                vm->context(),
-                fault,
-                makePcExecutionSite(vm->context().sourceContext(), frame, pc));
+            break;
+        }
+        default:
+            throw std::runtime_error(
+                "Unsupported opcode in jitHelperBytecode.: the dispatch reached a case no "
+                "handler covers");
         }
         if (bc.result != 0) {
             frame->set(bc.result, result);
@@ -508,7 +500,7 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
 }
 
 slot_t jitHelperBranchArm(slot_t *slots, void *ctx, size_t pc) {
-    return runJitHelper(ctx, [&]() -> slot_t {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc         = static_cast<JitContext *>(ctx);
         Bytecode &bc     = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame     = reinterpret_cast<Frame *>(slots[0]);
@@ -522,7 +514,7 @@ slot_t jitHelperBranchArm(slot_t *slots, void *ctx, size_t pc) {
 // (camel/execute/loop_frame.h), so the compiled code runs exactly what gotovm.cpp
 // runs at the same bytecode: the state, the ports and the round counter live in the frame.
 slot_t jitHelperLoopBegin(slot_t *slots, void *ctx, size_t pc) {
-    return runJitHelper(ctx, [&]() -> slot_t {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
@@ -536,7 +528,7 @@ slot_t jitHelperLoopBegin(slot_t *slots, void *ctx, size_t pc) {
 }
 
 slot_t jitHelperDeliverLoop(slot_t *slots, void *ctx, size_t pc) {
-    return runJitHelper(ctx, [&]() -> slot_t {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
@@ -551,7 +543,7 @@ slot_t jitHelperDeliverLoop(slot_t *slots, void *ctx, size_t pc) {
 }
 
 slot_t jitHelperLoopTest(slot_t *slots, void *ctx, size_t pc) {
-    return runJitHelper(ctx, [&]() -> slot_t {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
@@ -563,7 +555,7 @@ slot_t jitHelperLoopTest(slot_t *slots, void *ctx, size_t pc) {
 }
 
 slot_t jitHelperLoopFilter(slot_t *slots, void *ctx, size_t pc) {
-    return runJitHelper(ctx, [&]() -> slot_t {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
@@ -573,7 +565,7 @@ slot_t jitHelperLoopFilter(slot_t *slots, void *ctx, size_t pc) {
 }
 
 slot_t jitHelperLoopEnd(slot_t *slots, void *ctx, size_t pc) {
-    return runJitHelper(ctx, [&]() -> slot_t {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
@@ -592,7 +584,7 @@ slot_t jitHelperLoopEnd(slot_t *slots, void *ctx, size_t pc) {
 }
 
 slot_t jitHelperChainJoin(slot_t *slots, void *ctx, size_t pc) {
-    return runJitHelper(ctx, [&]() -> slot_t {
+    return runJitHelper(ctx, pc, [&]() -> slot_t {
         auto *jc                    = static_cast<JitContext *>(ctx);
         Bytecode &bc                = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame                = reinterpret_cast<Frame *>(slots[0]);
