@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 394,
-  "tip": "13f8359e9f4a739a731e826a0d293431621ea746",
+  "promotion": 397,
+  "tip": "b280f29c101c36bb88caa0732a7d85cd0131d9b3",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cpp/include/camel/standalone/array.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/exec/shaped_operators.cpp (exec), src/compile/include/camel/compile/gir/encode.h (shared), src/compile/src/gct/builder.cpp (shared), src/compile/src/gct/builder.h (shared) and 27 more changed)",
-    "note": "1589 entries of the fast layer declare more than one back end (5328 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1589,
-    "copies": 5328,
+    "why": "all (because src/compile/include/camel/compile/gir/encode.h (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_call.cpp (shared), src/compile/src/gir/builder_calls.cpp (shared), src/compile/src/gir/builder_control.cpp (shared), src/compile/src/gir/builder_expr.cpp (shared) and 17 more changed)",
+    "note": "1592 entries of the fast layer declare more than one back end (5340 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1592,
+    "copies": 5340,
     "names": [
       "fvm",
       "inline_fvm",
@@ -56,6 +56,7 @@
       "test/plans/feat/compile/core.plan.toml",
       "test/plans/feat/compile/cpp_timed.plan.toml",
       "test/plans/feat/compile/decorators.plan.toml",
+      "test/plans/feat/compile/default_arguments_fill.plan.toml",
       "test/plans/feat/compile/diag_json.plan.toml",
       "test/plans/feat/compile/diag_options.plan.toml",
       "test/plans/feat/compile/diag_render.plan.toml",
@@ -117,12 +118,14 @@
       "test/plans/feat/compile/module_cache_graph_compare.plan.toml",
       "test/plans/feat/compile/module_cache_invalidation.plan.toml",
       "test/plans/feat/compile/module_cache_nested_graphs.plan.toml",
+      "test/plans/feat/compile/module_cache_output_closure.plan.toml",
       "test/plans/feat/compile/module_cache_readback.plan.toml",
       "test/plans/feat/compile/module_cache_region_ports.plan.toml",
       "test/plans/feat/compile/module_cache_rule_declarations.plan.toml",
       "test/plans/feat/compile/module_cache_rule_heads.plan.toml",
       "test/plans/feat/compile/module_cache_rule_identifiers.plan.toml",
       "test/plans/feat/compile/module_cache_rule_instances.plan.toml",
+      "test/plans/feat/compile/module_cache_rule_tag.plan.toml",
       "test/plans/feat/compile/module_cache_same_name.plan.toml",
       "test/plans/feat/compile/module_cache_same_name_match.plan.toml",
       "test/plans/feat/compile/module_cache_same_name_rules.plan.toml",
@@ -568,68 +571,31 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 539,
-    "hash": "9dc228664c26f87ebb71248f868099f1aaf0e3d2c2ef4a3e6d455cad4ef32f8c"
+    "count": 542,
+    "hash": "b94e4b28882547b2842ce0f947359f624ca79ceec4b6a32b114b32747693d90c"
   },
   "jobs": 16,
-  "measured_at": "2026-12-29T10:16:38.821Z",
+  "measured_at": "2026-12-29T14:41:41.211Z",
   "readings": {
-    "total": 10440,
-    "pass": 10310,
-    "fail": 70,
-    "red": 69,
+    "total": 10464,
+    "pass": 10355,
+    "fail": 47,
+    "red": 47,
     "not_run": 0,
-    "skip": 57,
+    "skip": 58,
     "known": 0,
     "host": "tangshan88",
-    "known_names": [],
-    "crashed": 0,
-    "hung": 18,
-    "load_induced": 0,
-    "unmeasured": 1
+    "known_names": []
   },
   "comparison": {
-    "against": "2026-12-29-promotion-392-reds.tsv",
+    "against": "2026-12-29-promotion-396-reds.tsv",
     "baseline_note": null,
-    "new_reds": 32,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "broadcast_product_gradient broadcast_product_gradient.library_answers_the_engine_number.nvm",
-      "compile.module_cache_same_name same_name.cold_and_warm",
-      "cotangent_enter cotangent_enter.the_numbers.nvm",
-      "defun defun.wrap_order",
-      "lifted_member_call lifted_member_call.nest_quartic",
-      "lifted_member_call lifted_member_call.nested_grad_min",
-      "modules.autodiff_library_forward autodiff.capture_in_a_higher_order_call.fvm",
-      "modules.autodiff_library_forward autodiff.capture_in_a_higher_order_call.jit",
-      "modules.autodiff_library_forward autodiff.capture_in_a_higher_order_call.prl",
-      "modules.autodiff_library_reverse autodiff.batch_norm_train_both_legs.fvm",
-      "modules.autodiff_library_reverse autodiff.batch_norm_train_both_legs.jit",
-      "modules.autodiff_library_reverse autodiff.batch_norm_train_both_legs.prl",
-      "modules.autodiff_library_reverse autodiff.library_member_read_under_macro.fvm",
-      "modules.autodiff_library_reverse autodiff.scatter_into_both_halves.fvm",
-      "modules.graph_facts rewrite_inline",
-      "modules.pass_params_defaults entry_pass_parameter_written_on_the_command_line",
-      "modules.pass_params_defaults library_pass_named_on_the_command_line_keeps_its_default",
-      "tools.envtable 1b.rebind_direct_call",
-      "tools.envtable 1c.value_rewrite_two_graphs",
-      "transforms first_with_as_param_moves_the_weight.fvm",
-      "transforms first_with_as_param_moves_the_weight.nvm",
-      "transforms grad_across_a_call.nvm",
-      "transforms linear_gradient_both_legs.nvm",
-      "transforms scalar_extremum_library.fvm",
-      "transforms scalar_extremum_library.nvm",
-      "transforms staged_pullback_captures",
-      "transforms transforms.library_grad_is_the_composition",
-      "transforms transforms.vjp_of_a_with_function",
-      "transforms transpose_loop_escape.names_the_value_one_read.nvm",
-      "transforms transpose_refuses_a_nonlinear_operator",
-      "transforms transpose_refuses_maximum",
-      "transforms vjp_arities.fvm"
-    ],
+    "unattributed_reds": [],
     "vanished_reds": 0,
     "unread_reds": 1,
     "unread_red_names": [
@@ -638,343 +604,74 @@
     "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "modules.autodiff_library_reverse autodiff.grad_after_inline.fvm",
-        "card": "C-1216-1137"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "modules.autodiff_library_reverse autodiff.grad_after_inline.fvm",
-        "card": "C-1216-1137"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-29-promotion-394-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-29-promotion-397-reds.tsv"
   },
   "gpu": {
     "read": true,
     "reds": [
-      "private_pullback_host_observation"
+      "c2_training_cpu_cuda"
     ],
-    "not_run": [
-      "not run, the machine refused its resources: counted_while_device: GpuScopeUnsupported"
-    ],
+    "not_run": [],
     "total": 211,
     "skipped": 11,
-    "against": 392,
+    "against": 396,
     "new_reds": [
-      "private_pullback_host_observation"
+      "c2_training_cpu_cuda"
     ],
-    "no_longer_red": [
-      "[TREE]",
-      "c2_training_cpu_cuda",
-      "reshape_shape_metadata",
-      "returned_closure_captures",
-      "returned_loss_pullback",
-      "softmax_operators"
-    ]
+    "no_longer_red": []
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 46,
+    "count": 22,
     "run_alone": true,
     "limit_factor": 2,
     "green": [
+      "opt.camel_optimize/camel_optimize.rounds.one_round_is_not_enough",
       "opt.generic/shape_unroll.fold_fuse_cse_simplify_specialize.nvm",
-      "opt.generic/simplify_growth_budget.table_is_not_an_owner",
-      "trans.macro/library_instance_dropped",
-      "modules.nn/autoencoder.opt.nvm",
-      "modules.autodiff/grad_unexpanded_specialize.macro_simplify.nvm",
-      "modules.autodiff/each_computed_jvp.jit",
-      "modules.autodiff/grad_function_value_parameter.default",
-      "modules.onnx/export_impure_op",
-      "modules.onnx/export_train_step_branch_scalar",
+      "compile.function_values/function_values.two_arguments_to_a_one_port_member",
+      "opt.budget_bound/budget_bound.2048",
+      "modules.autodiff/second_order_refused_vjp_func",
       "modules.onnx/export_train_step_branch_tensor",
-      "modules.onnx/export_train_step_dynamic",
-      "modules.onnx/export_capability",
-      "modules.onnx/export_train_step.fuse_simplify",
-      "modules.onnx/export_train_step_branch_tensor.macro_simplify",
-      "modules.onnx/pass_export_grad_mean",
-      "modules.onnx/pass_export_grad_matmul_vector",
-      "modules.onnx/export_loop",
-      "modules.onnx/export_train_step_vjp",
-      "modules.onnx/pass_export_var_compound",
-      "modules.onnx/pass_export_entry.train_step",
-      "modules.stdlib_values/stdlib.array_basic.inline_opt",
-      "modules.autodiff_library_reverse/autodiff.batch_norm_train_both_legs.nvm",
+      "modules.autodiff_library_reverse/autodiff.sum_to_reverse_laws.nvm",
+      "modules.autodiff_library_reverse/autodiff.sum_to_reverse_laws.fvm",
       "modules.autodiff_library_reverse/autodiff.broadcast_like_both_halves.fvm",
-      "modules.autodiff_library_reverse/autodiff.scatter_into_both_halves.nvm",
-      "modules.autodiff_library_reverse/autodiff.library_member_read_under_macro.nvm",
+      "modules.autodiff_library_reverse/autodiff.scatter_rows_slice_both_halves.fvm",
+      "modules.autodiff_library_reverse/autodiff.vjp_rule_closes_over_a_constant.fvm",
+      "modules.autodiff_library_reverse/autodiff.slice_and_take_both_legs.nvm",
       "modules.autodiff_library_reverse/autodiff.slice_and_take_both_legs.fvm",
-      "modules.autodiff_library_reverse/autodiff.constant_operators_both_legs.fvm",
+      "modules.autodiff_library_reverse/autodiff.reshape_both_legs.fvm",
       "modules.autodiff_library_reverse/autodiff.grad_after_inline.nvm",
+      "modules.autodiff_library_reverse/autodiff.grad_after_inline.fvm",
       "modules.autodiff_library_reverse/autodiff.grad_after_inline.jit",
-      "modules.autodiff_library_reverse/autodiff.grad_after_inline_pass.jit",
-      "modules.autodiff_library_reverse/autodiff.refuses_nested_grad.prl",
-      "modules.autodiff_library_reverse/autodiff.layer_norm_both_legs.nvm",
-      "modules.autodiff_library_reverse/autodiff.layer_norm_both_legs.fvm",
-      "modules.autodiff_library_forward/autodiff.capture_in_a_higher_order_call.nvm",
-      "modules.rules/rules.typed_exact_doubling_boundary",
-      "opt.stream_fuse/stream_fuse.fanout.opt_nvm",
-      "opt.stream_fuse/stream_diff.for_loop.opt",
-      "opt.stream_fuse/stream_diff.tuple_stream.opt",
       "opt.stream_fuse/stream_diff.unfold.opt",
-      "opt.stream_fuse/stream_diff.two_loops_consume.opt",
-      "opt.stream_fuse/stream_diff.prelude_in_module.opt",
-      "opt.stream_fuse/stream_diff.stream_of_sequence.opt",
-      "opt.stream_fuse/stream_diff.chunks_shapes.opt",
-      "opt.stream_fuse/stream_diff.collect_a_stream_nvm.opt",
-      "opt.stream_fuse/stream_diff.each_filter_over_a_stream.opt",
-      "compile.rulesets/vmap_rule_may_not_read_its_pattern_name"
+      "opt.stream_fuse/stream_diff.delivering_loop_not_run.opt",
+      "transforms/grad_array_fixed_shape.fvm",
+      "transforms/grad_array_with_int.fvm",
+      "transforms/transpose_unread_parameter_answers_zero.nvm"
     ],
     "still_red_not_timeout": []
-  },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [],
-    "hung": [
-      {
-        "case": "modules.pass_params_defaults/entry_pass_parameter_written_on_the_command_line",
-        "cpu_ms": 1268.75,
-        "wall_ms": 20431.6,
-        "share": 0.0621
-      },
-      {
-        "case": "modules.pass_params_defaults/library_pass_named_on_the_command_line_keeps_its_default",
-        "cpu_ms": 1343.347,
-        "wall_ms": 20470.2,
-        "share": 0.0656
-      },
-      {
-        "case": "broadcast_product_gradient/broadcast_product_gradient.library_answers_the_engine_number.nvm",
-        "cpu_ms": 897.386,
-        "wall_ms": 20400.5,
-        "share": 0.044
-      },
-      {
-        "case": "transforms/vjp_arities.fvm",
-        "cpu_ms": 738.862,
-        "wall_ms": 8049.2,
-        "share": 0.0918
-      },
-      {
-        "case": "transforms/transpose_loop_escape.names_the_value_one_read.nvm",
-        "cpu_ms": 1318.273,
-        "wall_ms": 20351.3,
-        "share": 0.0648
-      },
-      {
-        "case": "transforms/transforms.library_grad_is_the_composition",
-        "cpu_ms": 650.496,
-        "wall_ms": 8146.8,
-        "share": 0.0798
-      },
-      {
-        "case": "transforms/transforms.vjp_of_a_with_function",
-        "cpu_ms": 1114.263,
-        "wall_ms": 8546.5,
-        "share": 0.1304
-      },
-      {
-        "case": "transforms/linear_gradient_both_legs.nvm",
-        "cpu_ms": 1236.546,
-        "wall_ms": 20557.5,
-        "share": 0.0602
-      },
-      {
-        "case": "transforms/first_with_as_param_moves_the_weight.nvm",
-        "cpu_ms": 1057.026,
-        "wall_ms": 20497.3,
-        "share": 0.0516
-      },
-      {
-        "case": "transforms/grad_across_a_call.nvm",
-        "cpu_ms": 1313.835,
-        "wall_ms": 20280.7,
-        "share": 0.0648
-      },
-      {
-        "case": "transforms/transpose_refuses_a_nonlinear_operator",
-        "cpu_ms": 1226.621,
-        "wall_ms": 20343.1,
-        "share": 0.0603
-      },
-      {
-        "case": "transforms/transpose_refuses_maximum",
-        "cpu_ms": 1443.39,
-        "wall_ms": 20555.9,
-        "share": 0.0702
-      },
-      {
-        "case": "transforms/scalar_extremum_library.nvm",
-        "cpu_ms": 1599.81,
-        "wall_ms": 20528,
-        "share": 0.0779
-      },
-      {
-        "case": "transforms/scalar_extremum_library.fvm",
-        "cpu_ms": 1477.614,
-        "wall_ms": 20387.1,
-        "share": 0.0725
-      },
-      {
-        "case": "transforms/staged_pullback_captures",
-        "cpu_ms": 878.126,
-        "wall_ms": 10147.7,
-        "share": 0.0865
-      },
-      {
-        "case": "cotangent_enter/cotangent_enter.the_numbers.nvm",
-        "cpu_ms": 978.064,
-        "wall_ms": 20350.2,
-        "share": 0.0481
-      },
-      {
-        "case": "lifted_member_call/lifted_member_call.nest_quartic",
-        "cpu_ms": 1913.769,
-        "wall_ms": 30618.7,
-        "share": 0.0625
-      },
-      {
-        "case": "lifted_member_call/lifted_member_call.nested_grad_min",
-        "cpu_ms": 1681.947,
-        "wall_ms": 30582.1,
-        "share": 0.055
-      }
-    ],
-    "load_induced": [],
-    "unmeasured": [
-      {
-        "case": "compile.module_cache_invalidation/table.readback_invalidation",
-        "reason": "the runner got no CPU report from test/tools/child-cpu.mjs"
-      }
-    ]
   },
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 4046
+    "seconds": 2406
   },
-  "red_table": "internal/reports/2026-12-29-promotion-394-reds.tsv",
-  "red_table_rows": 69,
-  "durations_file": "internal/reports/2026-12-29-promotion-394-durations.tsv",
-  "durations_on": "record/promotion-394-13f8359e9f4a",
-  "next_promotion_compares_against": "internal/reports/2026-12-29-promotion-394-reds.tsv",
-  "new_red_names": [
-    "broadcast_product_gradient broadcast_product_gradient.library_answers_the_engine_number.nvm",
-    "compile.module_cache_same_name same_name.cold_and_warm",
-    "cotangent_enter cotangent_enter.the_numbers.nvm",
-    "defun defun.wrap_order",
-    "lifted_member_call lifted_member_call.nest_quartic",
-    "lifted_member_call lifted_member_call.nested_grad_min",
-    "modules.autodiff_library_forward autodiff.capture_in_a_higher_order_call.fvm",
-    "modules.autodiff_library_forward autodiff.capture_in_a_higher_order_call.jit",
-    "modules.autodiff_library_forward autodiff.capture_in_a_higher_order_call.prl",
-    "modules.autodiff_library_reverse autodiff.batch_norm_train_both_legs.fvm",
-    "modules.autodiff_library_reverse autodiff.batch_norm_train_both_legs.jit",
-    "modules.autodiff_library_reverse autodiff.batch_norm_train_both_legs.prl",
-    "modules.autodiff_library_reverse autodiff.library_member_read_under_macro.fvm",
-    "modules.autodiff_library_reverse autodiff.scatter_into_both_halves.fvm",
-    "modules.graph_facts rewrite_inline",
-    "modules.pass_params_defaults entry_pass_parameter_written_on_the_command_line",
-    "modules.pass_params_defaults library_pass_named_on_the_command_line_keeps_its_default",
-    "tools.envtable 1b.rebind_direct_call",
-    "tools.envtable 1c.value_rewrite_two_graphs",
-    "transforms first_with_as_param_moves_the_weight.fvm",
-    "transforms first_with_as_param_moves_the_weight.nvm",
-    "transforms grad_across_a_call.nvm",
-    "transforms linear_gradient_both_legs.nvm",
-    "transforms scalar_extremum_library.fvm",
-    "transforms scalar_extremum_library.nvm",
-    "transforms staged_pullback_captures",
-    "transforms transforms.library_grad_is_the_composition",
-    "transforms transforms.vjp_of_a_with_function",
-    "transforms transpose_loop_escape.names_the_value_one_read.nvm",
-    "transforms transpose_refuses_a_nonlinear_operator",
-    "transforms transpose_refuses_maximum",
-    "transforms vjp_arities.fvm"
-  ],
-  "merges_in_range": [
-    "13f8359e9f Merge the batch built at 6da40f314c3c: lane/C-1216-1106, lane/C-1216-1029-scalar-cube-vjp, lane/C-1216-1115-facts-path-2",
-    "c464b30dea Merge the batch built at bcbd65d0829e: fsh-dev",
-    "1f6b97ac0e Merge lane/C-1216-1134-grow-extra-specialization into integration",
-    "204c3d47bb Merge lane/C-1216-1132-by-name-graph-closure into integration",
-    "4f5cc7b08d work lines: the grow red goes its own way and the fallback is called off",
-    "cbfbdf6d32 work lines: the edit-block type rule lands before the fallback goes",
-    "7f687a3017 work lines: the undecided-record follow-up card and the idle lane move",
-    "39416afca3 work lines: the archived tables, the revert pair, and the audit run",
-    "6714bff9e9 work lines: retire the old card tables to the archive and settle two card owners",
-    "a04250d350 work lines: the revert branch run sorts the three reds between the two cards",
-    "4d13436e84 work lines: the fix branch tip, the landing criterion, and the next base move",
-    "1081d7c737 Merge fsh-dev into integration",
-    "fa158ab24d work lines: the wind-down pause is lifted; the two discrimination runs and the next cards are dispatched",
-    "14475cf8a5 work lines: the names split into two passes because an entry list cannot reorder; a card for the cancelled link",
-    "02ae8ff8b6 work lines: the examples update card closes on its landing commit",
-    "bc77d72094 work lines: the rule tag branch moves to the newer tip and reads itself in one pass",
-    "14f98ec3e1 work lines: the inline rewrite keeps a callee edge only from a live call; the full fast run starts",
-    "e791424bde work lines: the second pass runs as a new run after the stale link refusal",
-    "1bc1edfa9c work lines: the undecided resolution hands back; its one red sits on the newer pass regression",
-    "c948740926 work lines: the second whole-tree pass is reordered so the serial churn stops blocking the queue",
-    "b499a72ecc work lines: the old card tables go to the archive in the first batch after the handoff",
-    "a808ee996c work lines: the internal line cap has nine lines left; old pages go before new ones land",
-    "6c40b45a43 work lines: the daily slow auto branch is green; it waits for the second pass and its record",
-    "e446edeb19 work lines: module identity land, the two first runs at the top of the handoff",
-    "f81db54ccd work lines: the third red waits for a run that separates the two commits; a card for the cached declaration facts",
-    "d6dfc6ea4e work lines: the card for the explicit-with generic function value regression",
-    "b7e42ec956 work lines: a card for the explicit-with generic function value regression",
-    "0f92d694ab work lines: the debug assertion card, the handoff addenda through the card rewrite",
-    "1af26413a1 work lines: 1108 restarts its full fast run",
-    "d357f3625d work lines: 1127 hands back with no new red and waits for batch 28; the inline fix is not merged yet",
-    "ec8b94628c work lines: 1116 passes its thirteen plans and its tip moves",
-    "832e797a3d work lines: the daily whole-tree first pass is written and the 1132 answer (no wholeTable)",
-    "9bd393a0f7 work lines: the handoff opens with the 18:00 revert deadline and the approved inline fix",
-    "73c1247c83 work lines: wind-down: the latest lane tips after the handoff, and the 1108 expectation change to review",
-    "8c20ed8297 work lines: the revert deadline moves to 18:00 and the inline fix must first say which graph and name the closure missed",
-    "f5a7fa9207 work lines: wind-down: 1087 and 1088 saved, 1123 takes the value-half remake",
-    "ed9bb3257a work lines: wind-down: 626 and 1127 saved, the three silent worktrees noted",
-    "1fda71d760 work lines: wind-down handoff: each lane saved, the 16:00 revert standard, the daily whole-tree steps, the opening order for the next session",
-    "da5552382c work lines: the inline internal error is located as the fold given table holding the four graphs and the inline one missing them",
-    "1f36b0c9d4 work lines: handoff state before the session switch: the pins, the 16:00 deadline, the running lanes",
-    "f924e5ac9f generated files checked and regenerated on the merged tree",
-    "06143fdbe1 Merge lane/C-1216-1126-examples-current into integration",
-    "aeb57eace9 work lines: the promotion finishes new red and the three reds stay on one card; 1106 and 1126 pins; 1132 on the zero slot",
-    "0e0cb271d8 work lines: 1029 comes back with no new red; the failed promotion leaves the three on one card; a dated report retires for the line cap",
-    "0cf3292a89 work lines: the inline and opt internal errors are real and the by-name lane drops to fix them",
-    "317486a4e7 work lines: the three reds print what they expected and what they got",
-    "13a05b6a92 work lines: the two fsh-dev branches land and the promotion waits on its wider gpu pass",
-    "0ea2f55448 Merge the batch built at 389e54203eec: fsh-dev",
-    "08e476034b work lines: the three changed-layer reds are asked of the record and of the by-name walk",
-    "d94383724e work lines: the daily slow card is shaped into one small script and handed to a free lane",
-    "fade0ed923 Merge the batch built at ee9b4c04d91a: fsh-dev",
-    "ccfbceadf6 work lines: the graph template slot is only a hole and the constants card carries it",
-    "4b8bd9f8da work lines: three changed-layer reds sit outside the examples card and wait for the next promotion",
-    "28f4b63525 work lines: the daily whole tree is owed today and the card that would start it was never taken",
-    "742ef55383 work lines: the tool batch lands by the fast lane and one rule is raised",
-    "84118cbfa6 work lines: the identity card comes first and the exported view gets its own card",
-    "9f493da6ae work lines: the hot run is accounted by stage and the identity card is opened",
-    "aa610da12a work lines: the skipped gpu cases and the unreached reds of 392 are accounted",
-    "f619b3b495 work lines: the facts path card conflicts with the landed identity card and is rebased",
-    "bd56afa39e work lines: the declaration identity card lands and the next pin is noted",
-    "6530149e4c Merge the batch built at 69b818e11de5: lane/C-1216-1045-catalogue-declaration-identity",
-    "499476a62a work lines: promotion 392 is published and the next one pins the record landing",
-    "a91fad4a30 Merge record/promotion-392-935fe06ca04b into integration",
-    "5d6514b0ba work lines: the trial load is cheap and the source fallback counter is ruled",
-    "9f6866233d work lines: the fifth batch details and the declaration identity card in the next batch",
-    "6ebb0f9f02 work lines: the when-not-array card lands and the record facts list is taken",
-    "03c8063318 Merge the batch built at ea2abfe1c75b: lane/C-1216-1111-when-not-array",
-    "6b302f5dc5 work lines: the declaration identity card is taken and the default filling card starts on the freed lane",
-    "607fa17378 work lines: the fact-path trial load is measured before the decode is made on demand",
-    "2cce28ef53 work lines: the fourth batch lands, the array operator card is opened and one card waits on a lane",
-    "606e66c30d work lines: the batch that landed is closed and the array operator fix takes its own card",
-    "b966aa4ae9 work lines: the 626 counts leak report is reproduced and its side table is approved",
-    "85543bc05f work lines: the 394 job is running and the 391 lock and the rule-name plan are written down",
-    "e004591d40 Merge the batch built at 4d851e042606: lane/C-1216-1089-array-operators-in-prelude, lane/C-1216-1086-explicit-with-partial, lane/C-1216-1084-bind-targets-by-name, lane/C-1216-1118-grad-after-inline-b",
-    "82d1898673 work lines: the accepted readings queue for the next batch and the four cards take lanes",
-    "38eec09993 work lines: the stopped batch and the four closed cards resume after the outage"
-  ]
+  "red_table": "internal/reports/2026-12-29-promotion-397-reds.tsv",
+  "red_table_rows": 47,
+  "durations_file": "internal/reports/2026-12-29-promotion-397-durations.tsv",
+  "durations_on": "record/promotion-397-b280f29c101c",
+  "next_promotion_compares_against": "internal/reports/2026-12-29-promotion-397-reds.tsv",
+  "cards_read_at": "b280f29c101c36bb88caa0732a7d85cd0131d9b3",
+  "cards_at_publish": {
+    "read_at": "b280f29c101c36bb88caa0732a7d85cd0131d9b3",
+    "known_by_card": [],
+    "unowned": []
+  },
+  "pushed_as": "develop",
+  "develop_before": "66e2deeb9fae754c825fac16d97c3646a06411ff",
+  "pushed_develop_sha": "b280f29c101c36bb88caa0732a7d85cd0131d9b3",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
