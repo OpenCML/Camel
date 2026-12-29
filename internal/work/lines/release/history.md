@@ -1309,3 +1309,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 批 28：1134@bb1cf50aa3、1088@1d1cd67d30、1130@e68b4215bb、1100@a83504adf7；第二父 4600676ea2bb（链尾），第一父 5e20da1c29；四 pin＋1143 689a3e687a＋5124d177ab/9712a694d3 全 is-ancestor rc=0；落点第二父核过。build 17:53→18:50（等槽 1086 s）；到达到（33 笔、无构建输入）触发重合并、生成物重生成（merge-seat-2-69848，docs/stdlib 参考/ast_hashes）＋便宜检查，19:02:41 exit=0 推。
 - 卡闭：1134、1144、1088、1130、1100、1099、1127、1138（八张，--commit 07e3e9b9a696 --remote origin）。
 - 397 由 seat-1 在 07e3e9b9a696 起（promote.mjs start --publish，对 394 表）；878 由 seat-2 在 merge-seat-2 树快车道。
+
+## 2026-12-29T19:35+08:00 D-1229-154（回复）：397 已在跑；批 29 不凑车；P133/P108/P142 分派；1149 表不等合并
+- 决策者 D-1229-154（taken）：① 397 已起（19:04:54、pin 07e3e9b9a696、--publish）；878 落 19:13:48 晚于起跑，按「没落不等它」不重起、397 pin 不含 878。② 1134 的单独 -Changed 已撤（18:50），由 397 读。③ 批 29：1145、1149 哪个先绿哪个先走，不凑车；1140、1148、1133 就绪一起带；不为等第三条压着缓存修复。④ 空位 4~5：P133=C-1216-1151 → lane-kernel-tidy（frontend-dedup 常驻第 1 条，底含批 28）；P108=C-1216-1152 → lane-fmt（常驻第 2 条）；P142=C-1216-1154 → lane-frontend-typing（language）。⑤ 1149 五程序热/关对照表出来即发决策者、不等合并。
+- 1140（519e84172f）＋1148（6478b2f0c9）交 seat-2 快车道；1114 换底到 93baa30a91 后枝尖 4e52cabaab、run 58348（-Changed）；878 落 93baa30a91f0（第二父 78db72a1ba）。
