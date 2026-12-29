@@ -1,8 +1,10 @@
 # Fixture of test/tools/selftest/run.mjs: a case whose own bound took it gets one more attempt, at
 # the end of the run, with twice the bound.
 #
-# Three entries, all green: `timeout.compared` is judged against `timeout.then_passes`, whose first attempt was
-# killed, so it is judged again after that case's second attempt. `timeout.normal` is printed where it ran and never re-runs, and
+# Four entries, all green: `timeout.compared` is judged against `timeout.then_passes`, whose first attempt was
+# killed, so it is judged again after that case's second attempt.
+# `timeout.compared_timed_out` is compared with it as well and its own bound takes it too: its second attempt is the shorter of
+# the two, so it waits for the reference's instead of running beside it. `timeout.normal` is printed where it ran and never re-runs, and
 # `timeout.then_passes` runs past its bound while the doubled bound lets the second attempt finish
 # (3000 ms against a 2000 ms bound, then against 4000 ms). `expect_stdout_contains` is what proves
 # the second attempt really executed the case rather than being reported green: the first attempt is
@@ -42,6 +44,15 @@ name = "timeout.compared"
 kind = "differential"
 desc = "It agrees with a reference whose first attempt was killed: compared again once the reference has a reading, it passes."
 args = ["${case}", "0"]
+timeout_ms = 2000
+compare_to = "timeout.then_passes"
+compare_fields = ["exit_code"]
+
+[[tests]]
+name = "timeout.compared_timed_out"
+kind = "differential"
+desc = "The bound takes both it and its reference: it runs again after the reference has a reading, and passes."
+args = ["${case}", "2500"]
 timeout_ms = 2000
 compare_to = "timeout.then_passes"
 compare_fields = ["exit_code"]

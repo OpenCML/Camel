@@ -8079,12 +8079,13 @@ async function executePlans(plans, options, sharedVars, logDir) {
     // attempt would have decided given room. It is a run, not an excuse: a case that fails again
     // stays red, and one that dies by a signal on the second attempt is a failure too.
     clearInterval(capTimer)
-    // The cases compared with one of them come after all of them: each reads its reference's second attempt.
+    // A case comes in a wave after every reference of it that is run again, whether or not its own bound
+    // took it too: each reads its reference's second attempt, never what the killed one had written.
     const rerunPending = entries.filter((entry) => entry.rerunPending === true)
-    const rerunWaves = [
-        rerunPending.filter((entry) => entry.outcome.result.timedOut === true),
-        rerunPending.filter((entry) => entry.outcome.result.timedOut !== true),
-    ]
+    const waveOf = (entry) =>
+        Math.max(0, ...entry.dependencies.filter((reference) => reference.rerunPending === true).map((reference) => waveOf(reference) + 1))
+    const rerunWaves = []
+    for (const entry of rerunPending) (rerunWaves[waveOf(entry)] ??= []).push(entry)
     // A plan header for a case whose plan's block is already above: the line is printed where the
     // second attempt ended, and a bare case name at the end of a multi-plan run would not say which
     // plan it belongs to. Printed only when the plan changes.

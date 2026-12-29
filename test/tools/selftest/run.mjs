@@ -1813,13 +1813,13 @@ if (statusLines(busy.output).filter((line) => line.startsWith('SKIP ') && !line.
 // judged it by its own assertions, and said on the line that the green came second.
 const rerunRun = runRunner([path.join(here, 'timeout', 'rerun.plan.toml')])
 const rerunLines = statusLines(rerunRun.output)
-const rerunOrder = ['PASS timeout.normal', 'PASS timeout.then_passes', 'PASS timeout.compared']
+const rerunOrder = ['PASS timeout.normal', 'PASS timeout.then_passes', 'PASS timeout.compared', 'PASS timeout.compared_timed_out']
 if (rerunLines.join(' | ') !== rerunOrder.join(' | ')) {
     problems.push(`re-run: the verdicts or their order moved (${rerunLines.join(', ') || 'none'})`)
 }
-// The counts: a case is counted once (`total` 3), and a second attempt is its own count
-// (`re-run` 2, `re-run passed` 2: the timed-out case and the one compared with it), never a second case and never a second pass.
-if (!rerunRun.output.includes('[SUMMARY] total: 3, pass: 3, fail: 0, re-run: 2, re-run passed: 2')) {
+// The counts: a case is counted once (`total` 4), and a second attempt is its own count
+// (`re-run` 3, `re-run passed` 3: the two timed-out cases and the one compared with the first), never a second case and never a second pass.
+if (!rerunRun.output.includes('[SUMMARY] total: 4, pass: 4, fail: 0, re-run: 3, re-run passed: 3')) {
     problems.push(`re-run: unexpected summary (${summaryLine(rerunRun.output)})`)
 }
 if (rerunRun.status !== 0) {
