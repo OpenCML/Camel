@@ -1,0 +1,19 @@
+// A function that answers a function value which its caller's body calls: the lift inlines the
+// callee's body so the call is a call through the closure the answer is. A recursive callee has no
+// finite body to inline there, so the refusal names it (`build`) instead of lifting or cutting the
+// call through the value path.
+import { grad } from vjp
+
+func build(n: int, x: float) => (dy: float) => float {
+    return if n == 0 then (func (y: float) { x + y }) else build(n - 1, x)
+}
+
+with <x: float>
+func outer() => float {
+    return x * build(1, x)(1.0)
+}
+
+func main() sync {
+    let d = grad(outer)<2.0>()
+    'recursive_answer d={}'->format<d>->println
+}
