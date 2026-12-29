@@ -12,3 +12,8 @@ done = "三段选择与只为它活的辅助函数删净、净行数为负；期
 id = "C-1216-1127"
 do = "检查器读函数体资源两份写法收成一份（承接 1098，不撤）：只留 overload_resolver.cpp:1278 的 BodyReader 一份、移到自己的文件；type_checker.cpp:8154 ambientClauseOfBody 删，规则两侧改问它；写不写、读完没有、碰了哪些资源三答案照旧，规则两侧读不完仍交建图效应分析；深度上限 4 换成记住正在读的函数、遇自身就停。"
 done = "BodyReader 一份在自己文件、ambientClauseOfBody 删净、规则两侧问它；三答案照旧；递归改记正在读的函数、遇自身停；规则右侧闭包体 let 接一次打印、左侧纯 → 报两侧结果类型不同；净行数为减；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1138"
+do = "④甲 后续：1099 收窄后余下的 U 记录（检查器未作答、建图器曾靠旧 fit 兜住）逐条让检查器给出回答，不再留 U；含 editview.sec2_log_as_argument（1100 删三段选择后会红）。先列清单再改；规则 29 无期望放宽。"
+done = "U 条各有答案进检查器记录；1100 换底后该例转绿、-Changed NEW 0；guards/AST/traces；树净/枝尖/底/merge-tree。"
