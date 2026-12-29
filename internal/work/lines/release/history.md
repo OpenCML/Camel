@@ -1192,3 +1192,6 @@
 - **今日整树（D-1216-30 已批）**：seat-2 在 935fe06ca0 上跑（392 保留安装 -NoBuild、slow fvm Jobs 8、30 分钟 cap 不放宽、剩项 Jobs 16 点名补、两趟合表）；随后 11 条 profile（395 pin 树 `a91fad4a301c`、`-Build profile`）；落 `2026-12-29-daily-all-935fe06ca0-{reds.tsv,record}`。
 - **在办卡/枝**：878（lane-rule-engine-b，1126 落点后开，枝 `lane/C-1216-878-daily-slow-auto`）；1040（lane-loop-delivery，`c4e434dce3` 含 ① 全部+5 钉+2 例，树净，等 1088 落点后换底跑一次 -Changed）；1115/1128/1131 等 1132/1115 落点；1123（lane-moved-witness 只读「一」已回：不是 std::macro 求值次序漏；进入「二」）；1127 等末趟交回；1106/1029 批 27；626 counts 等槽；1129/1114 在办。
 - **internal 账**：299 文件/84838 行（文件余 1、行余 162）；本交接页不新增 internal 文件。
+
+## 2026-12-29T14:50+08:00 1132 根因已定（甲型，早于 16:00）：不撤 1084；交接补记
+- 探针 run `20261229_143700_24052_80cf`（`-Build release -Reserved`，build 47 s）：fold given 55 含 77–80（`last<(int,int),pure>`/`collect<(int,int),pure>`/`last_or<(int,int),pure>`/`last_or<(int,int)>`）；inline given 43 不含（76 之后直接 81）；`retain drops … id=77…80` 四行；inline 交回 4 张 `made=0 record=1` → `PassInternalError`。修法只在「建 given 程序」一处统一（闭包 owner=所在程序 / `holdClosureOf` 走 owner wholeTable）。**16:00 撤 1084 不再执行**（方案留备查）；1132 修+读数 → 单枝落点 → 批 27 → 1115。
