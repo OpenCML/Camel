@@ -175,7 +175,7 @@ export resource process
 
 | 函数 | 资源 | 失败 | 含义 |
 |---|---|---|---|
-| `exit(code: int) => never` | `uses var process` | 无 | 把已缓冲的输出写完、释放外部资源之后以 `code` 结束程序；其后写的东西都不执行。类型是底类型 `never`（原则 3.6） |
+| `exit(code: int) => never` | `uses var *` | 无 | 把已缓冲的输出写完、释放外部资源之后以 `code` 结束程序。写完输出、释放资源就是写每一个资源，所以书写在它之前的访问都先做完，不用写 `sync`；它永不返回，所以书写在它之后的访问轮不到执行。类型是底类型 `never`（原则 3.6） |
 | `user_name() => string!` | `uses process` | `NotFound`（系统没有这个用户的名字） | 进程所属用户的名字 |
 | `cpu_count() => int` | `uses process` | 无 | 硬件线程数，至少 1 |
 
