@@ -3830,8 +3830,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// The module that declares a predicate called `written` when this module does not import
     /// it, for the "not imported" report; empty when no loaded module declares it.
     std::string whenPredicateElsewhere(const std::string &written) const;
-    /// The module of a top-level function or of an instance of one, by its graph.
-    const ModuleUnit *unitOfFunction(const compile_graph_ptr_t &graph) const;
     /// Reports why a condition is not applicable at `origin`, for the declaration named `name`.
     /// Never returns: every outcome except Holds is a diagnostic.
     [[noreturn]] void reportWhenProblem(
