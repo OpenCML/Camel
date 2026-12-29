@@ -2414,12 +2414,14 @@ const camel::runtime::Program *simplifyGraph(
             }
         }
         if (hasStreamConstruct) {
-            const PassRunResult fusion =
-                applyRegisteredPass(program, "opt::fuse", context, os, caller);
+            PassRunResult fusion = applyRegisteredPass(program, "opt::fuse", context, os, caller);
             if (fusion.program == nullptr) {
                 return nullptr;
             }
             program = fusion.program;
+            // The program is what this pass goes on with; the function value the step handed on
+            // with it is not the answer, so the reference the result carried comes back here.
+            fusion.releaseFunction();
             if (fusion.changed) {
                 ++fused;
             }
@@ -2452,12 +2454,14 @@ const camel::runtime::Program *simplifyGraph(
         // measurements assume.
         const std::string algebraPass =
             config.safeFloatingPoint ? "std::cxx::algebra safe_fp=true" : "std::cxx::algebra";
-        const PassRunResult algebra =
-            applyRegisteredPass(program, algebraPass, context, os, caller);
+        PassRunResult algebra = applyRegisteredPass(program, algebraPass, context, os, caller);
         if (algebra.program == nullptr) {
             return nullptr;
         }
         program = algebra.program;
+        // The program is what this pass goes on with; the function value the step handed on with
+        // it is not the answer, so the reference the result carried comes back here.
+        algebra.releaseFunction();
         if (algebra.changed) {
             ++simplified;
         }

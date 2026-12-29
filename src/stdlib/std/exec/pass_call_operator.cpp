@@ -160,7 +160,7 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
     // which holds the driver's own `main` (running that again from inside it is the recursion this
     // answers). The base is the closure of the function value the call names, and the entry is the
     // graph that value names; the result is the function value the pass hands on.
-    const auto run = applyRegisteredPass(
+    auto run = applyRegisteredPass(
         function,
         passSpecOfCall(uri, with, ctx.handle()),
         ctx.handle(),
@@ -168,7 +168,9 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
         &driver);
     if (driver.hasErrorValue()) {
         // The pass's own answer when it failed: the call is fallible, and the value travels the
-        // way any `(f: F) => F!` hands a failure on.
+        // way any `(f: F) => F!` hands a failure on. A function value the pass still handed on is
+        // not the call's answer, so the reference the result carried comes back here.
+        run.releaseFunction();
         return driver.errorValue();
     }
     if (run.function == nullptr && run.executedTheProgram) {
@@ -185,10 +187,14 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
         ASSERT(
             fallible != nullptr && fallible->isFallible(),
             "A pass call is written as fallible.");
-        return camel::core::rtdata::makeOkAt(
+        const slot_t answer = camel::core::rtdata::makeOkAt(
             std::source_location::current(),
             camel::core::rtdata::toSlot(result),
             fallible);
+        // The box holds a reference of its own for the function value; the one the clone was made
+        // with comes back here.
+        result->releaseCount();
+        return answer;
     }
     if (run.function == nullptr) {
         // The pass reported why: its diagnostics are recorded, and the call has no function value
@@ -208,10 +214,14 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
     // tagged tuple, and the caller reads it field by field.
     const auto *fallible = static_cast<const camel::core::type::TupleType *>(norm.resultType());
     ASSERT(fallible != nullptr && fallible->isFallible(), "A pass call is written as fallible.");
-    return camel::core::rtdata::makeOkAt(
+    const slot_t answer = camel::core::rtdata::makeOkAt(
         std::source_location::current(),
         camel::core::rtdata::toSlot(run.function),
         fallible);
+    // The box holds a reference of its own for the function value; the reference the pass handed
+    // on comes back here, with the root that followed the value until the box held it.
+    run.releaseFunction();
+    return answer;
 }
 
 slot_t passCallOperator(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {

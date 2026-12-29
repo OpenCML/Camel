@@ -340,12 +340,24 @@ class CamelPassApplier final : public GraphIRPass {
                     "GraphInvalid",
                     "the function a pass returns must be a function value with a graph",
                     "<" + module_ + "::" + function_ + ">"));
+            // The call's answer is the applier's value; it is not the answer the pass hands on, so
+            // its reference is given back here.
+            if (auto *box = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(result);
+                box != nullptr) {
+                box->releaseCount();
+            }
             return nullptr;
         }
-        // Held for as long as this pass lives: the function value that carries the program and
-        // the table is a slot in a C++ local, which is no root. The root traces the whole value,
-        // not only the program it names.
-        producedHold_.emplace(camel::core::mm::autoSpace(), function, nullptr, "camel.pass.result");
+        // The answer box the call returned holds the function value it answered with. The pass
+        // layer takes the value on with one reference of its own: the value is retained for it and
+        // the box's reference is given back with the box. Nothing collects between the retain and
+        // the driver rooting the value, and the value it holds is a reference of its own until the
+        // driver gives it back.
+        function->retainCount();
+        if (auto *box = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(result);
+            box != nullptr) {
+            box->releaseCount();
+        }
         return function;
     }
 
@@ -367,7 +379,6 @@ class CamelPassApplier final : public GraphIRPass {
 
   private:
     std::vector<uint32_t> givenGraphIds_;
-    std::optional<camel::core::mm::RootHandle> producedHold_;
     std::string module_;
     std::string function_;
     std::vector<CamelParam> params_;
