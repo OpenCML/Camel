@@ -1,0 +1,16 @@
+/**
+ * An extra parameter with no default is a type mismatch: `both` cannot be the one-parameter
+ * function the position states, and the diagnostic names the parameter left with no value.
+ */
+
+func both(x: int, y: int) => int {
+    return x + y
+}
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func main() sync {
+    println(apply(both, 5))
+}

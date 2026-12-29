@@ -1,0 +1,20 @@
+/**
+ * Two declarations that both fit only by filling a default are an ambiguous value: `one` fills
+ * one parameter and `two` fills two, and neither fit is the exact one the rule takes first.
+ */
+
+func dup(x: int, a: int = 1) => int {
+    return x + a
+}
+
+func dup(x: int, b: int = 2, c: int = 3) => int {
+    return x + b + c
+}
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func main() sync {
+    println(apply(dup, 5))
+}

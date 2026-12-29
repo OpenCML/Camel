@@ -1,0 +1,21 @@
+/**
+ * The three `@example` uses of `rewrite.cml`: a bare template whose `with` parameter has a
+ * default (`simplify`, `with <strict: bool = false>`) written as a `with` argument of `fixpoint`,
+ * `optional` and `first` -- positions that state the function type the template fills.
+ */
+
+import { simplify } from rules
+import { fixpoint, optional, first } from rewrite
+
+func f(x: int) => int {
+    return x + 0
+}
+
+func main() sync {
+    let fixed = f->fixpoint<simplify, 8> !! f
+    println(fixed(5))
+    let opt = f->optional<simplify> !! f
+    println(opt(5))
+    let fir = f->first<simplify, simplify> !! f
+    println(fir(5))
+}

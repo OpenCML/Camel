@@ -2043,6 +2043,10 @@ struct TypeChecker::Impl {
             }
         }
         arg.name = name;
+        if (arg.type != nullptr && arg.type->code() == TypeCode::Function &&
+            child->type() == gct::NodeKind::DREF) {
+            arg.defaults = argumentDeclarationDefaults(child->name());
+        }
         arg.left = child->type() == gct::NodeKind::SPRD;
         ConstValue value;
         if (literalConstant(child, value)) {
@@ -5371,6 +5375,24 @@ struct TypeChecker::Impl {
             when);
     }
 
+    /// The parameter defaults of the one declaration a bare function name stands for, read from
+    /// the name row: a function name written at a function-typed position is the declaration's
+    /// value of that type when its trailing parameters have defaults (expressions 6.1), and the
+    /// call fit reads them from the argument to accept the position as written.
+    const gct::Tree::ParameterDefaults *argumentDeclarationDefaults(const std::string &name) const {
+        std::vector<const gct::Node *> local;
+        const RowView row = rowForName(name, local);
+        if (local.size() == 1 && local.front() != nullptr &&
+            local.front()->type() == gct::NodeKind::FUNC) {
+            return tree.parameterDefaultsOf(local.front());
+        }
+        if (local.empty() && row.declarations.size() == 1) {
+            const name::Declaration *declaration = row.declarations.front();
+            return declaration != nullptr ? declaration->defaults : nullptr;
+        }
+        return nullptr;
+    }
+
     /// The value type a bare name states where it is read as a value: a local or top-level
     /// function's written signature, a rule binding's value type, and a generic function's
     /// template type (`let f = id`, `[id, keep]`). The value binding table holds parameters and
@@ -7441,20 +7463,24 @@ struct TypeChecker::Impl {
         return named;
     }
 
-    /// A generic function value with every `with` argument bound, written as a call's argument
-    /// (`fixpoint<simplify<false>, 8>`): the walk saw it before the call fixed the position's
-    /// type variables, so it recorded a generic function value. The call's selected signature now
-    /// states the concrete function type the argument stands at; resolving the value again with
-    /// that expected type lets the resolver derive the template's type variables and write the
-    /// selection the graph builder instantiates from. A value the position does not select (a bare
-    /// template with defaulted `with` parameters, or a generic function type position) keeps the
-    /// record its walk gave it.
-    bool recordGenericWithArgumentPosition(const gct::node_ptr_t &argument, Type *position) {
-        if (argument == nullptr || argument->type() != gct::NodeKind::WITH || position == nullptr ||
-            !isConcrete(position)) {
+    /// A function value written as a call's argument whose record the walk made before the call
+    /// fixed the position: a partially applied function (`fixpoint<simplify<false>, 8>`) and a
+    /// function name that has a type of its own (`apply(scale, 5)`). The call's selected signature
+    /// now states the concrete function type the argument stands at; resolving the value again
+    /// with that expected type lets the resolver derive the template's type variables, select the
+    /// declaration the position means, and write the defaults it fills. A value the position does
+    /// not select keeps the record its walk gave it.
+    bool recordValueArgumentPosition(const gct::node_ptr_t &argument, Type *position) {
+        if (argument == nullptr || position == nullptr || !isConcrete(position) ||
+            position->code() != TypeCode::Function) {
             return false;
         }
-        gct::node_ptr_t callee      = argument->size() > 0 ? argument->at(0) : nullptr;
+        const bool withNode = argument->type() == gct::NodeKind::WITH;
+        if (!withNode && argument->type() != gct::NodeKind::DREF) {
+            return false;
+        }
+        gct::node_ptr_t callee =
+            withNode ? (argument->size() > 0 ? argument->at(0) : nullptr) : argument;
         gct::node_ptr_t target      = callee;
         const gct::node_ptr_t *tapp = nullptr;
         if (target != nullptr && target->type() == gct::NodeKind::TAPP) {
@@ -7467,6 +7493,12 @@ struct TypeChecker::Impl {
         const std::string &name = target->name();
         if (name.empty() || name.starts_with(camel::core::kBuiltinPrefix) ||
             tree.typeArgsOf(target) != nullptr) {
+            return false;
+        }
+        // A value the program bound (`let f = scale`) is no declaration name: the type the binding
+        // was given is the whole of what it states, and a position neither names a declaration
+        // there nor fills one (expressions 6.1).
+        if (lookupValueBinding(name) != nullptr) {
             return false;
         }
         UseSite site;
@@ -7483,22 +7515,29 @@ struct TypeChecker::Impl {
         if (tapp != nullptr) {
             fillExplicitTypes(*tapp, site.explicitTypes);
         }
-        const std::vector<std::optional<std::string>> *withNames = tree.argumentNamesOf(argument);
-        for (size_t i = 1; i < argument->size(); ++i) {
-            std::optional<std::string> written;
-            if (withNames != nullptr && i - 1 < withNames->size()) {
-                written = (*withNames)[i - 1];
+        if (withNode) {
+            const std::vector<std::optional<std::string>> *withNames =
+                tree.argumentNamesOf(argument);
+            for (size_t i = 1; i < argument->size(); ++i) {
+                std::optional<std::string> written;
+                if (withNames != nullptr && i - 1 < withNames->size()) {
+                    written = (*withNames)[i - 1];
+                }
+                appendArgumentViews(site.withArgs, argument->at(i), written);
             }
-            appendArgumentViews(site.withArgs, argument->at(i), written);
         }
         const Resolution resolution = resolveSite(site);
         if (resolution.status != Resolution::Status::Selected || resolution.resultType == nullptr ||
-            resolution.selectedCandidate() == nullptr ||
-            resolution.selectedCandidate()->form != Candidate::Form::CamelGeneric) {
+            resolution.selectedCandidate() == nullptr) {
+            return false;
+        }
+        const Candidate::Form form = resolution.selectedCandidate()->form;
+        if (form != Candidate::Form::CamelGeneric && form != Candidate::Form::CamelFunction) {
             return false;
         }
         recordExpected(argument, position);
         recordResolution(argument, site, resolution);
+        requestInstanceAtUse(site, resolution);
         return true;
     }
 
@@ -7604,7 +7643,7 @@ struct TypeChecker::Impl {
                 }
             }
             if (findRecord(argument) != nullptr) {
-                recordGenericWithArgumentPosition(argument, position);
+                recordValueArgumentPosition(argument, position);
                 return;
             }
             recordExpected(argument, position);

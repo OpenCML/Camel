@@ -1,0 +1,57 @@
+/**
+ * Reference 6.1: a declared function (or its partial application) written where the position
+ * states a function type is that function value, its extra parameters taken from their defaults
+ * -- an ordinary parameter and a `with` parameter alike. The positions the rule names: a call
+ * argument, a `with` argument (`rewrite_examples.cml`), an annotated binding, a return value, a
+ * field and an array element; a `let` with no written type leaves the value as it is.
+ */
+
+func scale(x: int, by: int = 2, rounds: int = 1) => int {
+    return x * by + rounds - 1
+}
+
+func apply(f: (x: int) => int, x: int) => int {
+    return f(x)
+}
+
+func add1(x: int) => int {
+    return x + 1
+}
+
+with <strict: bool = false>
+func tidy(f: (x: int) => int) => (x: int) => int {
+    return func (x: int) => int {
+        return f(x) + (if strict then 10 else 0)
+    }
+}
+
+type Holder = { f: (x: int) => int }
+
+func held() => (f: (x: int) => int) => (x: int) => int {
+    return tidy
+}
+
+func held_scale() => (x: int) => int {
+    return scale
+}
+
+func main() sync {
+    println(apply(scale, 5))
+    let h: (x: int) => int = scale
+    println(h(5))
+    let t: (f: (x: int) => int) => (x: int) => int = tidy
+    println(t(add1)(5))
+    let strict_t: (f: (x: int) => int) => (x: int) => int = tidy<strict: true>
+    println(strict_t(add1)(5))
+    println(held()(add1)(5))
+    println(held_scale()(5))
+    let box: Holder = { f: scale }
+    println(box.f(5))
+    let funcs: ((x: int) => int)[] = [scale, add1]
+    println(funcs[0](5))
+    println(funcs[1](5))
+    let g = scale
+    println(g(5, 3, 1))
+    let full: (x: int, by: int, rounds: int) => int = g
+    println(full(5, 2, 1))
+}

@@ -1,0 +1,83 @@
+id = "compile.default_arguments_fill"
+order = 331
+tier = "fast"
+tags = ["feat", "compile", "generics", "function-values", "defaults"]
+desc = "A declared function written where the position states a function type is that function value, its extra parameters taken from their defaults -- an ordinary parameter and a `with` parameter alike -- in the graph a hand-written forwarding lambda builds. The positions the rule names, the overload that prefers the fit filling nothing, the refusals (a parameter without a default, a value bound with no written type, a type-variable position) and the three `rewrite.cml` examples."
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "default_arguments_fill.main"
+desc = "Reference 6.1: `apply(scale, 5)` fills `by` and `rounds`, `let h: (x: int) => int = scale` is the one-parameter function, `tidy` fills its `with` parameter, and the return value, field and array element positions fill as a call argument does; `let g = scale` keeps the three parameters."
+case = "../../../cases/compile/default_arguments_fill/main.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "10\n10\n6\n16\n6\n10\n10\n10\n6\n15\n10\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "default_arguments_fill.rewrite_examples"
+desc = "The three `@example` uses of `rewrite.cml` now compile and run: a bare `simplify` (whose `strict` `with` parameter has a default) as the `with` argument of `fixpoint`, `optional` and `first`."
+case = "../../../cases/compile/default_arguments_fill/rewrite_examples.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "5\n5\n5\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "default_arguments_fill.overload"
+desc = "Overload selection prefers the candidate that fits without filling: `apply(pick, 5)` takes `pick(x: int)` (5), not `pick(x: int, y: int = 100)` (105); `apply(only, 5)` has only the filling candidate and gives 105."
+case = "../../../cases/compile/default_arguments_fill/overload.cml"
+expect_stdout_exact = "5\n105\n5\n"
+
+[[tests]]
+name = "default_arguments_fill.type_parameter"
+desc = "A type-variable position fills nothing: `same(scale)` is the whole three-parameter function, so `s(5, 3, 1)` runs the declaration at its full arity."
+case = "../../../cases/compile/default_arguments_fill/type_parameter.cml"
+expect_stdout_exact = "15\n"
+
+[[tests]]
+name = "default_arguments_fill.without_default"
+desc = "An extra parameter with no default is a type mismatch: `both(x: int, y: int)` cannot be the one-parameter function the position states, and the diagnostic names `y`."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ParamArgumentMissing"
+expect_output_contains = ["The call gives no value for the parameter 'y' of 'both', and it has no default."]
+case = "../../../cases/compile/default_arguments_fill/without_default.cml"
+
+[[tests]]
+name = "default_arguments_fill.let_value"
+desc = "`let g = scale` keeps the declared type: a value bound with no written function type has no defaults to fill, so the next binding of `g` to `(x: int) => int` is refused."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DynamicCastForbidden"
+expect_output_contains = ["Dynamic cast from '(x: int, by: int, rounds: int) => int pure' to '(x: int) => int' is not allowed."]
+case = "../../../cases/compile/default_arguments_fill/let_value.cml"
+
+[[tests]]
+name = "default_arguments_fill.type_parameter_refused"
+desc = "A type-variable position is no written function type: `same(scale)` keeps the whole declared function, so binding it to `(x: int) => int` is refused."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::DynamicCastForbidden"
+expect_output_contains = ["Dynamic cast from '(x: int, by: int, rounds: int) => int pure' to '(x: int) => int' is not allowed."]
+case = "../../../cases/compile/default_arguments_fill/type_parameter_refused.cml"
+
+[[tests]]
+name = "default_arguments_fill.ambiguous"
+desc = "Two declarations that fit only by filling a default are ambiguous: `dup(x: int, a: int = 1)` and `dup(x: int, b: int = 2, c: int = 3)` at a one-parameter position, with no exact candidate to take first."
+kind = "negative"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FunctionNameAsValue"
+expect_output_contains = ["'dup' is used as a value here, but it names 2 functions of that name"]
+case = "../../../cases/compile/default_arguments_fill/ambiguous.cml"
