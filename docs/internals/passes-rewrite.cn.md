@@ -58,7 +58,7 @@
 
 **登记与参数**：登记的键是算子 URI（`std:opt`），不是流水线写的名字（`std::opt`）；`#op('module:name')` 是二者相遇的唯一处。`params.h#PassDescriptor` 含 `make`、`params`（仅无 `.cml` 声明的遍用）、`readsTags`、`checkParams`（类型放行而遍自己拒绝的值）。参数按声明类型读：`bool`、`int`、`float` 取同类型常量，`string` 取词里文字，`int[]` 取数组常量，`T?` 可取 `null`，函数类型取 `<模块>::<函数>`（无默认值）。`<模块>::<遍>` 会先导入该模块。`std::run` 指向的调度遍由 `.opencmlrc` 的 `passes.run` 定，缺省 `std::fvm`，目标不是调度遍则整次运行被拒。
 
-**施加**：`PassApplyResult{program, status, errorValue, errorCause}`，`status` 取 `Transformed`、`Consumed`、`Failed`、`Errored`。`applyRegisteredPass` 让一个遍内部施加另一个（`std::opt` 施加 `rules::simplify`），内层错误值交给外层遍以同一个值结束。第一个调度遍之后的遍永不运行，发 `PassesNeverRun` 警告。
+**施加**：`PassApplyResult{program, status, errorValue, errorCause}`，`status` 取 `Transformed`、`Consumed`、`Failed`、`Errored`。`applyRegisteredPass` 让一个遍内部施加另一个（`std::opt` 施加 `rules::simplify`），内层错误值交给外层遍以同一个值结束。遍交出的函数值带着一份引用，拿它的驱动（流水线或 `applyRegisteredPass` 的调用者）把这份引用与值一起拿着，换掉值、走到头或只取程序时交还（`PassRunResult::releaseFunction`，见 [values-memory.cn.md](values-memory.cn.md) 第 6 节）。第一个调度遍之后的遍永不运行，发 `PassesNeverRun` 警告。
 
 **Camel 遍**：遍是 `(f: F) => F!`，模块被当作以该函数为入口的工具程序编译、跑在 `std::nvm` 上；参数是函数自己的 `with` 列表（流水线只能放 `bool`、`int`、`float`、`string`、函数，每个必须写值）；应用只有 `makeCamelPassApplier` 一处；内核登记在运行时决定。
 

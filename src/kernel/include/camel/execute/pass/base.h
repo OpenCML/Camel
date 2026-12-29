@@ -32,6 +32,10 @@ class GraphIRPass {
     // pass written in Camel returns the function value its body produced, which may be any
     // function of that type, with its own captures. It returns the function over the program it
     // was given when it did not rewrite, nullptr when it consumed the program.
+    // The function value it returns comes with the one reference of its own the pass made it with
+    // (a pass that answers with a value someone else holds answers with one of its own): the driver
+    // that receives the answer carries that reference with the value and gives it back when it
+    // stops carrying the value. A pass consumes the program, not the value it was applied to.
     virtual const Function *apply(const camel::runtime::Program *program, std::ostream &os) = 0;
 
     /// Applies the pass when the pipeline holds the function value itself: `program` is the
@@ -295,6 +299,12 @@ PassApplyResult applyPassesDetailed(
 /// program it names alive while the result is held. `program` is the program the function names,
 /// unchanged when a rewrite pass produced nothing; `changed` says whether the produced program
 /// holds graphs of different content.
+///
+/// The result carries the reference the pass handed on with `function` (the driver's rule for the
+/// value a pass answers with, `GraphIRPass::apply`): a caller that passes the function value on to
+/// the next pass, or answers with it, keeps that reference with the value and gives it back when
+/// it stops carrying the value; a caller that takes only `program` gives the reference back with
+/// `releaseFunction`.
 struct PassRunResult {
     /// The function value the pass handed on, or null when the pass failed or executed the
     /// program.
@@ -309,6 +319,12 @@ struct PassRunResult {
     // An execution pass that succeeded leaves no program: it ran, and what is left is the empty
     // graph. Every other `program == nullptr` is a failure.
     bool executedTheProgram = false;
+
+    /// Gives back the reference the pass handed on with `function` and drops the root that follows
+    /// the value: for a caller that takes `program` alone and leaves the function value behind. The
+    /// root goes first: a value whose last reference this is must not be freed under a handle that
+    /// still names it.
+    void releaseFunction();
 };
 
 /// Runs the pass `spec` (as the pipeline writes it: `name key=value ...`) on `program`,
