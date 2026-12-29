@@ -5,13 +5,17 @@
 // cut from 4 MiB segments (mm/alloc/graded.h). The cases pin what the shape promises: a thread
 // keeps one empty page of a class and returns the rest, a segment goes back to the OS only when
 // it is wholly empty and the pool is over its cap, a new thread takes an old cache off the table
-// before it makes one, a tight make-and-drop loop takes no process-wide lock, one make walks one
-// block and one page per capacity makes at a hundred thousand and at a million live values, a
-// block released by another thread does not grow the space, a word's space is answered without
-// the pool's lock, and a block is the allocation itself, 64-byte aligned. The two readings of
-// wall clock (the cost from a hundred thousand to a million live values, and a small allocation
-// against the locked free list it replaced) are ValueSpaceBench cases: they print, and the
-// entries that run them live in perf/mm/value_space.plan.toml.
+// before it makes one, a tight make-and-drop loop takes no process-wide lock, a small alloc-and-free
+// loop of the data space takes one block and no process-wide lock, one make walks one block and one
+// page per capacity makes at a hundred thousand and at a million live values, a block released by
+// another thread does not grow the space, a word's space is answered without the pool's lock, and a
+// block is the allocation itself, 64-byte aligned. The two readings of wall clock (the cost from a
+// hundred thousand to a million live values, and a small allocation against the locked free list it
+// replaced) are ValueSpaceBench cases: they print, and the entries that run them live in
+// perf/mm/value_space.plan.toml. What the count pins answer to: a make that walks the live set takes
+// more than one block or one pool lock a make, or a page a make, and one that takes the pool's lock
+// per small alloc or free moves lock_entries off zero; either moves the counts off the numbers the
+// window and the loop pin.
 
 #include "camel/core/mm.h"
 #include "camel/core/mm/alloc/graded.h"
@@ -442,6 +446,58 @@ TEST(ValueSpace, make_and_drop_takes_no_process_wide_lock) {
     EXPECT_EQ(after.pagesHeld, before.pagesHeld);
 }
 
+TEST(ValueSpace, a_small_alloc_and_free_loop_takes_one_block_and_no_process_wide_lock) {
+    // The direct allocator path the small-allocation cost case timed: a 64-byte block of the data
+    // space made and released in the class's one empty page a thread keeps. A small allocation that
+    // takes the pool's lock (as the mutex-guarded free list it replaced does), or takes or returns a
+    // block or a page per pair, moves one of these counts off the constant the loop promises.
+    mm::GradedAllocator space(spaceConfig({64}));
+    const size_t capacity = space.classAt(0).capacity;
+    ASSERT_GT(capacity, 2u);
+    // Warm the thread's page: the first pair maps a segment and takes the pool, and every pair
+    // after that is served by the empty page the thread keeps for the class.
+    for (size_t i = 0; i < capacity; ++i) {
+        void *block = space.alloc(64, alignof(slot_t));
+        ASSERT_NE(block, nullptr);
+        space.free(block, 64);
+    }
+    const mm::GradedReadings before = space.readings();
+    ASSERT_EQ(before.retainedEmpty, 1u);
+    ASSERT_EQ(before.pagesHeld, 1u);
+
+    constexpr size_t kRounds         = 300'000;
+    const Clock::time_point started  = Clock::now();
+    for (size_t i = 0; i < kRounds; ++i) {
+        void *block = space.alloc(64, alignof(slot_t));
+        ASSERT_NE(block, nullptr);
+        space.free(block, 64);
+    }
+    const Clock::time_point ended = Clock::now();
+    const mm::GradedReadings after = space.readings();
+
+    const uint64_t lockEntries = after.lockEntries - before.lockEntries;
+    const uint64_t blocks      = after.allocations - before.allocations;
+    const uint64_t pages       = after.pagesAcquired - before.pagesAcquired;
+    std::printf(
+        "VALUE_SPACE small_alloc_loop rounds=%zu blocks=%llu pages=%llu lock_entries=%llu "
+        "per_op_ns=%.1f\n",
+        kRounds,
+        static_cast<unsigned long long>(blocks),
+        static_cast<unsigned long long>(pages),
+        static_cast<unsigned long long>(lockEntries),
+        nanosPer(ended - started, kRounds));
+    EXPECT_EQ(blocks, kRounds);
+    EXPECT_EQ(pages, 0u);
+    EXPECT_EQ(lockEntries, 0u);
+    EXPECT_EQ(after.frees - before.frees, kRounds);
+    EXPECT_EQ(after.handedOutBytes, before.handedOutBytes);
+    EXPECT_EQ(after.pagesHeld, before.pagesHeld);
+    EXPECT_EQ(after.retainedEmpty, before.retainedEmpty);
+
+    space.settleCurrentThread();
+    space.releaseIdleAtExit();
+}
+
 TEST(ValueSpace, one_make_takes_one_block_and_one_page_per_capacity_makes_at_any_live_count) {
     ASSERT_EQ(mm::collectorMode(), mm::CollectorMode::Count);
     // The work a make does is a count and not a duration: a block comes off the page at the head
@@ -706,7 +762,10 @@ TEST(ValueSpace, exit_gives_the_count_space_back) {
 // The benchmarks: the two readings of wall clock. They print and assert no duration -- a ratio of
 // durations is a performance reading whose value moves with the host's load (docs/test-plans.md),
 // and the plan that runs them is perf/mm/value_space.plan.toml; the shape they read is pinned by
-// the counts in the cases above.
+// the counts in the cases above: the live-count cost by the window of
+// one_make_takes_one_block_and_one_page_per_capacity_makes_at_any_live_count, the small allocation
+// by a_small_alloc_and_free_loop_takes_one_block_and_no_process_wide_lock and the make-and-drop
+// lock count in make_and_drop_takes_no_process_wide_lock.
 // ---------------------------------------------------------------------------------------------
 
 TEST(ValueSpaceBench, live_value_allocation_cost) {

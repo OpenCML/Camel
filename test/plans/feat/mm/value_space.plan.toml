@@ -7,13 +7,17 @@ tags = ["feat", "mm", "value-space"]
 # from 4 MiB segments. The cases pin the shape the allocator promises: a thread keeps one empty
 # page of a class and returns the rest, a segment goes back to the OS only when it is wholly empty
 # and the pool is over its cap, a new thread takes a parked cache before it makes one, a tight
-# make-and-drop loop takes no process-wide lock, one make walks one block and the pool's lock once
-# per pageful of makes at a hundred thousand and at a million live values, a value released by
-# another thread does not grow the space, a word's space is answered without the pool's lock, and a
-# block is the allocation itself, 64-byte aligned. The two readings of wall clock live in
+# make-and-drop loop takes no process-wide lock, a small alloc-and-free loop of the data space takes
+# one block and no process-wide lock, one make walks one block and the pool's lock once per pageful
+# of makes at a hundred thousand and at a million live values, a value released by another thread
+# does not grow the space, a word's space is answered without the pool's lock, and a block is the
+# allocation itself, 64-byte aligned. The two readings of wall clock live in
 # perf/mm/value_space.plan.toml: the binary's ValueSpaceBench cases print them and assert no
-# duration. The binary links the kernel archives alone and selects Count mode before the first
-# value is made.
+# duration. What the fast layer's count pins answer to instead: a make that walks the live set
+# (more than one block or one pool lock a make, or a page a make) fails live_work by the blocks,
+# pages and locks at the two live sizes, and a small alloc or free that takes the pool's lock or
+# moves a page fails small_alloc_loop by lock_entries, blocks and pages. The binary links the kernel
+# archives alone and selects Count mode before the first value is made.
 
 [defaults]
 kind = "behavior"
@@ -26,13 +30,13 @@ timeout_ms = 120000
 
 [[tests]]
 name = "value_space.gtest"
-desc = "The graded count space: size classes, 64 KiB pages from 4 MiB segments, one retained empty page per class per thread with the rest returned to the pool, pooled segments unmapped at exit, a parked cache taken by the next new thread, a constant (zero) number of process-wide locks for a million make-and-drop rounds, a window of whole pages of makes taking the same blocks, pages and pool locks at a hundred thousand and at a million live values (one block a make, one page and one lock a pageful, nothing freed, deferred or retained in the window), cross-thread releases drained by the owner without growth, a word's space answered without the pool's lock (a segment that went answers no longer), and a block that is its own allocation, 64-byte aligned. The wall-clock readings of the same space are ValueSpaceBench cases, run by perf/mm/value_space.plan.toml."
+desc = "The graded count space: size classes, 64 KiB pages from 4 MiB segments, one retained empty page per class per thread with the rest returned to the pool, pooled segments unmapped at exit, a parked cache taken by the next new thread, a constant (zero) number of process-wide locks for a million make-and-drop rounds, a small alloc-and-free loop of the data space taking one block and no process-wide lock (a pin on the operations the small-allocation cost case timed), a window of whole pages of makes taking the same blocks, pages and pool locks at a hundred thousand and at a million live values (one block a make, one page and one lock a pageful, nothing freed, deferred or retained in the window), cross-thread releases drained by the owner without growth, a word's space answered without the pool's lock (a segment that went answers no longer), and a block that is its own allocation, 64-byte aligned. The wall-clock readings of the same space are ValueSpaceBench cases, run by perf/mm/value_space.plan.toml."
 args = ["--gtest_color=no", "--gtest_filter=ValueSpace.*"]
-expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 10 tests.", "VALUE_SPACE make_and_drop rounds=1000000 lock_entries=0", "VALUE_SPACE live_work live=100000 makes=", "VALUE_SPACE live_work live=1000000 makes=", "VALUE_SPACE live_work same=1", "VALUE_SPACE cross_thread dropped=400000"]
+expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 11 tests.", "VALUE_SPACE make_and_drop rounds=1000000 lock_entries=0", "VALUE_SPACE small_alloc_loop rounds=300000 blocks=300000 pages=0 lock_entries=0", "VALUE_SPACE live_work live=100000 makes=", "VALUE_SPACE live_work live=1000000 makes=", "VALUE_SPACE live_work same=1", "VALUE_SPACE cross_thread dropped=400000"]
 
 [[tests]]
 name = "value_space.count_check"
-desc = "The same space with the count reading on: every case releases what it made, and the check at the end of the run finds no value whose count disagrees with what the roots reach. The make-and-drop case is left out: with the reading on, every value's allocation takes the collector's lock so the trace the check runs is exclusive with it, and a make and a drop that take no process-wide lock is the one thing that case pins."
+desc = "The same space with the count reading on: every case releases what it made, and the check at the end of the run finds no value whose count disagrees with what the roots reach. The make-and-drop case is left out: with the reading on, every value's allocation takes the collector's lock so the trace the check runs is exclusive with it, and a make and a drop that take no process-wide lock is the one thing that case pins. The small alloc-and-free loop makes no counted value and runs here too."
 args = ["--gtest_color=no", "--gc", "kind=count", "--gc-check", "counts", "--gtest_filter=ValueSpace.*-ValueSpace.make_and_drop_takes_no_process_wide_lock"]
-expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 9 tests."]
+expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 10 tests."]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
