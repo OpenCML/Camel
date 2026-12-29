@@ -761,3 +761,5 @@
   - 读数：run 68268 定向 `table.readback_invalidation` PASS 23.74 s（exit 0）；run 69584 `-Changed -Tier fast -Backends all` 1 文件选 6 plan，total 1/pass 1，NEW 0 对 392（base 自动解析为 1375ffda5dde）；guards 0 above、traces 枝段 1 笔 0 trace、doc-links 0。规则 29：只改 helper 的取行，不改检查名/期望/plan。
 
 ## 2026-12-29T20:22+08:00 关卡 C-1216-1153（bfdf3b389e）：交回全绿，快车道落 bfdf3b389e05（第二父 e66eccf66b02）：只 1 test 文件 +9/−1；run 68268 定向 PASS、run 69584 -Changed 1 选 6 plan NEW 0 对 392；guards/traces/doc-links 绿；fate 取行跳过 pending 行，另两条 prelude 归 1149 已修，1109 不涉。
+
+- **1108 期望改动（D-1229-162 二）**：05a772c122 改 generic.plan.toml 的 no_instance 断言 2→0、注释换口径（specializations 数本程序的特化实例，与 graphs 同范围；sum 的库实例不算程序）；desc 等换底取新尖文本。同类断言（靠库实例凑数）核完：仅 generic.plan 五处，别无。等 1158 revert 落点换底重跑。
