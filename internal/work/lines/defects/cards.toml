@@ -21,11 +21,6 @@ do = "Debug 下 stdlib 崩：ownFunctionValueType 把 DECL 送 ruleBinding（bui
 done = "先在现尖 Release 报 `let r=规则名` 今日结果；修后带 with 规则名当值读 Release/Debug 都对（答 null）；普通函数名当值读不变；Debug 下 stdlib 全库恢复；626 在该尖跑 27 条 counts；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1137"
-do = "仅当 18:00 撤 1084+1118：撤 1118 后 autodiff.grad_after_inline.{fvm,jit,nvm} 三红回来（1118 修过的那条）；按 1118b 956efdeeca 原修法在无 1084 的树上重做，或证明确需 1132；三后端绿即关。"
-done = "三后端绿；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1145"
 do = "1132 回归：按名 callee 条目成 decl 边，draft_session.cpp:2638 callers 把按名调用者 markReencode。GraphEdge 加 byName，callers 里 byName 非 static 进 namedCallers 只 markReaches（static 照旧）；rule 边同；envtable 断言不动；叠 1134 枝同笔交。"
 done = "envtable 整份、opt.generic、trans.macro、opt.inline_cycle、graph_facts 全过；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
