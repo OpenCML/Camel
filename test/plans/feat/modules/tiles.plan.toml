@@ -1898,6 +1898,15 @@ assert(plan.host_reason === 'runtime_shape_dependency' && typeof plan.shape_node
 timeout_ms = 10000
 
 [[tests]]
+name = "shape_metadata_list.chosen_helper_falls_back"
+desc = "A plan-list helper held as a function value chosen at run time is not a host plan, even when every direct call passes its plan port a constant: a call through the value can reach the helper with any `groups`, so the plan-list proof must read the helper's references by name and not the by-value static references alone. The helper's scope falls back to the host, the reshape plan operand is named as a runtime shape dependency, and the printed values stay those the calls compute."
+case = "../../../cases/modules/tiles/plan_list_chosen_helper.cml"
+args = ["--devices", "cpu", "--arg", "mode=0", "${case}", "std::macro", "tiles::compile", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["TILES_PLACEMENT_FALLBACK {\"graph\":\"divide_axis\",\"operand\":2,\"operator\":\"tensor:reshape\",\"placement\":\"host\",\"reason\":\"runtime_shape_dependency\"}", "TILES_PLACEMENT_FALLBACK {\"graph\":\"scale_axis\",\"operand\":2,\"operator\":\"tensor:reshape\",\"placement\":\"host\",\"reason\":\"runtime_shape_dependency\"}", "[[[2.0, 3.0], [4.0, 5.0]]]", "[[[2.0, 3.0], [4.0, 5.0], [6.0, 7.0]]]"]
+timeout_ms = 60000
+
+[[tests]]
 name = "upload_download_grad"
 desc = "A function that uploads its weight and its input, multiplies them, and downloads the product is differentiated by the library's `grad` and by the engine's `with_grad`; the same computation with no transfer is the CPU reference. `upload` and `download` are pure value identities, and their transpose laws are each other, so the cotangent goes back across both boundaries and the gradients read `[4.0, 5.0, 6.0]` at every position. The engine's native transfer rules send the cotangent through the opposite transfer too, and its value and gradient agree with the library's (`engine_gap = 0`, `engine_agrees = true`). Under `--devices cpu` the transfers are value identities and the product stays on the host; the trace names `jvp_upload_tensor` and `jvp_download_tensor` in the forward walk and `download_tensor_t` and `upload_tensor_t` in the reverse walk, so a walk that dropped a transfer or used the forward direction twice cannot pass."
 case = "../../../cases/modules/tiles/upload_download_grad.cml"
