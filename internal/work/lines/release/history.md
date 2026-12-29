@@ -1175,3 +1175,6 @@
 ## 2026-12-29T15:10+08:00 D-1229-120 三条输出报决策者
 - ① specialize_dim_name_grow.no_instance：期望 specializations=1、实得 2（graphs/branches 对）；② within_call_fold_then_inline：期望 exit 0/direct_calls=1/16 行、实得 exit 1，'std::cxx::inline' 交回 4 个没给它的图（prelude::last/collect/last_or×2）；③ function_value_behind_a_projection：期望 exit 0、实得 exit 1，'std::opt' 交回 1 个没给它的图 `opt::cse<…>`。详见 function-value 15:10 条；已转 lane-nvm-residual 只读归因。
 
+
+## 2026-12-29T15:10+08:00 395 判 `new red`（不发布）；三条卡表行→C-1216-1132；seat-2 起今日整树；留存清 12-22 报点
+- 395（pin `a91fad4a301c`，run `20261229_132518_49588_s9p0`）`verdict: new red`（measure 41m23s，3 条新红＝1126 三条 assertion/exit；`wouldPublish=publish && newReds==0 && newCrashes==0` → 不发布、无 `promotion/393` tag、不落记录；develop 仍 `935fe06ca0`）。差别在卡表：pin 树里无三条行 → 全 newReds；默认不重判，三条卡表行写入 `2026-12-29-promotion-reds-cards.tsv` → **C-1216-1132**（落 `0cf3292a89`），1132 修好单枝先合后 396 起。seat-2 已按 D-1229-117 在 `935fe06ca0` 起今日整树（快层用 392 读数；慢层 slow fvm NoBuild D-1216-30 Jobs 8、30 分钟截断、剩项 Jobs 16 点名补、两趟合表），之后 11 条 profile；395 records 在收尾，完了补 `[records]/[gpu]/[compile]/elapsed`。1115 读数已完（run `20261229_133711_69932_8su7` RUN_EXIT=0，pin `5d3e099852`），等 1132 落点后再入批；1106 读数仍在跑。**留存**：internal 顶到 cap（300 文件/85000 行），按「按日期报告，能更早就更早」删 `reports/2026-12-22-coordinator.cn.md`（182 行，内容在提交历史；README 行与 12-23 报点引用已改指），后补记此条。
