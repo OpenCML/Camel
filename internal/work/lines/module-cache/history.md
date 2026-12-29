@@ -776,3 +776,13 @@
 
 ## 2026-12-30T00:16+08:00 D-1230-3：937 与 1081 的关卡重跑 close 并提交；以后关卡只认工具写的标题
 - 两张卡的「已关」在 history 里是手写句，没有 lines.mjs close 写的 ## 时间 关卡 … 标题——当时 close 跑了但改动没提交上去（随 reset 丢），后来只补了一句话，cards.toml 条目也一直留着，旧卡列表因此又把它们列出来（1081 今晨被当新活派给 lane-fact-layer，核对后 0 码验证即关）。**已重跑两张的 close（--remote origin）并当场提交**：删 cards.toml 条目、补工具写的标题。**以后别手写「已关」，关卡一律以工具写的标题为准。**工具不改。
+
+## 2026-12-30T00:28+08:00 关卡 C-1216-1116（8e217a3415）：落 8e217a34154b（批 35，1116+1131）；-Changed 4888/4864/10/12、NEW 0 against 397、10 红全在表；空程序热/关 = 65.3/73.7 ms（88.5%，未达半），下限 15.14 < T 36.85，归因 prelude 行路+teardown 40.22 → 1128、记录侧 8.63 → 1116 余量、固定底 16.44（<T，不开新卡）；记录 v5（CAMELCMR，头 4→5）、缓存字节 −46.5%、strace 热打开/读回大降；规则 29 四条（无放宽）、30 三件；guards/AST/traces 净；合并树三枝五程序按 15 对后补
+
+## 2026-12-30T00:28+08:00 关卡 C-1216-1131（8e217a3415）：落 8e217a34154b（批 35）；-Changed on fe14 底 NEW 0 against 397（5276/5246/11/19）；node-kind-switch exit 0（3 unit/3 read/0 failed/0 known-outside，284.1 s）；BUILD_EXIT→还槽 296.9 s；五程序热 CPU p_opt 448.0→370.2、p_rules 257.4→247.4、p_empty 66.0→63.0、p_autodiff 67.8→65.5、p_multi 140.1→148.7（噪声）；p_opt 视图族 59.3→8.4 ms、forEach 38.9→0、typecheck 153.7→97.9；规则 29 无、30 三件；guards/AST/traces 净；底 fe14 收（现尖只多 const_eval.h）
+
+## 2026-12-30T00:31+08:00 批 35 落 8e217a34154b：1116、1131 闭
+- **落点** 8e217a34154b（exit=0 end=00:27:22；builds 1、1073.6 s、merged 2 skipped 0、reading none；base pin 677eb74c18bd；1116@ca9cb0a57c、1131@6b2963af96；两枝 is-ancestor rc=0；到达时并入我的线账批 c6dfcace33，重合并；moved-entries 9042→9042 0/0/0）。
+- **1116**：记录只读一次/二进制作（v5 CAMELCMR，头 4→5）；空程序热/关 65.3/73.7 ms（88.5%，未达半；下限 L=15.14 < T 36.85；prelude 行路+teardown 40.22 → 1128、记录侧 8.63 → 1116 余量、固定底 16.44），1128 落地预测 25.1；-Changed 4888/4864/10/12、NEW 0 vs 397；规则 29 四条、30 三件。
+- **1131**：导出视图建一次（reezeExportView）；p_opt 视图族 59.3→8.4 ms、typecheck 153.7→97.9；五程序新对（p_opt 448.0→370.2）；node-kind-switch exit 0；BUILD_EXIT→还槽 296.9 s；规则 29 无、30 三件。
+- 合并树三枝（1131+1116+1128）落齐后五程序按 15 对量（待 1128）。
