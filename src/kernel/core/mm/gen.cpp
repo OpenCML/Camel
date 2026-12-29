@@ -34,7 +34,9 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 // Core allocation, collection, relocation, and mark/sweep implementation for the
 // generational GC. Debug configuration and heap verification live in gc_debug.cpp.
@@ -863,21 +865,13 @@ GenerationalAllocatorWithGC::reportCountMismatchesUnlocked(bool countMode) const
     uint64_t leak      = 0;
     uint64_t checked   = 0;
 
-    const auto examine = [&](rtdata::Object *object) {
+    const auto report = [&](rtdata::Object *object, bool isPremature) {
         if (object == nullptr) {
             return;
         }
         // Only a value the value heap counted can disagree with its count: a static value or a
         // region object is owned without a count, so its zero is its ownership, not a release.
         if (!object->isCountedAllocation()) {
-            return;
-        }
-        ++checked;
-        const bool marked      = object->marked();
-        const int32_t count    = object->count();
-        const bool isPremature = marked && count == 0;
-        const bool isLeak      = !marked && count > 0;
-        if (!isPremature && !isLeak) {
             return;
         }
         const uint32_t siteId         = object->allocationSite();
@@ -916,7 +910,81 @@ GenerationalAllocatorWithGC::reportCountMismatchesUnlocked(bool countMode) const
         }
     };
 
-    forEachLiveValueUnlocked(examine);
+    // A value that is unmarked and still counted need not be a leak: a value whose own count
+    // already reached zero, waiting for the sweep, still holds its counted children. Keep the
+    // remaining count of every unmarked counted value in a side table, start from the values
+    // whose count is already zero, and take one count off each reference each of them still
+    // holds. A child whose remaining count reaches zero is dead too and continues the chain;
+    // only a value with a positive remaining count after that chain stops is reported. This
+    // changes only the check: the count, the mark phase and the sweep are left as they are.
+    struct Checked {
+        rtdata::Object *object;
+        bool isPremature;
+        size_t unmarkedAt;
+    };
+    std::vector<Checked> order;
+    std::vector<rtdata::Object *> unmarked;
+    std::unordered_map<rtdata::Object *, size_t> index;
+    std::vector<int32_t> remaining;
+    std::vector<size_t> pending;
+
+    forEachLiveValueUnlocked([&](rtdata::Object *object) {
+        if (object == nullptr) {
+            return;
+        }
+        // Only a value the value heap counted can disagree with its count: a static value or a
+        // region object is owned without a count, so its zero is its ownership, not a release.
+        if (!object->isCountedAllocation()) {
+            return;
+        }
+        ++checked;
+        if (object->marked()) {
+            if (object->count() == 0) {
+                order.push_back({object, true, 0});
+            }
+            return;
+        }
+        const size_t at = unmarked.size();
+        unmarked.push_back(object);
+        index.emplace(object, at);
+        remaining.push_back(object->count());
+        order.push_back({object, false, at});
+        if (object->count() == 0) {
+            pending.push_back(at);
+        }
+    });
+
+    const auto trace = [&](rtdata::Object *ref,
+                           const type::Type *,
+                           const rtdata::RefTraceInfo &) -> rtdata::Object * {
+        if (ref != nullptr) {
+            const auto it = index.find(ref);
+            if (it != index.end()) {
+                int32_t &left = remaining[it->second];
+                --left;
+                if (left == 0) {
+                    pending.push_back(it->second);
+                }
+            }
+        }
+        return ref;
+    };
+
+    // The dead holders are walked with the same `updateRefs` the mark phase uses; they are off
+    // that walk, so they carry no slot type and read the layout the value recorded instead.
+    for (size_t at = 0; at < pending.size(); ++at) {
+        unmarked[pending[at]]->updateRefs(trace, nullptr);
+    }
+
+    // Report in the order the live values were visited, so the lines keep their former relative
+    // order; only which unmarked values count as leaked has changed.
+    for (const Checked &entry : order) {
+        if (entry.isPremature) {
+            report(entry.object, true);
+        } else if (remaining[entry.unmarkedAt] > 0) {
+            report(entry.object, false);
+        }
+    }
 
     std::fprintf(
         stderr,

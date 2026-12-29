@@ -1,0 +1,6 @@
+// A local array whose one element is a counted String. The array is dead after `main` returns,
+// and its element is held only by that dead array. The count check reports no leak.
+func main() {
+    let a = ['inner {}'->format<1>]
+    println(a->len())
+}

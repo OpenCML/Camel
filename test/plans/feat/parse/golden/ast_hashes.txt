@@ -6560,6 +6560,9 @@ edfa3cc0b7e69cbc ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/prelude.
 3c2ce204a5077f15 ok test/plans/repo/docs_links/fixture/stdlib_ambiguous/tensor.cml
 af2c35160953322f ok test/plans/repo/docs_links/fixture/stdlib_autoimport/prelude.cml
 608e25655ca15b5e ok test/plans/repo/docs_links/fixture/stdlib_autoimport/types.cml
+927e468494f37f79 ok test/probe/counts_leak/captured_top_string.cml
+439660f8c690f6d7 ok test/probe/counts_leak/closure_string.cml
+9ec8a0ef52392a6c ok test/probe/counts_leak/local_array_string.cml
 54eb21405dd3343b ok test/probe/gir-milestone/merge_branch_carry.cml
 1d0105e2b191c4b3 ok test/probe/gir-milestone/merge_branch_carry_ordered.cml
 03fc148ab57d6a5e ok test/probe/gir-milestone/monte_capture_bare.cml

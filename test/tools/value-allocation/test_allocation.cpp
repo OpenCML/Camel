@@ -8,6 +8,7 @@
 #include "camel/core/rtdata/array_handoff.h"
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/rtdata/ref.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tagged.h"
@@ -648,6 +649,53 @@ TEST(ValueAllocation, RetainArrayForSecondNameKeepsTheValue) {
     EXPECT_EQ(other->count(), 1);
     EXPECT_EQ(rtdata::retainArrayForSecondName(type::TypeCode::Array, NullSlot), NullSlot);
     releaseValue(other);
+}
+
+// The controls for the `--gc-check counts` leak criterion. Each leaves an unreachable value whose
+// count is positive, so the count reading at the end of the run must still name it. They are
+// DISABLED_ so the ordinary count run keeps its fourteen balanced cases; a plan that reads a
+// control runs it with --gtest_also_run_disabled_tests and --gtest_filter.
+TEST(ValueAllocation, DISABLED_CountCriterionMultiHold) {
+    // One value held twice and reachable from nothing: no dead holder's count can clear it.
+    const auto site = std::source_location::current();
+    String *text   = String::createAt(site, 5, mm::autoSpace());
+    ASSERT_NE(text, nullptr);
+    ASSERT_EQ(text->count(), 1);
+    text->retainCount();
+    ASSERT_EQ(text->count(), 2);
+}
+
+TEST(ValueAllocation, DISABLED_CountCriterionHeldChild) {
+    // A leaked tuple and the String it holds: the tuple's own holder is a positive count, so the
+    // side table has no zero-count owner to release the String through, and both stay counted.
+    type::TupleType *oneString =
+        type::TupleType::create(std::vector<type::Type *>{type::Type::String()});
+    ASSERT_NE(oneString, nullptr);
+    String *text = String::from("count criterion child", mm::autoSpace());
+    ASSERT_NE(text, nullptr);
+    Tuple *tuple = Tuple::create(1, mm::autoSpace());
+    ASSERT_NE(tuple, nullptr);
+    tuple->set(0, text, oneString);
+    ASSERT_EQ(text->count(), 2);
+    // Give up the creator's holder, keeping only the tuple's hold on the String and the tuple's own.
+    text->releaseCount();
+    ASSERT_EQ(text->count(), 1);
+    ASSERT_EQ(tuple->count(), 1);
+}
+
+TEST(ValueAllocation, DISABLED_CountCriterionMutualCycle) {
+    // Two Ref boxes holding each other: each count is one, held by the other, and neither is
+    // reachable from a root. There is no zero-count value to start the release chain.
+    rtdata::RefBox *first = rtdata::RefBox::create(mm::autoSpace(), type::Type::String(), NullSlot);
+    rtdata::RefBox *second = rtdata::RefBox::create(mm::autoSpace(), type::Type::String(), NullSlot);
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(second, nullptr);
+    first->set(rtdata::toSlot(second));
+    second->set(rtdata::toSlot(first));
+    first->releaseCount();
+    second->releaseCount();
+    ASSERT_EQ(first->count(), 1);
+    ASSERT_EQ(second->count(), 1);
 }
 
 } // namespace
