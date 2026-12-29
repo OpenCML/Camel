@@ -408,6 +408,13 @@ struct ResourceSignature {
     std::vector<AmbientUse> ambient;
     /// Classes the call may touch without naming a value (`anyValue`).
     std::vector<ResourceClass> anyOf;
+    /// The clause wrote `*`: every resource, with this access. `uses *` reads every resource,
+    /// `uses var *` writes every one, and a function that does both lists both entries, which
+    /// unites to the read-modify-write. The reading is the one an operator that declares nothing
+    /// gets -- the "global" resource of design principles 3.3, an access that meets every resource
+    /// whatever its class or name -- so it needs no resource name and takes no part in `anyOf`.
+    /// `std::nullopt` when the clause named no `*`.
+    std::optional<AccessMode> anyResource;
     /// Running the call is visible outside the program. An ambient resource is the state the
     /// program does not own, so a signature that names one carries this too: writing `console` in a
     /// clause promises the effect that comes with it (design principles 3.3).
@@ -435,7 +442,7 @@ struct ResourceSignature {
     /// `effects` of a graph that names a node is the empty summary.
     bool pure() const {
         return mode == Mode::Concrete && !onlySet && params.empty() && captures.empty() &&
-               ambient.empty() && anyOf.empty() && !external;
+               ambient.empty() && anyOf.empty() && !anyResource.has_value() && !external;
     }
     bool operator==(const ResourceSignature &) const = default;
 };
@@ -453,7 +460,7 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount);
 /// cover the body that reaches the very resource it names. Both the signature a spec publishes and
 /// the one a written clause builds end with this, so the two agree.
 inline void ambientCarriesExternal(ResourceSignature &signature) {
-    if (!signature.ambient.empty()) {
+    if (!signature.ambient.empty() || signature.anyResource.has_value()) {
         signature.external = true;
     }
 }
@@ -474,6 +481,12 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source);
 /// question.
 bool onlyAllowsAccess(
     const ResourceSignature &target, bool write, ResourceClass cls, std::string_view name);
+
+/// Whether one promised access allows another: a read-modify-write at the target allows either
+/// mode at the source, and otherwise the two must be the same. `uses [X, var X]` is the one entry
+/// promised as a read-modify-write. This is the mode comparison `covers` makes, for a report that
+/// has to name the resource a promise left out.
+bool coversAccess(AccessMode targetMode, AccessMode sourceMode);
 
 /// The signature that allows both of two `Concrete` signatures: what a call carries once a position
 /// written `uses S` -- at least S (principles 3.3) -- is handed a value whose own type
@@ -581,6 +594,14 @@ operandAccess(ResourceClass cls, uint8_t operand, AccessMode mode, std::string n
 ResourceAccess ambientAccess(std::string name, AccessMode mode, ResourceModifiers modifiers = {});
 /// The spec of an operator whose one touch is the ambient resource `name`, with an effect
 /// visible outside the program: a file system call, the console, the clock, a generator.
+/// A spec that reaches every resource with this access and nothing else: `process::exit` writes
+/// every resource (`uses var *`, design principles 3.3 and docs/design/evaluation/resources.cn.md
+/// 7 -- it writes the buffered output and releases the external resources, and it does not read
+/// what it does not need: an access that failed before it still ends the program with the given
+/// code). The spec states it as the one "global" access (`globalAccess`), the same reading an
+/// operator that declares nothing gets, so a caller counts one promise whichever way it came.
+ResourceSpec externalGlobal(AccessMode mode);
+
 ResourceSpec externalAmbient(std::string name, AccessMode mode);
 /// The same for an ambient resource whose declaration writes modifiers (design principles 3.3):
 /// `resource net unordered` in `stdlib/<module>.cml` states the same record the C++ side passes

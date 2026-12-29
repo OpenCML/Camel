@@ -52,7 +52,13 @@ bool FsModule::load() {
             {"remove_dir", false},
         });
     // What each touches (docs/design/operators/record.cn.md 1): the file system, outside the
-    // program.
+    // program. The operations that only change it write and do not read: what they write or
+    // remove is decided by their arguments, not by what the file system held before, so they do
+    // not wait for an earlier write to have succeeded (design principles 3.3, `uses var fs`).
+    // `write_text` and `append_text` are the design's own example of that: an append after a
+    // failed append still runs. A failure the file system answers (the path is a directory, the
+    // file is not there) is an error value of this call, not a read of the resource; what is read
+    // is the answer of `exists`, `list_dir`, `read_*` and the like.
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;
@@ -61,17 +67,17 @@ bool FsModule::load() {
             {
                 {"read_chunk", externalAmbient("fs", AccessMode::Read)},
                 {"read_bytes", externalAmbient("fs", AccessMode::Read)},
-                {"append_bytes", externalAmbient("fs", AccessMode::ReadModifyWrite)},
+                {"append_bytes", externalAmbient("fs", AccessMode::Write)},
                 {"list_dir", externalAmbient("fs", AccessMode::Read)},
-                {"write_bytes", externalAmbient("fs", AccessMode::ReadModifyWrite)},
+                {"write_bytes", externalAmbient("fs", AccessMode::Write)},
                 {"exists", externalAmbient("fs", AccessMode::Read)},
                 {"is_file", externalAmbient("fs", AccessMode::Read)},
                 {"is_dir", externalAmbient("fs", AccessMode::Read)},
                 {"file_size", externalAmbient("fs", AccessMode::Read)},
-                {"mkdir", externalAmbient("fs", AccessMode::ReadModifyWrite)},
-                {"mkdirs", externalAmbient("fs", AccessMode::ReadModifyWrite)},
-                {"remove", externalAmbient("fs", AccessMode::ReadModifyWrite)},
-                {"remove_dir", externalAmbient("fs", AccessMode::ReadModifyWrite)},
+                {"mkdir", externalAmbient("fs", AccessMode::Write)},
+                {"mkdirs", externalAmbient("fs", AccessMode::Write)},
+                {"remove", externalAmbient("fs", AccessMode::Write)},
+                {"remove_dir", externalAmbient("fs", AccessMode::Write)},
             });
     }
     loaded_ = true;

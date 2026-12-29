@@ -642,6 +642,30 @@ std::optional<std::string> Builder::nativeOperatorUri(const GCT::node_ptr_t &gct
     return std::nullopt;
 }
 
+namespace {
+
+/// The resource spec a C++ record publishes for its operator. The record's own list when it states
+/// one; the read-modify-write of every resource (`[*, var *]`) when the record says its effect
+/// exists but names no resources, or states none at all (`docs/reference/evaluation.cn.md` 6.6:
+/// an operator whose declaration and record both leave the resources unwritten is read as reading
+/// and writing every resource). A record that states `pure` publishes nothing: its empty list is
+/// the absence of resources, and the type keeps the clause the declaration wrote.
+std::optional<camel::core::sem::ResourceSpec>
+publishedNativeResources(const camel::core::sem::OperatorSemantics *facts) {
+    if (facts != nullptr && facts->resources) {
+        if (!facts->resources->none()) {
+            return *facts->resources;
+        }
+        return std::nullopt;
+    }
+    if (facts == nullptr || facts->effect() != camel::core::sem::Effect::Pure) {
+        return camel::core::sem::externalGlobal(camel::core::sem::AccessMode::ReadModifyWrite);
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
 camel::core::type::FunctionType *Builder::publishedNativeSignature(
     camel::core::type::FunctionType *described, const camel::core::sem::ResourceSpec *resources) {
     if (described == nullptr || resources == nullptr || resources->none()) {
@@ -670,24 +694,49 @@ std::string resourceIdentity(std::string_view name, std::string_view declaring) 
     return std::string(declaring) + ":" + std::string(name);
 }
 
-/// The accesses a clause writes, as the identity of the resource: the operand an access is
-/// bound to (`#i`), or the name of an ambient resource. The clause says which resources a call
-/// touches, not how (its modes are the upper bound a call uses), so the modes and the class of
-/// a parameter are not compared: a handle a declaration names and the `Foreign` resource the
+/// The accesses a declaration or a record states, as the identity of the resource: the operand an
+/// access is bound to (`#i`), the name of an ambient resource, or `*` (every resource). The clause
+/// says which resources a call touches *and how*: `uses fs` reads, `uses var fs` writes and
+/// `uses [fs, var fs]` does both, so the access is part of the identity and a declaration and a
+/// record that disagree on it are two promises about one call and a mismatch. The class of a
+/// parameter is not compared: a handle a declaration names and the `Foreign` resource the
 /// operator's module wraps are the same operand. The modifiers of an ambient resource are words
 /// about the resource itself, not about how a call uses it, so the whole record is part of the
 /// identity (`sem::toString`): a declaration that writes `resource r unordered idempotent` and an
 /// operator whose C++ entry states neither are two statements about one name, and a difference is a
 /// mismatch rather than a spelling difference. This is what makes the two entries one record.
-std::set<std::string> resourceIdentities(
+std::map<std::string, std::pair<bool, bool>> resourceIdentities(
     const camel::core::sem::ResourceSignature &signature, std::string_view declaring) {
-    std::set<std::string> identities;
+    // A clause writes a read and a write as two entries (`uses [r, var r]`), and a record states
+    // an access the same way: `AtomicUpdate` reads the state it updates, so it is the same promise
+    // as `ReadModifyWrite` in a clause. What the two sides promise is compared as the two bits --
+    // does it read, does it write -- so the record's word for a read-modify-write and the
+    // clause's two entries are one statement.
+    using Access = std::pair<bool, bool>;
+    std::map<std::string, Access> identities;
+    const auto add = [&](const std::string &identity, camel::core::sem::AccessMode mode) {
+        // One resource stated twice (`uses [fs, var fs]`, or a parameter that carries more than
+        // one resource) is one entry with the wider of the two accesses.
+        const Access access{
+            mode != camel::core::sem::AccessMode::Write,
+            camel::core::sem::writes(mode)};
+        const auto found = identities.find(identity);
+        if (found == identities.end()) {
+            identities.emplace(identity, access);
+        } else {
+            found->second.first  = found->second.first || access.first;
+            found->second.second = found->second.second || access.second;
+        }
+    };
     for (const auto &use : signature.params) {
-        identities.insert(std::format("#{}", use.index));
+        add(std::format("#{}", use.index), use.mode);
     }
     for (const auto &use : signature.ambient) {
-        identities.insert(
-            resourceIdentity(use.name, declaring) + camel::core::sem::toString(use.modifiers));
+        add(resourceIdentity(use.name, declaring) + camel::core::sem::toString(use.modifiers),
+            use.mode);
+    }
+    if (signature.anyResource.has_value()) {
+        add("*", *signature.anyResource);
     }
     return identities;
 }
@@ -732,6 +781,11 @@ camel::core::sem::ResourceSpec resourcesOfSignature(
         }
         return resource.find(':') == std::string::npos ? module + ":" + resource : resource;
     };
+    if (signature.anyResource.has_value()) {
+        // `*` is every resource: the record states it as the one "global" access, the same
+        // reading `externalGlobal` gives (`process::exit`).
+        spec.accesses.push_back(camel::core::sem::globalAccess(*signature.anyResource));
+    }
     for (const auto &use : signature.ambient) {
         camel::core::sem::ResourceAccess access;
         access.resource = {
@@ -1021,10 +1075,8 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
             throw BuildAbortException();
         }
     }
-    const camel::core::sem::ResourceSpec *declaredSpec =
-        declaredFacts != nullptr && declaredFacts->resources && !declaredFacts->resources->none()
-            ? &*declaredFacts->resources
-            : nullptr;
+    const std::optional<camel::core::sem::ResourceSpec> publishedResources =
+        publishedNativeResources(declaredFacts);
     if (passEntry && written.mode == camel::core::sem::ResourceSignature::Mode::Concrete) {
         // What the pass declares it touches is what a value of it carries: the entry it answers on
         // has no clause of its own, so the declaration's is the one the operator's record states
@@ -1050,7 +1102,23 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         // declaration would then publish a signature saying "pure" where it wrote no clause at
         // all, and every place that prints the type would say so. Only a spec with something in
         // it is attached.
-        funcType = publishedNativeSignature(funcType, declaredSpec);
+        //
+        // The record's own list is what the type publishes, whether or not the declaration wrote a
+        // clause: the record is the operator's one statement of what it touches (design principles
+        // 8.8), the clause is compared with it (`sameNativeResources`), and a caller reads the
+        // record's answer. The two spell one resource differently -- the clause writes a resource
+        // of its own module bare (`uses [n, graph]`), the record names it through the module
+        // (`graph::graph`, `tiles:driver`) -- and the published signature is the one every caller
+        // outside the module can name.
+        //
+        // An operator whose declaration wrote no clause and whose record names no resources either
+        // is read as `uses [*, var *]`: every resource, read and written, so a call through the
+        // type keeps its order with every access and depends on every write before it
+        // (docs/reference/evaluation.cn.md 6.6). A record that states `pure` has stated its
+        // resources -- the empty list -- so the declaration keeps the type it wrote.
+        funcType = publishedNativeSignature(
+            funcType,
+            publishedResources.has_value() ? &*publishedResources : nullptr);
     }
     // A declaration may give its parameters defaults, exactly as a function with a body does
     // (design principles 6.4): the declaration is where they are written, and the
@@ -2358,10 +2426,9 @@ void Builder::declareCatalogueNativeOperators(const ModuleUnit &unit) {
         std::shared_ptr<const camel::core::sem::ResourceSpec> publishedResources;
         if (!fact.pass) {
             if (const auto id = table.lookup(fact.uri); id.has_value()) {
-                if (const auto *record = table.facts(*id);
-                    record != nullptr && record->resources && !record->resources->none()) {
-                    publishedResources =
-                        std::make_shared<camel::core::sem::ResourceSpec>(*record->resources);
+                if (const auto record = publishedNativeResources(table.facts(*id));
+                    record.has_value()) {
+                    publishedResources = std::make_shared<camel::core::sem::ResourceSpec>(*record);
                 }
             }
         }

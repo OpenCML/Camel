@@ -333,7 +333,8 @@ void OperatorTable::set(std::string_view uri, OperatorTraits traits) {
     // The effect the word states, written into the operator record it belongs to. `pure` above made
     // it the empty access list, which is a clause; a word that says "state-only" or "effectful"
     // itemizes nothing, and the record's own reading of a clause nobody wrote is already that
-    // answer (design principles 3.3: it writes the global resource), so nothing is invented for it.
+    // answer (design principles 3.3: it reads and writes every resource), so nothing is invented
+    // for it.
     // This is the entrance a module's `declare` uses, and most of the standard library says `pure`
     // and nothing else -- without this call those records would state no clause while the table
     // states one.
@@ -456,8 +457,8 @@ bool OperatorTable::valueIdentity(OperId id) const {
 
 bool OperatorTable::writesForTheRegion(OperId id) const {
     const sem::OperatorSemantics *facts = record(id);
-    // An operator nobody declared writes the global resource (design principles 3.3), which is
-    // the same reading `accessList` publishes.
+    // An operator nobody declared reads and writes the global resource (design principles 3.3),
+    // which is the same reading `accessList` publishes.
     return facts == nullptr || facts->writesForTheRegion();
 }
 
@@ -522,8 +523,9 @@ std::vector<sem::ResourceAccess> OperatorTable::accessList(OperId id) const {
         return facts->accessList();
     }
     // An operator nobody registered: nothing is declared about it, so the conservative reading
-    // of design principles 3.3 -- it writes the global resource -- is the whole answer.
-    return {sem::globalAccess(sem::AccessMode::Write)};
+    // of design principles 3.3 -- it reads and writes the global resource, `[*, var *]` -- is the
+    // whole answer.
+    return {sem::globalAccess(sem::AccessMode::ReadModifyWrite)};
 }
 
 OperId OperatorTable::checkResolver(std::string_view uri, const type::resolver_ptr_t &resolver) {

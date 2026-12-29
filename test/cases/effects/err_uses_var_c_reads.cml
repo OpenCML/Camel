@@ -1,0 +1,19 @@
+/**
+ * `uses var c` promises a write of `c` and no read of it; the body reads `c` through `state::get`
+ * before it writes, so the declaration is refused where it is written and the report names the
+ * read the promise leaves out: a function that both reads and writes `c` writes
+ * `uses [c, var c]` (evaluation reference 6.6).
+ */
+
+import state
+
+type Counter& = int
+
+func bump(c: Counter) => int uses var c {
+    return state::set(c, state::get(c) + 1)
+}
+
+func main() sync {
+    let counter: Counter = state::ref(0)
+    println(bump(counter))
+}

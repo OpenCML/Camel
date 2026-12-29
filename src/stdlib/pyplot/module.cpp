@@ -59,13 +59,13 @@ bool PyplotModule::load() {
     // src/compile/src/gir/builder_modules.cpp#declareNativeOperator).
     camel::core::OperatorTable::instance().declare("pyplot", {{"plot", false}});
     // What it touches: the image file, which is the file system under the name the fs module
-    // declares, read-modify-written because the file it names may already be there. The window it
-    // opens instead when matplotlib shows one is the same statement for the record: both are
-    // outside the program, and two calls keep the order they are written in.
+    // declares. The image is computed from the data it is handed, so the file is written and not
+    // read (`uses var fs`): that the file it names may already be there does not make the call
+    // read it. The window it opens instead when matplotlib shows one is the same statement for
+    // the record: both are outside the program, and two calls keep the order they are written in.
     camel::core::OperatorTable::instance().declareResources(
         "pyplot",
-        {{"plot",
-          camel::core::sem::externalAmbient("fs", camel::core::sem::AccessMode::ReadModifyWrite)}});
+        {{"plot", camel::core::sem::externalAmbient("fs", camel::core::sem::AccessMode::Write)}});
     loaded_ = true;
     return true;
 }

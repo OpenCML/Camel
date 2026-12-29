@@ -26,7 +26,7 @@ import { exit } from graph
 // `read_bytes` is the module's own operator (a declaration with no body), so its access is the one
 // the resource table states: a file, read. `read_text` is a function over it, and a function whose
 // type states no clause names no access here.
-func bumped(x: float) => float uses var fs sync {
+func bumped(x: float) => float uses fs sync {
     let n = match 'pixels.bin'->read_bytes {
         case error e => 1
         case b => 2

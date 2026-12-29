@@ -333,8 +333,8 @@ struct Record {
     /**
      * `uses`: what running the operator reads and writes besides the values of its operands, and
      * the only statement the effect is read from. `pure` is this clause empty and is not a
-     * second field. Not stated: nobody said, and the operator is read as one that writes the
-     * global resource (design principles 3.3).
+     * second field. Not stated: nobody said, and the operator is read as one that reads and
+     * writes every resource (design principles 3.3).
      */
     Stated<sem::ResourceSpec> uses;
 

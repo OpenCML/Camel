@@ -1355,7 +1355,8 @@ class TilesModule final : public BuiltinModule {
                     // moves, the value and its type do not, and where a block lives is not
                     // observable (docs/design/targets/gpu/values.cn.md 3). Their entries still
                     // have to be written: an operator this table says nothing about is the one
-                    // `accessList` reads as a write of the global resource. The result is
+                    // `accessList` reads as a read-modify-write of every resource (`[*, var *]`).
+                    // The result is
                     // operand 0 (`same`), so a constant call folds to that host constant instead
                     // of moving the constant (`OperatorTable::valueIdentity`;
                     // docs/design/targets/gpu/values.cn.md 4).
@@ -1398,8 +1399,8 @@ class TilesModule final : public BuiltinModule {
                          .externalEffect = true}},
                     // The region report touches nothing (the trait above says why), so its entry
                     // is the empty one. It has to be written: an operator this table says nothing
-                    // about is the one `accessList` reads as a write of the global resource, and
-                    // that reading is not a declaration.
+                    // about is the one `accessList` reads as a read-modify-write of every resource
+                    // (`[*, var *]`), and that reading is not a declaration.
                     {"regions", ResourceSpec{}},
                     {"source", externalAmbient("tiles:driver", AccessMode::Read)},
                     {"inspect", externalAmbient("tiles:driver", AccessMode::Read)},

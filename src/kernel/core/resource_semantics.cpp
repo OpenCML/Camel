@@ -111,6 +111,10 @@ ResourceAccess globalAccess(AccessMode mode) {
     };
 }
 
+ResourceSpec externalGlobal(AccessMode mode) {
+    return ResourceSpec{.accesses = {globalAccess(mode)}, .externalEffect = true};
+}
+
 ResourceSpec
 conservativeResources(size_t normCount, size_t withCount, bool pure, bool externalEffect) {
     ResourceSpec spec;
@@ -204,9 +208,15 @@ std::optional<std::string> checkResources(const ResourceSpec &spec) {
     for (const ResourceAccess &access : spec.accesses) {
         const Resource &r = access.resource;
         if (r.cls == ResourceClass::Unknown) {
-            return std::string(
-                "an access names the class of its resource (unknown is the reading "
-                "of an undeclared operator, not a declaration)");
+            // The one declaration that names no class: the "global" access of `externalGlobal`,
+            // which is every resource with the access it gives (`process::exit`'s `uses var *`).
+            // Anything else of unknown class is still the reading of an undeclared operator.
+            if (r.name != "global" || access.binding.kind != ResourceBinding::Kind::Ambient) {
+                return std::string(
+                    "an access names the class of its resource (unknown is the reading "
+                    "of an undeclared operator, not a declaration)");
+            }
+            continue;
         }
         if (named(r.cls) && r.name.empty()) {
             return std::format("a resource of class {} has a name", resourceClassName(r.cls));
@@ -518,6 +528,17 @@ ResourceSignature signatureOf(const ResourceSpec &spec, size_t withCount) {
         if (access.modifiers.observed) {
             continue;
         }
+        // The "global" resource (`globalAccess`, class Unknown, ambient) is the reading of an
+        // operator that declares nothing: it stands for every resource, and the signature keeps it
+        // as the `*` entry a clause writes (ResourceSignature::anyResource), not as an ambient
+        // resource of a name no declaration gives.
+        if (access.binding.kind == ResourceBinding::Kind::Ambient &&
+            access.resource.cls == ResourceClass::Unknown) {
+            sig.anyResource = sig.anyResource.has_value()
+                                  ? uniteAccess(*sig.anyResource, access.mode)
+                                  : access.mode;
+            continue;
+        }
         switch (access.binding.kind) {
         case ResourceBinding::Kind::Norm:
         case ResourceBinding::Kind::With: {
@@ -645,6 +666,13 @@ bool writesSomething(const ResourceSignature &signature) {
     if (!signature.anyOf.empty()) {
         return true;
     }
+    // `*` is every resource: `uses *` reads every one and writes none, `uses var *` writes every
+    // one, and both listed is a read-modify-write. What the caller may count on is the write: a
+    // read of every resource is no more a write than a read of one, and its `external` entry is
+    // that read, not an unknown write (the `uses` clause has no separate "outside" word).
+    if (signature.anyResource.has_value()) {
+        return writes(*signature.anyResource);
+    }
     // An external effect with no ambient resource to explain it: the write an operator that
     // declares an effect and itemizes nothing is read as. A signature that names an ambient
     // resource is external whether it writes it or only reads it (`ambientCarriesExternal`), so
@@ -699,6 +727,12 @@ bool onlyAllows(const ResourceSignature &target, const ResourceSignature &source
             return false;
         }
     }
+    // `*` is every resource: the list has to leave every one of them in -- a writable `*` for a
+    // write or a read-modify-write, a plain `*` for a read.
+    if (source.anyResource.has_value() &&
+        !allows(writes(*source.anyResource), ResourceClass::Unknown, {})) {
+        return false;
+    }
     for (const auto &use : source.params) {
         if (use.kind == ResourceSignature::ParamKind::Function) {
             // The callback is filled by an argument; what it touches is checked there, against
@@ -711,9 +745,10 @@ bool onlyAllows(const ResourceSignature &target, const ResourceSignature &source
         }
     }
     // An external effect with no ambient resource to explain it is an unknown write; it is only
-    // allowed by a writable `*`. An open reading (`anyOf`) is left to instantiation.
+    // allowed by a writable `*`. An open reading (`anyOf`) is left to instantiation. A signature
+    // whose `*` is read alone explains its `external` with that read: no write of the unknown.
     if (source.external && source.ambient.empty() && source.anyOf.empty() &&
-        !allows(true, ResourceClass::Unknown, {})) {
+        !source.anyResource.has_value() && !allows(true, ResourceClass::Unknown, {})) {
         return false;
     }
     return true;
@@ -729,6 +764,19 @@ bool onlyAllowsAccess(
         [&](const resource::Selector &selector) {
             return selectorAccepts(selector, write, cls, name);
         });
+}
+
+bool coversAccess(AccessMode targetMode, AccessMode sourceMode) {
+    // A promise is read as the two bits it makes -- does it read, does it write -- so a
+    // read-modify-write or an atomic update at either side is one thing: a promise writing only
+    // does not cover a source that reads, and a promise reading only does not cover a source that
+    // writes. `uses var X` writes and `uses [X, var X]` both reads and writes (design principles
+    // 3.3).
+    const bool targetReads  = targetMode != AccessMode::Write;
+    const bool targetWrites = writes(targetMode);
+    const bool sourceReads  = sourceMode != AccessMode::Write;
+    const bool sourceWrites = writes(sourceMode);
+    return (!sourceReads || targetReads) && (!sourceWrites || targetWrites);
 }
 
 bool covers(const ResourceSignature &target, const ResourceSignature &source) {
@@ -755,19 +803,37 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source) {
     // less than it is allowed to. The other direction is not symmetric, which is why the mode is
     // compared with this helper rather than for equality.
     const auto coversMode = [](AccessMode targetMode, AccessMode sourceMode) {
-        return targetMode == AccessMode::ReadModifyWrite || targetMode == sourceMode;
+        return coversAccess(targetMode, sourceMode);
     };
+    // `*` at the target is every resource: it stands for the entry an access would have had to be
+    // named by, with the same mode comparison. Every resource is named by `*` except a variable
+    // cell: `var` is where a cell is declared, not a resource a clause names (design principles
+    // 3.3), so a `var` parameter's use is passed the way a `uses` clause passes it, and the
+    // capture of a variable stays the own effect of the closure that writes it.
+    const auto starCovers = [&](AccessMode sourceMode) {
+        return target.anyResource.has_value() && coversMode(*target.anyResource, sourceMode);
+    };
+    // `*` at the source is the source's own promise to reach every resource: only a target that
+    // wrote `*` allows it, and only with a mode that leaves the source's access in.
+    if (source.anyResource.has_value() &&
+        !(target.anyResource.has_value() && coversMode(*target.anyResource, *source.anyResource))) {
+        return false;
+    }
     for (const auto &use : source.params) {
         if (use.kind == ResourceSignature::ParamKind::Function) {
             // An unfilled function slot is not judged at signature comparison; the value that
             // fills it is checked where it is passed (`pure`/`uses only`).
             continue;
         }
-        const bool covered =
-            std::any_of(target.params.begin(), target.params.end(), [&](const auto &t) {
-                return t.kind == ResourceSignature::ParamKind::Value && t.index == use.index &&
-                       t.cls == use.cls && t.name == use.name && coversMode(t.mode, use.mode);
-            });
+        const bool covered = std::any_of(
+                                 target.params.begin(),
+                                 target.params.end(),
+                                 [&](const auto &t) {
+                                     return t.kind == ResourceSignature::ParamKind::Value &&
+                                            t.index == use.index && t.cls == use.cls &&
+                                            t.name == use.name && coversMode(t.mode, use.mode);
+                                 }) ||
+                             (use.cls != ResourceClass::Variable && starCovers(use.mode));
         const bool any = std::any_of(target.anyOf.begin(), target.anyOf.end(), [&](auto cls) {
             return cls == use.cls || cls == ResourceClass::Unknown;
         });
@@ -776,10 +842,13 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source) {
         }
     }
     for (const auto &use : source.ambient) {
-        const bool covered =
-            std::any_of(target.ambient.begin(), target.ambient.end(), [&](const auto &t) {
-                return t.name == use.name && coversMode(t.mode, use.mode);
-            });
+        const bool covered = std::any_of(
+                                 target.ambient.begin(),
+                                 target.ambient.end(),
+                                 [&](const auto &t) {
+                                     return t.name == use.name && coversMode(t.mode, use.mode);
+                                 }) ||
+                             starCovers(use.mode);
         if (!covered) {
             return false;
         }
@@ -791,7 +860,10 @@ bool covers(const ResourceSignature &target, const ResourceSignature &source) {
         }
     }
     for (ResourceClass cls : source.anyOf) {
-        if (std::find(target.anyOf.begin(), target.anyOf.end(), cls) == target.anyOf.end()) {
+        // A class the call may touch without naming a value is read the widest way: only a `*`
+        // that writes every resource leaves it in.
+        if (std::find(target.anyOf.begin(), target.anyOf.end(), cls) == target.anyOf.end() &&
+            !starCovers(AccessMode::ReadModifyWrite)) {
             return false;
         }
     }
@@ -850,6 +922,16 @@ ResourceSignature both(const ResourceSignature &left, const ResourceSignature &r
     united.anyOf.insert(united.anyOf.end(), right.anyOf.begin(), right.anyOf.end());
     std::sort(united.anyOf.begin(), united.anyOf.end());
     united.anyOf.erase(std::unique(united.anyOf.begin(), united.anyOf.end()), united.anyOf.end());
+    // `*` is one entry in each half: the call writes every resource when either half says so, and
+    // the wider of the two modes is the one both allow.
+    if (left.anyResource.has_value() || right.anyResource.has_value()) {
+        if (left.anyResource.has_value() && right.anyResource.has_value()) {
+            united.anyResource = uniteAccess(*left.anyResource, *right.anyResource);
+        } else {
+            united.anyResource =
+                left.anyResource.has_value() ? left.anyResource : right.anyResource;
+        }
+    }
     // The order of `ResourceSignature::params` and its ambient list is part of the signature's
     // identity (what a type's intern key and its mangled form read), so the united signature keeps
     // the one order both halves have.
@@ -925,7 +1007,12 @@ bool writesForTheRegion(const ResourceSignature &signature) {
     // callback that prints is the case that makes this visible (its result is the null slot, so
     // nothing else keeps the call alive).
     if (signature.external && signature.params.empty() && signature.ambient.empty() &&
-        signature.anyOf.empty()) {
+        signature.anyOf.empty() && !signature.anyResource.has_value()) {
+        return true;
+    }
+    // `*` names every resource, the console and the file system among them: a write of every one
+    // is a write the region owes. A read of every one is none.
+    if (signature.anyResource.has_value() && writes(*signature.anyResource)) {
         return true;
     }
     // A write that reaches state outside the program, and a write of a handle: the two questions
@@ -1033,6 +1120,18 @@ std::string toString(const ResourceSignature &signature, const SignatureText &te
     const auto add = [&](bool writes, const std::string &name) {
         entries.push_back(std::string(writes ? "var " : "") + name);
     };
+    // A read and a write of one resource are two promises and print as two entries: `uses [c, var
+    // c]` is the one access that both reads and writes (design principles 3.3). Printing a
+    // read-modify-write as `var c` alone would say the call only writes, which is the promise
+    // `covers` now refuses a read against.
+    const auto addMode = [&](AccessMode mode, const std::string &name) {
+        if (mode != AccessMode::Write) {
+            add(false, name);
+        }
+        if (writes(mode)) {
+            add(true, name);
+        }
+    };
     for (const auto &use : signature.params) {
         if (use.cls == ResourceClass::Variable) {
             // A `var` parameter hands back the value it was given, and that is a value moving, not
@@ -1054,10 +1153,20 @@ std::string toString(const ResourceSignature &signature, const SignatureText &te
                 name += " " + resourceDisplayName(use.name);
             }
         }
-        add(function ? false : writes(use.mode), name);
+        if (function) {
+            add(false, name);
+        } else {
+            addMode(use.mode, name);
+        }
     }
     for (const auto &use : signature.ambient) {
-        add(writes(use.mode), resourceDisplayName(use.name));
+        addMode(use.mode, resourceDisplayName(use.name));
+    }
+    // `*` is every resource, and the two promises are written as two entries: `uses *` reads every
+    // resource, `uses var *` writes every one, and a call that does both lists both
+    // (docs/reference/evaluation.cn.md 6.6).
+    if (signature.anyResource.has_value()) {
+        addMode(*signature.anyResource, "*");
     }
     for (ResourceClass cls : signature.anyOf) {
         add(false, std::format("any {}", resourceClassName(cls)));

@@ -114,8 +114,12 @@ ClauseReading readResourceClause(
 
     core::sem::resource::ResourceSet required;
     for (const ast::ResourceClauseLoad::Uses &use : uses) {
-        const std::string name = use.resource.toString();
-        const size_t index     = parameterNamed(parameters, name);
+        // `*` is every resource: it is kept as the one key the clause language gives it, the
+        // external resource named `*`, read without `var` and written with it. The semantic
+        // reading (`ResourceSignature::anyResource`) is this same entry, and the graph, the
+        // scheduler and every backend meet it through the one conflict rule.
+        const std::string name = use.star ? std::string("*") : use.resource.toString();
+        const size_t index     = use.star ? kNoParameter : parameterNamed(parameters, name);
         core::sem::resource::ResourceKey key =
             index == kNoParameter ? core::sem::resource::ResourceKey::external(name)
                                   : core::sem::resource::ResourceKey::parameter(index);

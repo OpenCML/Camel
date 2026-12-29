@@ -1,0 +1,19 @@
+/**
+ * `process::exit(4)` in one arm of an `if`: the print before the exit in that arm is written, the
+ * print after the exit in the same arm and the print after the `if` do not run, and the other arm
+ * does not run either. Without `sync`, the exit still writes every resource, so the prints before
+ * it are ordered before it and the ones after it never happen.
+ */
+import process
+
+func main() {
+    let stop = true
+    if stop then {
+        println('in arm')
+        process::exit(4)
+        println('after exit')
+    } else {
+        println('other arm')
+    }
+    println('after if')
+}

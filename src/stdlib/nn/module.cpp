@@ -95,11 +95,13 @@ bool NnModule::load() {
     }
     // Writes a file.
     camel::core::OperatorTable::instance().declare("nn", {{"save_params", false}});
-    // It writes files (docs/design/operators/record.cn.md 1).
+    // It writes files (docs/design/operators/record.cn.md 1): the bytes of every leaf are its
+    // argument, so the write is decided by the call and not by what the directory held before
+    // (`uses var fs`).
     camel::core::OperatorTable::instance().declareResources(
         "nn",
         {{"save_params",
-          camel::core::sem::externalAmbient("fs", camel::core::sem::AccessMode::ReadModifyWrite)}});
+          camel::core::sem::externalAmbient("fs", camel::core::sem::AccessMode::Write)}});
     loaded_ = true;
     return true;
 }

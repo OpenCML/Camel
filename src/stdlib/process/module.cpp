@@ -46,10 +46,16 @@ bool ProcessModule::load() {
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;
+        using camel::core::sem::externalGlobal;
         camel::core::OperatorTable::instance().declareResources(
             "process",
             {
-                {"exit", externalAmbient("process:process", AccessMode::ReadModifyWrite)},
+                // Ending the program writes every resource (design principles 3.3,
+                // docs/design/evaluation/resources.cn.md 7): it writes the buffered output and
+                // releases the external resources, and it is not an effect on one named resource.
+                // No graph, scheduler or backend knows the operator's name for it; the ordering
+                // rules do the whole job from this one access.
+                {"exit", externalGlobal(AccessMode::Write)},
                 {"user_name", externalAmbient("env", AccessMode::Read)},
                 {"cpu_count", externalAmbient("env", AccessMode::Read)},
             });

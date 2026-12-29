@@ -101,6 +101,13 @@ ResourceSignature uniteReach(const ResourceSignature &a, const ResourceSignature
     }
     united.captures.insert(united.captures.end(), b.captures.begin(), b.captures.end());
     united.anyOf.insert(united.anyOf.end(), b.anyOf.begin(), b.anyOf.end());
+    if (b.anyResource.has_value()) {
+        // `*` is every resource: two readings of one body amount to the wider of the two
+        // promises (`uses *` and `uses var *` together are the read-modify-write).
+        united.anyResource = united.anyResource.has_value()
+                                 ? sem::uniteAccess(*united.anyResource, *b.anyResource)
+                                 : b.anyResource;
+    }
     united.external = united.external || b.external;
     // The capability is united the way `external` is: a reading of the body that reaches the
     // spelling makes the whole body reach it, whichever round found it (design principles 10.4).
@@ -556,6 +563,14 @@ void Builder::EffectAnalysis::recordNodeResources(
     walk.current        = id;
     const auto process  = [&](const runtime::NodeAccess &access) {
         if (access.global) {
+            // The "global" reading: the `*` entry of a callee's clause, or the conservative reading
+            // of an operator that declares nothing (`[*, var *]`). It names no class and no
+            // resource, so the reach carries it as the one `anyResource` promise, with the access
+            // the reading gave it: a call of `uses var *` writes every resource and is not a read
+            // of every one.
+            walk.reach.anyResource = walk.reach.anyResource.has_value()
+                                         ? sem::uniteAccess(*walk.reach.anyResource, access.mode)
+                                         : std::optional<sem::AccessMode>(access.mode);
             walk.reach.external = true;
             return;
         }
@@ -974,10 +989,11 @@ void Builder::EffectAnalysis::resolveOpenReturnStream(const compile_graph_ptr_t 
                 return std::nullopt;
             }
             sem::ResourceSignature resources;
-            resources.mode     = sem::ResourceSignature::Mode::Concrete;
-            resources.ambient  = measured->ambient;
-            resources.external = measured->external;
-            resources.spelling = measured->spelling;
+            resources.mode        = sem::ResourceSignature::Mode::Concrete;
+            resources.ambient     = measured->ambient;
+            resources.anyResource = measured->anyResource;
+            resources.external    = measured->external;
+            resources.spelling    = measured->spelling;
             sem::ambientCarriesExternal(resources);
             return resources;
         }
@@ -1294,7 +1310,7 @@ bool Builder::EffectAnalysis::isEffectNode(DraftGraphBuilder *graph, node_handle
             }
         }
         // The record's answer: `Effectful` is the one that reaches outside the program, and an
-        // operator nobody stated a clause for is read as one that writes the global resource
+        // operator nobody stated a clause for is read as one that reads and writes every resource
         // (design principles 3.3).
         const camel::core::sem::Effect effect = table.effectOf((*op)->uri());
         return effect == camel::core::sem::Effect::Effectful ||
@@ -1491,7 +1507,8 @@ bool Builder::EffectAnalysis::writesOutsideAtLoad(DraftGraphBuilder *graph, node
             return facts->writesForTheRegion();
         }
     }
-    // An operator nobody declared is read as writing the global resource (design principles 3.3).
+    // An operator nobody declared is read as reading and writing every resource (design principles
+    // 3.3).
     const camel::core::sem::Effect effect = table.effectOf((*op)->uri());
     return effect == camel::core::sem::Effect::Effectful ||
            effect == camel::core::sem::Effect::Undeclared;

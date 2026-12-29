@@ -121,12 +121,15 @@ bool PythonModule::load() {
          {"from_py", false}});
     // What the nine touch, in the record and not only in the word above: the interpreter, which
     // no argument names and which the program does not own, so a call is a use of everything in
-    // the order the program writes it -- `stdlib/python.cml` says the same in prose. An external
-    // effect that itemizes no access is that statement: it is not the empty clause a `pure`
-    // operator states, and it keeps every call ordered among the program's effects.
+    // the order the program writes it -- `stdlib/python.cml` says the same in prose. A call reads
+    // and writes every resource, the record `uses [*, var *]` states: it depends on what the
+    // interpreter and the outside world held before it (a module already imported, an object
+    // already changed, a file already written) and may change any of them. That is the reading an
+    // undeclared operator gets (docs/reference/evaluation.cn.md 6.6), stated here so the type of
+    // every function in this module says it.
     {
-        camel::core::sem::ResourceSpec usesEverything;
-        usesEverything.externalEffect = true;
+        const auto usesEverything =
+            camel::core::sem::externalGlobal(camel::core::sem::AccessMode::ReadModifyWrite);
         camel::core::OperatorTable::instance().declareResources(
             "python",
             {{"exec", usesEverything},

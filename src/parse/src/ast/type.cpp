@@ -124,7 +124,7 @@ const std::string ResourceClauseLoad::toString() const {
     }
     for (size_t i = 0; i < uses_.size(); ++i) {
         result += (i > 0 ? ", " : "") + std::string(uses_[i].write ? "var " : "") +
-                  uses_[i].resource.toString();
+                  (uses_[i].star ? std::string("*") : uses_[i].resource.toString());
     }
     if (uses_.size() > 1) {
         result += "]";

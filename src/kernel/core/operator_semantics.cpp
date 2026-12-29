@@ -376,8 +376,10 @@ std::vector<ResourceAccess> OperatorSemantics::accessList() const {
             .commit(key.uri());
     }
     // A module's operator that itemizes nothing keeps the conservative reading of design
-    // principles 3.3: third-party modules are told, not refused (the same rule purity has).
-    return {globalAccess(AccessMode::Write)};
+    // principles 3.3: every resource read and written (`[*, var *]`, the same reading `uses [*,
+    // var *]` gives and the one an undeclared operator gets in the type), so third-party modules
+    // are told, not refused (the same rule purity has).
+    return {globalAccess(AccessMode::ReadModifyWrite)};
 }
 
 std::string_view faultKindName(FaultKind kind) {

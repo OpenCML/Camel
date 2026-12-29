@@ -1,9 +1,9 @@
 /**
- * A `var` on a handle parameter says the call writes the box; it does not say the call reads
- * nothing before that write. The body may only write the box -- the declared call below does --
- * and the caller still counts the read that may come before its write. A write that faults
- * before either call must therefore stop both calls through that read; neither box is bumped,
- * and both keep their value.
+ * A `var` on a handle parameter says the call writes the box and nothing else. The body without a
+ * clause reads the box, adds one and writes it back, so its call counts a read before the write; a
+ * write whose value faults before the call therefore stops it through that read and the box keeps
+ * its value. The body with `uses var c` only writes the box: no read comes before the write, so the
+ * fault does not stop the call and the box takes the written value.
  */
 import state
 

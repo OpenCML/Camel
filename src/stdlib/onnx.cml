@@ -95,4 +95,4 @@ export native func model::<F, E>(fn: F, example: E) => Model<F>! pure when is_fu
 ///         case m => 2.0->run<model: m>    // what the model answers: 4.0, read by the runtime it targets
 ///     }
 with <model: Model<F>>
-export native func run::<F, A>(args: A) => ResultOf<F>! uses var fs when is_function::<F>() from 'onnx:run'
+export native func run::<F, A>(args: A) => ResultOf<F>! uses [fs, var fs] when is_function::<F>() from 'onnx:run'

@@ -1738,7 +1738,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "UsesPromiseViolated",
                 "'{0}' does not keep its resource promise: {1}.",
-                "A signature is a promise the compiler checks against the resources the function uses. 'uses' is an upper bound, so every resource the body writes must be named there; 'pure' promises no write, and what the body reads keeps that promise. A 'var' parameter is written by the call, and so is a capture. Change the body so that it no longer writes it, or change the signature to name it. When the use is a call through a parameter of function type, what the call reaches is the instantiation's: write 'pure' on the parameter to promise no write, or write there the resources the values it takes write.",
+                "A signature is a promise the compiler checks against the resources the function uses. 'uses' is an upper bound: every resource the body reads or writes must be named there, a read by the resource's name and a write with 'var' before it -- a function that both reads and writes names both ('uses [c, var c]'), so 'uses var c' promises the body only writes 'c'. 'pure' promises no write, and what the body reads keeps that promise. A 'var' parameter is written by the call, and so is a capture. Change the body so that it no longer reads or writes it, or change the signature to name it. When the use is a call through a parameter of function type, what the call reaches is the instantiation's: write 'pure' on the parameter to promise no write, or write there the resources the values it takes use.",
             },
         },
         {
@@ -1873,8 +1873,8 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             SemanticDiag::ResourceInferenceConflict,
             {
                 "ResourceInferenceConflict",
-                "The values '{0}' and '{1}' meet where one type is asked for, and the resources they write differ: '{2}' against '{3}'.",
-                "A function's resources are part of its type, so two values given for one type variable must write the same resources (design principles 3.3). Neither set is decided by the place they meet: a declaration that writes no clause has its resources measured from its own body alone, and taking one value's set for the other's would let the place a value is used decide what a function reaches. Write a resource clause on the callee that writes none ('uses var console', or 'pure' where it touches nothing) naming the resources both write, so that one written signature stands at the position, or keep the two values out of one position.",
+                "The values '{0}' and '{1}' meet where one type is asked for, and the resources they read or write differ: '{2}' against '{3}'.",
+                "A function's resources are part of its type, so two values given for one type variable must read and write the same resources (design principles 3.3). Neither set is decided by the place they meet: a declaration that writes no clause has its resources measured from its own body alone, and taking one value's set for the other's would let the place a value is used decide what a function reaches. Write a resource clause on the callee that writes none ('uses [console, var console]' where it reads and writes console, 'uses var console' where it only writes, or 'pure' where it touches nothing) naming the resources both read and write, so that one written signature stands at the position, or keep the two values out of one position.",
             },
         },
         {
@@ -1898,7 +1898,7 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             {
                 "OperatorAccessesUndeclared",
                 "The operator '{0}' itemizes no accesses, and an operator of the built-in module must say what it touches.",
-                "An operator that itemizes none is read as writing the global resource, and the graph builder read the same operator a different way -- every operand read-modify-written -- so one call was on the sync chain for one reader and not for the other, and neither answer was a declaration. This is a mistake in the operator's registration, not in a program: declare its accesses where it is registered (OperatorTable::declareResources in src/builtin/executors/builtin_semantics.cpp) -- the empty list where it is pure, the operand or ambient resource it reads or writes otherwise -- and the load goes on.",
+                "An operator that itemizes none is read as reading and writing every resource ('uses [*, var *]'), the conservative reading an undeclared operator gets everywhere, and the graph builder read the same operator a different way -- every operand read-modify-written -- so one call was on the sync chain for one reader and not for the other, and neither answer was a declaration. This is a mistake in the operator's registration, not in a program: declare its accesses where it is registered (OperatorTable::declareResources in src/builtin/executors/builtin_semantics.cpp) -- the empty list where it is pure, the operand or ambient resource it reads or writes otherwise -- and the load goes on.",
             },
         },
         {

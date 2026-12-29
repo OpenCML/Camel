@@ -1,0 +1,12 @@
+/**
+ * Without `sync`, `println('before')` and `exit(0)` are still ordered by their resource: exit writes
+ * every resource, so it conflicts with the print before it and comes after it, and nothing after
+ * the exit runs. All four back ends print `before` and give exit code 0.
+ */
+import process
+
+func main() {
+    println('before')
+    process::exit(0)
+    println('after')
+}

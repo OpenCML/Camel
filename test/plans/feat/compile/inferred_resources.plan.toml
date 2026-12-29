@@ -18,7 +18,7 @@ desc = "`same::<T>` given `if b then f else g` and `wide` for one `T`: f and g w
 case = "../../../cases/effects/err_inferred_invariant_position.cml"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ResourceInferenceConflict"
-expect_output_contains = ["The values 'f' and 'wide' meet where one type is asked for, and the resources they write differ: '(x: int) => int pure' against '(x: int) => int uses var console'.", "Write a resource clause on the callee that writes none"]
+expect_output_contains = ["The values 'f' and 'wide' meet where one type is asked for, and the resources they read or write differ: '(x: int) => int pure' against '(x: int) => int uses var console'.", "Write a resource clause on the callee that writes none"]
 
 [[tests]]
 name = "inference.unreachable_declaration.with"
@@ -75,4 +75,4 @@ kind = "negative"
 case = "../../../cases/effects/err_clause_modifiers_differ.cml"
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ResourceInferenceConflict"
-expect_output_contains = ["The values 'first' and 'second' meet where one type is asked for, and the resources they write differ:", "'(x: int) => int uses var r_unordered' against '(x: int) => int uses var r_idempotent'"]
+expect_output_contains = ["The values 'first' and 'second' meet where one type is asked for, and the resources they read or write differ:", "'(x: int) => int uses var r_unordered' against '(x: int) => int uses var r_idempotent'"]

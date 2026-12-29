@@ -443,6 +443,47 @@ void Builder::layRegionWriteEdges() {
     effects().regionWrites().clear();
 }
 
+std::string Builder::canonicalResourceName(const std::string &name) const {
+    if (name.empty() || name == "*") {
+        return name;
+    }
+    const size_t colon = name.find(':');
+    if (colon != std::string::npos) {
+        // A clause names a resource of another module through that module (`random::rng`); a
+        // record may spell the same resource with one colon (`tensor:threads`). One spelling.
+        if (name.compare(colon, 2, "::") == 0) {
+            return name;
+        }
+        return name.substr(0, colon) + "::" + name.substr(colon + 1);
+    }
+    if (camel::core::sem::isStandardResource(name)) {
+        return name;
+    }
+    if (module_ != nullptr) {
+        // A resource this module declares is named bare here, the way its clause and the record of
+        // its own operators name it (resolveAmbientResource, design principles 14.2).
+        if (module_->resource(name) != nullptr) {
+            return name;
+        }
+        if (const auto source = module_->importedSource(Reference(name))) {
+            return source->first->name() + "::" + source->second.toString();
+        }
+        for (const auto &entry : module_->importedNamespaces()) {
+            const auto &mod = entry.second;
+            if (mod != nullptr && mod->resource(name) != nullptr) {
+                return mod->name() + "::" + name;
+            }
+        }
+    }
+    return name;
+}
+
+void Builder::canonicalizeResourceNames(camel::core::sem::ResourceSignature &signature) const {
+    for (auto &use : signature.ambient) {
+        use.name = canonicalResourceName(use.name);
+    }
+}
+
 void Builder::reportResourceViolation(
     const compile_graph_ptr_t &graph, const camel::core::sem::ResourceSignature &promised,
     const camel::core::sem::ResourceSignature &measured, camel::source::origin_id_t noteOrigin,
@@ -466,8 +507,8 @@ void Builder::reportResourceViolation(
                     promised,
                     sem::writes(use.mode),
                     sem::ResourceClass::Ambient,
-                    use.name)) {
-                resource = sem::resourceDisplayName(use.name);
+                    canonicalResourceName(use.name))) {
+                resource = sem::resourceDisplayName(canonicalResourceName(use.name));
                 write    = sem::writes(use.mode);
                 break;
             }
@@ -492,6 +533,18 @@ void Builder::reportResourceViolation(
                     break;
                 }
             }
+        }
+        if (resource.empty() && measured.anyResource.has_value() &&
+            !sem::onlyAllowsAccess(
+                promised,
+                sem::writes(*measured.anyResource),
+                sem::ResourceClass::Unknown,
+                {})) {
+            // `*` is every resource: a `uses only` list that does not leave every resource in
+            // (a writable `*` for a write or a read-modify-write, a plain `*` for a read) refuses
+            // the body that reaches past it.
+            resource = "*";
+            write    = sem::writes(*measured.anyResource);
         }
         DiagnosticBuilder builder = diags_->of(SemanticDiag::UsesOnlyViolated);
         if (const auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
@@ -530,21 +583,32 @@ void Builder::reportResourceViolation(
     const bool purePromise = promised.pure();
     std::vector<std::string> unnamed;
     // A promise that names `any` at its target has already said it may reach anything: nothing the
-    // body reaches is left out of it.
+    // body reaches is left out of it. So has a `*` that writes every resource, which leaves in
+    // every class a promise cannot name. A resource promised with a mode leaves out another mode:
+    // `uses var c` does not cover a read of `c` (design principles 3.3).
     const bool anyPromised =
-        std::any_of(promised.anyOf.begin(), promised.anyOf.end(), [](auto cls) {
-            return cls == sem::ResourceClass::Unknown;
-        });
+        std::any_of(
+            promised.anyOf.begin(),
+            promised.anyOf.end(),
+            [](auto cls) { return cls == sem::ResourceClass::Unknown; }) ||
+        (promised.anyResource.has_value() &&
+         sem::coversAccess(*promised.anyResource, sem::AccessMode::ReadModifyWrite));
     for (const auto &use : measured.ambient) {
         if (purePromise && !sem::writes(use.mode)) {
             continue;
         }
-        const bool promisedUse =
-            std::any_of(promised.ambient.begin(), promised.ambient.end(), [&](const auto &other) {
-                return other.name == use.name;
-            });
+        const std::string name = canonicalResourceName(use.name);
+        const bool promisedUse = std::any_of(
+                                     promised.ambient.begin(),
+                                     promised.ambient.end(),
+                                     [&](const auto &other) {
+                                         return canonicalResourceName(other.name) == name &&
+                                                sem::coversAccess(other.mode, use.mode);
+                                     }) ||
+                                 (promised.anyResource.has_value() &&
+                                  sem::coversAccess(*promised.anyResource, use.mode));
         if (!promisedUse && !anyPromised) {
-            unnamed.push_back(sem::resourceDisplayName(use.name));
+            unnamed.push_back(sem::resourceDisplayName(name));
         }
     }
     for ([[maybe_unused]] uint8_t capture : measured.captures) {
@@ -561,17 +625,35 @@ void Builder::reportResourceViolation(
             unnamed.push_back(std::format("any {}", sem::resourceClassName(cls)));
         }
     }
+    if (measured.anyResource.has_value() &&
+        !(promised.anyResource.has_value() &&
+          sem::coversAccess(*promised.anyResource, *measured.anyResource))) {
+        // `*` is every resource: a body that reaches every resource is not covered by a clause
+        // that names some of them, and a read of every resource is not covered by a promise that
+        // writes every one. The resource is named the way the walks name it -- an effect outside
+        // the program -- since it has no name a clause could write.
+        if (!purePromise || sem::writes(*measured.anyResource)) {
+            unnamed.push_back("an effect outside the program");
+        }
+    }
     for (const auto &use : measured.params) {
         if (purePromise && !sem::writes(use.mode)) {
             continue;
         }
         const bool promisedUse =
-            std::any_of(promised.params.begin(), promised.params.end(), [&](const auto &other) {
-                // The promise is the resource, not the parameter: one parameter can carry more than
-                // one (`var r` names the place it was handed and the box the place holds), so a use
-                // is promised only by an entry of its own class and name.
-                return other.index == use.index && other.cls == use.cls && other.name == use.name;
-            });
+            std::any_of(
+                promised.params.begin(),
+                promised.params.end(),
+                [&](const auto &other) {
+                    // The promise is the resource, not the parameter: one parameter can carry more
+                    // than one (`var r` names the place it was handed and the box the place holds),
+                    // so a use is promised only by an entry of its own class and name -- and only
+                    // for the access it names (`uses var c` does not cover reading `c`).
+                    return other.index == use.index && other.cls == use.cls &&
+                           other.name == use.name && sem::coversAccess(other.mode, use.mode);
+                }) ||
+            (promised.anyResource.has_value() && use.cls != sem::ResourceClass::Variable &&
+             sem::coversAccess(*promised.anyResource, use.mode));
         if (!promisedUse && !use.name.empty()) {
             unnamed.push_back(use.name);
         }
@@ -1508,6 +1590,11 @@ bool actionWritesOutsideDraft(const sem::ResourceSignature &signature) {
         if (cls == ResourceClass::Handle || sem::reachesOutside(cls)) {
             return true;
         }
+    }
+    // `*` writes every resource, the draft and the resources outside it alike: an action can not
+    // take that write back either (`uses var *`, `process::exit`).
+    if (signature.anyResource.has_value() && sem::writes(*signature.anyResource)) {
+        return true;
     }
     return false;
 }

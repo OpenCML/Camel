@@ -47,7 +47,7 @@ export native func download(value: f32[...]) => f32[...] pure from 'tiles:downlo
 /// the device with `#on(tiles::gpu(0))`, not with this.
 /// @example (f32(2.0), f32(3.0))->run_preferred_resident<func (a: f32, b: f32) => f32 { a + b }>    // an ordinary f32
 with <fn: (a: f32, b: f32) => f32>
-export native func run_preferred_resident(inputs: (f32, f32)) => f32 uses var driver from 'tiles:run_preferred_resident'
+export native func run_preferred_resident(inputs: (f32, f32)) => f32 uses [driver, var driver] from 'tiles:run_preferred_resident'
 
 /// The CUDA source the function compiles to, without running it.
 /// @example (f32(2.0), f32(3.0))->source<func (a: f32, b: f32) => f32 { a + b }>
@@ -64,7 +64,7 @@ export native func inspect(inputs: (f32, f32)) => string uses driver from 'tiles
 /// text.
 /// @example (f32(2.0), f32(3.0))->benchmark<func (a: f32, b: f32) => f32 { a + b }>
 with <fn: (a: f32, b: f32) => f32>
-export native func benchmark(inputs: (f32, f32)) => string uses var driver from 'tiles:benchmark'
+export native func benchmark(inputs: (f32, f32)) => string uses [driver, var driver] from 'tiles:benchmark'
 
 /// The regions the compiler would take for the whole program, as text: which nodes would run on
 /// the device and why the others would not. It reads the graph of the function and touches no

@@ -213,7 +213,7 @@ funcType           : funcTypeParams? angledParams? parentParams '=>' typeExpr re
 resourceClause     : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry | 'uses' '[' usesEntry
                      (',' usesEntry)* ']' | 'uses' 'only' '[' onlySelector (',' onlySelector)* ']' | 'pure')*
 onlySelector       : 'var'? (identRef | '*' | 'handle')
-usesEntry          : 'var'? identRef
+usesEntry          : 'var'? ( identRef | '*' )
 typeList           : typeExpr (',' typeExpr)*
 enumType           : 'enum' '{' (enumVariant (',' enumVariant)*)? ','? '}'
 enumVariant        : identDef ('(' typeList? ','? ')' | '{' (enumField (',' enumField)*)? ','? '}')?

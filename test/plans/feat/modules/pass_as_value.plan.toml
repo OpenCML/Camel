@@ -140,15 +140,15 @@ expect_output_not_contains = ["not exported", "is declared as imported", "PassIn
 # not a conflict with the entry but the one statement the entry and the type both read (design
 # principles 10.1: a pass is a value through the operator its module registered, and
 # `subject ->tiles::compile` is the composition the design page writes). The entry pins the reading
-# of that value: the node the composition places states `accesses="rmw ambient tiles:driver"`. It
+# of that value: the node the composition places states `accesses="write ambient tiles:driver"`. It
 # used to be refused with the clause quoted (and, before that, to surface as an internal error
 # `std::bad_alloc` from the export stage), so the assertions also pin that neither happens now.
 [[tests]]
 name = "value.module_pass_that_states_resources_keeps_its_uses"
-desc = "`tiles::compile` declares `uses var driver`, so the value carries it: `subject ->tiles::compile` composes, and the node it places reaches `rmw ambient tiles:driver`."
+desc = "`tiles::compile` declares `uses var driver`, so the value carries it: `subject ->tiles::compile` composes, and the node it places reaches `write ambient tiles:driver`."
 case = "../../../cases/modules/pass_as_value/take_pass_that_states_resources.cml"
 args = ["${case}", "std::agir", "std::nop"]
-expect_output_contains = ["accesses=\"rmw ambient tiles:driver\""]
+expect_output_contains = ["accesses=\"write ambient tiles:driver\""]
 expect_output_not_contains = ["PassDeclarationStatesResources", "internal error", "std::bad_alloc", "NativeResourceMismatch", "ImportNameNotExported"]
 
 # The third side of a module's pass being a value: a pass that only reports. `tiles::census` reads the

@@ -831,9 +831,9 @@ expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F",
 
 [[tests]]
 name = "native.process_wrong_type"
-desc = "The parameter of `process:exit` is the declaration's `int`: a `string` there is refused at the call. The message lists the declaration's `(code: int) => never uses var process::process`, whose parameter name comes from `stdlib/process.cml`."
+desc = "The parameter of `process:exit` is the declaration's `int`: a `string` there is refused at the call. The message lists the declaration's `(code: int) => never uses var *`: `exit` writes every resource, and its parameter name comes from `stdlib/process.cml`."
 case = "../../../cases/compile/native/process_type.cml"
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "process_type.cml:10:5", "argument types: <> (string)", "<process:exit>: (code: int) => never uses var process::process"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "code=0x0300000F", "process_type.cml:10:5", "argument types: <> (string)", "<process:exit>: (code: int) => never uses var *"]
 
 [[tests]]
 name = "native.hash_declaration_import"

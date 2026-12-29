@@ -1,0 +1,24 @@
+/**
+ * A function that only prints is the same graph and the same result whether its declaration writes
+ * `uses var console` or leaves the clause to inference: `println` writes `console` and reads
+ * nothing, so both types are `() => void uses var console`, and both calls print. `show` takes
+ * each as a function value, so the GIR carries both types on the `Function` nodes, and `main`
+ * reaches the console write through the two calls.
+ */
+
+func written() => void uses var console {
+    println('written')
+}
+
+func inferred() => void {
+    println('inferred')
+}
+
+func show(f: () => void) => void uses f {
+    f()
+}
+
+func main() sync {
+    show(written)
+    show(inferred)
+}

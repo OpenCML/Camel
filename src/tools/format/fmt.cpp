@@ -965,7 +965,7 @@ any Formatter::visitResourceDecl(cst::ResourceDecl context) {
 resourceClause : 'spelling'? ('pure' | 'panic')* ('uses' usesEntry | 'uses' '[' usesEntry
                  (',' usesEntry)* ']' | 'uses' 'only' '[' onlySelector (',' onlySelector)* ']' |
                  'pure')*
-usesEntry : 'var'? identRef
+usesEntry : 'var'? ( identRef | '*' )
 onlySelector : 'var'? (identRef | '*' | 'handle')
 */
 any Formatter::visitResourceClause(cst::ResourceClause context) {
@@ -1036,9 +1036,12 @@ any Formatter::visitResourceClause(cst::ResourceClause context) {
         vector<string> names;
         names.reserve(entries.size());
         for (size_t i = 0; i < entries.size(); ++i) {
-            names.push_back(
-                (entries[i]->has(TK::KwVar) ? string("var ") : "") +
-                any_cast<string>(visitIdentRef(entries[i]->get<cst::IdentRef>())));
+            const string prefix = entries[i]->has(TK::KwVar) ? string("var ") : "";
+            if (const auto ident = entries[i]->get<cst::IdentRef>()) {
+                names.push_back(prefix + any_cast<string>(visitIdentRef(ident)));
+            } else {
+                names.push_back(prefix + string("*"));
+            }
         }
         result += "uses " + camel::core::sem::usesList(names);
     }

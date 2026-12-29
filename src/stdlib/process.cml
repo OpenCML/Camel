@@ -7,15 +7,18 @@
  * `env`'s, and waiting is `time`'s (`time::sleep`, over `time::until`).
  */
 
-/// The process as a resource: ending it is an effect on it, and a test that reads the number of its
-/// threads (`test_support::thread_count`) reads it too.
+/// The process as a resource: a test that reads the number of its threads
+/// (`test_support::thread_count`) reads it. Ending the program is not an effect on this resource
+/// alone: `exit` writes every resource.
 export resource process
 
 /// Ends the program with the given exit code, after the buffered output is written and the
 /// external resources are released. Nothing that is written after the call runs. It gives no
 /// value at all: its type is the bottom type `never` (design principles 3.6).
+/// It writes every resource and reads none: an access that failed before the call still ends the
+/// program with the given code (design principles 3.3, `docs/design/evaluation/resources.cn.md` 7).
 /// @example exit(2)
-export native func exit(code: int) => never uses var process from 'process:exit'
+export native func exit(code: int) => never uses var * from 'process:exit'
 
 /// The name of the user the process runs as.
 /// @fails error value `NotFound` when the system has no name for the user

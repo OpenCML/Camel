@@ -1,7 +1,7 @@
 /**
  * write_lines consumes a stream one line at a time and writes each line as it is read: the caller's
- * copy function names fs, because the stream it consumes, the map over it and the writes all reach
- * fs. The copy is read back to check that every line, including the last empty one, landed.
+ * copy function lists both `fs` and `var fs`, because the stream it consumes reads fs and the writes
+ * reach fs too. The copy is read back to check that every line, including the last empty one, landed.
  */
 
 import { get_env } from env
@@ -14,7 +14,7 @@ func show_line(s: string!) => string {
     }
 }
 
-func copy_lines(src: string, dst: string) => void! uses var fs {
+func copy_lines(src: string, dst: string) => void! uses [fs, var fs] {
     return src->read_lines->map<show_line>->write_lines<dst>
 }
 

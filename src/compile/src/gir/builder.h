@@ -4588,6 +4588,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
     std::vector<camel::source::origin_id_t> unpromisedEffectOrigins(
         const compile_graph_ptr_t &graph,
         const camel::core::sem::ResourceSignature &promised) const;
+    // One ambient resource named as the module being checked names it: the standard resources and
+    // the module's own bare, a resource another module declares through that module (`random::rng`,
+    // `graph::graph`). A published signature may name another module's resource bare (the module's
+    // own spelling, which its record and the record's callers use) while a clause names it through
+    // the module; the identity is the one resource either way (design principles 14.2), so the
+    // promise is compared on this reading.
+    std::string canonicalResourceName(const std::string &name) const;
+    // The same reading applied to every ambient name a signature names.
+    void canonicalizeResourceNames(camel::core::sem::ResourceSignature &signature) const;
     // The report of one declaration whose body reaches past the clause it wrote, at the use
     // `noteOrigin` names.
     void reportResourceViolation(

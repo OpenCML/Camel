@@ -1,0 +1,18 @@
+/**
+ * `uses only [fs]` is checked when the function value is instantiated: `guarded`'s body only calls
+ * its callback parameter, but `stop` calls `process::exit`, which writes every resource. Handing
+ * `stop` to `guarded` reaches `*`, which the list leaves out, so the call is refused there.
+ */
+import process
+
+func guarded(f: () => void) => void uses only [fs] {
+    f()
+}
+
+func stop() => void uses var * {
+    process::exit(2)
+}
+
+func main() sync {
+    guarded(stop)
+}

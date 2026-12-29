@@ -680,7 +680,8 @@ namespace {
 /// stops. One report for all of them: the repair is the same in each and
 /// it is the module's, not the program's -- an operator that leaves its accesses out is read two
 /// different ways (the graph builder read-modify-writes every operand; the declaration's readers
-/// see one write of the global resource), and declaring what it touches settles both.
+/// see a read-modify-write of every resource, `[*, var *]`), and declaring what it touches settles
+/// both.
 void requireDeclaredBuiltinAccesses(std::span<const std::string_view> names) {
     auto &registry = camel::core::OperatorTable::instance();
     std::string missing;
@@ -1009,12 +1010,12 @@ void registerBuiltinOperatorTraits() {
         // An operator outside kAccessFree has an effect and does not itemize it here: it declares
         // that much and `declareBuiltinOperatorResources` says what it really touches (the
         // variable operators, the console, the profiler). An operator left out of both lists is
-        // refused by the load below, not read as writing the global resource: two readers that
-        // could disagree about such an operator (the builder read-modify-writing every operand,
-        // the declaration's readers seeing one write of the global resource) are what this file
-        // makes impossible instead of deciding differently. What keeps a node that must keep
-        // running is its own declaration -- a run the program can observe is an effect the region
-        // owes (design principles 3.4), not a resource guessed for it.
+        // refused by the load below, not read as reading and writing every resource: two readers
+        // that could disagree about such an operator (the builder read-modify-writing every
+        // operand, the declaration's readers seeing a read-modify-write of every resource) are
+        // what this file makes impossible instead of deciding differently. What keeps a node that
+        // must keep running is its own declaration -- a run the program can observe is an effect
+        // the region owes (design principles 3.4), not a resource guessed for it.
         registry.set(
             std::string(camel::core::kCoreOperatorProtocol) + ":" + std::string(name),
             {.pure        = kAccessFree.contains(key) || conversionNames.contains(key),
@@ -1222,7 +1223,7 @@ void registerBuiltinOperatorTraits() {
     }
     declareBuiltinOperatorResources(names);
     // Every operator of the built-in module itemizes its accesses (design principles 3.3).
-    // An operator that itemizes none was read as writing the global resource, while
+    // An operator that itemizes none was read as reading and writing every resource, while
     // the graph builder read the same operator as read-modify-writing every operand: one call was
     // on the sync chain for one reader and not for the other, and neither answer was a declaration.
     // The check is here, where the module's operators are registered and once, so a new one that

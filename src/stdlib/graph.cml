@@ -608,7 +608,7 @@ export native func replace(old: Node, new: Node) => void from 'graph:replace'
 /// @fails fault `InvalidArgument` when the value is read, when the node anchors its graph, when the node is of a published graph, or when the draft is over
 /// @example-fragment n is a node of the surrounding draft
 /// @example erase(n)
-export native func erase(n: Node) => void uses var n from 'graph:erase'
+export native func erase(n: Node) => void uses [n, var n] from 'graph:erase'
 
 /// Merges the attributes of two nodes a rewrite is about to make one: the node `kept` keeps the
 /// attributes of both, as each attribute's key says they combine (`attr::merge`,
@@ -623,7 +623,7 @@ export native func erase(n: Node) => void uses var n from 'graph:erase'
 /// @fails fault `InvalidArgument` when either node is of a published graph, when the two are not of the same draft, or when the draft is over
 /// @example-fragment kept and n are nodes of the surrounding draft
 /// @example merge_attributes(kept, n)
-export native func merge_attributes(kept: Node, other: Node) => bool uses [var kept, var other] from 'graph:merge_attributes'
+export native func merge_attributes(kept: Node, other: Node) => bool uses [kept, var kept, other, var other] from 'graph:merge_attributes'
 
 /// Evaluates the pure operator of the node over its constant operands and gives the node holding
 /// the result, null when there is no value to compute (an operand is no constant of the graph, the
@@ -632,7 +632,7 @@ export native func merge_attributes(kept: Node, other: Node) => bool uses [var k
 /// and warned about, as the C++ fold does.
 /// @example-fragment n is a node of the surrounding draft
 /// @example eval(n)
-export native func eval(n: Node) => Node? uses var n from 'graph:eval'
+export native func eval(n: Node) => Node? uses [n, var n] from 'graph:eval'
 
 /// Adds an ordering to the graph: when both nodes run, `before` runs before `after`. An order edge
 /// only orders and never makes a node run (the order edges of design principles 3.1), so a
@@ -644,7 +644,7 @@ export native func eval(n: Node) => Node? uses var n from 'graph:eval'
 /// @fails fault `InvalidArgument` when the two nodes are not of one graph, when either is gone, when either is of a published graph, or when the edge would form a cycle
 /// @example-fragment a and b are nodes of the surrounding draft
 /// @example order(a, b)
-export native func order(before: Node, after: Node) => void uses [var before, var after] from 'graph:order'
+export native func order(before: Node, after: Node) => void uses [before, var before, after, var after] from 'graph:order'
 
 /// Splices the body of the function value `fn` into the region `at` is in and gives the node that
 /// holds the body's value. `at` decides the place as well: a statement of its block's chain (a
@@ -668,7 +668,7 @@ export native func order(before: Node, after: Node) => void uses [var before, va
 /// @example-fragment n is a node of the surrounding draft
 /// @example inline(n, func () { 0 })
 /// @example inline(n, func (y: int) { y + 1 }, 3)
-export native func inline::<G>(at: Node, fn: G, ...args) => Node uses var at when is_function::<G>() from 'graph:inline'
+export native func inline::<G>(at: Node, fn: G, ...args) => Node uses [at, var at] when is_function::<G>() from 'graph:inline'
 
 /// Expands the call `at` where it stands: the body of the function the call names is spliced into
 /// the call's place, the call's arguments become the body's parameters, and the node that holds the
@@ -682,7 +682,7 @@ export native func inline::<G>(at: Node, fn: G, ...args) => Node uses var at whe
 /// @fails fault `InvalidArgument` when the node is not a call, when the callee of the call is not known in this graph (a call through a parameter, or through a closure still being assembled), or when the call is of the graph being edited (a recursion)
 /// @example-fragment n is a call of the surrounding draft
 /// @example inline_call(n)
-export native func inline_call(at: Node) => Node uses var at from 'graph:inline_call'
+export native func inline_call(at: Node) => Node uses [at, var at] from 'graph:inline_call'
 
 /// Whether the call `at` names the graph it is being edited in -- a recursive call, the one
 /// `inline_call` refuses: `callee(at)` is that same graph. A pass that walks the calls of a draft
@@ -711,7 +711,7 @@ export native func callee_is_self(at: Node) => bool uses [at, graph] from 'graph
 /// @fails fault `InvalidArgument` when the group is empty, when its nodes are not all of one graph of the draft, when one of them anchors its graph, when one of them is no pure operation, when the group hands on no value or more than one, or when the draft is over
 /// @example-fragment ns is a group of the surrounding draft's nodes
 /// @example outline(ns)
-export native func outline(ns: Node[]) => Node uses var ns from 'graph:outline'
+export native func outline(ns: Node[]) => Node uses [ns, var ns] from 'graph:outline'
 
 /// Fuses the for-loop `consumer` with the stream-delivering loop that is its iteration space: the
 /// consumer's effects become the producer's rounds, and the node that takes the consumer's place is
@@ -735,7 +735,7 @@ export native func outline(ns: Node[]) => Node uses var ns from 'graph:outline'
 /// @fails fault `InvalidArgument` when the node is not a for loop, when it was removed, when it belongs to another graph, or when the draft is over
 /// @example-fragment c is a for loop over a stream loop of the surrounding draft
 /// @example fuse(c)
-export native func fuse(consumer: Node) => Node? uses var consumer from 'graph:fuse'
+export native func fuse(consumer: Node) => Node? uses [consumer, var consumer] from 'graph:fuse'
 
 /// Adds a parameter to the draft's graph and gives the port node it is: a node of that graph's own
 /// body, of the same type as `like`, whose value is what a caller passes. A parameter is two
@@ -754,7 +754,7 @@ export native func fuse(consumer: Node) => Node? uses var consumer from 'graph:f
 /// @fails fault `InvalidArgument` when `like` is not a node of the graph the draft edits, when it has no type, or when the draft is over
 /// @example-fragment n is a node of the surrounding draft
 /// @example add_param(n)
-export native func add_param(like: Node) => Node uses var like from 'graph:add_param'
+export native func add_param(like: Node) => Node uses [like, var like] from 'graph:add_param'
 
 /// Adds a value to the graph's static values and gives the node that holds it. The value is a
 /// number, a bool or a string; a string is copied into the permanent space because a value a draft
@@ -762,7 +762,7 @@ export native func add_param(like: Node) => Node uses var like from 'graph:add_p
 /// values for the life of the process, so the copy carries no count: the draft's static slot and
 /// the graph's pool hold it without a reference to give back.
 /// @example edit d from (func (x: int) => int { x + 1 }) { let c = add_constant(d, 7) }
-export native func add_constant::<T>(g: Graph, value: T) => Node uses var g when is_ordered::<T>() from 'graph:add_constant'
+export native func add_constant::<T>(g: Graph, value: T) => Node uses [g, var g] when is_ordered::<T>() from 'graph:add_constant'
 
 native func commit::<F, G>(d: Draft<F>) => G! when is_function::<F>() from 'graph:commit'
 
