@@ -1367,3 +1367,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-30T04:00+08:00 D-1230-27：-Changed 名单按后端算（fsh-dev f60de03b4e 快车道）；1160 补全部后端读数
 - 决策者修：`e27ce96821`（`scripts/selection-cases.mjs`、`test/runner.mjs`、`test/tools/selftest/selection-cases.mjs`）；`-Changed` 现在先定后端再算名单、记录里留后端；改动碰后端实现→全部后端（例 prl/handoff.cpp 1200→2463 例）；预计 >30 分钟改点名计划；此前读数不追补（晋级兜底）；唯一例外：已交回未合且改动在 jit/prl 实现里的枝，合入前点名几份计划读一次全部后端（1167 run7 已够；1160 补读、暂缓批 41）。
 - 另：1160 交回已入 function-value history（批 41 候选）；1167 run6 的 framed.faults 25 红判预先存在 → C-1216-1183。
+
+## 2026-12-30T04:04+08:00 1171 落 3e7a572763；fsh-dev 16daa4b565；1040 换底并以点名计划读
+- 1171（快车道）落 `3e7a572763`（merged 1、builds 0、total 514.4 s、moved-entries −`selfchecks.as_merge_args`、最小运行 exit 0）；fsh-dev（D-1230-27）落 `16daa4b565`（含 e27ce96821）。
+- **1182**（重键 `scripts/check-doc-snippets.mjs` 两 PENDING key，1 文件 +2/−2，gate-static 13/13、AST 0 stale）走快车道，merge-seat-2 在起。
+- **1040**：换底到 `16daa4b565` → 尖 `02d23df90c`（4 笔，自有 diff 28 文件 +728/−217）；merge-tree 对 `3e7a572763` rc=0 树 `6e38d42720f7`；D-1230-27 后 `-Changed` 变 59 计划/9787 用例（≈整层 fast）→ **改点名计划 `-Tier fast -Backends all`**（24 份 `module_cache_*` + compile/diag_catalog、repo/docs_links、compile/gir、compile/static_expansion、compile/static_field_tags、opt/analysis、opt/camel_optimize、modules/optim；`-Check diagnostics-catalog,diagnostic-ownership,ast-hashes,process-traces`）；① 可缓存探针读数在构建槽排队。
