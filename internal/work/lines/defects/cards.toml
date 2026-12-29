@@ -40,3 +40,8 @@ id = "C-1216-1123"
 do = "1029 step4 新墙：transpose 调 computed 函数值（closure 成员）需原值与方向参数，值半拿不到 source port 1（cube/linear 同形：source 的 tangent 即 backward 的参数）。候选：source port 1 作 linV 额外函数参数（捕获方向项进切线函数），或 transpose call 规则；先只读答选哪条。"
 done = "cube/linear 的 nvm、fvm 正确（grad_vjp_g_cube_scalar 四后端 12）；not-a-data-node/parameter-value-not-promised/PassEffectOrder 均不再出现；-Changed 对届时表 NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-1029"]
+
+[[card]]
+id = "C-1216-1126"
+do = "examples 两例过期：accuracy.cml:39 \\\naive_softmax([m, 0.0])\\ float[] 对 \\32[...]\\；fibs.cml:11 \\perfms<runs>(func () => void …)\\ 对 \\() => int\\ 签名。按现行签名改对并让 examples.plan 收上（或注明不收）；不改语言规则。"
+done = "两例对现行编译器不再失配；examples.plan 收上两个文件（或注明不收）；检查器不改；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
