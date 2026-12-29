@@ -1966,7 +1966,6 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
     // made. A pass is handed the closure up to the carry below; a commit's delivery goes on from
     // the graphs the program keeps, after the rewritten prefix (see the end of this walk).
     size_t head          = 0;
-    bool carriedPhase    = false;
     const auto walkQueue = [&]() {
         for (; head < queue.size(); ++head) {
             const GraphId id = queue[head];
@@ -2008,16 +2007,19 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
                         reach(target->id(), work_->graph(target->id()));
                     }
                 }
-                // A carried graph is delivered with the version the program holds, and a name its
-                // draft does not bind is still a name the encoded graph reads through its table:
-                // the names its nodes call by and the keys its static area holds a function value
-                // by, as the encode writes them (`GraphDraft::forEachNamedReference`, live slots
-                // as `namedReferenceEntries`). A by-name function value is no node's callee, so
-                // the nodes alone would leave the graph it names outside the closure. The table of
-                // the program the graph runs in answers each name (`Program::calleeOfName`), the
-                // same answer the encoding's reference read gives, and the carry walks them or a
-                // graph the delivery names would stand outside the closure the commit encodes.
-                if (carriedPhase) {
+                // A graph is delivered with what its encoded version reads through the tables: the
+                // names its nodes call by and the keys its reference table holds a function value
+                // or a recorded dependency by, as the encode writes them
+                // (`GraphDraft::forEachNamedReference`, live slots as `namedReferenceEntries`).
+                // The nodes alone are not that list: a by-name function value is no node's callee,
+                // and a recorded dependency (a rule maker's side) is no node's callee either. The
+                // table of the program the graph runs in answers each name
+                // (`Program::calleeOfName`), the same answer the encoding's reference read gives,
+                // and every drafted graph walks them -- rewritten or carried alike, for the engine
+                // closure and the commit's -- or a graph the delivery names would stand outside
+                // the closure the commit encodes. A by-value reference is `draftRefs`'s part of
+                // the same list.
+                {
                     const std::vector<bool> live = liveStaticSlots(draft);
                     draft.forEachNamedReference(
                         [&](camel::core::SymId name) {
@@ -2030,10 +2032,11 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
                 continue;
             }
             // The graphs this one names, through the one listing of graph edges: the reference
-            // table's by-value entries and the keys of its by-name static references, each key
-            // resolved in the table of the program the graph runs in. A by-name static reference
-            // holds no graph id in the reference table itself, so walking that table's ids alone
-            // would leave the graph a function value names outside this commit's closure.
+            // table's by-value entries and the keys of its by-name entries (a function value, a
+            // call, a bind target, a recorded dependency), each key resolved in the table of the
+            // program the graph runs in and read as the by-value entry it replaced is read. A
+            // by-name entry holds no graph id in the reference table itself, so walking that
+            // table's ids alone would leave the graph a name resolves to outside this closure.
             for (const GraphEdge &edge :
                  graphEdges(work_, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
                 if (GCGraph *found =
@@ -2072,7 +2075,6 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
         // rewritten prefix: a graph the program holds is not retracted by a commit that did not
         // rewrite it. A graph the root does not reach and nothing kept names is not made
         // reachable by this: the roots are the kept graphs, not every graph the table holds.
-        carriedPhase = true;
         for (GCGraph *kept : program_->keptGraphs()) {
             GCGraph *held = work_->graph(kept->id());
             reach(kept->id(), held != nullptr ? held : kept);

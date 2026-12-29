@@ -877,15 +877,24 @@ std::vector<GraphEdge> graphEdges(
     for (size_t i = 0; i < refs.size(); ++i) {
         const std::uint8_t roles = graph.refRoles(i);
         if (graph.isNamedRef(i)) {
-            // A by-name static reference holds an environment-table key, not a graph: the key
-            // resolves to its graph through the caller's table (the table of the program the
-            // graph belongs to), exactly as a by-name call resolves its callee. A key that
-            // resolves to nothing adds no edge; it is never a graph of another program.
-            if ((roles & kGraphRefStatic) != 0 && program != nullptr) {
+            // A by-name reference holds an environment-table key, not a graph: the key resolves to
+            // its graph through the caller's table (the table of the program the graph belongs
+            // to), exactly as a by-name call resolves its callee. It is read as the by-value entry
+            // it replaced is read (the branch below): a static function value is a static edge, a
+            // rule tag a rule edge, and a direct call, a bind target or a recorded dependency a
+            // declaration edge. A by-name entry of the callee kind is no node's callee when it is
+            // a recorded dependency, so asking only the static keys would leave the graph it names
+            // outside every walk that asks what a graph names. A key that resolves to nothing adds
+            // no edge; it is never a graph of another program.
+            if (program != nullptr) {
                 GCGraph *target = program->calleeOfName(
                     program->enclosingTable(dynamic_cast<const GCGraph *>(&graph)),
                     graph.refName(i));
-                add(target, kEdgeStatic, roles);
+                add(target,
+                    (roles & kGraphRefStatic) != 0 ? kEdgeStatic
+                    : (roles & kGraphRefRule) != 0 ? kEdgeRule
+                                                   : kEdgeDecl,
+                    roles);
             }
             continue;
         }
