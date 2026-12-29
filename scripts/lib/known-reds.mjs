@@ -120,6 +120,51 @@ export function recordNameOf(tableName) {
 }
 
 /**
+ * A daily-all record: the name that carries the commit it read, and the older name without one.
+ * The daily run is dated by the day it was read and named by the commit it measured, so both the
+ * newest script and the records written before it are read by the same rule.
+ */
+export const DAILY_RECORD = /^(\d{4}-\d{2}-\d{2})-daily-all(?:-([0-9a-f]+))?\.record\.json$/
+
+/**
+ * When a daily-all record was measured, from the time it carries; the name's date is the fallback
+ * only when the record has no readable time, because a record's own time is the one both the 20-hour
+ * start rule and the 30-hour reminder read.
+ */
+export function dailyRecordTime(record, name) {
+    for (const field of ['measured_at', 'generated_at']) {
+        const at = Date.parse(record && record[field])
+        if (Number.isFinite(at)) return at
+    }
+    const m = DAILY_RECORD.exec(name || '')
+    const at = m ? Date.parse(`${m[1]}T00:00:00`) : NaN
+    return Number.isFinite(at) ? at : null
+}
+
+/**
+ * The newest daily-all record among `names`, reading each with `read(name)` (which returns the
+ * parsed record, or throws). A record whose time cannot be read is still a record of its name's date;
+ * the newest readable one wins. Answers `{ name, at, record }` or `{ none: true }`; `read` errors are
+ * values of that name, not a reason to pick the next one without saying.
+ */
+export function newestDailyRecord({ names, read }) {
+    let best = null
+    for (const name of names) {
+        if (!DAILY_RECORD.test(name)) continue
+        let record
+        try {
+            record = read(name)
+        } catch (error) {
+            if (!best) best = { name, at: dailyRecordTime(null, name), record: null, unreadable: String(error?.message || error) }
+            continue
+        }
+        const at = dailyRecordTime(record, name)
+        if (!best || (at !== null && (best.at === null || at > best.at))) best = { name, at, record }
+    }
+    return best || { none: true }
+}
+
+/**
  * The newest all-layer daily table that can be compared with: its name, its text and its keys,
  * filtered to `planIds` when given. `{ missing }` says why there is none, in words the refusal uses.
  */

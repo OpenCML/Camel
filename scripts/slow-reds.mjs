@@ -186,9 +186,10 @@ function comparisonOf(selection, previousFile) {
         : { with: name, comparable: false, why: `not the same selection as ${name}: ${diff.join('; ')}` }
 }
 
-function recordOf(summary, rows, runFile, args, host, selection, comparison, tableName, date) {
+function recordOf(summary, rows, runFile, args, host, selection, comparison, tableName, date, compared = null) {
     const reading = summary.reading_record || {}
     const tree = reading.commit || reading.tree || null
+    const names = (list) => list.map((row) => `${row.plan}\t${row.test}`)
     return {
         kind: 'daily-all',
         date,
@@ -213,6 +214,14 @@ function recordOf(summary, rows, runFile, args, host, selection, comparison, tab
         red_table_rows: rows.length,
         families: Object.fromEntries(countBy(rows, 'family')),
         comparison,
+        ...(compared === null ? {} : {
+            new_reds: compared.newReds.length,
+            new_red_names: names(compared.newReds),
+            turned_green: compared.turnedGreen.length,
+            turned_green_names: names(compared.turnedGreen),
+        }),
+        ...(Array.isArray(summary.passes) ? { passes: summary.passes } : {}),
+        ...(Array.isArray(summary.unrun_after_second_run) ? { unrun_after_second_run: summary.unrun_after_second_run } : {}),
     }
 }
 
@@ -311,6 +320,7 @@ function header(summary, rows, runFile, args, host, cards) {
         `tier ${summary.tier} | wall_ms ${Math.round(summary.wall_ms)} | ` +
         `run ${runIdOf(runFile) || '(unnamed)'} | build ${summary.build}`)
     lines.push(`# approved by: ${summary.approved_by || '(not recorded)'}`)
+    for (const line of Array.isArray(summary.pass_lines) ? summary.pass_lines : []) lines.push(String(line))
     lines.push(`# ${rows.length} failed in this layer; class: ` +
         countBy(rows, 'class').map(([k, n]) => `${k} ${n}`).join(', '))
     lines.push('# family: ' + countBy(rows, 'family').map(([k, n]) => `${k} ${n}`).join(', '))
@@ -341,24 +351,37 @@ function newestTable(dir, notThis) {
     return tables.length ? tables[0] : ''
 }
 
-function render(summary, rows, runFile, args, host, cards, previousFile) {
+function compareRows(rows, previousFile) {
+    const prev = previousRows(previousFile)
+    if (!previousFile || prev.length === 0) return null
+    const known = new Set(prev.map((p) => `${p.plan}\t${p.test}`))
+    const current = new Set(rows.map((r) => `${r.plan}\t${r.test}`))
+    return {
+        newReds: rows.filter((r) => !known.has(`${r.plan}\t${r.test}`)),
+        turnedGreen: prev.filter((p) => !current.has(`${p.plan}\t${p.test}`)),
+    }
+}
+
+function render(summary, rows, runFile, args, host, cards, previousFile, compared) {
     const out = header(summary, rows, runFile, args, host, cards)
     for (const r of rows) {
         out.push([r.plan, r.test, r.class, r.evidence, r.family, r.tier].join('\t'))
     }
-    const prev = previousRows(previousFile)
     out.push('')
-    if (!previousFile || prev.length === 0) {
+    if (!previousFile || !compared) {
         out.push('# new since the previous table: none to compare -- this is the first table of this layer')
         return out.join('\n') + '\n'
     }
-    const known = new Set(prev.map((p) => `${p.plan}\t${p.test}`))
-    const fresh = rows.filter((r) => !known.has(`${r.plan}\t${r.test}`))
+    const fresh = compared.newReds
     const owned = new Map(knownByCardOf(fresh.map((r) => `${r.plan}\t${r.test}`), cards.cardOfCase, cards.isBackEndName)
         .knownByCard.map((k) => [k.case, k.card]))
     out.push(`# new since ${path.basename(previousFile)}: ${fresh.length} of ${rows.length}`)
     for (const r of fresh) {
         out.push(['# new', r.plan, r.test, r.class, r.evidence, r.family, owned.get(`${r.plan} ${r.test}`) || '-'].join('\t'))
+    }
+    out.push(`# turned green since ${path.basename(previousFile)}: ${compared.turnedGreen.length}`)
+    for (const r of compared.turnedGreen) {
+        out.push(['# turned-green', r.plan, r.test].join('\t'))
     }
     return out.join('\n') + '\n'
 }
@@ -399,9 +422,10 @@ async function main() {
         : newestTable(path.dirname(outFile), outFile)
     const selection = selectionOf(summary)
     const comparison = comparisonOf(selection, previous)
+    const compared = compareRows(rows, previous)
     const recordText = JSON.stringify(
-        recordOf(summary, rows, runFile, args, host, selection, comparison, path.basename(outFile), date), null, 2) + '\n'
-    const text = render(summary, rows, runFile, args, host, cards, previous)
+        recordOf(summary, rows, runFile, args, host, selection, comparison, path.basename(outFile), date, compared), null, 2) + '\n'
+    const text = render(summary, rows, runFile, args, host, cards, previous, compared)
     if (args.print) {
         process.stdout.write(text)
         return 0
