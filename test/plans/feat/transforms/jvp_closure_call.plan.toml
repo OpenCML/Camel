@@ -18,3 +18,22 @@ expect_exit = 0
 expect_stdout_exact = "map_capture value  15.0  tangent  15.0  fd  15.000000000000568  ok  true\nmap_named value  31.0  tangent  1.0  fd  0.9999999999976694  ok  true\nfold_capture value  15.0  tangent  15.0  fd  15.000000000000568  ok  true\nfold_named value  16.0  tangent  1.0  fd  0.9999999999976694  ok  true\nmap_two value  45.0  tangent  45.0  fd  45.00000000007276  ok  true\nmap_nested value  45.0  tangent  45.0  fd  45.00000000007276  ok  true\nhof_with_arg value  15.0  tangent  15.0  fd  15.000000000000568  ok  true\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
+
+[[tests]]
+name = "jvp_closure_call.tuple_closure_pair_same_signature"
+tier = "fast"
+desc = "Two same-signature closures with different captures are held in a tuple that a closure captures, and each is differentiated through its member (vjp(pair.0)/vjp(pair.1)) in a with parameter w. The gradient reads each closure's own capture in both declaration orders, so the four rows print 4.0, 6.0, 4.0, 6.0 on the four backends and agree; before the lift read the tuple as a value of its own type the lifted graph jvp_of___g_N____first_with_as_param typed the member read at the lifted self over the plain tuple and the pass failed with an internal error on the edge invariant."
+kind = "behavior"
+case = "../../../cases/trans/jvp_call/jvp_closure_pair_same_signature.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "4.0\n6.0\n4.0\n6.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+known_fail = ["nvm", "fvm", "jit", "prl"]
+known_fail_owner = "lane-moved-witness (transpose of a call through the pullback closure the body computes; fix in src/stdlib/transforms/transpose/members/call_func.cpp)"
+known_fail_reason = "`READING_REFUSAL {\"transform\":\"transpose\",\"cause\":\"call-value-computed-by-the-body\"}` at `src/stdlib/transforms/transpose/members/call_func.cpp:542`: transpose has no forward for the call through the pullback closure the body computes at the answer of `vjp(pair.0)(w)` (member `.1`), so the linear graph's call through a computed closure value refuses; the edge-invariant `PassInternalError` is gone and the wall left is this transpose refusal, not the split's `.1` read value"
+known_fail_note = "Run 20261230_050023_61732_x1es (tip 62bae0f951): all four backends exit 1 with empty stdout and identical stderr, `READING_REFUSAL {\"transform\":\"transpose\",\"function\":\"\",\"cause\":\"call-value-computed-by-the-body\"}` then `(vjp) stdlib/vjp.cml:192:19: transforms: transpose has no transpose for this function: the callee's transpose was built, but it reads a value the function's own body computes out of a loop or a branch, so carrying it means transposing that body` (RuntimeDiag::RuntimeError, code=0x04000000). The expectation is the spec reading 4.0, 6.0, 4.0, 6.0 (vjp.cml grad/vjp, library.cn.md sections 3.2 and 4); the mark records the 1123 wall, it does not weaken the expectation."
+known_fail_ends_when = { prints = "4.0\n6.0\n4.0\n6.0\n" }
