@@ -985,3 +985,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 注意：3 个 SIGABRT 是**计数模式**（`-GcMode count`）R1 余族，非默认模式的崩溃；晋级 401 量的是 `3de43bfdd8`（含批 40/41、不含 1168）。
 
 ## 2026-12-30T06:11+08:00 不做 C-1216-1185：并入 C-1216-758：计数模式 R1 余族；根因 GrowableBumpAllocator::isStaticValueStorage 与 array:elements 的 retainReturnedValue，非 1168；修 c143615aa8 在 758 枝读数中。
+
+## 2026-12-30T07:15+08:00 758 慢层表外新红（快照未更新）
+- 读数 `10480-20261230070604`（`c143615aa8`，tier slow，`feat/parse/frontend.plan.toml`）：`frontend.ast_snapshot` FAIL——`read differently: src/stdlib/graph.cml`（`was ee1f225fa2252228`→`now 534b50302bdd1f6f`，1 difference；提示 `python3 test/tools/parsecheck/check.py snapshot --update`）；`frontend` 不在 401 表 → 若以此交回是表外新红。已令 lane-graph-fuse 补快照、重跑该条、规则 29 单列（依据＝`graph.cml` 改动点：`graph_add_constant_string` 的常量字符串入图）。
