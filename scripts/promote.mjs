@@ -174,7 +174,7 @@ const DEFAULT_LAYER =
 // The compile with debug information. `-Kind merge`, not `promote`: what a promotion run builds is kept
 // under the measured revision, and that place is the Release install's.
 const DEFAULT_COMPILE =
-    'pwsh -NoProfile -File "{tree}/internal/tools/camel-remote.ps1" -Path "{tree}" -Reserved -Kind merge -Build profile'
+    'pwsh -NoProfile -File "{tree}/internal/tools/camel-remote.ps1" -Path "{tree}" -Reserved -LeaveReservedSlot -Kind merge -Build profile'
 // Its own file: the layer's run, host and plan count are read out of the worker log by what a run prints.
 const COMPILE_LOG = 'compile.log'
 // Two steps, in this order: the run on the host is ended and its checkout freed, then the checkout is
