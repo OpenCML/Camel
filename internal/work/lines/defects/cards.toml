@@ -37,7 +37,7 @@ done = "nested confusion 与 confusion_two_captures 四后端值正确（d=1.0/d
 
 [[card]]
 id = "C-1216-1178"
-do = "运行期形参的函数值落 `Oper` 时静默给 0.0（D-1230-20 c）：最小例 jvp(f)（f 为运行期形参）cube/linear 出 0.0；写最小 runtime-only-g 例（仅运行期知 g），若仍 0.0 则修到算对，算不出必须按名拒绝、绝不给 0。"
+do = "三例只有运行期才知道函数：① 条件选 cube/linear 再 jvp(g)；② 函数数组按运行期下标 fs[i]；③ 结构体字段取（字段由条件定）。判据：算对或按名拒，0.0 与 abort 都错；主线与 1123 枝各读数。"
 done = "runtime-only-g 最小例四后端算对或按名拒绝且不输出 0.0；Oper 不再静默 0；known_fail 摘除；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
 
 [[card]]
@@ -52,5 +52,5 @@ done = "各例 6 后端（nvm/fvm/jit/prl/prl_jit/inline_jit）按期望得 kind
 
 [[card]]
 id = "C-1216-1184"
-do = "顶层具名函数形参 f 的 jvp(f)（func run(f: (x: float) => float) { jvp(f)(1.0,1.0) }）在 captures.cpp:117 SIGABRT（node captured into graph jvp<…>）；lambda 形参同例算对。"
+do = "顶层具名函数形参 f 的 jvp(f)（func run(f: (x: float) => float) { jvp(f)(1.0,1.0) }）在 captures.cpp:117 SIGABRT（node captured into graph jvp<…>）；lambda 形参同例算对；优先于 1178；具名与 lambda 作实参应同路。"
 done = "顶层形参 jvp(f) 四后端按期望算对或按名拒，不 abort、不 0.0；lambda 形参同例不回退；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
