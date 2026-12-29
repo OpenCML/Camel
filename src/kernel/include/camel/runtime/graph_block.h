@@ -152,14 +152,14 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 3.5 is the current-column block
+/// The block format this build writes and reads. Version 3.6 is the current-column block
 /// described above; it is not the target block of the graph model's section 4.1. It names types by
 /// local index in its unit body's type table and captures as text. A block written for a unit body
 /// also names its operators by local index in the body's operator URI table; a bare block keeps
 /// the process-local operator id. Version 3.6 writes the declaration facts as their key/value
 /// entries, with graph references as unit-local tokens or environment-table keys, so a reader
 /// rebuilds the set in its own process; before it a block wrote the writing process's interned
-/// set number. Version 3.5 added the enum constant (tag 8) and writes an empty slot (tag 0)
+/// set number. Version 3.5 added the enum constant (tag 8) and wrote an empty slot (tag 0)
 /// before the slot's type is read, so an empty slot of any type is carried; version 3.4 let a
 /// function constant (tag 7) name its graph by a by-name static reference entry (its
 /// environment-table key) instead of a by-value entry; version 3.3 added the function constant,
