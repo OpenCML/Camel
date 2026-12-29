@@ -795,3 +795,9 @@
 - 该例不在 398 读数里：plan `test/plans/feat/compile/module_cache_array_read.plan.toml` 由 **1129 批**（`6013454eb3`/`925a5450e0`，`4d3eec4b7c` 合）带入，在 `2d9e85a9ac..4f248b5d3d` 内；卡表（126 行，读于 `4f248b5d3d`）无该 case 行 → unattributed。
 - 处置：开 **C-1216-1180**（module-cache），卡表加行 `compile.module_cache_array_read / array_read.cold_and_warm → C-1216-1180`；下一趟 400 在含批 38/1129/1173 的尖上起，红按 397 表比（398/399 都没发布，develop 持 397）。
 - 边界：399 对的是 **397 表**（工具原句：`[baseline] promotion 398 is not a baseline: its record names no develop it pushed (it did not publish)`）；398 那条 `autodiff.grad_after_inline.jit` 在 399 已不在红表（重跑修正生效）；`[unread] 2` 照旧。
+
+## 2026-12-30T03:40+08:00 关卡 C-1216-1170（7383052f76）：stdlib import 自检移到 test/plans 普通计划（tier fast、脚本在 test/cases、装入 runner 跑）；named run imports.three_runs PASS 93.45 s、105 checks 0 failed；批 39（与 626 同批）落 7383052f7693。
+
+## 2026-12-30T03:40+08:00 1170 落 7383052f7693（批 39，与 626 同批）；卡关
+- 1170（stdlib import 自检）已按 D-1230-22 重做到 `test/plans/feat/compile/module_cache_stdlib_imports.plan.toml` + `test/cases/compile/module_cache_stdlib_imports/stdlib_imports.mjs`（tier fast、tool node、超时 600000），旧 `test/tools/module-cache-stdlib-imports.test.mjs` 删；named run `20261230_022755_18824_xcqh`：`[PASS] imports.three_runs 93.45 s`、`total 1, pass 1, fail 0`、stdout `105 checks, 0 failed`；checks ast-hashes/plan-fields/plan-dir-markers/check-doc-links exit 0；规则 29 新条目、30 N/A。
+- 批 39 落定 `7383052f7693`（parents `5646cf3e24 5885eeb5c9`；`BATCH_EXIT=0`；merged 2/skipped 0/builds 1；build 3221.8 s、total 3699.0 s；33 文件 +1620/−65；`is-ancestor 0f86e0b631` rc=0）；moved-entries +7 条含 `compile.module_cache_stdlib_imports/imports.three_runs`。**卡 C-1216-1170 关**。
