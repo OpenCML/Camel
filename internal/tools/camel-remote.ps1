@@ -193,7 +193,7 @@
 # `debug` = `npm run debug`, `profile` = `npm run profile`) and `-Config` by the CMake name
 # (Release, Debug, RelWithDebInfo); the two are derived from each other, and naming both and meaning
 # two different configurations is exit 2 before anything runs. A run that reads a plan (`-Plan`,
-# `-Changed` or `-AsMerge`) must name `-Build` itself, `-NoBuild` runs included (there it names the
+# `-Changed`) must name `-Build` itself, `-NoBuild` runs included (there it names the
 # install tag read): without it the run is refused with exit 2 before anything is synced or built,
 # because the promotion's readings are `release` and a profile reading skips the entries that only run
 # on release. A run that reads no plan (`-RunCamel`, a pure build, `-Check`, ...) with neither named
@@ -501,7 +501,7 @@
 # exit file holds timeout's code (124). It takes no part in the verdict: it writes no test record, the run's
 # exit code stays the build's (2 when the reading did not arrive), and a tracked file it wrote is reported
 # by the same tree probe that watches every run. It excludes every other way to name work for the run
-# (`-Plan`, `-Changed`, `-AsMerge`, `-Check`, `-Generate`, the two recording modes, `-FetchFile`) and is
+# (`-Plan`, `-Changed`, `-Check`, `-Generate`, the two recording modes, `-FetchFile`) and is
 # no part of any merge reading.
 #
 # `-Clean` is an action of its own, not a modifier that clears the tree before a run: an invocation
@@ -537,7 +537,7 @@ param(
     # `build = ["debug"]`). `profile` (the default) builds RelWithDebInfo into out/latest, and no
     # `--build` is passed for it: out/latest holds both Release and RelWithDebInfo, so the runner's
     # own choice reaches the same install (see "another configuration" above). A run that reads a
-    # plan (`-Plan`, `-Changed`, `-AsMerge`), `-NoBuild` included, must name it: it is refused with
+    # plan (`-Plan`, `-Changed`), `-NoBuild` included, must name it: it is refused with
     # exit 2 otherwise, and the promotion's readings are `release`.
     [ValidateSet('release', 'debug', 'profile')][string]$Build = 'profile',
     # One plan file or plan directory per element; empty means "build only".
@@ -552,8 +552,8 @@ param(
     # layer: the build a run reads is `-Build`, and `-Tier debug` is refused by name below.
     [string]$Tier = '',
     # What the reading is, for the monitor: `merge` (the merge seat's reading of a branch or a batch),
-    # `promote` (integration -> develop) or `lane` (anything else). Empty means `merge` under -AsMerge
-    # and `lane` otherwise. The monitor judges the test phase of a merge and of a promotion against
+    # `promote` (integration -> develop) or `lane` (anything else). Empty means `lane`. The monitor
+    # judges the test phase of a merge and of a promotion against
     # different limits, and the slot alone cannot tell them apart (both hold the reserved one).
     [ValidateSet('', 'lane', 'merge', 'promote')][string]$Kind = '',
     # The dispatch id that carries the owner's approval of a full-tier or stress run
@@ -674,19 +674,6 @@ param(
     # naming the base and the layer it declines to run; it is never a run of the whole layer.
     [Alias('Changed')][switch]$ChangedArg,
     [string]$ChangedBase = '',
-    # Read the branch as the merge seat would: the host runs `node scripts/test.js --as-merge`, which
-    # selects the plans `--changed --list` names (read whole) and the back ends `--list-backends`
-    # names, at the layer `merge-selection.mjs` names for a merge (the tier below is that layer's, not
-    # the fast one), against the integration tip this run starts on (-ChangedBase, default the
-    # upstream's `integration`). The tree the reading is taken on is that tip when it is already under
-    # the branch, and otherwise a merge of the branch onto it, made here for the run (`reading tree =
-    # merge of <branch> onto <tip>`); the run is refused only for a conflict or a branch left more than
-    # a day behind. The summary is fetched back as with `-FetchFile summary.json -FromThisRun`, and the
-    # record of the tree it read is written beside this checkout's git directory
-    # (`scripts/read-record.mjs`), which is what lets the merge skip reading it again. It is one way to
-    # name a run, so it excludes -Plan and -Changed, and every other parameter that cannot change what
-    # the merge reads is refused beside it (`Get-CamelAsMergeArgRefusal`).
-    [switch]$AsMerge,
     # Environment variables for the test on the host, `-Env CAMEL_ALLOCSHIM_SITES=a.cpp:12`: the
     # allocation shim's settings and the other forensic tools' (names starting with `CAMEL_ALLOCSHIM_`)
     # and the test runner's own timeout scale (`CAMEL_TEST_TIMEOUT_SCALE`, the exact name and no other);
@@ -702,7 +689,7 @@ param(
     # golden is rewritten; in a checking run only the named entries are read, which is how a red case
     # is read by name. Without it, both mean every entry of the named plans. A word that names no
     # entry refuses the run, and the refusal names the entries nearest to it: the narrowing is never
-    # widened into a run of the rest, and -Changed and -AsMerge readings are never narrowed. A word
+    # widened into a run of the rest, and -Changed readings are never narrowed. A word
     # that names an entry of another layer is refused too, with the layer it belongs to and the -Tier
     # that reads it: the layer is applied before the names, so that entry selects nothing here.
     [string[]]$Entry = @(),
@@ -766,7 +753,7 @@ param(
     # collector's count check and needs the Debug build, `count` sets the collector to Count and prints
     # no counts report. It is a setting of a plan run, so it needs `-Plan` or `-Changed`; the runner
     # owns the selection, the rewrite and the attribution block. It is forwarded only: the runner
-    # refuses a query form, and this script refuses it beside `-AsMerge`, `-ListKnown` or
+    # refuses a query form, and this script refuses it beside `-ListKnown` or
     # `-UpdateGolden`, whose runs carry no `--gc-mode`.
     [ValidateSet('', 'counts', 'count')][string]$GcMode = '',
     # Run the repository's generated-file step on the host and send each file back. The step is
@@ -780,7 +767,7 @@ param(
     # markers on this run's stream -- and are written into `-Path` once the run has ended, so a
     # truncated stream writes nothing rather than half a page.
     #
-    # It is a stage, not a selection: it excludes `-Plan`, `-Changed`, `-AsMerge`, `-Check` and the
+    # It is a stage, not a selection: it excludes `-Plan`, `-Changed`, `-Check` and the
     # two recording modes. `-NoBuild` is the expected companion: the tree it reads is one another run
     # (the merge batch's) has just built, and rebuilding would measure a different tree.
     [switch]$Generate,
@@ -1159,8 +1146,7 @@ $switchWords = @(
     "Backends=$Backends"
     $(if ($PSBoundParameters.ContainsKey('Jobs')) { "Jobs=$Jobs" } else { 'Jobs=' })
 )
-if ($AsMerge) { $switchWords += 'AsMerge=' }
-elseif ($Changed) { $switchWords += 'Changed=' }
+if ($Changed) { $switchWords += 'Changed=' }
 else { $switchWords += "Plan=$(@($Plan) -join ',')" }
 if ($Sanitize) { $switchWords += "Sanitize=$Sanitize" }
 if ($DiagnosticStackTrace) { $switchWords += 'StackTrace=' }
@@ -1173,10 +1159,8 @@ if (@($Entry).Count -gt 0) { $switchWords += "Entry=$(@($Entry) -join ',')" }
 if (@($Check).Count -gt 0) { $switchWords += "Check=$(@($Check) -join ',')" }
 if ($RunCamel -ne '') { $switchWords += "RunCamel=$RunCamel" }
 Write-Host ("[camel-remote] switches: {0}" -f (Get-CamelSwitchSetLine -Switches $switchWords))
-# `-AsMerge` is a run of its own kind: it excludes the other two ways to name what to read, and it
-# fetches the run's summary.json, which is where the record of the tree it read travels.
-# The three below are the parameters of those names, or what -AsMerge makes of them; the rest of the
-# script reads these and never the parameters.
+# The three below are the parameters of those names; the rest of the script reads these and never
+# the parameters.
 $Changed = [bool]$ChangedArg
 $FetchFile = $FetchFileArg
 $FromThisRun = [bool]$FromThisRunArg
@@ -1193,8 +1177,8 @@ if ($Tier -eq 'debug') {
 # own record of what it generates, so the mode needs no list of its own and cannot drift from it.
 $generatedHostEntries = @()
 if ($Generate) {
-    if ($Plan.Count -gt 0 -or $Changed -or $AsMerge -or $UpdateGolden -or $UpdateAstHashes -or $Check.Count -gt 0 -or $GcMode) {
-        Write-Host '[camel-remote] -Generate runs the generated-file step by itself; it excludes -Plan, -Changed, -AsMerge, -Check, the two recording modes and -GcMode, which name other work for this run.'
+    if ($Plan.Count -gt 0 -or $Changed -or $UpdateGolden -or $UpdateAstHashes -or $Check.Count -gt 0 -or $GcMode) {
+        Write-Host '[camel-remote] -Generate runs the generated-file step by itself; it excludes -Plan, -Changed, -Check, the two recording modes and -GcMode, which name other work for this run.'
         exit 2
     }
     $generatedListPath = Join-Path $Path 'scripts/generated-files.json'
@@ -1233,7 +1217,7 @@ if ($PSBoundParameters.ContainsKey('RunCamelTimeoutSeconds') -and $RunCamel -eq 
 }
 if ($RunCamel -ne '') {
     $runCamelOthers = @('Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'UpdateGolden', 'UpdateAstHashes',
-        'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy', 'GcMode', 'KeepOutput') |
+        'ListKnown', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy', 'GcMode', 'KeepOutput') |
         Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($runCamelOthers).Count -gt 0) {
         $runCamelNamed = (@($runCamelOthers) | ForEach-Object { if ($_ -eq 'ChangedArg') { '-Changed' } else { "-$_" } }) -join ', '
@@ -1273,44 +1257,19 @@ if (Test-Path -LiteralPath $keptGeneratedListPath) {
         $keptGeneratedList = @()
     }
 }
-# Whether the merge selection came out empty, and why, decided below where the change list is at
-# hand. They say which layer the reading runs at and what the header line about it says.
-$asMergeSelectionEmpty = $false
-$asMergeSelectionWhy = ''
-if ($AsMerge) {
-    # `-AsMerge` is one reading, not a mode a second parameter can adjust: the plans, the back ends
-    # and the layer are the merge selection's own. A parameter that names another selection, another
-    # layer, a recording, another file to fetch or a maintenance mode cannot change this run, so it is
-    # refused here -- before the push -- instead of being dropped in silence. `Get-CamelAsMergeArgRefusal`
-    # holds the sentences and why each parameter is on that list; `-Backends`, `-ChangedBase` and `-Env`
-    # are honoured and are not on it.
-    $asMergeLayer = Get-CamelAsMergeLayer -Path $Path
-    $asMergeRefusal = Get-CamelAsMergeArgRefusal -Plan $Plan -Changed $Changed `
-        -TierNamed ($PSBoundParameters.ContainsKey('Tier')) -Tier $Tier -MergeLayer $asMergeLayer `
-        -UpdateGolden $UpdateGolden -Entry $Entry `
-        -UpdateAstHashes $UpdateAstHashes -AstOnly $AstOnly -AstDrop $AstDrop `
-        -FetchFileNamed ($FetchFileArg -ne '') -FromThisRun ([bool]$FromThisRunArg) `
-        -Clean $Clean -Cancel $Cancel -CancelCheckout $CancelCheckout
-    if ($asMergeRefusal) {
-        Write-Host "[camel-remote] $asMergeRefusal"
-        exit 2
-    }
-    $FetchFile = 'summary.json'
-    $FromThisRun = $true
-}
-# Parameters of a test run, given to a run with no test in it -- no -Plan, no -Changed and no
-# -AsMerge -- are carried nowhere: `-Backends` narrows the cases such a run would start, `-Env` (unless `-RunCamel` takes it)
-# reaches that run's environment on the host, and `-CancelCheckout` names the checkout `-Cancel`
-# ends. A request nobody carries out must not look like one that ran, so each is refused here, before
-# the machine settings are read and before anything is pushed.
-$planRunNamed = (@($Plan | Where-Object { $_ -and "$_".Trim() -ne '' }).Count -gt 0) -or $Changed -or $AsMerge
+# Parameters of a test run, given to a run with no test in it -- no -Plan and no -Changed -- are
+# carried nowhere: `-Backends` narrows the cases such a run would start, `-Env` (unless `-RunCamel`
+# takes it) reaches that run's environment on the host, and `-CancelCheckout` names the checkout
+# `-Cancel` ends. A request nobody carries out must not look like one that ran, so each is refused
+# here, before the machine settings are read and before anything is pushed.
+$planRunNamed = (@($Plan | Where-Object { $_ -and "$_".Trim() -ne '' }).Count -gt 0) -or $Changed
 if (-not $planRunNamed) {
     if ($Backends) {
-        Write-Host '[camel-remote] -Backends names the back ends a plan run keeps; with no -Plan, -Changed or -AsMerge this run starts no plan. Give one, or drop -Backends.'
+        Write-Host '[camel-remote] -Backends names the back ends a plan run keeps; with no -Plan or -Changed this run starts no plan. Give one, or drop -Backends.'
         exit 2
     }
     if ($Env.Count -gt 0 -and $RunCamel -eq '') {
-        Write-Host '[camel-remote] -Env sets the environment of the test run or of the -RunCamel invocation; with no -Plan, -Changed, -AsMerge or -RunCamel this run starts neither. Give one, or drop -Env.'
+        Write-Host '[camel-remote] -Env sets the environment of the test run or of the -RunCamel invocation; with no -Plan, -Changed or -RunCamel this run starts neither. Give one, or drop -Env.'
         exit 2
     }
 }
@@ -1342,12 +1301,12 @@ if ($CancelRun -ne '' -and (-not $Cancel -or $CancelRun -notmatch '^[A-Za-z0-9_-
 . (Join-Path $PSScriptRoot 'camel-remote-checkers.ps1')
 # The full tier and the stress plans need the owner's approval; the runner refuses them without one,
 # and this side says so before anything is pushed or built.
-$fullSuite = $Tier -eq 'all' -and -not $Changed -and -not $AsMerge -and (@($Plan | Where-Object { $_ }).Count -eq 0 -or @($Plan | Where-Object { ($_ -replace '\\', '/').TrimEnd('/') -match '^(\./)?test/plans$' }).Count -gt 0)
+$fullSuite = $Tier -eq 'all' -and -not $Changed -and (@($Plan | Where-Object { $_ }).Count -eq 0 -or @($Plan | Where-Object { ($_ -replace '\\', '/').TrimEnd('/') -match '^(\./)?test/plans$' }).Count -gt 0)
 if (-not $ApprovedBy -and ($fullSuite -or @($Plan | Where-Object { $_ -match '(^|[\\/])stress([\\/]|$)' }).Count -gt 0)) {
     Write-Host '[camel-remote] refused: the full run (the whole plan tree at -Tier all) and stress plans need the owner''s approval; -ApprovedBy takes only the dispatch id that relays the owner''s approval of this run -- without that approval, no dispatch id of the decision-maker or the coordinator stands in for it'
     exit 2
 }
-$readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' }
+$readingKind = if ($Kind) { $Kind } else { 'lane' }
 # This invocation's run name, made once so the host script and the fetch after it agree on it.
 $runName = New-CamelRunName
 # 1 for a run the caller declared may not queue behind a lane (see -Reserved).
@@ -1428,148 +1387,13 @@ function Close-CamelDeadRegistryRows {
 # The base a change is read against is not decided here: `Get-CamelChangedBase` asks the runner's own
 # resolver (`scripts/lib/changed-base.mjs`), a checkout it cannot answer for passes none on, and a base
 # given with -ChangedBase that does not resolve is refused by name before anything is pushed.
-# `$upstreamRemote` is only the remote that holds the upstream repository, for -AsMerge's integration tip.
-$upstreamRemote = ''
-if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
-    $upstreamRemote = @(git -C $Path remote -v 2>$null) |
-        Where-Object { $_ -match '^(\S+)\s+\S*github\.com[:/]OpenCML/Camel(\.git)?\s+\(fetch\)$' } |
-        ForEach-Object { ($_ -split '\s+')[0] } |
-        Select-Object -First 1
-}
 $changedBaseRef = ''
-if (-not $AsMerge) {
-    $changedBaseResult = Get-CamelChangedBase -Path $Path -Explicit $PSBoundParameters.ContainsKey('ChangedBase') -Value $ChangedBase -Tool (Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs')
-    if ($changedBaseResult.Problem) {
-        Write-Host "[camel-remote] $($changedBaseResult.Problem)"
-        exit 2
-    }
-    $changedBaseRef = $changedBaseResult.Ref
+$changedBaseResult = Get-CamelChangedBase -Path $Path -Explicit $PSBoundParameters.ContainsKey('ChangedBase') -Value $ChangedBase -Tool (Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs')
+if ($changedBaseResult.Problem) {
+    Write-Host "[camel-remote] $($changedBaseResult.Problem)"
+    exit 2
 }
-$asMergeBase = ''
-if ($AsMerge) {
-    # The branch was rebased on the integration tip, so the host holds that commit although it holds
-    # no branch of that name: the base travels as the commit.
-    if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
-        $changedBaseRef = if ($upstreamRemote) { "$upstreamRemote/integration" } else { 'origin/integration' }
-    } else {
-        $changedBaseRef = $ChangedBase
-    }
-    $asMergeResult = Get-CamelAsMergeBase -Path $Path -Ref $changedBaseRef
-    if ($asMergeResult.Problem) {
-        Write-Host "[camel-remote] ERROR $($asMergeResult.Problem)"
-        exit 2
-    }
-    $asMergeBase = $asMergeResult.Base
-    $asMergeTree = $asMergeResult.Merge
-    $asMergeReading = $asMergeResult.Reading
-    if ($asMergeTree) {
-        # The reading is taken on a merge made for it, and the working-tree patch a run carries is a diff
-        # against HEAD: on a dirty tree that patch would land on the merged tree in an order nobody chose.
-        $dirty = @(git -C $Path status --porcelain -unormal 2>$null | Where-Object { "$_".Trim() -ne '' })
-        if ($dirty.Count -gt 0) {
-            Write-Host "[camel-remote] ERROR -AsMerge reads a merge of the branch onto the tip, and this checkout has $($dirty.Count) uncommitted path(s). Commit them, or read the branch as it stands."
-            exit 2
-        }
-    }
-    # What the checkout looked like before the reading, so the end of the run can say the reading gave it
-    # back (`Get-CamelCheckoutDrift`). The merge itself lives in the object database and nothing is
-    # checked out, so this is expected to be untouched; it is recorded because the guard has to compare
-    # against something, and because the refusal above is what makes a repair safe: the tree is clean
-    # here, so any path that differs afterwards is the reading's and not the lane's work.
-    $asMergeHeadBefore = "$(git -C $Path rev-parse HEAD 2>$null)".Trim()
-    $asMergeStatusBefore = @(git -C $Path status --porcelain -z -uall 2>$null) -join "`n"
-    $Changed = $true
-    # What the merge selection names, asked here instead of left to the host. A selection that names no
-    # plan starts nothing, and a run that starts nothing prints no `[SUMMARY]`: it reads as a build that
-    # was handed no plan, and a gate cannot tell that from a correct selection of no branch. The change
-    # list is the same one the host is given (`git diff --name-only` against the base, which is
-    # readable here and not there), and the selector below is the runner's own, so the answer is the
-    # answer the host would give. The fast layer is the floor a merge gate stands on, so an empty
-    # selection reads that layer of the same tree rather than nothing; `$asMergeSelectionWhy` carries
-    # which of the two ways it came out empty.
-    $mergeChanged = @()
-    $mergeListProblem = ''
-    try {
-        $mergeChanged = @(git -C $Path diff --name-only $changedBaseRef 2>$null |
-            ForEach-Object { "$_".Trim() } | Where-Object { $_ })
-        if ($LASTEXITCODE -ne 0) { $mergeListProblem = "git diff --name-only against $changedBaseRef failed (exit $LASTEXITCODE)" }
-    } catch {
-        $mergeListProblem = "$($_.Exception.Message)"
-    }
-    if (-not $mergeListProblem) {
-        if ($mergeChanged.Count -eq 0) {
-            $asMergeSelectionEmpty = $true
-            $asMergeSelectionWhy = "the merge changes no file against $changedBaseRef -- git diff --name-only names none -- so there is nothing for --changed to select a plan from"
-        } else {
-            # The selector reads this checkpoint's rules and plan files; when the merge touches either,
-            # this tree's copies are not the merged tree's and an answer from here would be about
-            # another tree, so the question is left to the host rather than answered wrongly here.
-            $rulesDiffer = $false
-            if ($asMergeTree) {
-                git -C $Path diff --quiet $asMergeTree HEAD -- 'test/plan-selection.json' 'test/plans' 2>$null
-                $rulesDiffer = ($LASTEXITCODE -ne 0)
-            }
-            if (-not $rulesDiffer) {
-                $askFile = Join-Path ([System.IO.Path]::GetTempPath()) ("camel-asmerge-changed-{0}.txt" -f [guid]::NewGuid().ToString('N'))
-                $askedPlans = @()
-                $askOk = $false
-                $askRaw = @()
-                $previousBase = $env:CAMEL_TEST_BASE
-                try {
-                    [System.IO.File]::WriteAllText($askFile, (($mergeChanged -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
-                    $env:CAMEL_TEST_BASE = $asMergeBase
-                    $askRaw = @(& node (Join-Path $Path 'scripts/test.js') --changed --list --changed-files $askFile 2>&1)
-                    $askOk = ($LASTEXITCODE -eq 0)
-                } catch {
-                    $askOk = $false
-                } finally {
-                    if ($null -eq $previousBase) { Remove-Item Env:CAMEL_TEST_BASE -ErrorAction SilentlyContinue } else { $env:CAMEL_TEST_BASE = $previousBase }
-                    Remove-Item -LiteralPath $askFile -Force -ErrorAction SilentlyContinue
-                }
-                # Both ways the selector says "nothing is selected" -- an empty listing, and the
-                # refusal `the selection is empty` -- are one answer here (`Get-CamelSelectionVerdict`);
-                # anything else it said is not an empty selection and the host's own refusal stands.
-                $verdict = Get-CamelSelectionVerdict -ExitOk $askOk -ChangedFiles $mergeChanged.Count `
-                    -Text (($askRaw | ForEach-Object { "$_" }) -join "`n")
-                if ($verdict.Empty) {
-                    $asMergeSelectionEmpty = $true
-                    $asMergeSelectionWhy = $verdict.Why
-                }
-            }
-        }
-    }
-}
-# Which tree the reading is taken on, said before anything travels: a merge reading is not the branch
-# tip, and a transcript that does not say so reads as if the branch as it stands had been measured.
-if ($AsMerge -and $asMergeReading) {
-    # The commit and its tree are printed together, because the two get compared: the tree is what
-    # the plan stage asserts the host checkout's `HEAD^{tree}` against, and a reader who has only the
-    # commit name has to go and resolve it to know which tree a transcript measured -- which is how
-    # the branch tip got compared against a merge commit's tree twice.
-    # The whole sha, and the record path beside it. A `Lane-Reading` line takes `camel-read/<sha>` and
-    # the merge seat looks the record up by that exact path: a sha cut to twelve characters here is a
-    # line that names no record, and a reader who copies this line has no way to know. The short form
-    # read better; the long one is the only form that can be copied into a merge and stand.
-    # The branch-tip form has no merge tree of its own: the tree read is HEAD, so that is the sha the
-    # record is written under, and it is the one the line has to name.
-    $asMergeSha = if ($asMergeTree) {
-        " as $asMergeTree (record camel-read/$asMergeTree)"
-    } else {
-        $asMergeReadTree = (@(git -C $Path rev-parse HEAD 2>$null) | Select-Object -First 1)
-        if ($asMergeReadTree) { " (record camel-read/$asMergeReadTree)" } else { '' }
-    }
-    $asMergeTreeSha = if ($asMergeTree) { " tree=$((git -C $Path rev-parse "$asMergeTree^{tree}").Trim())" } else { '' }
-    Write-Host "[camel-remote] reading tree = $asMergeReading$asMergeSha$asMergeTreeSha"
-    # The selection the merge makes, on the same header: the tree is one thing and the layer is
-    # another, and a reader comparing this transcript with a `[SUMMARY]` needs both. `selection empty
-    # → fast layer` is the one line that says the run was not the merge selection and that this is not
-    # a widened reading of it either: the fast layer is the floor a merge gate stands on, read on the
-    # same tree.
-    if ($asMergeSelectionEmpty) {
-        Write-Host "[camel-remote] selection empty → fast layer: $asMergeSelectionWhy."
-        Write-Host "[camel-remote] the layer this run reads is the fast layer of that tree, not the merge selection's own two layers: nothing would have started otherwise, and a reading of nothing is not a reading of the branch. The run is still the merge tree's; the record names the layer that ran."
-    }
-}
+$changedBaseRef = $changedBaseResult.Ref
 
 $cfg = Get-CamelGateConfig -LocalConfig $LocalConfig -ScriptRoot $PSScriptRoot -Override @{
     stateDir         = $StateDir
@@ -1608,7 +1432,7 @@ if ($Backends -and $Backends -notmatch '^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$') {
     Write-Host "[camel-remote] -Backends is a comma-separated list of back end names (letters, digits, underscore), got '$Backends'"
     exit 2
 }
-$entryRefusal = Get-CamelEntryRefusal -Entry $Entry -Plan $Plan -Changed ([bool]$Changed) -AsMerge ([bool]$AsMerge)
+$entryRefusal = Get-CamelEntryRefusal -Entry $Entry -Plan $Plan -Changed ([bool]$Changed)
 if ($entryRefusal) {
     Write-Host "[camel-remote] $entryRefusal"
     exit 2
@@ -1644,13 +1468,11 @@ if ($ListKnown -and $Plan.Count -eq 0 -and -not $Changed) {
 }
 
 # -GcMode is a setting of an ordinary plan run: the runner rewrites the selected cases and reads
-# their reports. -AsMerge, -ListKnown and -UpdateGolden are other readings, and an update-golden run
-# starts the golden tool, not the runner, so none of them would carry the setting. The runner would
-# refuse the merge reading after the push; the other two would silently lose it. All three are
-# refused here, and a run with no plan at all is refused for the same reason as -ListKnown.
-if ($GcMode -and ($AsMerge -or $ListKnown -or $UpdateGolden)) {
+# their reports. -ListKnown and -UpdateGolden are other readings, and an update-golden run starts the
+# golden tool, not the runner, so neither of them would carry the setting; both would silently lose
+# it. Refused here, and a run with no plan at all is refused for the same reason as -ListKnown.
+if ($GcMode -and ($ListKnown -or $UpdateGolden)) {
     $gcAlso = @(
-        $(if ($AsMerge) { '-AsMerge' }),
         $(if ($ListKnown) { '-ListKnown' }),
         $(if ($UpdateGolden) { '-UpdateGolden' })
     ) | Where-Object { $_ }
@@ -2461,7 +2283,7 @@ $branch = (git -C $Path rev-parse --abbrev-ref HEAD).Trim()
 # two checkouts of different commits unable to collide under one ref name. `$commit` travels in the
 # run record for the same reason -- a registry that says only the worktree leaf name cannot tell two
 # runs on the same path apart.
-$commit = if ($asMergeTree) { $asMergeTree } else { "$(git -C $Path rev-parse HEAD 2>$null)".Trim() }
+$commit = "$(git -C $Path rev-parse HEAD 2>$null)".Trim()
 $detached = $false
 if ($branch -eq 'HEAD') {
     if ($commit -notmatch '^[0-9a-f]{40}$') {
@@ -2867,7 +2689,7 @@ if ($Clean -or $Cancel -or $CancelCheckout) {
     $cleanAction = if ($Clean) { '-Clean' } elseif ($Cancel) { '-Cancel' } else { '-CancelCheckout' }
     $cleanAlsoGiven = @(
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
-        'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
+        'UpdateAstHashes', 'ListKnown', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
         'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds', 'GcMode', 'KeepOutput', 'CleanupOnly'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
     if (@($cleanAlsoGiven).Count -gt 0) {
@@ -2881,7 +2703,7 @@ if ($CleanupOnly) {
     # slot and asking for no plan. It is an action of its own for the same reason -Clean is.
     $cleanupAlsoGiven = @(
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
-        'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
+        'UpdateAstHashes', 'ListKnown', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
         'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
         'GcMode', 'KeepOutput', 'Clean', 'Cancel', 'CancelCheckout', 'CancelRun', 'InstallHostBareGuard'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
@@ -2899,7 +2721,7 @@ if ($InstallHostBareGuard) {
     # touches no branch, and the transcript has to show that rather than say it.
     $guardAlsoGiven = @(
         'Build', 'Plan', 'Entry', 'Check', 'ChangedArg', 'Tier', 'Generate', 'DryRun', 'UpdateGolden',
-        'UpdateAstHashes', 'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
+        'UpdateAstHashes', 'ListKnown', 'FetchFileArg', 'FromThisRunArg', 'NoBuild', 'Jobs',
         'BuildJobs', 'Config', 'Kind', 'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds',
         'Clean', 'Cancel', 'CancelCheckout', 'CancelRun', 'CleanupOnly', 'GcMode', 'KeepOutput'
     ) | Where-Object { $PSBoundParameters.ContainsKey($_) }
@@ -4218,8 +4040,6 @@ try {
     # A detached HEAD has no local branch to push, so the refspec names the commit and the ref it
     # becomes on the far side in one word: `HEAD:refs/heads/<the name derived from the commit>`. The
     # rest of the run -- the host checkout, the marker -- then reads that one name.
-    # An `-AsMerge` run reads a merge made for it, and that commit is what the host must check out: the
-# branch's own tip is not the tree being read.
 # The commit travels under a ref this run owns and nothing else uses: `refs/camel-scratch/<run id>`.
 # It used to travel under the branch's own name (`refs/heads/<branch>`), which is the namespace the
 # push hook protects with no-force-push: a run after a killed run stages a merge commit whose parents
@@ -4227,7 +4047,7 @@ try {
 # host with "refusing to push ... is not an ancestor of ..." and an instruction to delete the branch by
 # hand. A name per run cannot collide with a branch or with another run, so none of that is needed.
 $scratchRef = "refs/camel-scratch/$($run.runId)"
-$pushSource = if ($detached -or $asMergeTree) { "${commit}:$scratchRef" } else { "${branch}:$scratchRef" }
+$pushSource = if ($detached) { "${commit}:$scratchRef" } else { "${branch}:$scratchRef" }
     # -TracePhases asks git for its own pack statistics ("Writing objects: ... 1.20 MiB"), which is
     # the only place the size of what this push sent is written down. `--progress` forces those lines
     # without a terminal and `--quiet` still keeps everything else off, so the push itself is the
@@ -4589,8 +4409,8 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     # green". `-Tier` is the layer *a plan* runs at, not a build option: asked alone it is a question
     # about a selection nobody made. Refused here, before the host is touched, and not turned into a
     # build-only run.
-    if (-not $Plan -and -not $Changed -and -not $AsMerge -and $PSBoundParameters.ContainsKey('Tier')) {
-        Write-Host '[camel-remote] -Tier names the layer a plan runs at; with no -Plan (and no -Changed, no -AsMerge) there is no plan, so the run would print a build and no [SUMMARY] and read as a green. Give -Plan, give -Changed, give -AsMerge, or drop -Tier.'
+    if (-not $Plan -and -not $Changed -and $PSBoundParameters.ContainsKey('Tier')) {
+        Write-Host '[camel-remote] -Tier names the layer a plan runs at; with no -Plan (and no -Changed) there is no plan, so the run would print a build and no [SUMMARY] and read as a green. Give -Plan, give -Changed, or drop -Tier.'
         exit 2
     }
 
@@ -4615,13 +4435,9 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     # for a stronger reason: its install is `out/sanitize-<value>`, a name the runner has never heard
     # of, so the plan reaches it by path (`CAMEL_PLAN_INSTALL`, exported in the host script) instead.
     $buildArg = if ($Sanitize) { '' } elseif ($Build -eq 'release' -or $Build -eq 'debug') { " --build '$Build'" } else { '' }
-    # The back ends this run asks the runner to keep, said on this side, because two of the three ways
-    # to select a plan read that argument differently and neither may drop it in silence: `-Plan` and
-    # `-Changed` hand it to the runner as given, and `-AsMerge` hands it over too but the entry point
-    # replaces the list with the one the merge's own selection names (`test/runner.mjs`, the `--as-merge`
-    # branch), so an ask that is not what ran has to be visible here and countable in the record. What
-    # actually ran is in the fetched `summary.json`'s `reading_record` (`backends_read=` /
-    # `backends_covered=`); this line is the ask, not the answer.
+    # The back ends this run asks the runner to keep, said on this side: `-Plan` and `-Changed` hand
+    # it to the runner as given. What actually ran is in the fetched `summary.json`'s
+    # `reading_record` (`backends_read=` / `backends_covered=`); this line is the ask, not the answer.
     if ($Backends) {
         $askedBackEnds = @($Backends -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         if ($askedBackEnds.Count -eq 1 -and $askedBackEnds[0] -eq 'all') {
@@ -4697,17 +4513,7 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
         # branch, so a selection made there answered "cannot read origin/develop" and the run fell
         # back to the whole fast layer. `CAMEL_TEST_BASE` stays for the sentences the runner prints
         # -- the list is the one taken against that base -- but the list is what it reads.
-        if ($AsMerge -and $asMergeSelectionEmpty) {
-            # The merge selection names no plan, so the run is the fast layer of the same tree: `all`
-            # with the layer named, which is the one form the runner does not have to guess a layer
-            # for. No `--changed-files`: the change is what selected nothing, and reading the layer
-            # through it would be the widening this fallback is not.
-            "${crashPrefix}cd `$R/ && node scripts/test.js all --jobs " + "`$CAMEL_JOBS --tier 'fast'$tierArg$buildArg$listKnownArg$gcModeArg$installArg"
-        } else {
-            $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
-            $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
-            "${crashPrefix}cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$gcModeArg$installArg"
-        }
+        "${crashPrefix}cd `$R/ && CAMEL_TEST_BASE='$changedBaseRef' node scripts/test.js --changed --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$buildArg$listKnownArg$gcModeArg$installArg"
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own
@@ -6559,8 +6365,6 @@ echo "[camel-remote] cleanup-only: host sweeps finished"
         (@($Plan | Where-Object { $_ }) -join ', ')
     } elseif ($Changed) {
         '-Changed'
-    } elseif ($AsMerge) {
-        '-AsMerge'
     } elseif ($UpdateAstHashes) {
         '-UpdateAstHashes'
     } elseif (@($Check).Count -gt 0) {
@@ -10267,7 +10071,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
     # build that went through.
     if ($planStageAsked -and -not $summarySentBack -and $null -eq $summaryHostFile -and -not $cancelRequested) {
         Write-Host ("[camel-remote] plan: the plan stage was asked for ({0}) and the host sent no summary back, so this run has no plan reading; the runner's own lines in the plan stage above say why it stopped" -f `
-            $(if ($Plan.Count -gt 0) { $Plan -join ', ' } elseif ($AsMerge) { '-AsMerge' } elseif ($Changed) { '-Changed' } else { 'the plan stage' }))
+            $(if ($Plan.Count -gt 0) { $Plan -join ', ' } elseif ($Changed) { '-Changed' } else { 'the plan stage' }))
         if ($code -eq 0) { $code = 2 }
     }
     if ($checkResults.Count -gt 0) {
@@ -10737,35 +10541,6 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 (New-Object System.Text.UTF8Encoding($false)))
         } catch {
             Write-Host ("[camel-remote] could not leave the held record in the seat: {0}" -f $_)
-        }
-    }
-    # The checkout, back the way it was given. `-AsMerge` merges in the object database and pushes that
-    # commit, so this is a no-op on a correct run; it is checked because the failure it guards against
-    # is silent: a checkout whose index holds one tree and whose files hold another reads as a lane full
-    # of changes nobody made, and the lane that sees that has no way to tell its own work from the
-    # reading's. Checked before the exit code so the reader sees the repair next to the verdict, and
-    # repaired rather than only reported because the tree was refused unless clean before the merge:
-    # every path that differs now came from this run.
-    if ($AsMerge) {
-        $drift = Get-CamelCheckoutDrift -HeadBefore $asMergeHeadBefore `
-            -HeadAfter "$(git -C $Path rev-parse HEAD 2>$null)".Trim() `
-            -StatusBefore $asMergeStatusBefore `
-            -StatusAfter (@(git -C $Path status --porcelain -z -uall 2>$null) -join "`n") `
-            -MergeHeadLeft (@(git -C $Path rev-parse -q --verify MERGE_HEAD 2>$null).Count -gt 0)
-        if ($drift.Changed) {
-            Write-Host ("[camel-remote] the reading left this checkout changed: {0}." -f $drift.Why)
-            # Only the index can be put back without touching a file, and only when the files are
-            # already what HEAD says (`Restore-CamelCheckout`): that is the mixed-reset shape. An edited
-            # or added file is somebody's work in progress in this checkout while the run was away, and
-            # this tool does not erase work to make a transcript tidy.
-            $repair = Restore-CamelCheckout -Path $Path -Head $asMergeHeadBefore -StatusBefore $asMergeStatusBefore
-            if ($repair.Repaired -and -not $repair.Why) {
-                Write-Host ("[camel-remote] the index is back on {0}; no file was touched, so whatever was edited here during the run is still there." -f $asMergeHeadBefore)
-            } elseif ($repair.Repaired) {
-                Write-Host ("[camel-remote] the index is back on {0}, and this checkout is still not what it was: {1}." -f $asMergeHeadBefore, $repair.Why)
-            } else {
-                Write-Host ("[camel-remote] this checkout has files that differ from {0}, which the reading cannot have written -- the merge it reads is made in the object database. They are left exactly as they are: they are somebody's work in this checkout, not the run's. If that is not so, git reset --hard {0} followed by git clean -fd puts the tree back." -f $asMergeHeadBefore)
-            }
         }
     }
     # The checks' verdict, applied here as well as where it was printed: a plan or a build that went

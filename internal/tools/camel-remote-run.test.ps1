@@ -260,7 +260,7 @@ Check 'the sync, the build and the -NoBuild guard are not asked about -RunCamel:
 Check 'the reading is not a test record: nothing that writes a run record or a read record names -RunCamel' `
     (-not ($toolText -match '(Write-CamelReadRecord|Add-CamelRegistry|Write-RunRegistry)[^\n]*(RunCamel|runRequest)'))
 Check 'the tool refuses -RunCamel beside the other ways to name work, and -Clean/-Cancel beside it' `
-    ($toolText.Contains("'ListKnown', 'AsMerge', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy'") -and
+    ($toolText.Contains("'ListKnown', 'FetchFileArg', 'FromThisRunArg', 'Backends', 'ApprovedBy'") -and
         $toolText.Contains("'ApprovedBy', 'Backends', 'RunCamel', 'RunCamelTimeoutSeconds'"))
 Check 'a reading that did not arrive is exit 2 and an arrived one leaves the code alone' `
     ($toolText -match '(?s)-RunCamel: no reading came back.{0,200}if \(\$code -eq 0\) \{ \$code = 2 \}' -and

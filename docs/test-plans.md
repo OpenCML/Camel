@@ -529,7 +529,7 @@ Skipped entries are counted on the summary line as their own number, beside `ski
 
 `--gc-mode counts|count` puts one collector setting in front of every ordinary case of a selected
 layer, without editing a plan file. It is a switch of the runner, not a layer, a default, or a field
-of a plan: nothing in `test/vars.toml`, `[defaults]`, `[[sweeps]]`, the timer or the merge selection
+of a plan: nothing in `test/vars.toml`, `[defaults]`, `[[sweeps]]`, the timer or a selection
 carries it, and it is never implied.
 
 | Mode | What the runner writes | Build | What it prints |
@@ -543,7 +543,7 @@ the count collector runs the check at every collection and again at the end of t
 value class of each disagreement, fails the run on one, and prints how many objects it compared
 when the comparison is clean (`[camel] GC counts checked: N object(s)`). The
 runner refuses `both` at argv time, and `test/runner.mjs#main` refuses to combine `--gc-mode` with
-the query forms `--list`, `--list-cases`, `--list-backends`, `--as-merge` and `--tier-report`.
+the query forms `--list`, `--list-cases`, `--list-backends` and `--tier-report`.
 `test/tools/run-tests.mjs` refuses it with `--list-known`, `--print-time-sensitive`,
 `--selection-cases`, `--selection-empty`, `--list-cases`, `--compile-only` and `--update-golden`.
 The wrapper's own `--changed` narrowing is not a query: it runs the selected cases, so
@@ -576,8 +576,8 @@ setting, and GC words after the case are pass words rather than settings.
 
 `-GcMode counts|count` in `internal/tools/camel-remote.ps1` forwards this switch to the plan command.
 It is a setting of a plan run and needs `-Plan` or `-Changed`; the wrapper refuses it beside
-`-AsMerge`, `-ListKnown`, `-UpdateGolden`, `-Generate`, `-Clean`, `-Cancel`, `-CancelCheckout`,
-`-RunCamel` and the bare-guard install.
+`-ListKnown`, `-UpdateGolden`, `-Generate`, `-Clean`, `-Cancel`, `-CancelCheckout`, `-RunCamel`
+and the bare-guard install.
 
 ### The two output blocks
 

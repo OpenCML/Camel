@@ -287,8 +287,8 @@ if ($VerifyOnly) {
 # --- the pool: a slot is a lease ---------------------------------------------------
 # A slot is a lease and not a suggestion. "detached and clean" says nothing about a run that is
 # still going on the tree: a slot read that way can be taken while the first run is measuring, and
-# both runs then write readings from one checkout -- the first one's `-AsMerge` reading is void and
-# its `-Release` is refused. So taking a slot writes a lease (holder, the time, the commit the slot
+# both runs then write readings from one checkout -- the first one's reading is void and its
+# `-Release` is refused. So taking a slot writes a lease (holder, the time, the commit the slot
 # was left at and when the lease runs out), a held slot is refused rather than overwritten, a
 # release is checked against the holder, and an expired lease is taken over with the old holder's
 # readings marked void.

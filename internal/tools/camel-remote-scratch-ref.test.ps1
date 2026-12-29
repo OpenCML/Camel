@@ -40,7 +40,7 @@ Check 'the staged ref is named per run, in a namespace of its own' `
 Check 'nothing stages under refs/heads any more' `
     (-not ($src -match 'refs/heads/\$branch')) 'a refs/heads/$branch refspec is still in the tool'
 Check 'the push sends the commit to that ref' `
-    ($src -match '\$\{commit\}:\$scratchRef') 'the -AsMerge/detached push refspec does not name $scratchRef'
+    ($src -match '\$\{commit\}:\$scratchRef') 'the detached push refspec does not name $scratchRef'
 Check 'the push sends a branch to that ref' `
     ($src -match '\$\{branch\}:\$scratchRef') 'the branch push refspec does not name $scratchRef'
 Check 'the host fetches that ref by name' `
@@ -127,8 +127,6 @@ Check 'the plan stage asserts HEAD^{tree} against it and refuses, printing both'
     (($src -match "refusing to plan: the checkout's tree is not the tree this reading names") -and
      ($src -match 'HEAD\^\{tree\}') -and ($src -match "TREE_STATE=wrong-tree") -and ($src -match '(?m)^\s*exit 9\s*$') -and
      ($src -match 'the reading names: commit') -and ($src -match 'the checkout has: commit')) 'the assertion block is not all there'
-Check 'the reading header prints the commit and its tree' `
-    (($src -match '\$asMergeTreeSha = if \(\$asMergeTree\)') -and ($src -match 'reading tree = \$asMergeReading\$asMergeSha\$asMergeTreeSha')) 'the header does not print tree='
 
 # The assertion is bash inside the generated host script, so run it: a repository whose HEAD is one
 # tree while the reading names another must be refused (exit 9, both trees printed); with the two
