@@ -62,3 +62,10 @@ desc = "`vmap` refuses an unfused stream by name ahead of its loop refusal: `tra
 case = "../../../cases/compile/transforms/refuse_stream_vmap.cml"
 expect_output_contains = ["transforms: vmap does not batch a stream-delivering loop yet", "the stream is not fused", "opt::fuse", "streams note 2.10/R7", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
 expect_output_not_contains = ["does not batch a loop whose round count", "does not batch a loop yet"]
+
+[[tests]]
+name = "jvp_refuses_a_recursive_answer"
+desc = "A function that answers a function value its caller's body calls is inlined at the call of the answer before the lift (`build`); a recursive callee has no finite body to inline there, so the lift refuses naming the function (`build`) and the reason, instead of lifting the call through the answer or leaving a call nothing cuts, and raises `RuntimeDiag::RuntimeError`."
+case = "../../../cases/compile/transforms/refuse_recursive_answer.cml"
+expect_output_contains = ["transforms: jvp cannot differentiate through a call through a function value", "`build` answers a function value that this body calls, and its body calls itself", "no finite body to stand at the call of the answer", "name=RuntimeDiag::RuntimeError, code=0x04000000"]
+expect_output_not_contains = ["split cannot cut", "split at run time", "jvp has no forward transform for this function", "std:op/"]

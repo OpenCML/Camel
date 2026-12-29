@@ -3,6 +3,7 @@
 
 #include "jvp.h"
 #include "camel/runtime/branch_draft.h"
+#include "camel/runtime/draft_inline.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/stream_constructs.h"
 #include "camel/runtime/terminal_readers.h"
@@ -584,7 +585,8 @@ bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal, uint32_t movingWith = 0, bool helpersInlined = false,
-    const ::Function *closure = nullptr, const ::Function *codeValue = nullptr);
+    const ::Function *closure = nullptr, const ::Function *codeValue = nullptr,
+    bool answersInlined = false);
 
 bool liftDeclaredReverse(
     LiftState &state, const camel::runtime::GCGraph &function, camel::runtime::GraphId self,
@@ -5496,6 +5498,32 @@ std::optional<bool> JvpLift::liftCall(
     FunctionType *jvpType = liftedOperatorType(calleeType);
     if (jvpType == nullptr) {
         if (!answerLiftsByComponent && calleeType->normTypesCount() == 0) {
+            // A closure this body made over a value that moves has no constant-call reading, even
+            // though it takes no ordinary parameter: its captures are lifted with their directions
+            // (`liftBind`, `kMovingCaptures`), so its lifted code answers a (value, tangent) pair
+            // and the answer moves with the captures. The constant reading below copies the call
+            // with the value half of each argument and the zero tangent, which would run the
+            // lifted closure as a source-shaped callee and drop the answer's tangent -- a wrong
+            // value with nothing said. The call is refused here by name instead; the cut that
+            // would stand behind the lifted pair still has to reduce a lifted function value to
+            // the primal the value half needs.
+            if (movingClosureFills.contains(calleeValue)) {
+                refusal.stop.origin =
+                    static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                refusal.stop.construct =
+                    "a call of a closure made in the body over a value that moves, of no ordinary "
+                    "parameter";
+                refusal.stop.why =
+                    "the closure's captures move, so its lifted code answers a (value, tangent) "
+                    "pair whose tangent is not the zero of the answer; a call of a function value "
+                    "of no ordinary parameter is a constant of this lift only when nothing the "
+                    "callee holds moves, and this one's captures do";
+                os << "REINTERP jvp function=" << name
+                   << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+                noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+                discardBranches();
+                return std::optional<bool>(fail(refusal));
+            }
             // A call through a function value of no ordinary parameter is a constant of this
             // lift, the same reading the pre-pass takes for a direct call to a function of no
             // ordinary parameters (`liftFuncValue`, `constantCalls`): the callee takes no tangent
@@ -7969,11 +7997,212 @@ bool JvpLift::run() {
     return true;
 }
 
+/// Whether `callee`'s body names `callee` itself: a function that calls itself has no finite body
+/// to stand in its caller's, so a call whose answer it makes and its caller calls is refused by
+/// name instead (`inlinedAnswerCallsOf`).
+bool answersItself(const rt::GCGraph &callee, const rt::Program *program) {
+    if (program == nullptr) {
+        return false;
+    }
+    const auto *table = program->enclosingTable(&callee);
+    for (gc_node_ref_t node = 0; node < callee.nodeCount(); ++node) {
+        const rt::GCNode *face = callee.node(node);
+        if (face != nullptr && face->kind == rt::GCNodeKind::Func &&
+            program->calleeOf(table, callee, node) == &callee) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The name a reader knows a callee by: the source graph its lift came from when it is a lifted
+/// graph, so the reader is told `build` and not `jvp_of_build`.
+std::string answersNameOf(const rt::GCGraph &callee, const rt::Program *program) {
+    const rt::GraphId from = callee.lineage();
+    if (rt::isValid(from) && program != nullptr) {
+        if (const rt::GCGraph *const source = program->graph(from); source != nullptr) {
+            return std::string(source->name());
+        }
+    }
+    return std::string(callee.name());
+}
+
+/// The values of `function` a direction has to reach: its norm parameters and every value computed
+/// from one -- `mayMove` of the lift's walk, read before the walk. A `with` value and a captured
+/// value do not move; a captured direction does.
+std::vector<bool> movingValuesOf(const rt::GCGraph &function) {
+    std::vector<bool> moves(function.nodeCount(), false);
+    const std::vector<gc_node_ref_t> order = dependencyOrderOf(function);
+    std::vector<size_t> rankOf(function.nodeCount(), 0);
+    for (size_t at = 0; at < order.size(); ++at) {
+        rankOf[order[at]] = at;
+    }
+    std::unordered_set<gc_node_ref_t> parameters;
+    for (const gc_node_ref_t port : function.normPorts()) {
+        parameters.insert(port);
+    }
+    for (const gc_node_ref_t ref : order) {
+        if (function.node(ref) == nullptr) {
+            continue;
+        }
+        if (nodeCaseOf(function, ref) == NodeCase::Port) {
+            moves[ref] = parameters.contains(ref);
+            continue;
+        }
+        const auto reads = [&](std::span<const gc_node_ref_t> inputs) {
+            for (gc_node_ref_t input : inputs) {
+                if (input < function.nodeCount() && rankOf[input] < rankOf[ref] && moves[input]) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        bool moves_ = reads(function.normInputsOf(ref)) || reads(function.withInputsOf(ref));
+        for (const camel::graph::NodeRef edge :
+             function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+            moves_ = moves_ ||
+                     (edge < function.nodeCount() && rankOf[edge] < rankOf[ref] && moves[edge]);
+        }
+        moves[ref] = moves_;
+    }
+    return moves;
+}
+
+/// One call whose answer is a function value that the same body calls, where the value comes from a
+/// function the program holds, and the callee graph that answers it.
+struct AnswerCallSite {
+    gc_node_ref_t answer      = rt::kInvalidNodeRef;
+    gc_node_ref_t call        = rt::kInvalidNodeRef;
+    const rt::GCGraph *callee = nullptr;
+};
+
+/// The calls in `function` whose answer is a function value that the same body calls, when the
+/// value comes from a graph the program holds (`Func` node naming a callee whose exit answers a
+/// function) and something the call reads moves (`movingValuesOf`): the closure the callee's body
+/// made is then a value the call lands on with a direction, and the lift has no forward transform
+/// to read the call through it by (the answer is a closure of no ordinary parameter, for which
+/// the lift law names no lifted self).
+std::vector<AnswerCallSite> answerCallsOf(
+    const rt::GCGraph &function, const rt::Program *program, const std::vector<bool> &moves) {
+    std::vector<AnswerCallSite> sites;
+    if (program == nullptr || function.funcType() == nullptr) {
+        return sites;
+    }
+    const auto *table = program->enclosingTable(&function);
+    for (gc_node_ref_t call = 0; call < function.nodeCount(); ++call) {
+        const rt::GCNode *face = function.node(call);
+        if (face == nullptr || face->kind != rt::GCNodeKind::Call) {
+            continue;
+        }
+        const std::span<const gc_node_ref_t> with = function.withInputsOf(call);
+        if (with.empty()) {
+            continue;
+        }
+        const gc_node_ref_t answer = with.front();
+        if (answer >= function.nodeCount() || answer >= moves.size() || !moves[answer]) {
+            continue;
+        }
+        const rt::GCNode *answerFace = function.node(answer);
+        if (answerFace == nullptr || answerFace->kind != rt::GCNodeKind::Func ||
+            answerFace->dataType() == nullptr ||
+            answerFace->dataType()->code() != TypeCode::Function) {
+            continue;
+        }
+        const rt::GCGraph *callee = program->calleeOf(table, function, answer);
+        if (callee == nullptr || callee == &function || callee->funcType() == nullptr ||
+            callee->funcType()->exitType() == nullptr ||
+            callee->funcType()->exitType()->code() != TypeCode::Function) {
+            continue;
+        }
+        sites.push_back(AnswerCallSite{answer, call, callee});
+    }
+    return sites;
+}
+
+/// A copy of `function` with every call whose answer is a function value that the same body calls
+/// inlined at the node that answers it (`inlineCallableInDraft`, the splice the optimizer and the
+/// layer inlining share): the lift then reads a body that calls the closure `Bind` the answer is,
+/// like any closure the body made, and not a call whose answer it can only carry as a value. An
+/// answer that is only passed out stays a call. `graph` is null when there is no such call;
+/// `refused` names a callee whose answer cannot be inlined: one that calls itself, or a body the
+/// splice does not copy.
+struct AnswerBody {
+    rt::ProgramHold program;
+    const rt::GCGraph *graph = nullptr;
+    std::string refused;
+    bool recursive                    = false;
+    camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
+};
+
+AnswerBody inlinedAnswerCallsOf(
+    const camel::core::context::context_ptr_t &context, const rt::Program *program,
+    const rt::GCGraph &function) {
+    AnswerBody made;
+    if (context == nullptr || program == nullptr || function.funcType() == nullptr) {
+        return made;
+    }
+    const std::vector<AnswerCallSite> sites =
+        answerCallsOf(function, program, movingValuesOf(function));
+    if (sites.empty()) {
+        return made;
+    }
+    const auto refuse = [&](const AnswerCallSite &site, bool recursive) {
+        made.refused   = answersNameOf(*site.callee, program);
+        made.recursive = recursive;
+        made.origin    = static_cast<camel::source::origin_id_t>(function.nodeOrigin(site.call));
+    };
+    for (const AnswerCallSite &site : sites) {
+        if (answersItself(*site.callee, program)) {
+            refuse(site, true);
+            return made;
+        }
+    }
+    rt::RuntimeGraphDraftSession session(context, program, const_cast<rt::GCGraph *>(&function));
+    rt::GraphDraftGroup group(context, program);
+    const rt::GraphId member = group.reserve(
+        std::string(function.mangledName()),
+        std::string(function.name()),
+        function.nameComesFromSource());
+    rt::GraphTransaction &transaction      = group.transaction(member);
+    const rt::DraftGraphCloneResult cloned = rt::cloneRuntimeGraphWhole(transaction, &function);
+    if (cloned.exitNode == rt::kInvalidNodeRef) {
+        refuse(sites.front(), false);
+        return made;
+    }
+    {
+        auto &draft = transaction.edit();
+        draft.setFuncType(const_cast<FunctionType *>(function.funcType()));
+        draft.setDeclarationFacts(function.declarationFacts());
+    }
+    for (const AnswerCallSite &site : sites) {
+        if (site.answer >= cloned.sourceToCloned.size()) {
+            refuse(site, false);
+            return made;
+        }
+        const gc_node_ref_t answer = cloned.sourceToCloned[site.answer];
+        if (answer == rt::kInvalidNodeRef) {
+            refuse(site, false);
+            return made;
+        }
+        const rt::DraftInlineResult splice =
+            rt::inlineCallableInDraft(session, transaction, answer);
+        if (splice.valueExit == rt::kInvalidNodeRef) {
+            refuse(site, false);
+            return made;
+        }
+    }
+    group.adopt(session.work());
+    group.encode();
+    made.graph   = group.encoded(member);
+    made.program = rt::ProgramHold(*context, group.program());
+    return made;
+}
+
 bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal, uint32_t movingWith, bool helpersInlined, const ::Function *closure,
-    const ::Function *codeValue) {
+    const ::Function *codeValue, bool answersInlined) {
     // The program the graph being lifted belongs to is the one its references (a callee graph, a
     // closed-over function value code) resolve in: the lift of a graph the run time built for a
     // captured function value reads the program that value names, not the one the lift started
@@ -7985,6 +8214,60 @@ bool liftGraph(
                 codeValue->envTable());
             owner != nullptr) {
             ownProgram = owner;
+        }
+    }
+    // A call whose answer is a function value the same body calls: the body is lifted as the body
+    // the answer closure is called in (`inlinedAnswerCallsOf`), so the call is a call through the
+    // closure the callee's body made, like any closure this body made, and the lift reads it by
+    // the closure rule. An answer that is only passed out stays a call; a callee that calls itself,
+    // or whose body the splice does not copy, is refused here, by name.
+    if (!answersInlined) {
+        AnswerBody inlined = inlinedAnswerCallsOf(state.context, ownProgram, function);
+        if (!inlined.refused.empty()) {
+            os << "REINTERP jvp function=" << name
+               << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+            noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+            refusal.stop.origin    = inlined.origin;
+            refusal.stop.construct = "a call through a function value";
+            refusal.stop.why       = inlined.recursive
+                                         ? std::format(
+                                               "`{}` answers a function value that this body "
+                                               "calls, and its body calls itself, so there is no "
+                                               "finite body to stand at the call of the answer and "
+                                               "the closure it answers has no forward transform of "
+                                               "its own; write the recursion in a function whose "
+                                               "answer is called outside the body that calls it",
+                                               inlined.refused)
+                                         : std::format(
+                                               "`{}` answers a function value that this body "
+                                               "calls, and its body cannot be copied into this body "
+                                               "to inline the call, so the closure it answers has "
+                                               "no forward transform of its own",
+                                               inlined.refused);
+            return fail(refusal);
+        }
+        if (inlined.graph != nullptr) {
+            os << "REINTERP jvp function=" << name << " answers=inlined\n";
+            const rt::GCGraph &body = *inlined.graph;
+            // The bodies the splice copied and the graphs it specialized for the spliced call
+            // (`inlineCallableInDraft`) are the inliner's program's; the lift reads its source's
+            // callees in its own program, so the copies are made visible there first
+            // (`GraphDraftGroup::adopt`).
+            state.group.adopt(*inlined.program);
+            state.loopForms.push_back(std::move(inlined.program));
+            return liftGraph(
+                state,
+                body,
+                name,
+                source,
+                member,
+                os,
+                refusal,
+                movingWith,
+                helpersInlined,
+                closure,
+                codeValue,
+                true);
         }
     }
     // A function with a `var` parameter answers its result and then the final value of each such
@@ -8028,7 +8311,8 @@ bool liftGraph(
             movingWith,
             false,
             closure,
-            codeValue);
+            codeValue,
+            answersInlined);
     } else if (!loopForm.why.empty() && function.regionCount() > 1) {
         os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
     }
@@ -8052,7 +8336,8 @@ bool liftGraph(
             movingWith,
             false,
             closure,
-            codeValue);
+            codeValue,
+            answersInlined);
     } else if (!foldForm.why.empty()) {
         os << "REINTERP jvp function=" << name << " fold=no why=" << foldForm.why << '\n';
     }
@@ -8147,7 +8432,8 @@ bool liftGraph(
             movingWith,
             true,
             closure,
-            codeValue);
+            codeValue,
+            answersInlined);
     }
     // The one lifted signature: `f`'s `with` list stays its own in every lift, so the graph a
     // callee gets and the type a call site fills in are the same list.

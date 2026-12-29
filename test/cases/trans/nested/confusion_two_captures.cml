@@ -1,0 +1,22 @@
+// 判据 ④ (unfold) with two moving captures: the inner transform is taken of a closure of no
+// ordinary parameter that reads **two** values the outer body computes from x (p = x + 1,
+// q = 2 * x). The inner closure's lift therefore carries two captures and their directions, and
+// the outer gradient has to reach both:
+//   d/dx ( p * (d/dy (y * p + y * q) at y=1) ) at x=1  ==  d/dx ( (x+1)(3x+1) ) at x=1  ==  10
+// A lift that carries one capture's direction and drops the other answers 4 (drops q) or 6
+// (drops p), so the two captures are both read on the way back to x.
+import { grad } from vjp
+
+with <x: float>
+func outer() => float {
+    let p = x + 1.0
+    let q = x * 2.0
+    return p * grad(func <y: float>() {
+        y * p + y * q
+    })<1.0>()
+}
+
+func main() sync {
+    let d = grad(outer)<1.0>()
+    'confusion_two_captures x=1.0 d={}'->format<d>->println
+}
