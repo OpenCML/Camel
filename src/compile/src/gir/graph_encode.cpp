@@ -840,8 +840,9 @@ class EncodeSession {
                 continue;
             }
             // The entry program's root keeps the entry module's own declarations in its subgraph
-            // list: another module's declarations and instances are held by that module's table
-            // (the entry root's list is not the program's list of declarations). A subgraph no
+            // list: another module's declarations are rooted by that module's table, and an
+            // instance another module's row names is held only while a holder reaches it (the
+            // entry root's list is not the program's list of declarations). A subgraph no
             // environment row names (a graph the root wrote at its top level) stays: nothing else
             // holds it. Nothing outside the entry root's encode trims a list: a program of its own
             // encodes function roots, whose subgraphs are the graphs written inside them.

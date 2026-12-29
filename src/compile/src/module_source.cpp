@@ -866,7 +866,8 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // hold their graphs, and the tables are built from the graphs the program holds, a cache
         // hit's loaded bodies included.
         // The entry module's declarations are the root graph's subgraph list; another module's
-        // declarations and instances are held by that module's table.
+        // declarations are rooted by that module's table, and an instance another module's row
+        // names is held only while a holder reaches it.
         const std::string rootModule = module.context()->moduleIdentity(module);
         auto deferred = camel::compile::gir::encodeToRuntimeProgramDeferringFunctionValues(
             root,
