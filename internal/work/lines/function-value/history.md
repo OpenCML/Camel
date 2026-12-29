@@ -567,3 +567,6 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-29T15:20+08:00 D-1229-121：inline/opt 内部错是真缺陷；1084 原车道放下 1115 专修 1132（单独先合，16:00 未定位即撤 1084）
 - 决策者：②③ 是真缺陷、先于 1115 修；lane-nvm-residual 放下 1115 专修 C-1216-1132（单独先合、不等批）；收窄在 `pass.cpp introducedGraphsViolation`（交回 `Program::graphs()` 减给进去的）：1084 改 `draft_session.cpp collectCommitClosure` 携带段沿 `forEachNamedReference` 带进按名函数值与 BIND 目标 → **甲**＝给进去的图表本无按名图（`prelude::last_or<…>` 等只在环境表；在建程序处补，不在检查放行）/ **乙**＝重编新图未记 madeByPass；先打印给进去图表里 4 个名与编号分甲乙；③ 同法核 `opt::cse<…>`、追问 `work_` 表为何答得出遍模块名；① 说出多出特化实例归属；不许放宽检查、不在 inline/opt 各补、不改期望；16:00 未定位根因即撤 1084（seat-1 备 revert 新提交）；判据三例转绿+1084 用例不回退+「按名 BIND 目标经 std::cxx::inline、std::opt 后程序图表封闭」小例；**更正**：395 旧命令、慢是负载非 46 条。
+
+## 2026-12-29T15:20+08:00 1132 归因：① 是交付表变大（与 ②③ 同根），甲/乙打印未出；1132 走 0 号槽
+- lane-nvm-residual：`-vv Specialize FUNC` 批前（fn-values-r2=`a12659664e`）与批后（`a91fad4a30`，含 1084+956）都打出 `prelude::fold<f32[], float, pure>`(node 3，期望那 1 条) 与 `prelude::last_or<float>`(node 12，`sum64` 特化副本 `fold<…>$spec0` 体内 `->last_or<initial>` 再被特化)；批前 `specializations=1`、批后 2 → ① 不是新特化，是第二张图留在交付表（经 `rememberSpecialization`→程序表；`pruneSpecializations`(draft_session.cpp:3382) 的 Keep 谓词按交付表有无判）。②③ 同根（交付闭包变大）；待打印 fold/inline 的 given 表与 prune 留哪条分甲乙；**16:00 未定位即撤 1084**。D-1229-123：1132 构建走 0 号槽、seat-1 代起（读数记 1132 枝）。
