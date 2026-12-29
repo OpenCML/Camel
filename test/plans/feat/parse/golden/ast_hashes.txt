@@ -5628,6 +5628,7 @@ edae27f278943f59 ok test/cases/modules/tiles/plan.cml
 e8f7e706a153f9b5 ok test/cases/modules/tiles/plan_i32_equality_guard.cml
 fd12aa0943cf1ed1 ok test/cases/modules/tiles/plan_i32_sum_shape.cml
 372f738a5f35457a ok test/cases/modules/tiles/plan_less_equal_guard.cml
+b58c40d4e53ea82f ok test/cases/modules/tiles/plan_list_chosen_helper.cml
 8f3de2066d7628b8 ok test/cases/modules/tiles/plan_modulo_guard.cml
 277ac5ec121a8ef5 ok test/cases/modules/tiles/projected_closures.cml
 7d8296ca7a37f0b7 ok test/cases/modules/tiles/public_pass.cml
