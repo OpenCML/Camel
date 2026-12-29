@@ -1108,3 +1108,8 @@
 ## 2026-12-29T13:36+08:00 批 25 落点细节；1045 起批 26
 - 批 25（seat-1）：落 `03c8063318c` 13:13:06 EXIT=0；父 `6b302f5dc5`+`ea2abfe1c7`；树 `12b9928f24bb`；合并 `ea2abfe1c7` 父 `b966aa4ae9`+pin `d80085a1e5`；build run `20261229_130450_11436_wtls` 槽 1，`BUILD_SECONDS=62.6`、ccache 457/3、build 187.6 s、regen 181.9 s；两次 non-fast-forward 重并；`diff 6b302f5dc5..落点`=1 文件 +15/−11；guards 300/300、84822/85000、26/26、143/143、1/1；traces 3 commits 1 read/2 merges；moved 9018→9018；1111 枝删；无 `-Check`。
 - **批 26 起 1045 单枝**（`e77a66e25d`，1 笔 `builder_cache.cpp` +1/−0；读数见本页 13:25 条）；批 27 候：1106（读数中）、1029、1115、1088、1099、1108、1120、1116、626、1087、1123、1127、1128、1129。
+
+## 2026-12-29T13:40+08:00 1116 量完照 A；1108 换底后两支；批 26 起
+- 1116：声明期试装实测 ≤0.3 ms/程序、≤0.16% → 照 A（见 module-cache 13:40 条）；计数器口径已裁三项（正常命中 0 / 声明回源体命中单列 / 声明体都回源=真未命中）。
+- 1108（lane-p6-audit）：换底 `b966aa4ae9`、丢原 3 个 diag 提交；两支：`532573f39c` kernel（`Program::dependencies()` 按名 callee 经表解析、`graphEdges` 按名 callee 解 kEdgeDecl、holder 收各模块表行 contains 过滤防 own program 抄表拉入源图）、`cbda835686` gir（入口根图 role-0 只留本模块声明、rootModule 传入 encode、无表行命名的子图留下、encode.h/module_source 配套）；1084 已带 BIND 按名+记录依赖按名 → 其 (a) 命名块按 1084 合并不重写、无钩子可删；full fast 等槽中；随后补计数与 `-Changed`。
+- 批 26（1045 单枝）13:14:4x 起（对 `6ebb0f9f02ee`，merge-tree rc=0 树 `2c13bed6beae`，落后 62）。

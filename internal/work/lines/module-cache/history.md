@@ -672,3 +672,12 @@
 ## 2026-12-29T13:30+08:00 1128 只读清单收下与三条裁；1106 补钉
 - 清单：① 所有声明行写事实（`builder_declaration_facts.cpp` `declarationInterfaceFacts` :314-1077；tag 门、无返回类型/when/默认值/类型变量/native 排除、类型泛型排除、值只标量初值、算子/pass 的 when/默认值、generic 行）；③ prelude 算子行（写侧 :711-758 已有 uri/from+`sig=`+arity/with；余带 when/默认值/9 条泛型）；④ 泛型/重载按组首次查名才解析（重载集 `namesList.size()!=1` 拒、`exportAnswer` 只问 NotExported 的误选风险、泛型归 pending、位置+散列+ns+using+传递名按 units 102）；② 规则边 4 个函数补 `result=`+按限定名与签名认领；删路：facts 拒口 :4000-4128、pending 按类拒 :4357-4530、`checkInterfaceRowFacts/AuxFacts` 改无条件+gap 内部错、ExpectedRow 补 function/type/value/generic、旧缓存读不全→miss 重编重写。**裁**：① 不抬版本（D-1229-109「旧的不完整缓存仍未命中」；若 1116 的 4→5 先落以它为准）；② 边界全写（when/默认值/tag 作用域/非标量初值；只做现有类型与 done 冲突）；③ 1128 收拒口+删「缺事实回源码」退路，1115 落点后按实际接口核；④ 同格。码等 1115 落点。
 - 1106 补钉 `75563e8d8e4`（见 release 13:30）；读数跑中。
+
+## 2026-12-29T13:40+08:00 1116 量完：声明期试装 ≤0.3 ms/≤0.16% → 照 A；计数器口径裁
+- lane-kernel-tidy（未改码，树 3bea24fd2b=安装 4ba9b3ff66，宿主 88zjwei，load 39–72；9 趟 hot，CPU=getrusage children，1 样本≈1.0–1.14 ms，gdb 断点数调用）：
+  - gdb 调用数：p_empty 1/0/0；p_multi 6/4/4；p_opt 9/0/3（declareUnitFromCatalogueFacts / 声明期 trialLoadCachedBody / 采纳期 trialLoadCachedBody）。
+  - 采样折 ms：声明期 trial p_empty 0/63=0；p_multi 3/1876≈0.32 ms（hot 200.8 ms 的 0.16%）；p_opt 0/4718（<0.11 ms，<0.02%）。整个 duf 全含：p_multi 2.09 ms（1.04%）、p_opt 1.00 ms（0.19%）、p_empty 0。
+  - 解了几个体：p_empty 0、p_multi 4、p_opt 0；真被采纳 p_multi 4/4（采纳期又各试一遍）、p_opt 声明期 0（采纳期 3 次是另一回事）。真耗时在采纳期 loaders 13.0/15.8 ms（装体真实工作）。
+  - 旁证：p_opt warm 读 .cmc 37 次/10 hit（types 7、graph 5、math 4、其余×3），一次 1.01 MB → 只读一次靶子。
+  - **裁：照 A**（声明期不动、readback 三例期望不变、② 不触发即不提前核）。
+- **计数器口径**：分两档 profile 可见——(a) 正常命中（声明 facts/rows、体命中）→ `cache.source.*`=0；(b) 声明回源、体命中（p_multi math、p_opt array/rewrite/rules）→ 单列 `cache.source.<why>`（why=keymismatch/facts/rows/unreadable），读数按单位+why 逐条列（1128 后应归 0，非坏缓存）；(c) 声明+体都回源=「真未命中回源码」进 `cache.source.*`，profile 可见、正常命中 0。`cache.record.reads/decoded`、`cache.body.decoded` 照前。只读一次部分可先做，builder 接线等 1115 甲-2 落点。
