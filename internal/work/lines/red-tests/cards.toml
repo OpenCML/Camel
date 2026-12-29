@@ -8,3 +8,13 @@ id = "C-1216-1114"
 do = "写明了函数类型的位置用默认值补齐声明的函数多出来的形参（docs/reference/expressions.cn.md 6.1，普通与 with 同一条）：检查器定出补哪些并记录，建图照记录造函数值，与手写转发 lambda 同一种图；重载先取不补就合的。rewrite.cml 三条示例由此转绿，文字不改。"
 done = "参考 6.1 的例子与三条 @example 四后端成立；没有默认值的点名拒绝、let g = scale 类型不变、类型参数位置不补，各一例；gate-static 13/13；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-1086"]
+
+[[card]]
+id = "C-1216-1139"
+do = "D-1229-139：3 条非超时（stw_give_up_escalates、calls_remain、compile_bench.smoke）点名各跑一次看稳定否；稳定者归因 8826c7d331..935fe06ca0 间一笔；calls_remain 问是否与 1134 同因；4 条超时同趟点名重跑、仍超时报 CPU 秒数对 12-27。只点名 7 条；排合批/396 后、不占 0 号槽。"
+done = "三条各稳定/不稳定原文；稳定者归因一句；calls_remain 同因判定（是→并 1134）；四条超时重跑结论（负载/CPU 对比）；规则 29/30；树净/枝尖/底。"
+
+[[card]]
+id = "C-1216-1140"
+do = "gpu.hotspot/rodinia_hotspot_recurrence 在 profile 下红：benchmarks/rq2/hotspot/hotspot.cml 对现语言过期（`#gpu`/`#cpu` 标签未声明、loop 解构结果再索引 TypeNotIndexable）。按现语法改源码、不放松检查、skip_unless 不动，profile 下该例转绿。"
+done = "源码按现语法改写（`#gpu`/`#cpu` 与 TypeNotIndexable 的改法写清）；gpu.hotspot/rodinia_hotspot_recurrence profile 下 PASS（读数+秒）；release 的 skip_unless 未动；规则 29/30；树净/枝尖/底。"

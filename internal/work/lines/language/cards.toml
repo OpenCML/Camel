@@ -25,3 +25,13 @@ after = ["C-1216-1089", "C-1216-1120"]
 id = "C-1216-1129"
 do = "紧接修 1089（D-1229-112，不撤回）：overload_candidates.cpp bringInArrayOperatorModule 不补 import/markImportedNamespaceFromMod(tensor)；查候选直接从声明模块运算符组取，记读 tensor 接口的一项依赖（缓存键与闭包照算、命中重放），不往使用者导入名字表写任何名字。"
 done = "四例原文：①②③按没导入拒绝且换序同；④tensor 只指用户模块；写没写 import 同路；1089 用例输出不变；冷热编译同判；src/compile 净行数不增；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1141"
+do = "docs/reference/expressions.cn.md:233 示例编不过（UnexpectedToken 'apply'）→ 按现语法/语义把该页示例改到能编、不放松检查；等车道空出来做，不单设人。"
+done = "该页示例过 gate-static；文字/语义按现语言写对；规则 29/30（若动期望单列）；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1142"
+do = "1129 红 A 比较处：resolveStage 的 exact 收窄按 expressions.cn.md:356 补齐——程序重载按写定方式接受操作数（!fits[i].enteredOnly）即优先于内建族规则，泛型程序候选也参与，builtinExact 保留；不按名挑 !、不加平局特判；底上 import tensor 的 Ambiguous 随之按 356 变程序胜。"
+done = "operator_overloads 三条绿；红 B 两例绿；1089 全部用例输出不变；D-1229-112 四例照旧；-Changed NEW 0 对届时表；规则 29/30（无期望改动也写明）；guards/AST/traces；树净/枝尖/底/merge-tree；改处 file:line 进交回。"
