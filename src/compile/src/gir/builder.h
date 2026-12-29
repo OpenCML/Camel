@@ -1534,6 +1534,14 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // graphs' rows already say they come from the cache and the instance rows name the records
     // the build made -- so the load fills the unit again only for an instance it had not built.
     void fillUnitManifest(ModuleUnit &unit);
+    // Fills the manifest from a module-name-to-identity map that the caller made once with
+    // `moduleIdentitiesByName` for the units it fills: each module's identity is asked of its
+    // module once per pass, not once per unit. The one-unit overload asks for it for the program.
+    void fillUnitManifest(
+        ModuleUnit &unit, const std::unordered_map<std::string, std::string> &moduleIdentityByName);
+    // Every module of the program by name, with the identity its module carries. Made for the one
+    // fill pass that reads it and dropped with it: the identities themselves live on the modules.
+    std::unordered_map<std::string, std::string> moduleIdentitiesByName() const;
     void fillUnitManifests(const std::vector<ModuleUnit *> &order);
     // The program-wide manifest reading at the manifest log level: each module table and the
     // merged instance table. Reads the same in-memory rows `programManifest()` returns.

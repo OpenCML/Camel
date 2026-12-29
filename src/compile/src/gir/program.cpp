@@ -3281,7 +3281,28 @@ void reportProgramManifestRows(const Builder::ProgramManifest &manifest) {
 
 } // namespace
 
+std::unordered_map<std::string, std::string> Builder::moduleIdentitiesByName() const {
+    std::unordered_map<std::string, std::string> byName;
+    if (program_ == nullptr) {
+        return byName;
+    }
+    for (ModuleUnit *unit : program_->unitOrder_) {
+        if (unit != nullptr && unit->module != nullptr) {
+            byName.try_emplace(
+                unit->module->name(),
+                context_ != nullptr ? context_->moduleIdentity(*unit->module)
+                                    : unit->module->name());
+        }
+    }
+    return byName;
+}
+
 void Builder::fillUnitManifest(ModuleUnit &unit) {
+    fillUnitManifest(unit, moduleIdentitiesByName());
+}
+
+void Builder::fillUnitManifest(
+    ModuleUnit &unit, const std::unordered_map<std::string, std::string> &moduleIdentityByName) {
     UnitManifest manifest;
     if (unit.module == nullptr) {
         unit.manifest = std::move(manifest);
@@ -3295,14 +3316,6 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
     const std::string moduleName = unit.module->name();
     const std::string moduleKey  = identityOfModule(unit.module.get(), moduleName);
     manifest.moduleKey           = moduleKey;
-    std::unordered_map<std::string, std::string> moduleIdentityByName;
-    for (ModuleUnit *orderUnit : program_->unitOrder_) {
-        if (orderUnit != nullptr && orderUnit->module != nullptr) {
-            moduleIdentityByName.try_emplace(
-                orderUnit->module->name(),
-                identityOfModule(orderUnit->module.get(), orderUnit->module->name()));
-        }
-    }
     const auto identityOfModuleName = [&](const std::string &name) -> std::string {
         if (const auto found = moduleIdentityByName.find(name);
             found != moduleIdentityByName.end()) {
@@ -3907,18 +3920,28 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
 }
 
 void Builder::fillUnitManifests(const std::vector<ModuleUnit *> &order) {
+    // One map for the whole pass: every module's identity is asked for (and read from its
+    // module) once, not once per unit as each fill would.
+    const std::unordered_map<std::string, std::string> moduleIdentityByName =
+        moduleIdentitiesByName();
     for (ModuleUnit *unit : order) {
         if (unit != nullptr) {
-            fillUnitManifest(*unit);
+            fillUnitManifest(*unit, moduleIdentityByName);
         }
     }
     reportProgramManifest();
 }
 
 std::vector<Builder::UnitManifest> Builder::unitManifests() {
+    std::unordered_map<std::string, std::string> moduleIdentityByName;
+    bool haveIdentities = false;
     for (ModuleUnit *unit : program_->unitOrder_) {
         if (unit != nullptr && !unit->manifest.filled) {
-            fillUnitManifest(*unit);
+            if (!haveIdentities) {
+                moduleIdentityByName = moduleIdentitiesByName();
+                haveIdentities       = true;
+            }
+            fillUnitManifest(*unit, moduleIdentityByName);
         }
     }
     std::vector<UnitManifest> manifests;

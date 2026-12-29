@@ -1007,6 +1007,9 @@ std::string Context::checkPreludeDeclarations() {
         auto prelude           = std::static_pointer_cast<UserDefinedModule>(
             UserDefinedModule::fromFile("prelude", path, shared_from_this()));
         preludeModule_ = prelude;
+        // The prelude is registered under its path below, not through acceptModule: it gets its
+        // identity here, as every module does when it is registered.
+        ensureModuleIdentity(*prelude);
         // A module read with every program is registered under its path before this function
         // returns: `Context::importModule` finds it there instead of reading the file again, and a
         // second read reports the file's `from` declarations as naming an operator no loaded module
@@ -1063,17 +1066,107 @@ module_ptr_t Context::moduleAtPath(const std::string &path) const {
     return it == modulesByPath_.end() ? nullptr : it->second;
 }
 
+namespace {
+
+/// The normalised absolute path of a path word (empty when the word is empty). The two filesystem
+/// calls are counted in the `--time-phases` report under the kind of path they normalise: a
+/// module's own path (`module.identity.fs.module`, once per module) or a context-fixed path
+/// (`module.identity.fs.context`: entry directory, roots, standard-library root; once per
+/// context). Neither is counted per ask.
+std::filesystem::path identityPath(const std::string &text, const char *kind) {
+    if (text.empty()) {
+        return {};
+    }
+    camel::utils::phase::count("module.identity.fs.absolute", 1);
+    camel::utils::phase::count("module.identity.fs.normal", 1);
+    camel::utils::phase::count(kind, 1);
+    return std::filesystem::absolute(camel::utils::pathFromUtf8(text)).lexically_normal();
+}
+
+std::filesystem::path identityPath(const std::filesystem::path &path, const char *kind) {
+    return identityPath(camel::utils::pathToUtf8(path), kind);
+}
+
+constexpr const char *kModulePath = "module.identity.fs.module";
+constexpr const char *kFixedPath  = "module.identity.fs.context";
+
+} // namespace
+
 std::string Context::moduleIdentity(const camel::core::module::Module &module) const {
+    ensureModuleIdentity(module);
+    camel::utils::phase::count("module.identity.read", 1);
+    return module.identity();
+}
+
+void Context::ensureModuleIdentity(const camel::core::module::Module &module) const {
+    if (!module.identity().empty()) {
+        return;
+    }
+    // The module keeps its identity itself (`Module::identity`): computed once when the context
+    // registers the module and read by every later ask, not held in a table beside the modules
+    // that callers would have to fill. A module that never went through registration (one a host
+    // or a test built directly) is computed here on the first ask; the module is where the answer
+    // is kept either way.
+    std::string identity = computeModuleIdentity(module);
+    module.setIdentity(std::move(identity));
+    camel::utils::phase::count("module.identity.modules", 1);
+}
+
+const Context::IdentityPaths &Context::identityPaths() const {
+    if (identityPaths_.ready) {
+        return identityPaths_;
+    }
     namespace fs = std::filesystem;
+    IdentityPaths paths;
+    paths.entry = camel::utils::pathToUtf8(identityPath(entryConfig_.entryDir, kFixedPath));
+    if (const std::string envText = getEnv("CAMEL_STD_LIB"); !envText.empty()) {
+        fs::path stdlibEnv = camel::utils::pathFromUtf8(envText);
+        // A relative CAMEL_STD_LIB is resolved against the entry directory when the module roots
+        // are built; mirror that here so the root still gets the standard-library name.
+        if (!stdlibEnv.is_absolute() && !paths.entry.empty()) {
+            stdlibEnv = camel::utils::pathFromUtf8(paths.entry) / stdlibEnv;
+        }
+        paths.stdlibEnv = camel::utils::pathToUtf8(identityPath(stdlibEnv, kFixedPath));
+    }
+    std::unordered_map<std::string, std::size_t> labelCounts;
+    for (const std::string &rootText : entryConfig_.searchPaths) {
+        if (rootText.empty()) {
+            continue;
+        }
+        fs::path rawRoot = camel::utils::pathFromUtf8(rootText);
+        if (!rawRoot.is_absolute() && !paths.entry.empty()) {
+            rawRoot = camel::utils::pathFromUtf8(paths.entry) / rawRoot;
+        }
+        const fs::path root = identityPath(rawRoot, kFixedPath);
+        if (root.empty()) {
+            continue;
+        }
+        std::string rootName = camel::utils::genericPathToUtf8(root.filename());
+        if (rootName.empty()) {
+            rootName = "root";
+        }
+        const bool isStdlib =
+            rootName == "stdlib" ||
+            (!paths.stdlibEnv.empty() && root == camel::utils::pathFromUtf8(paths.stdlibEnv));
+        const std::string baseLabel = isStdlib ? "stdlib" : rootName;
+        const std::size_t count     = ++labelCounts[baseLabel];
+        std::string label           = baseLabel;
+        if (count > 1) {
+            label += "#" + std::to_string(count);
+        }
+        paths.roots.push_back(IdentityRoot{camel::utils::pathToUtf8(root), label, isStdlib});
+    }
+    paths.ready    = true;
+    identityPaths_ = std::move(paths);
+    return identityPaths_;
+}
+
+std::string Context::computeModuleIdentity(const camel::core::module::Module &module) const {
+    namespace fs = std::filesystem;
+    camel::utils::phase::count("module.identity.computed", 1);
     if (module.path().empty()) {
         return "@builtin/" + module.name();
     }
-    const auto normalPath = [](const std::string &text) -> fs::path {
-        if (text.empty()) {
-            return fs::path();
-        }
-        return fs::absolute(camel::utils::pathFromUtf8(text)).lexically_normal();
-    };
     const auto relativeUnder =
         [](const fs::path &path, const fs::path &root, std::string &relative) -> bool {
         if (root.empty()) {
@@ -1090,66 +1183,24 @@ std::string Context::moduleIdentity(const camel::core::module::Module &module) c
         relative = text;
         return true;
     };
-
-    const fs::path resolved = normalPath(module.path());
-    const fs::path entry    = normalPath(entryConfig_.entryDir);
+    const IdentityPaths &paths = identityPaths();
+    const fs::path entry       = camel::utils::pathFromUtf8(paths.entry);
+    const fs::path resolved    = identityPath(module.path(), kModulePath);
     std::string relative;
-
-    fs::path stdlibEnv;
-    if (const std::string envText = getEnv("CAMEL_STD_LIB"); !envText.empty()) {
-        stdlibEnv = camel::utils::pathFromUtf8(envText);
-        // A relative CAMEL_STD_LIB is resolved against the entry directory when the module roots
-        // are built; mirror that here so the root still gets the standard-library name.
-        if (!stdlibEnv.is_absolute() && !entry.empty()) {
-            stdlibEnv = entry / stdlibEnv;
-        }
-        stdlibEnv = fs::absolute(stdlibEnv).lexically_normal();
-    }
-    struct RootLabel {
-        fs::path root;
-        std::string label;
-        bool isStdlib = false;
-    };
-    std::vector<RootLabel> roots;
-    std::unordered_map<std::string, std::size_t> labelCounts;
-    for (const std::string &rootText : entryConfig_.searchPaths) {
-        if (rootText.empty()) {
-            continue;
-        }
-        fs::path rawRoot = camel::utils::pathFromUtf8(rootText);
-        if (!rawRoot.is_absolute() && !entry.empty()) {
-            rawRoot = entry / rawRoot;
-        }
-        const fs::path root = fs::absolute(rawRoot).lexically_normal();
-        if (root.empty()) {
-            continue;
-        }
-        std::string rootName = camel::utils::genericPathToUtf8(root.filename());
-        if (rootName.empty()) {
-            rootName = "root";
-        }
-        const bool isStdlib = rootName == "stdlib" || (!stdlibEnv.empty() && root == stdlibEnv);
-        const std::string baseLabel = isStdlib ? "stdlib" : rootName;
-        const std::size_t count     = ++labelCounts[baseLabel];
-        std::string label           = baseLabel;
-        if (count > 1) {
-            label += "#" + std::to_string(count);
-        }
-        roots.push_back(RootLabel{root, label, isStdlib});
-    }
     // The standard-library root keeps its name even when the entry program is installed beside it;
     // a module of the entry directory otherwise keeps its entry-root name, and only then do the
     // other roots of the search order name a module outside both.
-    for (const RootLabel &root : roots) {
-        if (root.isStdlib && relativeUnder(resolved, root.root, relative)) {
+    for (const IdentityRoot &root : paths.roots) {
+        if (root.isStdlib &&
+            relativeUnder(resolved, camel::utils::pathFromUtf8(root.root), relative)) {
             return "@" + root.label + "/" + relative;
         }
     }
     if (relativeUnder(resolved, entry, relative)) {
         return "@entry/" + relative;
     }
-    for (const RootLabel &root : roots) {
-        if (relativeUnder(resolved, root.root, relative)) {
+    for (const IdentityRoot &root : paths.roots) {
+        if (relativeUnder(resolved, camel::utils::pathFromUtf8(root.root), relative)) {
             return "@" + root.label + "/" + relative;
         }
     }
@@ -1164,10 +1215,19 @@ std::string Context::moduleIdentity(const camel::core::module::Module &module) c
     return "@file/" + camel::utils::genericPathToUtf8(resolved.filename());
 }
 
+void Context::setMainModule(module_ptr_t module) {
+    mainModule_ = module;
+    if (module != nullptr) {
+        ensureModuleIdentity(*module);
+    }
+}
+
 module_ptr_t Context::acceptModule(
     module_ptr_t module, const std::string &resolvedPath, const std::string &importName) {
     if (!module)
         return nullptr;
+    // A module is registered here: its identity is computed once, now, and kept on the module.
+    ensureModuleIdentity(*module);
     EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
         "Context",
         "Module '{}' loaded from file '{}'.",
@@ -1302,6 +1362,10 @@ void Context::setModuleSearchPaths(std::vector<std::string> roots) {
     // the old list's directory listings (ModuleResolver::setModuleRoots drops them).
     entryConfig_.searchPaths = std::move(roots);
     resolver_.setModuleRoots(entryConfig_.searchPaths);
+    // The context-fixed part of an identity was normalised from the old root list: the next
+    // identity computed names its module by the new one. A module already registered keeps the
+    // identity it was given when it was registered (`Module::identity`).
+    identityPaths_ = IdentityPaths();
 }
 
 std::pair<std::string, bool>

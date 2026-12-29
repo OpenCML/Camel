@@ -129,6 +129,23 @@ class Context : public std::enable_shared_from_this<Context> {
     EntryConfig entryConfig_;
     error::DiagsConfig diagConfig_;
 
+    /// The context-fixed part of a module's identity (see computeModuleIdentity): the entry
+    /// directory, the module roots with the labels they name modules by, and the standard-library
+    /// root the environment names. Normalised once, the first time an identity is computed, and
+    /// read for every module after; a module's own path is the only path normalised per module.
+    struct IdentityRoot {
+        std::string root;
+        std::string label;
+        bool isStdlib = false;
+    };
+    struct IdentityPaths {
+        bool ready = false;
+        std::string entry;
+        std::string stdlibEnv;
+        std::vector<IdentityRoot> roots;
+    };
+    mutable IdentityPaths identityPaths_;
+
     module_ptr_t mainModule_;
     /// The modules loaded from a file, by the canonical path of that file. A module's import
     /// resolves in its own directory first (design principles 14.2), so two modules in different
@@ -234,6 +251,16 @@ class Context : public std::enable_shared_from_this<Context> {
     /// file a name resolved to, so two modules that resolved to different files are two modules
     /// even when they have the same name.
     module_ptr_t moduleAtPath(const std::string &path) const;
+    /// The context-fixed paths of an identity, normalised once (see identityPaths_).
+    const IdentityPaths &identityPaths() const;
+    /// Spells `module`'s identity from its path and `identityPaths()`: the one place the
+    /// root-relative name is formed (`@stdlib/`, `@entry/`, `@<root>/`, `@file/`, `@builtin/`).
+    std::string computeModuleIdentity(const module::Module &module) const;
+    /// Gives `module` its identity if it has none yet: at registration (acceptModule, the prelude,
+    /// the main module) or, for a module that never went through those, on the first ask from
+    /// moduleIdentity. The identity lives on the module (Module::identity) and is computed at most
+    /// once per module.
+    void ensureModuleIdentity(const module::Module &module) const;
     /// Register the module a name resolved to and finish loading it (a `.cmo` as a dynamic
     /// library). Null when there is none. `resolvedPath` is the file the lookup found, which for
     /// a `.cmo` with declarations beside it is not `module->path()`.
@@ -380,7 +407,10 @@ class Context : public std::enable_shared_from_this<Context> {
     /// identities; one module reached through different importers has one identity. The root name
     /// is the root directory's name, with `#n` added after the first root of a repeated name in
     /// search order, and `@stdlib` is the standard-library root (also where `CAMEL_STD_LIB`
-    /// points). A module with no path is a built-in and is named by its module name.
+    /// points). A module with no path is a built-in and is named by its module name. The identity
+    /// is computed once, when the module is registered (a module that never went through
+    /// registration gets it on the first ask), and kept on the module (Module::identity): every
+    /// later read returns that name and does no path work.
     std::string moduleIdentity(const module::Module &module) const;
     /// The entry program's own file, as the host named it; empty when the program was not read from
     /// a file. The entry module's name is this file's name without its extension, which is the name
@@ -527,7 +557,9 @@ class Context : public std::enable_shared_from_this<Context> {
     camel::runtime::BlockPrograms &blockPrograms();
     const ExecutorManager &execMgr() const { return *exeMgr_; }
 
-    void setMainModule(module_ptr_t module) { mainModule_ = module; }
+    /// Sets the entry module and gives it its identity, which is computed once here (an entry
+    /// module is not passed through acceptModule).
+    void setMainModule(module_ptr_t module);
 
     // ---- Type declarations in progress (design principles 14.1) ----------------------------
     // Modules may import each other's types (10.1). A type declaration of one module that

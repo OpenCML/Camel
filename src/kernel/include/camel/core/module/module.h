@@ -220,6 +220,12 @@ class Module : public std::enable_shared_from_this<Module> {
     std::string name_;
     std::string path_;
     context_ptr_t context_;
+    /// The module's identity in its context: the name every module-keyed key spells it by
+    /// (docs/design/modules/modules.cn.md 1.1), computed once when the context registers the
+    /// module and read from here afterwards (`Context::moduleIdentity`). Empty until then; a
+    /// module that never went through registration has it computed on the first ask, which is
+    /// why the stored text is mutable (as `missingHook_` is).
+    mutable std::string identity_;
     /// The types this module declares and exports. A type declaration is the module's own: it
     /// is built once, with the module's construction tree, and means the same in every program
     /// (design principles 14.1, types). Entities are NOT kept here: an exported function or
@@ -284,6 +290,13 @@ class Module : public std::enable_shared_from_this<Module> {
 
     const std::string &name() const { return name_; }
     const std::string &path() const { return path_; }
+    /// The identity the context computed for this module (see identity_); empty until the context
+    /// registers the module or first asks for the identity of a module it did not register.
+    const std::string &identity() const { return identity_; }
+    /// Sets the identity, once: the context writes it when the module is registered (or on the
+    /// first ask for a module it did not register); every reader calls identity() and never
+    /// writes. Const because that first ask is a const read of the module.
+    void setIdentity(std::string identity) const { identity_ = std::move(identity); }
     /// The context this module was loaded in: the programs, the operator table, and the
     /// diagnostics configuration everything read from the module is written against.
     const context_ptr_t &context() const { return context_; }
