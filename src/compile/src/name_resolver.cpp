@@ -25,9 +25,13 @@
 
 #include "camel/compile/gir/value_entity.h"
 #include "camel/compile/semantic_recorder.h"
+#include "camel/core/context/context.h"
+#include "camel/core/module/module.h"
 #include "camel/core/operator.h"
+#include "camel/core/ref.h"
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/typevar.h"
+#include "camel/parse/ast/rule_match.h"
 #include "camel/utils/type.h"
 #include "core/module/entity_internal.h"
 
@@ -674,3 +678,67 @@ Builder::ValueLookup Builder::resolveValueName(
 }
 
 } // namespace camel::compile::gir
+
+namespace camel::compile {
+
+using camel::parse::ast::RuleMatchShape;
+
+namespace {
+
+const RuleMatchShape *
+ruleShapeInModule(const camel::core::module::Module &module, const std::string &name) {
+    if (name.empty()) {
+        return nullptr;
+    }
+    const std::string identity =
+        module.context() != nullptr ? module.context()->moduleIdentity(module) : module.name();
+    return camel::parse::ast::findRuleMatchShape(identity, name);
+}
+
+/// The shape of `name` in the module `name` imports: the name's binding decides the module it
+/// stands for and the name the rule carries there (a prefix import answers `lib::rule`, a named
+/// import the name it binds). No import answering `name` means no rule outside the module.
+const RuleMatchShape *
+importedRuleShape(const camel::core::module::Module &module, const std::string &name) {
+    if (name.empty()) {
+        return nullptr;
+    }
+    const auto source = module.importedSource(Reference(name));
+    if (!source.has_value() || source->first == nullptr) {
+        return nullptr;
+    }
+    const RuleMatchShape *shape = ruleShapeInModule(*source->first, source->second.toString());
+    if (shape != nullptr) {
+        return shape;
+    }
+    return ruleShapeInModule(*source->first, source->second.ident());
+}
+
+} // namespace
+
+const RuleMatchShape *
+ruleShapeInScope(const camel::core::module::Module &module, const std::string &written) {
+    if (written.empty()) {
+        return nullptr;
+    }
+    // The module's own rules first, then the rules its imports bind the name to.
+    if (const RuleMatchShape *shape = ruleShapeInModule(module, written)) {
+        return shape;
+    }
+    if (const RuleMatchShape *shape = importedRuleShape(module, written)) {
+        return shape;
+    }
+    // A name written with a path no import of the module answers stands for the rule its last part
+    // names in the module's scope, as the table answered such a name before the module was asked.
+    const size_t split = written.rfind("::");
+    if (split == std::string::npos) {
+        return nullptr;
+    }
+    const std::string shortName = written.substr(split + 2);
+    if (const RuleMatchShape *shape = ruleShapeInModule(module, shortName)) {
+        return shape;
+    }
+    return importedRuleShape(module, shortName);
+}
+
+} // namespace camel::compile

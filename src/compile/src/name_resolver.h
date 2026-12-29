@@ -18,8 +18,16 @@
 #include "camel/core/source/ids.h"
 #include "name_layers.h"
 
+namespace camel::core::module {
+class Module;
+}
+
 namespace camel::core::type {
 class FunctionType;
+}
+
+namespace camel::parse::ast {
+struct RuleMatchShape;
 }
 
 namespace camel::compile {
@@ -66,5 +74,13 @@ joinedName(const std::vector<std::string> &path, size_t depth, const std::string
     }
     return out + name;
 }
+
+/// The `Match<rule>` shape a written rule name names in the scope of `module`: a rule the module
+/// declares, a rule one of its imports binds the name to, and -- as the shape table always
+/// answered -- a rule written with a `::` path that no import answers, asked by its last part.
+/// nullptr when no rule in the module's scope has that name. A rule name is a name of one module,
+/// so two modules of one name answer their own rules.
+const camel::parse::ast::RuleMatchShape *
+ruleShapeInScope(const camel::core::module::Module &module, const std::string &written);
 
 } // namespace camel::compile
