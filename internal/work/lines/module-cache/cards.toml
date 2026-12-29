@@ -4,20 +4,9 @@ do = "§3.1 产出封闭（一）常量与类型：①图常量区只留一个�
 done = "analysis 与 opt 能写能读；含 Graph[] 运行值字面量的单位（opt 的匿名 lambda 模板与同写法用户模块）可缓存、p_opt 不再因 graph 静态常量重编（读数）；标准库各单位交出零诊断；开关缓存输出逐字同；报首次查出多少处各哪种；规则 29/30；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1116"
-do = "读记录开销（D-1229-57 卡三，after 1115，并 932）：记录只读一次、二进制作、按需解码；mtime 与大小没变不重算内容散列（cache.cn.md §4）；空程序 prelude 热编译 ≤ 关一半；五程序 15 中位不慢于关；点名前后逐项毫秒。"
-done = "记录只读一次、二进制、按需解码；未变不重算内容散列；空程序 prelude 热编译 ≤ 关一半；五程序 15 中位不慢于关；点名前后毫秒；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-after = ["C-1216-1115"]
-
-[[card]]
 id = "C-1216-1128"
 do = "D-1229-109 补 968 写侧（记录带事实、不改 claim/graft）：①所有声明行写事实 ②规则生成边函数推出类型记入「推出的事实」（与普通函数同格）③prelude 算子行带签名/from/URI ④泛型/重载按组首次查名才解析；先①③再④、②跟①；全行带事后删「缺事实回源码」路、写侧缺事实按内部错误、读不全旧缓存按未命中；1115 甲-2 ③落点后动码。"
 done = "p_opt/p_rules/p_multi 热命中单位词法、语法、检查、建树四段为 0（④按名查的逐个列出）；报关与热 CPU 毫秒与负载；p_multi 7 命中 565 对 565 讲清钱花在哪；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
-id = "C-1216-1131"
-do = "导出视图：ProgramExports::forEachExportedEntity 每单位重建（p_opt 40.3 ms、段 133.1 的 30%）→ 接口定稿时建一次存模块上、导入方读同一份；与 1115 同碰多则排 1115 后。"
-done = "p_opt 热跑 forEachExportedEntity/导出视图段 40.3 ms 降到可忽略并给新分账；导出结果逐例与改前相同；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；读数对届时表。"
 
 [[card]]
 id = "C-1216-1135"
