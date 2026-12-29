@@ -2434,3 +2434,7 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - 下面就是 **398**（带 1116+1131+1162）。
 
 ## 2026-12-30T02:12+08:00 关卡 C-1216-1175（49e120642d）：测试工具误判，非代码：jit 重跑 10.93 s exit 0、stdout 全对，却与 nvm 首跑被杀的读数比（旧重跑波次同波并行）；工具修在 9a19996ec6、49e120642d 并入尖，同装该例绿。
+
+## 2026-12-30T03:34+08:00 1167 run 4：prl_jit 跨图 callee 3 条既坏（基线同样坏）→ 加 known_fail、开 C-1216-1181；1180 由决策者修在 fsh-dev
+- **1167 run 4**（`20261230_023719_14624_aq6f`，`089c906a0c@bd67625a45`）：112 格 109 pass / 3 fail，ast-hashes exit 0；3 fail 全 `prl_jit` callee 故障探针（`jit_faults.compiled_callee.prl_jit`、`frameless_callee.prl_jit`、`compiled_callee_of_interpreter.prl_jit`；exit=1 与诊断行列对；其余 5 后端 7 探针 + 4 `.compiled` 47 格、integer_widths 66/66 全绿）。基线 `~/retained/promotion/017bda34bd…` 无修改跑：prl_jit 与 jit 输出逐例相同（全坏）→ 既坏；修后 jit 7/7、prl_jit 同图 4/7 转绿，跨图 callee 3 例 caller 余下链仍丢（prl 链故障范围 + jit 驱动）。裁：甲——3 条加 `known_fail = ["prl_jit"]`（owner `lane-defects`＋现象，reason 点到 `src/stdlib/std/prl/handoff.cpp`），另开 **C-1216-1181** 记这个既有缺陷；`known_fail_ends_when` prints 照原文。之后 `-NoBuild -Changed -Tier fast` 与 `jit_framed` 点名在新尖上直接起。
+- **1180**：决策者已修，推在 fsh-dev `eb731d3c8e`（不是代码错：用例还按旧文字格式解析记录，记录早已是二进制；改经共用 `unit-cache-record.mjs` 读字段，用例从 `test/tools` 挪到 `test/cases` 由计划跑；2 文件）。走快车道进尖后由空车道点名跑 `compile.module_cache_array_read`：12 项全过 → 关 1180、删卡表行；「read tensor」两项仍不过 → 代码的事，照 1180 查。
