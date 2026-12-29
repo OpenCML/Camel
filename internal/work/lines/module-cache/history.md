@@ -660,3 +660,6 @@
 ## 2026-12-29T13:12+08:00 1116 事实路试装证据 → 裁 (A)（报决策者）；1040 等 1088、1045 尾段
 - lane-kernel-tidy 实测（现安装 `4ba9b3ff66`=3bea24fd2b，probe-lib 两函数）：事实路在声明期就试装体（`builder_cache.cpp:4689-4726` `ensureRootGraph`+`trialLoadCachedBody`；两函数 lib 今天 `cache.hit lib (decls=0/2)` 事实声明）；readback 三例今天为「事实 decline→行路→回源」已绿；采纳期才拒的事实单位（被改写容器）已声明/冻结、无源树、无重声明/重绑，`ModuleCacheBodyMissing`（program.cpp:2794-2802）是 diagnostics.md:3495 Error。裁 (A)：保留硬错与试装不动；按需解码=记录分段+行路/源路/体到采纳才解；「真未命中回源码」计数 profile 可见、正常命中=0；readback 期望不动、规则 29 写无；(B) 另开卡。只读一次部分可先落笔，其余码等 1115 落点。
 - 1040：1089 已落（批 24），②③ 与不碰 `appendStaticConstant`/`readStaticConstant` 段现在做；① 余下等 1088 落点。1045：补树级整检查后交回；交回后 lane 接 1114（red-tests，after 1086 已落）。
+
+## 2026-12-29T13:20+08:00 1116：先量事实路试装开销再定（D-1229-113）
+- 决策者：硬错留、不做 B 同意；但试装不动不能先定。先量 p_empty/p_multi/p_opt 热跑 `builder_cache.cpp:4689–4726` 试装 CPU 毫秒、解了几体、后来真采纳几体；多数未采纳或 ≥5% 热跑 → 声明期只核校验和/版本/分段边界/计数，体到采纳才解（校验和过而体坏=内部错 `ModuleCacheBodyMissing`）；readback 三例若是「容器改写但校验和仍对」的人为态 → 便宜判提前、其余期望硬错并逐条写原文/新文/依据；几乎不花时间就照 A 记数。量完先报数。

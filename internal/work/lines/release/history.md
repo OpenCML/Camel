@@ -1094,3 +1094,8 @@
 - **1116 默认 A**（报决策者）：保留 `ModuleCacheBodyMissing` 与事实路声明期试装（builder_cache.cpp:4689-4726 实测试装；readback 三例今天经事实 decline→行路→回源已绿；采纳期才拒的事实单位无源树、无重声明/重绑，diagnostics.md:3495 记为 Error）；按需解码=记录分段（二进后无 hex/行扫）+ 行路/源路/待查行单位体到采纳才解；「真未命中回源码」计数在 profile 可见、正常命中=0；(B) 删硬错+回源重编属设计变更另列。
 - **1120 默认 A1**（报决策者）：现树无遍能得「有名字 loopSum 图==手写展开」——Camel 路折不进 `last_or`（B 不做）、C++ `std::opt` 把 loopSum 内联进 main（图名消失）且不折运行时序列读；故 8 图断言改看删路后真实图（`std::gir`：静态 loop 图=展开+`std:op/fill`+`last_or` 调用、无 SLOOP 特判），值断言加 `std::opt` 执行对拍手写展开；新规则族照做（`sequence_use` 导出 + `opt::fold` 规则族 last_arr/is_empty_arr/len_arr/idx_arr 常量；first/last_or 差写字回）。lane-fmt 124 行 8 图断言事实与选项见其消息（A1/A2/A3）。
 - 落后数（对现尖）：1099 78、1115 19、1029 38、1106 58、1088 80 → 均 <100 不换底（1115 因工具 stale 才换）；**1114** 待 lane 空出（prl-each 交回 1045 后）。
+
+## 2026-12-29T13:20+08:00 D-1229-113：1116 先量试装开销再定、1120 落地条件与具体名规则实测；1127 不换底
+- **1116**（lane-kernel-tidy）：硬错留、不做 B 同意，但「事实路试装不动」不能先定。先量 p_empty/p_multi/p_opt 热跑 `builder_cache.cpp:4689–4726` 试装 CPU 毫秒、解了几体、后来真采纳几体；多数未采纳或 ≥ 热跑 5% → 声明期只核校验和/版本/分段边界/计数、体到采纳才解（校验和过而体坏=内部错 → `ModuleCacheBodyMissing`）；readback 三例若靠「容器改写但校验和仍对」的人为态，先便宜判提前、其余改期望硬错并逐条写原文/新文/依据；几乎不花时间就照 A 报数。量完先报数。
+- **1120**（lane-fmt，1129 之后）：断言看删路后真实图同意；落地条件：默认 `std::opt` 后 `(static loop …)->last_or<初值>` 不多留运行时建的数组、已展开程序不变慢，由已有 `sequence_use` 那遍认定长字面序列、不新写按名特例；做不到先不删特判并写缺哪步。另须补具体名规则 `last_or<d>(xs) => …`（d 规则形参，常量/运行期值各一次）实测原文与代码行——此前只给了形参 `h(x)` 的匹配证据（written 匹配 730-735），不能代替。
+- **1127**（lane-frontend-typing）：代码已做完未提交（BodyReader 移 body_reader.h、ambientClauseOfBody 删、规则两侧改问它、深 4 换正在读函数表遇自身停、新用例 err_rule_rhs_closure_let_prints + rules.plan 条目）；裁不换底（落后 <100、上游 1089/1086 碰两文件但不在其区段、merge-tree 对现尖 rc=0 即可）；读数对 391 表、提交在 1127 枝、1111 枝 ref 不动（1111 已在批 25）。
