@@ -636,3 +636,9 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - lane-rule-engine-b：枝 `lane/C-1216-878-daily-slow-auto@7ff421ccf59a`（树净）；promote publish 46/46、daily-all 24/24、slow-reds 29/29、插件 13/13、self-check 11 files/0 failed、guards 0/0、AST 0 stale、traces 0、doc-links 0、internal 299 files/84983 lines；merge-tree 对 `e446edeb19` rc=0。**裁**：① 不换底——留 `7ff421ccf59a` 作 pin；批 28 pin 时按当刻尖核 merge-tree（现 rc=0；若当刻落后 >100 或有冲突再换底并重跑必要自测）。② 今日 `935fe06ca0` 的整树两趟真读数**等新会话**：先由新会话补完今天整树第二趟（cappedRows 525 名）＋合表＋落 `2026-12-29-daily-all-935fe06ca0-*` 记录，878 再据该记录做/补读数；**现在不起**。收尾期间待命。；**新卡 C-1216-1136**（tools）：取消路径未清 host checkout 的 `out/latest` 符号链接（run `44776-20261229150038`、`736-20261229152324` 取消后仍在）→ 下次 `-NoBuild` 走 mtime 守卫 exit=4；取消时按正常退出清（只 unlink、retained 不动）；自测覆盖。另：runner 的 `-Entry` 只过滤不改序（`run-tests.mjs#executePlans` 按 plan/test 序），串行用例（`parallel=false`、要全宽许可）排在 -Entry 里会队头卡死全队——属元层（决策者侧），已报。
 
 ## 2026-12-29T19:15+08:00 关卡 C-1216-878（93baa30a91）：快车道落 93baa30a91f0（lane/C-1216-878-daily-slow-auto @b6dddd07e043，no compile，第二父 78db72a1ba）
+
+## 2026-12-29T23:15+08:00 C-1216-1136 交回（lane-p6-audit；枝 25134fda77，底 0705a42fa9）
+- 2 文件 +165/-4：camel-remote.ps1（guard 加 orphan_drop_out_link；run 顶写 note、两处建链写 note、orphan_watch/orphan_end/-Cancel 两分支四处清；只 unlink 符号链接不动 target/retained）+ 测试；树净；merge-tree 对 bef9111650 rc=0。
+- 复现（改前）：取消残留 out/latest → 下一 -NoBuild exit 4（-NoBuild refused: ... newer than out/latest/bin/camel, state=build-not-requested）。修后：取消 run 61004_n3nt 清链接（kept 在、scratch/锁清、exit 10）；紧接正常 -NoBuild run 65984_ylu5 无拒绝、check-doc-links exit 0、RUN_EXIT=0、TREE_STATE=clean、out/ 无 latest。
+- 自测 51 检 2 失败皆既有计时用例（I i_gone 已知基线、A 负载下 4.2–5.0 s vs 6 s 窗口，隔离 3/3 过；未改既有用例/窗口）；run-script 33/0、retained-install 37/0、args 183/0、run 81/0、attach 18/0；guards 0、traces 0、diff-check 净。
+- 改运行链路 → fast-lane 批推前在合并树跑不带计划最小运行（按 lane 四点清单核）。
