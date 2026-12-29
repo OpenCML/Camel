@@ -83,8 +83,11 @@
 #include "candidate_source.h"
 #include "capture_analysis.h"
 #include "capture_origin.h"
+#include "checker_helpers.h"
 #include "condition_oracle.h"
 #include "const_oracle.h"
+#include "enum_construction.h"
+#include "field_tag_uses.h"
 #include "field_tags.h"
 #include "generic_function_value.h"
 #include "generics.h"
@@ -119,8 +122,6 @@ using camel::core::error::SemanticDiag;
 using camel::core::type::ArrayType;
 using camel::core::type::TupleType;
 
-namespace {
-
 using camel::core::type::EnumDecl;
 using camel::core::type::EnumType;
 using camel::core::type::EnumVariant;
@@ -132,230 +133,7 @@ using camel::core::type::VariantShape;
 
 namespace loops = loop_types;
 
-/// A type the stage can read as it is written: no type variable (which an instance binds), no
-/// unresolved `typeof`, and no type function left to apply. Everything else is checked by the
-/// stage that knows the instance or the operand.
-bool isConcrete(Type *type) {
-    return type != nullptr && !camel::core::type::containsTypeVar(type) &&
-           !camel::core::type::containsTypeCall(type) && !gct::hasTypeOfPlaceholder(type);
-}
-
-/// Whether two ordered binding lists name the same type variables with the same types.
-bool sameTypeBindings(
-    const camel::core::type::type_bindings_t &left,
-    const camel::core::type::type_bindings_t &right) {
-    if (left.size() != right.size()) {
-        return false;
-    }
-    for (size_t i = 0; i < left.size(); ++i) {
-        if (left[i].first != right[i].first ||
-            !camel::core::type::typeEquals(left[i].second, right[i].second)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/// The type a `try` block's exit has (`Builder`'s `tryBlockExitType`, builder_helpers.h): a stream
-/// body's fallible result, an already-fallible tuple, or the body's value boxed as fallible.
-Type *tryBlockExitType(Type *bodyResult) {
-    if (bodyResult == nullptr) {
-        return nullptr;
-    }
-    if (camel::core::type::asStreamType(bodyResult) != nullptr) {
-        return camel::execute::faultIsolationResultType(bodyResult);
-    }
-    if (bodyResult->code() == TypeCode::Tuple &&
-        tt::as_ptr<camel::core::type::TupleType>(bodyResult)->isFallible()) {
-        return bodyResult;
-    }
-    return camel::core::type::TupleType::fallible(bodyResult);
-}
-
-/// Whether a position of this type takes no value (the graph builder's `isVoidGraphExitType`).
-bool takesNoValue(Type *type) { return type == nullptr || type->code() == TypeCode::Void; }
-
-/// The `null` literal the graph builder compares a name with (`Builder::isNullLiteral`).
-bool isNullLiteral(const gct::node_ptr_t &expr) {
-    return expr != nullptr && expr->type() == gct::NodeKind::DATA && expr->data() != nullptr &&
-           expr->data()->type() != nullptr && expr->data()->type()->code() == TypeCode::Void;
-}
-
-bool isLogicalPick(const gct::node_ptr_t &expr, gct::BranchKind kind) {
-    return expr != nullptr && expr->type() == gct::NodeKind::PICK && expr->branchKind() == kind;
-}
-
-/// The subscript operator's own reference (`Builder`'s `isSubscriptOperatorNode`): the DREF the
-/// compiler makes for the group, not a name a program declared.
-bool isSubscriptOperatorNode(const gct::node_ptr_t &node) {
-    return node != nullptr && node->type() == gct::NodeKind::DREF &&
-           camel::core::isSubscriptOperatorGroup(node->name());
-}
-
-/// Whether `node` is an element of a place (`v[i]` in `v[i] = e`): the LINK a subscript makes,
-/// with three words, its first the subscript's operator word (`Builder::isElementPlace`).
-bool isElementPlace(const gct::node_ptr_t &node) {
-    return node != nullptr && node->type() == gct::NodeKind::LINK && node->size() == 3 &&
-           isSubscriptOperatorNode(node->at(0));
-}
-
-/// The right side of the `&&` / `||` branch `pick` (see `GCT::BranchKind` for its layout).
-gct::node_ptr_t rightSideOf(const gct::node_ptr_t &pick) {
-    if (pick == nullptr || pick->size() < 3) {
-        return nullptr;
-    }
-    const bool isAnd               = pick->branchKind() == gct::BranchKind::LogicalAnd;
-    const gct::node_ptr_t &armCase = pick->at(isAnd ? 1 : 2);
-    if (armCase == nullptr || armCase->size() == 0) {
-        return nullptr;
-    }
-    const gct::node_ptr_t &exec = armCase->at(0);
-    if (exec == nullptr || exec->size() == 0) {
-        return nullptr;
-    }
-    return exec->at(0);
-}
-
-/// `expr` as the comparison of a name with `null`, in either order (`Builder::nullTestOf`).
-bool nullTestOf(const gct::node_ptr_t &expr) {
-    if (expr == nullptr || expr->type() != gct::NodeKind::LINK || expr->size() != 3 ||
-        expr->at(0) == nullptr || expr->at(0)->type() != gct::NodeKind::DREF) {
-        return false;
-    }
-    const std::string &op = expr->at(0)->name();
-    if (!camel::core::isEqualityOperatorGroup(op) && !camel::core::isInequalityOperatorGroup(op)) {
-        return false;
-    }
-    const bool nullFirst                = isNullLiteral(expr->at(1));
-    const gct::node_ptr_t &subject      = expr->at(nullFirst ? 2 : 1);
-    const gct::node_ptr_t &comparedWith = expr->at(nullFirst ? 1 : 2);
-    return isNullLiteral(comparedWith) && subject != nullptr &&
-           subject->type() == gct::NodeKind::DREF;
-}
-
-/// Whether a condition compares a name with `null` anywhere under `&&`, `||` and `!`
-/// (`Builder::collectNullTests`): such an `if` takes the condition-pick path, where its condition
-/// is not the `bool` position of an ordinary `if`.
-bool conditionTestsNull(const gct::node_ptr_t &expr) {
-    if (expr == nullptr) {
-        return false;
-    }
-    if (nullTestOf(expr)) {
-        return true;
-    }
-    if (expr->type() == gct::NodeKind::LINK && expr->size() == 2 && expr->at(0) != nullptr &&
-        expr->at(0)->type() == gct::NodeKind::DREF &&
-        camel::core::isNegationOperatorGroup(expr->at(0)->name())) {
-        return conditionTestsNull(expr->at(1));
-    }
-    if (isLogicalPick(expr, gct::BranchKind::LogicalAnd) ||
-        isLogicalPick(expr, gct::BranchKind::LogicalOr)) {
-        return conditionTestsNull(expr->at(0)) || conditionTestsNull(rightSideOf(expr));
-    }
-    return false;
-}
-
-/// Whether a written name is a compiler-made operator's name (`Builder::isOperatorName`): an
-/// overloadable operator group's name is `isOverloadableOperatorGroup`'s, and this is the wider
-/// `__name__` shape the builder keeps for the operators it reads by id.
-bool isOperatorName(const std::string &name) {
-    return name.size() > 4 && name.starts_with("__") && name.ends_with("__");
-}
-
-/// The namespace path a written name states (`A::B::x` -> `A`, `B`): the parts before its own.
-std::vector<std::string> pathOfName(const std::string &name) {
-    std::vector<std::string> path;
-    size_t start = 0;
-    for (size_t at = name.find("::"); at != std::string::npos; at = name.find("::", start)) {
-        path.push_back(name.substr(start, at - start));
-        start = at + 2;
-    }
-    if (start == 0 || start > name.size()) {
-        path.clear();
-    }
-    return path;
-}
-
-/// Whether a function node writes type parameters at its head: the shape a generic function
-/// *value* has (a rest or `constas` function is a template too, but only a headed template names
-/// a value that a container of generic functions can hold).
-bool functionHasHeadTypeParams(const gct::Node *func, const gct::Tree *tree) {
-    return func != nullptr && func->type() == gct::NodeKind::FUNC && tree != nullptr &&
-           tree->headTypeParamsOf(func) != nullptr;
-}
-
-/// Whether a function node is a template by its written shape: type parameters at its head, a
-/// rest / `constas` / `with`-pack parameter, or a type variable its declared signature keeps.
-/// `declared` is the signature type the caller reads the node by. The fourth shape, a
-/// resource-generic function (`isResourceGenericTemplate`), is not a written shape: such a body
-/// is checked at its declaration (`functionSignatureStatedHere` keeps it here), while the name
-/// table and the graph builder read it as a template of the name.
-bool functionIsTemplateShape(const gct::Node *func, const gct::Tree *tree, Type *declared) {
-    if (func == nullptr) {
-        return false;
-    }
-    if (functionHasHeadTypeParams(func, tree)) {
-        return true;
-    }
-    if (auto *signature = camel::core::type::asFunctionType(declared);
-        signature != nullptr &&
-        (signature->hasRest() || signature->hasConstas() || signature->hasWithRest())) {
-        return true;
-    }
-    return declared != nullptr && camel::core::type::containsTypeVar(declared);
-}
-
-/// Whether a function's written signature is stated here: a concrete function type with no rest,
-/// `constas`, `with`-pack parameter and no headed type parameters. A signature that is not stated
-/// here is walked at its instances (a template) or read by the graph builder from the declaration
-/// itself; the sites that ask this question are the ones that walk a body or state a value type.
-bool functionSignatureStatedHere(
-    const camel::core::type::FunctionType *funcType, Type *declared, const gct::Tree *tree,
-    const gct::Node *func) {
-    return funcType != nullptr && isConcrete(declared) && tree != nullptr &&
-           tree->headTypeParamsOf(func) == nullptr && !funcType->hasRest() &&
-           !funcType->hasConstas() && !funcType->hasWithRest();
-}
-
-/// Answers a `match type` guard that is a `constas` bool parameter of the instance being checked.
-/// A result type the declaration writes with such a guard (`ShapeOf<T, const pair>`) waits for
-/// the value the call binds; the builder already folds that guard with its scope, and this gives
-/// the checker the same answer while it settles the result type, without running a function.
-class ConstasGuardScope {
-  public:
-    explicit ConstasGuardScope(const std::map<std::string, camel::core::type::TypeValue> &values)
-        : previous_(camel::core::type::typeCaseGuardEvaluator()) {
-        camel::core::type::typeCaseGuardEvaluator() =
-            [&values, previous = previous_](
-                const std::shared_ptr<const camel::core::type::TypeCaseGuard> &guard,
-                camel::core::type::Type *subject,
-                const camel::core::type::type_bindings_t &bindings) -> std::optional<bool> {
-            if (guard != nullptr) {
-                std::string_view text(guard->text);
-                while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) {
-                    text.remove_prefix(1);
-                }
-                while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) {
-                    text.remove_suffix(1);
-                }
-                const auto found = values.find(std::string(text));
-                if (found != values.end() &&
-                    found->second.kind == camel::core::type::TypeValue::Kind::Bool) {
-                    return found->second.truth;
-                }
-            }
-            return previous ? previous(guard, subject, bindings) : std::nullopt;
-        };
-    }
-    ~ConstasGuardScope() { camel::core::type::typeCaseGuardEvaluator() = std::move(previous_); }
-    ConstasGuardScope(const ConstasGuardScope &)            = delete;
-    ConstasGuardScope &operator=(const ConstasGuardScope &) = delete;
-
-  private:
-    camel::core::type::TypeCaseGuardEvaluator previous_;
-};
-
-} // namespace
+using namespace checker_helpers;
 
 struct TypeChecker::Impl {
     /// The checker's private overlay. A node of another tree (a body read on demand walks nodes
@@ -4465,14 +4243,6 @@ struct TypeChecker::Impl {
         return false;
     }
 
-    static BindingRef bindingRecord(BindingRef::Kind kind, const void *declaration, bool writable) {
-        BindingRef record;
-        record.kind        = kind;
-        record.declaration = declaration;
-        record.writable    = writable;
-        return record;
-    }
-
     /// The binding a name written in `written` resolves to, when it is a local declaration: the
     /// local value chain first (a local template or function of the name stops the lookup with no
     /// binding), then the module's top-level values under the module-level name.
@@ -7205,102 +6975,6 @@ struct TypeChecker::Impl {
                camel::core::type::asFunctionType(recordedTypeOf(argument)) != nullptr;
     }
 
-    /// A function type with the same parameters and no exit, for a lambda whose position's exit
-    /// is a type variable the lambda's body has to settle: the body is walked against the known
-    /// parameters and its own exit is read, then the call is fitted again with that exit.
-    static FunctionType *functionTypeWithoutExit(const FunctionType *source) {
-        if (source == nullptr || source->hasRest() || source->hasConstas() ||
-            source->hasWithRest()) {
-            return nullptr;
-        }
-        camel::core::type::FunctionTypeFactory factory;
-        factory.setHasCompileInfo(source->hasArgNames());
-        factory.setResources(source->resources());
-        const size_t withCount = source->withTypesCount();
-        for (size_t i = 0; i < withCount; ++i) {
-            const std::string name =
-                i < source->argNamesCount() ? std::string(source->argNameAt(i)) : std::string();
-            factory.addWithArg(
-                name,
-                source->withTypeAt(i),
-                source->withIsVarAt(i),
-                source->withNeedsCompileTimeAt(i));
-        }
-        for (size_t i = 0; i < source->normTypesCount(); ++i) {
-            const size_t index     = withCount + i;
-            const std::string name = index < source->argNamesCount()
-                                         ? std::string(source->argNameAt(index))
-                                         : std::string();
-            factory.addNormArg(name, source->normTypeAt(i), source->normIsVarAt(i));
-        }
-        FunctionType *built = factory.build();
-        return built != nullptr && isConcrete(built) ? built : nullptr;
-    }
-
-    static FunctionType *functionTypeWithExit(const FunctionType *source, Type *exit) {
-        if (source == nullptr || exit == nullptr || source->hasRest() || source->hasConstas() ||
-            source->hasWithRest()) {
-            return nullptr;
-        }
-        camel::core::type::FunctionTypeFactory factory;
-        factory.setHasCompileInfo(source->hasArgNames());
-        factory.setResources(source->resources());
-        factory.setExitType(exit);
-        const size_t withCount = source->withTypesCount();
-        for (size_t i = 0; i < withCount; ++i) {
-            const std::string name =
-                i < source->argNamesCount() ? std::string(source->argNameAt(i)) : std::string();
-            factory.addWithArg(
-                name,
-                source->withTypeAt(i),
-                source->withIsVarAt(i),
-                source->withNeedsCompileTimeAt(i));
-        }
-        for (size_t i = 0; i < source->normTypesCount(); ++i) {
-            const size_t index     = withCount + i;
-            const std::string name = index < source->argNamesCount()
-                                         ? std::string(source->argNameAt(index))
-                                         : std::string();
-            factory.addNormArg(name, source->normTypeAt(i), source->normIsVarAt(i));
-        }
-        return factory.build();
-    }
-
-    /// A function type with the given resource clause and everything else of `source`: the clause
-    /// a rule side's own body states, made the result type the side answers for the comparison
-    /// with the other side (design principles 3.3).
-    static FunctionType *functionTypeWithResources(
-        const FunctionType *source, const camel::core::sem::ResourceSignature &resources) {
-        if (source == nullptr || source->hasRest() || source->hasConstas() ||
-            source->hasWithRest()) {
-            return nullptr;
-        }
-        camel::core::type::FunctionTypeFactory factory;
-        factory.setHasCompileInfo(source->hasArgNames());
-        factory.setResources(resources);
-        if (source->hasExitType()) {
-            factory.setExitType(source->exitType());
-        }
-        const size_t withCount = source->withTypesCount();
-        for (size_t i = 0; i < withCount; ++i) {
-            const std::string name =
-                i < source->argNamesCount() ? std::string(source->argNameAt(i)) : std::string();
-            factory.addWithArg(
-                name,
-                source->withTypeAt(i),
-                source->withIsVarAt(i),
-                source->withNeedsCompileTimeAt(i));
-        }
-        for (size_t i = 0; i < source->normTypesCount(); ++i) {
-            const size_t index     = withCount + i;
-            const std::string name = index < source->argNamesCount()
-                                         ? std::string(source->argNameAt(index))
-                                         : std::string();
-            factory.addNormArg(name, source->normTypeAt(i), source->normIsVarAt(i));
-        }
-        return factory.build();
-    }
-
     /// Walk a lambda whose position leaves its exit to the body: the known parameter types are
     /// completed from the position, the body is walked, and its exit is written back on the
     /// lambda. The call is then fitted again so the result type the position's type variable
@@ -8170,13 +7844,6 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// A name's last segment: the generated side functions and their maker's references are
-    /// written unqualified, while a side under a namespace carries the namespace in its name.
-    static std::string lastSegmentOf(const std::string &name) {
-        const size_t at = name.rfind("::");
-        return at == std::string::npos ? name : name.substr(at + 2);
-    }
-
     /// A rule's two sides are two writings of one value, so an ordinary rule's sides answer one
     /// result type. A side written as one operator or one call is the left side a rule can be
     /// filed under; a left side of any other shape is the graph builder's `RuleLeftIsNotAnOperator`
@@ -8670,7 +8337,8 @@ struct TypeChecker::Impl {
         }
         if (node->size() > 1 && node->at(0) != nullptr &&
             node->at(0)->type() == gct::NodeKind::DREF) {
-            if (const auto variant = enumVariantOfName(node->at(0)->name()); variant.has_value()) {
+            if (const auto variant = enumVariantOfName(names, module, node->at(0)->name());
+                variant.has_value()) {
                 if (variant->variant->shape != VariantShape::Unit) {
                     walkEnumConstruction(node, place, *variant);
                 }
@@ -9186,77 +8854,6 @@ struct TypeChecker::Impl {
         requestInstanceAtUse(site, resolution);
     }
 
-    struct EnumVariantInfo {
-        EnumType *type             = nullptr;
-        size_t tag                 = 0;
-        const EnumVariant *variant = nullptr;
-    };
-
-    /// `Shape::Circle` as the variant of a type this module declares or imports. A qualified name
-    /// whose prefix is not a type, or whose short name is not a variant, is not construction.
-    std::optional<EnumVariantInfo> enumVariantOfName(const std::string &written) const {
-        const size_t last = written.rfind("::");
-        if (last == std::string::npos || last == 0 || last + 2 >= written.size()) {
-            return std::nullopt;
-        }
-        const std::string prefix    = written.substr(0, last);
-        const std::string shortName = written.substr(last + 2);
-        Type *resolved              = nullptr;
-        if (const name::ModuleNames *table = names.find(&module); table != nullptr) {
-            if (const auto found = table->types.find(prefix); found != table->types.end()) {
-                for (const name::Declaration *declaration : found->second) {
-                    if (declaration == nullptr || declaration->node == nullptr ||
-                        declaration->node->size() == 0 || declaration->node->at(0) == nullptr) {
-                        continue;
-                    }
-                    resolved = declaration->node->at(0)->dataType();
-                    if (resolved != nullptr) {
-                        break;
-                    }
-                }
-            }
-        }
-        if (resolved == nullptr) {
-            if (const auto imported = module.getImportedType(Reference(prefix));
-                imported.has_value()) {
-                resolved = *imported;
-            }
-        }
-        if (resolved == nullptr) {
-            return std::nullopt;
-        }
-        EnumType *type = camel::core::type::asEnumType(resolved);
-        if (type == nullptr && resolved->code() == TypeCode::TypeFunc) {
-            type = camel::core::type::asEnumType(static_cast<TypeFunctionType *>(resolved)->body());
-        }
-        if (type == nullptr || type->decl() == nullptr || !type->decl()->defined()) {
-            return std::nullopt;
-        }
-        const auto variant = type->decl()->findVariant(shortName);
-        if (!variant.has_value()) {
-            return std::nullopt;
-        }
-        EnumVariantInfo info;
-        info.type    = type;
-        info.tag     = *variant;
-        info.variant = &type->decl()->variants()[*variant];
-        return info;
-    }
-
-    /// The field types a construction's arguments stand in: the instance's when it is known,
-    /// the declaration's written field types otherwise.
-    const std::vector<Type *> &
-    enumFieldTypes(const EnumVariantInfo &info, const EnumType *expected) const {
-        if (expected != nullptr && expected->decl() == info.type->decl() && expected->complete() &&
-            !expected->pending()) {
-            return expected->variant(info.tag).fieldTypes;
-        }
-        if (!info.type->decl()->generic() && info.type->complete() && !info.type->pending()) {
-            return info.type->variant(info.tag).fieldTypes;
-        }
-        return info.variant->fieldTypes;
-    }
-
     /// `Shape::Circle(x)` / `Shape::Rect{...}`: walk each field in the field's type, infer a
     /// generic instance from the fields and the position, and record the construction's type.
     /// No selected declaration is written: construction is not an overload choice.
@@ -9341,7 +8938,7 @@ struct TypeChecker::Impl {
             walkDefaultChild(node->at(i), place);
         }
         const std::string &written = node->name();
-        if (const auto variant = enumVariantOfName(written); variant.has_value()) {
+        if (const auto variant = enumVariantOfName(names, module, written); variant.has_value()) {
             if (variant->variant->shape == VariantShape::Unit) {
                 const EnumDecl *decl = variant->type->decl();
                 EnumType *instance   = nullptr;
@@ -11076,14 +10673,6 @@ struct TypeChecker::Impl {
         walkType(head->dataType());
     }
 
-    /// The name of parameter `index` of `type`, or the spelling its position gives it when the
-    /// signature records none (`arg0`, ...), as a refusal names the parameter.
-    static std::string lambdaArgName(const FunctionType *type, size_t index) {
-        return type->hasArgNames() && index < type->argNamesCount()
-                   ? std::string(type->argNameAt(index))
-                   : std::format("arg{}", index);
-    }
-
     /// A lambda's parameters that left their type unwritten, and a pack its `with` list writes
     /// (`<...ws> (...xs) => ...`), take what they stand for from the function type of the position
     /// the lambda stands in (design principles 7.9). The completion is what the graph builder
@@ -12366,104 +11955,6 @@ struct TypeChecker::Impl {
         return find(root);
     }
 
-    /// The type a tag parameter resolved to in the module that declares the tag, for the type of
-    /// `tags`. Only a value type is readable here: a function, a type parameter and an unresolved
-    /// parameter are not read, and the graph builder refuses a tag argument accordingly.
-    Type *tagParameterType(camel::core::tag::TagId id, size_t index) {
-        if (module.context() == nullptr) {
-            return nullptr;
-        }
-        const camel::core::tag::ParamType *resolved =
-            module.context()->tagParamType(module, id, index);
-        if (resolved == nullptr || resolved->kind != camel::core::tag::ParamTypeKind::Value) {
-            return nullptr;
-        }
-        return resolved->type;
-    }
-
-    struct ResolvedFieldTag {
-        std::string qualified;
-        field_tags::Tag tag;
-        camel::core::data::data_ptr_t value;
-    };
-    struct FieldTagCollection {
-        bool known = false;
-        std::vector<ResolvedFieldTag> tags;
-    };
-
-    void collectFieldTagUse(
-        const gct::TagUse &use, std::vector<ResolvedFieldTag> &tags,
-        std::unordered_set<std::string> &names, std::unordered_set<camel::core::tag::TagId> &seen) {
-        const std::optional<camel::core::tag::TagId> id = camel::compile::gir::resolveTagUse(
-            module,
-            module.context()->programExports(),
-            use.name);
-        if (!id.has_value()) {
-            return; // the graph builder reports the undeclared tag when it reads the facts
-        }
-        const camel::core::tag::Decl *decl = camel::core::tag::get(*id);
-        if (decl == nullptr) {
-            return;
-        }
-        if (decl->isGroup()) {
-            if (!seen.insert(*id).second) {
-                return;
-            }
-            for (const Reference &member : decl->aliases) {
-                gct::TagUse memberUse = use;
-                memberUse.name        = member.toString();
-                collectFieldTagUse(memberUse, tags, names, seen);
-            }
-            return;
-        }
-        if ((decl->on & camel::core::tag::Field) == 0) {
-            return; // the builder reports a tag written where it does not apply
-        }
-        std::vector<field_tags::Argument> arguments;
-        camel::core::data::StructDataFactory argumentRecord;
-        bool argumentsKnown = true;
-        for (size_t i = 0; i < use.args.size(); ++i) {
-            const std::string name =
-                i < decl->params.size() ? decl->params[i].name : std::to_string(i);
-            Type *type = nullptr;
-            if (i < decl->params.size()) {
-                type = tagParameterType(*id, i);
-            } else if (decl->variadic && !decl->params.empty()) {
-                type = tagParameterType(*id, decl->params.size() - 1);
-            } else if (decl->names) {
-                type = Type::String();
-            }
-            if (type == nullptr) {
-                return; // a function or unresolved argument has no readable value here
-            }
-            arguments.push_back(field_tags::Argument{name, type});
-            const gct::node_ptr_t argument = i < use.args.size() ? use.args[i] : nullptr;
-            if (argument != nullptr && argument->type() == gct::NodeKind::DATA) {
-                argumentRecord.add(name, argument->data());
-            } else {
-                argumentsKnown = false;
-            }
-        }
-        camel::core::data::data_ptr_t tagValue;
-        if (argumentsKnown) {
-            Type *argumentsType = field_tags::argumentsType(arguments);
-            tagValue            = argumentRecord.buildAs(tt::as_ptr<StructType>(argumentsType));
-            if (tagValue == nullptr) {
-                tagValue = argumentRecord.build();
-            }
-        }
-        // Two tags of one name would be one field of the record. The builder reports the
-        // conflict when it reads the facts; the checker keeps the first for the type it binds.
-        if (!names.insert(decl->ident).second) {
-            return;
-        }
-        tags.push_back(
-            ResolvedFieldTag{
-                decl->name,
-                field_tags::Tag{decl->ident, field_tags::argumentsType(arguments)},
-                std::move(tagValue)});
-    }
-
     /// The tags of a field's `tags` record for the round at `index`: their types and, when the
     /// written arguments are compile-time data, their values. `known` is false when the field's
     /// declaration cannot answer here (the subject is still a type variable, or its declaration
@@ -12500,7 +11991,7 @@ struct TypeChecker::Impl {
         std::unordered_set<camel::core::tag::TagId> seen;
         for (const gct::TagUse &use : found->second) {
             seen.clear();
-            collectFieldTagUse(use, out.tags, names, seen);
+            collectFieldTagUse(module, use, out.tags, names, seen);
         }
         // The graph builder reads the field's facts in the order their qualified tag names
         // sort; the type of `tags` uses that same order.
