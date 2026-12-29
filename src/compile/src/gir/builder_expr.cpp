@@ -306,6 +306,61 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             // Where the computed elements sit in the value the fill reads: the literal's own type
             // states them, and the position may state the same fields in another order.
             std::vector<size_t> holeSlots = holes;
+            // A declaration's function value written as a function-typed field or element: the
+            // type the slot states fills the trailing parameters it leaves out from the
+            // declaration's written defaults, the same value a hand-written forwarding lambda
+            // gives (expressions 6.1). The element was built as its own type; it takes the
+            // slot's type here, and the literal then holds the value of that type.
+            {
+                // The type a slot has where the literal stands: the position's type, or the type
+                // the literal's own value states at the slot where no position reaches it (a
+                // literal whose data already took the position's type, `((x: int) => int)[]`).
+                const auto slotOf = [&](Type *shape, size_t hole) -> Type * {
+                    if (shape == nullptr) {
+                        return nullptr;
+                    }
+                    if (shape->code() == TypeCode::Array) {
+                        auto *array = tt::as_ptr<ArrayType>(shape);
+                        return array != nullptr ? array->elemType() : nullptr;
+                    }
+                    if (shape->code() == TypeCode::Struct) {
+                        // The literal's own value is the struct whose fields the position names;
+                        // another kind of value (a tuple, an array) has no field to name.
+                        if (data->type() == nullptr || data->type()->code() != TypeCode::Struct) {
+                            return nullptr;
+                        }
+                        auto *own = tt::as_ptr<StructType>(data->type());
+                        auto *pos = tt::as_ptr<StructType>(shape);
+                        if (own != nullptr && pos != nullptr && hole < own->size()) {
+                            const std::optional<size_t> at = pos->findField(own->fieldName(hole));
+                            if (at.has_value()) {
+                                return pos->typeAt(*at);
+                            }
+                        }
+                        return nullptr;
+                    }
+                    if (shape->code() == TypeCode::Tuple) {
+                        auto *pos = tt::as_ptr<TupleType>(shape);
+                        return pos != nullptr && hole < pos->size() ? pos->typeAt(hole) : nullptr;
+                    }
+                    return nullptr;
+                };
+                for (size_t i = 0; i < holes.size() && i < refNodes.size(); ++i) {
+                    Type *slotType = position != nullptr && !containsTypeVar(position)
+                                         ? slotOf(position, holes[i])
+                                         : nullptr;
+                    if (slotType == nullptr || slotType->code() != TypeCode::Function) {
+                        slotType = slotOf(dataType, holes[i]);
+                    }
+                    if (slotType == nullptr || slotType->code() != TypeCode::Function) {
+                        continue;
+                    }
+                    if (node_handle_t filled = filledNameInType(refNodes[i], slotType, gct)) {
+                        refNodes[i] = filled;
+                        refTypes[i] = slotType;
+                    }
+                }
+            }
             if (position != nullptr && !containsTypeVar(position)) {
                 positioned = compositeWithHolesInType(
                     data,
@@ -1711,6 +1766,11 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
             }
             if (chosen == nullptr) {
                 chosen = overloadValueFor(node, wanted, gct->at(0));
+            }
+            if (chosen == nullptr) {
+                // The annotation's type leaves out trailing parameters the declaration does not
+                // default: the mismatch names the parameter it cannot fill.
+                rejectFillWithoutDefault(node, wanted, gct->at(0));
             }
             node = chosen != nullptr ? chosen : functionValueOf(node, gct->at(0));
             rejectNameWithoutValue(node, "the name", gct->at(0));

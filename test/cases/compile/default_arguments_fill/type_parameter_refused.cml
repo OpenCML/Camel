@@ -1,0 +1,18 @@
+/**
+ * A position whose type is still a type variable (`same::<F>(f: F) => F`) is no written
+ * function type: `same(scale)` keeps the whole declared function, so the one-parameter type the
+ * binding asks for is refused instead of filling `scale`'s defaults.
+ */
+
+func scale(x: int, by: int = 2, rounds: int = 1) => int {
+    return x * by + rounds - 1
+}
+
+func same::<F>(f: F) => F {
+    return f
+}
+
+func main() sync {
+    let h: (x: int) => int = same(scale)
+    println(h(5))
+}

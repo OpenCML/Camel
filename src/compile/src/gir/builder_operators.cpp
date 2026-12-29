@@ -1083,7 +1083,23 @@ node_handle_t Builder::overloadValueFor(
         for (const auto &g : *graphs) {
             if (!decoratedOf_.contains(g.get()) &&
                 g->funcType() == typed->resolution->selectedSourceSignature) {
-                return createFuncDataNode(g, true, false);
+                if (typed->resolution->filledDefaults.empty()) {
+                    return createFuncDataNode(g, true, false);
+                }
+                // The position states a type shorter than the declaration's: the declaration's
+                // trailing parameters the type leaves out are filled from its written defaults,
+                // and the value passes them (expressions 6.1).
+                node_handle_t value = createFuncDataNode(g, true, false);
+                if (value == nullptr) {
+                    return nullptr;
+                }
+                return filledValue(
+                    node,
+                    value,
+                    g->funcType(),
+                    defaultsOfDeclaration(g.get(), g->funcType()),
+                    typed->resolution->filledDefaults,
+                    origin);
             }
         }
         return nullptr;

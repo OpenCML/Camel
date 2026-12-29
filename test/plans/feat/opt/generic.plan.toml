@@ -651,9 +651,13 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
 const stats = JSON.parse(out.match(/GRAPH_STATS (\{.*\})/)[1])
-// The one record comes from the library function `sum` calls: the same program with `sum` taken out
-// has none, and `grow` has no instance either way (the graph names below).
-assert(stats.specializations === 1, `unexpected specialization count: ${stats.specializations}`)
+// No record: `specializations` counts the specialization instances of this program, the same
+// scope the `graphs` count below has. The program holds `__root__`, `main` and the base `grow`
+// alone -- the `.graph` case below names the same three and no instance graph -- while the
+// instance `std::cxx::specialize` makes inside the library for `sum`'s calls is a graph of the
+// library module, not one of these; counting it here would put the library module's own on the
+// program's account.
+assert(stats.specializations === 0, `unexpected specialization count: ${stats.specializations}`)
 assert(stats.graphs === 3, `unexpected graph count: ${stats.graphs}`)
 // The recursion's branch and the `??` of the environment read.
 assert(stats.branches === 2, `the recursion's branch is gone: ${stats.branches}`)

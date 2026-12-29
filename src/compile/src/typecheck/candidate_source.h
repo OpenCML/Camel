@@ -28,19 +28,17 @@ class OverloadCandidateSource {
   public:
     virtual ~OverloadCandidateSource() = default;
 
-    /// A source that gathers a generic entity's templates from the graph builder can take them
-    /// from a declaration-side provider instead: the provider is called in the entity's candidate
-    /// position, so the candidate order (and what counts as a callable of the name) does not
-    /// change. It receives the entity, its layer, and the candidates gathered so far.
+    /// A source that gathers a generic entity's templates takes them from a declaration-side
+    /// provider: the provider is called in the entity's candidate position, so the candidate
+    /// order (and what counts as a callable of the name) does not change. It receives the entity,
+    /// its layer, and the candidates gathered so far.
     using TemplateCandidateProvider = std::function<void(
         const camel::core::module::Entity &entity, int layer, std::vector<Candidate> &out)>;
 
     /// Installs the template provider (a source that does not read generic entities ignores it).
+    /// The provider is the one reader of an entity's generic templates; a source does not read
+    /// the graph builder's copies of them.
     virtual void setTemplateProvider(TemplateCandidateProvider provider) { (void)provider; }
-
-    /// Whether generic entities are read through the provider (the declaration side) rather than
-    /// through the graph builder's templates.
-    virtual void setTemplatesFromDeclarations(bool fromDeclarations) { (void)fromDeclarations; }
 
     /// The native implementation URI a declaration's function node names (`from
     /// 'module:function'`): what a selected native declaration records so the graph builder can
@@ -93,17 +91,15 @@ class OverloadCandidateSource {
         const camel::core::type::type_vec_t &normTypes, bool declaringModules,
         std::optional<camel::core::OperId> operatorRef = std::nullopt) = 0;
 
-    /// The own name candidates of the modules that declare the argument types. A native module
-    /// function (`graph::name`, `graph::exit`) is read from the declaring module's own name layer,
-    /// which the imports and prelude layers of the call's module need not carry at checking time;
-    /// the layers of the call itself are not added again.
-    virtual std::vector<Candidate> declaringModuleNameCandidates(
-        const std::string &name, const camel::core::type::type_vec_t &withTypes,
-        const camel::core::type::type_vec_t &normTypes) {
-        (void)name;
-        (void)withTypes;
-        (void)normTypes;
-        return {};
+    /// The candidates a use site ends with, once its name row and every source have answered.
+    /// A body-less native declaration and the operator group rule that implements it are one
+    /// candidate -- the rule, which carries the declaration's written signature, takes the omitted
+    /// `with` defaults the declaration states, and carries the declaration's module with the `when`
+    /// condition. A written declaration and its native function reached by two paths are one
+    /// candidate with both facts, and a declaration a rule answers for is not a second candidate
+    /// beside it. A source that reads no rules gets the gathered set back as it was.
+    virtual std::vector<Candidate> mergeRuleDeclarations(std::vector<Candidate> candidates) const {
+        return candidates;
     }
 
     /// The value type of a range and the array type it converts to, read from the prelude's own

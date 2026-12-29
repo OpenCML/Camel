@@ -1,0 +1,32 @@
+/**
+ * The declaration facts of `scale` in `holder`: one tag, whose rule is the graph of `square_rule`
+ * in `rulelib`. They are read with the cache off and in the cold run, where `holder` is compiled
+ * from source; in a warm run the loaded body does not carry them yet (see `main.cml`).
+ */
+
+import { Graph, declaration_tags, rule_of } from graph
+import { square_rule } from rulelib
+import { scale } from holder
+
+func isRule(of: Graph?, rule: Graph) => bool {
+    return match of {
+        case null => false
+        case g => g == rule
+    }
+}
+
+// The two graphs are read in blocks of their own and compared there (the `ruleIs` of
+// `test/cases/modules/autodiff/transform_rules.cml`).
+func ruleIs::<F, G>(f: F, which: string, target: G) => bool spelling {
+    return view g = f {
+        view t = target {
+            isRule(rule_of(g, which), t)
+        }
+    }
+}
+
+func main() spelling sync {
+    let tags = view d = scale { len(declaration_tags(d)) }
+    let rv = ruleIs(scale, 'vjp', square_rule)
+    'rule_tag_facts tags={} rule_vjp={}'->format<tags, rv>->println
+}

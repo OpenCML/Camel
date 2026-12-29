@@ -13,6 +13,7 @@
 
 #include "src/compile/src/typecheck/instantiation.h"
 #include "typecheck/generic_function_value.h"
+#include "typecheck/overload.h"
 #include "typecheck/report.h"
 
 #include "camel/compile/gir/static_function.h"
@@ -946,6 +947,59 @@ compile_graph_ptr_t Builder::instantiateGenericAs(
         return nullptr;
     }
     return instantiateSelectedGeneric(tmpl, expected, origin, bindings, why);
+}
+
+node_handle_t Builder::filledGenericValueFor(
+    const generic_template_ptr_t &tmpl, FunctionType *position, const GCT::node_ptr_t &origin,
+    std::string &why) {
+    if (tmpl == nullptr || tmpl->funcType == nullptr || position == nullptr ||
+        tmpl->funcType->hasRest() || tmpl->funcType->hasWithRest()) {
+        return node_handle_t{};
+    }
+    FunctionType *declared              = tmpl->funcType;
+    const DeclarationDefaults *defaults = defaultsOfDeclaration(tmpl.get(), declared);
+    // The instance is the declaration at the leading parameters the position states; the
+    // variables it takes from them have to fix every variable it has, as the ordinary
+    // instantiation asks. The trailing parameters it leaves out are then the resolved
+    // declaration's, and the defaults the declaration's own.
+    type_bindings_t bindings;
+    if (!typecheck::bindTypeVarsForFilledPosition(declared, 0, position, bindings)) {
+        return node_handle_t{};
+    }
+    FunctionType *resolved = tt::as_ptr<FunctionType>(substituteTypeVars(declared, bindings));
+    if (resolved == nullptr || containsTypeVar(resolved)) {
+        return node_handle_t{};
+    }
+    typecheck::DefaultPresence presence;
+    if (defaults != nullptr) {
+        for (const auto &slot : defaults->with) {
+            presence.with.push_back(slot.has_value());
+        }
+        for (const auto &slot : defaults->norm) {
+            presence.norm.push_back(slot.has_value());
+        }
+    }
+    std::vector<GCT::TypedTree::ResolutionRecord::FilledDefault> fills;
+    if (!typecheck::functionTypeFillsDefaults(resolved, 0, position, presence, fills) ||
+        fills.empty()) {
+        return node_handle_t{};
+    }
+    compile_graph_ptr_t graph = instantiateGeneric(tmpl, bindings, {}, {}, origin);
+    if (graph == nullptr || graph->funcType() == nullptr || !graph->funcType()->hasExitType()) {
+        why = "its body does not compile for these types";
+        return node_handle_t{};
+    }
+    node_handle_t instance = createFuncDataNode(graph, true, false);
+    if (instance == 0) {
+        return node_handle_t{};
+    }
+    return filledValue(
+        0,
+        instance,
+        graph->funcType(),
+        defaultsOfDeclaration(graph.get(), graph->funcType()),
+        fills,
+        origin);
 }
 
 // ---- The instance a host's call asks for (design principles 13.3) ----
@@ -2017,8 +2071,16 @@ node_handle_t Builder::genericPartialValueFor(
     }
     // Only a value whose every `with` parameter is bound is an ordinary function: the template's
     // remaining signature is then the type the position states, with no context parameter left.
-    if (boundIt->second.size() != chosen->funcType->withTypesCount() ||
-        expected->withTypesCount() != 0 || expected->hasRest() || expected->hasWithRest()) {
+    // A value the position fills from the template's defaults binds the `with` parameters it
+    // writes as the leading ones and fills the trailing ones the position's type leaves out
+    // (expressions 6.1).
+    const bool filling = !record->filledDefaults.empty();
+    if (expected->hasRest() || expected->hasWithRest()) {
+        return node_handle_t{};
+    }
+    if (boundIt->second.size() > chosen->funcType->withTypesCount() ||
+        (!filling && (boundIt->second.size() != chosen->funcType->withTypesCount() ||
+                      expected->withTypesCount() != 0))) {
         return node_handle_t{};
     }
     // A generic template value may name its `with` arguments (generics 5.2). Put them in
@@ -2068,6 +2130,16 @@ node_handle_t Builder::genericPartialValueFor(
     node_handle_t instance = createFuncDataNode(graph, true, false);
     if (instance == 0) {
         return node_handle_t{};
+    }
+    if (filling) {
+        return filledValue(
+            node,
+            instance,
+            graph->funcType(),
+            defaultsOfDeclaration(chosen.get(), nullptr),
+            record->filledDefaults,
+            origin,
+            bound);
     }
     return partialApplicationValue(node, graph->funcType(), bound, origin, instance);
 }
@@ -2133,9 +2205,12 @@ node_handle_t Builder::genericValueFor(
                 return value;
             }
         }
-        if (record->instanceKey.empty()) {
+        if (record->instanceKey.empty() && record->filledDefaults.empty()) {
             // No instance of the selected declaration was completed for this use: the record
             // carries no bindings to instantiate from, and the declarations are read as before.
+            // A position that fills the declaration's defaults is still its value: the instance
+            // is the declaration at the record's bindings, with no type variables open for the
+            // declaration the checker left to the builder (a template of `with` parameters only).
             return node_handle_t{};
         }
         generic_template_ptr_t chosen;
@@ -2158,20 +2233,46 @@ node_handle_t Builder::genericValueFor(
         if (expect == nullptr) {
             expect = tt::as_ptr<FunctionType>(expected);
         }
-        if (expect == nullptr) {
+        if (expect == nullptr && record->filledDefaults.empty()) {
             return node_handle_t{};
         }
         std::string why;
-        compile_graph_ptr_t graph =
-            instantiateSelectedGeneric(chosen, expect, origin, record->bindings, why);
-        if (graph == nullptr) {
-            rejectGenericValue(chosen, origin, why);
+        compile_graph_ptr_t graph;
+        if (!record->instanceKey.empty()) {
+            graph = instantiateSelectedGeneric(chosen, expect, origin, record->bindings, why);
+            if (graph == nullptr) {
+                rejectGenericValue(chosen, origin, why);
+            }
+        } else {
+            graph = instantiateGeneric(chosen, record->bindings, {}, {}, origin);
+            if (graph == nullptr || graph->funcType() == nullptr ||
+                !graph->funcType()->hasExitType()) {
+                why = "its body does not compile for these types";
+                rejectGenericValue(chosen, origin, why);
+            }
         }
         node_handle_t value = createFuncDataNode(graph, true, false);
         if (chosen->decl != nullptr && camel::compile::isResourceGenericTemplate(*chosen->decl) &&
             graph->funcType() != nullptr &&
             camel::core::type::hasOpenResourceParameter(graph->funcType())) {
             genericTemplateValueOrigins_[value] = node;
+        }
+        if (!record->filledDefaults.empty()) {
+            // The position states a type shorter than the template's: the trailing parameters it
+            // leaves out are filled from the template's written defaults, and the value passes
+            // them (expressions 6.1). The instance is the declaration's function value, and its
+            // `with` parameters the position keeps are the value's own.
+            const DeclarationDefaults *defaults = defaultsOfDeclaration(chosen.get(), nullptr);
+            if (defaults == nullptr) {
+                return node_handle_t{};
+            }
+            return filledValue(
+                node,
+                value,
+                graph->funcType(),
+                defaults,
+                record->filledDefaults,
+                origin);
         }
         return value;
     };
@@ -2211,6 +2312,9 @@ node_handle_t Builder::genericValueFor(
         if (node_handle_t value = valueFromRecord(); static_cast<bool>(value)) {
             return value;
         }
+        // The type leaves out a trailing parameter the declaration does not default: the
+        // mismatch names that parameter.
+        rejectFillWithoutDefault(node, expected, origin);
         if (expected == nullptr ||
             (expected->code() != TypeCode::Function && !expectedIsFunctionValue)) {
             rejectGenericValue(
@@ -2328,6 +2432,9 @@ node_handle_t Builder::genericValueFor(
     if (node_handle_t value = valueFromRecord(); static_cast<bool>(value)) {
         return value;
     }
+    // The type leaves out a trailing parameter the declaration does not default: the mismatch
+    // names that parameter.
+    rejectFillWithoutDefault(node, expected, origin);
     if (expectedIsFunctionValue) {
         const auto bound              = boundWithArgs_.find(node);
         const size_t given            = bound != boundWithArgs_.end() ? bound->second.size() : 0;
@@ -3755,6 +3862,22 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                     inputAt(i).expr,
                     reasons[i]);
                 if (instance == nullptr) {
+                    // The generic function is the value the position's type fills from the
+                    // declaration's written defaults (expressions 6.1): an instance at the
+                    // leading parameters the position states, the trailing ones it leaves out
+                    // passed from their defaults.
+                    if (node_handle_t filled = filledGenericValueFor(
+                            waiting[i],
+                            tt::as_ptr<FunctionType>(wanted),
+                            inputAt(i).expr,
+                            reasons[i]);
+                        filled != 0) {
+                        inputAt(i).node = filled;
+                        typeAt(i)       = valueTypeOf(nodeTypeOf(inputAt(i).node));
+                        waiting[i]      = nullptr;
+                        unifyTypeVars(patternAt(i), actualAt(i), bindings);
+                        progress = true;
+                    }
                     continue;
                 }
                 inputAt(i).node = createFuncDataNode(instance, true, false);

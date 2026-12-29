@@ -16,8 +16,8 @@
 
 namespace camel::autodiff {
 
-bool hasRule(const camel::runtime::GCGraph *graph) {
-    return graph != nullptr && !graph->ruleGraphs().empty();
+bool hasRule(const camel::runtime::Program *program, const camel::runtime::GCGraph *graph) {
+    return program != nullptr && graph != nullptr && !program->ruleGraphs(*graph).empty();
 }
 
 ::Function *ruleOf(const ::Function *function, camel::core::context::Context &context) {
@@ -30,7 +30,11 @@ bool hasRule(const camel::runtime::GCGraph *graph) {
         function,
         context.programOfRuntimeGraphForFacts(*function->graph(), function->envTable()));
     auto *graph = function->graph();
-    if (graph->ruleGraphs().empty() || graph->ruleGraphs().front() == nullptr) {
+    // A rule whose argument is a declaration the tables name is a by-name entry: the graph holds
+    // no rule graph itself, and the program the value runs in answers the key
+    // (`Program::ruleGraphs`).
+    const std::vector<camel::runtime::GCGraph *> rules = closure.program()->ruleGraphs(*graph);
+    if (rules.empty() || rules.front() == nullptr) {
         return nullptr;
     }
     // A rule is a function of the value's closure, not a closure of its own: the rule graph is
@@ -38,12 +42,8 @@ bool hasRule(const camel::runtime::GCGraph *graph) {
     auto *closureType =
         camel::core::type::TupleType::create(std::vector<camel::core::type::Type *>{});
     const camel::runtime::EnvTable *table =
-        camel::runtime::holderTableOf(*closure.program(), graph->ruleGraphs().front());
-    return ::Function::create(
-        graph->ruleGraphs().front(),
-        closureType,
-        camel::core::mm::autoSpace(),
-        table);
+        camel::runtime::holderTableOf(*closure.program(), rules.front());
+    return ::Function::create(rules.front(), closureType, camel::core::mm::autoSpace(), table);
 }
 
 } // namespace camel::autodiff

@@ -35,23 +35,6 @@ const camel::compile::name::Declaration *DeclarationCandidates::declarationOf(
             return declaration;
         }
     }
-    // A template the name phase could not pair still names the declaration of its name, declared
-    // signature and ordinal: that is the declaration the graph builder's own lookup reads for it.
-    if (tmpl.funcType == nullptr || tmpl.overload.empty()) {
-        return nullptr;
-    }
-    const std::string signature = tmpl.funcType->toString();
-    size_t sameSignature        = 0;
-    for (const camel::compile::name::Declaration *declaration : found->second) {
-        if (declaration == nullptr || declaration->signature == nullptr ||
-            declaration->signature->toString() != signature) {
-            continue;
-        }
-        if (std::to_string(sameSignature) == tmpl.overload) {
-            return declaration;
-        }
-        ++sameSignature;
-    }
     return nullptr;
 }
 
@@ -87,8 +70,8 @@ void DeclarationCandidates::appendTemplates(
     }
 }
 
-std::vector<Candidate> DeclarationCandidates::nameCandidates(
-    const camel::core::module::Module &user, const std::string &name, bool imported, bool builtin) {
+std::vector<Candidate> DeclarationCandidates::withDeclarationTemplates(
+    const std::function<std::vector<Candidate>()> &gather) {
     if (rest_ == nullptr) {
         return {};
     }
@@ -96,21 +79,29 @@ std::vector<Candidate> DeclarationCandidates::nameCandidates(
         [this](const camel::core::module::Entity &entity, int layer, std::vector<Candidate> &out) {
             appendTemplates(out, entity, layer);
         });
-    rest_->setTemplatesFromDeclarations(true);
-    std::vector<Candidate> out = rest_->nameCandidates(user, name, imported, builtin);
-    rest_->setTemplatesFromDeclarations(false);
-    return out;
+    return gather();
+}
+
+std::vector<Candidate> DeclarationCandidates::nameCandidates(
+    const camel::core::module::Module &user, const std::string &name, bool imported, bool builtin) {
+    return withDeclarationTemplates(
+        [&] { return rest_->nameCandidates(user, name, imported, builtin); });
 }
 
 std::vector<Candidate> DeclarationCandidates::operatorCandidates(
     const camel::core::module::Module &user, const std::string &group,
     const camel::core::type::type_vec_t &withTypes, const camel::core::type::type_vec_t &normTypes,
     bool declaringModules, std::optional<camel::core::OperId> operatorRef) {
-    if (rest_ == nullptr) {
-        return {};
-    }
-    return rest_
-        ->operatorCandidates(user, group, withTypes, normTypes, declaringModules, operatorRef);
+    return withDeclarationTemplates([&] {
+        return rest_
+            ->operatorCandidates(user, group, withTypes, normTypes, declaringModules, operatorRef);
+    });
+}
+
+std::vector<Candidate>
+DeclarationCandidates::mergeRuleDeclarations(std::vector<Candidate> candidates) const {
+    return rest_ != nullptr ? rest_->mergeRuleDeclarations(std::move(candidates))
+                            : std::move(candidates);
 }
 
 bool DeclarationCandidates::hasProgramOperatorOverloads(const std::string &group) {

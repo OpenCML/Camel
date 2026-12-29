@@ -2947,6 +2947,14 @@ class Builder : public std::enable_shared_from_this<Builder> {
     compile_graph_ptr_t instantiateGenericAs(
         const generic_template_ptr_t &tmpl, FunctionType *expected, const GCT::node_ptr_t &origin,
         std::string &why);
+    /// A generic function standing where the position states a function type shorter than the
+    /// declaration's: the instance whose leading parameters are the position's, its trailing
+    /// parameters filled from the declaration's written defaults, as a hand-written forwarding
+    /// lambda gives (expressions 6.1). 0 when the position leaves out nothing, a parameter it
+    /// leaves out has no default, or a type variable the instance needs stays open.
+    node_handle_t filledGenericValueFor(
+        const generic_template_ptr_t &tmpl, FunctionType *position, const gct::node_ptr_t &origin,
+        std::string &why);
     /// The candidate choice of a function value: bind the type variables from `expected`, check
     /// the parameter types and the candidate's `when` against them, and stop before the body.
     /// Candidates are chosen by signature and `when` only; a chosen body that does not compile is
@@ -3615,8 +3623,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
     std::optional<compile_graph_ptr_t> functionGraphNamed(const std::string &written);
     /// Makes the graphs the declaration facts `set` name (a tag with a `func` parameter) rule
     /// references of `graph` (kGraphRefRule): the tag's fact is a graph reference, and the graph
-    /// must be part of the program so that the tag's reader finds it in the frozen graph
-    /// (the frozen graph's `ruleGraphs`) without looking the name up again.
+    /// must be part of the program so that the tag's reader finds it in the frozen graph. The
+    /// compile graph holds the rule target by value; the entry program's encode writes a rule
+    /// argument the environment tables name by that key (`Program::ruleGraphs` resolves it), and
+    /// the fact keeps the graph id, which the program the reading runs in pins to the same number.
     void attachRuleGraphs(const compile_graph_ptr_t &graph, camel::core::attr::AttrSetId set);
     /// The graphs named by `func`-valued tag arguments, by GraphId: attachRuleGraphs needs the
     /// graph, and the attribute value only keeps the id.
@@ -4171,7 +4181,46 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// `target`) or the concrete function value the checker's record instantiated `target` to.
     node_handle_t partialApplicationValue(
         node_handle_t target, FunctionType *calleeType, const std::vector<Argument> &bound,
-        const GCT::node_ptr_t &where, node_handle_t instance = 0);
+        const GCT::node_ptr_t &where, node_handle_t instance = 0,
+        const std::vector<Argument> &filledWith = {}, const std::vector<Argument> &filledNorm = {});
+    /// The declaration's parameter defaults: kept under its graph (a function with a body), under
+    /// its published signature (a body-less declaration) or under its template (every instance).
+    /// Null when it writes none.
+    const DeclarationDefaults *
+    defaultsOfDeclaration(const void *owner, FunctionType *signature) const;
+    /// The value of a declared function written where a function type is stated: the declaration's
+    /// trailing parameters the type leaves out are filled from its written defaults, and the value
+    /// passes them (expressions 6.1). It is the forwarding function a hand-written lambda would
+    /// be: one call of the declaration with the filled values and the value's own parameters.
+    /// `target` is the name the value is written with, `instance` the function value the record
+    /// instantiated it to (0 when the callee is `target` itself), and `filled` names the slots
+    /// (the `with` ones, then the ordinary ones) the type leaves out.
+    node_handle_t filledValue(
+        node_handle_t target, node_handle_t instance, FunctionType *calleeType,
+        const DeclarationDefaults *defaults,
+        const std::vector<GCT::TypedTree::ResolutionRecord::FilledDefault> &filled,
+        const GCT::node_ptr_t &where, const std::vector<Argument> &bound = {});
+    /// A declared function named at a function-typed position whose type leaves out trailing
+    /// parameters the declaration does not default: the position cannot fill them, so the value
+    /// is a type mismatch that names the parameter (expressions 6.1). Reports it at `at` and
+    /// aborts the build; returns without a report when the name is no single declaration, the
+    /// type states every parameter the declaration has, or a parameter the type states is not
+    /// the declaration's -- the ordinary mismatches the position reports itself.
+    void
+    rejectFillWithoutDefault(node_handle_t name, Type *expected, const GCT::node_ptr_t &at) const;
+    /// A function value of one declaration written at a function-typed field, array element or
+    /// tuple element of a composite literal (`{ f: scale }`, `[scale]`): the literal builds the
+    /// element as the declaration's function value, and the type the position states fills the
+    /// trailing parameters it leaves out from the declaration's written defaults (expressions
+    /// 6.1). 0 when the element is not a declaration value, the type leaves out nothing, or the
+    /// type is no function type; a parameter left out with no default is reported, naming it.
+    node_handle_t filledNameInType(node_handle_t node, Type *position, const GCT::node_ptr_t &at);
+    /// Reports the parameter a function-typed position leaves out that the declaration does not
+    /// default, as the missing-argument diagnostic that names it (expressions 6.1).
+    void reportFillMissingParameter(
+        const GCT::TypedTree::ResolutionRecord::FilledDefault &refusal,
+        const FunctionType *declared, const std::string &declaration,
+        const GCT::node_ptr_t &at) const;
     /// A generic function whose `with` arguments are all bound and whose position expects a
     /// concrete function type: the checker derived its type variables from that type and wrote
     /// their bindings in the record. Instantiate the selected template from that record and bind

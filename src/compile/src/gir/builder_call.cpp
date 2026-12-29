@@ -1632,7 +1632,33 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         const auto settle = [&](std::vector<Argument> &inputs, type_vec_t &types, bool with) {
             for (size_t i = 0; i < inputs.size(); ++i) {
                 node_handle_t node = inputs[i].node;
-                if (node == nullptr || !isDrefNode(node)) {
+                if (node == nullptr) {
+                    continue;
+                }
+                if (!isDrefNode(node)) {
+                    // The argument already is the function value of a declaration (`apply(scale,
+                    // 5)`): named at a function-typed position, the declaration's value is the one
+                    // of the position's type, its leftover parameters filled from the
+                    // declaration's written defaults (expressions 6.1).
+                    Type *position = nullptr;
+                    if (knownCalleeType != nullptr) {
+                        const size_t count = with ? knownCalleeType->withTypesCount()
+                                                  : knownCalleeType->normTypesCount();
+                        if (i < count) {
+                            position = with ? knownCalleeType->withTypeAt(i)
+                                            : knownCalleeType->normTypeAt(i);
+                        }
+                    }
+                    if (position == nullptr && with && genericDrefs_.contains(targetNode)) {
+                        position = genericWithParameterAt(i);
+                    }
+                    if (position != nullptr && position->code() == TypeCode::Function) {
+                        if (node_handle_t filled =
+                                filledNameInType(node, position, inputs[i].expr)) {
+                            inputs[i].node = filled;
+                            types[i]       = valueTypeOf(nodeTypeOf(filled));
+                        }
+                    }
                     continue;
                 }
                 if (with && restTemplate != nullptr && callableName(node)) {
@@ -1688,6 +1714,11 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     expected->code() == TypeCode::Function) {
                     chosen =
                         overloadValueFor(node, tt::as_ptr<FunctionType>(expected), inputs[i].expr);
+                    if (chosen == nullptr) {
+                        // The position's type leaves out trailing parameters the declaration does
+                        // not default: the mismatch names the parameter it cannot fill.
+                        rejectFillWithoutDefault(node, expected, inputs[i].expr);
+                    }
                 }
                 if (chosen == nullptr && !boundWithArgs_.contains(node) && isDrefNode(targetNode) &&
                     !genericDrefs_.contains(targetNode) &&

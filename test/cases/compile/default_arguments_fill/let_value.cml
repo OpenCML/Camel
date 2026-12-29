@@ -1,0 +1,15 @@
+/**
+ * `let g = scale` keeps the type of the declaration: a value bound without a written function
+ * type has no parameters to fill, so `g` is not the one-parameter function the next binding
+ * asks for.
+ */
+
+func scale(x: int, by: int = 2, rounds: int = 1) => int {
+    return x * by + rounds - 1
+}
+
+func main() sync {
+    let g = scale
+    let h: (x: int) => int = g
+    println(h(5))
+}

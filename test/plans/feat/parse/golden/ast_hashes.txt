@@ -1054,6 +1054,14 @@ b7e5d4ecf2d88116 ok test/cases/compile/decorators/type_decorator_binary_refused.
 213a67e6d4f8e59c ok test/cases/compile/decorators/type_decorator_enum.cml
 c75c6b9fbec54482 ok test/cases/compile/decorators/type_decorator_generic.cml
 59eb78dd53c8b42d ok test/cases/compile/decorators/type_decorator_struct.cml
+8240d8006d636f6c ok test/cases/compile/default_arguments_fill/ambiguous.cml
+ec12521e0a09012e ok test/cases/compile/default_arguments_fill/let_value.cml
+1a0688567faa023e ok test/cases/compile/default_arguments_fill/main.cml
+2f0e481ec025434c ok test/cases/compile/default_arguments_fill/overload.cml
+4dce0bc6b78bb3f8 ok test/cases/compile/default_arguments_fill/rewrite_examples.cml
+4f2283983ec23599 ok test/cases/compile/default_arguments_fill/type_parameter.cml
+0a42fbea756e41ab ok test/cases/compile/default_arguments_fill/type_parameter_refused.cml
+9e61291792335c48 ok test/cases/compile/default_arguments_fill/without_default.cml
 80e0a5fc46469505 no test/cases/compile/diag_fixes/leading_zero_09.cml
 64c106a8b1db6b93 ok test/cases/compile/diag_json/div_zero.cml
 bd359d7b09c30e47 ok test/cases/compile/diag_json/dropped_effects.cml
@@ -1584,6 +1592,10 @@ eca0d7db3dc0910b ok test/cases/compile/module_cache_capture_names/one/x/x.cml
 47c1468436e4cee2 ok test/cases/compile/module_cache_rule_heads/a/one.cml
 da5073afeb238955 ok test/cases/compile/module_cache_rule_heads/b/lib.cml
 5bba91c4bf776725 ok test/cases/compile/module_cache_rule_heads/b/one.cml
+a8b8157bee7a8dbb ok test/cases/compile/module_cache_rule_tag/facts.cml
+507f077412f1025a ok test/cases/compile/module_cache_rule_tag/holder.cml
+f2f968dbd8e0184f ok test/cases/compile/module_cache_rule_tag/main.cml
+5a49d504066ba274 ok test/cases/compile/module_cache_rule_tag/rulelib.cml
 0f5fb9d3a75f4ec1 ok test/cases/compile/module_cache_same_name/main.cml
 9960b17733fa39b3 ok test/cases/compile/module_cache_same_name/a/lib.cml
 fb4adf5e47617b27 ok test/cases/compile/module_cache_same_name/a/one.cml

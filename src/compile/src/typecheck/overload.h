@@ -87,6 +87,11 @@ struct ArgView {
     // the binding completion (`overload_binding.cpp`) that sets it and the call fit that honours
     // it; no other record or kind is introduced for defaults.
     bool fromDefault = false;
+    // The parameter defaults of the one declaration a bare function name stands for, when the
+    // checker reads it as one declaration: a function-typed position fills the declaration's
+    // trailing parameters that have them, so the argument fits the position as the filled value
+    // it stands for (`overload_resolver.cpp#functionTypeFillsDefaults`).
+    const gct::Tree::ParameterDefaults *defaults = nullptr;
 };
 
 /// The values an oracle may assume known for one candidate: a `constas` parameter's literal or a
@@ -288,5 +293,43 @@ struct Resolution {
                    : nullptr;
     }
 };
+
+/// A function declared at `signature` standing where the position states `expected`: the
+/// declaration's trailing parameters the type leaves out -- the `with` ones after the leading
+/// ones the type states, then the ordinary ones -- are filled from the declaration's written
+/// defaults (`docs/reference/expressions.cn.md` 6.1), the same value as a hand-written
+/// forwarding lambda. `fills` receives one slot per filled parameter, the `with` list then the
+/// ordinary one. True when every parameter the position leaves out has a default. A parameter
+/// left out without one is the type mismatch: `refusal`, when given, names its slot, and the
+/// answer is false (as it is when a parameter the type states is not the declaration's).
+bool functionTypeFillsDefaults(
+    const camel::core::type::FunctionType *signature, std::size_t bound,
+    const camel::core::type::FunctionType *expected, const gct::Tree::ParameterDefaults *defaults,
+    std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> &fills,
+    std::optional<gct::TypedTree::ResolutionRecord::FilledDefault> *refusal = nullptr);
+
+/// Whether a declaration's parameters have written defaults, aligned with its `with` parameters
+/// and its ordinary ones. The graph builder's evaluated defaults state the same fact the
+/// declaration's written `ParameterDefaults` state for the checker: which parameters a function
+/// type standing for the declaration may leave out.
+struct DefaultPresence {
+    std::vector<bool> with;
+    std::vector<bool> norm;
+};
+
+bool functionTypeFillsDefaults(
+    const camel::core::type::FunctionType *signature, std::size_t bound,
+    const camel::core::type::FunctionType *expected, const DefaultPresence &defaults,
+    std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> &fills,
+    std::optional<gct::TypedTree::ResolutionRecord::FilledDefault> *refusal = nullptr);
+
+/// The type variables a declaration's leading parameters and exit take from a position whose type
+/// is the declaration's with trailing parameters left out -- the shape `functionTypeFillsDefaults`
+/// reads: the parameters the position keeps are the declaration's leading ones, so the variables
+/// are read from those pairs. False when a parameter the position keeps does not have the
+/// declaration's form.
+bool bindTypeVarsForFilledPosition(
+    const camel::core::type::FunctionType *signature, std::size_t bound,
+    const camel::core::type::FunctionType *expected, camel::core::type::type_bindings_t &bindings);
 
 } // namespace camel::compile::typecheck

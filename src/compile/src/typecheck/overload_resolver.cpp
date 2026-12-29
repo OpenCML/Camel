@@ -47,6 +47,121 @@ namespace camel::compile::typecheck {
 
 namespace {
 
+// A declared function standing where a function type is stated: the declaration's parameters
+// beyond the type are its trailing ones -- the `with` parameters after the ones the value binds,
+// then the ordinary parameters -- and where each has a written default the position states the
+// value that passes them (`docs/reference/expressions.cn.md` 6.1: a function type filled by the
+// declaration's defaults, the same as a hand-written forwarding lambda). `fills` receives one
+// slot per filled parameter, the `with` list then the ordinary one. False when a parameter left
+// out has no default -- `refusal` names it -- or a parameter the type keeps is not the
+// declaration's. `hasDefault` answers for one parameter of the declaration, by its list and
+// index: the checker reads the declaration's written defaults, the builder the defaults it
+// evaluated.
+template <typename HasDefault>
+bool fillsDefaults(
+    const camel::core::type::FunctionType *signature, size_t bound,
+    const camel::core::type::FunctionType *expected, HasDefault hasDefault,
+    std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> &fills,
+    std::optional<gct::TypedTree::ResolutionRecord::FilledDefault> *refusal) {
+    if (signature == nullptr || expected == nullptr || !signature->hasExitType() ||
+        !expected->hasExitType() || signature->hasRest() || signature->hasConstas() ||
+        signature->hasWithRest() || expected->hasRest() || expected->hasConstas() ||
+        expected->hasWithRest() || bound > signature->withTypesCount() ||
+        expected->withTypesCount() > signature->withTypesCount() - bound ||
+        expected->normTypesCount() > signature->normTypesCount()) {
+        return false;
+    }
+    const size_t withEnd = bound + expected->withTypesCount();
+    const size_t normEnd = expected->normTypesCount();
+    if (!signature->exitType()->equals(expected->exitType())) {
+        return false;
+    }
+    for (size_t i = 0; i < expected->withTypesCount(); ++i) {
+        if (signature->withIsVarAt(bound + i) != expected->withIsVarAt(i) ||
+            !signature->withTypeAt(bound + i)->equals(expected->withTypeAt(i))) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < normEnd; ++i) {
+        if (signature->normIsVarAt(i) != expected->normIsVarAt(i) ||
+            !signature->normTypeAt(i)->equals(expected->normTypeAt(i))) {
+            return false;
+        }
+    }
+    // The parameters left out, in the order a call writes them: the first one the declaration
+    // gives no default for is the one the position cannot fill, and the report names it.
+    for (size_t i = withEnd; i < signature->withTypesCount(); ++i) {
+        if (!signature->withIsVarAt(i) && hasDefault(true, i)) {
+            continue;
+        }
+        if (refusal != nullptr) {
+            *refusal = gct::TypedTree::ResolutionRecord::FilledDefault{
+                true,
+                static_cast<std::uint32_t>(i),
+                nullptr};
+        }
+        return false;
+    }
+    for (size_t i = normEnd; i < signature->normTypesCount(); ++i) {
+        if (!signature->normIsVarAt(i) && hasDefault(false, i)) {
+            continue;
+        }
+        if (refusal != nullptr) {
+            *refusal = gct::TypedTree::ResolutionRecord::FilledDefault{
+                false,
+                static_cast<std::uint32_t>(i),
+                nullptr};
+        }
+        return false;
+    }
+    for (size_t i = withEnd; i < signature->withTypesCount(); ++i) {
+        fills.push_back({true, static_cast<std::uint32_t>(i), nullptr});
+    }
+    for (size_t i = normEnd; i < signature->normTypesCount(); ++i) {
+        fills.push_back({false, static_cast<std::uint32_t>(i), nullptr});
+    }
+    return true;
+}
+
+} // namespace
+
+bool functionTypeFillsDefaults(
+    const camel::core::type::FunctionType *signature, size_t bound,
+    const camel::core::type::FunctionType *expected, const gct::Tree::ParameterDefaults *defaults,
+    std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> &fills,
+    std::optional<gct::TypedTree::ResolutionRecord::FilledDefault> *refusal) {
+    const auto hasDefault = [defaults](bool isWith, size_t index) {
+        if (defaults == nullptr) {
+            return false;
+        }
+        const auto &list = isWith ? defaults->with : defaults->norm;
+        return index < list.size() && list[index].expr != nullptr;
+    };
+    if (!fillsDefaults(signature, bound, expected, hasDefault, fills, refusal)) {
+        return false;
+    }
+    // The record keeps the written default of each filled slot beside its position.
+    for (auto &fill : fills) {
+        const auto &list = fill.isWith ? defaults->with : defaults->norm;
+        fill.value       = list[fill.index].expr;
+    }
+    return true;
+}
+
+bool functionTypeFillsDefaults(
+    const camel::core::type::FunctionType *signature, size_t bound,
+    const camel::core::type::FunctionType *expected, const DefaultPresence &defaults,
+    std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> &fills,
+    std::optional<gct::TypedTree::ResolutionRecord::FilledDefault> *refusal) {
+    const auto hasDefault = [&defaults](bool isWith, size_t index) {
+        const auto &list = isWith ? defaults.with : defaults.norm;
+        return index < list.size() && list[index];
+    };
+    return fillsDefaults(signature, bound, expected, hasDefault, fills, refusal);
+}
+
+namespace {
+
 namespace sem = camel::core::sem;
 
 /// A written type argument is resolved at the TYPE node that wrote it, so the checker's answer
@@ -54,68 +169,6 @@ namespace sem = camel::core::sem;
 const camel::compile::gct::Node *explicitTypeWrittenAt(const UseSite &site, size_t index) {
     return index < site.explicitTypes.writtenAt.size() ? site.explicitTypes.writtenAt[index]
                                                        : site.callee;
-}
-
-// Whether two function types stand for the same call shape: parameter counts, rest/constas
-// flags and parameter types, ignoring parameter names and the written purity (a declaration and
-// the group rule implementing it spell those differently).
-bool sameSignatureShape(
-    const camel::core::type::FunctionType *a, const camel::core::type::FunctionType *b) {
-    if (a == nullptr || b == nullptr) {
-        return true;
-    }
-    if (a->withTypesCount() != b->withTypesCount() || a->normTypesCount() != b->normTypesCount() ||
-        a->hasRest() != b->hasRest() || a->hasWithRest() != b->hasWithRest() ||
-        a->hasConstas() != b->hasConstas()) {
-        return false;
-    }
-    for (size_t i = 0; i < a->withTypesCount(); ++i) {
-        // The pack position is compared by its element type below: the pack is the same
-        // parameters on both sides, and a rule's closed signature states the element type the
-        // declaration writes (`with <...slots: int>`); a pack that writes none keeps the `void`
-        // slot on both sides.
-        const bool pack = a->hasWithRest() && i + 1 == a->withTypesCount();
-        if (!pack && (a->withIsVarAt(i) != b->withIsVarAt(i) ||
-                      a->withIsConstasAt(i) != b->withIsConstasAt(i))) {
-            return false;
-        }
-        camel::core::type::Type *left  = a->withTypeAt(i);
-        camel::core::type::Type *right = b->withTypeAt(i);
-        if ((left == nullptr) != (right == nullptr)) {
-            return false;
-        }
-        if (left != nullptr && !left->equals(right)) {
-            // A rule's signature is built under its own type-variable objects; the declaration's
-            // variables of the same names are another set. Equality of the written shape is what
-            // this test is for, so two variable-bearing types that print the same are the same
-            // shape.
-            if (!((camel::core::type::containsTypeVar(left) ||
-                   camel::core::type::containsTypeVar(right)) &&
-                  left->toString() == right->toString())) {
-                return false;
-            }
-        }
-    }
-    for (size_t i = 0; i < a->normTypesCount(); ++i) {
-        const bool pack = a->hasRest() && i + 1 == a->normTypesCount();
-        if (!pack && (a->normIsVarAt(i) != b->normIsVarAt(i) ||
-                      a->normIsConstasAt(i) != b->normIsConstasAt(i))) {
-            return false;
-        }
-        camel::core::type::Type *left  = a->normTypeAt(i);
-        camel::core::type::Type *right = b->normTypeAt(i);
-        if ((left == nullptr) != (right == nullptr)) {
-            return false;
-        }
-        if (left != nullptr && !left->equals(right)) {
-            if (!((camel::core::type::containsTypeVar(left) ||
-                   camel::core::type::containsTypeVar(right)) &&
-                  left->toString() == right->toString())) {
-                return false;
-            }
-        }
-    }
-    return true;
 }
 
 using camel::compile::name::Declaration;
@@ -187,16 +240,6 @@ std::vector<std::string> typeParametersOf(const Candidate &candidate, FunctionTy
         }
     }
     return names;
-}
-
-bool sameCandidate(const Candidate &a, const Candidate &b) {
-    if (a.declaration != nullptr || b.declaration != nullptr) {
-        return a.declaration == b.declaration;
-    }
-    if (a.nativeRule != nullptr || b.nativeRule != nullptr) {
-        return a.nativeRule == b.nativeRule && a.ruleUri == b.ruleUri;
-    }
-    return a.node != nullptr && a.node == b.node;
 }
 
 Candidate candidateFromNode(const gct::Node *node, const ResolveEnv &env, int layer) {
@@ -313,58 +356,20 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
             (candidate.form == Candidate::Form::OperatorRule ||
              candidate.form == Candidate::Form::OperatorGroup)) {
             // Operator candidates are the Operator use site's business; the ordinary paths never
-            // take one. A native module function whose declaration layer is empty is added as a
-            // rule by the one overlay below, after the ordinary row has been built.
+            // take one.
             return;
         }
         if (candidate.node == nullptr && candidate.declaration == nullptr &&
             candidate.nativeRule == nullptr) {
             return;
         }
-        if (candidate.declaration != nullptr || candidate.nativeRule != nullptr ||
-            candidate.node != nullptr) {
-            for (Candidate &seen : out) {
-                // A written declaration of an operator and its native function are the same
-                // declaration reached by two paths: the row carries the written signature, the
-                // native candidate the URI the declaration names. They are one candidate, with
-                // both facts; the written one keeps the form its call resolves through.
-                if (seen.node != nullptr && candidate.node != nullptr &&
-                    seen.node == candidate.node) {
-                    if (seen.nativeUri.empty()) {
-                        seen.nativeUri = candidate.nativeUri;
-                    }
-                    if (candidate.isGeneric() && !seen.isGeneric()) {
-                        // The same declaration reached by a path that names its written type
-                        // parameters: the one candidate binds them from the call's arguments.
-                        seen.genericTemplate = true;
-                    }
-                    return;
-                }
-                if (sameCandidate(seen, candidate)) {
-                    // The same candidate reached by two paths: the copy that stays keeps the
-                    // parameter defaults and the `when` condition the other states, so a call
-                    // that omits some `with` arguments is planned and completed like any other
-                    // call, and a candidate whose declaration carries a condition is not taken
-                    // where the condition fails.
-                    if (seen.defaults == nullptr) {
-                        seen.defaults = candidate.defaults;
-                    }
-                    if (seen.when == nullptr) {
-                        seen.when = candidate.when;
-                    }
-                    if (seen.module == nullptr && candidate.module != nullptr) {
-                        // The copy that stays is the same declaration reached by a path that
-                        // did not name its module; the condition it just took is read in the
-                        // module that wrote it (`ConditionContext`), so it carries that module
-                        // with the condition.
-                        seen.module     = candidate.module;
-                        seen.moduleName = candidate.moduleName;
-                    }
-                    return;
-                }
-            }
-        }
         out.push_back(std::move(candidate));
+    };
+    // A rule and its declaration are one candidate; the source that reads them says how.
+    const auto settled = [&](std::vector<Candidate> candidates) {
+        return env.candidates != nullptr
+                   ? env.candidates->mergeRuleDeclarations(std::move(candidates))
+                   : std::move(candidates);
     };
 
     if (site.kind == UseSiteKind::Operator || site.operatorSite) {
@@ -424,110 +429,7 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
                 }
             }
         }
-        // A body-less native declaration and the group rule that implements it are one candidate
-        // reached two ways: the declaration carries the written signature and `when`, the rule
-        // the operator identity and the rule layer that answers whether it applies. Keep the
-        // rule; the graph builder resolves its URI, and a declaration without a rule under it
-        // stays. Two shapes for one operator would read as two applicable candidates.
-        // Read what the rules say before anything is moved out of `out`: a candidate moved into
-        // `merged` no longer carries the URI an earlier candidate is matched against.
-        std::vector<std::string> ruleUris;
-        std::vector<const FunctionType *> ruleSignatures;
-        std::vector<std::pair<std::string, const FunctionType *>> ruleShapes;
-        for (const Candidate &kept : out) {
-            if (kept.form != Candidate::Form::OperatorRule) {
-                continue;
-            }
-            if (!kept.ruleUri.empty()) {
-                ruleUris.push_back(kept.ruleUri);
-                ruleShapes.emplace_back(kept.ruleUri, kept.signature);
-            }
-            if (!kept.nativeUri.empty()) {
-                ruleUris.push_back(kept.nativeUri);
-                ruleShapes.emplace_back(kept.nativeUri, kept.signature);
-            }
-            if (kept.signature != nullptr) {
-                ruleSignatures.push_back(kept.signature);
-            }
-        }
-        // The rule is the candidate that stays, but its omitted `with` arguments take their
-        // defaults from the written declaration the rule implements (`rewrite<rules>` omits nine
-        // of them): move that reading to the rule before any candidate is moved into the merge.
-        for (const Candidate &declaration : out) {
-            if (declaration.form == Candidate::Form::OperatorRule || !declaration.native ||
-                declaration.node == nullptr || !declaration.node->nativeDeclaration() ||
-                declaration.defaults == nullptr) {
-                continue;
-            }
-            for (Candidate &rule : out) {
-                if (rule.form != Candidate::Form::OperatorRule || rule.defaults != nullptr) {
-                    continue;
-                }
-                const bool same =
-                    !declaration.nativeUri.empty()
-                        ? (rule.ruleUri == declaration.nativeUri ||
-                           rule.nativeUri == declaration.nativeUri)
-                        : (rule.signature != nullptr && declaration.signature != nullptr &&
-                           rule.signature->toString() == declaration.signature->toString());
-                if (same) {
-                    rule.defaults = declaration.defaults;
-                    break;
-                }
-            }
-        }
-        std::vector<Candidate> merged;
-        merged.reserve(out.size());
-        for (Candidate &candidate : out) {
-            // A native declaration is one candidate with the group rule that implements its URI.
-            // A declaration a record states (the catalogue's operator facts: a declaration the
-            // record names with no declaration node of its own) is such a declaration as well.
-            const bool nativeDeclaration =
-                candidate.node != nullptr ? candidate.node->nativeDeclaration()
-                                          : candidate.native && candidate.declaration != nullptr;
-            if (candidate.form != Candidate::Form::OperatorRule && candidate.native &&
-                nativeDeclaration) {
-                const std::string &uri = candidate.nativeUri;
-                const bool ruleHeld    = [&] {
-                    if (!uri.empty()) {
-                        // One native URI can publish several written overloads (`slice` has a
-                        // four- and a five-argument form under `std:op/slice_sub`). A rule and a
-                        // declaration are one candidate only when they also state the same
-                        // signature; a differently shaped declaration is another overload and
-                        // stays, even though the rule shares its URI.
-                        return std::any_of(
-                            ruleShapes.begin(),
-                            ruleShapes.end(),
-                            [&](const auto &shape) {
-                                if (shape.first != uri) {
-                                    return false;
-                                }
-                                if (shape.second == nullptr || candidate.signature == nullptr) {
-                                    return true;
-                                }
-                                return sameSignatureShape(shape.second, candidate.signature);
-                            });
-                    }
-                    // A declaration read from an imported module's fallback map can stand
-                    // without its written `from` URI; its written signature is then what names
-                    // the group rule that implements it.
-                    if (candidate.signature == nullptr) {
-                        return false;
-                    }
-                    return std::any_of(
-                        ruleSignatures.begin(),
-                        ruleSignatures.end(),
-                        [&](const FunctionType *sig) {
-                            return sameSignatureShape(sig, candidate.signature);
-                        });
-                }();
-                if (ruleHeld) {
-                    continue;
-                }
-            }
-            merged.push_back(std::move(candidate));
-        }
-        out = std::move(merged);
-        return out;
+        return settled(std::move(out));
     }
 
     // A call through a name bound to an overloaded name (`let f = lib::bump; f(4)`) reads the
@@ -587,45 +489,7 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
             }
         }
     }
-    // The ordinary row found nothing, and a native module function (`graph::name` on the Graph of
-    // a view, `graph::exit` on a Draft) is read from the name layer of the module that declares
-    // its argument types. At checking time the call's own imports/prelude rows need not carry
-    // that module's native layer (the graph builder reaches it later from its gathered operator
-    // set), so add those declaring modules' own name candidates here. Only when the ordinary row
-    // is empty, and only those modules' own layer: adding them beside a row that already answered
-    // (`println` in the prelude) made the call ambiguous.
-    if (out.empty() && site.kind == UseSiteKind::Call && !site.operatorSite &&
-        env.candidates != nullptr && env.user != nullptr && !sourceName.empty()) {
-        camel::core::type::type_vec_t withTypes;
-        withTypes.reserve(site.withArgs.size());
-        for (const ArgView &arg : site.withArgs) {
-            withTypes.push_back(arg.type);
-        }
-        camel::core::type::type_vec_t normTypes;
-        normTypes.reserve(site.normArgs.size());
-        for (const ArgView &arg : site.normArgs) {
-            normTypes.push_back(arg.type);
-        }
-        // The row is empty: this overlay is the one place that turns to the declaring modules'
-        // own name layer. A module whose name layer states a declaration keeps it; a body-less
-        // native rule (`graph::name`, `graph::exit`) joins only when no declaration answered,
-        // which is why an ordinary `println` (its declaration row is not empty) never sees the
-        // group rule beside it. `add` still rejects operator rules for ordinary sites.
-        std::vector<Candidate> declared =
-            env.candidates->declaringModuleNameCandidates(sourceName, withTypes, normTypes);
-        const bool hasOrdinary =
-            std::any_of(declared.begin(), declared.end(), [](const Candidate &c) {
-                return c.form != Candidate::Form::OperatorRule;
-            });
-        for (Candidate &candidate : declared) {
-            if (candidate.form == Candidate::Form::OperatorGroup ||
-                (hasOrdinary && candidate.form == Candidate::Form::OperatorRule)) {
-                continue;
-            }
-            out.push_back(std::move(candidate));
-        }
-    }
-    return out;
+    return settled(std::move(out));
 }
 
 /// The candidates a use site reads: from the check's operator sets
@@ -1106,6 +970,44 @@ void bindHandleTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) 
     }
 }
 
+} // namespace
+
+// The type variables a declaration's leading parameters and exit take from a position whose type
+// is the declaration's with trailing parameters left out (expressions 6.1): the shape
+// `functionTypeFillsDefaults` reads. The parameters the position keeps are the declaration's
+// leading ones, so the variables are read from those pairs.
+bool bindTypeVarsForFilledPosition(
+    const camel::core::type::FunctionType *signature, size_t bound,
+    const camel::core::type::FunctionType *expected, camel::core::type::type_bindings_t &bindings) {
+    if (signature == nullptr || expected == nullptr || bound > signature->withTypesCount() ||
+        expected->withTypesCount() > signature->withTypesCount() - bound ||
+        expected->normTypesCount() > signature->normTypesCount()) {
+        return false;
+    }
+    for (size_t i = 0; i < expected->withTypesCount(); ++i) {
+        if (!camel::core::type::bindTypeVars(
+                signature->withTypeAt(bound + i),
+                expected->withTypeAt(i),
+                bindings)) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < expected->normTypesCount(); ++i) {
+        if (!camel::core::type::bindTypeVars(
+                signature->normTypeAt(i),
+                expected->normTypeAt(i),
+                bindings)) {
+            return false;
+        }
+    }
+    if (!signature->hasExitType() || !expected->hasExitType()) {
+        return true;
+    }
+    return camel::core::type::bindTypeVars(signature->exitType(), expected->exitType(), bindings);
+}
+
+namespace {
+
 /// The type an argument is compared with at a candidate position: a deferred lambda keeps its
 /// written parameters and takes the candidate's exit; one whose parameters are not written takes
 /// the candidate's parameter type whole.
@@ -1130,6 +1032,32 @@ Type *argumentMatchType(const ArgView &arg, Type *parameter, const ResolveEnv &e
         if (FunctionType *filled = deferredLambdaMatchType(arg, asFunction(parameter));
             filled != nullptr) {
             return filled;
+        }
+    }
+    // A declared function standing at a function-typed position states the filled value of the
+    // position's type: the declaration's trailing parameters that have written defaults are
+    // filled (expressions 6.1), so the argument fits the position as the value it stands for.
+    // The declaration's own type variables (`simplify::<F>`) take the position's types first.
+    if (const FunctionType *value = asFunction(arg.type);
+        value != nullptr && arg.defaults != nullptr) {
+        if (const FunctionType *position = asFunction(parameter); position != nullptr) {
+            const FunctionType *declared = value;
+            type_bindings_t bindings;
+            FunctionType *resolved = nullptr;
+            if (containsTypeVar(const_cast<FunctionType *>(declared))) {
+                if (!bindTypeVarsForFilledPosition(declared, 0, position, bindings)) {
+                    return arg.type;
+                }
+                resolved = substituteFunctionType(const_cast<FunctionType *>(declared), bindings);
+                if (resolved == nullptr || containsTypeVar(resolved)) {
+                    return arg.type;
+                }
+                declared = resolved;
+            }
+            std::vector<gct::TypedTree::ResolutionRecord::FilledDefault> fills;
+            if (functionTypeFillsDefaults(declared, 0, position, arg.defaults, fills)) {
+                return parameter;
+            }
         }
     }
     return arg.type;
@@ -2543,27 +2471,41 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
 
 // The builder's partialApplicationOf builds the value a bound `with` expression stands for:
 // the remaining `with` parameters, then every ordinary parameter, with the callee's exit type
-// and a resource signature whose bound parameters became captures.
-FunctionType *partialResultType(FunctionType *resolved, size_t bound) {
+// and a resource signature whose bound parameters became captures. A value the position fills
+// from the declaration's defaults keeps fewer parameters still: the `with` ones it binds and the
+// ones the type states, and the ordinary ones the type states.
+FunctionType *partialResultType(
+    FunctionType *resolved, size_t bound, size_t keptWith = static_cast<size_t>(-1),
+    size_t keptNorm = static_cast<size_t>(-1)) {
     if (resolved == nullptr || !resolved->hasExitType()) {
+        return nullptr;
+    }
+    const size_t withCount = resolved->withTypesCount();
+    const size_t normCount = resolved->normTypesCount();
+    if (keptWith == static_cast<size_t>(-1)) {
+        keptWith = withCount - bound;
+    }
+    if (keptNorm == static_cast<size_t>(-1)) {
+        keptNorm = normCount;
+    }
+    if (keptWith > withCount - bound || keptNorm > normCount) {
         return nullptr;
     }
     camel::core::type::FunctionTypeFactory factory;
     factory.setExitType(resolved->exitType());
-    const size_t withCount = resolved->withTypesCount();
-    const auto nameAt      = [&](size_t argIndex, const char *prefix, size_t i) {
+    const auto nameAt = [&](size_t argIndex, const char *prefix, size_t i) {
         return argIndex < resolved->argNamesCount() && !resolved->argNameAt(argIndex).empty()
                    ? std::string(resolved->argNameAt(argIndex))
                    : std::format("{}{}", prefix, i);
     };
-    for (size_t i = bound; i < withCount; ++i) {
+    for (size_t i = bound; i < bound + keptWith; ++i) {
         factory.addWithArg(
             nameAt(i, "__w", i),
             resolved->withTypeAt(i),
             false,
             resolved->withNeedsCompileTimeAt(i));
     }
-    for (size_t i = 0; i < resolved->normTypesCount(); ++i) {
+    for (size_t i = 0; i < keptNorm; ++i) {
         factory.addNormArg(
             nameAt(withCount + i, "__n", i),
             resolved->normTypeAt(i),
@@ -2580,7 +2522,15 @@ FunctionType *partialResultType(FunctionType *resolved, size_t bound) {
                 break;
             }
             sem::ResourceSignature::ParamUse moved = use;
-            moved.index                            = static_cast<uint8_t>(use.index - bound);
+            if (use.index < withCount) {
+                if (use.index >= bound + keptWith) {
+                    expressible = false;
+                    break;
+                }
+                moved.index = static_cast<uint8_t>(use.index - bound);
+            } else {
+                moved.index = static_cast<uint8_t>(keptWith + (use.index - withCount));
+            }
             remapped.params.push_back(std::move(moved));
         }
         if (expressible) {
@@ -2660,7 +2610,8 @@ Fit fitPartial(
                 return fit;
             }
             fit.typeNames = typeParametersOf(candidate, signature);
-            if (!bindTypeVars(remaining, expected, fit.bindings)) {
+            if (!bindTypeVars(remaining, expected, fit.bindings) &&
+                !bindTypeVarsForFilledPosition(signature, boundWith, expected, fit.bindings)) {
                 return fit;
             }
             resolved = substituteFunctionType(signature, fit.bindings);
@@ -2761,12 +2712,24 @@ Fit fitPartial(
             }
             return fit;
         }
-        if (!partialExpectedMatches(resolved, bound, expected)) {
+        if (!partialExpectedMatches(resolved, bound, expected) && !functionTypeFillsDefaults(
+                                                                      resolved,
+                                                                      bound,
+                                                                      expected,
+                                                                      candidate.defaults,
+                                                                      fit.defaultFills)) {
             return fit;
         }
     }
-    (void)expected;
-    FunctionType *result = partialResultType(resolved, bound);
+    // A value the position fills keeps the parameters the position states; a `with` binding
+    // whose type states every remaining parameter keeps them all.
+    FunctionType *result = expected != nullptr && !fit.defaultFills.empty()
+                               ? partialResultType(
+                                     resolved,
+                                     bound,
+                                     expected->withTypesCount(),
+                                     expected->normTypesCount())
+                               : partialResultType(resolved, bound);
     if (result == nullptr || containsTypeVar(result)) {
         fit.state = Fit::State::Undecided;
         return fit;
@@ -2803,7 +2766,10 @@ Fit fitValue(
     if (fit.generic) {
         fit.typeNames = typeParametersOf(candidate, signature);
         if (!bindTypeVars(signature, expected, fit.bindings)) {
-            return fit;
+            fit.bindings.clear();
+            if (!bindTypeVarsForFilledPosition(signature, 0, expected, fit.bindings)) {
+                return fit;
+            }
         }
         FunctionType *resolved = substituteFunctionType(signature, fit.bindings);
         if (resolved == nullptr || containsTypeVar(resolved)) {
@@ -2836,10 +2802,17 @@ Fit fitValue(
                 resolved = filled;
             }
         }
-        if (!exactFunctionType(resolved, expected)) {
+        if (!exactFunctionType(resolved, expected) && !functionTypeFillsDefaults(
+                                                          resolved,
+                                                          0,
+                                                          expected,
+                                                          candidate.defaults,
+                                                          fit.defaultFills)) {
             return fit;
         }
-    } else if (!exactFunctionType(signature, expected)) {
+    } else if (
+        !exactFunctionType(signature, expected) &&
+        !functionTypeFillsDefaults(signature, 0, expected, candidate.defaults, fit.defaultFills)) {
         return fit;
     }
     const ConditionAnswer answer =
@@ -3619,6 +3592,21 @@ Resolution resolveStage(
     std::vector<size_t> logical = applicable;
     bool operatorProgram        = false;
     bool groupRuleAmbiguity     = false;
+    if (effectiveSite.kind == UseSiteKind::Value && logical.size() > 1) {
+        // A name taken as a value where a function type is stated: a declaration the position
+        // takes as written is preferred to one it takes only by filling the declaration's
+        // defaults, and the filling declarations are read only when none fits as written
+        // (expressions 6.1). Two declarations that both need filling stay ambiguous.
+        std::vector<size_t> asWritten;
+        for (size_t index : logical) {
+            if (fits[index].defaultFills.empty()) {
+                asWritten.push_back(index);
+            }
+        }
+        if (!asWritten.empty() && asWritten.size() < logical.size()) {
+            logical = std::move(asWritten);
+        }
+    }
     if (effectiveSite.kind == UseSiteKind::Operator && applicable.size() > 1) {
         std::vector<size_t> rules;
         std::vector<size_t> others;
