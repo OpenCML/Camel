@@ -989,3 +989,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-29T19:20+08:00 D-1229-152（frontend-dedup：构建期求值会算推导式，删对 map 的按名特例）→ 开 C-1216-1152
 - 决策者派工 D-1229-152（taken）：按各线次序排，不停下在做的活；有车道空出来时再接。904 把两套求值合成一套（69a068f679），方向对。留下 const_eval_call.cpp 的 evaluateKnownMapClosure：认出 prelude 的 map 这个名字，在求值器里另写一遍它的语义，还另算一遍范围的轮数；原因是求值器不会算推导式。改：求值器能算推导式和范围上的循环，map 走自己的函数体，删掉这一段；范围的轮数只用一处算法。判据：求值器里不再出现标准库函数名；fold_calls 四后端结果不变；另加一条用户自己写的、体里是推导式的函数也能在构建期算出。净行数负。
 - 起卡 C-1216-1152；排在 lane-fmt 交回 1129/1142 之后（下一条空出的前端去重车道）。1151 与 1152 分属检查器与常量求值一侧，不同文件，可并行。
+
+## 2026-12-29T19:35+08:00 D-1229-154：P133（1151）→ lane-kernel-tidy、P108（1152）→ lane-fmt；两条常驻名额恢复
+- 决策者 D-1229-154 放行三件：P133（检查器同一判断收成一份，C-1216-1151）与 P108（删 map 的按名特例，C-1216-1152）给 frontend-dedup 两个常驻名额（本线停了三个多小时），P142（C-1216-1154，读依赖连到此前每一次写）给 language。
+- 1151 从 lane-frontend-typing 改派 lane-kernel-tidy（debug-assertions 树换 lane/C-1216-1151-checker-dedup，底含批 28；1116 后移）；1152 归 lane-fmt（free-recorded 树，lane/C-1216-1152-const-eval-fold；交回 1129/1142 后接）；two lanes 已通知。批次 1151 与 1152 分属检查器/常量求值，不同文件可并行。
