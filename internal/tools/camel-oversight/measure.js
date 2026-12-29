@@ -628,13 +628,53 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
                 mergesSince: Number(await git(['rev-list', '--count', '--merges', `--since=${at}`, 'origin/integration'])),
             }
         })),
-        // The newest whole-tree reading (every layer, the slow one included), by the commit that
-        // published its record on integration: the fast layer has the promotion's table, and a case
-        // in the slow layer is watched by nothing else. Only the commit that added a record counts: an
-        // old record retired from the directory is no reading.
+        // The newest whole-tree reading (the slow layer's daily reading), read from the record's own
+        // name and the time inside it -- the same criterion the daily script's 20-hour start rule uses.
+        // The name carries the measured commit (`<date>-daily-all-<sha>.record.json`), with the older
+        // name without one still read. A record's own `measured_at` is the clock; the name's date is
+        // only the fallback for a record that carries no readable time.
         dailyAll: await timed('dailyAll', () => remote(async () => {
-            const at = await git(['log', '-1', '--diff-filter=A', '--format=%ct', 'origin/integration', '--', 'internal/reports/*-daily-all-*.record.json'])
-            return at === '' ? { none: true } : { ageMinutes: Math.round((Date.now() / 1000 - Number(at)) / 60) }
+            const dir = 'internal/reports/'
+            const names = (await git(['ls-tree', '--name-only', 'origin/integration', dir]))
+                .split('\n')
+                .map((line) => path.posix.basename(line.trim()))
+                .filter((name) => /^(\d{4}-\d{2}-\d{2})-daily-all(?:-[0-9a-f]+)?\.record\.json$/.test(name))
+            let best = null
+            for (const name of names) {
+                let record = null
+                let unreadable = null
+                try {
+                    record = JSON.parse(await git(['show', `origin/integration:${dir}${name}`]))
+                } catch (error) {
+                    unreadable = firstLine(error)
+                }
+                let at = record ? Date.parse(record.measured_at || record.generated_at || '') : NaN
+                if (!Number.isFinite(at)) {
+                    const m = /^(\d{4}-\d{2}-\d{2})-daily-all/.exec(name)
+                    at = m ? Date.parse(`${m[1]}T00:00:00`) : NaN
+                }
+                if (!Number.isFinite(at)) continue
+                if (!best || at > best.at) {
+                    const newNames = Array.isArray(record?.new_red_names) ? record.new_red_names : []
+                    const newCount = Number.isFinite(Number(record?.new_reds)) ? Number(record.new_reds) : newNames.length
+                    best = {
+                        at,
+                        name,
+                        unreadable,
+                        newReds: newCount > 0 ? newCount : 0,
+                        newRedNames: newNames,
+                    }
+                }
+            }
+            if (!best) return { none: true }
+            return {
+                record: best.name,
+                measured_at: new Date(best.at).toISOString(),
+                ageMinutes: Math.round((Date.now() - best.at) / 60000),
+                newReds: best.newReds,
+                newRedNames: best.newRedNames,
+                ...(best.unreadable ? { unreadable: `the newest daily-all record ${best.name} could not be read: ${best.unreadable}` } : {}),
+            }
         })),
         // What the other side pushed that has not reached the line the lanes build on: `integration`,
         // the tree a lane rebases onto and a merge seat merges into. `develop` is the promotion point,
