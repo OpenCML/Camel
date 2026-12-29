@@ -26,16 +26,6 @@ do = "仅当 18:00 撤 1084+1118：撤 1118 后 autodiff.grad_after_inline.{fvm,
 done = "三后端绿；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1134"
-do = "grow/1108 病根：draft.cpp:3468 namedReferenceEntries 答 payloadRefNames_（1001 行抄的原图引用表），改写后不清 → 改到 $spec0 或内联掉的旧名仍留、图赖在程序里。改成只列活节点 calleeNameOf＋活静态槽名（payloadRefNames_ 只作下标表；无 live 参数也照活节点算）；不在遍里各自清、不动期望。"
-done = "grow 回 specializations 1；1132 两例仍绿；trans.macro、opt.inline_cycle、opt.generic 全过；-Changed NEW 0；报 std::opt 后几个多用标准库程序图数前后；若有图丢了报名字与靠什么活着；规则 29/30；枝尖/底/树净。"
-
-[[card]]
-id = "C-1216-1144"
-do = "＝1134 同一处：namedReferenceEntries 把内联掉的 prelude::last/collect 仍留在引用表 → graph_facts 有 tally；bb1cf50aa3 修，随 1134 落点转绿即关（root 已定，不再查归因）。"
-done = "随 1134 落点转绿即关；-Changed NEW 0；规则 29/30；guards/AST/traces。"
-
-[[card]]
 id = "C-1216-1145"
 do = "1132 回归：按名 callee 条目成 decl 边，draft_session.cpp:2638 callers 把按名调用者 markReencode。GraphEdge 加 byName，callers 里 byName 非 static 进 namedCallers 只 markReaches（static 照旧）；rule 边同；envtable 断言不动；叠 1134 枝同笔交。"
 done = "envtable 整份、opt.generic、trans.macro、opt.inline_cycle、graph_facts 全过；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
