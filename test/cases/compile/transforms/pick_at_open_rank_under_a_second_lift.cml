@@ -1,0 +1,38 @@
+// The forward rule of `pick_at` when the read that states its length is lifted twice.
+//
+// `read_open(xs: float[...]) = xs[1]` reads one element of an array of open rank. Its tangent
+// reaches `rulesets.jvp#linear_read`, which flattens the tangent with its extents stated
+// (`reshape_stated`) and reads one element with `pick_at`. Lifting that lifted read again makes
+// `pick_at` itself the operator to differentiate, and the reshape answers the open-rank spelling
+// `float[...]`; the read's forward rule is written for a rank-one array, so the cast in
+// `linear_read` states the rank the reshape's one extent gives the answer. The same reading for a
+// closed-rank parameter, `float[]`, follows the same path.
+//
+// read(xs) = xs[1], x = [1, 2, 3], dx = [0.5, 0.25, -1.0]. The first lift gives the value 2 and
+// tangent 0.25. Lifting again with the direction of x equal to dx and the direction of dx equal to
+// ddx = [0.0, 1.0, 0.0] answers the tangent pair (0.25, 1.0): the second lift's first tangent
+// reads dx[1], its second tangent reads ddx[1].
+import rulesets.jvp
+import { jvp } from transforms
+
+func read_open(xs: float[...]) => float {
+    return xs[1]
+}
+
+func read_closed(xs: float[]) => float {
+    return xs[1]
+}
+
+func main() sync {
+    let x = [1.0, 2.0, 3.0] as float[]
+    let dx = [0.5, 0.25, -1.0] as float[]
+    let ddx = [0.0, 1.0, 0.0] as float[]
+    let (open_pair, open_tangent) = jvp(jvp(read_open))(x, dx, dx, ddx)
+    let (open_value, open_first) = open_pair
+    let (open_second, open_third) = open_tangent
+    `open value={} tangent={} dvalue={} dtangent={}`->format<open_value, open_first, open_second, open_third>->println
+    let (closed_pair, closed_tangent) = jvp(jvp(read_closed))(x, dx, dx, ddx)
+    let (closed_value, closed_first) = closed_pair
+    let (closed_second, closed_third) = closed_tangent
+    `closed value={} tangent={} dvalue={} dtangent={}`->format<closed_value, closed_first, closed_second, closed_third>->println
+}
