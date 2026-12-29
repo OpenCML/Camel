@@ -1256,3 +1256,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 
 ## 2026-12-29T15:20+08:00 收尾补记十一：1133 卡面按决策者更正（补漏，非删检查）；626 仍等它
 - 决策者 D-1229-127 更正 `C-1216-1133`：循环里 child 全是 DECL（5227 已筛），「仅 FUNC 才调 ruleBinding」等于删检查；`setRuleBinding` 只记 FUNC（`gct/builder.cpp:2012`），DECL 标志恒 0 → **Release 也漏**（带 with 的规则名当值读没答 null）；修法＝扫根时另看同名 FUNC 子节点、`ruleBinding()` 真则答 null（同 `type_checker.cpp:5368`/`6995`），DECL 不问、不另存标志；用例两条（`let r=规则名` Release+Debug 对；普通函数名当值读不变）；**先在现尖 Release 报第一条今日结果**。卡面已改；626 仍等 1133 落定（不改 Release 口径）。收尾期间不起 run；新会话排 1133 最前。**另**：14:57 的 docs 推被钩子拒——提交文里带卡号算 process trace；已改提交文重推。
+
+## 2026-12-29T15:25+08:00 收尾补记十二：1099 收尾形态；`trans.macro` 红归 1086 底回归 → 新卡 C-1216-1134
+- **1099**（lane-reds-448）：19 NEW 归因查明（extent 折叠 17 红已撤；`range_subscript_value` 的 `foldedWith` 段已撤 `overload_resolver.cpp`）；现 diff 仅 `type_checker.cpp` +66/−3，提交 `5c5e28360f7`（底 `606e66c30dc`），`-Changed` 在跑（预计 `[NEW] 1`）。
+- **`trans.macro function_value_behind_a_projection` 实为 1086 底回归**（用 `606e` 二进制跑 rc=1、同 `PassInternalError`，`opt::cse<<w: float> (x: float) => float pure>`；`935`/392 两测 rc=0；`606e` 比 `935` 多 21 提交含 1086 `1a7cce38f9`，尖之后未动这些文件）→ **开卡 `C-1216-1134`**（defects）：定因并修、与 1132 闭包修法分开归因。**请决策者裁**：1132 的 done 仍写三例转绿，还是改为两例（grow、within_call_fold_then_inline）＋1084 不回退，第三例归 1134（1132 修后若能一并转绿即算加分）；默认按原样、1134 并行。**收尾期间不起 run**；新会话排 1134 与 1132 相邻。
