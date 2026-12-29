@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-389 diagnostics: 364 errors, 25 warnings. 15 carry a machine-applicable edit, 374 say why they carry none.
+390 diagnostics: 364 errors, 26 warnings. 15 carry a machine-applicable edit, 375 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -347,6 +347,7 @@ prints one entry.
 | `0x031001C5` | [SemanticDiag::UnusedWait](#unusedwait) | Warn | no |
 | `0x031001C6` | [SemanticDiag::StreamConsumedTwice](#streamconsumedtwice) | Warn | no |
 | `0x031001C7` | [SemanticDiag::StreamWritesUnread](#streamwritesunread) | Warn | no |
+| `0x031001C8` | [SemanticDiag::UnitOutputOutsideTheTable](#unitoutputoutsidethetable) | Warn | no |
 | `0x04000000` | [RuntimeDiag::RuntimeError](#runtimeerror) | Error | no |
 | `0x04000001` | [RuntimeDiag::DivisionByZero](#divisionbyzero) | Error | no |
 | `0x04000002` | [RuntimeDiag::IndexOutOfRange](#indexoutofrange) | Error | no |
@@ -11391,6 +11392,28 @@ func main() {
     println('done')
 }
 ```
+
+### UnitOutputOutsideTheTable
+
+`0x031001C8` · Warn · `SemanticDiag::UnitOutputOutsideTheTable`
+
+**Fix**
+
+None: internal: the report is about the compiler's own output, and there is nothing in the program to change
+
+**Message**
+
+```text
+Module '{0}', declaration '{1}': {2} is not part of what a unit's output can carry.
+```
+
+**Help**
+
+```text
+A constant of a kind the table does not name is the node that makes it: a map, a set, a stream, a reference, a graph or node handle and an external object each have a node, and a null is in the table whatever its type. The program still compiles and runs; this is a defect of the compiler, not of the program, so report the module and the declaration it names.
+```
+
+*No example: no test small enough to show raises it.*
 
 ## Run time and passes (`RuntimeDiag`)
 

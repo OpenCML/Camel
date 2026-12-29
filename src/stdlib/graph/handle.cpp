@@ -667,26 +667,26 @@ void registerHandleStableTypes() {
     constexpr size_t kKinds = static_cast<size_t>(HandleKind::Tag) + 1;
     for (size_t i = 0; i < kKinds; ++i) {
         const HandleKind kind = static_cast<HandleKind>(i);
-        StableOtherTypeHooks hooks;
-        hooks.encode = [kind](const OtherType &type, std::string &payload, std::string &detail) {
-            const auto *handle = static_cast<const HandleType *>(&type);
-            if (handle->kind() != kind) {
-                detail = "the handle type does not carry the kind its name says";
-                return false;
-            }
-            payload.push_back(static_cast<char>(kind));
-            payload.push_back(handle->draft() ? 1 : 0);
-            if (handle->valueType() == nullptr) {
-                payload.push_back(0);
-                return true;
-            }
-            payload.push_back(1);
-            return encodeStableType(handle->valueType(), payload, detail);
-        };
-        hooks.decode = [kind](
-                           std::string_view &in,
-                           const StableTypeContext *context,
-                           std::string &detail) -> Type * {
+        const auto encode =
+            [kind](const OtherType &type, std::string &payload, std::string &detail) {
+                const auto *handle = static_cast<const HandleType *>(&type);
+                if (handle->kind() != kind) {
+                    detail = "the handle type does not carry the kind its name says";
+                    return false;
+                }
+                payload.push_back(static_cast<char>(kind));
+                payload.push_back(handle->draft() ? 1 : 0);
+                if (handle->valueType() == nullptr) {
+                    payload.push_back(0);
+                    return true;
+                }
+                payload.push_back(1);
+                return encodeStableType(handle->valueType(), payload, detail);
+            };
+        const auto decode = [kind](
+                                std::string_view &in,
+                                const StableTypeContext *context,
+                                std::string &detail) -> Type * {
             if (in.size() < 3) {
                 detail = "a handle type description ends before its kind and arguments";
                 return nullptr;
@@ -728,7 +728,9 @@ void registerHandleStableTypes() {
             }
             return HandleType::get(kind);
         };
-        registerStableOtherType(std::string("graph::") + handleKindName(kind), std::move(hooks));
+        registerStableOtherType(
+            std::string("graph::") + handleKindName(kind),
+            StableOtherTypeHooks(encode, decode));
     }
 }
 

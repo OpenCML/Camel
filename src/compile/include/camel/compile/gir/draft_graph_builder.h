@@ -218,13 +218,14 @@ class DraftGraphBuilder {
     /// Records that the function captures `name` (one entry per capture port, in order).
     void addCaptureName(std::string_view name) { draft().addCaptureName(name); }
 
-    runtime::gc_slot_idx_t addStaticSlot(slot_t slot);
-    runtime::gc_slot_idx_t addStaticSlot(slot_t slot, camel::core::type::Type *type);
-    runtime::gc_slot_idx_t addStaticData(
-        const camel::core::data::data_ptr_t &data, camel::core::type::Type *runtimeType = nullptr);
     runtime::gc_slot_idx_t addRuntimeSlot(camel::core::type::Type *type);
-    void setStaticSlot(runtime::gc_slot_idx_t index, slot_t slot);
 
+    /// The one way a compile-time constant enters a graph's static area: the value's slot is put
+    /// in the area and the data node that reads it is made, by the draft's one materializing
+    /// entry (`GraphDraft::materializeStaticValue`). A null takes the type it is the null of and
+    /// enters the area whatever that type is; anything else is a value the table of what a unit
+    /// can produce names (`camel/runtime/static_constant_table.h`), and an out-of-table value is
+    /// the node that makes it, never a constant.
     runtime::DraftNodeRef addStaticDataNode(
         const camel::core::data::data_ptr_t &data, camel::core::type::Type *runtimeType = nullptr);
     runtime::DraftNodeRef

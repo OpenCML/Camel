@@ -278,12 +278,10 @@ Builder::staticFunctionValue(const compile_graph_ptr_t &owner, const compile_gra
     // signature, which is closed only once its body is built, so the name is read off the
     // program's final environment rows when the graph is encoded (`graph_encode.cpp`,
     // `functionValueName`) -- the same rows a by-name direct call takes its key from.
-    auto *staticFunc     = createStaticFunction(owner, graph);
-    const auto slotIndex = owner->addStaticSlot(
+    auto *staticFunc   = createStaticFunction(owner, graph);
+    const auto dataRef = owner->edit().materializeStaticValue(
         camel::core::rtdata::toSlot<StaticFunction *>(staticFunc),
         graph->funcType());
-    const auto dataRef =
-        owner->edit().addDataNode(graph->funcType(), slotIndex, static_cast<uint8_t>(0));
     return owner->view().ref(dataRef);
 }
 

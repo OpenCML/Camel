@@ -52,17 +52,17 @@ for (const line of lines) {
 // and every operator and pass row of theirs is either compared with its declarations or named
 // as one whose facts a row cannot state. A retired region publishes no form port, so fs, hot,
 // random and str are written as well; perf, rulesets.transpose and rulesets.vmap are written now
-// that a function value names a function of another unit by its environment-table key.
-const stdlib = ['array','autodiff','bytes','ckpt','columns','debug','env','fs','graph','hash','hot','int8','io','jit','json','jvp','laws','math','nn','onnx','optim','perf','process','pyplot','python','random','re','rewrite','rules','schedule','sim','state','statistics','std','str','tensor','tensor_definitions','test_support','this','tiles','time','transforms','transpose','tree','types','vjp','vmap']
+// that a function value names a function of another unit by its environment-table key; analysis
+// and opt are written now that an empty slot is written before its type is read (units.cn.md
+// section 3.1), since their declared graphs hold empty Node, Region and Graph slots.
+const stdlib = ['analysis','array','autodiff','bytes','ckpt','columns','debug','env','fs','graph','hash','hot','int8','io','jit','json','jvp','laws','math','nn','onnx','opt','optim','perf','process','pyplot','python','random','re','rewrite','rules','schedule','sim','state','statistics','std','str','tensor','tensor_definitions','test_support','this','tiles','time','transforms','transpose','tree','types','vjp','vmap']
 for (const name of stdlib) {
     assert(units.has(name), 'the cold build wrote no checked record for the stdlib unit ' + name)
 }
-// The units a cold build does not cache are the units still refused for a reason a nested graph,
-// a static function-typed constant or the cache tables do not state: analysis (a constant of a
-// type the block does not carry), opt (a write-side refusal its cache row names, not a rule or a
-// nested graph), and the ambient prelude. Their facts are not checked here. The ruleset probes
+// The one unit a cold build does not cache is the ambient prelude: its declared function graphs
+// have bodies the unit does not build here. Its facts are not checked here. The ruleset probes
 // belong to the tests and are not imported.
-const uncached = ['analysis','opt','prelude']
+const uncached = ['prelude']
 for (const name of uncached) {
     assert(!units.has(name), 'unit ' + name + ' has no record in this build and must not report a checked row')
 }
