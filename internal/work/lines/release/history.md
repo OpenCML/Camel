@@ -1273,3 +1273,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 
 ## 2026-12-29T15:40+08:00 收尾补记十五：878 代码/自测全绿；不换底、两趟真读数等新会话
 - **878**（lane-rule-engine-b）枝 `lane/C-1216-878-daily-slow-auto@7ff421ccf59a`，树净；promote publish 46/46、daily-all 24/24、slow-reds 29/29、插件 13/13、self-check 0 failed、guards 0/0、AST 0、traces 0、doc-links 0；merge-tree 对 `e446edeb19` rc=0。**裁**：不换底（批 28 pin 时按当刻尖核 merge-tree）；今日整树两趟真读数等新会话先补完第二趟（525 名）＋合表＋落记录后再做；**现在不起**。
+
+## 2026-12-29T15:45+08:00 收尾补记十六：internal 行帽只剩 9 行——落页前先按保留规则删旧；878 不压缩、pin 不动
+- 实测（`guards --caps` 于当前 integration 树）：**internal 299 files / 84991 lines**（帽 300/85000，仅余 9 行）；878 枝 `7ff421ccf59a` 报 299/84983。今日整树记录（含 525 个 capped 名）＋新表＋878 的 +145 行**落页前必须先腾行**：① 今日 daily 记录/表落盘后用新对替掉 `2026-12-27-daily-all-8826c7d331-reds.tsv`（163 行；生成时它还要当基线，落盘前不删）；② 396 发布时 promotion-retention 自动删 391 的记录集（`2026-12-29-promotion-391-*`：表 39＋record 665 行；保留 392/396）——若 396 未发而需空间，经决策者同意可按同规则先移 391；③ 更早的 `…-promotion-reds-cards.tsv`（12-25/12-26/12-27/12-28）与旧报告页按需归档删（认领只认最新卡表）。**878 的 record 里逐趟 `unrun` 名单是证据、不删**；若删旧后仍不够，再由新会话报决策者定压缩。**新会话落 878、今日记录、1132/1134 等之前先看余量**（`node scripts/guards.mjs --caps HEAD`），不够先删旧再落，别让帽红在合并批上。
+- 878 回：不换底、不压缩、不动 `7ff421ccf59a`。
