@@ -38,8 +38,3 @@ done = "p_opt 热跑 forEachExportedEntity/导出视图段 40.3 ms 降到可忽�
 id = "C-1216-1135"
 do = "缓存体块 declarationFacts 记的是写体进程全局 attr 集编号，命中读回不重建 → warm 读 declaration_tags/rule_of 为空（#vjp 跨单位探针冷 tags=1 热 0）。按 key 身份+值内容序列化、读回重建 attr 集、抬体版本；规则按名与普通标签都覆盖；warm 与冷同。"
 done = "warm 命中后 declaration_tags/rule_of 与冷一致（#vjp 探针 warm tags=1、rule_vjp=true）；旧缓存拒读或重编；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1149"
-do = "prelude 失命中（1045 e77a66e25d 后 ruleHeads 非空→unitDeclaresRules(prelude) 真→readDeclarationRecord 跳过）：无 hit 行、每趟热跑重写记录。收窄跳过条件到规则不由本记录承载的 unit，恢复 hit（147/563）；判据：有 hit 行、mtime 不变、热命中 parse/gct/declare 降。"
-done = "prelude 有 hit 行（147/563）；记录不每趟重写（mtime 不变）；p_opt/p_multi 热命中单位前后毫秒；冷热输出与图逐字同；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
