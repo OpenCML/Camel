@@ -1133,6 +1133,414 @@ Type *argumentMatchType(const ArgView &arg, Type *parameter, const ResolveEnv &e
     return arg.type;
 }
 
+/// Whether a written composite literal argument takes the type its position states. The graph
+/// builder builds a written literal at the parameter's type while it makes the value
+/// (`Builder::compositeWithHolesInType`, `literalDataInType`). A composite literal takes the
+/// position when the position already holds the type of its value, or when its length or its
+/// fields are the position's and every element enters the type the position gives that element: an
+/// element that is already a value of a type enters by ordinary assignment, whether it was written
+/// as a constant or computed, and a constant written out enters by its value. A literal of
+/// constants enters by the shared rule (`gct::literalEntersPosition`); a literal with computed
+/// elements by the checker's answer for the fill the build makes
+/// (`env.computedLiteralAtPosition`).
+bool writtenCompositeTakesPosition(const ArgView &arg, Type *parameter, const ResolveEnv &env) {
+    if (arg.fromDefault || arg.node == nullptr || parameter == nullptr) {
+        return false;
+    }
+    gct::node_ptr_t value = arg.node;
+    if (value->type() != gct::NodeKind::DATA) {
+        // A literal with computed elements is lowered as the operand block whose last child is
+        // the literal's DATA (`GCT::computedCompositeLiteral`); a literal of constants is its DATA.
+        if (!gct::computedCompositeLiteral(value)) {
+            return false;
+        }
+        while (value != nullptr && value->type() == gct::NodeKind::EXEC && !value->empty()) {
+            value = value->at(value->size() - 1);
+        }
+    }
+    if (value == nullptr || value->type() != gct::NodeKind::DATA || value->data() == nullptr ||
+        value->data()->type() == nullptr) {
+        return false;
+    }
+    const gct::data_ptr_t &data = value->data();
+    if (!camel::core::type::isComposite(data->type()->code()) ||
+        data->type()->code() != parameter->code()) {
+        return false;
+    }
+    const gct::Tree *tree = gct::Tree::of(value);
+    const auto *spreads   = tree->spreadItemsOf(data);
+    const auto composed   = std::dynamic_pointer_cast<camel::core::data::CompositeData>(data);
+    const bool computed =
+        (composed != nullptr && !composed->resolved()) || (spreads != nullptr && !spreads->empty());
+    if (computed) {
+        // The checker answers whether the fill the build makes takes the position's type.
+        return env.computedLiteralAtPosition != nullptr &&
+               env.computedLiteralAtPosition(env.computedLiteralContext, value, parameter);
+    }
+    return gct::literalEntersPosition(value, parameter);
+}
+
+// ---- A function value at a bounded position --------------------------------------------------
+//
+// A position that states a bound on resources (`pure`, `uses only [...]`) takes a value whose
+// body writes what the bound allows and no more. The graph builder measures the body it builds
+// (`Builder::accepts`), so a value whose own clause is open -- a name, a lambda, a value a `let`
+// named -- is decided there by what the body does. The candidate fit asks the same question
+// here, so one declaration's type has one reading: a body that provably writes what the position
+// does not allow refuses the candidate, and a body the walk cannot read to the end leaves the
+// candidate undecided for the builder's fit.
+
+/// Whether a bounded position takes the function value an argument carries.
+enum class FunctionValueFit : std::uint8_t { Conforms, Refuses, Undecided };
+
+/// The record of `node` in the tree the walk wrote. A node of another tree (a generic instance's
+/// copy) has its records in the instance table and none here, so the answer is null.
+const gct::TypedTree::TypedNode *typedRecordOf(const gct::Tree *tree, const gct::Node *node) {
+    if (tree == nullptr || node == nullptr) {
+        return nullptr;
+    }
+    const gct::Tree *owner = gct::Tree::of(node);
+    if (owner == nullptr) {
+        return nullptr;
+    }
+    const gct::Tree::NodeId id = owner->idOf(node);
+    if (id == gct::Tree::kInvalidNodeId) {
+        return nullptr;
+    }
+    return owner->typed().find(id);
+}
+
+/// The function a value's body is: a lambda is its own; a name follows the local declaration it
+/// binds to (`let g = add` is `add`) and, for a name no local declares, the module's own
+/// declaration of that name. Null when the value names a body this stage does not walk.
+const gct::Node *bodyFunctionOf(const gct::Tree *tree, const gct::Node *node, int depth) {
+    if (tree == nullptr || node == nullptr || depth > 4) {
+        return nullptr;
+    }
+    if (node->type() == gct::NodeKind::FUNC) {
+        return node;
+    }
+    if (node->type() == gct::NodeKind::NREF || node->type() == gct::NodeKind::VARI) {
+        return node->empty() ? nullptr : bodyFunctionOf(tree, node->at(0), depth + 1);
+    }
+    if (node->type() != gct::NodeKind::DREF) {
+        return nullptr;
+    }
+    if (const gct::TypedTree::TypedNode *record = typedRecordOf(tree, node);
+        record != nullptr && record->binding.kind != gct::TypedTree::Binding::Kind::None) {
+        const auto *declared = static_cast<const gct::Node *>(record->binding.declaration);
+        if (declared == nullptr ||
+            record->binding.kind == gct::TypedTree::Binding::Kind::Parameter) {
+            return nullptr;
+        }
+        if (declared->type() == gct::NodeKind::NREF || declared->type() == gct::NodeKind::VARI) {
+            return declared->empty() ? nullptr : bodyFunctionOf(tree, declared->at(0), depth + 1);
+        }
+        return nullptr;
+    }
+    // A name of the module: its own declaration in this tree. A name several declarations carry
+    // is left to the fit, which knows which signature the name was taken as.
+    const gct::node_ptr_t root = tree->root();
+    if (root == nullptr) {
+        return nullptr;
+    }
+    const gct::Node *found = nullptr;
+    for (size_t i = 0; i < root->size(); ++i) {
+        const gct::Node *child = root->at(i);
+        if (child == nullptr) {
+            continue;
+        }
+        const bool named =
+            (child->type() == gct::NodeKind::FUNC || child->type() == gct::NodeKind::NREF) &&
+            child->name() == node->name();
+        if (!named) {
+            continue;
+        }
+        if (found != nullptr) {
+            return nullptr;
+        }
+        found = child;
+    }
+    if (found == nullptr) {
+        return nullptr;
+    }
+    if (found->type() != gct::NodeKind::FUNC) {
+        return found->empty() ? nullptr : bodyFunctionOf(tree, found->at(0), depth + 1);
+    }
+    return found;
+}
+
+/// One function body read structurally: the calls it makes, with the resources their selected
+/// signatures state, and the cells it writes itself. A name the body declares is its own cell; a
+/// name from outside is a cell the value captures, and writing it is a write of the call.
+/// `complete` is false when the walk meets a call whose resources the records do not state, or a
+/// cell it cannot name: the walk then proves nothing about the part it could not read.
+class BodyReader {
+  public:
+    explicit BodyReader(const gct::Tree *tree, int depth = 0) : tree_(tree), depth_(depth) {
+        reached_.mode = sem::ResourceSignature::Mode::Concrete;
+    }
+
+    /// Read the body of `func`; false when the value has no body this stage walks.
+    bool read(const gct::Node *func) {
+        if (func == nullptr || func->type() != gct::NodeKind::FUNC || func->size() < 2) {
+            return false;
+        }
+        const gct::Node *body = func->at(1);
+        if (body == nullptr || body->type() != gct::NodeKind::EXEC) {
+            return false;
+        }
+        // A `var` parameter is the caller's cell, so what the body does to it is a write of the
+        // call rather than of the body: the clause inference declines such a body too.
+        if (const auto *type = func->at(0) != nullptr
+                                   ? camel::core::type::asFunctionType(func->at(0)->dataType())
+                                   : nullptr;
+            type != nullptr) {
+            for (size_t i = 0; i < type->withTypesCount(); ++i) {
+                if (type->withIsVarAt(i)) {
+                    return false;
+                }
+            }
+            for (size_t i = 0; i < type->normTypesCount(); ++i) {
+                if (type->normIsVarAt(i)) {
+                    return false;
+                }
+            }
+        }
+        function_ = func;
+        collectDeclared(body);
+        walk(body);
+        return true;
+    }
+    bool complete() const { return complete_; }
+    bool writes() const { return writes_; }
+    const sem::ResourceSignature &reached() const { return reached_; }
+
+  private:
+    /// Whether a cell an argument names is the body's own, a cell from outside, or one the walk
+    /// cannot name.
+    enum class Cell : std::uint8_t { Local, Outer, Unknown };
+
+    void collectDeclared(const gct::Node *node) {
+        if (node == nullptr) {
+            return;
+        }
+        declared_.insert(node);
+        for (size_t i = 0; i < node->size(); ++i) {
+            collectDeclared(node->at(i));
+        }
+    }
+
+    Cell cellOf(const gct::Node *arg) const {
+        if (arg == nullptr) {
+            return Cell::Unknown;
+        }
+        if (arg->type() == gct::NodeKind::DATA) {
+            // A value written at the call has no cell that outlives it.
+            return Cell::Local;
+        }
+        if (arg->type() != gct::NodeKind::DREF) {
+            return Cell::Unknown;
+        }
+        const gct::TypedTree::TypedNode *record = typedRecordOf(tree_, arg);
+        if (record == nullptr) {
+            return Cell::Unknown;
+        }
+        if (record->binding.kind == gct::TypedTree::Binding::Kind::None) {
+            // A name of the module: writing it is a write of state outside the body.
+            return Cell::Outer;
+        }
+        const auto *declared = static_cast<const gct::Node *>(record->binding.declaration);
+        if (declared == nullptr) {
+            return Cell::Unknown;
+        }
+        if (declared == function_ || declared_.contains(declared)) {
+            return Cell::Local;
+        }
+        return Cell::Outer;
+    }
+
+    /// The argument node a parameter index of the selected signature names in a call: the `with`
+    /// arguments the callee's WITH node binds come first, then the ordinary ones the call lists
+    /// after the callee.
+    const gct::Node *callArgument(
+        const gct::Node *link, const sem::ResourceSignature::ParamUse &use,
+        size_t withCount) const {
+        if (link == nullptr || link->empty()) {
+            return nullptr;
+        }
+        if (use.index < withCount) {
+            const gct::Node *callee = link->at(0);
+            while (callee != nullptr && callee->type() == gct::NodeKind::TAPP) {
+                callee = callee->empty() ? nullptr : callee->at(0);
+            }
+            if (callee == nullptr || callee->type() != gct::NodeKind::WITH) {
+                return nullptr;
+            }
+            const size_t index = static_cast<size_t>(use.index) + 1;
+            return index < callee->size() ? callee->at(index) : nullptr;
+        }
+        const size_t index = 1 + (static_cast<size_t>(use.index) - withCount);
+        return index < link->size() ? link->at(index) : nullptr;
+    }
+
+    /// A function value handed to a parameter whose clause says its own resources are the call's:
+    /// the body the argument names is read here as well.
+    bool takeFunctionArgument(const gct::Node *arg) {
+        if (depth_ >= 4) {
+            return false;
+        }
+        const gct::Node *func = bodyFunctionOf(tree_, arg, 0);
+        if (func == nullptr) {
+            return false;
+        }
+        BodyReader inner(tree_, depth_ + 1);
+        if (!inner.read(func)) {
+            return false;
+        }
+        reach(inner);
+        return inner.complete();
+    }
+
+    void reach(const BodyReader &inner) {
+        if (inner.writes()) {
+            writes_ = true;
+        }
+        reached_ = sem::both(reached_, inner.reached());
+    }
+
+    void readCall(const gct::Node *node) {
+        const gct::TypedTree::TypedNode *record = typedRecordOf(tree_, node);
+        if (record == nullptr || record->selected.signature == nullptr) {
+            complete_ = false;
+            return;
+        }
+        const FunctionType *signature        = record->selected.signature;
+        const sem::ResourceSignature &clause = signature->resources();
+        if (clause.mode != sem::ResourceSignature::Mode::Concrete || !clause.anyOf.empty()) {
+            complete_ = false;
+            return;
+        }
+        sem::ResourceSignature taken = clause;
+        taken.params.clear();
+        for (const sem::ResourceSignature::ParamUse &use : clause.params) {
+            const gct::Node *arg = callArgument(node, use, signature->withTypesCount());
+            if (use.kind == sem::ResourceSignature::ParamKind::Function) {
+                if (!takeFunctionArgument(arg)) {
+                    complete_ = false;
+                }
+                continue;
+            }
+            if (!sem::writes(use.mode)) {
+                taken.params.push_back(use);
+                continue;
+            }
+            switch (cellOf(arg)) {
+            case Cell::Local:
+                // The cell is the body's own: writing it is no effect of the call.
+                break;
+            case Cell::Outer:
+                writes_ = true;
+                break;
+            case Cell::Unknown:
+                complete_ = false;
+                break;
+            }
+        }
+        reached_ = sem::both(reached_, taken);
+    }
+
+    void readWrite(const gct::Node *node) {
+        if (node->empty()) {
+            return;
+        }
+        switch (cellOf(node->at(0))) {
+        case Cell::Local:
+            break;
+        case Cell::Outer:
+            writes_ = true;
+            break;
+        case Cell::Unknown:
+            complete_ = false;
+            break;
+        }
+    }
+
+    void walk(const gct::Node *node) {
+        if (node == nullptr) {
+            return;
+        }
+        switch (node->type()) {
+        case gct::NodeKind::FUNC:
+        case gct::NodeKind::DATA:
+        case gct::NodeKind::TYPE:
+        case gct::NodeKind::DECL:
+        case gct::NodeKind::EXPT:
+        case gct::NodeKind::ANNO:
+        case gct::NodeKind::SERR:
+            // Another value, a constant, a type, a declaration's name: none of them is run here.
+            return;
+        case gct::NodeKind::LINK:
+            readCall(node);
+            break;
+        case gct::NodeKind::ASSIGN:
+            readWrite(node);
+            break;
+        default:
+            break;
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            walk(node->at(i));
+        }
+    }
+
+    const gct::Tree *tree_     = nullptr;
+    int depth_                 = 0;
+    const gct::Node *function_ = nullptr;
+    std::unordered_set<const gct::Node *> declared_;
+    bool complete_ = true;
+    bool writes_   = false;
+    sem::ResourceSignature reached_;
+};
+
+/// Whether a bounded function position takes the value an argument carries, read from the value's
+/// body. A position that states no bound, a value whose own clause is already concrete (the
+/// written fit compared it), and a value the walk cannot follow are left to the fit as written.
+FunctionValueFit
+functionValueFitsPosition(Type *positionType, const ArgView &arg, const ResolveEnv &env) {
+    const auto *position = asFunction(positionType);
+    if (position == nullptr || arg.fromDefault || arg.node == nullptr) {
+        return FunctionValueFit::Conforms;
+    }
+    const sem::ResourceSignature &bound = position->resources();
+    if (bound.mode != sem::ResourceSignature::Mode::Concrete || !(bound.pure() || bound.onlySet)) {
+        return FunctionValueFit::Conforms;
+    }
+    const auto *value = asFunction(arg.type);
+    if (value == nullptr || value->resources().mode != sem::ResourceSignature::Mode::Generic) {
+        return FunctionValueFit::Conforms;
+    }
+    const gct::Node *func = bodyFunctionOf(env.tree, arg.node, 0);
+    if (func == nullptr) {
+        return FunctionValueFit::Undecided;
+    }
+    BodyReader reader(env.tree);
+    if (!reader.read(func)) {
+        return FunctionValueFit::Undecided;
+    }
+    if (bound.onlySet) {
+        if (!reader.complete() || reader.writes() || !reader.reached().captures.empty()) {
+            return FunctionValueFit::Undecided;
+        }
+        return sem::covers(bound, reader.reached()) ? FunctionValueFit::Conforms
+                                                    : FunctionValueFit::Refuses;
+    }
+    if (reader.writes() || sem::writesSomething(reader.reached())) {
+        return FunctionValueFit::Refuses;
+    }
+    return reader.complete() ? FunctionValueFit::Conforms : FunctionValueFit::Undecided;
+}
+
 Fit fitCall(
     const UseSite &inputSite, const Candidate &candidate, const ResolveEnv &env,
     bool rangesEnter = true, bool positionsArguments = false) {
@@ -1610,7 +2018,8 @@ Fit fitCall(
     }
     for (size_t i = 0; i < fixedNorm; ++i) {
         const ArgView &arg = site.normArgs[i];
-        if (positionsArguments && writtenCompositeLiteral(arg)) {
+        if (positionsArguments && writtenCompositeLiteral(arg) &&
+            writtenCompositeTakesPosition(arg, signature->normTypeAt(i), env)) {
             // The call's one declaration gives the literal its type: the position is the type it
             // is written for, so it is not left open for the builder to type.
             Type *written = signature->normTypeAt(i);
@@ -1812,11 +2221,14 @@ Fit fitCall(
         // it win over the generic one the builder can still resolve from its own argument
         // types. The record stays undecided and the builder's own reading answers the call.
         // A composite literal at a position the call's one declaration states takes the
-        // parameter's type (design principles 5.1); the graph builder builds the argument so.
+        // parameter's type (design principles 5.1) only where the build gives it that type: a
+        // literal the position does not take keeps the type its own elements give it, and the
+        // candidate fits it as that type or not at all.
         const auto atPosition = [&](size_t i) {
             Type *parameter = resolved->normTypeAt(i);
             return positionsArguments && writtenCompositeLiteral(site.normArgs[i]) &&
-                   parameter != nullptr && camel::core::type::isComposite(parameter->code());
+                   parameter != nullptr && camel::core::type::isComposite(parameter->code()) &&
+                   writtenCompositeTakesPosition(site.normArgs[i], parameter, env);
         };
         for (size_t i = 0; i < normCount; ++i) {
             const ArgView &arg = site.normArgs[i];
@@ -1948,6 +2360,47 @@ Fit fitCall(
         if (deferredLambda) {
             fit.enteredOnly = true;
         }
+    }
+    // A bounded function position (`pure`, `uses only [...]`) takes a value whose body writes
+    // what the bound allows. The written fit compared the value's own clause, which is open for a
+    // name or a lambda until its body is read: a value whose body provably writes what the
+    // position does not allow is no candidate for it, and one whose body cannot be read to the
+    // end leaves the candidate to the builder's fit. The builder measures the same body when it
+    // builds the argument, so the two readings of the declaration agree.
+    for (size_t i = 0; i < orderedWith.size(); ++i) {
+        const ArgView *arg = orderedWith[i];
+        if (arg == nullptr || arg->fromDefault) {
+            continue;
+        }
+        const FunctionValueFit verdict =
+            functionValueFitsPosition(resolved->withTypeAt(i), *arg, env);
+        if (verdict == FunctionValueFit::Conforms) {
+            continue;
+        }
+        fit.bindings.clear();
+        if (verdict == FunctionValueFit::Undecided) {
+            fit.state = Fit::State::Undecided;
+        }
+        return fit;
+    }
+    // A rest parameter's pack arguments are the builder's to expand (`fitCall` above checks the
+    // fixed prefix only), so a call can carry fewer ordinary arguments than the signature names:
+    // the arguments written are the ones this reads.
+    for (size_t i = 0; i < normCount && i < site.normArgs.size(); ++i) {
+        const ArgView &arg = site.normArgs[i];
+        if (arg.fromDefault) {
+            continue;
+        }
+        const FunctionValueFit verdict =
+            functionValueFitsPosition(resolved->normTypeAt(i), arg, env);
+        if (verdict == FunctionValueFit::Conforms) {
+            continue;
+        }
+        fit.bindings.clear();
+        if (verdict == FunctionValueFit::Undecided) {
+            fit.state = Fit::State::Undecided;
+        }
+        return fit;
     }
     const ConditionAnswer answer =
         checkWhen(candidate, env, knownFor(candidate, fit, site, env), fit);
