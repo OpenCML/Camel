@@ -1179,12 +1179,22 @@ timeout_ms = 180000
 [[tests]]
 name = "selfchecks.merge_batch_revert"
 tier = "slow"
-desc = "`test/tools/merge-batch-revert.test.mjs`: `scripts/merge-batch.mjs` says when landing a lane would revert a file and does not call that `changes nothing` -- a lane whose version of a page is superseded on the tip (a true merge keeps the tip's whole newer version) prints a `would revert:` line naming the file, is skipped by default with a reason naming the file and `--allow-revert`, and lands only under `--allow-revert`, as a merge commit whose second parent is the lane's while its page keeps the tip's version; a lane whose content the tip already has still reads `changes nothing`. The judgement is the merge result and the file's line counts, never the committer time: the fixture's commits can share a second and the answer must not change. Both lanes change `internal/work/` records only, so the fixture is one bare remote and scratch clones: no build and no plan run, and the stub build it is passed must not be reached."
+desc = "`test/tools/merge-batch-revert.test.mjs`: a lane that would undo the tip's newer content is skipped with a `would revert:` line naming the file and lands only with `--allow-revert`; a lane that is only behind lands, a `behind:` line names the page, and the page keeps the tip's version; a lane whose content the tip already has reads `changes nothing`. The lanes change `internal/work/` records only: no build and no plan run."
 case = "../../../../test/tools/merge-batch-revert.test.mjs"
 expect_exit = 0
 expect_stdout_contains = ["merge-batch revert: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
+
+[[tests]]
+name = "selfchecks.merge_batch_mirror_timeout"
+tier = "slow"
+desc = "`test/tools/merge-batch-mirror-timeout.test.mjs`: a host that takes the connection and never answers does not hold `scripts/merge-batch.mjs` after its push: the run says the mirror was not moved, prints its result line and ends with exit code 8."
+case = "../../../../test/tools/merge-batch-mirror-timeout.test.mjs"
+expect_exit = 0
+expect_stdout_contains = ["merge-batch mirror timeout: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
 
 # The self-checks the merge gate's own work landed with (`scripts/merge-batch.mjs`, its configuration
 # and its two stubbed-batch shapes, `internal/tools/camel-remote.ps1`'s host-checkout refusal, the

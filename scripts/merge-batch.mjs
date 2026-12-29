@@ -349,15 +349,27 @@ function stagingParts(where) {
     return { kind: 'local', path: where }
 }
 
+// How long one step towards the staging may take. The batch is on integration by then, so a host that
+// stops answering costs this run its mirror and an exit code of its own, never the rest of its report.
+const STAGING_STEP_MS = Number(process.env.CAMEL_STAGING_STEP_MS) || 120000
+const STAGING_SSH_OPTIONS = ['-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4']
+
+// Why a step towards the staging failed, in the words it left, or that it gave no answer in time.
+function stagingFailure(result) {
+    if (result.error?.code === 'ETIMEDOUT') return `no answer in ${STAGING_STEP_MS / 1000} s`
+    return `${result.stderr || result.stdout || ''}`.trim() || `git exited ${result.status ?? -1}`
+}
+
 // `git` run inside the staging itself: the branch there is moved with `update-ref`, never by a push.
 function stagingGit(parts, args) {
     if (parts.kind === 'ssh') {
         const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`
-        return spawnSync(process.env.CAMEL_SSH || 'ssh', ['-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4', parts.host, `git -C ${quote(parts.path)} ${args.join(' ')}`], {
+        return spawnSync(process.env.CAMEL_SSH || 'ssh', [...STAGING_SSH_OPTIONS, parts.host, `git -C ${quote(parts.path)} ${args.join(' ')}`], {
             encoding: 'utf8',
+            timeout: STAGING_STEP_MS,
         })
     }
-    return spawnSync('git', ['-C', parts.path, ...args], { encoding: 'utf8' })
+    return spawnSync('git', ['-C', parts.path, ...args], { encoding: 'utf8', timeout: STAGING_STEP_MS })
 }
 
 // The mirror of the truth, moved in the same step as the truth (the rule is in the header above).
@@ -380,7 +392,11 @@ function mirrorIntegration(seat, sha) {
         )
         return ''
     }
-    const run = (args) => spawnSync('git', ['-C', seat, ...args], { encoding: 'utf8' })
+    // The seat's own ssh command, with the bounds a dead connection needs to end by itself.
+    const configured = spawnSync('git', ['-C', seat, 'config', 'core.sshCommand'], { encoding: 'utf8' })
+    const ssh = process.env.GIT_SSH_COMMAND || (configured.stdout || '').trim() || 'ssh'
+    const env = { ...process.env, GIT_SSH_COMMAND: `${ssh} ${STAGING_SSH_OPTIONS.join(' ')}` }
+    const run = (args) => spawnSync('git', ['-C', seat, ...args], { encoding: 'utf8', env, timeout: STAGING_STEP_MS })
     const tipOf = (out) => (out.split(/\s+/)[0] || '')
     const listed = run(['ls-remote', where, 'refs/heads/integration'])
     const before = listed.status === 0 ? tipOf(listed.stdout || '') : ''
@@ -400,7 +416,7 @@ function mirrorIntegration(seat, sha) {
             return ''
         }
         const failed = staged.status !== 0 ? staged : moved
-        const why = `${failed.stderr || failed.stdout || ''}`.trim() || `git exited ${failed.status ?? -1}`
+        const why = stagingFailure(failed)
         process.stdout.write(
             `merge-batch: the host staging could not be brought to ${sha.slice(0, 12)}: ${where} had ${before ? before.slice(0, 12) : 'no integration'}\n`,
         )
