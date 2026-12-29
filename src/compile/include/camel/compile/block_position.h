@@ -12,9 +12,9 @@ namespace camel::compile {
 
 /// What the position outside a block states for the block's value, where the block's head wrote no
 /// type (design `graph-editing` 1, 2): the blocks that stand at a place whose type is known -- a
-/// typed `let` (gct/builder_data.cpp#Builder::visitDataInto), a `return`
-/// (gct/builder_expr.cpp#Builder::visitValueExpecting), and an argument, whose parameter
-/// declaration states the place -- all read it through this one function.
+/// typed `let` (src/compile/src/gct/builder_data.cpp#Builder::visitDataInto), a `return`
+/// (src/compile/src/gct/builder_expr.cpp#Builder::visitValueExpecting), and an argument, whose
+/// parameter declaration states the place -- all read it through this one function.
 struct BlockPositionValue {
     camel::core::type::Type *value = nullptr;
     /// The type the position asks for where an edit block cannot stand: the payload the position
