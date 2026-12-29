@@ -387,32 +387,35 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
             graphModules[graphId] = module;
         }
     }
-    // A table answers a by-name call through its own entries and its import links. The links the
-    // manifest lists cover names written as imports and by-value references; a graph whose only
-    // link to another module is a by-name call adds that module's table here.
+    // A table answers a name through its own entries and its import links. The links the manifest
+    // lists cover names written as imports and by-value references; a graph whose only link to
+    // another module is a name it reads adds that module's table here. The names are the one
+    // traversal the encode's reference table is built from
+    // (`GCGraph::forEachNamedReference`): the calls its nodes make by name and the function values
+    // its static area holds by name, which are no node's callee.
     for (const camel::runtime::GCGraph *graph : program.graphs()) {
-        if (graph == nullptr || !graph->hasNodePayload()) {
+        if (graph == nullptr) {
             continue;
         }
         const auto owner = graphModules.find(graph->id());
         if (owner == graphModules.end()) {
             continue;
         }
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            const camel::core::SymId name = graph->calleeNameOf(it.ref());
-            if (name == camel::core::kEmptySym) {
-                continue;
-            }
+        graph->forEachNamedReference([&](const camel::core::SymId name) {
             const std::string target = moduleOfEntryKey(camel::core::symbolText(name));
             if (target.empty() || target == owner->second ||
                 !manifest.moduleTables.contains(target)) {
-                continue;
+                return;
             }
             builder.addImport(owner->second, target);
-        }
+        });
     }
     // A graph whose runtime body is made after the tables are built still names its direct callees
     // in the draft the program will encode: its table must reach the modules those names live in.
+    // A compile draft keeps its function values by value; the key its static area gets at encode is
+    // minted from the program's environment rows, whose function's module this unit already links
+    // (the name it holds was written through an import, or is the unit's own). So the names the
+    // draft itself stores are its node callees, and they are the ones walked here.
     for (const UnitManifest &unit : manifest.units) {
         for (const UnitManifest::GraphRow &row : unit.graphs) {
             if (!row.installed || row.programId == 0 || row.graph == nullptr) {
@@ -485,40 +488,36 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
         }
     }
     program.setEnvTables(tables, rootTable);
-    // Every by-name call in an instance body (and in every graph of the program, which is where a
-    // nested subgraph of such a body is read) has an item in the table its own graph reads its
-    // names in. A call that resolves only through another table is still missing from the body's
-    // own table. All misses are reported together so one build names every gap.
-    std::vector<std::string> missingCalls;
+    // Every name a graph in this program reads (a call by name and a function value its static
+    // area holds by name, `GCGraph::forEachNamedReference`) has an item in the table its own graph
+    // reads its names in. A name that resolves only through another table is still missing from
+    // the graph's own table. All misses are reported together so one build names every gap.
+    std::vector<std::string> missingNames;
     for (const camel::runtime::GCGraph *graph : program.graphs()) {
-        if (graph == nullptr || !graph->hasNodePayload()) {
+        if (graph == nullptr) {
             continue;
         }
         const camel::runtime::EnvTable *table = program.enclosingTable(graph);
         if (table == nullptr) {
             continue;
         }
-        for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
-            const camel::core::SymId name = graph->calleeNameOf(it.ref());
-            if (name == camel::core::kEmptySym) {
-                continue;
-            }
+        graph->forEachNamedReference([&](const camel::core::SymId name) {
             const std::string_view key = camel::core::symbolText(name);
             if (table->lookup(key) == nullptr) {
-                missingCalls.push_back(
+                missingNames.push_back(
                     "graph '" + graph->name() + "' (#" +
                     std::to_string(camel::runtime::toValue(graph->id())) + ") in table '" +
-                    table->moduleKey() + "' calls '" + std::string(key) + "'");
+                    table->moduleKey() + "' reads '" + std::string(key) + "'");
             }
-        }
+        });
     }
-    if (!missingCalls.empty()) {
+    if (!missingNames.empty()) {
         std::string message =
-            "Internal error: " + std::to_string(missingCalls.size()) +
-            " by-name call(s) of program '" +
+            "Internal error: " + std::to_string(missingNames.size()) +
+            " by-name reference(s) of program '" +
             (program.root() != nullptr ? program.root()->name() : std::string("<none>")) +
             "' have no item in their own table:";
-        for (const std::string &one : missingCalls) {
+        for (const std::string &one : missingNames) {
             message += "\n  " + one;
         }
         GUARD(false, message);

@@ -7,13 +7,23 @@
 // program derives in each program, and puts the first into the static slot that names `inc` and
 // the second into the slot that names `also`. The two calls below then enter the shared graph
 // with different arguments through the two values and read their own answers: a value brings its
-// graph and the table of that graph, which its program derives from its own table set.
+// graph and the table of that graph, which its program derives from its own table set. A value
+// over `holder`, whose only name is the function value its static area holds by name, is made in
+// each program too: the two tables bind that name differently, so the two values are not the same
+// value (`sameUsedBindings` reads the names a graph uses, calls and by-name function values both).
 func inc(x: int) => int {
     return x + 1
 }
 
 func also(x: int) => int {
     return x + 2
+}
+
+// A function value the static area holds by name and no call: the graph `holder` reads one name
+// (`inc`) and calls nothing, so whether two values over it are the same value rests on that
+// name alone.
+func holder() => (x: int) => int {
+    return inc
 }
 
 func run(v: (x: int) => int, x: int) => int {

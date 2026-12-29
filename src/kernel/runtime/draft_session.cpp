@@ -2006,19 +2006,26 @@ RuntimeGraphDraftSession::collectCommitClosure(bool withDrafts, size_t *rewritte
                     }
                     if (GCGraph *target = draft.calleeGraphOf(ref)) {
                         reach(target->id(), work_->graph(target->id()));
-                        continue;
                     }
-                    // A carried graph is delivered with the version the program holds, and a name
-                    // its draft does not bind is still a callee the encoded graph names: the table
-                    // of the program it runs in answers it (`Program::calleeOfName`), the same
-                    // answer the encoding's reference read gives. So the carry walks the by-name
-                    // callees of a carried graph through the table, or a callee the delivery names
-                    // would stand outside the closure the commit encodes.
-                    if (carriedPhase) {
-                        if (GCGraph *target = work_->calleeOfName(table, draft.calleeNameOf(ref))) {
-                            reach(target->id(), work_->graph(target->id()));
-                        }
-                    }
+                }
+                // A carried graph is delivered with the version the program holds, and a name its
+                // draft does not bind is still a name the encoded graph reads through its table:
+                // the names its nodes call by and the keys its static area holds a function value
+                // by, as the encode writes them (`GraphDraft::forEachNamedReference`, live slots
+                // as `namedReferenceEntries`). A by-name function value is no node's callee, so
+                // the nodes alone would leave the graph it names outside the closure. The table of
+                // the program the graph runs in answers each name (`Program::calleeOfName`), the
+                // same answer the encoding's reference read gives, and the carry walks them or a
+                // graph the delivery names would stand outside the closure the commit encodes.
+                if (carriedPhase) {
+                    const std::vector<bool> live = liveStaticSlots(draft);
+                    draft.forEachNamedReference(
+                        [&](camel::core::SymId name) {
+                            if (GCGraph *target = work_->calleeOfName(table, name)) {
+                                reach(target->id(), work_->graph(target->id()));
+                            }
+                        },
+                        &live);
                 }
                 continue;
             }
@@ -2654,7 +2661,11 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         });
         // A by-name call is a node, not a reference-table id: the callee is the entry the
         // program this session started from names for the call's key. A key that program does
-        // not name is a callee this commit adds, so its caller's program changed as well.
+        // not name is a callee this commit adds, so its caller's program changed as well. Only
+        // the calls are walked here: a by-name function value is an entry of the reference table,
+        // so its edge is already in `callers` and `valueCallers` (`graphEdges` reads the table's
+        // names), and a value names the row of a function that program already names -- a commit
+        // adds no new function name.
         std::vector<uint32_t> addedCallers;
         const Edges namedCallers = buildEdges([&](auto &&visit) {
             for (uint32_t from = 0; from < closure.size(); ++from) {
