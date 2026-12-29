@@ -899,3 +899,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
   2. **互相递归、互相捕获的一组函数**：捕获要**按整组求到不动点再定形**，单张先定会漏；**判据加一例**：两个互相调用的 lambda 各捕获一个外层值，一处当值用、一处只调用，写出的单位逐字相同。
   3. **"函数常量恒不带捕获"与 `units.cn.md` 第 43 行"带或不带捕获"不一致**——同一笔把那行改成：**函数常量不带捕获，带捕获的函数值是建出它的节点**；**英文对应页一起改**。**`std::opt` 若有把"捕获全是常量的 BIND"折成常量的地方，列出来报决策者、先别改**。
 - 已转 lane-stream-s3-fuse：先做只读核（捕获端口今天由谁定形、`linkCaptureSites` 捕获节点谁写、`parameterizeCallee` 的 With 参数化何时发生、互递归组现在怎么处理）报原文，然后照准的开工；交回照半页判据 + 新判据互递归一例 + std::opt 折叠点清单先报；新基线 389 表；换底按 D-1229-93 三条件。
+
+## 2026-12-29T08:52+08:00 1106 按 D-1229-92：第 5 笔已撤、替代方案（计数钉 + ValueSpaceBench.* 只打印）；宿主第 6 趟 run 20608 仍在跑已告 -Cancel
+- lane-fact-layer：第 5 笔 `b4fa6585f1` 已撤（本地 reset 到第 4 笔 `fba60f2c50`，树净，未推）；第 6 趟本机任务已杀，但**宿主 run `20608-20261229075252`（07:54:52 起，plan.sh 仍在跑）还活着**（我核）→ 已告 `-Cancel -CancelCheckout call-record` 停掉并确认锁/槽（本地杀任务不停远端 run，规则 26）。
+- 替代方案（思路，在写，**符合 D-1229-92 方向**）：**计数钉**（留快层 `test/plans/feat/mm/value_space.plan.toml`）：100k 与 1M 活值各做同一窗口 W 次 make（W=整页数×每页块数，页容量由 `pagesAcquired` 实测、不重抄配置），读现成 `countValueSpaceReadings()`/`GradedReadings` 差值：`allocations` 差=W、`pagesAcquired` 差=页数、`lockEntries` 差=页数；两档三个数**逐项相等**、`frees/deferred/retained` 增量 0；**不给发布快路径加计数、不改分配器**。两条计时用例改 `ValueSpaceBench.*` 套件（同二进制、只打印不判、无 ratio 断言）：`value_space.gtest` 用 `--gtest_filter=ValueSpace.*`（10 条）、`count_check` 9 条；基准放 `test/plans/perf/mm/value_space.plan.toml`（id `perf.mm.value_space`、tier milestone、kind behavior、只断言打印行存在）+ `scripts/perf-gate.mjs` PLANS 补归类（gateable:false、refusal/measures/cost/own）；真实纳秒数交回贴（每轮/各档最小、ratio、跑前后 1m load）。
+- 已复帖规则 29/30 原文；交回后换底到当时尖（现 `14733a1365`）`-Changed -Tier fast` 对最新表 389，写清表号与逐名比。
