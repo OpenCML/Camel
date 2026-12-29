@@ -13,3 +13,8 @@ after = ["C-1216-1086"]
 id = "C-1216-1139"
 do = "D-1229-139：3 条非超时（stw_give_up_escalates、calls_remain、compile_bench.smoke）点名各跑一次看稳定否；稳定者归因 8826c7d331..935fe06ca0 间一笔；calls_remain 问是否与 1134 同因；4 条超时同趟点名重跑、仍超时报 CPU 秒数对 12-27。只点名 7 条；排合批/396 后、不占 0 号槽。"
 done = "三条各稳定/不稳定原文；稳定者归因一句；calls_remain 同因判定（是→并 1134）；四条超时重跑结论（负载/CPU 对比）；规则 29/30；树净/枝尖/底。"
+
+[[card]]
+id = "C-1216-1140"
+do = "gpu.hotspot/rodinia_hotspot_recurrence 在 profile 下红：benchmarks/rq2/hotspot/hotspot.cml 对现语言过期（`#gpu`/`#cpu` 标签未声明、loop 解构结果再索引 TypeNotIndexable）。按现语法改源码、不放松检查、skip_unless 不动，profile 下该例转绿。"
+done = "源码按现语法改写（`#gpu`/`#cpu` 与 TypeNotIndexable 的改法写清）；gpu.hotspot/rodinia_hotspot_recurrence profile 下 PASS（读数+秒）；release 的 skip_unless 未动；规则 29/30；树净/枝尖/底。"
