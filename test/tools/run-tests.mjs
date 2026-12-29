@@ -7279,25 +7279,42 @@ function leaveInFlight(id) {
 }
 
 /**
- * Run every selected test, at most `options.jobs` a time, and print the results in plan and
- * test order: a status line, its failure details and its log files are the same as a serial run's,
+ * The run's order: plan and test order, with the cases that run alone (`isSerial`), and the cases that
+ * read the result of one, after all the others. A case that runs alone waits until every slot is back and
+ * holds the queue behind it, so in the middle of a run it leaves the whole width idle; at the end it
+ * keeps nobody waiting, and a run that reaches its time cap has read the cases that share the machine.
+ */
+export function aloneLast(entries) {
+    const last = new Set(entries.filter((entry) => isSerial(entry.plan, entry.test)))
+    for (let size = -1; size !== last.size; ) {
+        size = last.size
+        for (const entry of entries) {
+            if (entry.dependencies.some((dependency) => last.has(dependency))) last.add(entry)
+        }
+    }
+    return [...entries.filter((entry) => !last.has(entry)), ...entries.filter((entry) => last.has(entry))]
+}
+
+/**
+ * Run every selected test, at most `options.jobs` a time, and print the results in the run's order
+ * (`aloneLast`): a status line, its failure details and its log files are the same as a serial run's,
  * in the same place, whichever test finishes first. A test that compares against an earlier one
  * waits for it; a test marked serial (`isSerial`) holds every slot while it runs.
  */
 async function executePlans(plans, options, sharedVars, logDir) {
-    const entries = []
+    const written = []
     for (const plan of plans) {
         for (const test of plan.tests) {
-            entries.push({ plan, test, index: entries.length, dependencies: [], settled: false, outcome: null })
+            written.push({ plan, test, index: written.length, dependencies: [], settled: false, outcome: null })
         }
     }
     const byName = new Map()
     const byPlanName = new Map()
-    for (const entry of entries) {
+    for (const entry of written) {
         if (!byName.has(entry.test.name)) byName.set(entry.test.name, entry)
         byPlanName.set(`${entry.plan.id}/${entry.test.name}`, entry)
     }
-    for (const entry of entries) {
+    for (const entry of written) {
         const references = []
         if (entry.test.kind === 'differential' && entry.test.compare_to) references.push(entry.test.compare_to)
         if (entry.test.__backendReference) references.push(entry.test.__backendReference)
@@ -7305,6 +7322,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             .map((name) => byPlanName.get(`${entry.plan.id}/${name}`) || byName.get(name))
             .filter((dependency) => dependency && dependency !== entry)
     }
+    const entries = aloneLast(written)
 
     // With a pool the slots are the tokens the run holds, and start empty: the lease fills them. Without
     // one they are `--jobs`.
@@ -7595,7 +7613,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
         logWindows.push({ start: writeStarted, end: performance.now() })
     }
 
-    // Results are printed strictly in plan and test order: whichever test finishes first, the
+    // Results are printed strictly in the run's order: whichever test finishes first, the
     // output is the serial run's output. A result waits until every earlier one is out.
     const drain = () => {
         while (printed < entries.length && entries[printed].settled) {

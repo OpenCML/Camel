@@ -730,9 +730,9 @@ for (let i = 0; i < serialEntries.length; i++) {
         }
     }
 }
-// Its three entries, by name: one serial-marked pair and the ordinary test that queues behind them.
+// Its three entries, by name: the ordinary test, then the serial-marked pair, which runs after it.
 const serialLines = statusLinesMatching(serial.output, 'serial.')
-if (serialLines.join(', ') !== 'PASS serial.first, PASS serial.second, PASS serial.parallel_neighbour') {
+if (serialLines.join(', ') !== 'PASS serial.parallel_neighbour, PASS serial.first, PASS serial.second') {
     problems.push(`serial-marked run ran: ${serialLines.join(', ')}`)
 }
 
