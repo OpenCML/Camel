@@ -1250,3 +1250,11 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 
 ## 2026-12-29T17:58+08:00 新卡 C-1216-1148：1143 残件＝benchmark 时钟单位漂移（不并入 1143）
 - lane-fact-layer 报：标签/循环已修完；剩 c2_timed.cml 1 错、c2_cuda.py 10 生成源、transformer 2 生成源仍把 time::timed/now()（自 3f273c763a0d 返回秒 float）当纳秒整数（start_window(setup_ns:int)、durations:int[]、C2_READY/C2_NS/HOTSPOT_NS 驱动 int(payload)/int(HOTSPOT_NS)）。裁：不并入 1143（单位约定+驱动解析要一起改，且与 1140/hotspot、measure_cli_matrix hotspot-gpu 相撞）；开 1148 收残件；1143 交「标签/循环已修，剩 1 错＝时钟漂移，点名位置」，measure_cli_matrix hotspot-gpu 5 TagUndeclared 待 1140 落点后复查。
+
+## 2026-12-29T19:29+08:00 关卡 C-1216-1140（8f6e2249a1）：快车道落 8f6e2249a1（lane/C-1216-1140-hotspot-benchmark-syntax @519e84172f，第二父 e9b9b097e4aa，no compile, 0 builds）
+
+## 2026-12-29T19:29+08:00 关卡 C-1216-1148（8f6e2249a1）：快车道落 8f6e2249a1（lane/C-1216-1148-clock-units @6478b2f0c9，同批 1140；no compile）
+
+## 2026-12-29T19:55+08:00 快车道落 8f6e2249a1：1140（hotspot 基准语法）＋1148（时钟秒单位）；两卡闭
+- seat-2 快车道 8f6e2249a1（19:28:15 exit=0，no compile，builds 0，total 739.0 s，merged 2）：第二父 e9b9b097e4aa；3c6c4c469e8f = a51d426a4a + 519e84172f（1140 pin）；e9b9b097e4aa = 3c6c4c469e8f + 6478b2f0c9（1148 pin）；ancestors 519e84172f/6478b2f0c9/3c6c4c469e8f/e9b9b097e4aa/56f27b29b9 均 rc=0。到达两次（a51d→3f81f5a732、3f81f5a732→56f27b29b9，均只加 docs/records，重跑生成物/检查），非 fast-forward 拒一次（e9b9b097e4aa→integration，arrival 触发）后落。
+- 1140（lane/C-1216-1140-hotspot-benchmark-syntax @519e84172f）与 1148（lane/C-1216-1148-clock-units @6478b2f0c9）两卡按落点关闭。

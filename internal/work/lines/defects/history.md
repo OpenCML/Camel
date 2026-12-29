@@ -2368,3 +2368,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-29T19:03+08:00 批 28 落 07e3e9b9a696（1134/1144 闭）；C-1216-1150 开（1140 裁 (b)）；1140 换底
 - 1134/1144 随批 28 落点闭（1134 pin bb1cf50aa3）。1140 交回两项语法修复（519e84172f，底 5e20da1c29，3 文件 +8/−8，ast_hashes 按并解冲突；ast-hashes 6549/0 stale；profile 读数注明换底前 09e045da4b）；搬运不变量红 → 新卡 C-1216-1150（red-tests，派 lane-loop-delivery）照 D-1229-150：region_outline.cpp uploadControl 逐层外提、遇 PICK 臂停、下载不动；steps=0 真传一次才放宽该步断言；判据 hotspot 三档搬运相同＋循环体 if 臂内最小例；显卡按剩余显存选。
+
+## 2026-12-29T19:55+08:00 958 首跑绿（四后端 4/4）；待补 AST 终尖与交回
+- lane-rule-engine-b：958 run 20261229_192358_71384_79fr（EXIT=0，reds 0）：pick_at_open_rank_under_a_second_lift.{nvm,fvm,jit,prl} 全 PASS；枝尖 047dcb34a48a（底 a51d426a4afe，lane/C-1216-958-jvp-pick-at）；linear_read 四个数分支 as T[] + 新例 + plan，规则未动。接下来补 AST hash 报终尖；1146 两例等 1149 落点复测。
