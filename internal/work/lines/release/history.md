@@ -1243,3 +1243,7 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 
 ## 2026-12-29T15:03+08:00 收尾补记七：1116 枝尖更新（交接后）
 - **1116**（lane-kernel-tidy）：run `47244-20261229143516` → plan **13/13 PASS**（unitcache 2、readback 4、invalidation 1、capture_names 1、rule_declarations 1、rule_heads 1、rule_identifiers 1、interface_rows 2；reds 0；等槽 1376 s）；唯一红 `check-doc-links` 已改 `modules-units.cn.md 第 6 节` 并 amend 进二进制笔 → **枝尖 `5deb08dfc93`**（父 `ae13578d59`，`debug-assertions` 树净）；13 例验证代码与枝尖只差这处链接文字。下一步：等 1115 落点 → rebase → builder 接线（5 处 read 传 `UnitCacheImages`）→ 读数。**1115 `5d3e099852` 仍未在 integration**（按新会话批 27 后落）。
+
+## 2026-12-29T15:06+08:00 收尾补记八：1127 交回（批 28 候选）；1132 未合的更正
+- **1127 交回**（lane-frontend-typing，详见 frontend-dedup/history 15:05 条）：`lane/C-1216-1127-body-resource-one@d22587b261`（底 `38eec09993`、树净）；`[NEW] 0 new red(s) against promotion 391`；5 红全表内；rules 145 全绿（新增 negative 条目 `rules.side_closure_let_bound_print_is_read` 只增不改）；AST 三步 PASS；对 `832e797a3d` merge-tree rc=0（树 `d308dc5d68`）、落后 105 → **批 28 候选**：批 28 pin 时 rebase 后重跑只读 `-Changed` 再入批（协调者定，D-1229-93 条件 1＋规则 16）。**批 27 之后**。
+- **更正**：integration `832e797a3d` 提交文只提「1132 的**问答**」——**1132 的修 `73f8390d94` 未合**（`5d3e099852` 不是尖的祖先）；新会话顺序仍：批 27（1106+1029）→ 1132 修好单独先合 → 1115（再 1116 接线/1114/… 批 28 含 1127）。**1116** 二进制段 13/13 PASS、枝尖 `5deb08dfc93`（补记七）。

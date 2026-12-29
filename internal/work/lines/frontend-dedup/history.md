@@ -963,3 +963,10 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-29T13:30+08:00 1111 落（批 25）；1127 进行中
 - 1111 落 `03c8063318`（批 25，合并 `ea2abfe1c7`；1 文件 `type_checker.cpp` +15/−11；读数 4844/4827/5/12 对 390/391 两表 NEW 0；卡关；枝删）。
 - 1127（BodyReader 收成一份）：代码已做完未提交（BodyReader 移 `body_reader.h`、`ambientClauseOfBody` 删、规则两侧改问它、深 4 换正在读函数表遇自身停、新用例 `err_rule_rhs_closure_let_prints.cml`+rules.plan 条目）；裁不换底、读数对 391 表、提交在 1127 枝、1111 枝 ref 不动。
+
+## 2026-12-29T15:05+08:00 1127 交回（`d22587b261`）：NEW 0；换底定在批 28 pin（D-1229-93 条件 1）
+- **交回**：枝 `lane/C-1216-1127-body-resource-one@d22587b261`（`a12659664e` 代码 + `d22587b261` AST 行），底 `38eec09993`，树净，净行 +389/−399（src/compile −40）。做法：`BodyReader` 一份移入 `src/compile/src/typecheck/body_reader.h`（含 `typedRecordOf`/`bodyFunctionOf`）；`overload_resolver.cpp#functionValueFitsPosition` 与 `type_checker.cpp#TypeChecker::Impl::checkRuleDeclarations` 两侧同问它；`TypeChecker::Impl::ambientClauseOfBody` 删净（grep 0）；深度 4 →「正在读的函数表」（遇自身停、`takeFunctionArgument` 继承）；`bodyFunctionOf` 换 seen 防环；三答案照旧（读不完/写格仍 clauseRead=false 交建图效应分析）。
+- **规则 29（只增不改）**：新条目 `rules.side_closure_let_bound_print_is_read`（case `err_rule_rhs_closure_let_prints.cml`，negative，第 5 行，`SemanticDiag::RuleSidesResultTypeMismatch`，输出三条：`… has two sides of different result types` / `… gives '(dx: int) => int pure'` / `… gives '(dx: int) => int uses var console'`）；依据 D-1229-102 判据＋设计原则 3.3；旧期待/描述零改动。
+- **规则 30**：①一份 ②旧路删净无兜底无双报 ③rules 145 全绿、唯一差异是新例自身新诊断（已被新条目锁）。
+- **读数**：run `20261229_141927_21124_alzn` 尖 `d22587b261` 净树：`[SUMMARY] total 4975 / pass 4958 / fail 5 / skip 12`，判词 `[NEW] 0 new red(s) against promotion 391`；5 红全表内（392 与 391 红行逐字同，仅表头计数 40/4 vs 36/0）。AST 三步：只读（a12659664e 报 frontend.ast_record_changed）→ `-UpdateAstHashes -AstOnly`（6538 行 +1，7ea19745ece33df6）→ 只读复核 PASS；ast-hashes exit 0；process-traces exit 1 为 report-only 旧痕；guards 0、diff --check 0。
+- **换底（协调者定）**：按 D-1229-93 条件 1（落后 105>100）＋规则 16（合入前底变过的条目新底再点名），在批 28 的 pin 上 rebase 后重跑一次只读 -Changed（对届时表）再入批；对现尖 `832e797a3d` merge-tree rc=0 树 `d308dc5d68`。**批 27 之后**。1111 ref `d80085a1e5` 未动；`oversight_unbind` 被常驻线规则拒（直接 `oversight_bind` 新卡）。
