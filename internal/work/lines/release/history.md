@@ -1158,3 +1158,7 @@
 ## 2026-12-29T14:45+08:00 D-1229-118 答：快车道自会跑最小运行（已见）；1040 判据加 opt 可缓存
 - D-1229-118：不拦、不另补最小运行——`merge-batch#checkChangedTools` 先自测，过了且批动到构建机入口脚本，再经 camel-remote 真跑最小运行（`--host-check` 默认命令），不过不推。**已见**：`D:\Temp\camel-remote-fast-lane-46464-20261229135038\stream.out` `-RunCamel: out/latest/bin/camel test/cases/modules/graph_pass/typed_target.cml` `RUN_EXIT=0`、`TREE_STATE=clean stage=after-plan`；读数 `20261229_135036_46464_r9qx`、`CAMEL_RUN d404b9f5c9eb lane=fast-lane branch=camel-sha-ee9b4c04d91a`；批树 `ee9b4c04d91a`（5 文件 +63/−21）。13:51:59 尖 `4b8bd9f8da` 未含 `765f89c25f`，watcher（pid 17928）仍在；落点报 run 号。
 - 1040 判据加：含 Graph[] 运行值字面量单位（opt 匿名 lambda 模板+同写法用户模块）可缓存、p_opt 不再因 graph 静态常量重编（读数）——D-1229-116 二 的只读答案挂进该卡，不另开卡（详见 module-cache 14:45 条）。
+
+## 2026-12-29T14:50+08:00 D-1229-119：878 定形派 lane-rule-engine-b；今日整树/1029 同意
+- 878 形状定死（独立小脚本；promote 发布后调一句、失败只记一行不影响发布；满 20h 读已落 daily-all 记录名与时间不存状态；红表/比新增复用 slow-reds.mjs、known-reds；11 条 profile 由它后面点名跑；30h 无记录提醒读同一判据）；卡面已改；**派 lane-rule-engine-b**（1126 交回后立刻接）。详见 tools 14:50 条。
+- 今天整树（seat-2，395 后）与 1029 裁 A 决策者同意；11 条 profile 跟在整树后。

@@ -626,3 +626,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 决策者（07:30）：**仍有 4 条车道在排编译位、最久 15 分钟**——各车道用的是自己树里的旧工具，编完仍占着位跑测试。**不用等换底**：从下一趟起用**已含 `bdebf77f7b` 的那份 `camel-remote.ps1`（合并位或主线尖的检出）加 `-Path` 指向自己的树**来跑，马上能编完放位；**先由一条车道试一趟**，确认读的是自己的树和提交、检查结果行照常出现，再告诉其余车道；若 `-Path` 这样用不成，贴报错原文；**在跑的不要停**。
 - 我：已派 **lane-prl-each** 试（其下一趟 `-Changed`）：`pwsh -NoProfile -File "D:\Projects\Camel-wt\docs\internal\tools\camel-remote.ps1" -Path "D:\Projects\Camel-wt\prl-each" -Build release -Changed -Tier fast -Check …`（备选 `merge-seat-1` 检出；两份检出都含修复：docs 尖含 `33d4bcd2e20d` 内容，merge-seat-1 检出于 `33d4bcd2e20d`）；要它贴：读自己的树/提交原文、`check-node-kind-switch` 等检查结果行是否照常进汇总、编译位拿到→放出时长与放位时测试是否已起、-Path 报错原文（若有）。成功即广播其余车道。
 - **07:32:47 快照**：build 0=tree-debug-info（390，保留位）、1=agree-red（1090，07:28:41 起）、2=fn-values（1115，07:30:34）、3=fn-values-r2（1024，07:29:36）；test 1=debug-assertions（1098 中间读数）、2=call-record（1106，07:31:43）；队列已消化。带 `check-node-kind-switch` 的一趟仍未出现（prl-each 试跑即第一趟）。
+
+## 2026-12-29T14:50+08:00 D-1229-119：878 形状定死并由 lane-rule-engine-b（1126 交回后）接
+- 决策者答：**878 由协调者派，下一条空车道就接，不再往后排**。**形状定死**：起跑、合表、比上一份全放**一个独立小脚本**；`promote.mjs` 只在发布成功后调它一句，它起不来只记一行、不影响发布；「满 20h」从已落 daily-all 记录**文件名与其中时间**读，**不另存状态**；读红表/比新增**复用 `slow-reds.mjs`、`known-reds` 现成函数**，不另写解析；**11 条 profile 用例也由它在后面点名跑**；上报缺席：30 小时无新记录提醒，提醒读同一判据。今天整树与 1029 裁 A 都同意。
+- **卡面已改**（do 200 字 / done 186 字）：do="promote 发布后调一句独立小脚本（失败记一行）：满 20h（读已落 daily-all 记录名与时间、不存状态）在发布提交起整树 slow（无 stress、并发 16、D-1216-30、11 条 profile 跟后）；截断剩项隔趟 -Jobs 16 点名补、两趟合表、剩的逐名录；落表/比新增用 slow-reds.mjs、known-reds 现成函数；30h 无新记录提醒读同一判据。"
+- **派 lane-rule-engine-b**：1126 交回后立刻接（枝 `lane/C-1216-878-daily-slow-auto`，worktree count-mode），不另等空位；已把形状与判据发它（今天 seat-2 手动起的 935fe06ca0 落表后脚本要认得出、11 条 profile 跟后）。
