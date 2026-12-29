@@ -22,6 +22,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/typecall.h"
 #include "camel/parse/ast.h"
+#include "camel/parse/ast/rule_match.h"
 #include "name_resolver.h"
 
 namespace camel::compile::gct {
@@ -614,10 +615,12 @@ class Builder {
     /// argument is a value parameter of the enclosing declaration or a literal rule set.
     Type *visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std::string &name);
     /// The record or enum a rule set stands for, built once per canonical rule set and kept for
-    /// the GIR to resolve a deferred declaration to the same type.
+    /// the GIR to resolve a deferred declaration to the same type. `shapes` are the resolved
+    /// declarations of the set in source order; the type is keyed by the rules they name, which
+    /// include the module that declares each rule, so two modules' rules of one name are two.
     Type *matchTypeForRuleSet(
-        const std::vector<std::string> &ruleNames, bool single, const std::string &text,
-        const AST::node_ptr_t &ast);
+        const std::vector<const camel::parse::ast::RuleMatchShape *> &shapes,
+        const std::string &text, const AST::node_ptr_t &ast);
     /// Builds the `Match<rule>` record of every rule this module declares, so a single-rule set a
     /// call hands to a function whose signature names `Match<rules>` has its type without the
     /// program writing the type out. A module that cannot read `Node` and `Graph` has no such

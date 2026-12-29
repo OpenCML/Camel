@@ -1,0 +1,14 @@
+/**
+ * Two modules named `lib` each declare a rule named `add_zero` with its own `Match` shape and its
+ * own answer: the first adds 100 to its `x + 10` redex, the second adds 200 to its `x + 25` redex.
+ * Each module's `Match<add_zero>` and each unit's `Match<lib::add_zero>` read the declaration of
+ * the module in scope, so the program prints 107 and 207.
+ */
+
+import a.one as one_a
+import b.one as one_b
+
+func main() sync {
+    println(one_a::rewrite_add(7))
+    println(one_b::rewrite_add(7))
+}

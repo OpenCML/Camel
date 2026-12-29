@@ -1,0 +1,17 @@
+/**
+ * This unit rewrites its `lib`'s redex with its `lib`'s rule. Its metric names the rule
+ * `lib::add_zero` in its own scope, and the record it reads has the field `by` of its `lib`'s
+ * rule, not the `step` of the other module named `lib`.
+ */
+
+import { Graph, Node } from graph
+import { rewrite } from rewrite
+import lib
+
+export func rewrite_add(x: int) => int sync {
+    let r = lib::redex_add->rewrite<[lib::add_zero],
+        score: func (m: Match<lib::add_zero>) => int {
+            return m.by
+        }> !! lib::redex_add
+    return r(x)
+}

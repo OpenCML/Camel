@@ -1587,6 +1587,11 @@ da5073afeb238955 ok test/cases/compile/module_cache_rule_heads/b/lib.cml
 fb4adf5e47617b27 ok test/cases/compile/module_cache_same_name/a/one.cml
 022928b5c62b221e ok test/cases/compile/module_cache_same_name/b/lib.cml
 fb4adf5e47617b27 ok test/cases/compile/module_cache_same_name/b/one.cml
+470bc662a49df611 ok test/cases/compile/module_cache_same_name_match/main.cml
+0ebfe64906d8ac92 ok test/cases/compile/module_cache_same_name_match/a/lib.cml
+1f7aed2e9bb1bc1d ok test/cases/compile/module_cache_same_name_match/a/one.cml
+2e24c5c8d28b8e44 ok test/cases/compile/module_cache_same_name_match/b/lib.cml
+ac2afa93a349576f ok test/cases/compile/module_cache_same_name_match/b/one.cml
 f45d20d0249a5065 ok test/cases/compile/module_cache_same_name_rules/main.cml
 9ba0e95970349b20 ok test/cases/compile/module_cache_same_name_rules/a/lib.cml
 222990435fe4012c ok test/cases/compile/module_cache_same_name_rules/a/one.cml

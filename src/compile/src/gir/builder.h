@@ -2189,12 +2189,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
     bool completeWithFor(
         const void *owner, FunctionType *signature, std::vector<Argument> &inputs,
         camel::core::type::type_vec_t &types);
-    /// The rule names a `with` value gives when it is known at compile time: a literal rule set,
-    /// a top-level constant array of rules, or `concat` of two such values. False when the value
-    /// is computed at run time (a variable, a call whose result is not a constant); the call then
-    /// keeps the deferred type, and a use that needs the record is refused there.
+    /// The rules a `with` value gives when it is known at compile time: a literal rule set, a
+    /// top-level constant array of rules, or `concat` of two such values, as the shapes the names
+    /// resolve to in the scope of the module whose code the call is in: the unit's own, or the
+    /// module declaring the template (or other declaration) whose body is being built. False when
+    /// the value is computed at run time (a variable, a call whose result is not a constant); the
+    /// call then keeps the deferred type, and a use that needs the record is refused there.
     bool compileTimeRuleSetOf(
-        const GCT::node_ptr_t &expr, std::vector<std::string> &names, int depth = 0);
+        const GCT::node_ptr_t &expr, std::vector<const camel::parse::ast::RuleMatchShape *> &shapes,
+        int depth = 0);
     /// `funcType` with the dependent types a call's compile-time `with` values decide
     /// (`Match<rules>`) resolved to their concrete record or enum. A value the program computes
     /// rather than writes as a rule set leaves its type as written; the call is refused at the use

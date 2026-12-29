@@ -22,6 +22,10 @@
 #include <string_view>
 #include <vector>
 
+namespace camel::parse::ast {
+struct RuleMatchShape;
+}
+
 namespace camel::compile::gct {
 
 /// What the one argument of a value type function is. A rule set is the first and currently the
@@ -41,10 +45,16 @@ const ValueTypeFunctionSpec *findValueTypeFunction(std::string_view name);
 /// function is first read; idempotent.
 void ensureValueTypeFunctionsRegistered();
 
-/// The value a rule set stands for. `names` are the canonical names of the rules in source order,
-/// `single` says the set was written as one rule instead of an array. The canonical key is by
-/// the resolved names, so `Match<rule>` and `Match<[rule]>` are one type; `text` is how the use
-/// wrote the set and is not part of its identity.
+/// The name a rule contributes to a rule-set value: the rule name the declaration qualified, with
+/// the identity of the module that declares it (`Context::moduleIdentity`). A rule name means a
+/// rule of one module, so two modules' rules of one name are two elements and `Match` of one is
+/// not `Match` of the other. The way a use wrote the name is not part of it.
+std::string ruleSetNameOf(const camel::parse::ast::RuleMatchShape &shape);
+
+/// The value a rule set stands for. `names` are the rule names of the set in source order
+/// (`ruleSetNameOf`), `single` says the set was written as one rule instead of an array. The
+/// canonical key is by the resolved rules, so `Match<rule>` and `Match<[rule]>` are one type;
+/// `text` is how the use wrote the set and is not part of its identity.
 camel::core::type::TypeValue
 ruleSetValue(std::span<const std::string> names, bool single, const std::string &text = {});
 

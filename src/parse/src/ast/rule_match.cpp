@@ -14,8 +14,12 @@ std::mutex &shapeMutex() {
     return mutex;
 }
 
-std::unordered_map<std::string, RuleMatchShape> &shapes() {
-    static std::unordered_map<std::string, RuleMatchShape> table;
+/// The rules each module declares: the module's identity, then the name a shape is filed under.
+/// A rule name is a name within its module only, so two modules called `lib` each keep their own
+/// rows even when both declare a rule of one name.
+using ModuleShapes = std::unordered_map<std::string, RuleMatchShape>;
+std::unordered_map<std::string, ModuleShapes> &shapes() {
+    static std::unordered_map<std::string, ModuleShapes> table;
     return table;
 }
 } // namespace
@@ -23,16 +27,21 @@ std::unordered_map<std::string, RuleMatchShape> &shapes() {
 void registerRuleMatchShape(
     const std::string &name, const std::string &qualified, RuleMatchShape shape) {
     std::lock_guard<std::mutex> lock(shapeMutex());
-    shapes()[name] = shape;
+    ModuleShapes &table = shapes()[shape.module];
+    table[name]         = shape;
     if (!qualified.empty() && qualified != name) {
-        shapes()[qualified] = shape;
+        table[qualified] = shape;
     }
 }
 
-const RuleMatchShape *findRuleMatchShape(const std::string &name) {
+const RuleMatchShape *findRuleMatchShape(const std::string &module, const std::string &name) {
     std::lock_guard<std::mutex> lock(shapeMutex());
-    const auto found = shapes().find(name);
-    if (found == shapes().end()) {
+    const auto table = shapes().find(module);
+    if (table == shapes().end()) {
+        return nullptr;
+    }
+    const auto found = table->second.find(name);
+    if (found == table->second.end()) {
         return nullptr;
     }
     // The table is process-wide and a shape lives for the rest of the process; callers read it
@@ -43,11 +52,12 @@ const RuleMatchShape *findRuleMatchShape(const std::string &name) {
 std::vector<const RuleMatchShape *> ruleMatchShapesOfModule(const std::string &module) {
     std::lock_guard<std::mutex> lock(shapeMutex());
     std::vector<const RuleMatchShape *> answer;
-    for (const auto &entry : shapes()) {
+    const auto table = shapes().find(module);
+    if (table == shapes().end()) {
+        return answer;
+    }
+    for (const auto &entry : table->second) {
         const RuleMatchShape &shape = entry.second;
-        if (shape.module != module) {
-            continue;
-        }
         // A shape is filed under its name and its qualified name; the declaration wrote one, and
         // that is the one the answer keeps each rule by.
         if (!shape.qualified.empty() && entry.first != shape.qualified) {
