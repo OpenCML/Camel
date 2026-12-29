@@ -1353,3 +1353,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **400**：起在届时尖 `4c9bcfe2ea`（含 fsh-dev、1180 卡表行），`--publish`，对 397 表比；**起跑后不碰**；399 记录（未发布）由 merge-seat-2 补进尖。
 - **D-1230-25**：1180 由决策者修（不是代码错；用例读二进制记录方式），lane-loop-delivery 不接、回 1040；1174 排编译位最前（lane-rule-engine-b 立即起 1174 编译、1120 整理不占编译位）。
 - 1167 run 4（109/112，3 条 prl_jit 跨图 callee 既坏）→ 甲：3 条加 known_fail、开 **C-1216-1181**；两合并批队列：批 40 = 1150+1151。
+
+## 2026-12-30T03:41+08:00 批 39 落 7383052f7693；400 pin 是 5646cf3e245b（非 4c9bcfe2ea）
+- **批 39**（626+1170，merge-seat-1，02:39 起）：落 `7383052f7693`（parents `5646cf3e24 5885eeb5c9`；`BATCH_EXIT=0`；merged 2 / skipped 0 / builds 1；build 3221.8 s、total 3699.0 s；33 文件 +1620/−65；两枝 is-ancestor rc=0；moved-entries 9051→9058、+7 条新用例；树净）。**626、1170 卡关**。批 40（1151+1150+1163）仍压着等 1174 先占编译槽。
+- **400**：03:37:33 起，pin `5646cf3e245b`（含 `ba70988c7e` 与 399 记录 `2671cc3cec`），`--publish`；红表对比 `against=2026-12-29-promotion-397-reds.tsv`、`next_promotion_compares_against=internal/reports/2026-12-30-promotion-399-reds.tsv`（即 401 对 399 表）；起跑后不碰；现在 measure。
+- 399 记录落 `5646cf3e24`（记录枝 `2671cc3cec`，2 文件，builds 0、115.9 s、树净）。

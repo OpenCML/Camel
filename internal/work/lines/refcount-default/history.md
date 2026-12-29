@@ -951,3 +951,10 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 准：`gen.cpp reportCountMismatchesUnlocked` 建旁表（未标记受计值→剩余计数）、剩余 0 为种沿标记同一 `updateRefs` 减去引用、为 0 入队、链停剩余>0 才报（report/摘要/checked/目录/次序不动）；死值 nullptr 类型存储布局回退五处（array/collection/variant/struct/tuple）；用例 `test/probe/counts_leak/` 三条对照 nvm/fvm/jit + `test_allocation.cpp` 对照三条跑起来（多持照报/它持子值也报/互引用环仍报，leak=1/2/2）；文档 `docs/cli.md`/`cli.cn.md` counts leak 定义按新口径同笔；单笔提交；读数对 391 表（27 counts+gru_lite 重读，消失行按种列）；规则 29/30、guards/AST/traces、merge-tree。
 
 ## 2026-12-29T18:07+08:00 关卡 C-1216-1106（13f8359e9f）：批 27 落 13f8359e9f（1106@75563e8d8e，21 文件 +2862/−82）；feat 2/2、perf 2/2、-Changed 8199/8109/36/52 NEW 0 对 392；guards 0；D-1229-92 改钉次数、两条计时用例撤出快层。
+
+## 2026-12-30T03:40+08:00 关卡 C-1216-626（7383052f76）：leak 判据另建对象→剩余计数旁表、从剩余 0 的减它持有的引用、队列空后才报；pG5/局部数组/捕获形 top leak=0，对照多持/子值/互引用环照红、premature 不变；批 39 落 7383052f7693。
+
+## 2026-12-30T03:40+08:00 626 落 7383052f7693（批 39，与 1170 同批）；卡关
+- **批 39（626+1170）落定**：`7383052f7693`（parents `5646cf3e24 5885eeb5c9`；`Merge the batch built at 5885eeb5c946: lane/C-1216-626-leak-side-table, lane/C-1216-1170-stdlib-import-selfcheck`；`BATCH_EXIT=0`；merged 2 / skipped 0 / builds 1；build 3221.8 s；total 3699.0 s；33 文件 +1620/−65；seat 树净）。两枝 is-ancestor：626=`510a6a5dc6` rc=0、1170=`0f86e0b631` rc=0。
+- moved-entries：构建期间尖动 1 次（`bd67625a45b2` → `5646cf3e245b`，26 笔 `touch no build input`），重合后跑 `check-plan-fields`、`check-doc-links`、`reports-index --check`；`9051→9058` 条：+7＝`compile.module_cache_stdlib_imports/imports.three_runs`、`mm.blocks/blocks.counts_leak.{captured_top,closure,local_array}`、`mm.value_allocation/allocation.count_check_{held_child,multi_hold,mutual_cycle}`。
+- 626：counts leak 判据＝另建「对象→剩余计数」旁表（只收未标记受计值），从剩余 0 的逐个减去它持有的引用（现有标记遍历取），减到 0 入队；队列空后剩余>0 才报 leak；只在 counts 开时；计数/清扫次序/标记不动。交回：pG5/局部数组/捕获形 top leak=0，对照多持/子值/互引用环照红、premature 不变、27 条 counts + gru_lite 重读、消失行按种列；读数在枝尖、guards/AST/traces 0、树净、merge-tree rc=0。**卡 C-1216-626 关**。
