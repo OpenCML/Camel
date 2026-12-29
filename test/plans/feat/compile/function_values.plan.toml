@@ -136,6 +136,14 @@ assert(out === want, `unexpected output: ${out}`)
 """
 
 [[tests]]
+name = "rule_name_value"
+desc = "A rule with a defaulted `with` parameter read as a value (`let r = add_k`) is the `Rule` its name stands for (rule_name prints it); an ordinary function name read as a value keeps its function value (nvm)"
+case = "../../../cases/compile/function_values/rule_name_value.cml"
+backends = ["nvm", "fvm"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "add_k\n42\n"
+
+[[tests]]
 name = "return_operator_name"
 desc = "Returning the name of an operator with several signatures is rejected at the return; it used to be an internal error without a position"
 kind = "negative"
