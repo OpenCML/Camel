@@ -703,7 +703,7 @@ f0e5a1474520f4a0 ok src/stdlib/types.cml
 0565f1c1fde67d1a ok src/stdlib/ckpt/signatures/ckpt.cml
 6ab6137d1efb4e2f no src/stdlib/nn/signatures/nn.cml
 2902973bf634a421 ok src/stdlib/rulesets/int8.cml
-92036caf344ba7cf ok src/stdlib/rulesets/jvp.cml
+b6fa35a68ddbf532 ok src/stdlib/rulesets/jvp.cml
 74a591d5f46d5a9d ok src/stdlib/rulesets/probe_batch.cml
 3978cf0612eb7f07 ok src/stdlib/rulesets/probe_missing.cml
 06b22f5bca79d015 ok src/stdlib/rulesets/transpose.cml
@@ -2881,6 +2881,7 @@ b8eb5cb1c959789c ok test/cases/compile/transforms/open_shape_loop_round_counts.c
 d3ca18f52a613e8f ok test/cases/compile/transforms/open_shape_products_gradient.cml
 48a126dd6b5af81f ok test/cases/compile/transforms/pick_at_forward_rule.cml
 74534a8e92ebc566 ok test/cases/compile/transforms/pick_at_gradient_answered_by_the_engine.cml
+1ac5ee9440ba4e32 ok test/cases/compile/transforms/pick_at_open_rank_under_a_second_lift.cml
 306a07062a95ebc3 ok test/cases/compile/transforms/pow_cube_gradient_through_the_engine.cml
 d8fab77f71539d37 ok test/cases/compile/transforms/pow_forward_both_legs.cml
 173d7d2a456e71db ok test/cases/compile/transforms/pow_gradient_of_a_caret_through_the_library.cml

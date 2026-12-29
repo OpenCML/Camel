@@ -1237,12 +1237,17 @@ export rule jvp_idx_arr::<T>(xs: T[...], i: int) { index_into(xs, i) => func (dx
 /// one dimension with its extents stated (above), and an element that is not a number -- a record, whose
 /// array is a plain array of rank one -- is read at its position with the length the array has stated.
 /// Written as a function so that the one rule above serves both, and transposed through its body.
+///
+/// The reshape answers the open-rank spelling `T[...]`; `pick_at`'s forward rule is written for a
+/// rank-one `T[]`, so each numeric branch states the rank the one extent gives the answer (`as T[]`).
+/// Without the cast the lifted read hands `T[...]` to `pick_at`, and a lift of the lifted read has
+/// no forward rule whose argument type matches the node (design principles 7.4).
 func linear_read::<T>(dxs: T[...], i: int, xs: T[...]) => T {
     return match type T {
-        case float => pick_at(reshape_stated(dxs, [-1], shape(xs)), i, numel(xs))
-        case f32 => pick_at(reshape_stated(dxs, [-1], shape(xs)), i, numel(xs))
-        case f16 => pick_at(reshape_stated(dxs, [-1], shape(xs)), i, numel(xs))
-        case bf16 => pick_at(reshape_stated(dxs, [-1], shape(xs)), i, numel(xs))
+        case float => pick_at(reshape_stated(dxs, [-1], shape(xs)) as T[], i, numel(xs))
+        case f32 => pick_at(reshape_stated(dxs, [-1], shape(xs)) as T[], i, numel(xs))
+        case f16 => pick_at(reshape_stated(dxs, [-1], shape(xs)) as T[], i, numel(xs))
+        case bf16 => pick_at(reshape_stated(dxs, [-1], shape(xs)) as T[], i, numel(xs))
         case _ => pick_at(dxs, i, len(xs))
     }
 }
