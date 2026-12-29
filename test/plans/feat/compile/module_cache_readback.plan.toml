@@ -45,6 +45,16 @@ assert(
 '''
 
 [[tests]]
+name = "pending_read.types_only"
+desc = "a unit of a type and generic functions is declared from its record and its rows are read on the first lookup of a name they hold: the warm run opens no parse, gct or declare row for it, reads its rows once in the pending phase, prints the same answer as the cold run, and a pass whose library is built as a program of its own builds the unit from its declarations -- a user-written module of a type and generic functions is such a unit"
+tool = "node"
+case = "../../../cases/compile/module_cache_pending/pending_rows.mjs"
+args = ["${case}"]
+expect_stdout_contains = ["checks, 0 failed", "module-cache-pending-rows:"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
 name = "reader.container_readback"
 desc = "Container read and write sides: function-only and top-level-value units are written cold and hit warm with the same bytes as `--no-cache`; a top-level value holding a lambda is not written; a lambda inside a lambda holds its inner function in a frame slot (capturing) or a static slot (not capturing) of a nested graph and is written cold and read warm; a body of another version, a redirected callee or an emptied operator table is a miss; a refusal is only a `cache.keymismatch` row and a `log WARN`; a hand-written or key-mutated container changes nothing."
 tool = "node"
