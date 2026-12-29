@@ -21,16 +21,6 @@ do = "1132 回归：按名 callee 条目成 decl 边，draft_session.cpp:2638 ca
 done = "envtable 整份、opt.generic、trans.macro、opt.inline_cycle、graph_facts 全过；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1157"
-do = "each/[ ] 用区间拼写 0..n 的构建期折叠报 FoldCallNotEvaluable（the checker recorded no selection for this call），连常量 0..4 也报；range(0,n,1) 正常；查选择记录/区间拼写路径，修到区间常量/变量折叠绿；each 与 [ ] 各一用例。"
-done = "each/[ ] 的 0..n（常量与变量）构建期能折叠；新用例两例四后端绿；range(0,n,1) 行为不变；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；读数对届时表。"
-
-[[card]]
-id = "C-1216-1161"
-do = "398 剩 9 红（7 用例）误挂 1158：diag_json/module_imports 端口名各 1、rules_quant 2 用例 nvm+fvm、commit_fault_shapes 1、generic 提交校验 1、screens 效果序 1；392 绿、批 28 后红。按报错分族、定到批 28 枝（1134/1088/1130/1100）；改期望前先问。"
-done = "9 条各有一句原因与归属枝（或经决策者的期望改动）；修后 7 用例绿或按名归卡；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1162"
 do = "253c60dc72 两处：① captured->run 烘捕获后新图顶了原图名位，commit 报 1/1→1/0（4 红 quant）——遍交新函数，原函数与调用者不动，顶替处修；② 草稿单独存 closureType 与捕获口类型两遍，seal 报 port 1 int[0]& vs slot int[]&（1 红 screens）——草稿不存、提交时按 closureNodes 现算。"
 done = "两处修好（新图顶替处修；closureType 不单独存、提交时现算）；rules_quant 4 用例 + screens 1 用例绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
