@@ -49,7 +49,7 @@ import { landRecords, mergeRecordsOntoTip } from './lib/records-landing.mjs'
 /** How long a daily record may stand before another reading is due. */
 export const DEFAULT_MIN_HOURS = 20
 
-/** The owner's standing approval for the whole-tree slow reading (D-1216-30). */
+/** The owner's standing approval for the whole-tree slow reading. */
 export const DEFAULT_APPROVED_BY = 'D-1216-30'
 
 export const DEFAULT_JOBS = 16
