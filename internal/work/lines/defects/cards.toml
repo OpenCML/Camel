@@ -26,17 +26,6 @@ do = "1132 回归：按名 callee 条目成 decl 边，draft_session.cpp:2638 ca
 done = "envtable 整份、opt.generic、trans.macro、opt.inline_cycle、graph_facts 全过；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1146"
-do = "396 新红 warm 缓存两例：module_cache_same_name/same_name.cold_and_warm（prelude 命中却 miss）、defun/defun.wrap_order（warm 行 pending/miss）。最可能 1115 05831e6e66 的 pending 行首查；先查 pending 是否致 warm miss。"
-done = "两例绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1157"
 do = "each/[ ] 用区间拼写 0..n 的构建期折叠报 FoldCallNotEvaluable（the checker recorded no selection for this call），连常量 0..4 也报；range(0,n,1) 正常；查选择记录/区间拼写路径，修到区间常量/变量折叠绿；each 与 [ ] 各一用例。"
 done = "each/[ ] 的 0..n（常量与变量）构建期能折叠；新用例两例四后端绿；range(0,n,1) 行为不变；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；读数对届时表。"
-
-[[card]]
-id = "C-1216-1158"
-do = "D-161：从主线尖起枝，git revert 0332d714b1（批 28 的 1100 删 builder_call visitLinkNode 三段拟合）；不跑 -Changed，跑 16 个计划 + 卡表里本卡 77 个用例（118 条红按用例）；顺带点 1146 的 4 条。全绿→交回后单独一批；不全绿→余名与报错原文发协调者。"
-done = "revert 一笔；16 计划 + 77 用例 + 1146 四名全绿（或余名/报错原文已报）；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；读数对届时表。"
-after = ["C-1216-1146", "C-1216-1159"]
