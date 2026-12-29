@@ -2317,3 +2317,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T12:49+08:00 关卡 C-1216-1103（3f843f309f）：批 22 落 3f843f309fbe9f2c4761c476a4b617ff6b959b47（落点已核）；读数对 390 NEW 0；枝已删。
 
 ## 2026-12-29T12:50+08:00 关卡 C-1216-1101（3f843f309f）：批 22 落 3f843f309fbe9f2c4761c476a4b617ff6b959b47（落点已核）；读数对 390 NEW 0；枝已删。
+
+## 2026-12-29T13:05+08:00 1126 派给 lane-rule-engine-b
+- C-1216-1126（examples 两例过期：`examples/models/naive-in-expert-out/accuracy.cml:39`、`examples/perf/fibs.cml:11`；按现行签名改对、`examples.plan` 收上或注明不收；不改语言规则/检查器）；车道原 1100 清单已交、等 1099 落点后再出码。

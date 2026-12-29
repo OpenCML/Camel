@@ -952,3 +952,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-29T12:50+08:00 关卡 C-1216-1097（f8c55ab8d2）：批 21 落 f8c55ab8d2cccd3a3202c3de60683ab2c66454d9；读数对 390 NEW 0。
 
 ## 2026-12-29T12:50+08:00 关卡 C-1216-1098（af4632e486）：批 23 落 af4632e486492e705aa6fc482c04c36368a01456（09:31:13，EXIT=0；树 2761dcbb3dc9）；读数对 389 NEW 0（9 红全在 389/391 表）；枝已删。
+
+## 2026-12-29T13:05+08:00 1111 收下（批 25 候）；1100 清单；1127 派
+- 1111 `d80085a1e5`：`type_checker.cpp` +15/−11；读数 4844/4827/5/12、对 390/391 两表 NEW 0；规则 29 无改、规则 30 一处；落后 34、merge-tree `3646333b8086`。已列批 25 候（与 1099 同批时核 merge-tree）。
+- 1100 清单：`builder_call.cpp:3078–3276` 三段、独占状态与 `unitOfFunction`（唯一调用 3126）；1099 前无安全先删项，等 1099 落点；期间车道接 C-1216-1126。
+- 1127 派给 lane-frontend-typing（D-1229-102，P140 收成一份；承接 1098）。1128 派 lane-fact-layer（module-cache，D-1229-109）。
