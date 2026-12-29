@@ -1,7 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// Two small promises of the runner about a `skip_unless` probe.
+// Three small promises of the runner: two about a `skip_unless` probe, one about the run's order.
 //
 //   * The probe is told which build the run measures (`CAMEL_HOME`), including when `--camel` names an
 //     install outside the tree: a probe that answers for the tree's own `out/latest` is a probe about
@@ -9,8 +9,10 @@
 //   * A case whose probe has come back takes a place at the front of the slot queue, like a case that
 //     waits for another's result, so it does not wait behind the thousands of cases that were queued
 //     when the run started.
+//   * A case that runs alone comes after the cases that share the machine, and so does a case that
+//     reads its result.
 import path from 'node:path'
-import { preconditionEnv, slotPriority } from './run-tests.mjs'
+import { aloneLast, preconditionEnv, slotPriority } from './run-tests.mjs'
 
 let checks = 0
 let failed = 0
@@ -42,6 +44,26 @@ check(
 )
 check('a case with neither queues in order', slotPriority(plainEntry) === false)
 check('an empty probe list is no probe', slotPriority({ test: { skip_unless: [] }, dependencies: [] }) === false)
+
+const entryOf = (name, test = {}, plan = {}) => ({ name, plan, test, dependencies: [] })
+const alone = entryOf('alone', { parallel: false })
+const reader = entryOf('reader')
+reader.dependencies.push(alone)
+const readerOfReader = entryOf('reader of reader')
+readerOfReader.dependencies.push(reader)
+const order = aloneLast([
+    readerOfReader,
+    alone,
+    entryOf('first'),
+    entryOf('opted in', { parallel: true }, { parallel: false }),
+    reader,
+    entryOf('second'),
+]).map((entry) => entry.name)
+check(
+    'the cases that run alone, and the readers of their results, come after the others',
+    order.join(', ') === 'first, opted in, second, reader of reader, alone, reader',
+    order.join(', ')
+)
 
 console.log(`probe-environment: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 ? 0 : 1)
