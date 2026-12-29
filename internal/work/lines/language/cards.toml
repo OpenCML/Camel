@@ -45,3 +45,8 @@ done = "规格 evaluation.cn.md 4/6.1/6.9/9/10.2；五条用例四后端过；�
 id = "C-1216-1156"
 do = "P145 exit 声明为写每一个资源：uses 收 *（=每一个资源、既读又写，走「没声明资源的原生算子」那条路，不另造一种；无子句的原生算子与 uses var * 同值）；process.cml 的 exit 改 uses var *、module.cpp 登记随改；建图/调度/后端不得出现 exit 名字，按名处理先后的删掉。"
 done = "println a; exit(0); println b 不写 sync、四后端只打印 a、退出码 0；写文件再 exit 文件内容在；if 臂里 exit 前打印在、后不在；调用 exit 的函数传 uses only 只许 fs 的形参被拒；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1172"
+do = "uses var 只表示写，既读又写两样都列；exit 声明为写每个资源。子句落成资源收成一处（var=Write、不带=Read、两样都列=既读又写；都没写= [*, var *]）；uses 收 *、删 exit 按名处理；标准库 native 与 C++ 登记逐个核对（错值只说本次成败的不算）；漏写读报 UsesPromiseViolated（131 文件只改真既读又写）；生成文档重生。"
+done = "只打印函数写不写 uses var console 图与结果同；func bump 只写 uses var c 被拒；println 故障后 exit(2) 仍返 2；println 再 exit(0) 不写 sync 四后端都打印；写文件再 exit 内容在；调 exit 的函数传 uses only 只许 fs 形参被拒；标准库改列清单；文档重生；-Changed 快层 NEW 0。"
