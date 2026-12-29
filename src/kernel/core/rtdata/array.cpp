@@ -1719,8 +1719,11 @@ Array *Array::cloneAt(
     // A slot array of any rank keeps its shape: `size_` is the first extent only, so a rank-2
     // value copied over it would come out as its first row (design principles 7.4). Every element
     // is `numel_`, which is `size_` for the rank-1 arrays this has always copied.
-    Array *copy =
-        createSlotsRank(site, allocator, std::span<const int64_t>(extents_, rank_), capacity_);
+    // The copy is made inline: a store-backed copy takes the store the source's clone makes
+    // below, so a store built by this make would only be replaced, and the count it was made
+    // with would stay behind with no holder. The cloned store brings its own count; it is the
+    // reference the copy holds from then on.
+    Array *copy = createSlotsRank(site, allocator, std::span<const int64_t>(extents_, rank_), 0);
     copy->elemTypeCode_ = elemTypeCode;
     copy->elemType_     = arrayType->elemType();
     const rtdata::Object *const *srcArr = reinterpret_cast<const rtdata::Object *const *>(dataAt());
@@ -1750,7 +1753,8 @@ Array *Array::cloneAt(
     if (fixedArray_ != nullptr) {
         copy->fixedArray_ =
             static_cast<FixedArray *>(fixedArray_->cloneAt(site, allocator, typeInfo, deep));
-        copy->dataPtr_ = reinterpret_cast<std::byte *>(copy->fixedArray_->data());
+        copy->dataPtr_  = reinterpret_cast<std::byte *>(copy->fixedArray_->data());
+        copy->capacity_ = copy->fixedArray_->size();
     } else {
         std::memcpy(copy->inlineData_, dataAt(), numel_ * sizeof(slot_t));
     }
