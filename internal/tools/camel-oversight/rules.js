@@ -269,6 +269,53 @@ export const RULES = [
         },
     },
     {
+        // The slow layer has the daily whole-tree reading and no promotion table. A day without a new
+        // record is a day a slow case can turn red unseen. The clock is the record's own measured time,
+        // the same criterion the daily script reads before starting: a record whose time is 30 hours old
+        // (or none at all) is news once, keyed by the record that is standing.
+        id: 'daily-all-due',
+        level: 'quiet',
+        hold: 0,
+        cooldown: 30 * 60,
+        check: ({ m, limits }) => {
+            const a = readable(m.dailyAll) && m.dailyAll
+            if (!a) return null
+            if (a.none) {
+                return {
+                    key: 'none',
+                    text: '还没有一份已落 integration 的 daily-all 记录：慢层的红没有表在看。等下一次发布后由 daily-all 脚本起一趟整树 slow；若一直缺席，查 promote 发布后的 [daily-all] 那一行。',
+                }
+            }
+            if (a.ageMinutes < limits.dailyAllMinutes) return null
+            const hours = Math.round(a.ageMinutes / 60)
+            return {
+                key: `record:${a.record || 'unknown'}`,
+                text: `已落 integration 的最近一份 daily-all 记录（${a.record || '未命名'}）是 ${hours} 小时前测的，已满 ${Math.round(limits.dailyAllMinutes / 60)} 小时没有新记录：慢层的红没有新表在看。问下一次发布后的 daily-all 为何没起或没落；读数在 internal/reports/ 里。`,
+            }
+        },
+    },
+    {
+        // The daily reading names new slow reds against the previous table so a card can be opened before
+        // the red is another day old. One alert per record: the key is the record's own name, and the
+        // names are the ones the record wrote, so the reader does not have to open the table to know
+        // what to open a card for.
+        id: 'daily-all-new-red',
+        level: 'wake',
+        hold: 0,
+        cooldown: 24 * 60,
+        check: ({ m }) => {
+            const a = readable(m.dailyAll) && m.dailyAll
+            if (!a || a.none || !a.newReds) return null
+            const names = Array.isArray(a.newRedNames) ? a.newRedNames : []
+            const shown = names.slice(0, 12).map((one) => String(one).replace(/\t/g, '/'))
+            const more = names.length > shown.length ? ` 等 ${names.length} 条` : ''
+            return {
+                key: `record:${a.record || 'unknown'}`,
+                text: `daily-all 记录 ${a.record || '未命名'} 比上一份表多 ${a.newReds} 条慢层红${shown.length ? `：${shown.join('、')}${more}` : ''}。按家族开卡（红表在 internal/reports/ 的同一记录旁），已转绿的不动。`,
+            }
+        },
+    },
+    {
         // A red the newest promotion added: fixed, or the merge that brought it reverted. Until one of
         // the two happens nothing else on the line is judged against a clean table, so the clock is
         // the point of the reminder -- and two hours of it is the emergency, not a nudge.
@@ -700,6 +747,9 @@ export const DEFAULT_LIMITS = {
     developStallMinutes: 25,
     staleMinutes: 120,
     promotionMinutes: 120,
+    // A daily-all record may stand this long before the slow layer's absence is a reminder: 30 hours,
+    // read from the record's own measured time (the daily script's start rule reads the same field).
+    dailyAllMinutes: 30 * 60,
     // How long a red the newest promotion found may stay unfixed before it is an emergency: two hours.
     unfixedRedMinutes: 120,
     // How long a change to the owner's rules without the order line is still worth an emergency: a
