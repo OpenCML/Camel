@@ -2402,3 +2402,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-29T21:18+08:00 958 收尾改等 1123（after 加 C-1216-1123）
 - 958 已随批 30 落 `30d7080c4c`（`jvp-pick-at`：`linear_read` 四数分支 `as T[]`，新例 `pick_at_open_rank_under_a_second_lift` 四后端 4/4 绿）；卡还剩 done 里的 `grad_vjp_g_linear` 四后端摘 known_fail（现 nvm/fvm `known_fail`，owner「transpose of the cut's backward half」）——那一步是 1123 的读法/切法（card 1123 do：transpose 调 computed 函数值，cube/linear 同形），不是 958 这块。958 的 `after` 加 `C-1216-1123`；1123 摘掉 `grad_vjp_g_linear` 的 known_fail 后即可关 958。
+
+## 2026-12-29T21:36+08:00 1158 revert 已落（`66e2deeb9f`）；剩两步接卡
+- 1158 枝已合（revert `0332d714b1` 落 `66e2deeb9f`）；本卡读数的 16 计划/77 用例由 398 读（117 条按用例），四名（1146 两条各两例）还没点——1158 那趟被撤未测、rule-engine-b 那趟也未拿到槽。**1158 的 after 加 `C-1216-1146`（四名复测）与 `C-1216-1159`（1100 的新做法：每处调用有选定或明确错）**；两项绿即关 1158。
