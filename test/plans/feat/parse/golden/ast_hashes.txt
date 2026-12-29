@@ -1986,7 +1986,7 @@ a1d16e7e2f0e32fe no test/cases/compile/numeric/invalid.cml
 c3a4bff23be25a6c ok test/cases/compile/numeric/library_gemm.cml
 99dbbf67e5cfccaf ok test/cases/compile/numeric/permissions.cml
 50dadc74e7d07a73 ok test/cases/compile/operators/add_assign_result_type.cml
-c23db863e0c2c0cf ok test/cases/compile/operators/array_add_assign.cml
+de01a233bfa24c25 ok test/cases/compile/operators/array_add_assign.cml
 dde32dae9ff047e5 ok test/cases/compile/operators/bool_add_assign.cml
 b8ada32689acdf69 ok test/cases/compile/operators/contains_string.cml
 fc3be1d8c39e3159 ok test/cases/compile/operators/float_mod_assign.cml

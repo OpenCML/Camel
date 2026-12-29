@@ -1,8 +1,8 @@
 /**
  * Rejected when compiled: `+=` is not defined for a string array, which has no `+`
  * (docs/design/values/arrays.cn.md 6.1). A numeric array's `+=` is its element type's
- * elementwise addition, the `tensor` module's (design principles 7.7). A combination of operator
- * and type without an implementation used to compile and then do nothing, or fault, when run.
+ * elementwise addition, the `tensor` module's (design principles 7.7). An operator that has no
+ * implementation for its operand types is refused at compile time.
  */
 
 func main() sync {
