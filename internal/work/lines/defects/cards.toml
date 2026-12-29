@@ -34,3 +34,8 @@ done = "envtable 整份、opt.generic、trans.macro、opt.inline_cycle、graph_f
 id = "C-1216-1146"
 do = "396 新红 warm 缓存两例：module_cache_same_name/same_name.cold_and_warm（prelude 命中却 miss）、defun/defun.wrap_order（warm 行 pending/miss）。最可能 1115 05831e6e66 的 pending 行首查；先查 pending 是否致 warm miss。"
 done = "两例绿；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1157"
+do = "each/[ ] 用区间拼写 0..n 的构建期折叠报 FoldCallNotEvaluable（the checker recorded no selection for this call），连常量 0..4 也报；range(0,n,1) 正常；查选择记录/区间拼写路径，修到区间常量/变量折叠绿；each 与 [ ] 各一用例。"
+done = "each/[ ] 的 0..n（常量与变量）构建期能折叠；新用例两例四后端绿；range(0,n,1) 行为不变；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree；读数对届时表。"
