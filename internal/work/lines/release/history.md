@@ -1162,3 +1162,6 @@
 ## 2026-12-29T14:50+08:00 D-1229-119：878 定形派 lane-rule-engine-b；今日整树/1029 同意
 - 878 形状定死（独立小脚本；promote 发布后调一句、失败只记一行不影响发布；满 20h 读已落 daily-all 记录名与时间不存状态；红表/比新增复用 slow-reds.mjs、known-reds；11 条 profile 由它后面点名跑；30h 无记录提醒读同一判据）；卡面已改；**派 lane-rule-engine-b**（1126 交回后立刻接）。详见 tools 14:50 条。
 - 今天整树（seat-2，395 后）与 1029 裁 A 决策者同意；11 条 profile 跟在整树后。
+
+## 2026-12-29T15:00+08:00 D-1229-120：三条新红归 395 但不等待；1084 归因只读查
+- 决策者答：三条（opt.generic specialize_dim_name_grow.no_instance、opt.inline_cycle within_call_fold_then_inline、trans.macro function_value_behind_a_projection）归 395 记账；先读 1126 run 实际输出报期望/实得；首疑 1084（按名目标漏看）→ 1084 原车道 lane-nvm-residual 只读查 specialize/fold/inline/macro 的 BIND 目标收集是否都走同一按名入口；不许直接改期望数；修好随最近一批；395 判出新红按卡归属照常发不挡。详见 function-value 15:00 条。
