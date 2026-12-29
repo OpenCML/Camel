@@ -404,8 +404,7 @@ void JsonValue::updateRefs(const Object::RefRelocator &relocate, const Type *typ
 namespace {
 
 const bool kJsonStableTypeRegistered = [] {
-    StableOtherTypeHooks hooks;
-    hooks.encode = [](const OtherType &type, std::string &payload, std::string &detail) {
+    const auto encode = [](const OtherType &type, std::string &payload, std::string &detail) {
         (void)payload;
         if (!isJsonType(&type)) {
             detail = "the type named Json is not the Json type";
@@ -413,7 +412,7 @@ const bool kJsonStableTypeRegistered = [] {
         }
         return true;
     };
-    hooks.decode =
+    const auto decode =
         [](std::string_view &in, const StableTypeContext *, std::string &detail) -> Type * {
         if (!in.empty()) {
             detail = "a Json type description carries bytes after its name";
@@ -421,7 +420,7 @@ const bool kJsonStableTypeRegistered = [] {
         }
         return JsonType::get();
     };
-    registerStableOtherType("Json", std::move(hooks));
+    registerStableOtherType("Json", StableOtherTypeHooks(encode, decode));
     return true;
 }();
 
