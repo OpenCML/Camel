@@ -2,7 +2,7 @@
  * The clock, the random stream and the terminal's input are read and written by one call
  * (design principles 3.3): `now`, `rand` and `input` depend on the writes before them and
  * move the resource on, so a clause that promises them names both `uses X` and `uses var X`;
- * `until` only reads the clock, so its promise is `uses clock` alone (reference evaluation 6.9).
+ * `until` only reads the clock, so its promise is `uses clock` alone (reference evaluation 10.2).
  *
  * A read promise over the wait keeps its promise; a read-and-write promise over `now`, `rand` and
  * `input` keeps its own. Every function below is declared and checked even when `main` does not
