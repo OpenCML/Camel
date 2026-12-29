@@ -741,3 +741,8 @@
 
 ## 2026-12-29T19:25+08:00 1087 换底；新红 table.readback_invalidation → 开 C-1216-1153（派 lane-fact-layer）
 - lane-exec-unify（1087）：在批 27 底 13f8359e9f 上跑完（run 20261229_170659_60112_gtr6），21 红、[NEW] 2 对 392。两条新红已用干净 13f 复现为底红：module_cache_same_name/same_name.cold_and_warm = 1146（394 有卡）；module_cache_invalidation/table.readback_invalidation = 394 未测（child-cpu 无报告），干净 13f 上 220 查 3 败全是 prelude facts/rows 读回（属 1115 事实路）→ 新卡 C-1216-1153（module-cache，派 lane-fact-layer）；其余 19 红在表内。1087 枝 9b95a646d4 与批 28 的 1134 在 draft.h/draft.cpp 冲突（同一 namedReferenceEntries 被 1134 重写）→ 换底到现尖，把规则名发射并入新推导后重跑 -Changed + inline_rule_tag。
+
+## 2026-12-29T19:45+08:00 D-1229-158：1128 现在起（以 1149 枝尖为底）；1116 先交只读一次/二进制段；1131 紧跟
+- 决策者 D-1229-158（taken）：1149 表数对（prelude 五程序都命中、省的约 13 ms 是不再重写记录）；1153 归属对、fateOf 不在 1149 里动；1149 谁先绿谁走。命中后仍把 147~563 行声明重解析、检查、建树，五程序热比关最多省 17 ms → 真正收益在 1128。**现在起 1128**，不等 1149 落地：以 1149 枝尖 1680f92027 为底，落地后换底；与 1145 若碰同一函数，那一处等 1145，其余先做。
+- 1116 与 1128 同碰记录读法：1116 先交「只读一次、二进制」这一段，按需解码并进 1128，免得两边各写一份。1131（导出视图每单位重建，p_opt 约 40 ms）紧跟着派，不依赖 1128。每件交回都带五程序表的同一量法。
+- 派：1128 → lane-stream-s3-fuse（1149 交回后立刻起；refcount-base 树，lane/C-1216-1128-facts-in-record 自 1680f92027）；1116 → lane-nvm-residual（1145 交回后接：rebase 739fad04cf 四笔到届时尖，交只读一次/二进制段；按需解码归 1128）；1131 → lane-fact-layer（1153 交回后接）。
