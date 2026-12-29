@@ -1,48 +1,35 @@
-// The same walk as `transpose_call_first_argument_is_a_call.cml`, with the argument that used to name
-// it carrying a **function value**: `f(x) = h(mk(x), 2.0)` with `mk(x) = (y) => x * y` and
-// `h = (a, b) => a(b) * x`.
+// The call's **first argument is a call whose value is a function**: `f(x) = h(mk(5.0), x)` with
+// `h = (a, b) => a(b) + x` and `mk(k) = (y) => k * y`.
 //
-// On paper `f(x) = mk(x)(2.0) * x = 2x * x = 2x^2`, so `f(3) = 18` and the derivative at 3 is `12`.
+// `mk` is not read out of the FUNC node in the first argument: the callee is the closure's code
+// `__g_<id>____closure`, expanded by the closure-call rule with the capture `x` as the leading
+// parameter, and `mk(5.0)` is an ordinary argument -- a function value in `a`'s value port. Inside
+// the closure's code the callee `a` is a **Port**, and `transpose(a)(ct)` is the call; no
+// `TRANSPOSE function=mk` is built. `a(x) = 5x`, so `f(x) = 6x`: forward `18.0` at `x = 3`,
+// gradient `6.0`.
 //
-// The GIR is the one the sibling case prints, one node kind further on: the callee is the FILL closure
-// `h`, and the first ordinary input is the FUNC node `mk`. `GCGraph::calleeIdOf` answers for a FUNC
-// node, so while the walk still asked its operands for a callee this program was read as a call of
-// `mk` -- the callee of the *first argument*, not of this call -- and refused with
-// `TRANSPOSE function=mk skip=signature` and `TRANSPOSE function=f skip=call-no-transpose node=5
-// callee=mk`: the right verdict (exit 1) said with the wrong name and for the wrong reason.
+// The sibling case passes a named function in the same position
+// (`transpose_call_of_a_body_closure_with_a_bare_name.cml`); here the value is made by a call, and
+// the reading is the same: the argument's callee is not the call's callee.
 //
-// Fixed by deleting that question. The reading is now the closure's: under the closure-call rule
-// (`skeleton.cn.md` 6.1) the call reaches the closure's code `__g_569____closure` with the capture `x`
-// as its leading parameter, the expanded member is built, and its rule for `a(b) * x` refuses at the
-// value of `a(b)` -- a call through the parameter `a`:
-//
-//     TRANSPOSE function=__g_569____closure skip=law-reads-a-value uri=std:op/mul_d position=1 unbound-operand=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry
-//     TRANSPOSE function=f skip=call-no-transpose node=4 callee=__g_569____closure
-//
-// exit 1, after the forward line `18.0`. The value in the argument position is an **operand** and
-// never the callee; the callee is the closure's code, which the closure-call rule names.
-//
-// Making the first argument a *bare function name* instead of a call is what
-// `transpose_call_of_a_body_closure_with_a_bare_name.cml` writes: there the node named no graph even
-// while the question existed, which is how this case and that one are the two halves of one question.
+// Measured on `nvm`: exit 0, the forward line `18.0`, the answer `(6.0)`.
 import rulesets.transpose
 import { transpose } from transforms
 
-func mk(x: float) => (y: float) => float {
+func mk(k: float) => (y: float) => float {
     return func (y: float) {
-        x * y
+        k * y
     }
 }
 
 func f(x: float) => float {
     let h = func (a: (y: float) => float, b: float) {
-        a(b) * x
+        a(b) + x
     }
-    return h(mk(x), 2.0)
+    return h(mk(5.0), x)
 }
 
 func main() sync {
     println(f(3.0))
-    // The paper answer: (12.0,). No forward line prints 12, so the claim is about the transpose.
     println(transpose(f)(1.0))
 }

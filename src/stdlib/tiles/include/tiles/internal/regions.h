@@ -23,6 +23,7 @@ class Context;
 } // namespace camel::core::context
 namespace camel::runtime {
 class GCGraph;
+class Program;
 struct ResourceOwner;
 } // namespace camel::runtime
 namespace camel::facts {
@@ -107,7 +108,8 @@ SegmentAnalysis analyzeRegions(
     const runtime::ResourceOwner &graphs,
     const std::shared_ptr<camel::core::context::Context> &context, const runtime::GCGraph &graph,
     camel::facts::Store &facts, const GpuScopes *scopes = nullptr,
-    RegionSelection selection = RegionSelection::Capabilities, const HostValues *host = nullptr);
+    RegionSelection selection = RegionSelection::Capabilities, const HostValues *host = nullptr,
+    const runtime::Program *program = nullptr);
 std::string loopEligibility(
     const runtime::ResourceOwner &graphs,
     const std::shared_ptr<camel::core::context::Context> &context, const runtime::GCGraph &graph,

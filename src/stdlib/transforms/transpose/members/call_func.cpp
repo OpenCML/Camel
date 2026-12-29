@@ -151,10 +151,11 @@ bool MemberWalk::nodeClosureCall(
         const gc_node_ref_t argument = forward(source);
         if (argument == rt::kInvalidNodeRef) {
             // In a probe the value is the caller's parameter: the member asks for it as a value
-            // port (`askForParameterValue`) and the next round fills it, so an ask that learned a
-            // new port abandons this attempt without a refusal; a value that is nobody's parameter
-            // stays unforwarded and refuses the call by name.
-            if (askForParameterValue(source)) {
+            // port (`askForParametersBehind`, the parameters the value is computed from) and the
+            // next round fills it, so an ask that learned a new port abandons this attempt without
+            // a refusal; a value that is nobody's parameter stays unforwarded and refuses the call
+            // by name.
+            if (askForParametersBehind(source)) {
                 return false;
             }
             noteUnforwardedCause(walkCtx, stoppedAtARegion, forward, source, i);
@@ -175,7 +176,7 @@ bool MemberWalk::nodeClosureCall(
         const gc_node_ref_t source   = call.sources[idx];
         const gc_node_ref_t captured = forward(source);
         if (captured == rt::kInvalidNodeRef) {
-            if (askForParameterValue(source)) {
+            if (askForParametersBehind(source)) {
                 return false;
             }
             noteUnforwardedCause(walkCtx, stoppedAtARegion, forward, source, idx);
@@ -211,7 +212,7 @@ bool MemberWalk::nodeClosureCall(
     for (size_t i = 0; i < call.withSources.size(); ++i) {
         const gc_node_ref_t forwarded = forward(call.withSources[i]);
         if (forwarded == rt::kInvalidNodeRef) {
-            if (askForParameterValue(call.withSources[i])) {
+            if (askForParametersBehind(call.withSources[i])) {
                 return false;
             }
             noteUnforwardedCause(walkCtx, stoppedAtARegion, forward, call.withSources[i], params);
@@ -433,27 +434,28 @@ bool MemberWalk::nodeCallFunc(
                 return nodeClosureCall(call, ref, graphNameOf(expansion->graph));
             }
         }
-        // The value has to be one this graph can *carry* into the member: a **Port**,
-        // which is a value the graph receives (a `with` parameter, or a closure port --
-        // how a cut hands its linear half to the half that calls it). Its transpose is
-        // `transpose(v)`, the operator written once in the transposed graph, and the
-        // member takes the same closure, so nothing has to be recomputed.
+        // The callee is a value the graph can *carry into the member*: the same forward a
+        // coefficient of a law goes through. A value built only from captures, constants,
+        // their member reads and operations is built again in the transposed graph, and
+        // the call becomes `transpose(v)` applied to the cotangent -- the operator written
+        // once there, on the value the forward copy answers.
         //
-        // A value the body **computes** is not one of these, and no reading of the call
-        // changes that (a call of a function value transposes into a call of
-        // `transpose(v)`, handled by content -- and that is what this branch does for
-        // the value it can carry; the case here is `f(x) = mk(x)(2.0)`). `transpose(v)`
-        // needs `v`, and the transposed function is handed **only the cotangent** (the
-        // declaration in `lib/types/types.cml#Transpose`): a member that recomputed
-        // `mk(x)` would need `x`, a parameter that carries no port of its own -- and a
-        // member that took `v` as a value port is what that declaration refuses. So the
-        // call is refused where the value stands, by the reason `staticFunctionGraphOf`
-        // gave in front of it: the callee's graph is not named in this graph
-        // (`not-a-data-node`), and the reading says so instead of naming `mk`.
-        const bool carried = !capturedValues.empty() && function->node(carrier) != nullptr &&
-                             function->node(carrier)->kind == rt::GCNodeKind::Port;
+        // What the transposed function is handed is its cotangent and the values its
+        // rules read; `transpose(f)` is typed from `f`'s type and no body (the
+        // declaration in `lib/types/types.cml#Transpose`), so a value that needs a
+        // parameter's own value is refused where it stands: that value would have to be
+        // a port the operator never promised (`parameter-value-not-promised`). The
+        // value's kind is no reading of this: a Port, a call's answer, a member read and
+        // an operator's result are asked the same question of the forward, which is the
+        // one place that knows what the new graph can build.
+        //
+        // A callee the body built **out of a parameter** is the language's linearity
+        // rule -- `f(x) = mk(x)(2.0)` applies a function `x` produced, so `f` is not
+        // linear in `x` -- and is refused as that, naming the parameter.
         const camel::runtime::GCNode *carrierNode =
-            carried && carrier < nodeCount ? function->node(carrier) : nullptr;
+            carrier < nodeCount ? function->node(carrier) : nullptr;
+        const bool carried = !capturedValues.empty() && carrierNode != nullptr &&
+                             carrierNode->kind == rt::GCNodeKind::Port;
         const auto *linearType =
             carrierNode != nullptr
                 ? tt::as_ptr<FunctionType>(const_cast<Type *>(carrierNode->dataType()))
@@ -461,6 +463,38 @@ bool MemberWalk::nodeCallFunc(
         FunctionType *transposedType =
             linearType != nullptr ? transposeOperatorType(const_cast<FunctionType *>(linearType))
                                   : nullptr;
+        // The refusal names the node that carries that value and its kind rather than the node
+        // that uses it: the reading is about the callee's value, which the callee's name does not
+        // spell.
+        const auto describe = [&](gc_node_ref_t value) {
+            return describeNodeValue(walkCtx, value);
+        };
+        // The parameter a value is computed from, read off its normal operands up to a port of
+        // this graph: the port's parameter through `portParameter`. Read only -- nothing is
+        // recorded on the value's behalf, so a value the forward cannot build stays refused.
+        const auto parameterBehind = [&](gc_node_ref_t value) -> std::optional<size_t> {
+            const auto ports = function->normPorts();
+            std::vector<bool> seen(nodeCount, false);
+            std::vector<gc_node_ref_t> work{value};
+            while (!work.empty()) {
+                const gc_node_ref_t on = work.back();
+                work.pop_back();
+                if (on >= nodeCount || seen[on]) {
+                    continue;
+                }
+                seen[on] = true;
+                for (size_t i = 0; i < ports.size(); ++i) {
+                    if (ports[i] == on) {
+                        return i < portParameter.size() ? std::optional<size_t>(portParameter[i])
+                                                        : std::optional<size_t>(i);
+                    }
+                }
+                for (const gc_node_ref_t input : function->normInputsOf(on)) {
+                    work.push_back(input);
+                }
+            }
+            return std::nullopt;
+        };
         // The answer of a call through a value read a member at a time has its
         // cotangent in the members' slots: the join writes it as one value, the shape
         // the transposed function takes, and adds any whole cotangent the answer also
@@ -481,8 +515,36 @@ bool MemberWalk::nodeCallFunc(
             }
             const gc_node_ref_t forwarded = forward(carrier);
             if (forwarded == rt::kInvalidNodeRef) {
+                // The forward is what knows the new graph cannot build this value. A parameter's
+                // own value is the promise the transposed signature has no room for; a value the
+                // body built out of a parameter is the linearity rule; anything else is a value
+                // the body computed and the transposed graph does not build again.
+                if (const std::optional<size_t> own = parameterOwnValue(carrier); own.has_value()) {
+                    refuse(TransposeRefusalCause::ParameterValueNotPromised, own);
+                    os << " node=" << ref << " callee=none value=" << describe(carrier);
+                    if (!namedReason.empty()) {
+                        os << " reason=" << namedReason;
+                    }
+                    os << '\n';
+                    return false;
+                }
+                if (const std::optional<size_t> builtFrom = parameterBehind(carrier);
+                    builtFrom.has_value() && *builtFrom < function->funcType()->normTypesCount()) {
+                    refuse(TransposeRefusalCause::CalleeBuiltFromAParameter, builtFrom);
+                    os << " node=" << ref << " callee=none value=" << describe(carrier)
+                       << " built-from=" << *builtFrom;
+                    if (!namedReason.empty()) {
+                        os << " reason=" << namedReason;
+                    }
+                    os << '\n';
+                    return false;
+                }
                 refuse(TransposeRefusalCause::CallValueComputedByTheBody);
-                os << " node=" << ref << " callee=none value=" << carrier << '\n';
+                os << " node=" << ref << " callee=none value=" << describe(carrier);
+                if (!namedReason.empty()) {
+                    os << " reason=" << namedReason;
+                }
+                os << '\n';
                 return false;
             }
             const gc_node_ref_t operand =
@@ -541,11 +603,6 @@ bool MemberWalk::nodeCallFunc(
             }
             return true;
         }
-        // The refusal names the node that carries that value and its kind, so a
-        // reader can see what stands in the way without a dump.
-        const auto describe = [&](gc_node_ref_t value) {
-            return describeNodeValue(walkCtx, value);
-        };
         // **Not linear in the parameter this call was built from.** A bare
         // `transpose(f)` reads every parameter of `f` as a linear input, and a call
         // whose **callee the body made out of a parameter** is not one: `f(x) =
@@ -553,35 +610,10 @@ bool MemberWalk::nodeCallFunc(
         // use of `x` and `f` is not linear in it. That is the language's rule, and the
         // sentence names the parameter -- the edit a reader can make -- instead of
         // saying the answer has no source, which is this walk's state and not the
-        // language's. The parameter is read by walking the value's norm inputs to a
-        // port of this graph, whose position is a parameter index through
-        // `portParameter` (one port per non-`()` parameter, in order).
+        // language's.
         if (!carried && !capturedValues.empty()) {
-            const auto ports = function->normPorts();
-            std::vector<bool> seen(nodeCount, false);
-            std::vector<gc_node_ref_t> work{capturedValues.front()};
-            std::optional<size_t> builtFrom;
-            while (!work.empty() && !builtFrom.has_value()) {
-                const gc_node_ref_t at = work.back();
-                work.pop_back();
-                if (at >= nodeCount || seen[at]) {
-                    continue;
-                }
-                seen[at] = true;
-                for (size_t i = 0; i < ports.size(); ++i) {
-                    if (ports[i] == at) {
-                        builtFrom = i < portParameter.size() ? portParameter[i] : i;
-                        break;
-                    }
-                }
-                if (builtFrom.has_value()) {
-                    break;
-                }
-                for (const gc_node_ref_t input : function->normInputsOf(at)) {
-                    work.push_back(input);
-                }
-            }
-            if (builtFrom.has_value() && *builtFrom < function->funcType()->normTypesCount()) {
+            if (const std::optional<size_t> builtFrom = parameterBehind(capturedValues.front());
+                builtFrom.has_value() && *builtFrom < function->funcType()->normTypesCount()) {
                 refuse(TransposeRefusalCause::CalleeBuiltFromAParameter, builtFrom);
                 os << " node=" << ref << " callee=none value=" << describe(capturedValues.front())
                    << " built-from=" << *builtFrom;
@@ -1028,7 +1060,7 @@ bool MemberWalk::nodeCallFunc(
         const gc_node_ref_t argument = forward(inputs[argumentAt + i]);
         if (argument == rt::kInvalidNodeRef) {
             if (explicitPlaces) {
-                (void)askForParameterValue(inputs[argumentAt + i]);
+                (void)askForParametersBehind(inputs[argumentAt + i]);
             }
             unforwardedCause(inputs[argumentAt + i], i);
             os << " param=" << i << " node=" << ref << " arg=" << inputs[argumentAt + i]
@@ -1053,7 +1085,7 @@ bool MemberWalk::nodeCallFunc(
         const gc_node_ref_t captured = forward(inputs[argumentAt + idx]);
         if (captured == rt::kInvalidNodeRef) {
             if (explicitPlaces) {
-                (void)askForParameterValue(inputs[argumentAt + idx]);
+                (void)askForParametersBehind(inputs[argumentAt + idx]);
             }
             unforwardedCause(inputs[argumentAt + idx], idx);
             os << " param=" << idx << " node=" << ref << " arg=" << inputs[argumentAt + idx]

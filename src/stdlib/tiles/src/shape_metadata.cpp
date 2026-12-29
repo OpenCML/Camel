@@ -9,6 +9,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
 #include "tiles/internal/host_side.h"
 #include "tiles/internal/lowering.h"
@@ -26,12 +27,18 @@ using Kind   = rt::GCNodeKind;
 enum class Provenance { Unknown, Constant, Extents };
 
 template <class Check>
-bool everyDirectCall(const rt::ResourceOwner &graphs, const rt::GCGraph &target, Check check) {
+bool everyDirectCall(
+    const rt::ResourceOwner &graphs, const rt::GCGraph &target, const rt::Program *program,
+    Check check) {
     if (&target == rt::ownerRoot(graphs))
         return false;
     bool called = false;
     for (const auto *graph : rt::ownerGraphs(graphs)) {
-        const auto references = graph->staticGraphRefs();
+        // A function value written by name holds its graph through a by-name static reference
+        // entry, which only the program's environment tables resolve; the graph's own static view
+        // sees the by-value entries alone.
+        const auto references =
+            program != nullptr ? program->staticGraphRefs(*graph) : graph->staticGraphRefs();
         if (std::ranges::find(references, &target) != references.end())
             return false;
         for (auto id : rt::liveNodesOf(*graph)) {
@@ -49,27 +56,17 @@ bool everyDirectCall(const rt::ResourceOwner &graphs, const rt::GCGraph &target,
 
 template <class Check>
 bool everyArgument(
-    const rt::ResourceOwner &graphs, const rt::GCGraph &target, Node port, Check check) {
+    const rt::ResourceOwner &graphs, const rt::GCGraph &target, Node port,
+    const rt::Program *program, Check check) {
     const auto ports = target.normPorts();
     const auto found = std::ranges::find(ports, port);
     if (found == ports.end())
         return false;
     const auto position = static_cast<size_t>(found - ports.begin());
-    return everyDirectCall(graphs, target, [&](const rt::GCGraph &graph, Node call) {
+    return everyDirectCall(graphs, target, program, [&](const rt::GCGraph &graph, Node call) {
         const auto arguments = graph.normInputsOf(call);
         return position < arguments.size() && check(graph, arguments[position]);
     });
-}
-
-bool integerMap(const rt::ResourceOwner &graphs, const rt::GCGraph &graph, Node result) {
-    (void)graphs;
-    (void)graph;
-    (void)result;
-    // No operator declares the shape of a map any more: `map` is the library's function, written in
-    // Camel, and the one shape an element call still has is `Isolate` (`ElementShape`,
-    // operator_semantics.h). This path had a single object -- a map over a range -- and it is gone,
-    // so the answer is no and the caller takes the ordinary device implementation.
-    return false;
 }
 
 bool hostExtent(const rt::GCGraph &graph, Node value) {
@@ -91,8 +88,10 @@ bool hostExtent(const rt::GCGraph &graph, Node value) {
 class MetadataProof {
   public:
     MetadataProof(
-        const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const HostValues *host = nullptr)
-        : graphs_(graphs), graph_(graph), host_(host), values_(graph.nodeCount()) {}
+        const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const rt::Program *program,
+        const HostValues *host = nullptr)
+        : graphs_(graphs), graph_(graph), host_(host), program_(program),
+          values_(graph.nodeCount()) {}
 
     bool list(Node value) {
         const auto *type = graph_.node(value)->dataType();
@@ -177,9 +176,14 @@ class MetadataProof {
         }
         if (graph_.view().constantOf(node) ||
             (header->kind == Kind::Port &&
-             everyArgument(graphs_, graph_, node, [](const rt::GCGraph &caller, Node value) {
-                 return caller.view().constantOf(value).has_value();
-             })))
+             everyArgument(
+                 graphs_,
+                 graph_,
+                 node,
+                 program_,
+                 [](const rt::GCGraph &caller, Node value) {
+                     return caller.view().constantOf(value).has_value();
+                 })))
             return Provenance::Constant;
         if (header->kind == Kind::Pick)
             return combine(graph_.normInputsOf(node));
@@ -201,15 +205,18 @@ class MetadataProof {
     const rt::ResourceOwner &graphs_;
     const rt::GCGraph &graph_;
     const HostValues *host_;
+    const rt::Program *program_;
     std::vector<std::optional<Provenance>> values_;
 };
 
 } // namespace
 
-bool extentListPort(const rt::ResourceOwner &graphs, const rt::GCGraph &graph, Node port) {
+bool extentListPort(
+    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, Node port,
+    const rt::Program *program) {
     if (graph.node(port)->kind != Kind::Port)
         return false;
-    return everyArgument(graphs, graph, port, [](const rt::GCGraph &caller, Node value) {
+    return everyArgument(graphs, graph, port, program, [](const rt::GCGraph &caller, Node value) {
         if (caller.node(value)->kind != Kind::Oper)
             return false;
         const auto *recipe = operatorLowering(caller.nodeBodyAs<rt::GCOperBody>(value)->oper);
@@ -217,30 +224,16 @@ bool extentListPort(const rt::ResourceOwner &graphs, const rt::GCGraph &graph, N
     });
 }
 
-std::optional<Node> planRange(const rt::ResourceOwner &graphs, const rt::GCGraph &graph) {
-    const auto output = graph.outputNodeRef();
-    if (output == rt::kInvalidNodeRef || graph.node(output)->kind != Kind::Oper)
+std::optional<Node>
+planRange(const rt::ResourceOwner &graphs, const rt::GCGraph &graph, const rt::Program *program) {
+    const auto range = graph.outputNodeRef();
+    if (range == rt::kInvalidNodeRef || graph.node(range)->kind != Kind::Oper ||
+        core::OperatorTable::instance().subscriptFormOf(
+            graph.nodeBodyAs<rt::GCOperBody>(range)->oper) != camel::ops::SubscriptForm::Range)
         return std::nullopt;
-    Node range         = output;
-    const auto isRange = [&](Node node) {
-        return graph.node(node)->kind == Kind::Oper &&
-               core::OperatorTable::instance().subscriptFormOf(
-                   graph.nodeBodyAs<rt::GCOperBody>(node)->oper) ==
-                   camel::ops::SubscriptForm::Range;
-    };
-    if (!isRange(range)) {
-        const auto input = graph.normInputsOf(output);
-        if (input.size() != 1 || !isRange(input.front()) || !integerMap(graphs, graph, output))
-            return std::nullopt;
-        range            = input.front();
-        const auto users = graph.view().successors(range, camel::graph::EdgeKind::Data);
-        if (users.size() != 1 || users.front() != output)
-            return std::nullopt;
-    }
     for (auto id : rt::liveNodesOf(graph)) {
         const auto kind = graph.node(id)->kind;
-        if (id != range && id != output && kind != Kind::Bind && kind != Kind::Port &&
-            kind != Kind::Data)
+        if (id != range && kind != Kind::Bind && kind != Kind::Port && kind != Kind::Data)
             return std::nullopt;
     }
     const auto ports  = graph.normPorts();
@@ -255,7 +248,7 @@ std::optional<Node> planRange(const rt::ResourceOwner &graphs, const rt::GCGraph
     // An escaping helper, an observed index array or a boundary read from array data
     // requires the ordinary device implementation.
     const bool metadata =
-        everyDirectCall(graphs, graph, [&](const rt::GCGraph &caller, Node call) {
+        everyDirectCall(graphs, graph, program, [&](const rt::GCGraph &caller, Node call) {
             const auto args = caller.normInputsOf(call);
             if (args.size() != ports.size() || call == caller.outputNodeRef() ||
                 call == caller.returnNodeRef() || call == caller.exitNodeRef() ||
@@ -271,8 +264,8 @@ std::optional<Node> planRange(const rt::ResourceOwner &graphs, const rt::GCGraph
 
 void appendShapeGuards(
     const rt::ResourceOwner &graphs, const rt::GCGraph &graph, std::vector<Node> &metadata,
-    const HostValues *host) {
-    MetadataProof proof(graphs, graph, host);
+    const rt::Program *program, const HostValues *host) {
+    MetadataProof proof(graphs, graph, program, host);
     std::vector<bool> guards(graph.nodeCount());
     const auto live = rt::liveNodesOf(graph);
     bool any        = false;
@@ -345,8 +338,9 @@ void appendShapeGuards(
 }
 
 std::optional<std::vector<Node>> shapeMetadataNodes(
-    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, Node node, const HostValues *host) {
-    MetadataProof proof(graphs, graph, host);
+    const rt::ResourceOwner &graphs, const rt::GCGraph &graph, Node node,
+    const rt::Program *program, const HostValues *host) {
+    MetadataProof proof(graphs, graph, program, host);
     if (!proof.list(node))
         return std::nullopt;
     return std::move(proof.nodes);

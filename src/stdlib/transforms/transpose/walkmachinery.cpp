@@ -59,6 +59,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -113,6 +114,56 @@ void noteUnstatedParameterOf(WalkContext &ctx, size_t param) {
     ctx.state.refusal.paramType = type;
 }
 
+bool askForParametersBehind(
+    const WalkContext &ctx, gc_node_ref_t value,
+    const std::function<bool(gc_node_ref_t)> &askForParameterValue,
+    const std::vector<size_t> &portParameter) {
+    if (ctx.function == nullptr || value >= ctx.function->nodeCount()) {
+        return false;
+    }
+    const auto ports        = ctx.function->normPorts();
+    const size_t paramCount = ctx.function->funcType()->normTypesCount();
+    bool learned            = false;
+    std::vector<gc_node_ref_t> pending{value};
+    std::unordered_set<gc_node_ref_t> seen;
+    while (!pending.empty()) {
+        const gc_node_ref_t at = pending.back();
+        pending.pop_back();
+        if (at >= ctx.function->nodeCount() || !seen.insert(at).second) {
+            continue;
+        }
+        for (size_t port = 0; port < ports.size(); ++port) {
+            if (ports[port] != at) {
+                continue;
+            }
+            const size_t param = port < portParameter.size() ? portParameter[port] : paramCount;
+            // A parameter whose place the answer is about has no value port -- the walk asks for
+            // its value as a capture. So does a discrete parameter (`int`, `bool`): the answer
+            // holds its zero, and with no place outside the answer asked (`participates` empty)
+            // the graph carries no port for it -- its value rides in the residuals of a cut's
+            // backward half, and a member with no residuals has to be handed it when a rule
+            // reads it.
+            const Type *const paramType =
+                param < paramCount ? ctx.function->funcType()->normTypeAt(param) : nullptr;
+            const bool carriesNoPort =
+                participatesInTheAnswer(ctx, param) ||
+                ((ctx.participates == nullptr || ctx.participates->empty()) &&
+                 camel::core::isTypedZeroSlot(paramType));
+            if (param < paramCount && carriesNoPort && askForParameterValue(at)) {
+                learned = true;
+            }
+            break;
+        }
+        for (const gc_node_ref_t input : ctx.function->normInputsOf(at)) {
+            pending.push_back(input);
+        }
+        for (const gc_node_ref_t input : ctx.function->withInputsOf(at)) {
+            pending.push_back(input);
+        }
+    }
+    return learned;
+}
+
 // The arm walk and the member walk report the same operand failure with two differences: the
 // extents question only the arm asks, and the `node=` only the member prints.
 void refuseOperandCotangent(
@@ -147,7 +198,11 @@ void refuseOperandCotangent(
     }
     if (!noInstance) {
         if (unboundSlot.has_value() && *unboundSlot < inputs.size() &&
-            askForParameterValue(inputs[*unboundSlot])) {
+            askForParametersBehind(
+                ctx,
+                inputs[*unboundSlot],
+                askForParameterValue,
+                portParameter)) {
             return;
         }
         refuseMember(ctx, TransposeRefusalCause::LawReadsAValue);
@@ -220,6 +275,16 @@ LengthlessReadAnswer transposeLengthlessElementRead(
         return askForParameterValue(inputs[0]) ? LengthlessReadAnswer::Asked
                                                : LengthlessReadAnswer::NotThisRead;
     }
+    // The position is a value the law's right side writes into the new graph (the scatter's
+    // index), so it is the forward copy of the operand -- asked for, like the source, when the
+    // operand is a parameter the member does not otherwise carry. A source node left unforwarded
+    // here is read at whatever node of the new graph stands at that index: the cotangent port is
+    // one such node, and its number lands in the index as the seed's bits.
+    const gc_node_ref_t forwardPosition = forward(inputs[1]);
+    if (forwardPosition == rt::kInvalidNodeRef &&
+        askForParametersBehind(ctx, inputs[1], askForParameterValue, portParameter)) {
+        return LengthlessReadAnswer::Asked;
+    }
     Type *const readType = cotangentTypeOfValue(ctx, ref);
     if (readType == nullptr || ctx.draft == nullptr) {
         return LengthlessReadAnswer::NotThisRead;
@@ -229,7 +294,7 @@ LengthlessReadAnswer transposeLengthlessElementRead(
     const gc_node_ref_t length =
         ctx.draft->addOperNode(Type::Int64(), nullptr, camel::core::uri::StructLenArr);
     ctx.draft->setNormInputs(length, std::span<const gc_node_ref_t>(copied.data(), copied.size()));
-    const std::vector<gc_node_ref_t> positional{inputs[0], inputs[1], length};
+    const std::vector<gc_node_ref_t> positional{forwardSource, forwardPosition, length};
     const std::vector<Type *> offered{const_cast<Type *>(sourceType), Type::Int64(), Type::Int64()};
     const std::vector<bool> answered{true, false, false};
     bool lawFits            = false;
@@ -284,7 +349,9 @@ LengthlessReadAnswer transposeLengthlessElementRead(
         if (unbound != std::numeric_limits<size_t>::max()) {
             unboundSlot = unbound;
         }
-        const std::vector<gc_node_ref_t> lawInputs{inputs[0]};
+        // The law's value operands are the source and the position: slot 1 is the position, so the
+        // unbound slot names the operand whose value was asked for.
+        const std::vector<gc_node_ref_t> lawInputs{inputs[0], inputs[1]};
         refuseOperandCotangent(
             ctx,
             ref,
@@ -1450,6 +1517,14 @@ void addLocalCotangent(WalkContext &ctx, ArmWalk &arm, gc_node_ref_t ref, gc_nod
 
 void deliverCotangent(
     WalkContext &ctx, ArmWalk &arm, gc_node_ref_t target, gc_node_ref_t node, gc_node_ref_t from) {
+    // A constant is a known value and never a place a cotangent lands: the main walk's `Data`
+    // member passes it over, and a call whose argument is a constant has no cotangent to hand
+    // (`mul_t` does the same for a constant operand). Dropped before the region is asked, so a
+    // constant the round reads from outside is neither an escape the round is said to have made nor
+    // a sum this arm would build for it.
+    if (isConstantNode(ctx, target)) {
+        return;
+    }
     // A value the round read that cannot hold a cotangent contributes zero: the round's answer does
     // not depend on it in a differentiable way, so there is nothing to carry out of the loop and no
     // accumulator to grow. Dropped here rather than at the escape collection, which would otherwise

@@ -900,7 +900,8 @@ static const runtime::Program *outlineRegionsAttempt(
             context.factsStore(),
             &analysisScopes,
             refuseGpuScopes ? RegionSelection::PlacedDevice : RegionSelection::Capabilities,
-            &hostValues);
+            &hostValues,
+            program);
         if (placement && analysis.runtimeShape) {
             const auto [node, operand] = *analysis.runtimeShape;
             const nlohmann::json decision{

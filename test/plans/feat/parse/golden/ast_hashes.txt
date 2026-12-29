@@ -2965,9 +2965,9 @@ e3db00ad66e83a61 ok test/cases/compile/transforms/transpose_array_literal_open_e
 ab9247623d7b6fd0 ok test/cases/compile/transforms/transpose_array_product.cml
 03f38b8f83254aea ok test/cases/compile/transforms/transpose_branch.cml
 009869528d4b08f3 ok test/cases/compile/transforms/transpose_call.cml
-44a6be92793f2a84 ok test/cases/compile/transforms/transpose_call_first_argument_is_a_call.cml
-9b662bfca281c0e4 ok test/cases/compile/transforms/transpose_call_first_argument_is_a_function_value.cml
-b6cd44b501da8999 ok test/cases/compile/transforms/transpose_call_of_a_body_closure_with_a_bare_name.cml
+3796504bd3d227c6 ok test/cases/compile/transforms/transpose_call_first_argument_is_a_call.cml
+3db8388c31c79dc1 ok test/cases/compile/transforms/transpose_call_first_argument_is_a_function_value.cml
+5f3da0ca2a946820 ok test/cases/compile/transforms/transpose_call_of_a_body_closure_with_a_bare_name.cml
 a6354634a828da3c ok test/cases/compile/transforms/transpose_call_of_a_zero_argument_closure_refuses_the_kind.cml
 f9d2bbd9ad70de7e ok test/cases/compile/transforms/transpose_callee_is_a_returned_function.cml
 b8ecb3f278409b9b ok test/cases/compile/transforms/transpose_element_read_unstated.cml
@@ -5633,6 +5633,7 @@ edae27f278943f59 ok test/cases/modules/tiles/plan.cml
 e8f7e706a153f9b5 ok test/cases/modules/tiles/plan_i32_equality_guard.cml
 fd12aa0943cf1ed1 ok test/cases/modules/tiles/plan_i32_sum_shape.cml
 372f738a5f35457a ok test/cases/modules/tiles/plan_less_equal_guard.cml
+b58c40d4e53ea82f ok test/cases/modules/tiles/plan_list_chosen_helper.cml
 8f3de2066d7628b8 ok test/cases/modules/tiles/plan_modulo_guard.cml
 277ac5ec121a8ef5 ok test/cases/modules/tiles/projected_closures.cml
 7d8296ca7a37f0b7 ok test/cases/modules/tiles/public_pass.cml

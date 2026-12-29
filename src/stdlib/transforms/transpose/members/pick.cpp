@@ -14,6 +14,7 @@
 
 #include "transpose/walk_member.h"
 
+#include <algorithm>
 #include <functional>
 #include <span>
 #include <string>
@@ -85,23 +86,15 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // residual bundle keeps the single stop it had.
     const auto &stopPorts = function->normPorts();
     std::vector<gc_node_ref_t> stops;
-    if (carriesClosure) {
-        // The chain stops at the tangent the arm answers and at the captures it read:
-        // the captures are values the cut carried, not parameters a caller
-        // differentiates, so a cotangent that lands on one is collected and dropped --
-        // the statement that it contributes nothing to the answer. One tangent is what
-        // an arm answers today, as for the residual bundle; more than one would have to
-        // answer a tuple per arm.
-        // A tangent port of a value with no cotangent space (an integer parameter's
-        // slot) is not an answer: the chain stops there like at any port, and the
-        // arm answers the one tangent that has a space.
+    // A port's stops are every port, and when exactly one of them has a tangent space it
+    // stands first: a port with none (an integer's slot, a struct of discrete fields) is a
+    // stop the chain ends at, after it, and an arm answers the one tangent that has a space.
+    // A closure adds the captures it read after them.
+    const auto addPortStops = [&]() {
         size_t spaceful = 0;
         for (const gc_node_ref_t port : stopPorts) {
             spaceful += cotangentTypeOf(port) != nullptr ? 1 : 0;
         }
-        // The arm answers the first of its stops, so the one tangent that has a space
-        // stands first: a port with none (an integer's slot, a struct of discrete
-        // fields) is a stop the chain ends at, after it.
         if (spaceful == 1) {
             for (const gc_node_ref_t port : stopPorts) {
                 if (cotangentTypeOf(port) != nullptr) {
@@ -114,6 +107,15 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                 stops.push_back(port);
             }
         }
+    };
+    if (carriesClosure) {
+        // The chain stops at the tangent the arm answers and at the captures it read:
+        // the captures are values the cut carried, not parameters a caller
+        // differentiates, so a cotangent that lands on one is collected and dropped --
+        // the statement that it contributes nothing to the answer. One tangent is what
+        // an arm answers today, as for the residual bundle; more than one would have to
+        // answer a tuple per arm.
+        addPortStops();
         for (const gc_node_ref_t port : closurePorts) {
             stops.push_back(port);
         }
@@ -128,7 +130,11 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         stops.push_back(stopPorts[1]);
         stops.push_back(stopPorts.front());
     } else {
-        stops.push_back(stopPorts.front());
+        // A function that is not a residual bundle answers one cotangent per parameter, so the
+        // branch's stops are its parameters -- the same reading a closure's tangent ports get,
+        // for the same reason: an arm ends at a stop and answers that stop's cotangent, not the
+        // cotangent of the value the branch joins.
+        addPortStops();
     }
     // A branch in the middle of the body is not the answer: the cotangent it hands to
     // the tangent the arms read is one more contribution to that tangent's own, added
@@ -141,16 +147,16 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         // stop the chain ends at and answers nothing.
         std::vector<size_t> answeredStops;
         std::vector<Type *> answeredTypes;
-        if (carriesClosure) {
+        if (carriesClosure || stopPorts.size() == 1) {
             for (size_t i = 0; i < stopPorts.size(); ++i) {
                 if (cotangentTypeOf(stopPorts[i]) != nullptr) {
-                    answeredStops.push_back(i);
-                    answeredTypes.push_back(cotangentTypeOf(stopPorts[i]));
+                    const auto at = std::find(stops.begin(), stops.end(), stopPorts[i]);
+                    if (at != stops.end()) {
+                        answeredStops.push_back(static_cast<size_t>(at - stops.begin()));
+                        answeredTypes.push_back(cotangentTypeOf(stopPorts[i]));
+                    }
                 }
             }
-        } else if (stopPorts.size() == 1) {
-            answeredStops.push_back(0);
-            answeredTypes.push_back(cotangentTypeOf(stopPorts.front()));
         }
         if (answeredStops.empty() || answeredTypes.front() == nullptr) {
             refuse(TransposeRefusalCause::ArmTangents);
@@ -178,20 +184,25 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             for (size_t k = 0; k < answeredStops.size(); ++k) {
                 const gc_node_ref_t member = draft.addMemberReadNode(answeredTypes[k], k);
                 draft.setNormInputs(member, std::span<const gc_node_ref_t>(&placed, 1));
-                addCotangent(stopPorts[answeredStops[k]], member);
+                addCotangent(stops[answeredStops[k]], member);
             }
         } else {
-            addCotangent(stopPorts[answeredStops.front()], placed);
+            addCotangent(stops[answeredStops.front()], placed);
         }
         return true;
     }
     std::vector<size_t> answeredStops;
     std::vector<Type *> answeredTypes;
-    if (carriesClosure) {
+    if (carriesClosure || (!bundlesResiduals && !stopPorts.empty())) {
         for (size_t i = 0; i < stopPorts.size(); ++i) {
             if (cotangentTypeOf(stopPorts[i]) != nullptr) {
-                answeredStops.push_back(i);
-                answeredTypes.push_back(cotangentTypeOf(stopPorts[i]));
+                // The index is the stop's place in `stops`: the answer table indexes the stops
+                // of the level, and a port with a space was put first among them.
+                const auto at = std::find(stops.begin(), stops.end(), stopPorts[i]);
+                if (at != stops.end()) {
+                    answeredStops.push_back(static_cast<size_t>(at - stops.begin()));
+                    answeredTypes.push_back(cotangentTypeOf(stopPorts[i]));
+                }
             }
         }
     }
@@ -222,7 +233,7 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         for (size_t k = 0; k < answeredStops.size(); ++k) {
             const gc_node_ref_t member = draft.addMemberReadNode(answeredTypes[k], k);
             draft.setNormInputs(member, std::span<const gc_node_ref_t>(&tupleJoin, 1));
-            addCotangent(stopPorts[answeredStops[k]], member);
+            addCotangent(stops[answeredStops[k]], member);
         }
         return true;
     }
@@ -252,6 +263,16 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
                 break;
             }
         }
+        return true;
+    }
+    if (!carriesClosure && !bundlesResiduals && answeredStops.size() == 1) {
+        // A function that is not a closure or a cut half answers one cotangent per parameter,
+        // and the assembly of the exit builds that tuple from the parameters' ports: the
+        // branch contributes the cotangent of the stop its arms end at to the stop's own
+        // port, as every other node of the body does. Wrapping the join in a one-slot tuple
+        // here would drop the answer of every other parameter, and state a type the join
+        // does not have (`(f32,)` for a function answering `(f32[], int)`).
+        addCotangent(stops[answeredStops.front()], join);
         return true;
     }
     result = tupleOf({join}, {joinType}).first;
