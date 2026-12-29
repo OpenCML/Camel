@@ -593,6 +593,24 @@ export function selectionCaseProblems(repoRoot = defaultRoot) {
         if (!/discovered plans: 0/.test(zeroRowRun.output)) {
             problems.push(`selection: a zero-row run read an empty target list as the plan tree: ${head(zeroRowRun, 4)}`)
         }
+
+        // ---- 12. the case list is computed for the back ends the run reads ------------------------
+        const manyBackEnds = 'test/plans/feat/compile/atomic.plan.toml'
+        const manyList = path.join(scratch, 'many-back-ends.txt')
+        fs.writeFileSync(manyList, `${manyBackEnds}\n`)
+        const layerOf = ['--tier', 'fast', '--backends', 'all', '--list-cases']
+        const ofChange = listed(
+            sh([path.join(repoRoot, 'scripts', 'test.js'), '--changed', '--changed-files', manyList, ...layerOf], repoRoot),
+        )
+        const ofPlan = listed(sh([runner, manyBackEnds, ...layerOf], repoRoot))
+        if (!ofPlan.names.some((name) => name.endsWith('.nvm')) || !ofPlan.names.some((name) => name.endsWith('.prl'))) {
+            problems.push(`selection: ${manyBackEnds} lists no copy of its own back ends, so the comparison below measures nothing`)
+        }
+        if ([...ofChange.names].sort().join('\n') !== [...ofPlan.names].sort().join('\n')) {
+            problems.push(
+                `selection: a change run over every back end lists ${ofChange.names.length} case(s) of ${manyBackEnds}, the plan holds ${ofPlan.names.length}`,
+            )
+        }
     } finally {
         fs.rmSync(scratch, { recursive: true, force: true })
     }
