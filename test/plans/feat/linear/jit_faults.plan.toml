@@ -1,0 +1,147 @@
+id = "linear.jit_faults"
+order = 361
+tier = "fast"
+tags = ["feat", "linear", "jit", "faults", "evaluation"]
+desc = "A fault a node takes is recorded at that node and the activation's independent work runs, on compiled code as in the interpreter (docs/reference/evaluation.cn.md 11): a fault between independent prints and a loop, a loop that reads the faulty local or the faulty state, a fault in a loop body, a fault of a compiled callee, of a callee a compiled caller calls, and of a compiled callee an interpreted caller calls. Each probe runs on six back ends that must agree on exit code, text and diagnostics; the `.compiled` entries read the -vv log to show the functions ran as compiled code, so that an agreement reached by falling back to the interpreter does not pass."
+
+# Faults of compiled code: the fault is the activation's at its exit, the work of the activation
+# that does not read it runs (docs/reference/evaluation.cn.md 11), and the caller's call node takes
+# a callee's fault. Seven probes, each a small program with a loop (the loop makes its graph compiled
+# code on std::jit) and a fault that a node takes; every probe runs on the back ends and they must
+# agree. The `.compiled` entries then check in the -vv log that the graph was compiled, and as which
+# kind of code, so that an agreement reached because everything fell back to the interpreter does
+# not pass.
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl", "prl_jit", "inline_jit"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_output_not_contains = ["Segmentation fault", "dumped core"]
+timeout_ms = 30000
+
+[[tests]]
+name = "jit_faults.loop_console"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+desc = "A fault between independent prints: the print before the fault and the loop after it do not read the fault and run, the print that reads it does not, and the print after the loop runs."
+case = "../../../cases/linear/jit/fault_before_after_loop.cml"
+expect_exit = 1
+expect_stdout_exact = "before\nloop 0\nafter\n"
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 19
+
+[[tests]]
+name = "jit_faults.loop_console.compiled"
+desc = "The same under std::jit with the graph compiled as framed code."
+backends = false
+sweep = false
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+case = "../../../cases/linear/jit/fault_before_after_loop.cml"
+args = ["-vv", "${case}", "std::jit"]
+expect_exit = 1
+expect_stdout_exact = "before\nloop 0\nafter\n"
+expect_output_contains = ["compiled & cached graph 'main' as framed code", "loop 0", "after"]
+
+[[tests]]
+name = "jit_faults.loop_reads_faulty_local"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+desc = "A loop whose body reads a value a fault took does not run; the print after the loop, which does not read it, runs."
+case = "../../../cases/linear/jit/loop_reads_faulty_local.cml"
+expect_exit = 1
+expect_stdout_exact = "before\nafter\n"
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 19
+
+[[tests]]
+name = "jit_faults.loop_reads_faulty_state"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+desc = "A write that computes a fault does not happen; the loop that reads the state waits on the write and does not run; the print before the write and the one after the loop run."
+case = "../../../cases/linear/jit/loop_reads_faulty_state.cml"
+expect_exit = 1
+expect_stdout_exact = "before\nafter\n"
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 12
+expect_diagnostic_column = 29
+
+[[tests]]
+name = "jit_faults.fault_in_loop_body"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+desc = "A fault inside a loop body: the node that carries it does not run (no print of the iteration) and the print after the loop runs."
+case = "../../../cases/linear/jit/fault_in_loop_body.cml"
+expect_exit = 1
+expect_stdout_exact = "before\nafter\n"
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 29
+
+[[tests]]
+name = "jit_faults.compiled_callee"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+desc = "A compiled callee faults: the caller's call node takes the fault, the caller's node that reads the call does not print, and the caller's loop and the print after it run."
+case = "../../../cases/linear/jit/fault_in_compiled_callee.cml"
+expect_exit = 1
+expect_stdout_exact = "before\ng loop 0\nmain loop 0\nafter\n"
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 19
+
+[[tests]]
+name = "jit_faults.compiled_callee.compiled"
+desc = "The same under std::jit with the caller and the callee compiled as framed code."
+backends = false
+sweep = false
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+case = "../../../cases/linear/jit/fault_in_compiled_callee.cml"
+args = ["-vv", "${case}", "std::jit"]
+expect_exit = 1
+expect_stdout_exact = "before\ng loop 0\nmain loop 0\nafter\n"
+expect_output_contains = ["compiled & cached graph 'main' as framed code", "compiled & cached graph 'g' as framed code", "g loop 0", "main loop 0", "after"]
+
+[[tests]]
+name = "jit_faults.frameless_callee"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+desc = "A callee a compiled caller calls (it is not compiled at the default hot threshold, so it runs as interpreted code): the caller's call node takes the fault, its node that reads the call does not print, and its independent print and loop run."
+case = "../../../cases/linear/jit/fault_in_frameless_callee.cml"
+expect_exit = 1
+expect_stdout_exact = "before\nafter\nend 1\n"
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 47
+
+[[tests]]
+name = "jit_faults.frameless_callee.compiled"
+desc = "The same at hot_threshold=0, where the callee is compiled as frameless code and the compiled caller calls it directly: the fault is handed to the caller's call node."
+backends = false
+sweep = false
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+case = "../../../cases/linear/jit/fault_in_frameless_callee.cml"
+args = ["-vv", "${case}", "std::jit hot_threshold=0"]
+expect_exit = 1
+expect_stdout_exact = "before\nafter\nend 1\n"
+expect_output_contains = ["compiled & cached graph 'main' as framed code", "compiled & cached graph 'pure' as frameless code", "end 1"]
+
+[[tests]]
+name = "jit_faults.compiled_callee_of_interpreter"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+desc = "A compiled callee faults inside a caller the interpreter runs: the caller's call node takes the fault, the print of the call does not run, and the caller's print after it runs."
+case = "../../../cases/linear/jit/fault_in_compiled_callee_of_interpreter.cml"
+expect_exit = 1
+expect_stdout_exact = "before\nf loop 0\nafter\n"
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 7
+expect_diagnostic_column = 19
+
+[[tests]]
+name = "jit_faults.compiled_callee_of_interpreter.compiled"
+desc = "The same under std::jit with the callee compiled as framed code."
+backends = false
+sweep = false
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+case = "../../../cases/linear/jit/fault_in_compiled_callee_of_interpreter.cml"
+args = ["-vv", "${case}", "std::jit"]
+expect_exit = 1
+expect_stdout_exact = "before\nf loop 0\nafter\n"
+expect_output_contains = ["compiled & cached graph 'f' as framed code", "f loop 0", "after"]
