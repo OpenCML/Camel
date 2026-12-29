@@ -10784,7 +10784,16 @@ A rule is declared at the top level of a module, not inside a block.
 Write the rule as a declaration of the module's top level, before any function that uses it (with '#requires(...)' in front of it when the rule needs permissions); a block holds statements.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/modules/rules/err_rule_in_body.cml`, run as `camel test/cases/modules/rules/err_rule_in_body.cml`)
+
+```camel
+/// A rule written inside a function body: a rule is a declaration of the module's top level,
+/// nowhere else, and a tagged rule that parses in a statement position is refused, not a defect.
+
+func main() {
+    #requires(reassociate) rule r(x: int) { x + 0 => x }
+}
+```
 
 ### ExitInUnusedBranch
 
