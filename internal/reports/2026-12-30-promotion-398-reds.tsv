@@ -1,3 +1,4 @@
+# The new red in this reading, autodiff.grad_after_inline.jit, is a mistake of the test runner, not of the code: its re-run (10.93 s, exit 0, output complete) was compared with the reference's first pass that the timeout had killed; the rerun waves now wait for the re-run of the case they are compared with. The case is green on the same install. Promotion 398 is not published and develop did not move.
 # 39 failed in this layer; 0 taken in as known; 41 left in this table, 2 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1

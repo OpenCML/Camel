@@ -55,7 +55,6 @@
 #include <cstdint>
 #include <format>
 #include <functional>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -109,9 +108,9 @@ struct EvalComposite {
 
 /// A known function value the evaluator met while walking a body: a `func` literal or a name bound
 /// to one. It is not a constant kind of its own: the names the closure reads are the environment
-/// where the lambda was written, and its body is walked again when `map` applies it or when a call
-/// through the value binds its arguments. The evaluator that made the closure is kept so the body
-/// reads names and calls in the same place the lambda was written.
+/// where the lambda was written, and its body is walked again when a call through the value binds
+/// its arguments. The evaluator that made the closure is kept so the body reads names and calls
+/// in the same place the lambda was written.
 class ClosureData : public Data {
   public:
     ClosureData(
@@ -285,8 +284,7 @@ class ConstantEvaluator {
 
     /// Evaluates a known closure: the body is walked where the lambda was written, with the names
     /// it captured, its `with` parameters bound to `withArgs` and its ordinary parameters bound
-    /// to `args`. `map` calls it for each element; a call through a function value calls it with
-    /// the arguments the call gives.
+    /// to `args`, as a call through a function value gives them.
     static data_ptr_t runClosure(
         const std::shared_ptr<ClosureData> &closure, const std::vector<data_ptr_t> &args,
         const std::vector<data_ptr_t> &withArgs = {}) {
@@ -1439,10 +1437,10 @@ class ConstantEvaluator {
         return tuple->get(*index);
     }
 
-    /// A repetition over known elements: `each` and the list comprehension the graph builder
-    /// lowers a `map`/`filter` to. The space is the array or range whose elements are known, the
-    /// rounds are evaluated one by one with the element name bound, and the kept results are the
-    /// array the repetition gives.
+    /// A repetition over known elements: `each for x in ... do ...` and the list comprehension
+    /// `[e for x in ...]`. The space is the array or range whose elements are known, the rounds
+    /// are evaluated one by one with the element name bound, and the kept results are the array
+    /// the repetition gives.
     data_ptr_t evalEach(const GCT::node_ptr_t &node) {
         if (node->eachNameCount() != 1) {
             fail(
@@ -1517,16 +1515,8 @@ class ConstantEvaluator {
                         {},
                         "the range a repetition walks has a step of 0");
                 }
-                for (int64_t value = ends[0]; ends[2] > 0 ? value < ends[1] : value > ends[1];) {
+                for (const int64_t value : rangeRoundValues(ends[0], ends[1], ends[2])) {
                     elements.push_back(std::make_shared<PrimaryData<int64_t>>(value));
-                    if (ends[2] > 0) {
-                        if (value > std::numeric_limits<int64_t>::max() - ends[2]) {
-                            break;
-                        }
-                    } else if (value < std::numeric_limits<int64_t>::min() - ends[2]) {
-                        break;
-                    }
-                    value += ends[2];
                 }
             } else {
                 fail(

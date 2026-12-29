@@ -1129,6 +1129,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     if (camel::execute::nodeBlockedByFault(
                             *currFrame,
                             *currFrame->runtimeGraph(),
+                            &plan,
                             loopNode)) {
                         for (uint32_t pos = loop.begin; pos <= loop.position; ++pos) {
                             camel::execute::markNodeFaulted(*currFrame, plan.topo[pos]);
@@ -1186,6 +1187,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         if (camel::execute::nodeBlockedByFault(
                                 *currFrame,
                                 *currFrame->runtimeGraph(),
+                                &plan,
                                 loopNode)) {
                             camel::execute::markNodeFaulted(*currFrame, loopNode);
                         }

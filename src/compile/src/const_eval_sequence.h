@@ -89,4 +89,10 @@ staticLoopSequenceOf(const GCT::node_ptr_t &subject, StaticSequenceScope &scope)
 std::optional<std::vector<int64_t>>
 staticLoopIntSequenceOf(const GCT::node_ptr_t &subject, StaticSequenceScope &scope);
 
+/// The rounds a range names: `from, from + step, ...`, below `to` for a positive step and above
+/// it for a negative one, `to` itself never a round. A step that would take the next value out
+/// of the integer values ends the walk at the last value it holds. A step of zero names no
+/// round; each reader refuses it before the walk, and no round is the answer.
+std::vector<int64_t> rangeRoundValues(int64_t from, int64_t to, int64_t step);
+
 } // namespace camel::compile::const_eval

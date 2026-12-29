@@ -1,0 +1,67 @@
+/**
+ * A fault raised in one of a long loop's rounds leaves the run going: the work that does not
+ * depend on it still runs, and every node after it is asked whether a fault blocks it.
+ *
+ * The rounds past the faulting one never run, and the loop has no value: its readers are blocked.
+ * After the loop, forty layers of split-and-join values (each layer reads the value before twice
+ * and joins the two results) and a second long loop that reads the last of them run anyway, and
+ * their results are printed before the fault is reported. A question that walked every path back
+ * through a node's predecessors would read the whole chain of split-and-join values for every
+ * node of the second loop, and the run would not report its fault within the default limit.
+ *
+ * Under std::prl the rounds of both loops are handed out in ranges: the fault of the first loop
+ * comes back from a range frame, and the nodes that range found without a value must still be
+ * known to the frame that owns the loop, or the loop's readers would run on a value it never made.
+ */
+func main() {
+    let ys = loop for i in 0 .. 256 do {
+        if i == 200 then 1 / 0 else i + 1
+    }
+
+    let v0 = 7
+    let v1 = ((v0 % 97) + 1) + ((v0 % 89) * 3)
+    let v2 = ((v1 % 97) + 1) + ((v1 % 89) * 3)
+    let v3 = ((v2 % 97) + 1) + ((v2 % 89) * 3)
+    let v4 = ((v3 % 97) + 1) + ((v3 % 89) * 3)
+    let v5 = ((v4 % 97) + 1) + ((v4 % 89) * 3)
+    let v6 = ((v5 % 97) + 1) + ((v5 % 89) * 3)
+    let v7 = ((v6 % 97) + 1) + ((v6 % 89) * 3)
+    let v8 = ((v7 % 97) + 1) + ((v7 % 89) * 3)
+    let v9 = ((v8 % 97) + 1) + ((v8 % 89) * 3)
+    let v10 = ((v9 % 97) + 1) + ((v9 % 89) * 3)
+    let v11 = ((v10 % 97) + 1) + ((v10 % 89) * 3)
+    let v12 = ((v11 % 97) + 1) + ((v11 % 89) * 3)
+    let v13 = ((v12 % 97) + 1) + ((v12 % 89) * 3)
+    let v14 = ((v13 % 97) + 1) + ((v13 % 89) * 3)
+    let v15 = ((v14 % 97) + 1) + ((v14 % 89) * 3)
+    let v16 = ((v15 % 97) + 1) + ((v15 % 89) * 3)
+    let v17 = ((v16 % 97) + 1) + ((v16 % 89) * 3)
+    let v18 = ((v17 % 97) + 1) + ((v17 % 89) * 3)
+    let v19 = ((v18 % 97) + 1) + ((v18 % 89) * 3)
+    let v20 = ((v19 % 97) + 1) + ((v19 % 89) * 3)
+    let v21 = ((v20 % 97) + 1) + ((v20 % 89) * 3)
+    let v22 = ((v21 % 97) + 1) + ((v21 % 89) * 3)
+    let v23 = ((v22 % 97) + 1) + ((v22 % 89) * 3)
+    let v24 = ((v23 % 97) + 1) + ((v23 % 89) * 3)
+    let v25 = ((v24 % 97) + 1) + ((v24 % 89) * 3)
+    let v26 = ((v25 % 97) + 1) + ((v25 % 89) * 3)
+    let v27 = ((v26 % 97) + 1) + ((v26 % 89) * 3)
+    let v28 = ((v27 % 97) + 1) + ((v27 % 89) * 3)
+    let v29 = ((v28 % 97) + 1) + ((v28 % 89) * 3)
+    let v30 = ((v29 % 97) + 1) + ((v29 % 89) * 3)
+    let v31 = ((v30 % 97) + 1) + ((v30 % 89) * 3)
+    let v32 = ((v31 % 97) + 1) + ((v31 % 89) * 3)
+    let v33 = ((v32 % 97) + 1) + ((v32 % 89) * 3)
+    let v34 = ((v33 % 97) + 1) + ((v33 % 89) * 3)
+    let v35 = ((v34 % 97) + 1) + ((v34 % 89) * 3)
+    let v36 = ((v35 % 97) + 1) + ((v35 % 89) * 3)
+    let v37 = ((v36 % 97) + 1) + ((v36 % 89) * 3)
+    let v38 = ((v37 % 97) + 1) + ((v37 % 89) * 3)
+    let v39 = ((v38 % 97) + 1) + ((v38 % 89) * 3)
+    let v40 = ((v39 % 97) + 1) + ((v39 % 89) * 3)
+
+    let zs = loop for i in 0 .. 512 do { v40 + i * 2 }
+    println('diamonds', v40)
+    println('loop', zs[511])
+    println('ys', ys[0])
+}

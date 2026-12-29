@@ -70,6 +70,20 @@ class FaultState {
         faults_.push_back(ActivatedFault{std::move(fault), std::move(site), node, sequence});
     }
 
+    /// Takes the marks of another state of the same activation: a host may run a repetition's
+    /// rounds in frames of its own (`std::prl` runs a cuttable loop by ranges), and when such a
+    /// run hands a fault back to the frame that owns the activation, the nodes it found without a
+    /// value still have none for the rest of that activation. Only the marks are taken; the faults
+    /// the owner keeps, and which of them the activation hands on, are the owner's own.
+    void absorbMarksFrom(const FaultState &source) {
+        if (source.marked_.size() > marked_.size()) {
+            marked_.resize(source.marked_.size(), 0);
+        }
+        for (size_t word = 0; word < source.marked_.size(); ++word) {
+            marked_[word] |= source.marked_[word];
+        }
+    }
+
   private:
     std::vector<ActivatedFault> faults_;
     std::vector<uint64_t> marked_;

@@ -20,11 +20,13 @@
 #include "camel/core/error/runtime.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/graph_runtime_support.h"
+#include "camel/execute/node_step.h"
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 
+#include <cstdint>
 #include <exception>
 #include <limits>
 #include <utility>
@@ -71,31 +73,102 @@ markNodeFaulted(camel::core::context::Frame &frame, camel::runtime::gc_node_ref_
     }
 }
 
+/// Whether `node` runs no instruction of its own in this run: a value, a port or a gate (a node
+/// step fact says those three are not steps), a position the plan elides (the loop state's FILL),
+/// or a node the plan does not hold at all. Such a node is never given the fault gate's turn, so
+/// no mark of its own says whether it has a value; the walk looks behind it.
+inline bool nodeRunsNoInstruction(
+    const camel::runtime::GCGraph &graph, const camel::runtime::ExecPlan *plan,
+    camel::runtime::gc_node_ref_t node) {
+    const auto *record = graph.node(node);
+    if (record == nullptr) {
+        return true;
+    }
+    if (!nodeStepFactsOf(record->kind).isStep) {
+        return true;
+    }
+    if (plan == nullptr) {
+        return false;
+    }
+    if (node >= plan->topoIndexByRef.size()) {
+        return true;
+    }
+    const uint32_t pos = plan->topoIndexByRef[node];
+    if (pos == camel::runtime::ExecPlan::kNotInPlan || pos >= plan->topo.size()) {
+        return true;
+    }
+    return pos < plan->elidedAt.size() && plan->elidedAt[pos] != 0;
+}
+
 /// The walk `nodeBlockedByFault` makes once the frame has fault marks. A function of its own so
 /// that a caller's question, asked on every round or every instruction, is the inline test of the
 /// fault state and not this walk: a frame that never faulted has no marks and pays the load, not
 /// the call.
+///
+/// The order nodes are decided in is the plan's: a node is asked about only when its turn came, so
+/// every predecessor that has a turn of its own has already had it. A predecessor with a mark has
+/// no value; a predecessor that ran and has no mark has one. The marks of the node's direct
+/// predecessors therefore answer the question, and an ancestor further up is not read for them.
+/// What has no turn of its own is a node that runs no instruction (`nodeRunsNoInstruction`): no
+/// gate ever asked it, so a mark is looked for behind it, through further such nodes. This is the
+/// only part that walks, and it keeps its own set of the nodes it reached so a shared gate is
+/// looked at once, not once per path to it. When a mark is found, the chain that led to it is
+/// marked too: an instruction-less node with a blocked predecessor has no value either, and the
+/// next question reads that from the mark.
 inline bool nodeBlockedByFaultFrom(
-    const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t node,
-    const camel::core::error::FaultState *state) {
+    const camel::runtime::GCGraph &graph, const camel::runtime::ExecPlan *plan,
+    camel::runtime::gc_node_ref_t node, camel::core::error::FaultState *state) {
     if (state->marked(node)) {
         return true;
     }
-    const auto *record = graph.node(node);
-    const bool gate    = record != nullptr && record->kind == camel::runtime::GCNodeKind::Gate;
     // A node that is not in the graph has no predecessors to read.
-    if (record == nullptr) {
+    if (!graph.containsNodeRef(node)) {
         return false;
     }
-    for (const ExecutionPredecessor &pred : executionPredecessorsOf(graph, node)) {
-        if (pred.kind == ExecutionPredecessor::Kind::Order) {
+    std::vector<camel::runtime::gc_node_ref_t> pending;
+    std::vector<camel::runtime::gc_node_ref_t> cameFrom;
+    std::vector<uint8_t> reached;
+    pending.push_back(node);
+    while (!pending.empty()) {
+        const camel::runtime::gc_node_ref_t at = pending.back();
+        pending.pop_back();
+        const auto *record = graph.node(at);
+        if (record == nullptr) {
             continue;
         }
-        if (!gate && pred.kind == ExecutionPredecessor::Kind::Control) {
-            continue;
-        }
-        if (nodeBlockedByFaultFrom(graph, pred.node, state)) {
-            return true;
+        const bool gate = record->kind == camel::runtime::GCNodeKind::Gate;
+        for (const ExecutionPredecessor &pred : executionPredecessorsOf(graph, at)) {
+            if (pred.kind == ExecutionPredecessor::Kind::Order) {
+                continue;
+            }
+            if (!gate && pred.kind == ExecutionPredecessor::Kind::Control) {
+                continue;
+            }
+            if (state->marked(pred.node)) {
+                // The node, and every instruction-less node the walk came through to reach it,
+                // has no value: mark the chain so the next question reads it from the marks.
+                for (camel::runtime::gc_node_ref_t along = at;; along = cameFrom[along]) {
+                    state->mark(along);
+                    if (along == node) {
+                        break;
+                    }
+                }
+                return true;
+            }
+            if (!graph.containsNodeRef(pred.node) ||
+                !nodeRunsNoInstruction(graph, plan, pred.node)) {
+                continue;
+            }
+            if (reached.empty()) {
+                reached.assign(graph.nodeCount(), 0);
+                cameFrom.assign(graph.nodeCount(), camel::runtime::kInvalidNodeRef);
+            }
+            if (reached[pred.node]) {
+                continue;
+            }
+            reached[pred.node]  = 1;
+            cameFrom[pred.node] = at;
+            pending.push_back(pred.node);
         }
     }
     return false;
@@ -105,25 +178,27 @@ inline bool nodeBlockedByFaultFrom(
 /// fault are the data edges and the sync edges (principle 3.6); an order edge only orders nodes
 /// that both run, and a control input is a chain wait a GATE carries. A GATE emits no instruction
 /// in a bytecode engine, so its own bit is not set; its value is blocked when the value it forwards
-/// or a wait it carries is. A statement that reads such a GATE then sees the block through it.
+/// or a wait it carries is. As with any instruction-less predecessor, the walk looks behind it,
+/// and a blocked node it finds is marked.
 ///
 /// The fault state is null until the frame's first fault, so the question is answered here, at the
-/// caller, for every frame that never faulted; the walk is `nodeBlockedByFaultFrom`.
+/// caller, for every frame that never faulted; the walk is `nodeBlockedByFaultFrom`. The answer
+/// true leaves `node` marked.
 inline bool nodeBlockedByFault(
-    const camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
-    camel::runtime::gc_node_ref_t node) {
-    const auto *state = frame.faultState();
+    camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecPlan *plan, camel::runtime::gc_node_ref_t node) {
+    auto *state = frame.faultState();
     if (state == nullptr || state->empty()) {
         return false;
     }
-    return nodeBlockedByFaultFrom(graph, node, state);
+    return nodeBlockedByFaultFrom(graph, plan, node, state);
 }
 
 /// Marks `node` and answers true when the node must not run; false otherwise.
 inline bool skipNodeIfBlocked(
     camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
     camel::runtime::gc_node_ref_t node) {
-    if (!nodeBlockedByFault(frame, graph, node)) {
+    if (!nodeBlockedByFault(frame, graph, nullptr, node)) {
         return false;
     }
     markNodeFaulted(frame, node);
@@ -198,14 +273,16 @@ inline bool faultBlocksBlockCommit(
 
 /// The gate a bytecode backend calls before it runs the instruction of `node`: true when the node
 /// must not run (its bit is set here), false when it runs; a blocked branch head is prepared and
-/// still runs. A node without a value has already been marked by its caller or by its predecessor.
+/// still runs. A node the walk finds blocked is marked by the walk, together with the
+/// instruction-less chain it came through; a node without a value is therefore marked when its
+/// turn comes and before its readers ask.
 inline bool faultGateSkipsNode(
     camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
     const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t node) {
     if (node == camel::runtime::kInvalidNodeRef) {
         return false;
     }
-    if (nodeBlockedByFault(frame, graph, node)) {
+    if (nodeBlockedByFault(frame, graph, &plan, node)) {
         if (prepareFaultedBranch(frame, graph, plan, node)) {
             return false;
         }
