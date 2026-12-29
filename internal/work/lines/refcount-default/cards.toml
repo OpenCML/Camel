@@ -102,3 +102,9 @@ id = "C-1216-518"
 do = "旧回收器退场到默认 Count，两笔依次：①删 MarkSweep ③默认改计数（②值空间换分级分配已拆出：C-1216-1105/1106，D-1229-48，772 根因与判据见 history）。"
 done = "两笔依次；MarkSweep/collectorMode/--gc-mode 在 src/test/tools 为 0；默认即 Count；③前先达：N=1000/2000/4000 线性、budget_bound 两例时限内同默认；ref.* 6 条期望改；default NEW0；规则29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-727", "C-1216-757", "C-1216-758", "C-1216-759", "C-1216-760", "C-1216-761", "C-1216-762", "C-1216-763", "C-1216-768", "C-1216-772"]
+
+[[card]]
+id = "C-1216-1168"
+do = "626 残留 48 行 leak（kind5 12=array.cpp:1664、kind6 12=rewrite/module.cpp:2838、kind9 24=rewrite/module.cpp:1409 12 / pass.cpp:1148 8 / pass.cpp:2741 4）：三个来源各查一例，答清是真漏，还是值本就活到程序结束、检查没认出。"
+done = "三来源各一例结论；真漏在产出处修；检查没认出则按结构在检查里认（不写名单）；27 counts + gru_lite 重读；规则 29/30；guards/AST/traces；树净/merge-tree。"
+after = ["C-1216-626"]
