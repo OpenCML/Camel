@@ -738,3 +738,6 @@
 
 ## 2026-12-29T19:03+08:00 批 28 落 07e3e9b9a696：1088（输出闭包）、1130（模块身份）闭；1149 读数在等交回
 - 1088@1d1cd67d30、1130@e68b4215bb 随批 28 闭；1134@bb1cf50aa3（grow 额外特化，同处闭 1144）亦落。1149 的 plan 已跑完（run 11268，test-1），待 lane-stream-s3-fuse 交回。
+
+## 2026-12-29T19:25+08:00 1087 换底；新红 table.readback_invalidation → 开 C-1216-1153（派 lane-fact-layer）
+- lane-exec-unify（1087）：在批 27 底 13f8359e9f 上跑完（run 20261229_170659_60112_gtr6），21 红、[NEW] 2 对 392。两条新红已用干净 13f 复现为底红：module_cache_same_name/same_name.cold_and_warm = 1146（394 有卡）；module_cache_invalidation/table.readback_invalidation = 394 未测（child-cpu 无报告），干净 13f 上 220 查 3 败全是 prelude facts/rows 读回（属 1115 事实路）→ 新卡 C-1216-1153（module-cache，派 lane-fact-layer）；其余 19 红在表内。1087 枝 9b95a646d4 与批 28 的 1134 在 draft.h/draft.cpp 冲突（同一 namedReferenceEntries 被 1134 重写）→ 换底到现尖，把规则名发射并入新推导后重跑 -Changed + inline_rule_tag。
