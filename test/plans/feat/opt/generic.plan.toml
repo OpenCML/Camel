@@ -641,7 +641,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "specialize_dim_name_grow.no_instance"
-desc = "The rule makes no instance of this recursion at all (3 graphs, with the bound at 8 and at 4096): a parameter written `f32[n]` is not a refinement at a call, so neither the entry call's `f32[2]` nor the recursive call's longer array becomes a key. The table's two records are the library's (`fold` bound at `initial` 0.0, `last_or` bound at `dflt` 0.0); the recursion makes none. The program still prints 5.0 and fold-then-specialize reads the same."
+desc = "The rule makes no instance of this recursion at all (3 graphs, `specializations: 0`, with the bound at 8 and at 4096): a parameter written `f32[n]` is not a refinement at a call, so neither the entry call's `f32[2]` nor the recursive call's longer array becomes a key. The program still prints 5.0 and fold-then-specialize reads the same."
 case = "../../../cases/opt/generic/specialize_dim_name_grow.cml"
 args = ["${case}", "std::cxx::specialize", "std::stats", "std::nvm"]
 envs = ["H476_GROW_DEPTH=2"]
@@ -651,13 +651,9 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim()
 const stats = JSON.parse(out.match(/GRAPH_STATS (\{.*\})/)[1])
-// Two records, both from the library functions `sum`'s chain calls: `fold`, bound at `initial` 0.0
-// by `array::sum64`'s call, and `last_or`, bound at `dflt` 0.0 by the copy of `fold`. Each base
-// instance stays held beside its copy -- `fold`'s because the call's recorded name `fold` still
-// resolves to it, `last_or`'s because `fold`'s copy names it -- so the table keeps both records.
-// The same program with `sum` taken out has none, and `grow` has no instance either way (the
-// graph names below).
-assert(stats.specializations === 2, `unexpected specialization count: ${stats.specializations}`)
+// The one record comes from the library function `sum` calls: the same program with `sum` taken out
+// has none, and `grow` has no instance either way (the graph names below).
+assert(stats.specializations === 1, `unexpected specialization count: ${stats.specializations}`)
 assert(stats.graphs === 3, `unexpected graph count: ${stats.graphs}`)
 // The recursion's branch and the `??` of the environment read.
 assert(stats.branches === 2, `the recursion's branch is gone: ${stats.branches}`)
