@@ -54,6 +54,31 @@ elseif((_camel_sanitize_name STREQUAL "thread") OR (_camel_sanitize_name STREQUA
 else()
     message(FATAL_ERROR "CAMEL_SANITIZE='${_camel_sanitize_name}' is not a sanitizer this build knows: name OFF (none), thread (ThreadSanitizer) or address (AddressSanitizer). An unknown value is refused rather than compiled as an ordinary build.")
 endif()
+# `-CompileCheck`: the promotion's compile is a question ("does this commit still compile and link
+# with CAMEL_PROFILE_BUILD=1?"), not a measurement, and its tree is thrown away. It keeps that
+# macro and every target, so every line of the profile build is still compiled and linked; only the
+# RelWithDebInfo flags change, from -O3 -g3 to -O0 with no debug information. A normal profile build
+# is untouched: the switch is one environment variable the build script sets from --compile-check
+# and `scripts/common.js: buildOptions` records, so a check install cannot pass for a measurement.
+set(_camel_compile_check FALSE)
+if(DEFINED ENV{CAMEL_COMPILE_CHECK_ONLY} AND NOT "$ENV{CAMEL_COMPILE_CHECK_ONLY}" STREQUAL "")
+    string(TOLOWER "$ENV{CAMEL_COMPILE_CHECK_ONLY}" _camel_compile_check_env)
+    if(_camel_compile_check_env MATCHES "^(1|true|yes|on)$")
+        set(_camel_compile_check TRUE)
+    endif()
+endif()
+if(_camel_compile_check)
+    # Generator flags for RelWithDebInfo are `-O2 -g -DNDEBUG`; replace them before any target
+    # exists so the profile compile check carries no -g at all, and targets that name their own
+    # profile flags below (blocks and tools) must not put -O3/-g3 back. The check keeps NDEBUG
+    # and CAMEL_PROFILE_BUILD=1; only optimization level and debug information change.
+    set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O0 -DNDEBUG")
+    set(CMAKE_C_FLAGS_RELWITHDEBINFO "-O0 -DNDEBUG")
+    message(STATUS "CAMEL_COMPILE_CHECK_ONLY=ON (profile compile check: -O0, no debug information; CAMEL_PROFILE_BUILD=1 and every target unchanged)")
+else()
+    message(STATUS "CAMEL_COMPILE_CHECK_ONLY=OFF (profile: -O3 -g3)")
+endif()
+
 # Object libraries whose undefined symbols decide what libcamel exports. Every target that
 # is compiled separately and links libcamel registers its OBJECT library here; the generation at
 # the end of this file reads them all. The function is defined in the top-level directory, so the
@@ -315,15 +340,23 @@ target_compile_definitions(camel_options INTERFACE
 # No file writes a warning flag of its own.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Warnings.cmake)
 
+# The profile configuration is the Release optimization with symbols: it differs from Release by
+# CAMEL_PROFILE_BUILD and -g alone, so a measurement it reports is a Release measurement. The
+# compile check (`-CompileCheck`) keeps CAMEL_PROFILE_BUILD=1 and the target set, but compiles at
+# -O0 with no debug information: it answers whether the profile build compiles and links, and its
+# output is discarded. Pie is left at its default in both: a shared library cannot be linked from
+# non-PIC objects, and Release links a pie, so turning it off would also make the configurations
+# differ by more than their intended switches.
+if(_camel_compile_check)
+    set(_camel_profile_flags $<$<CONFIG:RelWithDebInfo>:-O0>)
+else()
+    set(_camel_profile_flags
+        $<$<CONFIG:RelWithDebInfo>:-O3>
+        $<$<CONFIG:RelWithDebInfo>:-g3>)
+endif()
 camel_layout_block_options(
     $<$<CONFIG:Release>:-O3>
-    # The profile configuration is the Release optimization with symbols: it differs from Release by
-    # CAMEL_PROFILE_BUILD and -g alone, so a measurement it reports is a Release measurement. Pie is
-    # left at its default here: a shared library cannot be linked from non-PIC objects, and Release
-    # links a pie, so turning it off would also make the two configurations differ by more than the
-    # switch.
-    $<$<CONFIG:RelWithDebInfo>:-O3>
-    $<$<CONFIG:RelWithDebInfo>:-g3>
+    ${_camel_profile_flags}
     $<$<CONFIG:Debug>:-O0>
     $<$<CONFIG:Debug>:-g3>
     -fcolor-diagnostics

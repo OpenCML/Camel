@@ -26,12 +26,16 @@
  * more (or passed once alone), and only `hung` is a red; one the host read no CPU for is
  * `unmeasured` -- neither red nor green -- and the record says so rather than choosing.
  *
- * Beside the reading the promotion compiles the same commit once more, with debug information
- * (`RelWithDebInfo`), in a tree of its own: the lanes, the merge batches and the layer all build
- * Release, which compiles the diagnostic counts out, so nothing before this point has compiled them.
- * A promotion started with --publish compiles it when the layer has built and begins its plans, so the
- * two compiles do not wait for one slot; one started without leaves it to `publish --job`. `develop` moves only when it exits 0; a commit that does not compile, and a compile that gave
- * no answer (the host went away), are both not published, and `publish --job` compiles again.
+ * Beside the reading the promotion compile-checks the same commit once more, in a tree of its own:
+ * the lanes, the merge batches and the layer all build Release, which compiles the diagnostic
+ * counts out, so nothing before this point has compiled the profile (`CAMEL_PROFILE_BUILD=1`)
+ * sources. The check keeps that macro and every target but builds the profile configuration at
+ * -O0 with no debug information, and throws the result away; it answers only whether the commit
+ * still compiles and links. A promotion started with --publish runs it when the layer has built and
+ * begins its plans, so the two builds do not wait for one slot; one started without leaves it to
+ * `publish --job`. `develop` moves only when it exits 0; a commit that does not compile, and a
+ * check that gave no answer (the host went away), are both not published, and `publish --job`
+ * checks again.
  *
  * The caller never holds a foreground wait. `start` takes the one promotion lock, writes a job
  * directory, launches a detached worker and returns; `status` reads the directory (and finds a
@@ -74,8 +78,9 @@
  *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json; a command that
  *                           names another tier (`fast,slow`, `slow`, `all`) needs --approved-by
  *   --approved-by <id>      the owner's dispatch id for a promotion that reads a layer beyond fast
- *   --compile-command <c>   compiles {tree} (a checkout of {sha}) with debug information; exit 0 is what lets
- *                           develop move (default: camel-remote.ps1 -Build profile, with no plan)
+ *   --compile-command <c>   compile-checks {tree} (a checkout of {sha}) with the profile macro,
+ *                           -O0 and no debug information; exit 0 is what lets
+ *                           develop move (default: camel-remote.ps1 -Build profile -CompileCheck, with no plan)
  *   --layer-timeout <s>     the layer command is ended with its whole tree after this long (default 7200)
  *   --short-timeout <s>     the same for the tree-maker, the cleanup and the publish command (default 600)
  *   --list-cases-command <c>  lists the plan tree of {worktree}, every tier and kind of plan, as the runner's
@@ -175,10 +180,11 @@ const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 // Release does not run the same way.
 const DEFAULT_LAYER =
     'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -Reserved -Kind promote -Build release -FetchFile summary.json -FromThisRun'
-// The compile with debug information. `-Kind merge`, not `promote`: what a promotion run builds is kept
-// under the measured revision, and that place is the Release install's.
+// The profile compile check: same macro (CAMEL_PROFILE_BUILD=1) and targets as the profile build,
+// at -O0 with no debug information, and its install is discarded. `-Kind merge`, not `promote`: what
+// a promotion run builds is kept under the measured revision, and that place is the Release install's.
 const DEFAULT_COMPILE =
-    'pwsh -NoProfile -File "{tree}/internal/tools/camel-remote.ps1" -Path "{tree}" -Reserved -LeaveReservedSlot -Kind merge -Build profile'
+    'pwsh -NoProfile -File "{tree}/internal/tools/camel-remote.ps1" -Path "{tree}" -Reserved -LeaveReservedSlot -Kind merge -Build profile -CompileCheck'
 // Its own file: the layer's run, host and plan count are read out of the worker log by what a run prints.
 const COMPILE_LOG = 'compile.log'
 // Two steps, in this order: the run on the host is ended and its checkout freed, then the checkout is
@@ -612,20 +618,19 @@ async function makeTree({ config, children, dir, repo, tree, sha, what }) {
     }
 }
 
-/** Whether a compile with debug information (`compileWithDebugInfo`) lets develop move; a job made without one asks for none. */
+/** Whether a profile compile check (`compileCheck`) lets develop move; a job made without one asks for none. */
 function compileRefusal(config, compile) {
     if (!config.compile || compile?.exit === 0) return null
-    if (!compile) return 'the measured commit was not compiled with debug information'
+    if (!compile) return 'the measured commit was not compile-checked'
     const how = compile.error ? `gave no answer: ${compile.error}` : `exited ${compile.exit ?? `by signal ${compile.signal}`}`
-    return `the compile of the measured commit with debug information ${how}`
+    return `the profile compile check of the measured commit ${how}`
 }
 
 /**
- * Compiles `tip` with debug information in a tree of its own and writes the answer into the job. It
- * never throws: a compile that could not be made is an answer too (`error`), and `compileRefusal`
- * reads it.
+ * Compile-checks `tip` in a tree of its own and writes the answer into the job. It never throws: a
+ * check that could not be made is an answer too (`error`), and `compileRefusal` reads it.
  */
-async function compileWithDebugInfo({ config, children, dir, repo, tree, tip }) {
+async function compileCheck({ config, children, dir, repo, tree, tip }) {
     const started = Date.now()
     let answer
     try {
@@ -641,7 +646,7 @@ async function compileWithDebugInfo({ config, children, dir, repo, tree, tip }) 
     }
     const compile = { config: 'RelWithDebInfo', ...answer, seconds: Math.round((Date.now() - started) / 1000) }
     updateJob(dir, { compile }, { force: true })
-    appendLog(dir, `[compile] ${compileRefusal(config, compile) ?? 'the measured commit compiles with debug information'} (${compile.seconds} s, ${path.join(dir, COMPILE_LOG)})`)
+    appendLog(dir, `[compile] ${compileRefusal(config, compile) ?? 'the measured commit passes the profile compile check'} (${compile.seconds} s, ${path.join(dir, COMPILE_LOG)})`)
     return compile
 }
 
@@ -1006,7 +1011,7 @@ function doStatus(flags, positional) {
             say(`backends: ${job.backends.read} -- ${job.backends.why}${names ? `; back ends:${names}` : ''}`)
             if (job.backends.note) say(`  ${job.backends.note}`)
         }
-        if (job.compile) say(`debug-information compile: exit ${job.compile.exit ?? 'none'}${job.compile.error ? ` (${job.compile.error})` : ''}, ${job.compile.seconds} s`)
+        if (job.compile) say(`profile compile check: exit ${job.compile.exit ?? 'none'}${job.compile.error ? ` (${job.compile.error})` : ''}, ${job.compile.seconds} s`)
         for (const red of job.newReds || []) say(`  new red: ${red}`)
         for (const crash of job.newCrashes || []) say(`  new crash: ${crash}`)
         if ((job.turnedRedWithCard || []).length) {
@@ -1652,7 +1657,7 @@ function readLog(dir) {
 /**
  * What a finished measurement says: checks that the reading is complete, compares it with the promotion
  * before it, and writes the red table, the times and the record into the job's directory. It starts no
- * layer and publishes nothing; `compiled(needed)` answers the compile with debug information, starting it
+ * layer and publishes nothing; `compiled(needed)` answers the profile compile check, starting it
  * when a publish needs one. Throws when the reading cannot be judged.
  */
 export async function judgeAndRecord({ config, repo, tree, dir, tip, children, values, setPhase, reading, backendsRead, layerPlanList, layer, summaryFile, hostName, compiled }) {
@@ -2587,7 +2592,7 @@ async function runWorker(flags) {
     let planNow = ''
     let compiling = null
     const startCompile = () => {
-        if (config.compile) compiling ??= compileWithDebugInfo({ config, children, dir, repo, tree: paths.compileTree, tip })
+        if (config.compile) compiling ??= compileCheck({ config, children, dir, repo, tree: paths.compileTree, tip })
         return compiling
     }
     const readingPlan = (line) => {
@@ -3143,8 +3148,8 @@ async function publishLater(flags) {
     if (!early.published && (early.newCrashes || []).length === 0 && compileRefusal(early.config, early.compile)) {
         const holder = lockOwner(lockDir)
         if (holder && holderAlive(root)(holder)) busy(holder)
-        say(`compiling ${early.tip.slice(0, 12)} with debug information before it is published`)
-        await compileWithDebugInfo({ config: early.config, children: new Children(dir), dir, repo: early.config.repo, tree: early.paths.compileTree, tip: early.tip })
+        say(`compile-checking ${early.tip.slice(0, 12)} before it is published`)
+        await compileCheck({ config: early.config, children: new Children(dir), dir, repo: early.config.repo, tree: early.paths.compileTree, tip: early.tip })
     }
 
     const got = acquireLock(lockDir, { jobId: id, pid: process.pid, start: startTimeOf(process.pid) }, holderAlive(root))

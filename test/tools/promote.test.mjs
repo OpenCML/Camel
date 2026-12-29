@@ -290,7 +290,7 @@ if (fs.existsSync(file + '.stay')) process.exit(0)
 execFileSync('git', ['-C', worktree, 'push', '--quiet', '--force', bare, sha + ':refs/heads/develop'], { stdio: 'ignore' })
 `,
 )
-// The compile with debug information: it answers the scenario's `compileExit`, or the number in the
+// The profile compile check: it answers the scenario's `compileExit`, or the number in the
 // file beside the scenario when there is one, so a second compile can answer differently from the first.
 write(
     path.join(stubs, 'compile.mjs'),
@@ -1851,14 +1851,14 @@ if (want('publish')) {
 }
 
 }
-// ---- the compile with debug information: develop moves only when the measured commit has one
+// ---- the profile compile check: develop moves only when the measured commit passes it
 if (want('compile')) {
     const s = scenario({ compileExit: 1, progress: [{ plan: 'p', plan_path: 'test/plans/p.plan.toml', cases: ['ok'], ms: 10 }] })
     promote('start', s.args, ['--publish'])
     const { job } = await until(s, ended)
     check(
-        'a commit that does not compile with debug information keeps its reading and is not published',
-        job.phase === 'done' && job.verdict === 'no new red' && job.compile?.exit === 1 && !job.published && /debug information exited 1/.test(job.publishError?.message ?? '') && !fs.existsSync(s.file('published.json')),
+        'a commit that fails the profile compile check keeps its reading and is not published',
+        job.phase === 'done' && job.verdict === 'no new red' && job.compile?.exit === 1 && !job.published && /profile compile check of the measured commit exited 1/.test(job.publishError?.message ?? '') && !fs.existsSync(s.file('published.json')),
         JSON.stringify({ phase: job.phase, verdict: job.verdict, compile: job.compile, publishError: job.publishError, error: job.error }),
     )
     check("the reading is still the layer's own run, not the compile's", job.layer?.run === '20261129_000000_1_test' && job.phases?.measure && fs.readFileSync(path.join(s.state, 'promotion', job.id, 'compile.log'), 'utf8').includes('the-compile-run'), JSON.stringify(job.layer))
@@ -1866,7 +1866,7 @@ if (want('compile')) {
     check('it is compiled once, in a tree that is not the measuring one', compiledIn.length === 1 && path.basename(compiledIn[0]) === 'tree-debug-info', compiledIn.join(' '))
     const publishJob = () => promote('publish', ['--repo', repo, '--state-dir', s.state, '--job', job.id])
     const still = publishJob()
-    check('a later publish compiles again and refuses while it fails', still.code === 2 && /debug information exited 1/.test(still.err) && !fs.existsSync(s.file('published.json')), `${still.code} ${still.err}`)
+    check('a later publish compiles again and refuses while it fails', still.code === 2 && /profile compile check of the measured commit exited 1/.test(still.err) && !fs.existsSync(s.file('published.json')), `${still.code} ${still.err}`)
     fs.writeFileSync(s.file('scenario.json.exit'), '0')
     const later = publishJob()
     const after = status(s)

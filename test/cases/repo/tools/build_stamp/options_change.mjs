@@ -35,6 +35,10 @@
  *      install by naming `CAMEL_SANITIZE` (what `camel-remote.ps1 -NoBuild` without `-Sanitize`
  *      does), the instrumented environment accepts it, an unknown name is refused where it is
  *      written, and the ordinary install is accepted again after being stamped again.
+ *  10. the profile compile check: `CAMEL_COMPILE_CHECK_ONLY=1` stamps a different build options hash,
+ *      records the value and names it among the overrides, the ordinary environment refuses that
+ *      install and names the variable (both values), the check environment accepts it, and the
+ *      ordinary install is accepted again after being stamped again.
  *
  * No compiler runs: the case pins the guard's reading, not the artifact.
  *
@@ -74,7 +78,7 @@ function git(args) {
 // The guard's environment is part of what it compares (`CAMEL_TARGET_ARCH`, `CAMEL_SKIP_PYTHON`,
 // and the two names a build script sets for one build, `CAMEL_SANITIZE`/`CAMEL_STACK_TRACE`), so
 // every run below starts from the same empty ones instead of whatever the gate exported.
-const ENV = { ...process.env, CAMEL_TARGET_ARCH: '', CAMEL_SKIP_PYTHON: '', CAMEL_SANITIZE: '', CAMEL_STACK_TRACE: '' }
+const ENV = { ...process.env, CAMEL_TARGET_ARCH: '', CAMEL_SKIP_PYTHON: '', CAMEL_SANITIZE: '', CAMEL_STACK_TRACE: '', CAMEL_COMPILE_CHECK_ONLY: '' }
 
 /** `extraEnv` is how a case asks a run to be the build that recorded the other value. */
 function stampInfo(args, extraEnv = {}) {
@@ -376,6 +380,32 @@ const restoreRun = stampInfo(['stamp', '--tag', 'latest', '--config', 'Release']
 check('stamping the ordinary build again exits 0', restoreRun.status === 0, restoreRun.output)
 const restored = checkTree()
 check('and the ordinary install is accepted again', restored.status === 0 && restored.output.trim() === '', `${restored.status}: ${restored.output}`)
+
+// --- 10. the profile compile check is part of the build's name -----------------
+// `camel-remote.ps1 -CompileCheck` builds the profile macro at -O0 with no debug information and
+// discards the install. It is still a different build from the measured profile: the stamp records
+// CAMEL_COMPILE_CHECK_ONLY, so a `-NoBuild` run that did not ask for it cannot take the check
+// install for the measured one, and one that did ask reads it.
+const checkRun = stampInfo(['stamp', '--tag', 'latest', '--config', 'RelWithDebInfo'], { CAMEL_COMPILE_CHECK_ONLY: '1' })
+check('stamping a profile compile-check build exits 0', checkRun.status === 0, checkRun.output)
+const checkStamp = readStamp()
+const checkHash = checkStamp.buildOptions.hash
+check('the compile-check stamp records CAMEL_COMPILE_CHECK_ONLY=1', checkStamp.buildOptions.env.CAMEL_COMPILE_CHECK_ONLY === '1', JSON.stringify(checkStamp.buildOptions.env))
+check('and names it among its overrides', (checkStamp.buildOptions.overrides || []).includes('CAMEL_COMPILE_CHECK_ONLY=1'), JSON.stringify(checkStamp.buildOptions.overrides))
+check('the compile check changes the build options hash', plainHash !== checkHash, `${plainHash} vs ${checkHash}`)
+const refusedCheck = checkTree()
+check('check without -CompileCheck refuses the check install (exit 4)', refusedCheck.status === 4, `${refusedCheck.status}: ${refusedCheck.output}`)
+check(
+    'and the refusal names CAMEL_COMPILE_CHECK_ONLY, both values',
+    refusedCheck.output.includes('CAMEL_COMPILE_CHECK_ONLY') && refusedCheck.output.includes('1') && refusedCheck.output.includes('0'),
+    refusedCheck.output
+)
+const asCheck = checkTree([], { CAMEL_COMPILE_CHECK_ONLY: '1' })
+check('check with -CompileCheck against the check install exits 0 and prints nothing', asCheck.status === 0 && asCheck.output.trim() === '', `${asCheck.status}: ${asCheck.output}`)
+const restoreAfterCheck = stampInfo(['stamp', '--tag', 'latest', '--config', 'Release'])
+check('stamping the ordinary build again exits 0', restoreAfterCheck.status === 0, restoreAfterCheck.output)
+const restoredAfterCheck = checkTree()
+check('and the ordinary install is accepted again', restoredAfterCheck.status === 0 && restoredAfterCheck.output.trim() === '', `${restoredAfterCheck.status}: ${restoredAfterCheck.output}`)
 
 console.log(failed ? 'FAIL' : 'PASS')
 process.exit(failed ? 1 : 0)

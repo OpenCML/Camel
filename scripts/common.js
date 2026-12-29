@@ -914,9 +914,9 @@ export function sourceFingerprint(root = BASEDIR) {
 // looked normal and answered a question the tree never asked.
 //
 // Only what changes the artifact is recorded. In: the option values a build passes as `-D`, the
-// four environment overrides `cmake/Options.cmake` honours (`CAMEL_TARGET_ARCH`, `CAMEL_SKIP_PYTHON`
-// and the two a build script sets for one build, `CAMEL_SANITIZE` and `CAMEL_STACK_TRACE`), the
-// platform (an `add_platform_option` value
+// environment overrides `cmake/Options.cmake` and `CMakeLists.txt` honour (`CAMEL_TARGET_ARCH`,
+// `CAMEL_SKIP_PYTHON` and the three a build script sets for one build: `CAMEL_SANITIZE`,
+// `CAMEL_STACK_TRACE` and `CAMEL_COMPILE_CHECK_ONLY`), the platform (an `add_platform_option` value
 // becomes a different macro per processor, so `ENABLE_FASTVM_JIT=ON` compiles differently on x64
 // and on arm64) and the compiler selection the build scripts pass. Out, on purpose: timestamps,
 // absolute paths, the user name, the ccache launcher (a cache returns the same bytes it was given)
@@ -1021,25 +1021,31 @@ export function collectOut(tag) {
  *
  *   `--sanitize <OFF|thread|address>`  instrumented build, recorded as `CAMEL_SANITIZE`
  *   `--stack-trace`                    the flag `camel-remote.ps1 -StackTrace` sends, `CAMEL_STACK_TRACE`
+ *   `--compile-check`                  the flag `camel-remote.ps1 -CompileCheck` sends, `CAMEL_COMPILE_CHECK_ONLY`
  *
- * Both travel as the environment the build and its stamp read, so each names *this* build and
- * neither is written into `.camel-opts.json` -- a one-off instrumented build leaves the tree's
- * settings as it found them, and the install it wrote is refused by a build that asked for the
- * other value (`scripts/build-info.js check` compares the recorded environment).
+ * All travel as the environment the build and its stamp read, so each names *this* build and
+ * none is written into `.camel-opts.json` -- a one-off instrumented or check build leaves the
+ * tree's settings as it found them, and the install it wrote is refused by a build that asked for
+ * the other value (`scripts/build-info.js check` compares the recorded environment).
  *
  * A word this function does not know is refused rather than passed on: `npm run debug -- --sanitze
  * thread` must not build an ordinary tree.
  *
  * @param {string[]} [argv] - the script's own arguments; defaults to `process.argv.slice(2)`
- * @returns {{sanitize: string, stackTrace: boolean}}
+ * @returns {{sanitize: string, stackTrace: boolean, compileCheck: boolean}}
  */
 export function applyBuildWords(argv = process.argv.slice(2)) {
     let sanitize = 'off'
     let stackTrace = false
+    let compileCheck = false
     for (let at = 0; at < argv.length; at += 1) {
         const word = argv[at]
         if (word === '--stack-trace') {
             stackTrace = true
+            continue
+        }
+        if (word === '--compile-check') {
+            compileCheck = true
             continue
         }
         if (word === '--sanitize' || word.startsWith('--sanitize=')) {
@@ -1048,14 +1054,15 @@ export function applyBuildWords(argv = process.argv.slice(2)) {
             continue
         }
         throw new Error(
-            `unknown word '${word}': a build script takes --sanitize <OFF|thread|address> and --stack-trace`
+            `unknown word '${word}': a build script takes --sanitize <OFF|thread|address>, --stack-trace and --compile-check`
         )
     }
     process.env.CAMEL_SANITIZE = sanitize
     if (stackTrace) {
         process.env.CAMEL_STACK_TRACE = '1'
     }
-    return { sanitize, stackTrace }
+    process.env.CAMEL_COMPILE_CHECK_ONLY = compileCheck ? '1' : '0'
+    return { sanitize, stackTrace, compileCheck }
 }
 
 /**
@@ -1117,6 +1124,10 @@ export function buildOptions(root = BASEDIR) {
         // `--stack-trace`: a diagnostic build is a different build, so it is recorded rather than
         // left implicit. It carries `1` or `0` like the flag above it.
         CAMEL_STACK_TRACE: envFlagOn(process.env.CAMEL_STACK_TRACE) ? '1' : '0',
+        // `--compile-check`: the profile build at -O0 with no debug information. It keeps the
+        // CAMEL_PROFILE_BUILD=1 macro and the same targets, but it is not a measurement build and
+        // must not pass for one: two installs built with the other value hash differently.
+        CAMEL_COMPILE_CHECK_ONLY: envFlagOn(process.env.CAMEL_COMPILE_CHECK_ONLY) ? '1' : '0',
         // The component shape (`camel-kernel`/`camel-std`/`camel-compiler`) is a different
         // install from the full-host shape: same sources, different libraries. It is named for
         // one build through the environment, never written into the tree's options.
@@ -1133,6 +1144,9 @@ export function buildOptions(root = BASEDIR) {
     }
     if (env.CAMEL_STACK_TRACE !== '0') {
         overrides.push('CAMEL_STACK_TRACE=1')
+    }
+    if (env.CAMEL_COMPILE_CHECK_ONLY !== '0') {
+        overrides.push('CAMEL_COMPILE_CHECK_ONLY=1')
     }
     if (env.CAMEL_COMPONENT_SHARED !== '0') {
         overrides.push('CAMEL_COMPONENT_SHARED=1')

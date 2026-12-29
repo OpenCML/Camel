@@ -312,6 +312,22 @@ $collectText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'scripts/colle
 Check 'collect-out writes out/sanitize-<value> and never out/latest for it' ($collectText.Contains('return name === ''off'' ? base : `sanitize-${name}`')) 'collect-out does not name the instrumented install'
 Check '-StackTrace now reaches the stamp too, so a diagnostic build is told apart' ($commonText.Contains('CAMEL_STACK_TRACE: envFlagOn(process.env.CAMEL_STACK_TRACE)')) 'buildOptions does not record CAMEL_STACK_TRACE'
 
+# --- -CompileCheck: the profile compile check, its word, its export and its stamp ------
+# The check keeps CAMEL_PROFILE_BUILD=1 and every target, changes the RelWithDebInfo flags to -O0
+# with no debug information, and still builds and links; the build is discarded, so it must not
+# read as a measurement build. The checks below read the wiring at its four places: the switch,
+# the build word, the host's export for the stamp guard and `buildOptions`' record.
+Check 'camel-remote takes -CompileCheck as a switch' ($remoteText -match "\[switch\]\`$CompileCheck") 'the -CompileCheck parameter is not in camel-remote.ps1'
+Check 'the switch reaches the build command as --compile-check, unquoted' ($remoteText.Contains("--compile-check'") -and -not $remoteText.Contains("--compile-check '")) 'the build command does not pass --compile-check, or quotes it inside the single-quoted bash -c'
+Check 'the host script exports CAMEL_COMPILE_CHECK_ONLY for the build and the stamp check' ($remoteText.Contains("export CAMEL_COMPILE_CHECK_ONLY='`$compileCheckFlag'")) 'the host script does not export CAMEL_COMPILE_CHECK_ONLY'
+Check 'buildOptions records CAMEL_COMPILE_CHECK_ONLY in the env section the hash covers' ($commonText.Contains('CAMEL_COMPILE_CHECK_ONLY: envFlagOn(process.env.CAMEL_COMPILE_CHECK_ONLY)')) 'buildOptions does not record CAMEL_COMPILE_CHECK_ONLY'
+$cmakeText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'CMakeLists.txt'))
+Check 'the profile compile check compiles at -O0 with no debug information' ($cmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-O0>') -and $cmakeText.Contains('CAMEL_COMPILE_CHECK_ONLY=ON')) 'CMakeLists.txt does not carry the -O0/no-debug profile flags'
+Check 'and replaces the generator -O2 -g -DNDEBUG so no target keeps -g' ($cmakeText.Contains('set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "-O0 -DNDEBUG")') -and $cmakeText.Contains('set(CMAKE_C_FLAGS_RELWITHDEBINFO "-O0 -DNDEBUG")')) 'CMakeLists.txt does not replace the generator profile flags'
+Check 'and keeps the profile macro and the target set' ($cmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:CAMEL_PROFILE_BUILD=1>')) 'the profile macro is no longer set for the profile configuration'
+$toolCmakeText = [System.IO.File]::ReadAllText((Join-Path $repoRoot 'src/tools/libcamel_tool.cmake'))
+Check 'a tool adds -O3/-g3 only in a normal profile build and -O0 in the compile check' ($toolCmakeText -match 'if\(_camel_compile_check\)' -and $toolCmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-O0>') -and $toolCmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-O3>') -and $toolCmakeText.Contains('$<$<CONFIG:RelWithDebInfo>:-g3>')) 'src/tools/libcamel_tool.cmake still hard-codes the profile -O3/-g3 for the compile check'
+
 # --- -ChangedBase: asked of the runner's resolver, never decided here ------------------
 $baseTool = Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs'
 $baseRepo = Join-Path $scratch 'changed-base-repo'
@@ -417,6 +433,26 @@ $seatMergeSlots = Invoke-SeatRun @('-Reserved', '-Kind', 'merge', '-NoBuild', '-
 Check 'a merge-seat -NoBuild host-slots check passes the fast-lane seat guard' ($seatMergeSlots.Text -notlike '*fast-lane watcher''s checkout*') "$($seatMergeSlots.Code) $($seatMergeSlots.Text)"
 $runCamelOnly = Invoke-ConfigRun @('-RunCamel', 'inspect --facts')
 Check 'a -RunCamel-only run without -Build is not refused, and keeps the profile default' ($runCamelOnly.Text -notlike '*must name its build*' -and $runCamelOnly.Text -like '*build configuration: RelWithDebInfo (-Build profile)*') "$($runCamelOnly.Code) $($runCamelOnly.Text)"
+
+# --- -CompileCheck: build only, profile only, on the command line it is given ---------
+# It is the build and nothing else, so every parameter that would read or record something is
+# refused before a host is needed; the profile configuration is the only one whose flags it changes.
+$compileCheck = Invoke-ConfigRun @('-Build', 'profile', '-CompileCheck')
+Check 'a profile build with -CompileCheck passes the argument stage' ($compileCheck.Text -notlike '*must name its build*' -and $compileCheck.Text -like '*build configuration: RelWithDebInfo (-Build profile)*' -and $compileCheck.Text -like '*switches:*CompileCheck*') "$($compileCheck.Code) $($compileCheck.Text)"
+$compileCheckDefault = Invoke-ConfigRun @('-CompileCheck')
+Check 'the default build is the profile one, so -CompileCheck needs no -Build' ($compileCheckDefault.Text -notlike '*must name its build*' -and $compileCheckDefault.Text -like '*build configuration: RelWithDebInfo (-Build profile)*') "$($compileCheckDefault.Code) $($compileCheckDefault.Text)"
+$compileCheckRelease = Invoke-ConfigRun @('-Build', 'release', '-CompileCheck')
+Check '-CompileCheck with -Build release is refused, naming the profile configuration' ($compileCheckRelease.Code -eq 2 -and $compileCheckRelease.Text -like '*CompileCheck is the profile build''s compile check*' -and $compileCheckRelease.Text -like '*Nothing was pushed or built*') "$($compileCheckRelease.Code) $($compileCheckRelease.Text)"
+$compileCheckNoBuild = Invoke-ConfigRun @('-Build', 'profile', '-CompileCheck', '-NoBuild')
+Check '-CompileCheck with -NoBuild is refused, because no build would run' ($compileCheckNoBuild.Code -eq 2 -and $compileCheckNoBuild.Text -like '*cannot be given beside -NoBuild*') "$($compileCheckNoBuild.Code) $($compileCheckNoBuild.Text)"
+$compileCheckPlan = Invoke-ConfigRun @('-Plan', 'smoke', '-Build', 'profile', '-CompileCheck')
+Check '-CompileCheck with -Plan is refused: the run builds and checks nothing else' ($compileCheckPlan.Code -eq 2 -and $compileCheckPlan.Text -like '*cannot be given beside -Plan*') "$($compileCheckPlan.Code) $($compileCheckPlan.Text)"
+$compileCheckRun = Invoke-ConfigRun @('-RunCamel', 'inspect --facts', '-CompileCheck')
+Check '-CompileCheck with -RunCamel is refused' ($compileCheckRun.Code -eq 2 -and $compileCheckRun.Text -like '*cannot be given beside -RunCamel*') "$($compileCheckRun.Code) $($compileCheckRun.Text)"
+$compileCheckCheck = Invoke-ConfigRun @('-Check', 'stdlib-reference', '-Build', 'profile', '-CompileCheck')
+Check '-CompileCheck with -Check is refused' ($compileCheckCheck.Code -eq 2 -and $compileCheckCheck.Text -like '*cannot be given beside -Check*') "$($compileCheckCheck.Code) $($compileCheckCheck.Text)"
+$compileCheckSwitches = Invoke-ConfigRun @('-Build', 'profile')
+Check 'a normal profile build names no CompileCheck switch and keeps its flags' ($compileCheckSwitches.Text -like '*build configuration: RelWithDebInfo (-Build profile)*' -and $compileCheckSwitches.Text -notlike '*CompileCheck*') "$($compileCheckSwitches.Code) $($compileCheckSwitches.Text)"
 
 # --- a run that built nothing says which way, and never `state=read` -----------
 # The summary used to print `state=read buildJobs=not built planJobs=no plan` and exit 4: "read" about a
