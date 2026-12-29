@@ -4989,6 +4989,7 @@ db514888d12570b3 ok test/cases/modules/rules/err_requires_on_func.cml
 9651487634f35272 no test/cases/modules/rules/err_requires_unknown.cml
 83e1fdb193a25cf6 ok test/cases/modules/rules/err_rule_generic_two_way.cml
 0d78ae2db29e6b61 ok test/cases/modules/rules/err_rule_maker_lhs.cml
+7ea19745ece33df6 ok test/cases/modules/rules/err_rule_rhs_closure_let_prints.cml
 0cde8eb0f32622ac ok test/cases/modules/rules/err_rule_rhs_closure_prints.cml
 40c8b9747f3a0d1c ok test/cases/modules/rules/err_rule_rhs_static_access_range.cml
 3ce55774b6f31127 ok test/cases/modules/rules/err_rule_sides_result.cml
