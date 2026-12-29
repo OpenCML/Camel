@@ -82,7 +82,10 @@ function Get-CamelCheckerBlock {
     # more work than it has seats, and a checker takes no ticket of its own.
     # Standard input is /dev/null: a checker has nothing to read from the caller, and one that tried
     # would otherwise wait for a terminal nobody is at.
-    $runUnder = "timeout 2400 $shownCommand < /dev/null"
+    # A report-only row that reads the build tree runs while the run still holds its build slot. Its number
+    # decides nothing, so it gets ten minutes of that slot and then reads `unknown`.
+    $limitSeconds = if ($Spec.reportOnly -and $Spec.buildTree) { 600 } else { 2400 }
+    $runUnder = "timeout $limitSeconds $shownCommand < /dev/null"
     $outputFile = "$RemoteScratch/check-$Name.out"
     if ($Spec.reportOnly) {
         # The reading is `unknown` when the checker printed no summary (a missing script, an early
