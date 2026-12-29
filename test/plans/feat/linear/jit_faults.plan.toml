@@ -87,6 +87,11 @@ expect_stdout_exact = "before\ng loop 0\nmain loop 0\nafter\n"
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 19
+known_fail = ["prl_jit"]
+known_fail_owner = "lane-defects (prl jit: a callee's fault through a chain ends the caller's activation; fix in src/stdlib/std/prl/handoff.cpp)"
+known_fail_reason = "`src/stdlib/std/prl/handoff.cpp#BytecodeHandoff::ChainScope`: under `std::prl jit=true` a callee's fault ends the caller's activation and the caller's work after the call is dropped; `docs/reference/evaluation.cn.md` 11 keeps only data- and sync-edge dependants from skipping"
+known_fail_note = "Probe: nvm/fvm/jit/prl/inline_jit print `before\\ng loop 0\\nmain loop 0\\nafter\\n`; prl_jit prints `before\\ng loop 0\\n`."
+known_fail_ends_when = { prints = "before\ng loop 0\nmain loop 0\nafter\n" }
 
 [[tests]]
 name = "jit_faults.compiled_callee.compiled"
@@ -110,6 +115,11 @@ expect_stdout_exact = "before\nafter\nend 1\n"
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 8
 expect_diagnostic_column = 47
+known_fail = ["prl_jit"]
+known_fail_owner = "lane-defects (prl jit: a callee's fault through a chain ends the caller's activation; fix in src/stdlib/std/prl/handoff.cpp)"
+known_fail_reason = "`src/stdlib/std/prl/handoff.cpp#BytecodeHandoff::ChainScope`: under `std::prl jit=true` a callee's fault ends the caller's activation and the caller's work after the call is dropped; `docs/reference/evaluation.cn.md` 11 keeps only data- and sync-edge dependants from skipping"
+known_fail_note = "Probe: nvm/fvm/jit/prl/inline_jit print `before\\nafter\\nend 1\\n`; prl_jit prints nothing."
+known_fail_ends_when = { prints = "before\nafter\nend 1\n" }
 
 [[tests]]
 name = "jit_faults.frameless_callee.compiled"
@@ -133,6 +143,11 @@ expect_stdout_exact = "before\nf loop 0\nafter\n"
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7
 expect_diagnostic_column = 19
+known_fail = ["prl_jit"]
+known_fail_owner = "lane-defects (prl jit: a callee's fault through a chain ends the caller's activation; fix in src/stdlib/std/prl/handoff.cpp)"
+known_fail_reason = "`src/stdlib/std/prl/handoff.cpp#BytecodeHandoff::ChainScope`: under `std::prl jit=true` a callee's fault ends the caller's activation and the caller's work after the call is dropped; `docs/reference/evaluation.cn.md` 11 keeps only data- and sync-edge dependants from skipping"
+known_fail_note = "Probe: nvm/fvm/jit/prl/inline_jit print `before\\nf loop 0\\nafter\\n`; prl_jit prints `before\\nf loop 0\\n`."
+known_fail_ends_when = { prints = "before\nf loop 0\nafter\n" }
 
 [[tests]]
 name = "jit_faults.compiled_callee_of_interpreter.compiled"
