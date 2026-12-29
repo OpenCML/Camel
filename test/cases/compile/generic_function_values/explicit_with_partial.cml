@@ -1,0 +1,39 @@
+/**
+ * A generic function value with every `with` argument written is an ordinary function where the
+ * position states its concrete function type: `pick<strict: false>` and `pick<false>` as a value
+ * and as a call argument, and `simplify<strict: false>` as the `t` argument of `fixpoint`.
+ */
+
+import { simplify } from rules
+import { fixpoint } from rewrite
+
+with <strict: bool = false>
+func pick::<T>(a: T, b: T) => T {
+    return if strict then a else b
+}
+
+func f(x: int) => int {
+    return x + 0
+}
+
+func apply2(fn: (a: int, b: int) => int) => int {
+    return fn(5, 6)
+}
+
+func main() sync {
+    let g: (a: int, b: int) => int = pick<strict: false>
+    println(g(1, 2))
+    let h: (a: int, b: int) => int = pick<false>
+    println(h(3, 4))
+    println(apply2(pick<strict: false>))
+    let named = f->fixpoint<simplify<strict: false>, 8>
+    match named {
+        case error e => println(e.message)
+        case q => println(q(5))
+    }
+    let positional = f->fixpoint<simplify<false>, 8>
+    match positional {
+        case error e => println(e.message)
+        case q => println(q(5))
+    }
+}

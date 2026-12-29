@@ -4181,6 +4181,19 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// declaration and its signature; returns nullptr, leaving the binding in place, when the
     /// record did not select one.
     node_handle_t partialApplicationOf(node_handle_t target, const GCT::node_ptr_t &origin);
+    /// The partial application of one selected function: `bound` are its bound `with` arguments,
+    /// `calleeType` is the selected signature, and `instance` is either 0 (the callee is the name
+    /// `target`) or the concrete function value the checker's record instantiated `target` to.
+    node_handle_t partialApplicationValue(
+        node_handle_t target, FunctionType *calleeType, const std::vector<Argument> &bound,
+        const GCT::node_ptr_t &where, node_handle_t instance = 0);
+    /// A generic function whose `with` arguments are all bound and whose position expects a
+    /// concrete function type: the checker derived its type variables from that type and wrote
+    /// their bindings in the record. Instantiate the selected template from that record and bind
+    /// the same `with` arguments to the instance as an ordinary partial application.
+    node_handle_t genericPartialValueFor(
+        node_handle_t node, FunctionType *expected, const GCT::node_ptr_t &origin,
+        std::string &why);
     /// The top-level declaration `graph` is, when it is the function a rule with `with`
     /// parameters is written as (design principles 7.5); nullptr for every other graph. The mark
     /// is on the declaration's FUNC node, so a use above the declaration and an imported rule

@@ -1283,6 +1283,7 @@ a0984dcf1ee720bb ok test/cases/compile/generic_function_values/container.cml
 6bb87a7dd2f41a98 ok test/cases/compile/generic_function_values/container_receiver.cml
 1a242bf2c5d24b75 ok test/cases/compile/generic_function_values/err_required_with.cml
 45d15c331e44e6a6 ok test/cases/compile/generic_function_values/err_runtime_index.cml
+d5586b6791cd97f4 ok test/cases/compile/generic_function_values/explicit_with_partial.cml
 fe015a720c59ae70 ok test/cases/compile/generic_function_values/fold_applied_to_main.cml
 fbd87a6215ef2138 ok test/cases/compile/generic_function_values/fold_pass_called_directly.cml
 6f7cb30fb8f09ffb ok test/cases/compile/generic_function_values/fuse_pass_as_a_value.cml

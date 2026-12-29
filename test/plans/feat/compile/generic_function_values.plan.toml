@@ -245,3 +245,11 @@ case = "../../../cases/compile/generic_function_values/inline_applied_to_main.cm
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "1\n"
+
+[[tests]]
+name = "generic_function_values.explicit_with_partial"
+desc = "A generic function with every `with` argument written is an ordinary function where the position states its concrete function type: `pick<strict: false>` and `pick<false>` as a value and as a call argument, and `simplify<strict: false>` (named) and `simplify<false>` (positional) as the `t` argument of `fixpoint`; each result is the function the arguments ask for."
+case = "../../../cases/compile/generic_function_values/explicit_with_partial.cml"
+backends = ["fvm"]
+expect_stdout_exact = "2\n4\n6\n5\n5\n"
+timeout_ms = 20000
