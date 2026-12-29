@@ -1,0 +1,111 @@
+# 2026-12-29 daily-all 935fe06ca0 vs 2026-12-27-daily-all-8826c7d331-reds.tsv
+previous rows: 115; today red rows: 60; still red: 53; new: 7; turned green (measured pass today): 54; skipped today: 0; not measured today: 8
+check: still red + turned green + skipped today + not measured = 115 = previous rows 115
+runs (4): 20261229_141550_55672_5p0c + 20261229_153041_60396_9y00 + 20261229_160520_66264_95nb + 20261229_162045_46744_gbn7
+  run 1 20261229_141550_55672_5p0c: all of test/plans (-Plan test/plans, -Tier slow) (-Jobs 8); exit 1: the 30-minute test-time cap was reached (525 cases not run) and 44 cases failed; runner tree guard [FAIL] [TREE] 21 paths appeared under the checkout during this run
+  run 2 20261229_153041_60396_9y00: the 524 of the 525 cases run 1 left unrun, by name: -Entry x524; the one left out is mm.gc_pacing/gc_pacing.churn_prl (parallel = false: it holds every permit, and it is first in plan/test order, so in a -Jobs 16 run it blocks the queue's head; -Entry is a filter only -- the runner queues entries in plan/test order, so the order the names are given in changes nothing); run 2 reached the 30-minute test-time cap while cml_sweep/cml.corpus_sweep was still running (-Jobs 16); exit 1: the 30-minute cap was reached while cml_sweep/cml.corpus_sweep was running (1 not run) and 16 cases failed; runner tree guard [FAIL] [TREE] 76 paths appeared under the checkout during this run
+  run 3 20261229_160520_66264_95nb: the one case run 2 did not read, by name: cml_sweep/cml.corpus_sweep (-Entry x1); the run waited 427 s for a free test slot before it started on slot 2 (-Jobs 16); exit 1: the cml_sweep case passed (291.6 s), but the runner's tree guard failed: [FAIL] [TREE] 74 paths appeared under the checkout during this run; after it the host checkout had 74 untracked __cmc__ dirs, removed before run 4 (git clean -fdq -- test/cases after checking every one of the 74 was an __cmc__/ dir; git status 0)
+  run 4 20261229_162045_46744_gbn7: the one case run 1 left unrun, by name: mm.gc_pacing/gc_pacing.churn_prl (-Entry x1; parallel = false: holds every permit) (-Jobs 16); exit 0: the case passed (1011.6 s), and the runner's tree guard was clean (no [FAIL] [TREE] line)
+unrun after the last run: 0
+
+--- new since 2026-12-27-daily-all-8826c7d331-reds.tsv (7)
+plan	test	class	evidence	family	card
+examples	examples.case_study.train.fvm	timeout	expected exit 0, got timeout after 60000 ms	examples	-
+mm.graph_space	graph_space.library_gradients_do_not_pile_up	timeout	expected exit 0, got timeout after 60000 ms	mm.graph_space	-
+mm.process_state	process_state.stw_give_up_escalates	assertion	verification exited 1	mm.process_state	-
+modules.import_audit	import.audit	timeout	expected exit 0, got timeout after 120000 ms	modules.import_audit	-
+opt.generic	simplify_growth_budget.calls_remain	assertion	verification exited 1	opt.generic	-
+tools.compile_bench	compile_bench.smoke	exit	expected exit 0, got exit 1	tools.compile_bench	-
+transforms	transforms.with_grad_case_study.fvm	timeout	expected exit 0, got timeout after 60000 ms	transforms	-
+
+--- turned green, measured pass today (54)
+compile.entry_args	entry_args.cpp_open
+compile.ref	ref.content_survives_collection.fvm
+compile.ref	ref.fold_takes_its_initial.count.fvm
+compile.type_identity	type_identity.corpus
+compile.type_text	type_text.roundtrip
+consistency.runner	runner.backend_matrix
+consistency.values	value.deep_enum_chain.fvm
+defun	defun.four_backends
+defun	defun.higher_order.lowered
+examples	examples.case_study.break_rate.fvm
+exemplars	01_scalar_boundary
+exemplars	02_branch_shape_contract
+exemplars	08_structured_control_flow
+gate.conformance	gate.conformance_matrix
+gpu.tiles	returned_loss_pullback
+gpu.transformer	reshape_shape_metadata
+linear.loops	loops.zero_leaf_state.dump
+mm.capacity	capacity.fanout
+mm.capacity	capacity.perm_query_types
+mm.capacity	capacity.wide_graph
+mm.gc_pacing	gc_pacing.adopted_block
+mm.gc_pacing	gc_pacing.churn_fvm
+mm.gc_pacing	gc_pacing.churn_mark_sweep
+mm.gc_pacing	gc_pacing.churn_nvm
+mm.gc_pacing	gc_pacing.churn_prl
+mm.gc_pacing	gc_pacing.default_sizes
+mm.gc_pacing	gc_pacing.live_fvm
+mm.gc_pacing	gc_pacing.live_nvm
+mm.gc_pacing	gc_pacing.live_steps
+mm.gc_pacing	gc_pacing.training_400
+mm.gc_pacing	gc_pacing.training_800
+mm.gc_pacing	gc_pacing.versions_bounded_1e3
+mm.gc_pacing	gc_pacing.versions_bounded_1e4
+mm.gc_pacing	gc_pacing.views_once
+modules.checkpoints	native_state_checkpoints
+modules.stdlib_registry	registry.migrations_stay_migrated
+opt.control	control.pipeline_contract
+opt.effects_kept	opt_matches_interpreter.mnist.nvm
+opt.effects_kept	pass_written.inventory.nvm
+opt.generic	simplify_growth_budget.environment_ignored
+opt.pass_params	docs.planted_page_passes_the_page_rule
+opt.pass_params	docs.word_form_only
+opt.screens	nn.lrit
+opt.screens	nn.mnist
+para.exec_pred	sync_block.predecessors
+tools.cli	cli.failed_program_paths
+tools.cli	cli.inspect_gct_reports_a_failed_build
+tools.debugger	debugger.dap_fusion_group
+tools.inspect_copies	inspect.copies.case_study_step_answers
+trans.cpp	agree_with_fvm
+trans.cpp	narrow_one_program_twenty_times
+trans.jgir	loop_state_ports_canonical_document
+trans.jgir	loop_state_ports_canonical_form
+transforms	vjp_api.the_two_tables_are_compared
+
+--- skipped today, red in the previous table (0)
+
+--- red in the previous table, not measured today (8)
+# none of these 8 names exists in test/plans at 935fe06ca0 (grep of test/plans finds no match for progen_check, progen_seed_4, every_expect_program_links_no_runtime, 05_map_order_prl, 05_map_order, 07_errors, 09_errors, 10_same_resource): they were removed or renamed between 8826c7d331 and 935fe06ca0, and are not part of today's slow-layer selection (0 cases were left unrun)
+opt.progen	progen_check
+opt.progen	progen_seed_4
+trans.cpp	every_expect_program_links_no_runtime
+tutorial.examples	tutorial.examples.05_map_order_prl
+tutorial.examples	tutorial.examples.05_map_order.fvm
+tutorial.examples	tutorial.examples.07_errors.fvm
+tutorial.examples	tutorial.examples.09_errors.fvm
+tutorial.examples	tutorial.examples.10_same_resource.fvm
+
+--- CPU top 20 (cpu_ms from the 4 runs' timings; cpu read on 2000 of 2023 rows)
+rank	plan	test	cpu_seconds	status	class
+1	tools.arrangeable	facts.arrangeable_every_operator_answers	1400.1	pass	-
+2	cml_sweep	cml.corpus_sweep	1343.0	pass	-
+3	mm.gc_pacing	gc_pacing.churn_nvm	508.8	pass	-
+4	trans.cpp	agree_with_fvm	460.6	pass	-
+5	linear.backend_differential	backend_differential.rest	436.5	pass	-
+6	mm.gc_pacing	gc_pacing.churn_prl	361.4	pass	-
+7	mm.gc_pacing	gc_pacing.churn_mark_sweep	292.8	pass	-
+8	mm.gc_pacing	gc_pacing.default_sizes	291.0	pass	-
+9	mm.gc_pacing	gc_pacing.churn_fvm	285.3	pass	-
+10	consistency.runner	runner.backend_matrix	254.6	pass	-
+11	modules.stdlib_registry	registry.docs_complete	208.5	fail	exit
+12	linear.backend_differential	backend_differential.compile	188.3	pass	-
+13	modules.autodiff	resnetbn_gradient_relu_kinks_vs_torch64	162.0	pass	-
+14	modules.onnx	resnetbn_train_step_export	158.8	pass	-
+15	linear.var_reference	var_pipelines	138.2	pass	-
+16	trans.cpp	every_fault_program_says_what_fvm_says	118.8	fail	exit
+17	trans.cpp	every_expect_program_five_times	110.2	pass	-
+18	mm.gc_pacing	gc_pacing.live_steps	104.2	pass	-
+19	modules.autodiff	resnet_gradient_relu_kinks_vs_torch64	86.2	pass	-
+20	opt.progen	progen_fixed	85.2	fail	exit
