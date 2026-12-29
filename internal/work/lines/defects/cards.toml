@@ -38,7 +38,7 @@ done = "nested confusion 与 confusion_two_captures 四后端值正确（d=1.0/d
 [[card]]
 id = "C-1216-1178"
 do = "三例只有运行期才知道函数：① 条件选 cube/linear 再 jvp(g)；② 函数数组按运行期下标 fs[i]；③ 结构体字段取（字段由条件定）。判据：算对或按名拒，0.0 与 abort 都错；主线与 1123 枝各读数。"
-done = "runtime-only-g 最小例四后端算对或按名拒绝且不输出 0.0；Oper 不再静默 0；known_fail 摘除；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
+done = "三例在主线与 1123 枝都算对或按名拒 → 收成小计划、关 1178；1123 枝仍 0.0 的由 1123 交回前修、不进主线；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
 
 [[card]]
 id = "C-1216-1181"
