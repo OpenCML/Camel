@@ -794,14 +794,13 @@ bool MemberWalk::nodeCallFunc(
     // (`map(f')`). The call is the expanded call `closure_expand.h` states: the member of the
     // callee with the slot replaced by the closure and the captures leading its parameters, and
     // this call hands it the captures the `Bind` carries. The other shape, one step below, is a
-    // callee that takes its captures as trailing `with` arguments itself (parameterized by a direct
-    // call).
+    // direct call to a code that captures values: the call names its captures as trailing context
+    // arguments after the declared `with` ones.
     {
         const auto callWiths       = function->withInputsOf(ref);
         const size_t firstWith     = isCall && argumentAt == 0 ? 1 : 0;
         const size_t declaredWiths = calleeType->withTypesCount();
-        const bool parameterizedWithCaptures =
-            callee->closureNodes().empty() && callee->withPorts().size() > declaredWiths;
+        const bool calleeCaptures  = !callee->closureNodes().empty();
         bool bindAtWith       = false;
         size_t bindSlot       = 0;
         gc_node_ref_t bindRef = rt::kInvalidNodeRef;
@@ -830,10 +829,7 @@ bool MemberWalk::nodeCallFunc(
             return false;
         };
         if (bindRef != rt::kInvalidNodeRef) {
-            if (parameterizedWithCaptures) {
-                return refuseWhy("the-callee-hands-captures-two-ways");
-            }
-            if (!callee->closureNodes().empty()) {
+            if (calleeCaptures) {
                 return refuseWhy("the-callee-is-a-closure-code");
             }
             if (!bindAtWith && bindSlot < participates.size() && participates[bindSlot]) {
@@ -904,10 +900,10 @@ bool MemberWalk::nodeCallFunc(
             call.participates = expandedPlacesOf(expansion->captures, places);
             return nodeClosureCall(call, ref, callee->name());
         }
-        if (parameterizedWithCaptures) {
-            // A code called directly with its captures as trailing `with` arguments: the same
+        if (nodeCase == NodeCase::Func && calleeCaptures) {
+            // A code called directly with its captures as trailing context arguments: the same
             // reading of a closure call, with the call site naming the captures itself.
-            const size_t captures = callee->withPorts().size() - declaredWiths;
+            const size_t captures = callee->closureNodes().size();
             if (firstWith + declaredWiths + captures > callWiths.size()) {
                 refuse(TransposeRefusalCause::CallNoTranspose);
                 os << " node=" << ref << " callee=" << callee->name()

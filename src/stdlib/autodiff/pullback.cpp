@@ -708,6 +708,21 @@ std::vector<Type *> portTypesOf(const camel::graph::GraphView &view) {
     return types;
 }
 
+/// The types of the inputs of a direct call to a graph, in the order the call passes them: the
+/// declared `with` arguments, the graph's capture values, then the ordinary arguments.
+std::vector<Type *> directCallPortTypesOf(const camel::graph::GraphView &view) {
+    std::vector<Type *> types;
+    for (const camel::graph::PortGroup group :
+         {camel::graph::PortGroup::Context,
+          camel::graph::PortGroup::Capture,
+          camel::graph::PortGroup::Normal}) {
+        for (const camel::graph::NodeRef port : view.ports(group)) {
+            types.push_back(const_cast<Type *>(view.typeOf(port)));
+        }
+    }
+    return types;
+}
+
 /// Refuse a function value a differentiated region reads as an ordinary value. A function has no
 /// tangent type, so its contribution to the derivative would otherwise be dropped silently when
 /// the region's pullback is given its ports. Passing the function to a formal parameter that
@@ -733,12 +748,25 @@ void refuseFunctionValuesReadAsData(
             if (callee == nullptr) {
                 return false;
             }
-            const std::vector<Type *> ports = portTypesOf(callee->view());
-            const size_t position = (norm ? draft.withInputsOf(consumer).size() : 0) + index;
+            // A direct call hands the callee's declared `with` arguments, then its captures as
+            // trailing context arguments; ordinary arguments land on the ordinary ports.
+            const auto withPorts = callee->view().ports(camel::graph::PortGroup::Context);
+            const auto captures  = callee->view().ports(camel::graph::PortGroup::Capture);
+            const auto normPorts = callee->view().ports(camel::graph::PortGroup::Normal);
+            const camel::graph::NodeRef port =
+                norm ? (index < normPorts.size() ? normPorts[index] : camel::graph::kNoNode)
+                : index < withPorts.size() ? withPorts[index]
+                                           : (index - withPorts.size() < captures.size()
+                                                  ? captures[index - withPorts.size()]
+                                                  : camel::graph::kNoNode);
             // A recursive call's callee graph can be a stub whose ports are not there yet; that is
             // not evidence that the argument is read as a number. Refuse only a formal port that is
             // present and is not a function.
-            return position < ports.size() && !isFunctionType(ports[position]);
+            if (port == camel::graph::kNoNode) {
+                return false;
+            }
+            const Type *const formal = callee->view().typeOf(port);
+            return formal != nullptr && !isFunctionType(const_cast<Type *>(formal));
         }
         return false;
     };
@@ -4521,7 +4549,7 @@ void ForwardRewrite::rewriteCall(gc_node_ref_t call) {
         fail("found a call without a callee graph");
     }
     FunctionType *type     = callee->funcType();
-    const auto portTypes   = portTypesOf(callee->view());
+    const auto portTypes   = directCallPortTypesOf(callee->view());
     // What a call of the callee is worth: its declared result and, beside it, the final value of
     // each `var` parameter (FunctionType::loweredExitType), which flows to the caller's names.
     Type *valueType        = type->loweredExitType();
@@ -6183,18 +6211,65 @@ const PullbackPlan &Engine::planFor(GCGraph *callee) {
     if (auto it = plans_.find(callee); it != plans_.end()) {
         return it->second;
     }
-    PullbackPlan plan = reserve(
-        callee->name(),
-        makePlanTypes(
-            portTypesOf(callee->view()),
-            callee->funcType()->loweredExitType(),
-            hasTangentType,
-            &callee->funcType()->resources()),
-        callee->nameComesFromSource());
+    std::unique_ptr<rt::GraphTransaction> source =
+        rt::GraphTransaction::decode(inlining_.work(), callee);
+    PullbackPlan plan;
+    if (callee->closureNodes().empty()) {
+        plan = reserve(
+            callee->name(),
+            makePlanTypes(
+                portTypesOf(callee->view()),
+                callee->funcType()->loweredExitType(),
+                hasTangentType,
+                &callee->funcType()->resources()),
+            callee->nameComesFromSource());
+    } else {
+        // A function graph called directly hands its captures as trailing context arguments,
+        // after the declared `with` ones. The plan reads them as trailing `with` parameters: the
+        // call's inputs are the same, and the gradient of a capture is the gradient of a
+        // parameter.
+        auto &liftedDraft                   = source->edit();
+        FunctionType *type                  = liftedDraft.funcType();
+        const sem::ResourceSignature clause = type->resources();
+        const std::vector<gc_node_ref_t> captures(copyOf(liftedDraft.closureNodes()));
+        std::vector<Type *> withTypes, captureTypes, normTypes;
+        for (size_t i = 0; i < type->withTypesCount(); ++i) {
+            withTypes.push_back(type->withTypeAt(i));
+        }
+        for (size_t i = 0; i < type->normTypesCount(); ++i) {
+            normTypes.push_back(type->normTypeAt(i));
+        }
+        Type *const exitType  = type->exitType();
+        Type *const valueType = type->loweredExitType();
+        for (gc_node_ref_t capture : captures) {
+            captureTypes.push_back(typeOf(*source, capture));
+        }
+        param_vec_t withParams, normParams;
+        for (size_t i = 0; i < type->withTypesCount(); ++i) {
+            withParams.emplace_back(type->withTypeAt(i), type->withIsVarAt(i));
+        }
+        for (size_t i = 0; i < type->normTypesCount(); ++i) {
+            normParams.emplace_back(type->normTypeAt(i), type->normIsVarAt(i));
+        }
+        for (size_t i = 0; i < captures.size(); ++i) {
+            liftedDraft.removeClosureNode(captures[i]);
+            liftedDraft.appendWithPort(captures[i]);
+            withParams.emplace_back(captureTypes[i], false);
+        }
+        liftedDraft.setFuncType(rewrittenFunctionType(withParams, normParams, exitType));
+        liftedDraft.setClosureType(nullptr);
+        std::vector<Type *> portTypes(withTypes.begin(), withTypes.end());
+        portTypes.insert(portTypes.end(), captureTypes.begin(), captureTypes.end());
+        portTypes.insert(portTypes.end(), normTypes.begin(), normTypes.end());
+        plan = reserve(
+            callee->name(),
+            makePlanTypes(std::move(portTypes), valueType, hasTangentType, &clause),
+            callee->nameComesFromSource());
+    }
     pending_.push_back(
         Pending{
             .plan   = plan,
-            .source = rt::GraphTransaction::decode(inlining_.work(), callee),
+            .source = std::move(source),
             .scope  = GraphScope{.role = GraphRole::Callee},
             .graph  = callee,
         });

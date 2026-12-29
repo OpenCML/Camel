@@ -1224,10 +1224,10 @@ struct NodeVMSchedPass::NodePolicy {
             if (n->dataIndex != 0) {
                 lastFrame->set(n->dataIndex, NullSlot);
             }
-            // A direct call to a nested function passes the captured values as its trailing with
-            // arguments; they are borrowed from the caller while it lives. A tail call releases
-            // that caller, so the target takes one reference for each counted capture before the
-            // release, as an indirect tail call does with the function value's closure tuple.
+            // A direct call hands the callee's captured values as its trailing context arguments;
+            // they are borrowed from the caller while it lives. A tail call releases that caller,
+            // so the target takes one reference for each counted capture before the release, as an
+            // indirect tail call does with the function value's closure tuple.
             const bool ownsClosureCaptures =
                 lastFrame->holdsCounts() &&
                 camel::execute::holdDirectTailClosureCaptures(

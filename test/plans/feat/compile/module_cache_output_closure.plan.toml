@@ -1,0 +1,18 @@
+id = "compile.module_cache_output_closure"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A unit's body carries what a program's output closure holds. A macro function's body is an ordinary graph with the macro mark: an imported module that declares a macro and a function calling it is compiled from source with the cache off, written cold and read warm and hot; the three runs print the same answer byte for byte, the warm run takes the module's unit from the cache and builds no graph of it, and no run refuses the module."
+
+build = ["release"]
+
+[[tests]]
+name = "output_closure.readback"
+desc = "a macro function's body is written into its unit's body and read back from the cache: the imported module that declares the macro and calls it is a cache hit on the warm and hot runs, and the answers of the cache-off, cold, warm and hot runs are one text"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-output-closure.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["macro: the cache-off, cold, warm and hot runs print the same answer", "macro: the warm run reads the module from the cache and builds no graph of it", "checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 240000

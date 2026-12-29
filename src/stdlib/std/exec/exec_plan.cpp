@@ -2959,18 +2959,14 @@ void planValueUses(
             }
             seed(port);
         }
-        const size_t declared = declaredWithPorts(graph);
-        const auto with       = graph.withPorts();
-        for (size_t at = 0; at < with.size(); ++at) {
-            const gc_node_ref_t port = with[at];
+        // The declared `with` ports are the graph's formals; a graph's captures are its closure
+        // ports, marked external below.
+        const auto with = graph.withPorts();
+        for (const gc_node_ref_t port : with) {
             if (port >= nodeCount) {
                 continue;
             }
-            if (at < declared) {
-                incomingFormal[port] = 1;
-            } else {
-                externalValue[port] = 1;
-            }
+            incomingFormal[port] = 1;
             seed(port);
         }
         for (const gc_node_ref_t port : graph.closureNodes()) {
@@ -3605,7 +3601,7 @@ void planRefRows(
     plan.refExternalAt.assign(nodeCount, 0);
     plan.refBorrowedAt.assign(nodeCount, 0);
     // A value the graph reads but does not own and that can carry a count is borrowed from its
-    // owner (a closure capture or a trailing `with` port); the graph's return rule reads this fact.
+    // owner (a capture port or a `with` port); the graph's return rule reads this fact.
     // A constant is the program's and is not one of these: the graph arena keeps its compile-time
     // values for the life of the program, so a return of one takes no reference.
     for (size_t value = 0; value < nodeCount; ++value) {
@@ -5454,26 +5450,26 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
                 "A direct FUNC target must be materialized into runtime metadata.");
             const std::span<const gc_node_ref_t> normArgs = graph.normInputsOf(ref);
             const std::span<const gc_node_ref_t> withArgs = graph.withInputsOf(ref);
-            const std::span<const gc_node_ref_t> normPorts =
-                callee != nullptr ? callee->normPorts() : std::span<const gc_node_ref_t>{};
-            const std::span<const gc_node_ref_t> withPorts =
-                callee != nullptr ? callee->withPorts() : std::span<const gc_node_ref_t>{};
-            const auto pushArgument =
-                [&](gc_node_ref_t argRef, std::span<const gc_node_ref_t> ports, size_t at) {
-                    plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
-                    const GCNode *port =
-                        callee != nullptr && at < ports.size() ? callee->node(ports[at]) : nullptr;
-                    const bool fallible =
-                        port != nullptr &&
-                        camel::core::type::asFallible(
-                            const_cast<camel::core::type::Type *>(port->dataType())) != nullptr;
-                    plan->directCallParamFallible.push_back(fallible ? 1 : 0);
-                };
+            // The callee's ports in the order its inputs arrive: the ordinary ports, then the
+            // context ports -- declared `with` ports and capture ports (`callPortCount`).
+            const size_t normPortCount   = callee != nullptr ? callee->normPorts().size() : 0;
+            const size_t calleePortCount = callee != nullptr ? callPortCount(*callee) : 0;
+            const auto pushArgument      = [&](gc_node_ref_t argRef, size_t formal) {
+                plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+                const GCNode *port = callee != nullptr && formal < calleePortCount
+                                         ? callee->node(callPortAt(*callee, formal))
+                                         : nullptr;
+                const bool fallible =
+                    port != nullptr &&
+                    camel::core::type::asFallible(
+                        const_cast<camel::core::type::Type *>(port->dataType())) != nullptr;
+                plan->directCallParamFallible.push_back(fallible ? 1 : 0);
+            };
             for (size_t at = 0; at < normArgs.size(); ++at) {
-                pushArgument(normArgs[at], normPorts, at);
+                pushArgument(normArgs[at], at);
             }
             for (size_t at = 0; at < withArgs.size(); ++at) {
-                pushArgument(withArgs[at], withPorts, at);
+                pushArgument(withArgs[at], normPortCount + at);
             }
         }
         // A call into a graph whose exit behavior turns faults into errors lands in that graph's
@@ -5573,11 +5569,10 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
         }
     }
 
-    for (gc_node_ref_t portRef : graph.normPorts()) {
-        plan->calleePortSlots.push_back(dataIndexOf(graph, portRef));
-    }
-    for (gc_node_ref_t portRef : graph.withPorts()) {
-        plan->calleePortSlots.push_back(dataIndexOf(graph, portRef));
+    // The graph's own ports in the order a FUNC node fills them: ordinary, declared `with`, then
+    // capture (`callPortCount`).
+    for (size_t port = 0; port < callPortCount(graph); ++port) {
+        plan->calleePortSlots.push_back(dataIndexOf(graph, callPortAt(graph, port)));
     }
     return plan;
 }

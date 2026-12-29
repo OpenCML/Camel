@@ -1645,16 +1645,6 @@ void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
         }
         valueSites_.swap(updated);
     }
-    {
-        std::unordered_set<DraftGraphBuilder *> updated;
-        for (DraftGraphBuilder *graph : valuedGraphs_) {
-            if (graph != nullptr && isTopLevelGraph(graph) && graph != program_->rootGraph_.get()) {
-                graph = program_->rootGraph_.get();
-            }
-            updated.insert(graph);
-        }
-        valuedGraphs_.swap(updated);
-    }
 
     for (auto &[unit, builder] : program_->unitBuilders_) {
         (void)unit;

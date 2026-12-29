@@ -1304,8 +1304,8 @@ void Builder::settleGenericRuleMaker(
     // declaration, is there for a cold build and a cache hit alike. The maker names the rule by
     // the module key and the name the declaration writes, and the rule value resolves them in the
     // program that runs it (`genericRuleKernel`), so nothing of the rule table enters the graph. A
-    // rule the body makes has no declaration: its entry is registered here, as it always was, and
-    // the unit that holds such a body is never cached (`ruleCacheReason`).
+    // rule no declaration names is registered here, as it always was; a program writes every rule
+    // it makes as a top-level declaration, so no cached body takes this path.
     if (genericRuleEntryOfDeclared(*context_, moduleKey, ruleName) == nullptr) {
         const uint64_t ruleId = allTemplates ? registerGenericRule(
                                                    *context_,
@@ -1333,10 +1333,6 @@ void Builder::settleGenericRuleMaker(
                                                    true,
                                                    false,
                                                    moduleKey);
-        if (ModuleUnit *unit = currentUnit(); unit != nullptr) {
-            unit->holdsRuleId = true;
-            unit->ruleNames.push_back(ruleName);
-        }
         if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
             // Where the rule is written: a report about its condition points here from wherever the
             // instance that revealed the effect is made.
@@ -1449,8 +1445,6 @@ void Builder::settleRuleMaker(
         moduleKey,
         headFacts);
     if (ModuleUnit *unit = currentUnit(); unit != nullptr) {
-        unit->holdsRuleId = true;
-        unit->ruleNames.push_back(ruleName);
         if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
             entry->where   = call->origin();
             entry->ruleSet = unit->declaresRuleSet;

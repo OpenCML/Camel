@@ -467,11 +467,8 @@ struct PortPlacement {
     size_t index = 0;
 };
 
-/// How many `with` ports `graph` declares, as opposed to the ones that carry its captures. A
-/// capture is appended after every declared `with` port (`Builder::captureInto`), so the declared
-/// ones are the list's length less the capture table's -- and the whole list when the graph holds
-/// its captures as closure ports instead, or when the table is longer than the list (which no
-/// built graph is, and which must not underflow a count either).
+/// How many `with` ports `graph` declares: all of its context ports. A graph's captures are its
+/// capture ports, so no `with` port stands for a capture.
 size_t declaredWithPorts(const GCGraph &graph);
 
 /// Which group `ref` is a port of, and where it stands there. A node of no group answers nothing --

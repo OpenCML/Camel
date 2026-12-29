@@ -735,8 +735,14 @@ class CanonicalWalk {
         if (callee != nullptr) {
             const std::vector<uint32_t> *numbers = numbersOf(*callee);
             const std::span<const gc_node_ref_t> withs = graph_.withInputsOf(ref);
-            const std::span<const gc_node_ref_t> ports =
-                node->kind == GCNodeKind::Func ? callee->withPorts() : callee->closureNodes();
+            // The ports the `with` inputs bind, in `callPortCount` order: a FUNC node's context
+            // arguments are the callee's declared `with` ports then its capture ports; a BIND's
+            // `with` inputs are its target's capture values, which follow the declared `with`
+            // ports.
+            const size_t portBase  = node->kind == GCNodeKind::Func
+                                         ? callee->normPorts().size()
+                                         : callee->normPorts().size() + callee->withPorts().size();
+            const size_t portCount = callPortCount(*callee);
             // The pairs are written by the value's number, not by the capture table's order: the
             // order the source captured the values in is spelling, and a key that kept it would
             // decide a tie by it. The pair itself is the binding: this value, that port.
@@ -747,12 +753,14 @@ class CanonicalWalk {
                                                places_[withs[i]] != kNoCanonicalNumber
                                            ? places_[withs[i]]
                                            : kNoCanonicalNumber;
-                const uint32_t port = numbers != nullptr && i < ports.size() &&
-                                              i < numbers->size() &&
-                                              (*numbers)[ports[i]] != kNoCanonicalNumber
-                                          ? (*numbers)[ports[i]]
-                                          : kNoCanonicalNumber;
-                pairs.emplace_back(value, port);
+                const gc_node_ref_t port =
+                    portBase + i < portCount ? callPortAt(*callee, portBase + i) : kInvalidNodeRef;
+                const uint32_t portNumber = numbers != nullptr && port != kInvalidNodeRef &&
+                                                    port < numbers->size() &&
+                                                    (*numbers)[port] != kNoCanonicalNumber
+                                                ? (*numbers)[port]
+                                                : kNoCanonicalNumber;
+                pairs.emplace_back(value, portNumber);
             }
             std::sort(pairs.begin(), pairs.end());
             for (const auto &pair : pairs) {
@@ -918,14 +926,18 @@ class CanonicalWalk {
         if (numbers == nullptr) {
             return {};
         }
-        const std::span<const gc_node_ref_t> ports =
-            record->kind == GCNodeKind::Func ? callee->withPorts() : callee->closureNodes();
+        // The ports the `with` inputs bind, in `callPortCount` order (see `nodeKey`): a FUNC
+        // node's context arguments, or a BIND's target capture values.
+        const size_t portBase  = record->kind == GCNodeKind::Func
+                                     ? callee->normPorts().size()
+                                     : callee->normPorts().size() + callee->withPorts().size();
+        const size_t portCount = callPortCount(*callee);
         const std::span<const gc_node_ref_t> withs = graph_.withInputsOf(user);
         for (size_t i = 0; i < withs.size(); ++i) {
-            if (withs[i] != ref || i >= ports.size() || i >= numbers->size()) {
+            if (withs[i] != ref || portBase + i >= portCount || portBase + i >= numbers->size()) {
                 continue;
             }
-            const uint32_t number = (*numbers)[ports[i]];
+            const uint32_t number = (*numbers)[callPortAt(*callee, portBase + i)];
             return number == kNoCanonicalNumber ? std::string()
                                                 : std::to_string(number);
         }

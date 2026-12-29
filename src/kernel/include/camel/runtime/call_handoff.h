@@ -15,8 +15,9 @@
 namespace camel::runtime {
 
 /// The explicit `with` arguments of an indirect call. The call record holds the function value
-/// first; the rest are arguments. The callee's signature declares how many of those are its
-/// `with` formals, whose references are handed off; trailing ones are captures the closure owns.
+/// first; the rest are the call's declared `with` arguments. The callee's signature declares how
+/// many `with` formals it takes, and only those references are handed off; the callee's captures
+/// are read from the closure tuple the value holds, not passed as arguments.
 struct IndirectCallWithArguments {
     size_t supplied  = 0;
     size_t handedOff = 0;
@@ -62,10 +63,9 @@ inline bool hasArrayHandoff(const GCGraph &graph) {
             }
         }
     }
-    const auto withPorts  = graph.withPorts();
-    const size_t declared = declaredWithPorts(graph);
-    for (size_t i = declared; i < withPorts.size(); ++i) {
-        const auto *port = graph.node(withPorts[i]);
+    const auto withPorts = graph.withPorts();
+    for (const gc_node_ref_t ref : withPorts) {
+        const auto *port = graph.node(ref);
         if (port != nullptr && port->dataType() != nullptr &&
             port->dataType()->code() == camel::core::type::TypeCode::Array) {
             return true;

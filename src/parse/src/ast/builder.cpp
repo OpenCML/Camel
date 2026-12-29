@@ -266,9 +266,19 @@ Value Builder::visitStmtList(cst::StmtList context) {
     node_ptr_t rep = createNodeAs<RepeatedLoad>("Stmt");
     setNodeTokenRangeByContext(rep, context);
     for (const syn::Node stmt : context->nodes()) {
-        if (!stmt.is(NK::Error)) {
-            *rep << any2node(visitStmt(stmt));
+        if (stmt.is(NK::Error)) {
+            continue;
         }
+        // A rule is a declaration, which a module's top level writes (`visitDecl`). A tag in
+        // front of `rule` lets it parse here as well; it is refused with a located diagnostic
+        // and leaves the block no statement, so the rest of the block still compiles.
+        if (stmt.is(NK::RuleDecl)) {
+            diags_->of(SemanticDiag::RuleNotTopLevel)
+                .at(rangeOf(stmt.firstToken(), stmt.lastToken()))
+                .commit();
+            continue;
+        }
+        *rep << any2node(visitStmt(stmt));
     }
     *block << rep;
     LEAVE("StmtList");

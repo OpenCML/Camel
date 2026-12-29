@@ -3270,29 +3270,27 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
                           graph->name(),
                           it.ref()));
         }
-        // The two `with`-segment layouts, stated once so the next reader does not take the
-        // difference for a defect. A FUNC node names its callee statically, so its `with` segment
-        // holds exactly the callee's closure arguments and its size is `withPorts()`; a CALL node
-        // carries the callee *value* itself at slot 0, so its `with` segment is `1 + withPorts()`
-        // -- which is the one FastVM subtracts (`populateIndirectCallFrame`:
-        // `wargs.size() - 1 == withPorts().size()`, and `fillFrameForIndirectCall` reads the
-        // explicit arguments from `withInputs[i + 1]`). The check below is about FUNC only: a CALL
-        // is another node kind, and payload validation asks of it that it has a callee input, not
-        // that its arity matches (`validateRuntimeGraphPayloadImpl`).
+        // A FUNC node's `with` inputs are the callee's context arguments: its declared `with`
+        // arguments, then its capture values (`callPortCount` order). The `with` segment is the
+        // callee's whole context port group, and a CALL node is another node kind: payload
+        // validation asks of it that it has a callee input, not that its arity matches
+        // (`validateRuntimeGraphPayloadImpl`).
         const size_t normArgs = graph->normInputsOf(it.ref()).size();
         const size_t withArgs = graph->withInputsOf(it.ref()).size();
-        if (normArgs != callee->normPorts().size() || withArgs != callee->withPorts().size()) {
+        const size_t calleeNormPorts = callee->normPorts().size();
+        const size_t calleeWithArgs  = callPortCount(*callee) - calleeNormPorts;
+        if (normArgs != calleeNormPorts || withArgs != calleeWithArgs) {
             throw std::runtime_error(
                 std::format(
-                    "Runtime graph '{}' has FUNC node {} passing {} arguments and {} 'with' "
+                    "Runtime graph '{}' has FUNC node {} passing {} arguments and {} context "
                     "arguments to '{}', which takes {} and {}.",
                     graph->name(),
                     it.ref(),
                     normArgs,
                     withArgs,
                     callee->name(),
-                    callee->normPorts().size(),
-                    callee->withPorts().size()));
+                    calleeNormPorts,
+                    calleeWithArgs));
         }
     }
     // A graph refers to other graphs only through its reference table (design 3.7, I12): the

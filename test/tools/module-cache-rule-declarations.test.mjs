@@ -18,9 +18,9 @@
  *    that names several operators, a value condition): the same program runs cold and hot, prints
  *    each rule's fields and the answer each rule gives, and the record's rule rows are checked.
  *    Cold and hot print the same bytes, and the hit reads the module back with no body built.
- * 3. A body whose `__rule_generic` maker passes a number of the rule table is refused by the
- *    writer, which names the rule: the cache row of the unit carries the reason, the program still
- *    runs, and its output is what the cache-off run prints.
+ * 3. A body whose `__rule_generic` maker passes a number of the rule table is carried like any
+ *    other body: the writer writes the unit, the warm run reads it back with no graph built, and
+ *    the answer is what the cache-off and the cold run print.
  *
  * Run with `node test/tools/module-cache-rule-declarations.test.mjs`. It needs an install (this
  * tree's `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3.
@@ -350,7 +350,7 @@ check(
     `libkinds rules ${JSON.stringify(kindsRules)}`
 )
 
-// ---- 3. A body that carries a rule-table number is refused, and the rule is named ----
+// ---- 3. A rule its body makes is carried with the unit like any other body ----
 
 const badModule = `import { Rule, __rule_generic, rule_name } from rewrite
 
@@ -374,22 +374,29 @@ const badDir = path.join(work, 'bad')
 writeFiles(badDir, { libbad: badModule, main: badMain })
 const badCache = path.join(badDir, 'cmc')
 const badOff = runOff(badDir, 'main.cml')
-const badRun = run(badDir, badCache, ['--time-phases'], 'main.cml')
-const badRows = rowsOf(badRun.stderr, 'libbad')
-const badRefusal = badRows.find((row) => row.detail.includes('rule-table number'))
+const badCold = run(badDir, badCache, ['--time-phases'], 'main.cml')
+const badWarm = run(badDir, badCache, ['--time-phases'], 'main.cml')
+const badColdRows = rowsOf(badCold.stderr, 'libbad')
+const badWarmRows = rowsOf(badWarm.stderr, 'libbad')
 
 check(
-    'forged rule number: the writer refuses the unit and names the rule, the program still runs cold, and the answer matches the cache-off run',
+    'a rule its body makes: the unit is written and read back like any other, and the answer is the same with the cache off, cold and warm',
     badOff.status === 0 &&
-        badRun.status === 0 &&
-        badRun.stdout === badOff.stdout &&
-        badRun.stdout.trim() === 'forged_add' &&
-        badRefusal !== undefined &&
-        badRefusal.detail.includes("'forged_add'") &&
-        !namesOf(badRows).includes('cache.hit'),
-    `off exit ${badOff.status} stdout ${JSON.stringify(badOff.stdout)}; run exit ${
-        badRun.status
-    } stdout ${JSON.stringify(badRun.stdout)}, rows ${describe(badRows)} stderr ${badRun.stderr}`
+        badOff.stdout === 'forged_add\n' &&
+        badCold.status === 0 &&
+        badCold.stdout === badOff.stdout &&
+        badWarm.status === 0 &&
+        badWarm.stdout === badOff.stdout &&
+        namesOf(badColdRows).includes('cache.miss') &&
+        !namesOf(badColdRows).includes('cache.hit') &&
+        namesOf(badWarmRows).includes('cache.hit') &&
+        !namesOf(badWarmRows).includes('gir') &&
+        !/internal error/.test(badWarm.stderr),
+    `off exit ${badOff.status} stdout ${JSON.stringify(badOff.stdout)}; cold exit ${
+        badCold.status
+    } stdout ${JSON.stringify(badCold.stdout)}, rows ${describe(badColdRows)}; warm exit ${
+        badWarm.status
+    } stdout ${JSON.stringify(badWarm.stdout)}, rows ${describe(badWarmRows)} stderr ${badWarm.stderr}`
 )
 
 let failed = 0

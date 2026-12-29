@@ -1192,14 +1192,11 @@ class EdgeChecker {
         }
         const auto normPorts = callee->normPorts();
         const auto withPorts = callee->withPorts();
-        const auto compare   = [&](std::span<const gc_node_ref_t> args,
-                                   std::span<const gc_node_ref_t>
-                                       ports,
-                                   const char *kind) {
-            for (size_t i = 0; i < args.size() && i < ports.size(); ++i) {
-                const GCNode *port = callee->node(ports[i]);
-                Type *want         = port ? port->dataType() : nullptr;
-                Type *have         = typeOf(args[i]);
+        const auto compare =
+            [&](gc_node_ref_t arg, gc_node_ref_t port, const char *kind, size_t index) {
+                const GCNode *formal = callee->node(port);
+                Type *want           = formal ? formal->dataType() : nullptr;
+                Type *have           = typeOf(arg);
                 if (want && have && !compatible(want, have)) {
                     report(
                         ref,
@@ -1207,14 +1204,27 @@ class EdgeChecker {
                             "passes a {} as {} argument {} of '{}', which takes a {}",
                             show(have),
                             kind,
-                            i,
+                            index,
                             callee->name(),
                             show(want)));
                 }
+            };
+        for (size_t i = 0; i < norm.size() && i < normPorts.size(); ++i) {
+            compare(norm[i], normPorts[i], "ordinary", i);
+        }
+        // The `with` inputs are the callee's context arguments in `callPortCount` order: its
+        // declared `with` arguments, then its capture values.
+        for (size_t i = 0; i < with.size(); ++i) {
+            const size_t formal = normPorts.size() + i;
+            if (formal >= callPortCount(*callee)) {
+                break;
             }
-        };
-        compare(norm, normPorts, "ordinary");
-        compare(with, withPorts, "'with'");
+            compare(
+                with[i],
+                callPortAt(*callee, formal),
+                i < withPorts.size() ? "'with'" : "'capture'",
+                i);
+        }
         // What the call is: the value it hands on, the callee's exit type.
         camel::core::type::Type *wanted =
             callee->funcType() != nullptr ? callee->funcType()->loweredExitType() : nullptr;

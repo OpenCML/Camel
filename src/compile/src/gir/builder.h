@@ -441,23 +441,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     static Builder *owningBuilderOf(
         const camel::core::context::context_ptr_t &context, const DraftGraphBuilder *graph);
 
-    /// True when `graph` is a function graph a function value was made of in this program and that
-    /// captures values. A function value holds the captures its graph had when the value was made,
-    /// as closure ports; a cache body carries the With shape instead. Such a graph is neither
-    /// parameterized by `canonicalizeCacheableGraphs` nor written by `writeUnitsToCache` -- the two
-    /// ask this one question -- and its unit is not written. A function value of a graph without
-    /// captures needs no closure ports and is no reason to keep the unit out of the cache.
-    bool valueHoldsClosureShape(const DraftGraphBuilder *graph) const;
-
-    /// Gives the function graphs a cacheable unit will write the one shape a cache body carries:
-    /// a function graph that captures values and has no function value made of it takes its
-    /// captures as With parameters (`parameterizeCallee`), the shape a direct call gives it, so
-    /// whether the program that wrote the unit called the function does not show in the body. A
-    /// graph a value was made of keeps the shape the value needs (`valueHoldsClosureShape`), and
-    /// the unit is not written (see `writeUnitsToCache`). Called before the entry program's encode,
-    /// because the body the writer records is the runtime graph the encode makes.
-    void canonicalizeCacheableGraphs();
-
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
     /// prints it: how many each unit's build made, and the references that leave a unit's segment.
     /// Of each kind of disagreement only the first is kept, not a list.
@@ -748,24 +731,20 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// unit's graphs are exactly its declared function graphs, which is what a body can carry.
     void finishUnitCache(ModuleUnit &unit);
     /// A unit's write-side refusals that are known before the entry program's encode gives its
-    /// graphs their body shape: a rule the body makes but the module does not declare
-    /// (`ruleCacheReason`), declared function graphs only partly built, and a tag declaration the
-    /// record cannot carry. Returns the refusal
+    /// graphs their body shape: declared function graphs only partly built, and a tag declaration
+    /// the record cannot carry. Returns the refusal
     /// text (after "Module '<name>' is not cached: "), empty when those pass. `tagRows` and
     /// `ruleRows`, when not null, receive the rows a written record carries, and
-    /// `declarationOnly` says the record has no body. `writeUnitsToCache` and
-    /// `canonicalizeCacheableGraphs` ask this one question: a unit the writer refuses keeps the
-    /// shape the program runs with and is never given a body shape it never writes.
+    /// `declarationOnly` says the record has no body. `writeUnitsToCache` asks this one question
+    /// and writes a unit only when nothing is refused.
     std::string cacheRecordRefusal(
         const ModuleUnit &unit, bool &declarationOnly,
         std::vector<camel::compile::cache::UnitRecord::TagDecl> *tagRows,
         std::vector<camel::compile::cache::UnitRecord::RuleRow> *ruleRows);
     /// True when the writer would still write `unit` after the entry program's encode, as far
     /// as the record, the unit's build state and the program's modules decide it beforehand:
-    /// the entry module, a unit already hit or written, an unfinished interface or effect fact,
-    /// a function value's closure shape and the record refusals all say the unit is not written.
-    /// Used by `canonicalizeCacheableGraphs` so that it canonicalizes only the graphs whose unit
-    /// the writer will offer.
+    /// the entry module, a unit already hit or written, an unfinished interface or effect fact
+    /// and the record refusals all say the unit is not written.
     bool unitIsCacheWritable(const ModuleUnit &unit);
     /// Builds the unit's top-level values from their declarations, leaving its function graphs
     /// alone: the values a hit needs (a cached function's captures, another unit's reads) are
@@ -777,11 +756,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// the capturing module. The value is built if it is not. A graph that already holds captures
     /// (one whose body a caller built from source before the hit) keeps them.
     void restoreCachedCaptures(DraftGraphBuilder *callee);
-    /// Turns the captures of the graphs a cached body directly calls by name into with-ports, so
-    /// the With inputs the body passes meet the callee's ports. A callee built from source in this
-    /// run has its captures as closure ports until a source direct call parameterizes it; the
-    /// hit's calls are in the body, which is loaded later, so they do not.
-    void parameterizeCachedCallees(const camel::compile::cache::UnitBody &body);
     /// The graph ids of the unit's declarations that are function graphs, sorted by id.
     std::vector<camel::runtime::GraphId> declaredFunctionGraphs(const ModuleUnit &unit) const;
     /// The graphs the unit owns under the root, sorted by id.
@@ -794,15 +768,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// declarations, so it is declared from its source (`readDeclarationRecord` refuses it) and its
     /// body is the part the cache carries.
     bool unitDeclaresRules(const ModuleUnit &unit) const;
-    /// True when the unit's module declares rules or its body registered one (`holdsRuleId`). The
-    /// write side asks this one: the body is built by then, and a rule the body registered leaves
-    /// an identifier in it.
-    bool unitRegistersRules(const ModuleUnit &unit) const;
-    /// Why a unit that registers a rule its module does not declare is not cached, naming the rule;
-    /// empty otherwise. Such a rule has no identity the record could carry: a rule is written down
-    /// by the module key, the name its module declares, its operand count and its operator head
-    /// URIs, none of which a rule a body makes has. The one sentence the write side gives.
-    std::string ruleCacheReason(const ModuleUnit &unit) const;
     /// The rules the unit's module declares, as the name phase collected them, each with the
     /// operator URIs its head resolves to now: one per operator for a single operator, the group's
     /// entries for a spelling that names several, `uriOfCallForm`'s operator for a call-form head,
@@ -1189,14 +1154,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // checking a record's rows against the module all read this one answer.
         mutable std::vector<camel::core::RuleObject> resolvedRules;
         mutable bool resolvedRulesDone = false;
-        // Whether the unit's body registered a rule (a rule template the rule table of this
-        // program holds by an identifier the body carries, or a rule value its maker was handed
-        // one for). A rule identifier names an entry of the table of the program that registered
-        // it, so a cache body that carried one would be read against another program's table.
-        bool holdsRuleId = false;
-        // The names of the rules the unit's body registered, as their declarations wrote them:
-        // what a cache refusal names when it says why the unit is not cached.
-        std::vector<std::string> ruleNames;
         // The rules of the module that are instantiated (a type parameter, a `with` parameter, or
         // a side that is a template): the rules whose entry the module's declaration registers
         // (`registerDeclaredRules`), and the ones `fileRuleHeads` requires an entry for. A plain
@@ -1970,9 +1927,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // state, not the value the state started from.
     // Graphs whose function value has been made (a DATA node of the function, or a BIND node of it
     // with its captures). A graph that has captures and a value made is called through the value:
-    // the value holds the captures the graph had when it was made, and a direct call passes the
-    // graph's captures as `with` inputs. A graph with no captures yet is still called directly:
-    // its value takes the captures it makes later at the link step.
+    // the value holds the captures the graph had when it was made, and a direct call hands the
+    // graph's captures as its trailing context inputs. A graph with no captures yet is still called
+    // directly: its value takes the captures it makes later at the link step.
     // A direct call of a graph (a FUNC node): its captures are passed as With inputs after
     // the declared `with` arguments, in the order of the callee's capture ports. Each one is an
     // edge of the call from the moment it is made (`addCaptureSite`): the value a call is handed
@@ -4063,10 +4020,11 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // Reports a name imported from two modules with the same signature (ImportNameConflict).
     void reportImportNameConflicts();
     // A use of the function `graph` in the current graph: its function value
-    // (`callableAsResult`), or a direct call of it (`allowParameterization`; a FUNC node, or a
-    // CALL of its value when its value was made before).
-    node_handle_t createFuncDataNode(
-        const compile_graph_ptr_t &graph, bool callableAsResult, bool allowParameterization);
+    // (`callableAsResult`), or a direct call of it (`directCall`: a FUNC node). A direct call hands
+    // the values of the graph's capture ports as With inputs after its declared `with` arguments;
+    // the value is their BIND (a static function constant when the graph captures nothing).
+    node_handle_t
+    createFuncDataNode(const compile_graph_ptr_t &graph, bool callableAsResult, bool directCall);
     // The two nodes a function value of `graph` is: the static function constant (`owner` holds
     // it), and the BIND node closed over the captures `graph` has now, in the order of its capture
     // ports. The constant carries the graph alone; whether the encoded value is written by name
@@ -4077,10 +4035,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     staticFunctionValue(const compile_graph_ptr_t &owner, const compile_graph_ptr_t &graph);
     node_handle_t
     bindFunctionValue(const compile_graph_ptr_t &owner, const compile_graph_ptr_t &graph);
-    // Makes a callee's captured values its with-parameters: each closure port becomes a with port
-    // after the declared `with` parameters and the closure node is removed. A direct call passes
-    // the captures as its With inputs.
-    void parameterizeCallee(DraftGraphBuilder *callee);
     // The FUNC node of a direct call of `callee` in the current graph: its type is the value
     // the call hands on, the callee's lowered exit.
     node_handle_t addCallNodeOf(const compile_graph_ptr_t &callee);
@@ -4197,10 +4151,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // null when none or several do.
     node_handle_t
     overloadValueFor(node_handle_t node, FunctionType *expected, const GCT::node_ptr_t &origin);
-    // A function with the declared parameters of `target` that captures the names `target`
-    // captured and calls it with them: what a function value of `target` refers to once the
-    // captures of `target` have become with-parameters (createFuncDataNode).
-    compile_graph_ptr_t forwardingGraphOf(const compile_graph_ptr_t &target);
     /// `f<w>` used as a value (design principles 6.4): the function that calls `f` with the
     /// `with` arguments bound to `target` and takes the rest, as its function value. It is a
     /// closure: a graph of its own that captures the bound values, which enter it through
@@ -6673,7 +6623,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::unordered_map<node_handle_t, std::string> originNames_;
         std::unordered_map<node_handle_t, std::string> moduleVariableResources_;
         std::unordered_map<node_handle_t, node_handle_t> machinePortOrigin_;
-        std::unordered_set<DraftGraphBuilder *> valuedGraphs_;
         std::vector<CaptureSite> captureSites_;
         std::vector<ValueSite> valueSites_;
         std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> decoratedOf_;
@@ -6814,7 +6763,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
         program_->moduleVariableResources_;
     std::unordered_map<node_handle_t, node_handle_t> &machinePortOrigin_ =
         program_->machinePortOrigin_;
-    std::unordered_set<DraftGraphBuilder *> &valuedGraphs_ = program_->valuedGraphs_;
     std::vector<CaptureSite> &captureSites_ = program_->captureSites_;
     std::vector<ValueSite> &valueSites_                    = program_->valueSites_;
     std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> &decoratedOf_ =

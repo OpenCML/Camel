@@ -13,8 +13,8 @@
  * shapes a transposition meets (a `Bind` value the call takes as its callee, and a `Bind` value
  * the call hands a by-name callee as an argument), the graph that call is a call of: a copy of the
  * code with one additional leading ordinary parameter per capture, in capture order, and with the
- * captures' ports removed from the closure / trailing `with` list. There is one rule and it is
- * written once here; every call site reads the graph it answers.
+ * captures' ports removed from its closure list. There is one rule and it is written once here;
+ * every call site reads the graph it answers.
  *
  * The graph is built in a group of its own, over the program the walk is reading: the transposed
  * member of that graph is a member of the walk's own group (built where every callee's member is
@@ -53,11 +53,10 @@ struct ExpansionCache;
 std::shared_ptr<ExpansionCache> makeExpansionCache();
 
 /// The expanded graph of the closure code `code` with `captures` captured values. The capture
-/// ports are the code's closure ports when it has that many, and otherwise the ports past its
-/// declared `with` parameters (a code that was parameterized by a direct call, whose captures
-/// travel as trailing `with` arguments). Answers nullptr and sets `why` to the refusal's reason
-/// word when the code cannot be expanded (a lifted code, a code whose captures are not named by any
-/// port, or a code that calls itself -- a recursive call names the code, not its expansion).
+/// ports are the code's capture ports, in capture order. Answers nullptr and sets `why` to the
+/// refusal's reason word when the code cannot be expanded (a lifted code, a code whose captures are
+/// not named by any port, or a code that calls itself -- a recursive call names the code, not its
+/// expansion).
 const ClosureExpansion *expandedClosureCode(
     TransposeState &state, const rt::GCGraph *code, size_t captures, std::string &why);
 

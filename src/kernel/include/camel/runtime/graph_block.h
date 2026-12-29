@@ -64,10 +64,9 @@
  * doubles); tags 3 and 4 an array (its rank, its extents, then for 3 the byte count and the compact
  * element bytes, for 4 one value per element); tag 5 a tuple or tag 6 a struct (one value per
  * member, read by the member type); tag 7 a function value (version 3.3): the index of the graph's
- * reference entry that holds the graph the value names, then the local type index of the value's
- * closure tuple (0 for no closure); a non-zero closure index is followed by one value per closure
- * member, read by the member type, and version 3.3 writes no non-empty closure (its encoder does
- * not carry the captured values). A value of an object type nested in another is written the same
+ * reference entry that holds the graph the value names, then the closure type index, which is 0: a
+ * function constant carries no captured values, and a non-zero closure index refuses the load. A
+ * value of an object type nested in another is written the same
  * way, by its member's or element's type. The target of a function value is the graph of the
  * reference entry: a graph the encoder named by value, never by name and never outside the unit,
  * because a value's graph has to be bound when the value is built and the names of a unit's
@@ -92,8 +91,9 @@
  * type table cannot name; an open function type is one, because the table names a function type by
  * its closed, interned form. Loading refuses the same non-executable state, an object constant of
  * a type the format does not encode, an external reference, a missing local reference, a by-name
- * function constant whose key the resolver does not know, and a function value whose target is not
- * bound yet and whose loader offers no deferral. A load that offers a deferral
+ * function constant whose key the resolver does not know, a function value whose closure type
+ * index is not 0, and a function value whose target is not bound yet and whose loader offers no
+ * deferral. A load that offers a deferral
  * (`deferFunctionTarget`) stops before it binds anything and answers `deferred` when a function
  * value names a target the target program does not hold yet, so the caller can load the block
  * again once more graphs are bound. A by-name function constant whose key the resolver knows but
@@ -167,7 +167,7 @@ struct GraphBlockEncodeContext {
     /// value made by value), or a reason the value cannot be written. The block encoder looks the
     /// value up among the graph's reference entries by value (a value with no name: an entry that
     /// holds the target graph) or by name (a value with a name: a by-name entry with that name and
-    /// the static role), and a closure with members refuses the encoding (version 3.4 writes no
+    /// the static role), and a closure with members refuses the encoding (this format writes no
     /// capture values). Empty, or false for a value, refuses every non-null function constant of
     /// the static area; a slot with no value stays an empty slot.
     std::function<bool(
