@@ -1273,3 +1273,5 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 - 读数（-Changed，枝尖 4e52cabaab、底 93baa30a91）：total 4991 / pass 4925 / fail 54 / skip 12，49 NEW 对 394 表；49 NEW 全是底红（同树 A/B：revert 10 个 src 文件回 93baa30a91，38+6+5+5 条复现；本枝新增红 0）；其 10 条计划全 PASS，function_value_behind_a_projection 换底后自绿；剩 5 条属 394 表旧红。AST 6560/0 stale、traces/guards 绿、gate-static 只 1141 的 doc snippet + inline_argument_effect 底红。
 - 规则 29：无旧期望改动，全为新增用例（8 个新用例 + 1 计划 + ast_hashes）；规则 30：functionTypeFillsDefaults 单一落点、recordValueArgumentPosition 取代 recordGenericWithArgumentPosition。
 - 排批 32（批 31 是 1158 revert）；等 1158 落点换底再跑一次 -Changed，绿了报一句。
+
+## 2026-12-29T22:47+08:00 关卡 C-1216-1114（b280f29c10）：落 b280f29c101c（批 32；397 读数 0 新红 0 新崩）；6.1 默认值补齐普通与 with 同一条、rewrite 三例四后端绿、无默认值点名拒绝等各一例；规则 29/30。
