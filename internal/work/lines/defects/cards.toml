@@ -47,8 +47,8 @@ done = "prl_jit 跨图 callee 故障 3 探针绿（caller 余下工作保留）�
 
 [[card]]
 id = "C-1216-1183"
-do = "slow 层 framed.faults 的 isolated/index/rem/div/compiled 25 格：try 接不住 Maximum recursion depth（framed_faults.cml:38:44；nvm/fvm 同错）；期望 kind 得 MaxRecursionDepthExceeded 并被 catch。"
-done = "各例 6 后端（nvm/fvm/jit/prl/prl_jit/inline_jit）按期望得 kind/FAULT、try 接住递归上限；.depth 语义不变；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
+do = "slow 层 framed.faults 的 25 格按 0.3.0 文档迁移：规范「资源极限不转换」（principles 3.6、errors §6），旧期望过期；删 case:58 的 try{depth} 行与 plan isolated 的 MaxRecursionDepthExceeded 行。"
+done = "framed.faults 25 格 6 后端按新期望绿、depth 语义不变；规则 29 逐条列旧/新/依据；guards/AST/traces、树净/枝尖/底/merge-tree。"
 
 [[card]]
 id = "C-1216-1184"

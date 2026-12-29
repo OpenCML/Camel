@@ -2490,3 +2490,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - **1184 优先于 1178**（具名函数当形参直接 SIGABRT、lambda 却对，普通写法就崩）：先看 `captures.cpp:117` 为什么只对具名函数成立，具名与 lambda 当实参应走同一条路；若与 1123「在提升前把已知函数的调用特化掉」同一处，就等 1123 落了再复测、别修两遍。
 - 派：lane-reds-448 改绑 **1184**（`lane/C-1216-1184-named-param-jvp`，先做）→ 再 1178 三例探查；lane-moved-witness 提供 1123 枝/tree sha 与改法要点。
 - 1128 照编完（D-1230-28：构建活着、在最后收集步）。
+
+## 2026-12-30T04:18+08:00 C-1216-1183 改判：不是运行期缺陷，是 framed.faults 的旧期望过期（按 0.3.0 文档迁移）
+- lane-p6-audit 撞墙先报（未动码）：规范 **「资源极限不转换」**——principles 3.6「try { … } 把块里产生的故障变成错误值：… 资源极限不转换，因为取决于机器与配置，转换违反红线第 4 条」、errors.cn.md §6 同句、design/evaluation/errors 同；代码已按规范（`runtime.cpp#isIsolatableFault` 对 `MaxRecursionDepthExceeded` return false、`fault_isolation.h`）；六后端同点 38:44 终止、`framed.faults.depth` 4/4 PASS 正是规范行为。
+- 溯源：`framed_faults.cml:58` 的 `try { depth(xs, 5000) }` 来自 12-10 `efd10fb97943`（attempt→try）与 10-13 `7223b122601`；当时旧文没写资源极限排除；「资源极限不转换」随 0.3.0 文档换树 `6d0d14c63f`（12-28）进文 → 用例期望过期（案先于文），属期望错。
+- **裁定**：C-1216-1183 改判为**期望迁移**（已改卡面）：① case 删第 58 行 `println(kind(try { depth(xs, 5000) }))`（depth 未捕获诊断仍由 `FAULT=depth` 分支与 `framed.faults.depth` 钉住 38:44）；② plan `framed.faults.isolated` 的 `expect_stdout_starts_with` 去 `MaxRecursionDepthExceeded` 行、desc 去旧词；③ 其余条目不动；预期 25 格转绿。规则 29 逐条列旧/新与依据（0.3.0 换树 `6d0d14c63f` + principles 3.6 + errors §6）。若真要 `try` 接住递归上限则是改语义（要同步改 principles/errors/design/代码并需语言作者/决策者明令），车道不做；已报决策者备推翻。
