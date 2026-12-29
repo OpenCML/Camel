@@ -5,6 +5,6 @@ done = "G5 二分到引入提交；修法一处（不双判）；点名前后读
 
 [[card]]
 id = "C-1216-1114"
-do = "写明了函数类型的位置用默认值补齐声明的函数多出来的形参（docs/reference/expressions.cn.md 6.1，普通与 with 同一条）：检查器定出补哪些并记录，建图照记录造函数值，与手写转发 lambda 同一种图；重载先取不补就合的。rewrite.cml 三例（fixpoint<simplify, 8>、optional<simplify>、first<simplify, simplify>）由此转绿，文字不改。"
+do = "写明了函数类型的位置用默认值补齐声明的函数多出来的形参（docs/reference/expressions.cn.md 6.1，普通与 with 同一条）：检查器定出补哪些并记录，建图照记录造函数值，与手写转发 lambda 同一种图；重载先取不补就合的。rewrite.cml 三条示例由此转绿，文字不改。"
 done = "参考 6.1 的例子与三条 @example 四后端成立；没有默认值的点名拒绝、let g = scale 类型不变、类型参数位置不补，各一例；gate-static 13/13；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 after = ["C-1216-1086"]
