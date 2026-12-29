@@ -542,3 +542,6 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 - 1084 的 `-Check all` 旧 `check-node-kind-switch` 显示 `948 unit(s) to read, 8 at a time`（08:33:33 起；08:52 只 `read 132 of 948`，约 9 s/单元，40 分钟 timeout）；`clang-syntax` units=406 seconds=345.1 mode=changed（无 `widened=` 字段：406 是 graph.h/program.h/encode.h 依赖收窄后的真实数——决策者已更正其判断，不需修）。
 - 决策者令（D-1229-100）：只结束该检查进程，不整趟 -Cancel。已核父链 `node 3954859` ← `timeout 3954854` ← `run.sh` 1541718（run `57880-20261229080932`，1084）← sshd；TERM 8 个 clang-23 与 node；`exit=143`，原文停在 `read 132 of 948 unit(s)`；随后 `--- check layer-symbols`。全机仅此一趟卡在旧脚本步。
 - 批 21（1097）落点后将起批 22（1103+1101）；1084 读数出来另报。
+
+## 2026-12-29T10:20+08:00 1084 收列批 24；1087 → lane-exec-unify（after 1084；先只读清单）
+- **1084 交回**收下（基 14733a1365 落后 65、merge-tree `7e8c68f11d`、上游未碰 10 文件、9 红在 389/391 表 → 不换底不重读），列批 24（pin `8cd50c9df8`）；unbind 被拒（占 function-value 常驻线 1 名额）→ 直接换卡 **C-1216-1087**（dev，lane `lane/C-1216-1087-rule-tags-by-name`，worktree `jvp-split-forward-rules`）：kGraphRefRule 按值→按名、程序侧按名解析、草稿存规则名、role 区分、约 20 处、守卫显式报错；1084 落点前先只读清单，码等 1084 落点；读数 391 表。1118 两笔：第一笔落 `3bc94babfb20`、第二笔 `956efdeeca` 进批 24；1118 卡在第二笔落点关。
