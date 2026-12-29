@@ -1247,3 +1247,6 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 
 ## 2026-12-29T17:52+08:00 新卡 C-1216-1147（lane-kernel-tidy，D-1229-145）：两条确定性红接着做＋stw 改法；四超时不开卡
 - 1139 已关（0 提交读数）；D-145：① compile_bench.smoke 7 行逐行判真多做/口径变；② calls_remain=82 读 755fe0a631/300e313fb2 与增长预算代码，批 28（1134 修）落地后在那棵树点名重跑再谈归因、不起二分；③ stw_give_up_escalates 改按次数/可控让步触发，不依赖墙钟、不加时限不放宽；凡改期望须列规则 29。四超时不开卡，下一趟日跑再看。排 1145、1146 之后，不抢批 28。
+
+## 2026-12-29T17:58+08:00 新卡 C-1216-1148：1143 残件＝benchmark 时钟单位漂移（不并入 1143）
+- lane-fact-layer 报：标签/循环已修完；剩 c2_timed.cml 1 错、c2_cuda.py 10 生成源、transformer 2 生成源仍把 time::timed/now()（自 3f273c763a0d 返回秒 float）当纳秒整数（start_window(setup_ns:int)、durations:int[]、C2_READY/C2_NS/HOTSPOT_NS 驱动 int(payload)/int(HOTSPOT_NS)）。裁：不并入 1143（单位约定+驱动解析要一起改，且与 1140/hotspot、measure_cli_matrix hotspot-gpu 相撞）；开 1148 收残件；1143 交「标签/循环已修，剩 1 错＝时钟漂移，点名位置」，measure_cli_matrix hotspot-gpu 5 TagUndeclared 待 1140 落点后复查。
