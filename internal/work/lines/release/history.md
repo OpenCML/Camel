@@ -1347,3 +1347,9 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **399**（pin `4f248b5d3d`、02:18:38 起）：层读数 `total 10482 / pass 10381 / fail 39 / skip 58 / not comparable 4 / re-run 28 / passed 28`；`newCrashes=0`；**新红 1**＝`compile.module_cache_array_read/array_read.cold_and_warm`（1129 批新用例，卡表无行）→ 开 **C-1216-1180** 并加卡表行；**未发布**（develop 仍 `b280f29c101c`）。399 对 **397 表**（398 未发布不算 baseline；工具原句 `promotion 398 is not a baseline: its record names no develop it pushed`）；398 的 jit 那条在 399 已不在红表（重跑修正生效）。
 - **1173**：快车道落 `3ad13035d192`（base `a5016fb1a7`，`--no-build --atomic --push`，merged 1 skipped 0，builds 0，total 377.9 s；`is-ancestor ce7b910499` rc=0；自测全绿含 `check-tail 68 s`；树净）；卡 C-1216-1173 关。
 - 下一趟 **400**：起在届时尖（含批 38 `a6f0622670`＋1129＋1173 `3ad13035d192`）；红按 397 表比，新红看是否都落卡表（array_read 已认领）。
+
+## 2026-12-30T03:36+08:00 fsh-dev 快车道落 1311b6b727；400 起在 4c9bcfe2ea；1174 排编译位最前（D-1230-25）
+- **fsh-dev 快车道**：`1311b6b727`（Merge fsh-dev into integration；含 `eb731d3c8e`，2 文件只是 test/cases+test/plans 的 array_read 用例）→ 1180 的修已进尖。
+- **400**：起在届时尖 `4c9bcfe2ea`（含 fsh-dev、1180 卡表行），`--publish`，对 397 表比；**起跑后不碰**；399 记录（未发布）由 merge-seat-2 补进尖。
+- **D-1230-25**：1180 由决策者修（不是代码错；用例读二进制记录方式），lane-loop-delivery 不接、回 1040；1174 排编译位最前（lane-rule-engine-b 立即起 1174 编译、1120 整理不占编译位）。
+- 1167 run 4（109/112，3 条 prl_jit 跨图 callee 既坏）→ 甲：3 条加 known_fail、开 **C-1216-1181**；两合并批队列：批 40 = 1150+1151。
