@@ -647,8 +647,9 @@ camel::core::type::StableTypeContext Builder::stableTypeContext() const {
                 unit);
         }
     }
-    camel::core::type::StableTypeContext context;
-    context.named = [unitsByIdentity = std::move(unitsByIdentity)](
+    const camel::core::context::context_ptr_t context = context_;
+    camel::core::type::StableTypeContext reading;
+    reading.named = [unitsByIdentity = std::move(unitsByIdentity), context](
                         bool isEnum,
                         std::string_view moduleIdentity,
                         std::string_view name,
@@ -669,6 +670,18 @@ camel::core::type::StableTypeContext Builder::stableTypeContext() const {
             declared = found->second;
         } else if (const auto exported = unit->module->getExportedType(reference)) {
             declared = *exported;
+        }
+        if (declared == nullptr && context != nullptr) {
+            // A type a unit's record leaves to its text has no declaration yet (units.cn.md 6):
+            // the one ask the type lookup makes (the export table's type hook), then the unit's
+            // types again. A module whose record declares its types already answers above.
+            context->programExports().askMissingType(*unit->module, reference);
+            if (const auto again = unit->typeDecls.find(reference);
+                again != unit->typeDecls.end()) {
+                declared = again->second;
+            } else if (const auto exported = unit->module->getExportedType(reference)) {
+                declared = *exported;
+            }
         }
         if (declared == nullptr) {
             detail = std::format("module '{}' declares no type '{}'", moduleIdentity, name);
@@ -736,7 +749,7 @@ camel::core::type::StableTypeContext Builder::stableTypeContext() const {
         }
         return camel::core::type::StructType::get(structType->decl(), args);
     };
-    return context;
+    return reading;
 }
 
 std::vector<camel::runtime::GraphId> Builder::declaredFunctionGraphs(const ModuleUnit &unit) const {
@@ -1361,6 +1374,21 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
         carried != program_->catalogueTypeTables_.end()) {
         info.interfaceTypes->adopt(carried->second);
         program_->catalogueTypeTables_.erase(carried);
+    }
+    // A unit whose declaration rows are still pending (a unit of types and generic functions)
+    // froze the interface its record states: its rows are that interface's declaration surface,
+    // and the record's declared interface is the one the unit has until a lookup reads them
+    // (units.cn.md 6). The interface, its fingerprint and the row count are the record's; none of
+    // the rows was parsed from the record's catalogue here.
+    if (const auto pending = program_->pendingDeclaredInterfaces_.find(unit.module.get());
+        pending != program_->pendingDeclaredInterfaces_.end()) {
+        info.declaredInterfaceFingerprint = pending->second.fingerprint;
+        info.declaredInterfaceBytes       = pending->second.bytes;
+        info.declaredReady                = true;
+        info.declarationsTotal            = pending->second.rows;
+        info.declarationsParsed           = 0;
+        info.declaredDetail.clear();
+        return;
     }
     camel::compile::cache::UnitInterface declaredIface;
     std::string declaredDetail;
@@ -2262,7 +2290,8 @@ bool parseCatalogueSlices(
     const camel::core::module::module_ptr_t &module, const std::vector<CatalogueRow> &rows,
     const std::vector<std::size_t> &rowOrder, std::vector<CatalogueSlice> &slices,
     std::vector<camel::parse::ast::node_ptr_t> &asts,
-    const std::function<void(const char *, const std::string &)> &miss) {
+    const std::function<void(const char *, const std::string &)> &miss,
+    const char *parsePhase = "parse") {
     const auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
     if (context == nullptr || module == nullptr || user == nullptr ||
         user->diagnostics() == nullptr) {
@@ -2439,7 +2468,7 @@ bool parseCatalogueSlices(
     }
     asts.clear();
     {
-        camel::utils::phase::Scope parseScope("parse", module->name());
+        camel::utils::phase::Scope parseScope(parsePhase, module->name());
         const auto diagnostics = std::make_shared<camel::core::error::Diagnostics>(
             module->name(),
             diagPath,
@@ -3720,6 +3749,32 @@ void Builder::checkInterfaceAuxFacts(const ModuleUnit &unit) {
         gaps.size());
 }
 
+namespace {
+
+/// The rows of a unit's record that state its declaration in text, and the declaration made from
+/// them on the first lookup of a name they hold (the pending store, units.cn.md 6). A unit
+/// declared from its record without those rows fills this when it reads the record; the first
+/// lookup of a name one of them holds builds the unit's declaration from its own text, once.
+struct PendingUnits {
+    struct Unit {
+        /// The rows the record leaves to the unit's text, in record order.
+        std::vector<CatalogueRow> rows;
+        /// The names the rows hold, as written.
+        std::unordered_set<std::string> names;
+        /// The names the rows export, in record order.
+        std::vector<std::string> exports;
+        /// The declaration check and its cleanup, kept from the record read: the check answers
+        /// whether the checker accepts the declarations it is handed, with diagnostics of its own.
+        std::function<bool(camel::compile::gct::Tree &)> check;
+        std::function<void()> clearCheck;
+        bool built    = false;
+        bool building = false;
+    };
+    std::unordered_map<const camel::core::module::Module *, Unit> units;
+};
+
+} // namespace
+
 void Builder::installPendingHook() {
     if (program_ == nullptr || program_->exports_ == nullptr) {
         return;
@@ -3741,21 +3796,181 @@ void Builder::installPendingHook() {
                 builder->ensurePending(module, name);
             }
         });
+    // A type is read from a module's exported types, not from these tables: a lookup that finds
+    // no type asks the same one entry through the export table and reads again.
+    program_->exports_->setMissingTypeHook(
+        [weak](const camel::core::module::Module &module, const Reference &ref) {
+            if (const std::shared_ptr<Builder> builder = weak.lock(); builder != nullptr) {
+                builder->ensurePending(module, ref.toString());
+            }
+        });
 }
 
 void Builder::ensurePending(const camel::core::module::Module &module, const std::string &name) {
-    // A unit declared from its record so far declares every row its record states as facts; a
-    // row the record states no facts of is where the pending store is filled, and a name it
-    // holds is made here. No unit holds one yet, so every lookup answers from the declarations
-    // the record declared.
-    (void)module;
-    (void)name;
+    if (program_ == nullptr || context_ == nullptr || program_->pendingUnits_ == nullptr ||
+        !cacheEntryCompiling_) {
+        return;
+    }
+    auto &store     = *static_cast<PendingUnits *>(program_->pendingUnits_.get());
+    const auto held = store.units.find(&module);
+    if (held == store.units.end()) {
+        return;
+    }
+    PendingUnits::Unit &pending = held->second;
+    // A name the pending rows do not hold is a name the unit does not declare; a unit whose rows
+    // were read already, and one being read now (a lookup of its own rows during that read),
+    // answers from what its declaration holds.
+    if (pending.built || pending.building || !pending.names.contains(name)) {
+        return;
+    }
+    const auto slot = program_->units_.find(&module);
+    if (slot == program_->units_.end() || slot->second == nullptr ||
+        slot->second->tree == nullptr) {
+        return;
+    }
+    ModuleUnit &unit = *slot->second;
+    Builder &target  = builderFor(unit);
+    if (&target != this) {
+        target.ensurePending(module, name);
+        return;
+    }
+    // The rows are read once, the unit's source once: the first lookup of any name they hold
+    // declares them all (an overload group is read whole, and its declarations name one
+    // another). The store's guard lets a lookup made while the rows are being declared through.
+    struct Reading {
+        PendingUnits::Unit &pending;
+        ~Reading() { pending.building = false; }
+    } reading{pending};
+    pending.building           = true;
+    const std::string unitName = module.name();
+    // The read is charged to its own phase and counters, not to the unit's declaration: a hit
+    // unit parses, lowers, checks and declares nothing unless a name its record left pending is
+    // asked for, and then the read is the separate `cache.pending` row.
+    camel::utils::phase::Scope pendingScope("cache.pending", unitName);
+    // The rows are read in the order their spans stand in the source, as the rows path orders
+    // them: a type a declaration names is made before the declaration that names it.
+    std::vector<std::size_t> sourceOrder(pending.rows.size());
+    for (std::size_t i = 0; i < sourceOrder.size(); ++i) {
+        sourceOrder[i] = i;
+    }
+    std::sort(
+        sourceOrder.begin(),
+        sourceOrder.end(),
+        [&](const std::size_t left, const std::size_t right) {
+            if (pending.rows[left].start != pending.rows[right].start) {
+                return pending.rows[left].start < pending.rows[right].start;
+            }
+            if (pending.rows[left].end != pending.rows[right].end) {
+                return pending.rows[left].end < pending.rows[right].end;
+            }
+            return left < right;
+        });
+    // The one reading of "a pending row does not read back": the lookup that asked is answered
+    // from the unit as it was declared, the miss is counted by the stage and the reason
+    // (`cache.miss.pending.<reason>`), and the reason is logged.
+    bool read = false;
+    std::string why;
+    std::string missKey = "read";
+    auto miss           = [&](const char *reason, const std::string &detail) {
+        why     = std::string(reason) + ": " + detail;
+        missKey = reason;
+    };
+    std::vector<CatalogueSlice> parsedSlices;
+    std::vector<camel::parse::ast::node_ptr_t> slicesAst;
+    read = parseCatalogueSlices(
+        context_,
+        unit.module,
+        pending.rows,
+        sourceOrder,
+        parsedSlices,
+        slicesAst,
+        miss,
+        "cache.pending.parse");
+    if (read) {
+        std::vector<camel::parse::ast::node_ptr_t> slices;
+        slices.reserve(slicesAst.size());
+        for (auto &ast : slicesAst) {
+            slices.push_back(std::move(ast));
+        }
+        try {
+            read = camel::compile::gct::Builder(context_, unit.module)
+                       .buildSlicesInto(*unit.tree, slices, pending.exports, unit.diags);
+        } catch (const camel::core::error::BuildAbortException &) {
+            read = false;
+        }
+        if (!read) {
+            why     = "gct: the slices do not lower";
+            missKey = "gct";
+        }
+    }
+    if (read) {
+        // The checker rejected the declarations read from the rows: the unit keeps the
+        // declaration it was given, its names are dropped and the reason is logged. A source
+        // that changed under a record is the one way here; the unit is not declared from it.
+        const auto dropCheck = [&](const char *reason, const char *detail) {
+            if (pending.clearCheck) {
+                pending.clearCheck();
+            }
+            program_->nameTable_.release(module);
+            why     = std::string(reason) + ": " + detail;
+            missKey = reason;
+            read    = false;
+        };
+        try {
+            rebuildNamesInPlace(unit.module, *unit.tree);
+            if (pending.check && !pending.check(*unit.tree)) {
+                dropCheck(
+                    "check",
+                    "the checker does not accept the declarations read from the rows");
+            } else {
+                declarePendingUnit(unit.module, unit);
+            }
+        } catch (const camel::core::error::BuildAbortException &) {
+            dropCheck("check", "the declarations read from the rows report an abort");
+        } catch (const camel::core::error::Diagnostic &) {
+            dropCheck("check", "the declarations read from the rows report a diagnostic");
+        }
+    }
+    pending.built = true;
+    if (read) {
+        // The rows stand in the unit's tree now: the hit row counts them parsed (`decls=K/M`).
+        if (const auto cacheUnit = program_->cacheUnits_.find(&unit);
+            cacheUnit != program_->cacheUnits_.end()) {
+            cacheUnit->second.declarationsParsed = pending.rows.size();
+        }
+    }
+    camel::utils::phase::count("cache.pending.units", 1);
+    if (read) {
+        camel::utils::phase::count("cache.pending.rows", pending.rows.size());
+        std::size_t templates = 0;
+        for (const CatalogueRow &row : pending.rows) {
+            if (row.kind == "generic") {
+                ++templates;
+            }
+        }
+        camel::utils::phase::count("cache.pending.templates", templates);
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' reads its {} pending declaration row(s) ({}) on the first lookup of '{}'.",
+            unitName,
+            pending.rows.size(),
+            std::to_string(templates) + " template(s)",
+            name);
+    } else {
+        noteCacheMiss("pending", missKey);
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' keeps its record's declaration: its pending rows do not read back ({}).",
+            unitName,
+            why);
+    }
 }
 
 bool Builder::declareUnitBeforeParse(
     const camel::core::module::module_ptr_t &module,
     std::unique_ptr<camel::compile::gct::Tree> &tree,
     const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
+    const std::function<bool(camel::compile::gct::Tree &)> &declarationCheck,
     const std::function<void()> &clearCheck) {
     tree.reset();
     if (module == nullptr || program_ == nullptr || context_ == nullptr || !cacheEntryCompiling_ ||
@@ -3803,7 +4018,13 @@ bool Builder::declareUnitBeforeParse(
                           reading.body.graphs.empty() && !record.declaredInterface.empty() &&
                           !record.declaredInterfaceFingerprint.empty();
     if (!tagsOnly) {
-        return declareUnitFromCatalogueFacts(module, reading, tree, typeCheck, clearCheck);
+        return declareUnitFromCatalogueFacts(
+            module,
+            reading,
+            tree,
+            typeCheck,
+            declarationCheck,
+            clearCheck);
     }
     camel::compile::cache::UnitInterface declared;
     std::string why;
@@ -3821,14 +4042,17 @@ bool Builder::declareUnitBeforeParse(
     }
     if (!declared.entries.empty() || !declared.templates.empty() ||
         !declared.declarations.rows.empty() || !declared.declarations.inferred.empty()) {
-        noteCacheMiss("tags", "catalogue");
-        CAMEL_LOG_INFO_S(
-            "Module",
-            "Module '{}' is not declared from its record: the record's catalogue states "
-            "declarations ({} row(s)).",
-            module->name(),
-            declared.declarations.rows.size());
-        return false;
+        // The record's catalogue states declarations: the rows state them as facts, or the type
+        // functions and generic functions among them are left to the unit's text and read when a
+        // lookup holds one of their names (units.cn.md 6). The facts path decides which, from the
+        // rows; only the tag-only shape is settled here.
+        return declareUnitFromCatalogueFacts(
+            module,
+            reading,
+            tree,
+            typeCheck,
+            declarationCheck,
+            clearCheck);
     }
     auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
     if (user == nullptr) {
@@ -3983,19 +4207,6 @@ bool enumShapeOfFactWord(char word, camel::core::type::VariantShape &shape) {
     }
 }
 
-/// The rows of a unit's record that state its declaration in text, and the lookups that have
-/// made a declaration from one of them so far: by module, the rows in record order with the
-/// names each holds and whether that name's declaration has been made (the pending store,
-/// units.cn.md 6). A unit declared from its record fills this when it reads the record; a name a
-/// lookup misses is answered from the row its text makes, once.
-struct PendingUnits {
-    struct Row {
-        CatalogueRow row;
-        bool built = false;
-    };
-    std::unordered_map<const camel::core::module::Module *, std::vector<Row>> rows;
-};
-
 } // namespace
 
 bool Builder::declareUnitFromCatalogueFacts(
@@ -4003,6 +4214,7 @@ bool Builder::declareUnitFromCatalogueFacts(
     const camel::compile::cache::UnitCacheReading &reading,
     std::unique_ptr<camel::compile::gct::Tree> &tree,
     const std::function<bool(camel::compile::gct::Tree &)> &typeCheck,
+    const std::function<bool(camel::compile::gct::Tree &)> &declarationCheck,
     const std::function<void()> &clearCheck) {
     using namespace camel::compile::cache;
     if (module == nullptr || program_ == nullptr || context_ == nullptr || !cacheEntryCompiling_ ||
@@ -4076,6 +4288,7 @@ bool Builder::declareUnitFromCatalogueFacts(
     // then a value, an operator, a pass, a generic function and a type.
     std::vector<std::string> pendingKinds;
     std::size_t pendingRowCount = 0;
+    std::vector<CatalogueRow> pendingRows;
     const auto kindKey          = [](const std::string &kind) -> const char          *{
         if (kind == "function") {
             return "pending-function-body";
@@ -4103,12 +4316,18 @@ bool Builder::declareUnitFromCatalogueFacts(
             pendingKinds.emplace_back(key);
         }
     };
+    // The row a lookup may read later: its declaration is read from its own text then, so the
+    // row is kept in the pending store with the others (units.cn.md 6).
+    const auto holdPending = [&](const CatalogueRow &row, const char *key) {
+        pending(key);
+        pendingRows.push_back(row);
+    };
     const auto pendingRow = [&](const CatalogueRow &row) -> bool {
         const char *key = kindKey(row.kind);
         if (key == nullptr) {
             return false;
         }
-        pending(key);
+        holdPending(row, key);
         return true;
     };
     const auto pendingKey = [&]() -> const char * {
@@ -4164,7 +4383,7 @@ bool Builder::declareUnitFromCatalogueFacts(
             }
             if (!row.hasSig || row.sigIndex == 0 || row.sigIndex > typeTable.size() || row.hasUri ||
                 row.hasArity || row.hasWith || !plainFacts(row)) {
-                pending("pending-function-body");
+                holdPending(row, "pending-function-body");
                 continue;
             }
             if (row.hasImpl) {
@@ -4219,7 +4438,7 @@ bool Builder::declareUnitFromCatalogueFacts(
                 if (form != "type" && form != "none") {
                     return decline(where + " has export form '" + form + "'", "row");
                 }
-                pending("pending-type");
+                holdPending(row, "pending-type");
                 continue;
             }
             const int shapes = (row.hasStruct ? 1 : 0) + (row.hasEnum ? 1 : 0) +
@@ -4239,7 +4458,7 @@ bool Builder::declareUnitFromCatalogueFacts(
                 if (form != "value" && form != "none") {
                     return decline(where + " has export form '" + form + "'", "row");
                 }
-                pending("pending-value");
+                holdPending(row, "pending-value");
                 continue;
             }
             if (!row.hasValue || !row.hasType || row.hasSig || row.hasUri || row.hasArity ||
@@ -4255,13 +4474,13 @@ bool Builder::declareUnitFromCatalogueFacts(
                 // A pass is a declaration with a condition (`when is_function::<F>()`); the row
                 // states its rule's facts but no condition, so the declaration is read from its
                 // text.
-                pending("pending-pass");
+                holdPending(row, "pending-pass");
                 continue;
             }
             if (!row.hasFacts || row.uri.empty() || row.uri.find('*') != std::string::npos ||
                 row.uri.find(' ') != std::string::npos || row.sigIndex == 0 ||
                 row.sigIndex > typeTable.size() || !plainFacts(row)) {
-                pending("pending-operator");
+                holdPending(row, "pending-operator");
                 continue;
             }
             // A rule is asked its signature with no declaration table to resolve a named type
@@ -4287,14 +4506,24 @@ bool Builder::declareUnitFromCatalogueFacts(
             // A generic function's declaration is its template, which the type check makes from
             // the declaration: the row states no facts, the template is made where the name is
             // first asked for.
-            pending("pending-generic");
+            holdPending(row, "pending-generic");
             continue;
         } else {
             return decline(where + " states its declaration in text", "row");
         }
         rows.push_back(std::move(row));
     }
-    if (pendingRowCount != 0) {
+    // A unit whose rows are all types and generic functions (types.cml: the type functions and
+    // the type predicates, written as generic functions) declares no value, function or rule and
+    // builds no graph. It is declared from the record with those rows left pending, and the
+    // first lookup of a name they hold reads them (units.cn.md 6). A unit with any other pending
+    // row is still declared from its rows or source.
+    const bool typesOnlyPending =
+        rows.empty() && pendingRowCount != 0 &&
+        std::all_of(pendingRows.begin(), pendingRows.end(), [](const CatalogueRow &row) {
+            return row.kind == "type" || row.kind == "generic";
+        });
+    if (pendingRowCount != 0 && !typesOnlyPending) {
         return decline(
             "the unit's record leaves " + std::to_string(pendingRowCount) +
                 " declaration row(s) to the unit's text",
@@ -4303,12 +4532,16 @@ bool Builder::declareUnitFromCatalogueFacts(
     // Facts the rows above do not state: a fact read off a declaration whose row states its
     // declaration as facts (a result type or effect summary the body inferred) or the templates
     // a type check made from generic declarations. A unit whose rows accounted for every one of
-    // them is answered by the rows; one that keeps any is declared from its source.
-    if (!declared.declarations.inferred.empty()) {
-        return decline("the record carries inferred facts", "inferred");
-    }
-    if (!declared.templates.empty()) {
-        return decline("the unit declares generic templates", "templates");
+    // them is answered by the rows; one that keeps any is declared from its source. The
+    // templates and facts a types-only unit's generic functions have are read with their pending
+    // rows, so they are not a reason to decline.
+    if (!typesOnlyPending) {
+        if (!declared.declarations.inferred.empty()) {
+            return decline("the record carries inferred facts", "inferred");
+        }
+        if (!declared.templates.empty()) {
+            return decline("the unit declares generic templates", "templates");
+        }
     }
     // A kernel fact names a rule of a body-less declaration of the unit: the record's operator
     // rows state that rule, so a row whose kernel they do not name is not one this read can
@@ -4333,7 +4566,7 @@ bool Builder::declareUnitFromCatalogueFacts(
                 "row");
         }
     }
-    if (functionRows == 0) {
+    if (functionRows == 0 && !typesOnlyPending) {
         return decline("the unit declares no function", "no-function");
     }
     if (record.functionGraphs != functionRows) {
@@ -4929,7 +5162,13 @@ bool Builder::declareUnitFromCatalogueFacts(
             return decline("the record's tag or resource facts do not read back: " + auxWhy);
         }
     }
-    program_->catalogueFactModules_.insert(module.get());
+    // A unit whose record leaves rows to its text is not a unit of facts only: its tree carries
+    // those declarations once a lookup reads them, so a program that declares the unit again
+    // from its tree builds it from them (a types-only unit's body is the empty one). Only a unit
+    // whose every declaration is the record's facts has no declaration text at all.
+    if (!typesOnlyPending) {
+        program_->catalogueFactModules_.insert(module.get());
+    }
     program_->catalogueFactRows_[module.get()]   = declared.declarations.rows;
     program_->catalogueTypeTables_[module.get()] = typeTable;
     if (!operatorFacts.empty()) {
@@ -4969,13 +5208,81 @@ bool Builder::declareUnitFromCatalogueFacts(
         }
         return decline("the checker does not accept the declarations read from its facts", "check");
     }
+    std::size_t pendingRowCountKept = 0;
+    if (typesOnlyPending) {
+        // The rows the record leaves to the unit's text (units.cn.md 6): the unit is declared
+        // without them and the first lookup of a name one of them holds reads them. The
+        // interface the record states is the one the unit freezes: its rows are the declaration
+        // surface, so a cache read answers from the record until a lookup makes the rows.
+        PendingUnits::Unit pendingUnit;
+        pendingUnit.rows    = std::move(pendingRows);
+        pendingRowCountKept = pendingUnit.rows.size();
+        // The rows stand in the source's order, as the rows path puts its slices back where the
+        // source wrote them: the names the unit exports are read in that order, and the lookup
+        // reads the rows in it too.
+        std::vector<std::size_t> sourceOrder(pendingUnit.rows.size());
+        for (std::size_t i = 0; i < sourceOrder.size(); ++i) {
+            sourceOrder[i] = i;
+        }
+        std::sort(
+            sourceOrder.begin(),
+            sourceOrder.end(),
+            [&](const std::size_t left, const std::size_t right) {
+                const CatalogueRow &a = pendingUnit.rows[left];
+                const CatalogueRow &b = pendingUnit.rows[right];
+                if (a.start != b.start) {
+                    return a.start < b.start;
+                }
+                if (a.end != b.end) {
+                    return a.end < b.end;
+                }
+                return left < right;
+            });
+        for (const std::size_t i : sourceOrder) {
+            const CatalogueRow &row = pendingUnit.rows[i];
+            for (const std::string &name : row.namesList) {
+                pendingUnit.names.insert(name);
+                if (row.exported(name)) {
+                    pendingUnit.exports.push_back(name);
+                }
+            }
+        }
+        std::vector<CatalogueRow> ordered;
+        ordered.reserve(sourceOrder.size());
+        for (const std::size_t i : sourceOrder) {
+            ordered.push_back(std::move(pendingUnit.rows[i]));
+        }
+        pendingUnit.rows       = std::move(ordered);
+        pendingUnit.check      = declarationCheck;
+        pendingUnit.clearCheck = clearCheck;
+        if (program_->pendingUnits_ == nullptr) {
+            program_->pendingUnits_ = std::make_shared<PendingUnits>();
+        }
+        static_cast<PendingUnits *>(program_->pendingUnits_.get())->units[module.get()] =
+            std::move(pendingUnit);
+        ProgramState::PendingDeclaredInterface declaredInterface;
+        declaredInterface.bytes                            = record.declaredInterface;
+        declaredInterface.fingerprint                      = record.declaredInterfaceFingerprint;
+        declaredInterface.rows                             = declared.declarations.rows.size();
+        program_->pendingDeclaredInterfaces_[module.get()] = std::move(declaredInterface);
+    }
     declareModule(module, *built, user->diagnostics());
     tree = std::move(built);
-    CAMEL_LOG_INFO_S(
-        "Module",
-        "Module '{}' is declared from the {} fact row(s) of its record.",
-        module->name(),
-        rows.size());
+    if (pendingRowCountKept != 0) {
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' is declared from the {} fact row(s) of its record; {} declaration row(s) "
+            "are read when a name they hold is first looked up.",
+            module->name(),
+            rows.size(),
+            pendingRowCountKept);
+    } else {
+        CAMEL_LOG_INFO_S(
+            "Module",
+            "Module '{}' is declared from the {} fact row(s) of its record.",
+            module->name(),
+            rows.size());
+    }
     return true;
 }
 

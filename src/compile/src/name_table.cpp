@@ -468,6 +468,23 @@ void Builder::declareNames(
     program_->nameTable_.adopt(*module, buildModuleNames(*module, tree));
 }
 
+void Builder::rebuildNamesInPlace(
+    const camel::core::module::module_ptr_t &module, const camel::compile::gct::Tree &tree) {
+    if (module == nullptr || program_ == nullptr) {
+        return;
+    }
+    // The table the module already has is the one every lookup holds: the names the tree now
+    // holds are read into it, in place. The unit's table was empty before (its declaration rows
+    // were pending), so no declaration address an earlier reading kept is replaced.
+    std::unique_ptr<camel::compile::name::ModuleNames> fresh = buildModuleNames(*module, tree);
+    if (camel::compile::name::ModuleNames *existing = program_->nameTable_.find(module.get());
+        existing != nullptr) {
+        *existing = std::move(*fresh);
+    } else {
+        program_->nameTable_.adopt(*module, std::move(fresh));
+    }
+}
+
 std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
     const camel::core::module::Module &module, const camel::compile::gct::Tree &tree) {
     using namespace camel::compile::name;
