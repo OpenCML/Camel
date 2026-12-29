@@ -1113,3 +1113,8 @@
 - 1116：声明期试装实测 ≤0.3 ms/程序、≤0.16% → 照 A（见 module-cache 13:40 条）；计数器口径已裁三项（正常命中 0 / 声明回源体命中单列 / 声明体都回源=真未命中）。
 - 1108（lane-p6-audit）：换底 `b966aa4ae9`、丢原 3 个 diag 提交；两支：`532573f39c` kernel（`Program::dependencies()` 按名 callee 经表解析、`graphEdges` 按名 callee 解 kEdgeDecl、holder 收各模块表行 contains 过滤防 own program 抄表拉入源图）、`cbda835686` gir（入口根图 role-0 只留本模块声明、rootModule 传入 encode、无表行命名的子图留下、encode.h/module_source 配套）；1084 已带 BIND 按名+记录依赖按名 → 其 (a) 命名块按 1084 合并不重写、无钩子可删；full fast 等槽中；随后补计数与 `-Changed`。
 - 批 26（1045 单枝）13:14:4x 起（对 `6ebb0f9f02ee`，merge-tree rc=0 树 `2c13bed6beae`，落后 62）。
+
+## 2026-12-29T13:45+08:00 392 发布（no new red）；395 起（pin a91fad4a301c）；391/392 两表逐行同
+- **392**（seat-2，job `20261229-045204-935fe06c`，pin `935fe06ca0`，run `20261229_125211_59240_2c1t`，槽 0，四后端，publish）：`phase done, elapsed 30m54s`（measure 12:52:05→13:21:22；compare 13:21:22；records 13:21:24；publish 13:21:29→13:22:58）；`verdict: no new red`；`10401 cases, 36 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；`[gpu] 0 red, 0 new against promoting 391; 57 of 211 skipped, 6 earlier red(s) not read`；`[unread] feat.tools.cpu_report_termination/runner.timeout_records_the_cpu_of_a_busy_case`；debug compile 479 s；records 4.6 s；SPLIT build 31.1 s/test 399.6 s；gpu-plans exit 0；发布 develop=`935fe06ca0`；tag `promotion/392`；记录自动落 `a91fad4a301c`（父 `5d6514b0ba`+`676d671ebb`；2 files +30/−37；390 退，留 391/392）；`[GPU] waiting` 24 条全 cite 自己的 plan runner `3772823`（自排队）。
+- **395 已令起**：pin 现尖 `a91fad4a301c`（392 记录落点；按 D-1229-103/110 自动钉），基线 `2026-12-29-promotion-392-reds.tsv`，`--publish`，四后端；seat-2 起后报 job/run/pin/槽。
+- **两表**：391（40 failed/4 taken/37 left/1 not read）与 392（36 failed/0 taken/37 left/1 not read）**37 行逐行相同**（仅表头注释不同）→ 车道对 391 表的读数照收，不重读；新基线 392 表。
