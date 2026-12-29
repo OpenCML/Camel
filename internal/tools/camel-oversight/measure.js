@@ -630,9 +630,10 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         })),
         // The newest whole-tree reading (every layer, the slow one included), by the commit that
         // published its record on integration: the fast layer has the promotion's table, and a case
-        // in the slow layer is watched by nothing else.
+        // in the slow layer is watched by nothing else. Only the commit that added a record counts: an
+        // old record retired from the directory is no reading.
         dailyAll: await timed('dailyAll', () => remote(async () => {
-            const at = await git(['log', '-1', '--format=%ct', 'origin/integration', '--', 'internal/reports/*-daily-all.record.json'])
+            const at = await git(['log', '-1', '--diff-filter=A', '--format=%ct', 'origin/integration', '--', 'internal/reports/*-daily-all-*.record.json'])
             return at === '' ? { none: true } : { ageMinutes: Math.round((Date.now() / 1000 - Number(at)) / 60) }
         })),
         // What the other side pushed that has not reached the line the lanes build on: `integration`,
