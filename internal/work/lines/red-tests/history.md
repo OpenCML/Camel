@@ -1242,3 +1242,8 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 
 ## 2026-12-29T13:25+08:00 1114 派 lane-prl-each（after 1086 已落）
 - 1045 交回收下后接 C-1216-1114（worktree prl-each，枝 `lane/C-1216-1114-default-arguments-fill`）：6.1 默认值补齐多出来的形参（普通与 with 同一条），检查器定出补哪些并记录、建图照记录造函数值、与手写转发 lambda 同种图，重载先取不补就合的；`rewrite.cml` 三条 @example 转绿、文字不改；`gate-static` 13/13；判据照卡。
+
+## 2026-12-29T17:46+08:00 关卡 C-1216-1139（c8b02d07bb）：只读数、0 提交：3 非超时仍红——calls_remain direct_calls=82（非 1134；边界 9052..935，候选 755fe0a631/300e313fb2）、stw 负载时序敏感（gave_up=2；12-27 load 54 过，今 load 103–145 红；候选 14ae80b223 等）、compile_bench 7 行（主因 4ac31c1e63＋chain-3 候选）；4 超时首趟 CPU 对 12-27 均未到 2×（仅 case_study 次趟 7.61×，-t 4 负载；import.audit 两类无 CPU 读数），不按退化开卡、待静主机复核。读数两趟 20261229_170843_39968_ixs1 / 20261229_171833_34836_n8o1。
+
+## 2026-12-29T17:52+08:00 新卡 C-1216-1147（lane-kernel-tidy，D-1229-145）：两条确定性红接着做＋stw 改法；四超时不开卡
+- 1139 已关（0 提交读数）；D-145：① compile_bench.smoke 7 行逐行判真多做/口径变；② calls_remain=82 读 755fe0a631/300e313fb2 与增长预算代码，批 28（1134 修）落地后在那棵树点名重跑再谈归因、不起二分；③ stw_give_up_escalates 改按次数/可控让步触发，不依赖墙钟、不加时限不放宽；凡改期望须列规则 29。四超时不开卡，下一趟日跑再看。排 1145、1146 之后，不抢批 28。
