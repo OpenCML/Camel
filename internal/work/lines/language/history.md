@@ -435,3 +435,9 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-29T19:35+08:00 D-1229-154：P142 放行 → 开 C-1216-1154（language），派 lane-frontend-typing
 - 决策者 D-1229-154 放行 P142 给 language；起卡 C-1216-1154（do 84：读依赖要连到此前每一次写，按所有者定义的语义、覆盖/同一位置的旧写也不漏；先只读列现状与差距再改；新增用例（覆盖写/重复写/条件写）四后端）；派 lane-frontend-typing（fn-values-r2 树，lane/C-1216-1154-read-dependency）。池子原文协调者未持有，卡面按 D-1229-150 摘录，已向决策者要原文/订正。
+
+## 2026-12-29T19:45+08:00 D-1229-157：P142 更正、P143、P145 → 同一枝三笔给 lane-frontend-typing
+- 决策者 D-1229-157（taken）：P142 上条「已放行」是工具拒了、实际未放行；卡面「覆盖的旧写也不漏」是反的——被同一个引用值上后来的 set 盖住的写不连。规格在 fsh-dev 的文档（dad60de489，快车道并入 3f81f5a732：resources.cn.md 第 7 节、evaluation.cn.md 6.9）。P142/P143/P145 三件都给 lane-frontend-typing，一枝三笔、先后照列、判据各看各的。
+- P142（C-1216-1154 卡面已改）：读依赖它之前对同一资源的每一次写（不再只连最近一次）；builder_resources.cpp orderEffectsOnOneResource 改记「还读得到的写」列表，读对其中每个冲突写连同步边；同一引用值上 overwriting 写（set）清掉该引用值直接写同一区域的写，只是同类型引用、臂与循环体里的写不清；写与写仍顺序边；原子更新算读；核内联/克隆/草稿改接（draft_inline/draft_clone/draft.cpp）后同步前驱不丢，提交检查与规则定律里把「读只有一个写前驱」当前提的改掉；「被盖住」只用一处判断，与死存储消除共用。
+- P143（C-1216-1155）：资源规则五处收口——① 访问方式登记：input/now/rand 与没声明资源的原生算子既读又写，只写不读（println/seed）不动，until 登记成读、uses var clock→uses clock；② 原子更新交回值依赖此前状态且有人用时，声明了 unordered 也按冲突排序，与 each 各轮用同一判定函数；③ 内联进同步块（draft_inline.cpp addSpliceOrderEdges）：体里效应与可能故障节点对调用原有同步前驱连同步边（非顺序边），对数据来的前驱与后一条照旧，结构检查放行；先在现尖跑 sync { q; f() } 报红不红；④ 闭包只捕获体里用得到的名字（先查现状）；⑤ with_timeout 与带 timeout 调用资源含 clock（读）。各一条最小用例四后端；净行数不求；改动在判定处。
+- P145（C-1216-1156）：exit 声明为写每一个资源；uses 收 *（=每一个资源、既读又写，走「没声明资源的原生算子」那条路、不另造一种；没写子句的原生算子与 uses var * 同值）；process.cml 的 exit 改 uses var *，module.cpp 登记随之改；建图/调度/后端不得出现 exit 名字，按名处理先后的删掉；判据四例四后端。

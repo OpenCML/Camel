@@ -996,3 +996,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-29T19:40+08:00 D-1229-155：「上一件」=1047 收口第 3 步（已落）→ 1151 不等；1152 可同时起
 - 决策者 D-1229-155（taken）：「上一件」是 1047 那次收口的第 3 步，已经落了（第 4 步也随批 28 落地），所以 1151 不用等谁；照默认：先列清单，动手避开 1129、1142、1114 正在改的函数，重叠项等它们落点。D-152（删 map 按名特例，C-1216-1152）给第二条车道，与 1151 不重叠，可同时起。已转 lane-kernel-tidy（1151 现在动手）与 lane-fmt（交回 1129/1142 后立刻起 1152）。
+
+## 2026-12-29T19:45+08:00 1129/1142 交回：读数齐；4 条过期期望准在枝内改（换输入保本意，规则 29 逐条）；换底重跑 -Changed；随后 1152
+- lane-fmt 交回 1129/1142（run 6276；枝 lane/C-1216-1129-array-operators-no-import @1c5d688d0a，底 c8b02d07bb）：PASS 5374 / FAIL 14，[NEW] 6 对 392；operator_overloads 37/37、红 B 两例绿、1089 的 14 条全 PASS；1129 红 A 因在 overload_candidates.cpp appendArrayOperatorCandidates（:148-180，读接口/规则组进候选）、1142 收窄在 overload_resolver.cpp resolveStage（:3968-3984，!enteredOnly），依据 expressions.cn.md:355-356。
+- 14 红 = 表内 9 + C-1216-1153 1 + 新红 4（compile.generics::body_error、compile.diag_render::render.sem_generic_instance、compile.diag_options::json.related_information、compile.diag_options::lsp.code_and_related；同根因：D-1229-112/1089 语义下 int[1]+int[1] 不要 import、泛型实例解得开，13f 上绿只因红 A 旧缓存次序）。
+- 裁：4 条过期期望准在枝内改（保本意、非放宽）——① err_body.cml 第 8 行 double([1])→double(true)＋generics.plan.toml body_error 期望 double<bool>/T = bool；② sem_generic_instance.cml 第 8 行 twice([1])→twice([true])＋重录 golden＋diag_options.plan.toml json 断 twice<bool[1]>/T = bool[1]＋lsp_diagnostics.mjs 断 twice<bool[1]>；规则 29 逐条列旧/新/规格行（含 help 多 <tensor:add>）。随后 rebase 到现尖（b8ccc/3f81f5，已含 1100 删三段选择与批 28）、重跑 -Changed 对届时表再交回落批；1152 紧随其后。
