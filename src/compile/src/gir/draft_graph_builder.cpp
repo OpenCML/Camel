@@ -197,10 +197,6 @@ std::vector<std::string_view> DraftGraphBuilder::captureNames() const {
     return names;
 }
 
-void DraftGraphBuilder::setClosureType(camel::core::type::TupleType *closureType) {
-    draft().setClosureType(closureType);
-}
-
 slot_t DraftGraphBuilder::makeStaticSlot(
     const camel::core::data::data_ptr_t &data, camel::core::mm::IAllocator &allocator) {
     GUARD(data != nullptr, "Static data cannot be null.");

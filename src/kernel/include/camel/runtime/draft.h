@@ -576,7 +576,12 @@ class GraphDraft : public camel::graph::Graph {
     std::optional<std::span<camel::core::type::Type *const>> frameSlotTypes() const {
         return hasFrameLayout_ ? std::optional(runtimeSlotTypes()) : std::nullopt;
     }
-    camel::core::type::TupleType *closureType() const { return closureType_; }
+    /// The closure a function value of this graph carries: one slot per capture port, of the
+    /// port's own type, in the order of the ports (`closureNodes`). The ports state the closure;
+    /// this is read from them whenever it is asked, so a draft has nothing to write beside a port
+    /// it adds or erases and nothing that can disagree with the ports. Null when the graph has no
+    /// capture port.
+    camel::core::type::TupleType *closureType() const;
     size_t frameSize() const {
         ASSERT(hasFrameLayout(), "Runtime draft frame layout is not available.");
         return camel::core::context::ActiveFrameStore::frameBytesOf(runtimeSlotTypes_.size());
@@ -994,12 +999,6 @@ class GraphDraft : public camel::graph::Graph {
         ++mutations_;
         runtimeSlotTypes_.assign(slotTypes.begin(), slotTypes.end());
         hasFrameLayout_ = true;
-    }
-    void setClosureType(camel::core::type::TupleType *closureType) {
-        noteGraphWideEdit();
-        noteOriginalTypes();
-        ++mutations_;
-        closureType_ = closureType;
     }
     /// Gives the static area this layout, slot for slot; the values in `staticSlots()` stay as they
     /// are. A rewrite that retypes what a constant stands for changes the layout here and not the
@@ -1759,8 +1758,7 @@ class GraphDraft : public camel::graph::Graph {
     // The frame layout, by slot. It becomes a tuple type only when the draft is encoded, inside
     // the graph's own block (TupleType::constructFrameLayout).
     std::vector<camel::core::type::Type *> runtimeSlotTypes_;
-    bool hasFrameLayout_                       = false;
-    camel::core::type::TupleType *closureType_ = nullptr;
+    bool hasFrameLayout_ = false;
     DraftNodePool pool_;
     std::vector<GraphId> payloadGraphs_;
     std::vector<camel::core::SymId> payloadRefNames_; // aligned with payloadGraphs_
@@ -1856,9 +1854,10 @@ class GraphDraft : public camel::graph::Graph {
     /// goes takes its parameter out of the signature with it (`removeNormPort`, `removeWithPort`),
     /// and the builder fills an open signature where it stands (`setOpenExitType`,
     /// `setOpenResources`). The other members are the same kind of state -- the frame layout a
-    /// rewrite retypes, the closure type, the capture names -- so one record holds them and one
-    /// class of the self-check compares them, by content rather than by pointer (see `exitType`
-    /// below):
+    /// rewrite retypes, the capture names -- so one record holds them and one class of the
+    /// self-check compares them, by content rather than by pointer (see `exitType` below). The
+    /// closure type is not one of them: it is read from the capture ports, which the port record
+    /// restores as a list and the node record as nodes:
     struct UndoTypes {
         camel::core::type::FunctionType *funcType = nullptr;
         /// What that signature *holds*, which is the half a segment can change without its pointer
@@ -1870,7 +1869,6 @@ class GraphDraft : public camel::graph::Graph {
         /// these two back into the signature the record names, and the self-check compares them.
         camel::core::type::Type *exitType = nullptr;
         camel::core::sem::ResourceSignature resources;
-        camel::core::type::TupleType *closureType = nullptr;
         std::vector<camel::core::SymId> captureNames;
         std::vector<camel::core::type::Type *> runtimeSlotTypes;
         std::vector<camel::core::type::Type *> staticSlotTypes;
@@ -2169,7 +2167,6 @@ struct UndoSnapshot {
     /// `exitType` is nullptr while the signature had no result type yet.
     camel::core::type::Type *exitType = nullptr;
     camel::core::sem::ResourceSignature resources;
-    camel::core::type::TupleType *closureType = nullptr;
     std::vector<camel::core::SymId> captureNames;
     std::vector<camel::core::type::Type *> runtimeSlotTypes;
     std::vector<camel::core::type::Type *> staticSlotTypes;

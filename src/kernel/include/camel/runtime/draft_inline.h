@@ -70,11 +70,25 @@ bool specializeDirectFuncInDraft(
 /// carrier the value already is keeps the same object (nothing is copied), so object identity is
 /// untouched; a call that does not read the function value's own closure is left to
 /// `specializeDirectFuncInDraft`, whose rule keeps every GC-managed argument of a shared call
-/// dynamic. `function` is the value whose closure states the values. Answers whether it specialized
-/// the call.
+/// dynamic. In the closure-bound version a rewrite edits
+/// (`specializeClosureBoundGraphInDraft`) the graph holds those values as constants instead of
+/// capture ports; a call that hands one on is still the function value's own value, and is
+/// specialized the same way. `function` is the value whose closure states the values. Answers
+/// whether it specialized the call.
 bool specializeBoundFuncCallInDraft(
     RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t funcNodeId,
     const ::Function *function);
+/// The graph a rewrite of a function value edits. A value that carries captures is rewritten as a
+/// new graph: the function's graph with the values its closure carries written as constants where
+/// the capture ports are read and those ports erased, made the way `specializeBoundFuncCallInDraft`
+/// makes the copy a bound call names (`specializeClosureBoundGraph`). The function's own graph --
+/// and the callers that call it by name and pass it the captures -- stays as it was (design
+/// principles 11.3: a rewrite hands out a new graph and leaves the value it was); a rewrite that
+/// edited the named graph in place would hand those callers a version whose signature no longer
+/// states the captures. A value that carries no captures answers the function's own graph, which
+/// the rewrite then edits in place. A null function or graph answers null.
+GCGraph *specializeClosureBoundGraphInDraft(
+    RuntimeGraphDraftSession &session, const ::Function *function, size_t nonce);
 /// Rewrites a CALL into a direct FUNC when its callee is known: a static Function (its static
 /// captures bound into a specialization), or a closure built in this graph by FILL, whose graph
 /// is lifted so that the captures become trailing norm arguments. With `unwrapGatedCallee` a

@@ -173,7 +173,6 @@ class DraftGraphBuilder {
     /// The graph's identity (camel/core/graph_id.h), the id of the runtime graph it encodes to.
     runtime::GraphId graphId() const { return draft().id(); }
     camel::core::type::FunctionType *funcType() const { return draft().funcType(); }
-    camel::core::type::TupleType *closureType() const { return draft().closureType(); }
     bool hasFrameLayout() const { return draft().hasFrameLayout(); }
     size_t frameSize() const { return draft().frameSize(); }
     /// Whether a cache hit left this declaration graph a placeholder, and the unit whose hit did:
@@ -218,7 +217,6 @@ class DraftGraphBuilder {
     std::vector<std::string_view> captureNames() const;
     /// Records that the function captures `name` (one entry per capture port, in order).
     void addCaptureName(std::string_view name) { draft().addCaptureName(name); }
-    void setClosureType(camel::core::type::TupleType *closureType);
 
     runtime::gc_slot_idx_t addStaticSlot(slot_t slot);
     runtime::gc_slot_idx_t addStaticSlot(slot_t slot, camel::core::type::Type *type);

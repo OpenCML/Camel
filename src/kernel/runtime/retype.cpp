@@ -462,13 +462,8 @@ GraphRetypeReport retypeDraft(
             report.signature = true;
         }
     }
-    if (TupleType *closure = draft.closureType()) {
-        Type *mapped = types.apply(closure);
-        if (mapped != closure) {
-            draft.setClosureType(static_cast<TupleType *>(mapped));
-            report.closure = true;
-        }
-    }
+    // The closure type needs no step of its own: it is the capture ports' types in their order,
+    // and step 1 above retyped every node, the ports among them (`GraphDraft::closureType`).
     for (uint32_t region = 0; region < draft.regionCount(); ++region) {
         const FunctionType *params = draft.region(region).params;
         if (params == nullptr) {

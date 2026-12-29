@@ -340,8 +340,6 @@ bool ReinterpWalk::run() {
     // A graph reached through a function value's closure reads those slots as constants instead
     // (the ports are not declared, and each is lifted from the closure tuple the value carries).
     if (capturePorts_) {
-        std::vector<Type *> closureMembers;
-        closureMembers.reserve(captures.size());
         for (const gc_node_ref_t capturedPort : captures) {
             const rt::GCNode *const portNode = function->node(capturedPort);
             Type *const liftedType =
@@ -360,10 +358,6 @@ bool ReinterpWalk::run() {
                 draft.addPortNode(liftedType, draft.allocateRuntimeSlot(liftedType));
             draft.appendClosureNode(port);
             lift_[capturedPort] = Lift{port};
-            closureMembers.push_back(liftedType);
-        }
-        if (complete && !closureMembers.empty()) {
-            draft.setClosureType(TupleType::create(closureMembers));
         }
     }
 

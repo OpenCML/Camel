@@ -127,12 +127,9 @@ node_handle_t Builder::captureInto(
     node_handle_t port = graph->addPortNode(portType != nullptr ? portType : nodeTypeOf(origin), shown, false);
     graph->edit().removeNormPort(nodeIdOf(port));
     graph->edit().appendClosureNode(nodeIdOf(port));
-    // The closure type the value of this graph carries: its capture ports, in their order, with
-    // the type each port holds. The count and the types are known here, where the port is made
-    // (`capturedFunctionOf` reads the slots of a captured function value by this list); the
-    // graph that adds a capture port writes it beside the port, and the commit seal refuses a
-    // graph that publishes capture ports without it (`validateRuntimeGraphPayload`).
-    graph->edit().setClosureType(currentClosureTupleType(graph));
+    // The capture ports are the closure the value of this graph carries, in the order they were
+    // added, each of the type its port states (`GraphDraft::closureType`): nothing is written
+    // beside them.
     graph->addCaptureName(shown);
     capturedValues_[graph.get()].push_back({origin, port, shown});
     captureOriginOf_[port] = origin;
