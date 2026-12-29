@@ -104,3 +104,12 @@ case = "../../cases/modules/tiles/host_mirror.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_stdout_contains = ["host mirror captures verified"]
+
+[[tests]]
+name = "loop_invariant_upload_once"
+desc = "A host value a loop body reads and no round changes is uploaded where the loop runs, once (docs/design/targets/gpu/values.cn.md 4): a second round runs one more kernel and moves no more data, and the host download stays one. A host value read only in an `if` arm of the loop body is uploaded in that arm: the untaken arm runs no kernel and transfers nothing."
+tool = "python"
+case = "../../cases/modules/tiles/loop_invariant_upload.py"
+args = ["${case}", "--camel", "${camel}"]
+skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0", "--profile"]
+expect_stdout_contains = ["loop invariant upload, untaken arm and steady download passed"]
