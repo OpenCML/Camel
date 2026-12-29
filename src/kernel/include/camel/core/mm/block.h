@@ -13,8 +13,10 @@
  * files and device memory use the same mechanism when their tasks land.
  *
  * Block data does not move and does not live in the collected heap. It is allocated from the
- * block space (mm::blockSpace(), a growable free-list space) and released when the last user
- * value that references it goes away. A block that wraps memory owned by someone else (a
+ * block space (mm::blockSpace(), size classes of 64 bytes over 64-KiB pages) and released when the
+ * last user value that references it goes away; the block is the allocation, so its data is
+ * 64-byte aligned without a rounded-off header in front of it. A block that wraps memory owned by
+ * someone else (a
  * DLPack producer, a Python bytes object, a mapped file) runs the owner's release callback
  * instead; the owner and release callback are the extension point for those users.
  *
@@ -45,8 +47,8 @@ namespace camel::core::mm {
 /// baseline both read it.
 inline constexpr size_t kInlineBlockBytes = 256;
 
-/// Alignment of block data handed to kernels. The block space allocates 8-byte aligned blocks,
-/// so a Camel-owned block over-allocates and aligns the payload itself.
+/// Alignment of block data handed to kernels. The block space hands out blocks whose classes are
+/// multiples of 64 bytes on 64-KiB pages, so a Camel-owned block's data is the block itself.
 inline constexpr size_t kBlockAlignment = 64;
 
 enum class BlockOwner : uint8_t { Camel, External };
@@ -91,12 +93,10 @@ class Block final {
     size_t bytes() const noexcept { return bytes_; }
     /// Allocated room in bytes (equal to bytes() for an adopted block).
     size_t capacity() const noexcept { return capacity_; }
-    /// What this block's own storage was allocated with: the room plus the over-allocation that
-    /// lets the data be aligned, and at least one byte so data() stays a valid pointer. The
-    /// release states this as the block space's payload size.
-    size_t blockBytes() const noexcept {
-        return (capacity_ == 0 ? 1 : capacity_) + kBlockAlignment;
-    }
+    /// What this block's own storage was allocated with: its room, and at least one byte so
+    /// data() stays a valid pointer. The release states this as the block space's payload size;
+    /// the block is the allocation, so no room is added for alignment.
+    size_t blockBytes() const noexcept { return capacity_ == 0 ? 1 : capacity_; }
     /// `refCount_` carries the three states of the object header (design: value representation,
     /// section 1.2): `> 0` this thread's holders, `< 0` shared with `|refCount_|` holders and every
     /// change atomic, `0` freed. A block is made with one holder, so a block is never "not counted"
@@ -202,8 +202,8 @@ class Block final {
     std::atomic<size_t> viewCount_{0};
     BlockOwner owner_ = BlockOwner::Camel;
     std::byte *data_  = nullptr;
-    /// For a Camel-owned block, the block as returned by the space (data_ is aligned inside
-    /// it); null for an adopted block.
+    /// For a Camel-owned block, the block as returned by the space: the data is the block, so
+    /// this is data_; null for an adopted block.
     void *block_ = nullptr;
     size_t capacity_ = 0;
     size_t bytes_    = 0;

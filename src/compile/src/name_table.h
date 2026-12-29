@@ -21,6 +21,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -214,6 +215,12 @@ class NameTable {
     /// its own entities.
     ExportAnswer
     exportAnswer(const camel::core::module::Module &module, const std::string &name) const;
+    /// Asks `hook` when a name finds no answer in the module's export set, before the answer is
+    /// taken as final: the builder's pending read makes the declaration the record left to the
+    /// unit's text and the answer is read again (modules-units.cn.md 6). The lookups stay as they
+    /// are; this is the one place a missing answer is asked about.
+    void setMissingHook(
+        std::function<void(const camel::core::module::Module &, const std::string &)> hook);
 
     /// One row that needs no per-block using state: `ImportedByName`, `EveryImport`,
     /// `AmbientImport` or `Prelude`. `operatorName` is whether the written name is an operator's
@@ -228,6 +235,9 @@ class NameTable {
 
   private:
     std::unordered_map<const camel::core::module::Module *, std::unique_ptr<ModuleNames>> modules_;
+    /// Asked when an export set has no answer for a name: the pending read's entry (see
+    /// `setMissingHook`).
+    std::function<void(const camel::core::module::Module &, const std::string &)> missingHook_;
 };
 
 /// The key a module gives one of its own names on the machine side: a name a module gives its

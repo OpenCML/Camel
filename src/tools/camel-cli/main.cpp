@@ -570,6 +570,10 @@ int runCommand(int argc, char *argv[]) {
                               << '\n';
                     std::cout.flush();
                 }
+                // Everything the values and blocks held has been released by now: the spaces give
+                // their empty pages and pooled segments back to the OS (a run that ended cleanly
+                // leaves no mapping behind).
+                camel::core::mm::releaseSpacesAtExit();
             }
         } releaseExternalResources;
         ctx->runtimeDiagSink()->setConfig(runtimeDiagsConfig);

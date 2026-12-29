@@ -7,16 +7,16 @@
  *
  * The shape is `grad_vjp_g_linear`'s -- the same pullback read at cotangent 1, differentiated once
  * more by the library's `grad` -- with `g` taking a scalar, so the differentiated body has no
- * indexing. The cut of the lifted `first_with_as_param` meets a call through a function member of
- * a lifted answer whose lifted code the cut cannot read where the call stands (the member is
- * read off a `Lift<F>` capture port): the value half holds the un-lifted function, closed over
- * its value captures, and the tangent it would build would miss the directions those captures
- * move in. The call is refused by name on all four back ends, before any number is printed.
+ * indexing. The cut of the lifted `first_with_as_param` rebuilds the lifted answer in its backward
+ * half and calls the linear half it split at the call's tangents. Transposing that half builds a
+ * transpose for the computed function value, but it reads a value the function's own body computes
+ * out of a loop or a branch, so carrying it means transposing that body, and the transpose refuses
+ * by name on all four back ends, before any number is printed.
  */
 // The numbers stay the point: a tangent that missed what the closure closes over answers 0 here,
 // and so does one that read the pullback's argument alone, because the cotangent 1 is a constant.
-// The plan runs this case as the refusal; the answer it grades against once the tangent is built
-// is 12.0 and -6.0.
+// The plan runs this case as the refusal; the answer it grades against once the call through the
+// computed function value has a transpose is 12.0 and -6.0.
 import { grad } from vjp
 import { vjp } from vjp
 

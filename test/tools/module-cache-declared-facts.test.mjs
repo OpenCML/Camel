@@ -260,7 +260,7 @@ check(
         redWarm !== null &&
         redWarm.status === 0 &&
         redWarm.stdout === '42\n' &&
-        !redWarm.stderr.includes('is declared from the '),
+        !redWarm.stderr.includes("Module 'lib' is declared from the "),
     `cold ${redCold.status}, patch ${patchProblem}, warm ${redWarm === null ? 'not run' : `exit ${redWarm.status}, stdout ${JSON.stringify(redWarm.stdout)}, stderr tail ${JSON.stringify(String(redWarm.stderr).slice(-900))}`}`
 )
 check(

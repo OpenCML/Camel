@@ -125,11 +125,14 @@ closureCallShapeOf(const camel::graph::GraphView &view, gc_node_ref_t ref);
 /// their directions.
 const rt::GCGraph *closureCodeAsParams(const rt::Program *program, GraphId code);
 
-/// A call through a **function member of a lifted answer** whose lift the cut can read where the
-/// call stands: the answer call the member is read from, the lifted value whose exit holds the
-/// member, the lifted code the member is the lift of, and the member's place in the lifted answer.
-/// The call is cut as a call of the lifted code with its captures as parameters, the same shape a
-/// call through a lifted closure has.
+/// A call through a **function member of a lifted answer**: the answer call the member is read
+/// from, the lifted value whose exit holds the member, the lifted code the member is the lift of,
+/// and the member's place in the lifted answer. When the lift, its code and its capture ports are
+/// readable where the call stands, the call is cut as a call of the lifted code with its captures
+/// as parameters, the same shape a call through a lifted closure has. When the lifted code is not
+/// readable there, `answer` and `place` still name the answer and the member, and `lifted`/`code`
+/// stay null: the backward half remakes the lifted answer at the call's values and tangents and
+/// splits the member's lifted closure off it.
 struct LiftedMemberCallSite {
     gc_node_ref_t answer      = rt::kInvalidNodeRef;
     const rt::GCGraph *lifted = nullptr;
@@ -145,20 +148,11 @@ bool liftedMemberCallSiteOf(
     LiftedMemberCallSite &site);
 
 /// The site the call `ref` goes through, when `ref` calls a function member of a lifted answer as
-/// its callee value. False for a call by name and for any other callee.
+/// its callee value. False for a call by name and for any other callee. A site whose lifted code is
+/// not readable where the call stands has a null `code`; its `answer` and `place` are still set.
 bool memberCallSiteOf(
     const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref,
     LiftedMemberCallSite &site);
-
-/// The answer a call through a function member of a lifted answer reads its member from, when the
-/// member's lifted code is not readable where the call stands: a call whose callee is a member read
-/// off the answer a call through a lifted function value gives (`answersAPairAt`), with no lifted
-/// code `memberCallSiteOf` can name at the call. The backward half refuses the tangent of such a
-/// call -- the value half holds that member as the un-lifted function closed over its value
-/// captures, and the direction a capture moves in is not in that value.
-bool unreadableMemberAnswerOf(
-    const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t call, gc_node_ref_t &answer,
-    size_t &place);
 
 /// The captures the member's lifted code closes over, as the lifted answer's bind holds them: the
 /// value captures first, their directions after (`closureCodeAsParams` takes the first half as the
@@ -593,7 +587,8 @@ struct Half {
     /// the answer call and the lift it reads are all readable where the call stands.
     LiftedMemberCallSite memberSiteOf(gc_node_ref_t ref) const {
         LiftedMemberCallSite site;
-        if (memberCallSiteOf(*source, program, ref, site) && site.answer != rt::kInvalidNodeRef) {
+        if (memberCallSiteOf(*source, program, ref, site) && site.code != nullptr &&
+            site.answer != rt::kInvalidNodeRef) {
             return site;
         }
         return LiftedMemberCallSite{};
@@ -1576,13 +1571,13 @@ struct Half {
                 // values the answer call passes for the captures.
                 //
                 // A member whose lifted code the cut cannot read where the call stands is answered
-                // the way every other call through a lifted function value is: the value half
-                // holds the un-lifted function or, for a capture port typed `Lift<F>`, the lifted
-                // closure itself, and the call it places is the forward half of `split` of the
-                // value at the call's value arguments. The closure is its own cut there: its
-                // captures and their directions travel the way `split` of that value carries
-                // them, so the call's tangent does not miss them. It falls through to that copy
-                // (`split(v)`, below) rather than being refused by the shape the cut reads.
+                // in the value half the way every other call through a lifted function value is:
+                // the value half holds the un-lifted function or, for a capture port typed
+                // `Lift<F>`, the lifted closure itself, and the call it places is the forward half
+                // of `split` of the value at the call's value arguments. The closure is its own cut
+                // there: its captures and their directions travel the way `split` of that value
+                // carries them. Its tangent is rebuilt in the backward half from the lifted answer
+                // (`makeCopy`, the member's lifted closure split at the call's values).
                 if (const LiftedMemberCallSite memberSite = memberSiteOf(ref);
                     memberSite.code != nullptr) {
                     return copyMemberPairCall(ref, inputs, memberSite, refusal);
@@ -1905,33 +1900,152 @@ struct Half {
                     copyOf[ref] = lifted;
                     return true;
                 }
-                gc_node_ref_t memberAnswer = rt::kInvalidNodeRef;
-                size_t memberPlace         = 0;
-                if (unreadableMemberAnswerOf(*source, program, call, memberAnswer, memberPlace)) {
-                    // A call through a function member of a lifted answer whose lifted code the cut
-                    // cannot read where the call stands. The value half answers that member as the
-                    // un-lifted function, closed over its value captures; the direction a capture
-                    // moves in is not in that value, so `jvp` of it lifts the captures with zero
-                    // directions and the tangent built here would miss them. The lifted closure
-                    // whose `split` would carry the directions to its linear half is only the
-                    // member of the lifted answer the call itself makes, which the cut does not
-                    // hold. Refused by name instead of answered with a tangent that is not the
-                    // derivative of the call. The cut's source is a lifted graph, which carries no
-                    // node origins, so the sentence prints as `split does not build this function
-                    // (<why>)` and the why has to name the construct.
-                    return refuseAt(
-                        refusal,
-                        source->view(),
-                        call,
-                        "the tangent of a call through a function member of a lifted answer whose "
-                        "lifted code the cut cannot read at the call",
-                        "the tangent of a call through a function member of a lifted answer "
-                        "whose lifted code the cut cannot read at the call would miss the "
-                        "directions the member's captures move in: the member is the un-lifted "
-                        "function the value half answers, closed over its value captures, and "
-                        "`jvp` of it gives those captures zero directions; the lifted closure "
-                        "whose `split` would carry the directions to the linear half is not at "
-                        "hand where the call stands");
+                if (LiftedMemberCallSite memberSite;
+                    memberCallSiteOf(*source, program, call, memberSite) &&
+                    memberSite.code == nullptr) {
+                    // A call through a function member of a lifted answer whose member's lifted
+                    // code the cut cannot read where the call stands. The value half answers the
+                    // member as the un-lifted function alone, closed over its value captures; the
+                    // direction a capture of it moves in is not in that value, so `jvp` of it would
+                    // lift the captures with zero directions and the linear half would miss what
+                    // the captures move by. What the tangent is instead is the derivative of the
+                    // lifted answer the member is read off: the answer call made again in the
+                    // lifted world at the call's values and tangents, its member -- the lifted
+                    // closure -- split at the call's values, and the linear half of that split
+                    // called at the call's tangents. The lifted closure carries its captures with
+                    // their directions, and `split` of a lifted closure carries the directions
+                    // into the linear half it answers.
+                    const gc_node_ref_t memberAnswer = memberSite.answer;
+                    const size_t memberPlace         = memberSite.place;
+                    const rt::GCNode *answerNode     = source->node(memberAnswer);
+                    const std::span<const gc_node_ref_t> answerCarried =
+                        source->withInputsOf(memberAnswer);
+                    if (answerNode == nullptr || answerNode->kind != rt::GCNodeKind::Call ||
+                        answerCarried.empty()) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a call through a function member of a lifted answer",
+                            "the answer the member is read from is not a call through a lifted "
+                            "function value, so the backward half cannot make it again");
+                    }
+                    // The answer call's callee and arguments are carried -- the callee as a
+                    // residual for a computed lifted closure, a port for a capture -- and its
+                    // tangents are the backward half's own parameters.
+                    std::vector<gc_node_ref_t> againArguments;
+                    for (gc_node_ref_t argument : source->normInputsOf(memberAnswer)) {
+                        if (!copyHalf(argument, refusal)) {
+                            return false;
+                        }
+                        againArguments.push_back(copyOf[argument]);
+                    }
+                    if (!copyHalf(answerCarried.front(), refusal)) {
+                        return false;
+                    }
+                    const gc_node_ref_t answerCallee = copyOf[answerCarried.front()];
+                    const gc_node_ref_t again        = draft.addCallNode(answerNode->dataType());
+                    if (!againArguments.empty()) {
+                        draft.setNormInputs(
+                            again,
+                            std::span<const gc_node_ref_t>(
+                                againArguments.data(),
+                                againArguments.size()));
+                    }
+                    draft.setWithInputs(
+                        again,
+                        std::span<const gc_node_ref_t>(&answerCallee, size_t(1)));
+                    // The member the call goes through, with the lifted function type the
+                    // source's read gives it (`Lift<F>`).
+                    const std::span<const gc_node_ref_t> callCarried = source->withInputsOf(call);
+                    const rt::GCNode *memberFace =
+                        callCarried.empty() ? nullptr : source->node(callCarried.front());
+                    Type *memberTypeRaw = memberFace != nullptr ? memberFace->dataType() : nullptr;
+                    FunctionType *memberType =
+                        memberTypeRaw != nullptr && memberTypeRaw->code() == TypeCode::Function
+                            ? tt::as_ptr<FunctionType>(memberTypeRaw)
+                            : nullptr;
+                    if (memberType == nullptr) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a call through a function member of a lifted answer",
+                            "the member the call goes through is not a lifted function value, so "
+                            "the backward half cannot split it");
+                    }
+                    const SplitHalves memberHalves = splitHalvesWith(memberType, nullptr);
+                    FunctionType *splitType        = splitOperatorType(memberType);
+                    if (splitType == nullptr || memberHalves.forward == nullptr ||
+                        memberHalves.backward == nullptr) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a call through a function member of a lifted answer",
+                            "the member's lifted signature has no `split` to read its linear half "
+                            "from");
+                    }
+                    const gc_node_ref_t liftedMember =
+                        draft.addMemberReadNode(memberType, memberPlace);
+                    draft.setNormInputs(
+                        liftedMember,
+                        std::span<const gc_node_ref_t>(&again, size_t(1)));
+                    const gc_node_ref_t splitNode =
+                        draft.addOperNode(splitType, nullptr, "transforms:split");
+                    draft.setNormInputs(
+                        splitNode,
+                        std::span<const gc_node_ref_t>(&liftedMember, size_t(1)));
+                    // The call's value arguments: the split of the lifted closure is called at
+                    // them, and its linear half at the call's tangents (`inputs`).
+                    const std::vector<gc_node_ref_t> callArguments =
+                        dataInputsOf(source->view(), call);
+                    const size_t callCarries = callCarriesOf(*source, call).size();
+                    const size_t callOrdinary =
+                        callArguments.size() > callCarries ? callArguments.size() - callCarries : 0;
+                    const auto layout = liftedCallLayoutOf(memberType, callOrdinary);
+                    if (!layout.has_value()) {
+                        return refuseAt(
+                            refusal,
+                            source->view(),
+                            ref,
+                            "a call through a function member of a lifted answer",
+                            "the call's arguments do not state the value segment of the member's "
+                            "lifted signature");
+                    }
+                    std::vector<gc_node_ref_t> splitArguments;
+                    for (size_t port = 0; port < layout->valueCount && port < callOrdinary;
+                         ++port) {
+                        if (!copyHalf(callArguments[port], refusal)) {
+                            return false;
+                        }
+                        splitArguments.push_back(copyOf[callArguments[port]]);
+                    }
+                    const gc_node_ref_t splitCall =
+                        draft.addCallNode(memberHalves.forward->exitType());
+                    if (!splitArguments.empty()) {
+                        draft.setNormInputs(
+                            splitCall,
+                            std::span<const gc_node_ref_t>(
+                                splitArguments.data(),
+                                splitArguments.size()));
+                    }
+                    draft.setWithInputs(
+                        splitCall,
+                        std::span<const gc_node_ref_t>(&splitNode, size_t(1)));
+                    const gc_node_ref_t linV = draft.addMemberReadNode(memberHalves.backward, 1);
+                    draft.setNormInputs(
+                        linV,
+                        std::span<const gc_node_ref_t>(&splitCall, size_t(1)));
+                    const gc_node_ref_t made = draft.addCallNode(node->dataType());
+                    if (!inputs.empty()) {
+                        draft.setNormInputs(
+                            made,
+                            std::span<const gc_node_ref_t>(inputs.data(), inputs.size()));
+                    }
+                    draft.setWithInputs(made, std::span<const gc_node_ref_t>(&linV, size_t(1)));
+                    copyOf[ref] = made;
+                    return true;
                 }
                 gc_node_ref_t lin = rt::kInvalidNodeRef;
                 if (linearFields.contains(call) && copyOf[call] != rt::kInvalidNodeRef) {

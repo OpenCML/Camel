@@ -41,7 +41,8 @@ json DebugCore::memoryCommand(const std::string &name, const json &args) {
                     return failed("allocation spaces are strings");
                 const auto space = v.get<std::string>();
                 if (space != "auto.birth" && space != "auto.haven" && space != "auto.elder" &&
-                    space != "auto.large" && space != "bump" && space != "meta" && space != "perm")
+                    space != "auto.large" && space != "auto.count" && space != "bump" &&
+                    space != "meta" && space != "perm")
                     return failed("unknown allocation space: " + space);
                 spaces.insert(space);
             }

@@ -533,12 +533,43 @@ ImportDecl(string path, Ref[] refs, Ref as) ;
 std::unique_ptr<Tree> Builder::buildSlices(
     const std::vector<AST::node_ptr_t> &slices, const std::vector<std::string> &exports,
     camel::core::error::diagnostics_ptr_t diags) {
+    std::unique_ptr<Tree> built;
+    if (!buildSlicesCore(slices, exports, diags, nullptr, built)) {
+        return nullptr;
+    }
+    return built;
+}
+
+bool Builder::buildSlicesInto(
+    Tree &tree, const std::vector<AST::node_ptr_t> &slices, const std::vector<std::string> &exports,
+    camel::core::error::diagnostics_ptr_t diags) {
+    std::unique_ptr<Tree> built;
+    return buildSlicesCore(slices, exports, diags, &tree, built);
+}
+
+bool Builder::buildSlicesCore(
+    const std::vector<AST::node_ptr_t> &slices, const std::vector<std::string> &exports,
+    camel::core::error::diagnostics_ptr_t diags, Tree *into, std::unique_ptr<Tree> &built) {
     idIndex_         = 0;
     expressionDepth_ = 0;
     pendingNames_.clear();
     sliceBuild_ = true;
     diags_      = diags;
-    tree_       = std::make_unique<Tree>();
+    // A tree handed in is borrowed for the lowering: its nodes stay the caller's, and the
+    // pointer is released back to the caller in every outcome, an exception that leaves the
+    // function without passing the handler below included.
+    struct BorrowedTree {
+        std::unique_ptr<Tree> &slot;
+        Tree *into;
+        ~BorrowedTree() {
+            if (into != nullptr && slot.get() == into) {
+                slot.release();
+            }
+        }
+    };
+    tree_ = into != nullptr ? std::unique_ptr<Tree>(into) : std::make_unique<Tree>();
+    BorrowedTree borrowed{tree_, into};
+    bool failed = false;
     initInnerTypes();
     // What a declaration slice is: its kind decides when it is lowered, and its place in `slices`
     // decides where its declarations stand on the root.
@@ -584,12 +615,14 @@ std::unique_ptr<Tree> Builder::buildSlices(
                 }
                 // The children are this slice's own; they move onto the root the slices share.
                 tree_->releaseChildren(*root);
-                if (pass == 2 && context_ != nullptr && module_ == context_->preludeModule()) {
-                    // The prelude's core tag parameter types are resolved once its own types are
-                    // declared, before the declarations after them are lowered.
-                    resolveCoreTagParamTypes();
-                }
             }
+        }
+        if (context_ != nullptr && module_ == context_->preludeModule()) {
+            // The prelude's core tag parameter types are resolved once its own types are
+            // declared, before the declarations after them are lowered. Every type slice stands
+            // in the type pass, so the types are all in scope only after that pass: the `place`
+            // tag's parameter names the prelude's `Place`, which a type slice of its own declares.
+            resolveCoreTagParamTypes();
         }
         node_ptr_t root = makeExec();
         for (const std::vector<node_ptr_t> &children : childrenOf) {
@@ -616,10 +649,19 @@ std::unique_ptr<Tree> Builder::buildSlices(
         }
     } catch (camel::core::error::Diagnostic &d) {
         diags_->add(std::move(d));
-        tree_.reset();
+        failed = true;
     }
     sliceBuild_ = false;
-    return std::move(tree_);
+    if (into != nullptr) {
+        // The tree is the caller's: it keeps the root it had when the lowering did not reach
+        // its end, and `BorrowedTree` hands the pointer back.
+        return !failed;
+    }
+    if (failed) {
+        tree_.reset();
+    }
+    built = std::move(tree_);
+    return built != nullptr;
 }
 
 void_ptr_t Builder::visitImport(const AST::node_ptr_t &ast) {
