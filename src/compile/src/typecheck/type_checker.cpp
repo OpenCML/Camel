@@ -41,6 +41,7 @@
 
 #include "../const_eval.h"
 
+#include "body_reader.h"
 #include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gct/stream_read.h"
 #include "camel/compile/gct/typed_tree.h"
@@ -8216,10 +8217,13 @@ struct TypeChecker::Impl {
                 continue;
             }
             // The two sides answer one result type. When the result is a function value, a side
-            // that wrote no resource clause is read by its own body, never by the other side's
-            // clause: a right side whose closure prints writes `console` (design principles 3.3),
-            // and the pure left side does not make that pure. Each side's body answers for itself
-            // and the two answers are compared with the parameters and the exit.
+            // that wrote no resource clause is read by its own body (BodyReader, the reader the
+            // function-value fit asks as well), never by the other side's clause: a right side
+            // whose closure prints reaches `console` (design principles 3.3), and the pure left
+            // side does not make that pure. Each side's body answers for itself and the two
+            // answers are compared with the parameters and the exit; a body the reader cannot
+            // finish, or one that writes a cell, leaves its answer to the graph builder's effect
+            // analysis.
             Type *leftClosed       = leftResult;
             Type *rightClosed      = rightResult;
             bool clauseRead        = true;
@@ -8231,13 +8235,14 @@ struct TypeChecker::Impl {
                                                camel::core::sem::ResourceSignature::Mode::Generic) {
                     return;
                 }
-                const std::optional<camel::core::sem::ResourceSignature> inferred =
-                    ambientClauseOfBody(sideResultExpression(sideFunction));
-                if (!inferred.has_value()) {
+                const gct::Node *expression = sideResultExpression(sideFunction);
+                BodyReader reader(&tree);
+                if (expression == nullptr || expression->type() != gct::NodeKind::FUNC ||
+                    !reader.read(expression) || !reader.complete() || reader.writes()) {
                     clauseRead = false; // the body's reach is the graph builder's effect analysis
                     return;
                 }
-                if (FunctionType *written = functionTypeWithResources(function, *inferred);
+                if (FunctionType *written = functionTypeWithResources(function, reader.reached());
                     written != nullptr) {
                     closed = written;
                 } else {
@@ -8260,85 +8265,6 @@ struct TypeChecker::Impl {
                 .atOrigin(node->origin())
                 .commit(ruleName, leftClosed->toString(), rightClosed->toString());
         }
-    }
-
-    /// The resource clause a function value's own body reaches, read from the calls the body
-    /// makes, for a function value that wrote no clause: the ambient resources those calls
-    /// declare (`println`'s `console`), joined; a body whose calls reach nothing states `pure`,
-    /// the empty concrete signature the effect analysis gives a body with no access. A clause is
-    /// answered only when the checker can read the body to the end: a call whose selection says
-    /// nothing of its resources, a call that reaches a value through a parameter or a `var` cell,
-    /// a write, or a `var` parameter of the body itself leaves the answer to the graph builder's
-    /// effect analysis, which reads the built body (nullopt here). The clause is the body's own:
-    /// the other side's clause never stands in for it, so a body that prints is not `pure` beside
-    /// a `pure` sibling.
-    std::optional<camel::core::sem::ResourceSignature>
-    ambientClauseOfBody(const gct::Node *value) const {
-        if (value == nullptr || value->type() != gct::NodeKind::FUNC || value->size() < 2 ||
-            value->at(1) == nullptr) {
-            return std::nullopt;
-        }
-        if (const auto *function = camel::core::type::asFunctionType(value->at(0)->dataType());
-            function != nullptr) {
-            for (size_t i = 0; i < function->withTypesCount(); ++i) {
-                if (function->withIsVarAt(i)) {
-                    return std::nullopt; // a `var` parameter reads the caller's cell
-                }
-            }
-            for (size_t i = 0; i < function->normTypesCount(); ++i) {
-                if (function->normIsVarAt(i)) {
-                    return std::nullopt; // a `var` parameter reads the caller's cell
-                }
-            }
-        }
-        camel::core::sem::ResourceSignature reached;
-        reached.mode     = camel::core::sem::ResourceSignature::Mode::Concrete;
-        bool read        = true;
-        const auto visit = [&](auto &&self, const gct::Node *node) -> void {
-            if (!read || node == nullptr) {
-                return;
-            }
-            switch (node->type()) {
-            case gct::NodeKind::FUNC:
-            case gct::NodeKind::DATA:
-            case gct::NodeKind::TYPE:
-            case gct::NodeKind::VARI:
-                return; // a value or a declaration written inside is not run by this body
-            case gct::NodeKind::ASSIGN:
-                read = false; // a write to a cell is a resource the builder's analysis names
-                return;
-            case gct::NodeKind::LINK: {
-                const gct::TypedTree::TypedNode *record = findRecord(const_cast<gct::Node *>(node));
-                if (record == nullptr || record->selected.signature == nullptr) {
-                    read = false;
-                    return;
-                }
-                const camel::core::sem::ResourceSignature clause =
-                    record->selected.signature->resources();
-                // Only what the calls state of themselves: an open clause, a resource bound to a
-                // parameter or a capture, a class without a name and a `uses only` set all leave
-                // the body's reach to the effect analysis.
-                if (clause.mode != camel::core::sem::ResourceSignature::Mode::Concrete ||
-                    !clause.params.empty() || !clause.captures.empty() || !clause.anyOf.empty() ||
-                    clause.onlySet) {
-                    read = false;
-                    return;
-                }
-                reached = camel::core::sem::both(reached, clause);
-                break;
-            }
-            default:
-                break;
-            }
-            for (size_t i = 0; i < node->size(); ++i) {
-                self(self, node->at(i));
-            }
-        };
-        visit(visit, value->at(1));
-        if (!read) {
-            return std::nullopt;
-        }
-        return reached;
     }
 
     /// The result a call through a function value states: the signature the value is held under,
