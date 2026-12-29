@@ -36,11 +36,6 @@ do = "prl_jit 跨图 callee 故障：callee 的 loop 会跑，但 caller 在 cal
 done = "prl_jit 跨图 callee 故障 3 探针绿（caller 余下工作保留）、与其他后端一致；1167 的 3 条 known_fail 摘除；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1183"
-do = "slow 层 framed.faults 的 25 格按 0.3.0 文档迁移：资源极限不转换（principles 3.6、errors §6），旧期望过期；case:58 删、FAULT=depth 支改 try{depth} 钉住不转换、plan isolated 去旧行；头注释改三种。"
-done = "framed.faults 25 格 6 后端按新期望绿、depth 语义不变；规则 29 逐条列旧/新/依据；guards/AST/traces、树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1184"
 do = "顶层具名函数形参 f 的 jvp(f)（func run(f: (x: float) => float) { jvp(f)(1.0,1.0) }）在 captures.cpp:117 SIGABRT（node captured into graph jvp<…>）；lambda 形参同例算对；优先于 1178；具名与 lambda 作实参应同路。"
 done = "顶层形参 jvp(f) 四后端按期望算对或按名拒，不 abort、不 0.0；lambda 形参同例不回退；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
