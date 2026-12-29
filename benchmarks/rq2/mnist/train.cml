@@ -33,8 +33,9 @@
  * host is quiet.
  *
  * The derivative is imported from the Lang library (`vjp`), which is the shape the paper reads.
- * The C2 comparison form -- `#gpu` on the forward pass and `with_grad` called at the call site
- * from `autodiff` -- is `train_gpu.cml` beside this file, and differs from it only in those lines.
+ * The C2 comparison form -- `#on(tiles::gpu(0))` on the forward pass and `with_grad` called at the
+ * call site from `autodiff` -- is `train_gpu.cml` beside this file, and differs from it only in
+ * those lines.
  */
 
 import { with_grad } from vjp
@@ -72,8 +73,8 @@ func batch() => int {
 // ---- the model ---------------------------------------------------------------------------
 
 /// The classification forward pass: one hidden layer with a ReLU, then the logits of the classes.
-/// `#gpu` is written on this function by the C2 variant and by nothing else, which is the whole
-/// difference between the C0 and C2 sources.
+/// `#on(tiles::gpu(0))` is written on this function by the C2 variant and by nothing else, which
+/// is the whole difference between the C0 and C2 sources.
 with <m: Net>
 func logits(x: f32[...]) => f32[...] {
     let h = relu(x @ m.w1 + m.b1)
@@ -161,10 +162,10 @@ func section_scalar(dir: string, out: string) => int sync {
     let width = numel(x) / n
 
     let (features, features_ns) = timed(func (u: int) {
-        loop s = (f32(0.0), f32(0.0), f32(0.0)), i = 0 while i < n do (
+        (loop s = (f32(0.0), f32(0.0), f32(0.0)), i = 0 while i < n do (
             add_features(s, x, i, width),
             i + 1
-        )
+        ))->last_or<((f32(0.0), f32(0.0), f32(0.0)), 0)>
     }, 0)
     let (__, scalar_ns) = timed(func (u: int) {
         let mu = mean<0>(x)

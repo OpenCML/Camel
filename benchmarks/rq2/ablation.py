@@ -14,7 +14,7 @@ One command runs every configuration once and writes, under --out:
 Configurations (each is the previous one plus one more local rewrite):
   C0  std::macro std::fvm
   C1  std::macro std::jit                       (`#jit` is not a declared tag yet: see the c1_tag row)
-  C2  std::macro tiles::compile std::jit        with `#gpu` on `forward`; needs a CUDA device
+  C2  std::macro tiles::compile std::jit        with `#on(tiles::gpu(0))` on `forward`; needs a CUDA device
   C3  inference function exported to ONNX and run by ONNX Runtime (the run side is not in the language)
 
 Segments of the training workload (one process, `std::profile` between the rewrites and the scheduler):
@@ -53,11 +53,17 @@ from common.models import MODELS  # noqa: E402
 MODEL = "mlp"
 MODEL_SRC = BENCH / MODEL / "model.cml"
 FORWARD_HEAD = "with <m: Mlp>\nfunc forward"
+TIME_IMPORT = "import { now } from time\n"
 
 CONFIGS: Dict[str, dict] = {
     "C0": {"passes": ["std::macro", "std::fvm"], "tag": None},
     "C1": {"passes": ["std::macro", "std::jit"], "tag": None},
-    "C2": {"passes": ["std::macro", "tiles::compile", "std::jit"], "tag": "#gpu"},
+    "C2": {
+        "passes": ["std::macro", "tiles::compile", "std::jit"],
+        "tag": "#on(tiles::gpu(0))",
+        "imports": "import tiles\n",
+        "stem": "gpu",
+    },
 }
 
 SEGMENT_COLUMNS = [
@@ -70,13 +76,16 @@ SEGMENT_NOTE = (
 )
 
 
-def variant_source(tag: Optional[str], out_dir: Path) -> Path:
+def variant_source(tag: Optional[str], out_dir: Path, *, imports: str = "", stem: Optional[str] = None) -> Path:
     """The model source with `tag` written on `forward`; the untagged model is used as it stands."""
     if tag is None:
         return MODEL_SRC
     text = MODEL_SRC.read_text()
     assert text.count(FORWARD_HEAD) == 1, "forward is no longer where the tag is written"
-    path = out_dir / f"model_{tag.lstrip('#')}.cml"
+    if imports:
+        assert text.count(TIME_IMPORT) == 1, "the timed import is no longer the one place the tag's imports go"
+        text = text.replace(TIME_IMPORT, TIME_IMPORT + imports)
+    path = out_dir / f"model_{stem or tag.lstrip('#')}.cml"
     path.write_text(text.replace(FORWARD_HEAD, f"{tag}\n{FORWARD_HEAD}"))
     return path
 
@@ -150,7 +159,7 @@ def gpu_probe(camel: Path, model: Path, env: Dict[str, str], out: Path) -> str:
 
 def run_config(name: str, spec: dict, camel: Path, out: Path, args, gpu_missing: str) -> Tuple[dict, dict]:
     """Run the training workload (profiled) and the inference workload of one configuration."""
-    model = variant_source(spec["tag"], out)
+    model = variant_source(spec["tag"], out, imports=spec.get("imports", ""), stem=spec.get("stem"))
     work = out / "outputs" / name
     shutil.rmtree(work, ignore_errors=True)
     (work / "params").mkdir(parents=True)
@@ -262,7 +271,13 @@ def main() -> int:
     generate(MODELS[MODEL])
     probe_env = environment(camel, {}, args.threads, args.warmup, args.reps)
 
-    gpu_missing = gpu_probe(camel, variant_source("#gpu", out), probe_env, out)
+    c2 = CONFIGS["C2"]
+    gpu_missing = gpu_probe(
+        camel,
+        variant_source(c2["tag"], out, imports=c2["imports"], stem=c2["stem"]),
+        probe_env,
+        out,
+    )
     seg_rows, outputs = [], {}
     for name, spec in CONFIGS.items():
         row, outs = run_config(name, spec, camel, out, args, gpu_missing)

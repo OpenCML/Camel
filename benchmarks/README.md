@@ -551,7 +551,7 @@ which segments can be separated):
 
 `mlp` is the stand-in because it runs to completion in tens of milliseconds and its `model.cml` already holds the training
 loop, the inference function and the ONNX export. Configurations: C0 `std::macro std::fvm`;
-C1 `std::macro std::jit`; C2 `#gpu` written on `forward` plus `std::macro tiles::compile
+C1 `std::macro std::jit`; C2 `#on(tiles::gpu(0))` written on `forward` plus `std::macro tiles::compile
 std::jit`; C3 the inference function exported with `CAMEL_BENCH_EXPORT` and run by ONNX
 Runtime from Python.
 

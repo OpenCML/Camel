@@ -54,7 +54,7 @@ def variants(out):
     logits = variant_source(True, out)
     source = logits.read_text()
     step = "func step("
-    update = """#gpu
+    update = """#on(tiles::gpu(0))
 func placed_update(m: Net, g: Net, lr: float) => Net { return sgd(m, g, lr) }
 
 """
@@ -65,7 +65,7 @@ func placed_update(m: Net, g: Net, lr: float) => Net { return sgd(m, g, lr) }
 
     # The float-to-index conversion remains in the caller, in its original argument position.
     head = "with <m: Net>\nfunc cross_entropy"
-    loss = """#gpu
+    loss = """#on(tiles::gpu(0))
 func placed_loss(scores: f32[...], labels: int[...]) => float {
     return softmax_cross_entropy(scores, labels)
 }

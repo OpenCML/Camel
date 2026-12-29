@@ -13,7 +13,7 @@ For each configuration it runs the four sections of `four_stage.cml` as separate
 records, per section, the exit code and the `CAMEL_RQ2` lines the section printed:
 
   C0  std::macro std::fvm
-  C2  std::macro tiles::compile std::fvm, on the variant whose `logits` carries `#gpu`
+  C2  std::macro tiles::compile std::fvm, on the variant whose `logits` carries `#on(tiles::gpu(0))`
       (the source differs from C0 by that one marker, which is what the design asks)
   C3  the evaluation section exported to ONNX and run by ONNX Runtime from here
 
@@ -58,15 +58,19 @@ CONFIGS: Dict[str, dict] = {
 
 
 def variant_source(gpu: bool, out_dir: Path) -> Path:
-    """The program with `#gpu` written on `logits` when `gpu`; the source itself otherwise."""
+    """The program with `#on(tiles::gpu(0))` written on `logits` when `gpu`; the source itself otherwise."""
     if not gpu:
         return PROGRAM
     text = PROGRAM.read_text()
     if text.count(GPU_HEAD) != 1:
         raise SystemExit(f"four_stage_check: `logits` is no longer the one place the tag is written ({text.count(GPU_HEAD)} hits)")
+    import_line = "import { now } from time\n"
+    if text.count(import_line) != 1:
+        raise SystemExit(f"four_stage_check: the timed import is no longer the one place `tiles` is imported ({text.count(import_line)} hits)")
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "four_stage_gpu.cml"
-    path.write_text(text.replace(GPU_HEAD, f"#gpu\n{GPU_HEAD}"))
+    variant = text.replace(GPU_HEAD, f"#on(tiles::gpu(0))\n{GPU_HEAD}")
+    path.write_text(variant.replace(import_line, import_line + "import tiles\n").rstrip("\n") + "\n")
     return path
 
 

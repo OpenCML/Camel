@@ -18,7 +18,7 @@ cumulative configurations of design section 6.3, with the cumulative mark of eac
                                                        part of the difference -- and it is kept beside
                                                        it so the reading that the operator was reached
                                                        is not lost
-    C2      std::macro tiles::compile std::fvm         `#gpu` above `logits` (the variant
+    C2      std::macro tiles::compile std::fvm         `#on(tiles::gpu(0))` above `logits` (the variant
                                                        `four_stage_check.py` writes)
     C3      the eval section exported to ONNX and run by ONNX Runtime
 
@@ -81,8 +81,9 @@ from four_stage_check import (  # noqa: E402
 from make_data import generate as generate_data  # noqa: E402
 
 # The section the `#jit` mark goes above: `section_scalar` computes the standardized features, and the
-# design puts `#jit` on the scalar feature work and `#gpu` on the small network (`#gpu` is written on
-# `logits` by the C2 variant; `four_stage.cml#logits` says "by nothing else").
+# design puts `#jit` on the scalar feature work and `#on(tiles::gpu(0))` on the small network
+# (`#on(tiles::gpu(0))` is written on `logits` by the C2 variant; `four_stage.cml#logits` says
+# "by nothing else").
 SCALAR_HEAD = "func section_scalar(dir: string, out: string) => int sync {"
 
 ARMS: Dict[str, dict] = {
@@ -487,7 +488,7 @@ def main() -> int:
         )
         sample(f"round{round_no}/end")
 
-    # ---- C2: the same four sections, `#gpu` on `logits`, `tiles::compile` in the pipeline ----------
+    # ---- C2: the same four sections, `#on(tiles::gpu(0))` on `logits`, `tiles::compile` in the pipeline ----
     c2_src = variant_source(True, out / "src_C2")
     c2_out = out / "C2"
     sample("C2/start")

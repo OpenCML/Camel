@@ -69,7 +69,7 @@ def replace_once(text, old, new):
 
 def stage_sources(scratch, out):
     native = (MNIST / "train_gpu.cml").read_text(encoding="utf-8")
-    native = replace_once(native, "func step(m: Net,", "#gpu\n"
+    native = replace_once(native, "func step(m: Net,", "#on(tiles::gpu(0))\n"
                           "func placed_update(m: Net, g: Net, lr: float) => Net { return sgd(m, g, lr) }\n\n"
                           "func step(m: Net,")
     native = replace_once(native, "return (vg.0, sgd(m, vg.1, lr))",

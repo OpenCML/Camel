@@ -38,7 +38,7 @@ type Mlp = {
 
 // == model ==
 // x: [batch, 784] -> hidden: [batch, 128] -> logits: [batch, 10].
-#gpu
+#on(tiles::gpu(0))
 with <m: Mlp>
 func logits(x: f32[...]) => f32[...] {
     let hidden = relu(x @ m.w1 + m.b1)
@@ -48,7 +48,7 @@ func logits(x: f32[...]) => f32[...] {
 // == loss ==
 // The training loss of one minibatch.  Its `with` parameter is the whole parameter tree, so
 // `with_grad` gives back a tree of the same shape.  The targets are integer class labels.
-#gpu
+#on(tiles::gpu(0))
 with <m: Mlp>
 func loss(x: f32[...], labels: int[...]) => float {
     return float(softmax_cross_entropy(logits<m>(x), labels))
@@ -86,12 +86,12 @@ func report(losses: float[], steps: int, log_every: int) {
     }>
 }
 
-#gpu
+#on(tiles::gpu(0))
 func initial_state(m: Mlp) => OptimizerState {
     return adam_state(m)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func update_model(m: Mlp, gradient: Mlp, opt: OptimizerState, lr: float) => (Mlp, OptimizerState) {
     return adam(m, gradient, opt, lr)
 }
@@ -103,14 +103,14 @@ import tiles
 
 type TrainingPrefix = (Mlp, OptimizerState, float[])
 
-#gpu
+#on(tiles::gpu(0))
 func run_steps(model: Mlp, state: OptimizerState, losses: float[],
                train_x: f32[...], train_labels: int[...], order: int[...],
                first: int, end: int, batch: int, lr: float) => TrainingPrefix {
     let rows = shape(train_x)[0]
     let batches = rows / batch
     let loss_with_grad = with_grad(loss)
-    let (trained, final_state, step, values) = loop m = model, opt = state, step = first,
+    let (trained, final_state, step, values) = (loop m = model, opt = state, step = first,
         losses = losses while step < end do {
         let offset = (step / batches) * rows + (step % batches) * batch
         let chosen = slice(order, 0, offset, offset + batch)
@@ -119,7 +119,7 @@ func run_steps(model: Mlp, state: OptimizerState, losses: float[],
         let (value, gradient) = loss_with_grad<m>(x, y)
         let next = update_model(m, gradient, opt, lr)
         (next.0, next.1, step + 1, losses->append<value>)
-    }
+    })->last_or<(model, state, first, losses)>
     return (trained, final_state, values)
 }
 
@@ -134,7 +134,7 @@ func start_window(setup_ns: int, losses: float[]) => int sync {
     return len(losses)
 }
 
-#cpu
+#on(host)
 func finish_window(weights: Mlp, losses: float[]) => (Mlp, float[]) sync {
     tiles::synchronize()
     return (weights, losses)

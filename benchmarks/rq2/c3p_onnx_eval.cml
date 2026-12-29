@@ -28,6 +28,7 @@ import { model, run, save } from onnx
 import { save_params, sgd, softmax_cross_entropy } from nn
 import { load_npy, mean, numel, relu, save_npy, sqrt, sum } from tensor
 import { timed } from time
+import tiles
 
 type Net = {
     w1: f32[...],
@@ -55,9 +56,9 @@ func calls() => int {
 // ---- the model ---------------------------------------------------------------------------
 
 /// The classification forward pass: one hidden layer with a ReLU, then the logits of the classes.
-/// `#gpu` is written on this function by the C2 variant and by nothing else, which is the whole
-/// difference between the C0 and C2 sources (design section 6.3).
-#gpu
+/// `#on(tiles::gpu(0))` is written on this function by the C2 variant and by nothing else, which
+/// is the whole difference between the C0 and C2 sources (design section 6.3).
+#on(tiles::gpu(0))
 with <m: Net>
 func logits(x: f32[...]) => f32[...] {
     let h = relu(x @ m.w1 + m.b1)
