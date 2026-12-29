@@ -573,3 +573,6 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 
 ## 2026-12-29T14:45+08:00 1132：given 打印改到 applyPassesDetailed（pass.cpp:3221）；探针待出表
 - lane-nvm-residual 更正：CLI 流水线走 `applyPassesDetailed`（given=`graphIdsHeld(*program)` 在 pass.cpp:3221，失败检查在 3414 用它），原加在 `applyRegisteredPass` 的 given 打印打不出（-RunCamel -vv 也不出）；已在 3221 补同一句（共 2 处）、clang++ -fsyntax-only rc 0、树稳。探针命令见 release history 14:50 交接条；round-1 的 4 张 `made=0 record=1` 来自 3414 检查（可靠）。出表后立刻判甲乙（fold given / inline given 各有没有 77–80）；15:30 仍无表则按已得结论给修法 + 撤 1084 后缝是否仍在；16:00 未定位即撤。
+
+## 2026-12-29T14:50+08:00 1132 甲型坐实：fold given 有 77–80、inline given 无；修在建 given 程序处
+- 探针 run `20261229_143700_24052_80cf`（fn-values @`317486a4e7` + 脏 `pass.cpp`/`draft_session.cpp`，build 47 s；`-vv … fold inline stats nop`）：fold given 55 含 77–80；inline given 43 不含；stderr `retain drops 'prelude::last<(int,int),pure>' id=77…80` 四行、末尾 introduced 77–80 `made=0 record=1` 与 `PassInternalError: … holds 4 graph(s) it was not given`。根因：fold 交付/retain 丢按名引用的 4 张，inline given 无而 `adoptProgram`(wholeTable) 又收进来。修法：只在「建 given 程序」一处统一口径；不撤 1084。
