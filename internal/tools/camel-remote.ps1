@@ -1786,8 +1786,7 @@ $checkers = [ordered]@{
     # `build/compile_commands.json` rather than carrying a copy of `cmake/Warnings.cmake`, which is the
     # only way it cannot drift from CI by a flag somebody forgot. `--changed` is the change's units plus
     # every unit that includes a changed header, from the build's own dependency graph; a file the graph
-    # cannot answer for widens it to every unit rather than narrowing it to "fast but leaky". Not in
-    # `all`: it takes minutes over the whole tree, and the reading a merge needs is the change's.
+    # cannot answer for widens it to every unit rather than narrowing it to "fast but leaky".
     # `compiles`: this checker starts compilers on the host, so it is a build with another name and
     # runs in its own process under this run's slot (`scripts/check-clang-syntax.mjs`), which is what
     # bounds it to the host's admission. Without that it ran after the build had ended: the panel
@@ -1875,9 +1874,9 @@ $checkers = [ordered]@{
     # that decides a run -- while a green over nothing would need no line at all. `findings` is the
     # checker's own `guard-count-changed:` number, so the figure a lane pastes is the one it printed.
     # One unit's dump is tens of seconds and the tree holds thousands, so the whole tree does not fit
-    # the checker's time limit: `--changed-since {base}` reads the units whose source or repository
-    # headers the change touches, from the run's base sha, and a change with no C++ file in it ends
-    # in seconds with zero units. The whole-tree reading is the checker run by hand.
+    # the checker's time limit: `--changed-since {base}` reads the changed files that hold a switch,
+    # each through one unit that compiles it, from the run's base sha, and a change that writes no
+    # switch ends in seconds with zero units. The whole-tree reading is the checker run by hand.
     # `compiles` gives this one the run's job count: it starts one clang per translation unit it reads.
     'node-kind-switch'      = @{ script = 'scripts/check-node-kind-switch.mjs'; args = @('--compile-commands', 'build/compile_commands.json', '--changed-since', '{base}'); compiler = $false; buildTree = $true; compiles = $true; env = @{ CML_NODE_KIND_SWITCH_CACHE = '$HOME/.cache/camel/check-node-kind-switch' }; reportOnly = $true; reason = 'the guard needs a build''s compile commands and a tree that has not been built has none: it reports that it measured nothing, and a report is not a red' }
     # A diagnostic is raised by the stage that owns its rule: the registry's stage column is read
