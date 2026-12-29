@@ -363,6 +363,20 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
     // the rebuilt unit needs too, and the export list the unit's readers see is unchanged: a row
     // with form none names no export.
 
+    // The type a declaration states: its first child, and a type only when that child is a TYPE
+    // node. A function's or a type's declaration record wraps its type in its first child; a
+    // value's node is the statement that binds the value, whose first child is the value itself.
+    // The type accessor is for a TYPE node only, so every read of a declaration's type goes
+    // through here.
+    const auto declarationTypeOf =
+        [](const camel::compile::gct::node_ptr_t &gctNode) -> camel::core::type::Type * {
+        if (gctNode == nullptr || gctNode->size() == 0 || gctNode->at(0) == nullptr ||
+            gctNode->at(0)->type() != camel::compile::gct::NodeKind::TYPE) {
+            return nullptr;
+        }
+        return gctNode->at(0)->dataType();
+    };
+
     // The unit's top-level function nodes, by name, with the signature and head span of each.
     std::unordered_map<std::string, std::vector<TopFunction>> functionsByName;
     for (std::size_t index = 0; index < root->size(); ++index) {
@@ -373,7 +387,7 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         TopFunction function;
         function.name = child->name();
         if (child->size() > 0 && child->at(0) != nullptr) {
-            const camel::core::type::Type *type = child->at(0)->dataType();
+            const camel::core::type::Type *type = declarationTypeOf(child);
             if (type != nullptr) {
                 function.signature = type->toString();
             }
@@ -473,7 +487,7 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
             return nullptr;
         }
         camel::core::type::FunctionType *funcType =
-            camel::core::type::asFunctionType(gctNode->at(0)->dataType());
+            camel::core::type::asFunctionType(declarationTypeOf(gctNode));
         if (funcType == nullptr) {
             return nullptr;
         }
@@ -692,9 +706,7 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         if ((kind == "operator" || kind == "pass") && rowNames.size() == 1 && node != nullptr &&
             node->type() == camel::compile::gct::NodeKind::DECL && node->nativeDeclaration()) {
             camel::core::type::FunctionType *funcType =
-                node->size() > 0 && node->at(0) != nullptr
-                    ? camel::core::type::asFunctionType(node->at(0)->dataType())
-                    : nullptr;
+                camel::core::type::asFunctionType(declarationTypeOf(node));
             // A declaration head is built as an open signature while its result is being decided;
             // its closed form is the signature the declaration states, and the signature a rule is
             // held to.
@@ -766,8 +778,7 @@ Builder::declarationInterfaceFacts(const ModuleUnit &unit, bool settled) {
         // decode again, a constant that is not a scalar, and every generic, which is its template.
         const bool tagged = unitHasTagScopes || !exactlyNamed(node);
         if (factFields.empty() && rowNames.size() == 1 && node != nullptr && !tagged) {
-            camel::core::type::Type *declaredType =
-                node->size() > 0 && node->at(0) != nullptr ? node->at(0)->dataType() : nullptr;
+            camel::core::type::Type *declaredType = declarationTypeOf(node);
             if (kind == "function" && node->type() == camel::compile::gct::NodeKind::DECL &&
                 node->isFunc() && !node->nativeDeclaration() && declaredType != nullptr) {
                 camel::core::type::FunctionType *funcType =
