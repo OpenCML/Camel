@@ -121,11 +121,11 @@ gc_node_ref_t valueBehindGates(const GCGraph &graph, gc_node_ref_t ref) {
     return ref;
 }
 
-// A BIND supplies a closure port. A direct FUNC supplies captured context after its
-// declared with-arguments. Ordinary parameters have no such constant-capture proof.
+// A graph's capture port: a BIND supplies it as its tuple's value at that position, and a direct
+// FUNC supplies it after its declared `with` arguments. Ordinary parameters have no such
+// constant-capture proof.
 struct CapturePort {
     const GCGraph *graph;
-    camel::graph::NodeKind supplier;
     size_t index;
 };
 
@@ -135,20 +135,7 @@ std::optional<CapturePort> capturePortOf(const GCGraph *graph, gc_node_ref_t ref
         return std::nullopt;
     const auto closure = graph->closureNodes();
     if (const auto pos = std::ranges::find(closure, ref); pos != closure.end())
-        return CapturePort{
-            graph,
-            camel::graph::NodeKind::Bind,
-            static_cast<size_t>(pos - closure.begin())};
-
-    const auto placement = camel::runtime::portPlacement(*graph, ref);
-    if (placement && placement->group == camel::graph::PortGroup::Capture) {
-        const auto ports = graph->withPorts();
-        if (const auto pos = std::ranges::find(ports, ref); pos != ports.end())
-            return CapturePort{
-                graph,
-                camel::graph::NodeKind::Func,
-                static_cast<size_t>(pos - ports.begin())};
-    }
+        return CapturePort{graph, static_cast<size_t>(pos - closure.begin())};
     return std::nullopt;
 }
 
@@ -281,10 +268,10 @@ constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture,
         bool anchored = false;
     };
     std::vector<PortSources> ports;
-    std::map<std::tuple<camel::runtime::GraphId, camel::graph::NodeKind, size_t>, size_t> indices;
+    std::map<std::tuple<camel::runtime::GraphId, size_t>, size_t> indices;
     auto indexOf = [&](CapturePort port) {
         const auto [it, inserted] =
-            indices.try_emplace({port.graph->id(), port.supplier, port.index}, ports.size());
+            indices.try_emplace({port.graph->id(), port.index}, ports.size());
         if (inserted)
             ports.push_back({port, {}});
         return it->second;
@@ -299,9 +286,16 @@ constantCaptureSlot(const camel::runtime::Program &program, CapturePort capture,
             return std::nullopt;
         for (const auto &[owner, ref] : sites->second) {
             const auto inputs = owner->withInputsOf(ref);
-            if (owner->view().kindOf(ref) != port.supplier || port.index >= inputs.size())
+            const camel::graph::NodeKind kind = owner->view().kindOf(ref);
+            // A BIND's context inputs are the captured values; a direct FUNC hands them after its
+            // declared `with` arguments.
+            const size_t at = kind == camel::graph::NodeKind::Func
+                                  ? port.index + port.graph->withPorts().size()
+                                  : port.index;
+            if ((kind != camel::graph::NodeKind::Bind && kind != camel::graph::NodeKind::Func) ||
+                at >= inputs.size())
                 return std::nullopt;
-            const auto input = valueBehindGates(*owner, inputs[port.index]);
+            const auto input = valueBehindGates(*owner, inputs[at]);
             if (const auto forwarded = capturePortOf(owner, input)) {
                 const size_t source = indexOf(*forwarded);
                 ports[source].users.push_back(i);
@@ -836,19 +830,43 @@ MacroEvaluator::tryExecuteDirectFunc(GCGraph *ownerGraph, gc_node_ref_t nodeRef,
     }
     (void)os;
     CAMEL_LOG_INFO_S("Macro", "Execute direct macro '{}'.", calleeGraph->name());
+    const auto withInputs     = ownerGraph->withInputsOf(nodeRef);
+    const size_t declaredWith = calleeGraph->withPorts().size();
+    const auto closureNodes   = calleeGraph->closureNodes();
+    GUARD(
+        withInputs.size() == declaredWith + closureNodes.size(),
+        "Runtime direct macro call supplies one with argument per parameter and one capture "
+        "value per capture port.");
+    ::Function *entry = ::Function::create(
+        calleeGraph,
+        ensureMacroClosureType(calleeGraph),
+        mm::autoSpace(),
+        camel::runtime::holderTableOf(*program_, calleeGraph));
+    // A direct call hands the callee's captures after its declared `with` arguments. The entry is
+    // a function value of the graph, so the captures go into its tuple, retained as the layout
+    // says, and the evaluator binds the graph's capture ports from it, the way it enters a value
+    // of the graph.
+    const auto *closureType = entry->closureType();
+    if (auto *closure = entry->tuple(); closure != nullptr) {
+        GUARD(
+            closure->size() == closureNodes.size(),
+            "Runtime direct macro entry carries one tuple slot per capture port.");
+        for (size_t i = 0; i < closure->size(); ++i) {
+            closure->set<slot_t>(
+                i,
+                getStaticRuntimeNodeSlot(*program_, ownerGraph, withInputs[declaredWith + i]),
+                closureType);
+        }
+    }
     const slot_t value = executeFunction(
-        ::Function::create(
-            calleeGraph,
-            ensureMacroClosureType(calleeGraph),
-            mm::autoSpace(),
-            camel::runtime::holderTableOf(*program_, calleeGraph)),
+        entry,
         [&](Frame *frame, GCGraph *runtimeGraph) {
             bindRuntimeGraphArgs(
                 *program_,
                 frame,
                 runtimeGraph,
                 ownerGraph,
-                ownerGraph->withInputsOf(nodeRef),
+                ownerGraph->withInputsOf(nodeRef).first(declaredWith),
                 ownerGraph->normInputsOf(nodeRef));
         },
         true,
@@ -1122,7 +1140,8 @@ slot_t MacroEvaluator::callNativeOperator(
 
 slot_t MacroEvaluator::executeFunction(
     ::Function *funcObj, const std::function<void(Frame *, GCGraph *)> &fillArgs,
-    bool requireMacroGraph, camel::source::origin_id_t callOrigin, bool ownsEntry) {
+    bool requireMacroGraph, camel::source::origin_id_t callOrigin, bool ownsEntry,
+    bool closureBoundByFillArgs) {
     if (!funcObj) {
         throw MacroExecutionError("Macro callee is null.");
     }
@@ -1201,7 +1220,7 @@ slot_t MacroEvaluator::executeFunction(
     }
     try {
         fillArgs(frame, runtimeGraph);
-        if (!runtimeGraph->closureNodes().empty()) {
+        if (!runtimeGraph->closureNodes().empty() && !closureBoundByFillArgs) {
             auto *closure           = funcRoot.getAs<::Function>()->tuple();
             const auto closureNodes = runtimeGraph->closureNodes();
             GUARD(
@@ -1354,6 +1373,8 @@ struct MacroEvaluator::NodePolicy {
             false,
             runtimeGraph.nodeOrigin(runtimeNodeIndex),
             // The value is made for this call alone: no one else holds the count it was made with.
+            true,
+            // The direct invoke bound the callee's capture ports from the call's `with` inputs.
             true);
         frame.set(node->dataIndex, result);
         return NodeOutcome::Continue;

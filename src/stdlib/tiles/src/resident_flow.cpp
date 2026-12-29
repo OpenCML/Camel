@@ -301,16 +301,23 @@ bool Analysis::addCall(const rt::GCGraph &graph, Node id) {
     const auto closure = indirect ? with.front() : rt::kInvalidNodeRef;
     if (indirect)
         with = with.subspan(1);
-    if (norm.size() != callee->normPorts().size() || with.size() != callee->withPorts().size() ||
-        (!indirect && !callee->closureNodes().empty()))
+    // A direct call hands the captures as trailing context arguments, after the declared `with`
+    // ones; an indirect call reads them from the value's closure tuple.
+    const size_t calleeWiths     = callee->withPorts().size();
+    const size_t calleeCaptures  = callee->closureNodes().size();
+    const size_t expectedContext = indirect ? calleeWiths : calleeWiths + calleeCaptures;
+    if (norm.size() != callee->normPorts().size() || with.size() != expectedContext)
         return refuseCall();
     for (size_t i = 0; i < norm.size(); ++i)
         edge({&graph, norm[i]}, {callee, callee->normPorts()[i]});
-    for (size_t i = 0; i < with.size(); ++i)
+    for (size_t i = 0; i < calleeWiths; ++i)
         edge({&graph, with[i]}, {callee, callee->withPorts()[i]});
     if (indirect)
-        for (size_t i = 0; i < callee->closureNodes().size(); ++i)
+        for (size_t i = 0; i < calleeCaptures; ++i)
             edge({&graph, closure}, {callee, callee->closureNodes()[i]}, i);
+    else
+        for (size_t i = 0; i < calleeCaptures; ++i)
+            edge({&graph, with[calleeWiths + i]}, {callee, callee->closureNodes()[i]}, i);
     edge({callee, returnedValue(*callee)}, {&graph, id});
     return true;
 }

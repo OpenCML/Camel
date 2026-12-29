@@ -408,6 +408,18 @@ expect_diagnostic_column = 2
 expect_output_contains = ["A rule may be preceded only by '#requires(...)', not by the tag 'fast'."]
 
 [[tests]]
+name = "rules.a_rule_in_a_body_is_a_normal_diagnostic"
+desc = "A tagged rule written in a function body is a located diagnostic that names the module top level, not an internal error."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_in_body.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleNotTopLevel"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 5
+expect_output_contains = ["A rule is declared at the top level of a module, not inside a block."]
+
+[[tests]]
 name = "rules.requires_outside_a_rule"
 desc = "`#requires` written before a function is not a tag the program can use: a located TagUndeclared, not a silent pass."
 kind = "negative"
@@ -1919,6 +1931,19 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::RuleSidesResultTypeMismatch"
 expect_diagnostic_line = 5
 expect_output_contains = ["The rule 'call_with_printed_closure' has two sides of different result types", "the left side gives '(dx: int) => int pure'", "the right side gives '(dx: int) => int uses var console'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules.side_closure_let_bound_print_is_read"
+desc = "A closure body's resources are read through the `let` that binds its print, not only through a call written as a statement: a pure left side and a right side whose closure binds `println` in a `let` still reach different resources (the right side touches the console), so the rule is refused where it is written (RuleSidesResultTypeMismatch), and the program does not run."
+kind = "negative"
+case = "../../../cases/modules/rules/err_rule_rhs_closure_let_prints.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleSidesResultTypeMismatch"
+expect_diagnostic_line = 5
+expect_output_contains = ["The rule 'call_with_let_printed_closure' has two sides of different result types", "the left side gives '(dx: int) => int pure'", "the right side gives '(dx: int) => int uses var console'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 

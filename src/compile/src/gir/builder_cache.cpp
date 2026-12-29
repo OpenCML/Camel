@@ -594,12 +594,12 @@ bool Builder::trialLoadCachedBody(
         return false;
     }
     // What each loaded graph captures, by name: the callers of the unit hand those values to it
-    // as With inputs. The block stores the names as text, and the load has interned them into
-    // this process's symbol table, so the names read here are the ones the writer wrote. A body
-    // takes one capture shape -- a capturing function graph takes its captures as With
-    // parameters -- so a loaded graph that keeps them as closure ports, or takes fewer With
-    // parameters than it records captures, is a body this compiler does not take: the unit
-    // compiles from source and its writer replaces the entry.
+    // as the graph's capture ports. The block stores the names as text, and the load has interned
+    // them into this process's symbol table, so the names read here are the ones the writer wrote.
+    // A body takes one capture shape: a graph that records captures has one capture port per
+    // recorded name. A loaded graph whose capture ports disagree with the names it records is a
+    // body this compiler does not take: the unit compiles from source and its writer replaces the
+    // entry.
     captures.resize(body.graphs.size());
     for (std::size_t i = 0; i < body.graphs.size() && i < loaded.graphs.size(); ++i) {
         if (loaded.graphs[i] == nullptr) {
@@ -609,20 +609,13 @@ bool Builder::trialLoadCachedBody(
         if (names.empty()) {
             continue;
         }
-        const bool closureShape = !loaded.graphs[i]->closureNodes().empty();
-        const bool withShort    = loaded.graphs[i]->withPorts().size() < names.size();
-        if (closureShape || withShort) {
-            why = closureShape
-                      ? std::format(
-                            "its function graph '{}' keeps its captures as closure nodes; a "
-                            "cached function graph must take its captures as with parameters",
-                            loaded.graphs[i]->name())
-                      : std::format(
-                            "its function graph '{}' records {} capture(s) and takes {} with "
-                            "parameter(s)",
-                            loaded.graphs[i]->name(),
-                            names.size(),
-                            loaded.graphs[i]->withPorts().size());
+        const size_t closureCount = loaded.graphs[i]->closureNodes().size();
+        if (closureCount != names.size()) {
+            why = std::format(
+                "its function graph '{}' records {} capture(s) and has {} capture port(s)",
+                loaded.graphs[i]->name(),
+                names.size(),
+                closureCount);
             captures.clear();
             return false;
         }
@@ -996,78 +989,7 @@ bool Builder::unitDeclaresRules(const ModuleUnit &unit) const {
     return unit.declaresRuleSet || !camel::core::ruleHeads(moduleKey).empty();
 }
 
-bool Builder::unitRegistersRules(const ModuleUnit &unit) const {
-    return unit.holdsRuleId || !unit.ruleNames.empty() || unitDeclaresRules(unit);
-}
-
-std::string Builder::ruleCacheReason(const ModuleUnit &unit) const {
-    // A rule is written down by the module its declaration names and the name that module declares,
-    // never by the number the program that registered it gave it. A rule a body makes has no
-    // declared name to write: its maker is in the body, not in a declaration the record could carry
-    // a rule row from. So the one unit still not cached is one that registers a rule its module
-    // does not declare.
-    if (unit.ruleNames.empty() && !unit.holdsRuleId) {
-        return {};
-    }
-    std::vector<std::string> declared;
-    if (unit.module != nullptr) {
-        const std::string moduleKey =
-            context_ != nullptr ? context_->moduleIdentity(*unit.module) : unit.module->name();
-        for (const camel::core::RuleObject &rule : camel::core::ruleHeads(moduleKey)) {
-            declared.push_back(rule.name);
-        }
-    }
-    for (const std::string &name : unit.ruleNames) {
-        if (std::find(declared.begin(), declared.end(), name) == declared.end()) {
-            return std::format(
-                "its body registers the rule '{}', which its module does not declare: the record "
-                "writes a rule by the module and the name that module declares, and a rule this "
-                "body makes has none",
-                name);
-        }
-    }
-    if (unit.holdsRuleId && unit.ruleNames.empty()) {
-        return "its body registers a rule its module does not declare: the record writes a rule by "
-               "the module and the name that module declares, and a rule this body makes has none";
-    }
-    return {};
-}
-
 namespace {
-
-/// The rule a graph's `__rule_generic` maker passes by a number of the rule table: the name the
-/// maker writes, or the empty string when no maker call in the graph carries such a number. A body
-/// that carried a rule-table number would be read against the table of another program, so the
-/// writer refuses the unit and names the rule (`writeUnitsToCache`).
-std::string ruleNumberInBody(const camel::runtime::GCGraph &graph) {
-    const camel::graph::GraphView &view = graph.view();
-    for (const camel::graph::NodeRef ref : view.nodes()) {
-        if (!view.isOperRecord(ref) || camel::core::OperatorTable::instance().uri(view.operatorOf(
-                                           ref)) != camel::core::kRuleGenericOperatorUri) {
-            continue;
-        }
-        const std::span<const camel::graph::NodeRef> norm =
-            view.inputs(ref, camel::graph::PortGroup::Normal);
-        if (norm.size() <= 4) {
-            continue;
-        }
-        const camel::core::type::Type *type = view.typeOf(norm[4]);
-        const std::optional<::slot_t> value = view.constantOf(norm[4]);
-        if (type == nullptr || type->code() != camel::core::type::TypeCode::Int64 ||
-            !value.has_value()) {
-            continue;
-        }
-        std::string name;
-        if (const std::optional<::slot_t> text = view.constantOf(norm[0]); text.has_value()) {
-            if (const auto *written = camel::core::rtdata::fromSlot<const ::String *>(*text);
-                written != nullptr) {
-                name = std::string(written->view());
-            }
-        }
-        return name.empty() ? std::string("(unnamed rule)") : name;
-    }
-    return {};
-}
 
 /// The rule row's identity, in the order a record writes it: the module key first, then the name,
 /// the operand count, the operator head URIs, the head as written and whether it is an operator
@@ -1150,44 +1072,6 @@ Builder::ruleRecordDetail(const ModuleUnit &unit, const camel::compile::cache::U
         }
     }
     return {};
-}
-
-bool Builder::valueHoldsClosureShape(const DraftGraphBuilder *graph) const {
-    return graph != nullptr && valuedGraphs_.contains(const_cast<DraftGraphBuilder *>(graph)) &&
-           !graph->view().closureNodes().empty();
-}
-
-void Builder::canonicalizeCacheableGraphs() {
-    if (program_ == nullptr || !cacheAppliesToThisBuilder() || !camel::compile::cache::enabled()) {
-        return;
-    }
-    for (const ModuleUnit *unit : program_->unitOrder_) {
-        if (unit == nullptr || unit->module == nullptr || unit->failed) {
-            continue;
-        }
-        // The writer's own refusals are asked first (`unitIsCacheWritable`): a unit the writer
-        // will refuse -- a unit whose record cannot carry its declarations, a unit whose function
-        // value holds a closure shape -- keeps the shape the program runs with, as it does without
-        // a cache.
-        if (!unitIsCacheWritable(*unit)) {
-            continue;
-        }
-        // The graphs the unit's body carries that capture values get the one shape a cache body
-        // takes: the captures are With parameters, the shape a direct call gives a function graph.
-        // Whether the program that writes the unit called a function or not does not show in the
-        // body then. A graph a function value was made of keeps the closure shape the value needs
-        // (`valueHoldsClosureShape`), and the unit that holds one is refused above.
-        for (const DraftGraphBuilder *graph : ownedGraphs(*unit)) {
-            DraftGraphBuilder *const g = const_cast<DraftGraphBuilder *>(graph);
-            if (g == nullptr || g->parameterized() || g->view().closureNodes().empty()) {
-                continue;
-            }
-            if (valueHoldsClosureShape(g)) {
-                continue;
-            }
-            parameterizeCallee(g);
-        }
-    }
 }
 
 void Builder::freezeStoredTypes() {
@@ -6225,11 +6109,10 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             info.hit                  = true;
             info.effects                = reading.record.effects;
             info.effectsReady           = true;
-            // A cached graph's direct calls name their callees by environment key, and the body
-            // passes each callee's captures as With inputs. A callee built from source in this run
-            // has those captures as closure ports until a source direct call parameterizes it; the
-            // hit's calls are in the body, so the callee must be given that shape here.
-            parameterizeCachedCallees(reading.body);
+            // A cached graph's direct calls name their callees by environment key; the callee
+            // graphs of the body keep their captures as capture ports, the one shape a call passes
+            // values to and a function value binds, so a callee built from source already has the
+            // shape the body's calls read.
             info.body                 = std::move(reading.body);
             info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
             info.arrangementReady       = true;
@@ -6264,12 +6147,10 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                     continue;
                 }
                 DraftGraphBuilder *const graph = const_cast<DraftGraphBuilder *>(declaredDrafts[i]);
-                // A cached function graph takes its captures as With parameters (the one shape a
+                // A cached function graph keeps its captures as capture ports (the one shape a
                 // body carries, checked by the trial load): the placeholder the hit left stands
-                // for such a graph, so it is marked parameterized as a direct call would mark the
-                // graph itself. A value made from it is then a forwarding graph that passes the
-                // captures, and a direct call passes them as With inputs after the declared ones.
-                graph->setParameterized(true);
+                // for such a graph. A direct call passes the capture values as trailing context
+                // arguments after the declared `with` ones, and a function value is their BIND.
                 if (capturedValues_[graph].empty()) {
                     program_->cachedCaptureNames_[graph] = bodyCaptures[i];
                 }
@@ -6616,37 +6497,6 @@ void Builder::restoreCachedCaptures(DraftGraphBuilder *callee) {
                                       ? declaration->unit->module->name() + "::" + valueName
                                       : valueName;
         captured.push_back({*node, nullptr, shown});
-    }
-}
-
-void Builder::parameterizeCachedCallees(const camel::compile::cache::UnitBody &body) {
-    if (program_ == nullptr) {
-        return;
-    }
-    // A by-name reference in a body is a direct FUNC call whose callee an environment table names.
-    // The program's graphs are known here; a callee still holding closure ports is one this run
-    // built from source and no source call has reached yet.
-    const std::unordered_map<std::string, DraftGraphBuilder *> graphs =
-        environmentGraphsByKey(false);
-    // The graphs written inside another graph name their callees the same way, so the walk covers
-    // the nested graphs too.
-    std::vector<BodyFlatGraph> flat;
-    flattenUnitBodyGraphs(body, flat);
-    for (const BodyFlatGraph &row : flat) {
-        for (const camel::compile::cache::UnitBodyCallee &callee : row.graph->callees) {
-            if (callee.name.empty()) {
-                continue;
-            }
-            const auto found = graphs.find(callee.name);
-            if (found == graphs.end() || found->second == nullptr) {
-                continue;
-            }
-            DraftGraphBuilder *const graph = found->second;
-            if (graph->parameterized() || graph->view().closureNodes().empty()) {
-                continue;
-            }
-            parameterizeCallee(graph);
-        }
     }
 }
 
@@ -7717,13 +7567,12 @@ std::string Builder::cacheRecordRefusal(
             ++builtFunctions;
         }
     }
-    // A rule row is the rule's declared identity: a rule the body makes has none, and the writer
-    // leaves the whole unit unwritten naming it.
-    std::string reason = ruleCacheReason(unit);
-    if (reason.empty() && ruleRows != nullptr) {
+    // A rule row is the rule's declared identity: the module that declares it and its name.
+    if (ruleRows != nullptr) {
         *ruleRows = ruleRowsOf(unit);
     }
-    if (reason.empty() && builtFunctions != declaredFunctions && builtFunctions != 0) {
+    std::string reason;
+    if (builtFunctions != declaredFunctions && builtFunctions != 0) {
         reason = "its declared function graphs have bodies the unit did not build here";
     }
     if (reason.empty() && !tagRowsReady) {
@@ -7753,11 +7602,6 @@ bool Builder::unitIsCacheWritable(const ModuleUnit &unit) {
     if (!importsFingerprintOf(unit, imports)) {
         return false;
     }
-    for (const DraftGraphBuilder *graph : ownedGraphs(unit)) {
-        if (valueHoldsClosureShape(graph)) {
-            return false;
-        }
-    }
     bool declarationOnly = false;
     return cacheRecordRefusal(unit, declarationOnly, nullptr, nullptr).empty();
 }
@@ -7770,8 +7614,8 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
     // The writer knows the modules of this program, so this is the one point that can name an
     // origin's file; a file no module owns leaves the unit uncached. The table is built when the
     // first body reaches its origin rows: a program whose units are all refused on write (a unit
-    // whose record cannot carry its declarations, a function value's closure shape) never pays for
-    // the identities and path normalisations of every module.
+    // whose record cannot carry its declarations) never pays for the identities and path
+    // normalisations of every module.
     std::unordered_map<std::string, std::string> originIdentitiesByPath;
     const auto normalPathKey = [](const std::string &text) -> std::string {
         if (text.empty()) {
@@ -7887,32 +7731,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         }
         const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
         const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(*unit);
-        // A function value holds the captures its graph had when the value was made: a function
-        // graph of a capturing function that has a value keeps closure ports, the other shape a
-        // body can give a graph. The writer writes only the With shape, so the unit is not
-        // written; the next run compiles it from source instead. A function value of a graph that
-        // captures nothing is no reason to refuse the unit (`valueHoldsClosureShape`).
-        std::string valueUsedGraph;
-        for (const DraftGraphBuilder *graph : owned) {
-            DraftGraphBuilder *const g = const_cast<DraftGraphBuilder *>(graph);
-            if (valueHoldsClosureShape(g)) {
-                valueUsedGraph = g->name();
-                break;
-            }
-        }
-        if (!valueUsedGraph.empty()) {
-            const std::string reason = std::format(
-                "its function graph '{}' is used as a function value in this program and captures "
-                "values, so its cache body would not take the one capture shape a body carries",
-                valueUsedGraph);
-            CAMEL_LOG_INFO_S(
-                "Module",
-                "Module '{}' is not cached: {}.",
-                unit->module->name(),
-                reason);
-            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
-            continue;
-        }
         const std::uint32_t first = declared.empty() ? 0 : graphNumber(declared.front());
         bool contiguous           = true;
         for (std::size_t i = 0; i < declared.size(); ++i) {
@@ -8248,10 +8066,7 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // `bodies` flag says no body is carried and which no read that needs a body takes.
         //
         // Rules are carried: one `rule` row per rule the unit registers, by the identity its
-        // declaration gives it and never by this program's rule table number. What is still not
-        // written is a unit whose body registers a rule its module does not declare: a rule a body
-        // makes has no declared name to write down, and the record refuses the whole unit with the
-        // reason naming the rule (`ruleCacheReason`).
+        // declaration gives it and never by this program's rule table number.
         if (const std::string reason =
                 cacheRecordRefusal(*unit, declarationOnly, &tagRows, &ruleRows);
             !reason.empty()) {
@@ -8605,9 +8420,10 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         // written by value names its graph through the reference entry that holds the graph: the
         // graph has to be one of the unit's graphs the body carries (a declared graph, an instance
         // graph, or a graph written inside one of them), because a hit binds that graph before it
-        // builds the value. A value that captures values, a value of another program (a
-        // transform's graph) and a native function value have no graph a body carries and are
-        // refused with the reason.
+        // builds the value. A value of another unit's program (a transform's graph) has no graph
+        // this body carries and is refused with the reason. A function constant carries no
+        // captured values: a function value that captures is the node that made it, and a value
+        // whose closure has members is refused by the block encoder.
         context.functionConstant = [&](camel::core::rtdata::Object *object,
                                        const camel::core::type::Type *type,
                                        const camel::runtime::GCGraph *&target,
@@ -8621,20 +8437,9 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 return false;
             }
             auto *func = static_cast<::Function *>(object);
-            if (func->targetKind() != ::FunctionTargetKind::Graph) {
-                detail = "a native function value of type '" + typeText +
-                         "' names no program graph a cached unit body could carry";
-                return false;
-            }
             target  = func->graph();
             closure = func->closureType();
             name    = func->nameSym();
-            if (closure != nullptr && closure->size() != 0) {
-                detail = "a function value of type '" + typeText + "' captures " +
-                         std::to_string(closure->size()) +
-                         " value(s), which a cached unit body does not carry";
-                return false;
-            }
             if (target == nullptr) {
                 detail = "a function value of type '" + typeText + "' names no graph";
                 return false;
@@ -8653,24 +8458,6 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         records.resize(flat.size());
         for (std::size_t i = 0; i < flat.size(); ++i) {
             const camel::runtime::GCGraph *graph = flat[i].graph;
-            if (graph->isMacro()) {
-                why        = graphLabelOf(graph) + " is a macro body, which a hit does not replay";
-                encodedAll = false;
-                break;
-            }
-            // A body names a rule by its module and its name and never by a number of the rule
-            // table: the number is the table's of the program that built the body, and another
-            // program's table answers it with another rule or with none. A maker call that carried
-            // one is a fact about the body the writer can see, so the unit is refused here and the
-            // rule is named.
-            if (const std::string rule = ruleNumberInBody(*graph); !rule.empty()) {
-                why = "its " + graphLabelOf(graph) + " passes a rule-table number for the rule '" +
-                      rule +
-                      "' to the __rule_generic maker: a body names a rule by its module and "
-                      "the name that module declares, never by a number of the rule table";
-                encodedAll = false;
-                break;
-            }
             // An `#impl` function's body is a function body like any other here: the block carries
             // its flags and the kernel URI, and the unit's `#impl` declarations are read before the
             // cache question is asked, so the hit adopts the same kernel the source build does and

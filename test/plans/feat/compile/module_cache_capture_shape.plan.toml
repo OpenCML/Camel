@@ -1,18 +1,18 @@
 id = "compile.module_cache_capture_shape"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "A capturing function graph has one shape in a cache body: its captures are With parameters. A module whose function captures a top-level value is written by a program that only imports it and read by one that calls it directly through another module's generic instance; the reverse writes it through a function value and reads it by a direct call. A function value of a top-level function written by its environment-table key keeps its unit cached: a function naming itself, a pair naming each other, and a function value naming a top-level function of another unit are each written and read back. Cache-off, cold and warm answers match."
+desc = "A capturing function graph has one shape in a cache body: its captures are its capture ports. A module whose function captures a top-level value is compiled cold by three programs -- one that only imports it, one that makes a function value of the function and one that calls it directly through another module's generic instance -- and the three containers of the unit are byte for byte the same. Each writer's container is read by the other kinds of program and the unit is a hit there. A function value of a top-level function written by its environment-table key keeps its unit cached: a function naming itself, a pair naming each other, and a function value naming a top-level function of another unit are each written and read back. Cache-off, cold and warm answers match."
 
 build = ["release"]
 
 [[tests]]
 name = "capture_shape.readback"
-desc = "a capturing function graph keeps the With shape in the body whichever program wrote it: the import-only writer's container is read by the direct call (cache.hit), the value-using writer writes nothing and names the graph, a function value without captures keeps its unit cached, a function naming itself or a pair naming each other keeps its unit cached, a function value naming a top-level function of another unit keeps its unit cached, and the cache off, cold and warm runs print the same bytes"
+desc = "a capturing function graph keeps its capture ports in the body whichever program wrote it: the import-only, value-using and direct-call writers write the unit byte for byte the same, each writer's container is read as a cache hit by the other kinds of program, a function value without captures keeps its unit cached, a function naming itself or a pair naming each other keeps its unit cached, a function value naming a top-level function of another unit keeps its unit cached, and the cache off, cold and warm runs print the same bytes"
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/module-cache-capture-shape.test.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["checks, 0 failed", "import-only:", "value-use:", "plain-value:", "recursive-value:", "cross-unit-value:"]
+expect_stdout_contains = ["checks, 0 failed", "one-shape:", "import-only:", "value-use:", "plain-value:", "recursive-value:", "cross-unit-value:"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 240000

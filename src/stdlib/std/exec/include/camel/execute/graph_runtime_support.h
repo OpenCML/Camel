@@ -318,17 +318,17 @@ struct StagedIndirectCall {
 bool holdClosureCapture(
     const camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t port, slot_t value);
 
-/// A direct call to a nested function passes its captured values as trailing with arguments; the
-/// callee borrows them from the caller's frame. A direct tail call releases that frame, so the
-/// target takes one reference for each counted capture before the release, as an indirect tail
-/// call does with the function value's closure tuple. `values` are the arguments the call staged,
-/// in the order of `dstSlots`, the target ports they fill. Returns whether any reference was
-/// taken; the target frame then owns its closure captures (`markClosureCapturesOwned`).
+/// A direct call hands the callee's captured values as trailing context arguments; the callee
+/// borrows them from the caller's frame. A direct tail call releases that frame, so the target
+/// takes one reference for each counted capture before the release, as an indirect tail call does
+/// with the function value's closure tuple. `values` are the arguments the call staged, in the
+/// order of `dstSlots`, the target ports they fill. Returns whether any reference was taken; the
+/// target frame then owns its closure captures (`markClosureCapturesOwned`).
 ///
-/// A direct call's target can list its captures as with ports without a closure tuple: the call
-/// names its target graph and hands the captures as ordinary trailing arguments, so the with
-/// ports, not `closureNodes()` (which describes the tuple an indirect call reads), are the ports
-/// to hold. Both are visited; a closure port that is also a with port is not counted twice.
+/// The target's capture ports are the ports to hold: a direct call hands their values as its
+/// trailing context arguments, and an indirect call reads them from the function value's closure
+/// tuple. Both the declared `with` ports and the capture ports are visited; only a borrowed,
+/// counted port takes a reference.
 inline bool holdDirectTailClosureCaptures(
     const camel::runtime::GCGraph *target, std::span<const slot_t> values,
     std::span<const camel::runtime::gc_data_idx_t> dstSlots) {

@@ -126,18 +126,13 @@ node_handle_t Builder::captureInto(
     Type *portType = valueTypeOf(nodeTypeOf(origin));
     node_handle_t port = graph->addPortNode(portType != nullptr ? portType : nodeTypeOf(origin), shown, false);
     graph->edit().removeNormPort(nodeIdOf(port));
-    if (graph->parameterized()) {
-        // Called directly already: its captures are with-ports, after the declared ones.
-        graph->edit().appendWithPort(nodeIdOf(port));
-    } else {
-        graph->edit().appendClosureNode(nodeIdOf(port));
-        // The closure type the value of this graph carries: its capture ports, in their order, with
-        // the type each port holds. The count and the types are known here, where the port is made
-        // (`capturedFunctionOf` reads the slots of a captured function value by this list); the
-        // graph that adds a capture port writes it beside the port, and the commit seal refuses a
-        // graph that publishes capture ports without it (`validateRuntimeGraphPayload`).
-        graph->edit().setClosureType(currentClosureTupleType(graph));
-    }
+    graph->edit().appendClosureNode(nodeIdOf(port));
+    // The closure type the value of this graph carries: its capture ports, in their order, with
+    // the type each port holds. The count and the types are known here, where the port is made
+    // (`capturedFunctionOf` reads the slots of a captured function value by this list); the
+    // graph that adds a capture port writes it beside the port, and the commit seal refuses a
+    // graph that publishes capture ports without it (`validateRuntimeGraphPayload`).
+    graph->edit().setClosureType(currentClosureTupleType(graph));
     graph->addCaptureName(shown);
     capturedValues_[graph.get()].push_back({origin, port, shown});
     captureOriginOf_[port] = origin;
@@ -268,12 +263,13 @@ void Builder::addCaptureSite(node_handle_t call, const compile_graph_ptr_t &call
 
 void Builder::linkCaptureSites() {
     // The captures are already the call's `with` inputs (addCaptureSite). The one thing the call
-    // could not place by itself is the order: its declared `with` arguments are written by the call's
-    // own arguments, which are built after the callee is visited (visitLinkNode), so the captures
-    // were appended before them. The callee's with-ports are the declared arguments first and the
-    // captures after, and a call hands them over in that order (captureWriteMaskOf reads the written
-    // versions out of the same one). Placed once, before anything reads these inputs: the link step
-    // is the last thing the build does before the resource and linearity passes run.
+    // could not place by itself is the order: its declared `with` arguments are written by the
+    // call's own arguments, which are built after the callee is visited (visitLinkNode), so the
+    // captures were appended before them. The callee's context ports are the declared `with` ports
+    // first and the capture ports after, and a call hands them over in that order
+    // (captureWriteMaskOf reads the written versions out of the same one). Placed once, before
+    // anything reads these inputs: the link step is the last thing the build does before the
+    // resource and linearity passes run.
     for (CaptureSite &site : captureSites_) {
         if (site.placed) {
             continue;
@@ -346,7 +342,7 @@ void Builder::linkCaptureSites() {
                 if (capturedValues_[site.caller.get()].size() != before) {
                     changed = true;
                 }
-                // The With inputs of a FUNC node are its callee's with-ports in order: the
+                // The With inputs of a FUNC node are its callee's context ports in order: the
                 // declared `with` arguments, then the captures. This one is a capture the callee
                 // made after the call was built, so it is the call's last input. It is linked here
                 // and not kept for later: the node exists for the length of this statement and is

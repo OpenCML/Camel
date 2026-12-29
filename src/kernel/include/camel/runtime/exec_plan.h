@@ -1096,7 +1096,7 @@ class ExecPlan {
     /// (at the call positions) rather than skipping them as "not a value this graph makes".
     std::vector<uint8_t> refExternalAt;
     /// By node reference: the value is one the graph reads but does not own and that can carry a
-    /// count -- a capture port or a trailing `with` port (the plan's external values). A graph that
+    /// count -- a capture port or a `with` port (the plan's external values). A graph that
     /// hands such a value back as its result takes one reference at the return for the caller; the
     /// rule is `retainBorrowedGraphReturn` (camel/execute/graph_runtime_support.h). Static
     /// constants are not here: the graph arena keeps the compile-time values it makes for the

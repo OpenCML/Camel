@@ -1871,7 +1871,10 @@ std::vector<Value> Evaluator::callArguments(Activation &act, gc_node_ref_t site,
     auto *g      = act.graph;
     const auto with = g->withInputsOf(site);
     const auto norm = g->normInputsOf(site);
-    if (with.size() != callee->withPorts().size() || norm.size() != callee->normPorts().size()) {
+    // A direct call hands the callee's captures as trailing context arguments, after its declared
+    // `with` arguments.
+    if (with.size() != callee->withPorts().size() + callee->closureNodes().size() ||
+        norm.size() != callee->normPorts().size()) {
         unsupported(act, "a call does not pass one argument per parameter of its callee");
     }
     std::vector<Value> args = evalAll(act, with);
@@ -1884,7 +1887,12 @@ std::vector<Value> Evaluator::callArguments(Activation &act, gc_node_ref_t site,
 Evaluator::Activation Evaluator::activationOf(GCGraph *callee, std::span<const Value> args) {
     Activation inner{.graph = callee, .ports = {}, .memo = {{}}};
     size_t k = 0;
+    // The arguments arrive in the order a call's inputs are: the declared `with` arguments, the
+    // callee's captures, then the ordinary arguments.
     for (gc_node_ref_t port : callee->withPorts()) {
+        inner.ports.emplace(port, args[k++]);
+    }
+    for (gc_node_ref_t port : callee->closureNodes()) {
         inner.ports.emplace(port, args[k++]);
     }
     for (gc_node_ref_t port : callee->normPorts()) {
@@ -2360,7 +2368,10 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
 Value Evaluator::translateLoop(Activation &act, GCGraph *fn, std::vector<Value> args) {
     LoopFrame loop;
     loop.fn = fn;
+    // The state is the call's inputs: the declared `with` arguments, the captures, the ordinary
+    // arguments.
     loop.ports.assign(fn->withPorts().begin(), fn->withPorts().end());
+    loop.ports.insert(loop.ports.end(), fn->closureNodes().begin(), fn->closureNodes().end());
     loop.ports.insert(loop.ports.end(), fn->normPorts().begin(), fn->normPorts().end());
     const size_t count          = loop.ports.size();
     const gc_node_ref_t exitRef = runtime::resolveRuntimeTailValueRef(fn);
@@ -3964,7 +3975,10 @@ Value Evaluator::translateLinear(Activation &act, GCGraph *fn, std::vector<Value
     const size_t frameIndex = linearFrames_.size();
     LinearFrame &f          = linearFrames_.emplace_back();
     f.fn                    = fn;
+    // The state is the call's inputs: the declared `with` arguments, the captures, the ordinary
+    // arguments.
     f.ports.assign(fn->withPorts().begin(), fn->withPorts().end());
+    f.ports.insert(f.ports.end(), fn->closureNodes().begin(), fn->closureNodes().end());
     f.ports.insert(f.ports.end(), fn->normPorts().begin(), fn->normPorts().end());
     f.args             = std::move(args);
     const size_t count = f.ports.size();

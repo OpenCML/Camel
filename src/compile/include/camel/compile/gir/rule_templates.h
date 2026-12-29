@@ -469,7 +469,7 @@ bool ruleNodeTypeTuples(
 /// `head`, when given, is the head the declaration wrote as the program resolved it
 /// (`fileRuleHeads` resolves it, `resolvedRuleHeads`): the entry is registered with its head known
 /// from the moment it exists, the same in every program that loads the module. A rule the
-/// declaration names has its head given; a rule a body makes has none.
+/// declaration names has its head given; a rule no declaration names has none.
 uint64_t registerGenericRule(
     camel::core::context::Context &context, void *owner, std::string name,
     std::vector<std::string> typeParams, std::vector<std::string> withParams,

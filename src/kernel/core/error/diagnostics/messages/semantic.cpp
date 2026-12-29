@@ -2230,6 +2230,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::RuleNotTopLevel,
+            {
+                "RuleNotTopLevel",
+                "A rule is declared at the top level of a module, not inside a block.",
+                "Write the rule as a declaration of the module's top level, before any function that uses it (with '#requires(...)' in front of it when the rule needs permissions); a block holds statements.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

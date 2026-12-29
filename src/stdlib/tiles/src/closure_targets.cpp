@@ -275,9 +275,13 @@ class Flow {
         for (auto *callee : possible) {
             if (!callee)
                 continue;
+            // A direct call hands the captures as trailing context arguments, after the declared
+            // `with` ones; an indirect call reads them from the value's closure tuple.
+            const size_t calleeWiths     = callee->withPorts().size();
+            const size_t calleeCaptures  = callee->closureNodes().size();
+            const size_t expectedContext = indirect ? calleeWiths : calleeWiths + calleeCaptures;
             if (!values_.contains(callee) || callee->normPorts().size() != norm.size() ||
-                callee->withPorts().size() != context.size() ||
-                (!indirect && !callee->closureNodes().empty())) {
+                expectedContext != context.size()) {
                 unresolved = true;
                 activate(callee, true);
                 continue;
@@ -285,11 +289,17 @@ class Flow {
             activate(callee, possible.size() != 1);
             for (size_t i = 0; i < norm.size(); ++i)
                 copy({&graph, norm[i]}, {callee, callee->normPorts()[i]});
-            for (size_t i = 0; i < context.size(); ++i)
+            for (size_t i = 0; i < calleeWiths; ++i)
                 copy({&graph, context[i]}, {callee, callee->withPorts()[i]});
             if (indirect && !with.empty())
-                for (size_t i = 0; i < callee->closureNodes().size(); ++i)
+                for (size_t i = 0; i < calleeCaptures; ++i)
                     copy({&graph, with.front()}, {callee, callee->closureNodes()[i]}, i);
+            else if (!indirect)
+                for (size_t i = 0; i < calleeCaptures; ++i)
+                    copy(
+                        {&graph, context[calleeWiths + i]},
+                        {callee, callee->closureNodes()[i]},
+                        i);
             copy({callee, callee->returnNodeRef()}, {&graph, id});
         }
         return !unresolved;
