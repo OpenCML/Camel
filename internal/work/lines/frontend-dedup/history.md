@@ -948,3 +948,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-29T10:45+08:00 D-1229-102：开卡 C-1216-1127（BodyReader 一份、ambientClauseOfBody 删）；按线序排队，待前端去重车道空出
 - 决策者（D-1229-102，frontend-dedup，承接 1098 不撤）：检查器读函数体资源的两份写法收成一份——`type_checker.cpp:8154 ambientClauseOfBody`（规则两侧比结果类型时用）与 `overload_resolver.cpp:1278 BodyReader`（受限位置收函数值时用）已答得不同（前者遇局部声明 VARI 就停、`let x = println(..)` 读不到会把会打印的函数体答成 pure；遇带参数子句就放弃；后者会读进去/接着看）。做法：只留 BodyReader 一份、移到自己的文件，规则两侧改问它、删 ambientClauseOfBody；写不写、读完没有、碰了哪些资源三答案照旧；规则两侧读不完仍交建图时效应分析；深度上限 4 换成记住正在读的函数、遇自身就停。判据：规则右侧闭包体用 `let` 接一次打印、左侧纯 → 报两侧结果类型不同；净行数为减。
 - **开卡 C-1216-1127（frontend-dedup，do/done 已写）**；lane-rule-engine-b 已在 1100（先只读清单）、lane-reds-448 在 1099、lane-frontend-typing 在 1111、lane-fmt 在 1120——**不打断在做，按各线次序排，等前端去重车道空出再接**（见 D-1229-102 原话）。dev 槽 14/14。
+
+## 2026-12-29T12:50+08:00 关卡 C-1216-1097（f8c55ab8d2）：批 21 落 f8c55ab8d2cccd3a3202c3de60683ab2c66454d9；读数对 390 NEW 0。
+
+## 2026-12-29T12:50+08:00 关卡 C-1216-1098（af4632e486）：批 23 落 af4632e486492e705aa6fc482c04c36368a01456（09:31:13，EXIT=0；树 2761dcbb3dc9）；读数对 389 NEW 0（9 红全在 389/391 表）；枝已删。
