@@ -12,15 +12,15 @@
 // bare remote with a reader clone, because the fetch is half of the behaviour: a clone whose
 // `origin/integration` is behind must still read the tables that were pushed after it.
 
-import '../../../test/tools/git-env.mjs';
+import './git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from '../../../scripts/lib/child-process.mjs'
+import { spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const plugin = here
+const plugin = path.resolve(here, '../../internal/tools/camel-oversight')
 const { measure } = await import(pathToFileURL(path.join(plugin, 'measure.js')).href)
 const { RULES, DEFAULT_LIMITS } = await import(pathToFileURL(path.join(plugin, 'rules.js')).href)
 
@@ -62,7 +62,7 @@ const promotion = (n, reds) => [
     ],
 ]
 // The reader takes the card functions and the back-end vocabulary from the line itself.
-const repoRoot = path.resolve(here, '../../..')
+const repoRoot = path.resolve(here, '../..')
 const LINE_FILES = ['scripts/lib/promotion-cards.mjs', 'scripts/lib/case-name-parts.mjs', 'test/vars.toml']
 
 const bare = path.join(dir, 'origin.git')
