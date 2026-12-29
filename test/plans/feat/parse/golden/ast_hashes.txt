@@ -6486,6 +6486,9 @@ f62aef52f18739e0 ok test/cases/trans/profile/alloc_count.cml
 76909077b81271d9 ok test/cases/trans/remat/remat_arm.cml
 ee6b553828b5b1ec ok test/cases/trans/remat/remat_mark.cml
 c7319b9f24be6f8f ok test/cases/trans/remat/remat_split.cml
+0969c7b00d0048c9 ok test/cases/trans/runtime_function_value/runtime_array_g.cml
+0ab58009a7ed9ee2 ok test/cases/trans/runtime_function_value/runtime_if_g.cml
+6c2867f457de6837 ok test/cases/trans/runtime_function_value/runtime_struct_g.cml
 b4d3a5260df1397b ok test/cases/trans/spelling/declared.cml
 35841b99bf236904 ok test/cases/trans/spelling/greedy.cml
 6385a9f8e7f608da ok test/cases/trans/spelling/undeclared.cml
