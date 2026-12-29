@@ -422,6 +422,8 @@ class Walker {
         return h.h;
     }
 
+    // program-holder-exempt: borrow-or-foreign-type -- the program the form walk reads, held by
+    // the caller for the whole walk.
     const Program &program_;
     std::vector<const GCGraph *> stack_;
     /// The regions of each graph being hashed, outermost first, beside `stack_`.

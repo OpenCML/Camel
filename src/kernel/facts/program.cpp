@@ -2006,6 +2006,8 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
 /// whose condition is a count and whose one arm does not read the sequence is the default-carrying
 /// form (`last_or`, `first`). Nothing is read from the function's name.
 struct SequenceUseAnalysis {
+    // program-holder-exempt: borrow-or-foreign-type -- the walk reads the program it is
+    // analysing, which its caller holds for the walk.
     const Program &program;
     const GraphAccess &graphs;
     std::unordered_map<const graph::Graph *, std::uint64_t> identities;

@@ -2859,6 +2859,8 @@ class FactsVisibleProgram {
 
   private:
     context_ptr_t context_;
+    // program-holder-exempt: kept-by-another-root -- the scope only marks the pass's program
+    // readable to the facts store for the length of the pass; the pipeline roots that program.
     const camel::runtime::Program *program_ = nullptr;
 };
 

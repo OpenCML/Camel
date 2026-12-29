@@ -45,6 +45,8 @@ struct BlockProgram {
     /// its kernel and what this entry is keyed by (`camel/core/operator_table.h`).
     camel::core::OperId oper = camel::core::kNoOper;
     std::string uri;
+    // program-holder-exempt: kept-by-another-root -- a block's program is one the context pins
+    // (Context::pinRuntimeProgram, the block test's compileBody), which keeps its entry's graphs.
     Program *program = nullptr;
     GCGraph *root    = nullptr;
 };
