@@ -313,6 +313,21 @@ slot_may_take; echo "lane_next_attempt=$?"
     Check 'the mark clears when its owner goes, and the reading then takes the slot' (
         $out -contains 'mark_after_merge_done=no' -and $out -contains 'lane_next_attempt=0') ($out -join ' / ')
 
+    # 8a. Which slot a run starts at: a lane never at 0, a reserved run at 0, and a reserved run that
+    #     leaves the reserved slot at 1 for its build, so a merge batch finds slot 0 free beside it.
+    $scene = New-Scene 'slot-first'
+    $scenes += $scene
+    $toolText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'camel-remote.ps1')) -replace "`r", ''
+    $firstSh = [regex]::Match($toolText, '(?ms)^slot_first\(\) \{.*?^\}').Value -replace '`\$', '$'
+    $body = $firstSh + "`n" + @'
+reserved_slot=0 leave_reserved=0; echo "lane=$(slot_first build)$(slot_first test)"
+reserved_slot=1 leave_reserved=0; echo "merge=$(slot_first build)$(slot_first test)"
+reserved_slot=1 leave_reserved=1; echo "beside=$(slot_first build)"
+'@
+    $out = Invoke-SlotShape $scene 'slot-first' $slotSh $body
+    Check 'a lane starts at slot 1, a merge at 0, and a compile beside a promotion leaves 0 free' (
+        $out -contains 'lane=11' -and $out -contains 'merge=00' -and $out -contains 'beside=1') ($out -join ' / ')
+
     # 8b. Two readings that are not waiting and no mark: neither is told to wait.
     $scene = New-Scene 'slot-two-readings'
     $scenes += $scene

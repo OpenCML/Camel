@@ -845,6 +845,10 @@ param(
     # a lane slot. A run that does not pass it may never hold slot 0, which is also what keeps a
     # lane run from sitting in front of the work everyone else waits on.
     [switch]$Reserved,
+    # With -Reserved: still in front of the lanes, but in one of their build slots, never slot 0. A long
+    # compile beside a promotion's own reading passes it, so a merge batch that arrives meanwhile finds
+    # the reserved slot free.
+    [switch]$LeaveReservedSlot,
     # Wait for this run's checkout when another run holds it, instead of stopping at once.
     #
     # Two runs on one worktree cannot share it: the second one's build replaces `out/latest`
@@ -1348,6 +1352,7 @@ $readingKind = if ($Kind) { $Kind } elseif ($AsMerge) { 'merge' } else { 'lane' 
 $runName = New-CamelRunName
 # 1 for a run the caller declared may not queue behind a lane (see -Reserved).
 $reservedFlag = if ($Reserved) { 1 } else { 0 }
+$leaveReservedFlag = if ($LeaveReservedSlot) { 1 } else { 0 }
 # The plan width limit for this run: sixteen for a promotion and for a run that carries an approval
 # (the daily slow layer, which has to fit the time cap), eight for every other run (a merge seat in
 # the reserved slot included). A gpu target halves this limit; the separate gpu observation at the end
@@ -7137,7 +7142,8 @@ export CAMEL_PATCH_SHA256='$patchHash'
 #
 # Slot 0 of each kind is the reserved one. A run started with ``-Reserved`` (the merge
 # seat, a promotion, a bisect step, a revert) starts at 0; every other run starts at 1 and
-# may never take 0, so a lane cannot sit in front of the work everyone else waits on. When
+# may never take 0, so a lane cannot sit in front of the work everyone else waits on. A reserved
+# run with ``-LeaveReservedSlot`` goes first too, but builds in 1 to 3. When
 # a run finds all the slots it may take held, it waits, first come first served.
 # >>> slot_holder ---------------------------------------------------------------------------
 # A slot lock is the ``flock``; it has no record of its holder. Beside it is a one-line record
@@ -7148,8 +7154,9 @@ export CAMEL_PATCH_SHA256='$patchHash'
 slot_dir="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}"
 reserved_slot='$reservedFlag'
 mkdir -p "`$slot_dir" 2>/dev/null || true
-slot_first() {
-    if [ "`$reserved_slot" = 1 ]; then echo 0; else echo 1; fi
+leave_reserved='$leaveReservedFlag'
+slot_first() {   # slot_first <kind>
+    if [ "`$reserved_slot" = 1 ] && { [ "`$1" != build ] || [ "`$leave_reserved" != 1 ]; }; then echo 0; else echo 1; fi
 }
 # take_slot <kind> <fd>: hold one slot of that kind on that descriptor, waiting for one.
 open_slot_fd() {   # open_slot_fd <fd> <path>: open the slot file on that descriptor
@@ -7207,7 +7214,7 @@ slot_tree_is_mine() {   # the slot lock is still held and its holder record name
 take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for one
     slot_kind=`$1
     slot_fd=`$2
-    first=`$(slot_first)
+    first=`$(slot_first "`$slot_kind")
     # Four build slots, three test slots; ``host-slots.sh status`` reads the same numbers.
     last=2
     [ "`$slot_kind" = build ] && last=3
