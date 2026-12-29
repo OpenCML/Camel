@@ -1170,6 +1170,14 @@ bool BytecodeHandoff::runEach(
             releaseFrames();
             std::rethrow_exception(winner->error);
         }
+        // The range ran the round in a frame of its own. The nodes that range found without a
+        // value are nodes of this activation without a value too, so the marks come back with the
+        // fault before the frame goes: the frame that owns the loop answers whether the loop's
+        // value is there by the marks it reads for its own nodes. The fault recorded is the
+        // winner's alone.
+        if (winner->frame != nullptr && winner->frame->faultState() != nullptr) {
+            frame.ensureFaultState()->absorbMarksFrom(*winner->frame->faultState());
+        }
         camel::execute::recordFrameFault(
             frame,
             winner->fault->fault,
