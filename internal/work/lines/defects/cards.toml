@@ -27,11 +27,11 @@ do = "Debug 下 stdlib 崩：ownFunctionValueType 把 DECL 送 ruleBinding（bui
 done = "先在现尖 Release 报 `let r=规则名` 今日结果；修后带 with 规则名当值读 Release/Debug 都对（答 null）；普通函数名当值读不变；Debug 下 stdlib 全库恢复；626 在该尖跑 27 条 counts；guards/AST/traces；树净/枝尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1134"
-do = "区分归因：撤 1084 枝 1898684b05 与 1132 枝 73f8390d94 各跑三条新红（0 号槽）：第三例绿＝1084 归 1132，仍红＝1086 或两者归 1134（606e 里 1084 与 1086 都在，分不出）。修 1086 显式 with 泛型函数值的 std::opt 交回未给实例图；18:00 无修法则备 1086 撤回枝报决策者。"
-done = "该例 Release 在现尖转绿、392 无新红；with 泛型函数值路径有回归用例；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1137"
 do = "仅当 18:00 撤 1084+1118：撤 1118 后 autodiff.grad_after_inline.{fvm,jit,nvm} 三红回来（1118 修过的那条）；按 1118b 956efdeeca 原修法在无 1084 的树上重做，或证明确需 1132；三后端绿即关。"
 done = "三后端绿；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1134"
+do = "grow 多的那行特化登记是哪张图、谁留下、该不该留：用 392 与 9360d94c3f 两份安装各跑一次 specialize_dim_name_grow.no_instance，比 std::jgir 图名与环境表；再对照 1118 与 1089 谁让 sum 调的库函数多带一张图；先说清再定清掉还是改期望。"
+done = "多出的图点名（谁留下、为何多）；清掉或期望改对（规则 29 单列）；-Entry 该例绿；-Changed NEW 0 对届时表；规则 30；guards/AST/traces；树净/枝尖/底/merge-tree。"
