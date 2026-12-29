@@ -437,6 +437,11 @@ class Tuple : public rtdata::Object {
         if (isView()) {
             return; // pure data has no references
         }
+        // A dead value is no longer on the mark walk and is reached without the slot's type; it
+        // still owns the layout its writes recorded, and the count check follows that layout.
+        if (type == nullptr) {
+            type = type_;
+        }
         if (!type || type->code() != type::TypeCode::Tuple) {
             if (type != nullptr && size() > 0) {
                 camel::core::rtdata::detail::reportTupleHasNoTupleType(this, type, size());

@@ -1,0 +1,7 @@
+// A local closure captures a counted String. The closure is dead once `main` has called it, and
+// its capture is held only by that dead closure. The count check reports no leak.
+func main() {
+    let s = 'inner {}'->format<1>
+    let g = func () => int { return s->len() }
+    println(g())
+}

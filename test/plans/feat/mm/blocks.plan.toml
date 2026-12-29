@@ -221,3 +221,47 @@ case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
 args = ["--gc", "kind=count", "--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "test::leak_count", "std::nvm"]
 expect_signal = "SIGABRT"
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0", "[camel] GC counts leak: ", "type=Tuple object=", "[camel] GC counts: premature=0 leak=1", "the major collection started for 'after pass test::leak_count' threw (the counts check found 1 value(s) whose count disagrees with what is reachable: premature=0 leak=1); the heap cannot be used again"]
+
+# The count check follows the holders a dead object still has: a dead closure or array whose own
+# count reached zero may be the only owner of a counted String. The side table takes those
+# holders' counts off before judging, so the three shapes below report no leak; a value held by a
+# positive-count owner, a child under such an owner, and a mutual cycle are the controls in the
+# value-allocation plan and must still report.
+[[tests]]
+name = "blocks.counts_leak.closure"
+desc = "A local closure captures a counted String and is dead after its call under `--gc-check counts`: the String's only holder is the zero-count closure, so the check reads `premature=0 leak=0` on nvm, fvm and jit."
+kind = "behavior"
+case = "../../../probe/counts_leak/closure_string.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
+expect_exit = 0
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "blocks.counts_leak.local_array"
+desc = "A dead local array is the only holder of its counted String element under `--gc-check counts`: the array's stored element type is followed, the String is cleared, and the check reads `premature=0 leak=0` on nvm, fvm and jit."
+kind = "behavior"
+case = "../../../probe/counts_leak/local_array_string.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
+expect_exit = 0
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "blocks.counts_leak.captured_top"
+desc = "A top-level counted String captured by a local closure under `--gc-check counts`: the root graph gives its holder back and the dead closure is the only holder left, so the check reads `premature=0 leak=0` on nvm, fvm and jit."
+kind = "behavior"
+case = "../../../probe/counts_leak/captured_top_string.cml"
+backends = ["nvm", "fvm", "jit"]
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "${backend}"]
+expect_exit = 0
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
