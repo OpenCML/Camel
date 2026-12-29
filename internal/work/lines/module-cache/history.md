@@ -763,3 +763,5 @@
 ## 2026-12-29T20:22+08:00 关卡 C-1216-1153（bfdf3b389e）：交回全绿，快车道落 bfdf3b389e05（第二父 e66eccf66b02）：只 1 test 文件 +9/−1；run 68268 定向 PASS、run 69584 -Changed 1 选 6 plan NEW 0 对 392；guards/traces/doc-links 绿；fate 取行跳过 pending 行，另两条 prelude 归 1149 已修，1109 不涉。
 
 - **1108 期望改动（D-1229-162 二）**：05a772c122 改 generic.plan.toml 的 no_instance 断言 2→0、注释换口径（specializations 数本程序的特化实例，与 graphs 同范围；sum 的库实例不算程序）；desc 等换底取新尖文本。同类断言（靠库实例凑数）核完：仅 generic.plan 五处，别无。等 1158 revert 落点换底重跑。
+
+## 2026-12-29T21:05+08:00 关卡 C-1216-1149（1375ffda5d）：1149 prelude-hit 已落 1375ffda5d（批 63ff730b）：prelude 五程序恢复 hit（147/563）、记录不每趟重写（mtime 不变）；1153 回证 prelude 两条归此根已修；读数以 398 晋级为验收。
