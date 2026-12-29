@@ -454,7 +454,7 @@ orderedClonedDirectCallFormalNodes(const DraftGraphCloneResult &cloned, const GC
         graph != nullptr,
         "Ordered cloned direct-call formal collection requires a non-null graph.");
     std::vector<std::pair<FormalKind, gc_node_ref_t>> formals;
-    formals.reserve(cloned.normPorts.size() + cloned.withPorts.size());
+    formals.reserve(callPortCount(*graph));
 
     auto appendFormal = [&](FormalKind kind, gc_node_ref_t sourceRef) {
         const gc_node_ref_t clonedRef = remapNodeRef(sourceRef, cloned.sourceToCloned);
@@ -467,6 +467,9 @@ orderedClonedDirectCallFormalNodes(const DraftGraphCloneResult &cloned, const GC
     for (gc_node_ref_t ref : graph->withPorts()) {
         appendFormal(FormalKind::With, ref);
     }
+    for (gc_node_ref_t ref : cloned.closureNodes) {
+        formals.emplace_back(FormalKind::Closure, ref);
+    }
     return formals;
 }
 
@@ -474,7 +477,7 @@ std::vector<std::pair<FormalKind, gc_node_ref_t>> orderedClonedDirectCallFormalN
     const DraftGraphCloneResult &cloned, const GraphTransaction &transaction) {
     const auto &draft = transaction.graph();
     std::vector<std::pair<FormalKind, gc_node_ref_t>> formals;
-    formals.reserve(cloned.normPorts.size() + cloned.withPorts.size());
+    formals.reserve(callPortCount(draft));
 
     auto appendFormal = [&](FormalKind kind, gc_node_ref_t sourceRef) {
         const gc_node_ref_t clonedRef = remapNodeRef(sourceRef, cloned.sourceToCloned);
@@ -486,6 +489,9 @@ std::vector<std::pair<FormalKind, gc_node_ref_t>> orderedClonedDirectCallFormalN
     }
     for (gc_node_ref_t ref : draft.withPorts()) {
         appendFormal(FormalKind::With, ref);
+    }
+    for (gc_node_ref_t ref : cloned.closureNodes) {
+        formals.emplace_back(FormalKind::Closure, ref);
     }
     return formals;
 }
