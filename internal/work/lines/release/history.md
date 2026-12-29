@@ -1024,3 +1024,10 @@
 - **393 已起**（merge-seat-2，08:47:16）：job `20261229-004716-338e4d5b`、worker run `20261229_084720_49856_mmtv`、build slot 0、pin `338e4d5b37`、`--publish`；基线 390。
 - **1089 交回**（`29960763f6`，基 `c1861fdb12`，3 笔）：基落后 298 笔 >100 → 换底重读（对 390）；重绑 lane-fmt。
 - 提醒处置（12/14、空槽 2）：lane-loop-delivery → **C-1216-937**（module-cache rank 0；lane `lane/C-1216-937-unit-body-nested-graphs`、worktree `tidy-775`；批 21 落点前切枝）；lane-fmt → 1089 换底重读（重绑）。新卡 **C-1216-1126**（defects，examples accuracy/fibs 两例过期）。
+
+## 2026-12-29T09:25+08:00 批 21（1097）落成 `f8c55ab8d2`、1097 卡关；批 22 起（1103+1101）；D-1229-99 两件 merge-seat-1 在做
+- **批 21 落成**：`f8c55ab8d2cccd3a3202c3de60683ab2c66454d9`，09:01:58，EXIT=0，pushed；父 `d68cb36bc8` + `faa642d70d4a`（第二父父 `338e4d5b37` + pin `b1aa7584cf`）；`is-ancestor b1aa7584cf <落点>` rc=0（协调者核）；树 `8902a540818c471b4ddec7613e55665d50f6f8b1`；落点前尖移到 `d68cb36bc8`（含 `2cb460434c` 快车道笔）→ 重并；`diff d68cb36bc8..落点` 11 文件 +317/−50、`diff 338e4d5b37..落点` 23 文件 +458/−109。build 真编译 slot 0、等槽 50 s、run `20261229_084812_18872_ere9`：`compile: 11 of 11`、`slot tree: 14 of 11270`、`BUILD_SECONDS=388.3`、`BUILD_EXIT=0`、`RUN_EXIT=0`、`steps=118 compile_ms=2952378 link_ms=5631`、ccache hits=0/misses=65、build 595.0 s、regen 168.7 s；无 `-Check`；guards 300/300、84638/85000、26/26、143/143、1/1；traces 3 commits 0 traces；moved 9005→9005 0/0/0；Rule 18 1097 枝待删前核持有者。
+- **1097 卡已关**（`lines.mjs close C-1216-1097 --commit f8c55ab8d2`）；1100（after 1097）候 frontend-dedup 座位。
+- **批 22 已起（09:03:4x）**：两枝 1103 `d3cf0dfd90` + 1101 `b5e14ddda8`（1103 先、1101 后；`--atomic --push`）；起前对现尖 `ddd041dc10` merge-tree 均 rc=0（树 `0dea4674e169` / `f2ed9e14bb62`；落后 80/53）、revertRisks 0；日志 `batchBB-1103-1101.log`。
+- **D-1229-99 两件**：`2cb460434c` 已进尖（08:58–09:01 快车道）；merge-seat-1 开工：①两 node-kind-switch 测试（含 tip `d68cb36bc8` 树）②1084/1103 改动的新脚本单元数+用时；结果随下报。
+- 1101 卡、1103 卡落点关；1081 已派 lane-p6-audit（module-cache，tangent-tuple）；1086 绑定补回（e679c6d8）。

@@ -930,3 +930,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - **1098**：按 D-1229-93 复核**不必换底重读**（基 b1aa 落后 31 <100；merge-tree 对 338e4d5b37 rc=0 树 `554316990f`；1090 动 typevar 与 builder_call 头部 L84–329，1088? 否——1098 ③ 块 ~L2991 不同处）；1097 落点后 rebase 3 笔即交回；合起来由晋级读。
 - **1099**：1090 已落 `338e4d5b37` → `agree-red` 切 `lane/C-1216-1099-nomatch-undecided`（off 现尖）、自绑。**accuracy/fibs 是乙（检查器拒得对，例子过期）→ 按乙记原文不动、不改例子、不改语言规则**；① 甲 = 8 行（nn/lrit:79、:83，nn/lr:77、:81，row_loop:9，shape_operator:14 ×3）；**新卡 C-1216-1126**（defects）：examples 两例过期按现行签名改对 + examples.plan 收上。
 - **1111**：按 A 改（`Impl::recordResolution` 去掉 Predicate 类型跳过；树记录仍只发布 selected+resolution；`walkConditionOf` 注释补）——B（把条件连接词当结构）不走；oracle/builder 按名折不动；已报决策者备案。
+
+## 2026-12-29T09:25+08:00 1097 落成（`f8c55ab8d2`，09:01:58）卡关；1100（after 1097）候座位
+- 批 21 落成 `f8c55ab8d2`（父 `d68cb36bc8`+`faa642d70d4a`，第二父含 pin `b1aa7584cf`；`is-ancestor` rc=0；树 `8902a540818c47`；build 388.3 s、11/11 文件、无 -Check、guards 5 项全过、moved 0/0/0）。1097 卡已关；1100 现在只受 frontend-dedup 座位（1099/1111 在做）限。
