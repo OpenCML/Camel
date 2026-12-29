@@ -66,19 +66,25 @@ assert(input.normalized.stdout.includes('two_contexts_grad grad='), 'the program
 timeout_ms = 120000
 
 # The stop-the-world handshake (C24, MG/R5/BE/6). One worker of a parallel map spends 2.5 s inside
-# `process::sleep` while five allocate far more than the birth space holds. The wait is announced
+# `time::sleep` while five allocate far more than the birth space holds. The wait is announced
 # (`mm::BlockingWaitScope`), so the sleeper's region is left for the duration and the collector gets
 # in: the gate's own statistics line reports no refusal (`gave_up=0`) -- before the fix the same
 # command reported `gave_up>=1`, because the wait held the region and every collection the churning
 # workers asked for waited 500 ms and was refused. The second arm asks for the refusal
 # (`blocking_leaves=false`, the behaviour a wait that does not announce itself still has): the
 # refusals repeat, and the escalation diagnostic names them on stderr.
+#
+# Both arms ask for their collections by count, not by a heap budget: `--gc-stress safepoint=1`
+# requests one at every safepoint, so the demand comes from the workers' steps for as long as they
+# run. A heap budget is crossed only once the churn has allocated that much, which inside the 2.5 s
+# hold depends on how much of its work the machine lets the churn do before the wait ends; the
+# request tied to the steps does not.
 
 [[tests]]
 cores = 2
 name = "process_state.stw_sleep_leaves_its_region"
-desc = "A worker asleep for 2.5 s does not stop the world: `gave_up=0` on the gate's statistics line while five workers allocate 150 MB and ask for collections, and the program finishes with all seven elements (before the fix gave_up>=1 and one collection after another was refused for as long as the sleep lasted)."
-args = [ "--threads", "${cores}", "--arg", "millis=2500", "--arg", "rounds=4000", "${case}", "${run_prl}", "gc_stats=1"]
+desc = "A worker asleep for 2.5 s does not stop the world: `gave_up=0` on the gate's statistics line while five workers allocate 150 MB and request a collection at every safepoint (`--gc-stress safepoint=1`), and the program finishes with all seven elements (before the fix gave_up>=1 and one collection after another was refused for as long as the sleep lasted)."
+args = [ "--threads", "${cores}", "--gc-stress", "safepoint=1", "--arg", "millis=2500", "--arg", "rounds=4000", "${case}", "${run_prl}", "gc_stats=1"]
 verify_script = """
 ({ input, assert }) => {
 const line = /pending_polls=[0-9]+ collections=[0-9]+ in_flow=[0-9]+/.exec(input.normalized.stderr)
@@ -97,8 +103,8 @@ tier = "slow"
 [[tests]]
 cores = 2
 name = "process_state.stw_give_up_escalates"
-desc = "The refusal path itself, asked for with `blocking_leaves=false`: the waiting worker holds its region, the churning workers' collections are refused again and again, and the gate reports it once it repeats -- `gave_up>=3` and a `[prl] gc: no collection for N polls in a row ...` line naming the wait, the flows, the resident megabytes and the reason of the collection it could not serve. Before the fix this line did not exist at all: the refusal was counted and shown only under the gate's trace switch."
-args = [ "--threads", "${cores}", "--arg", "millis=2500", "--arg", "rounds=4000", "${case}", "${run_prl}", "gc_stats=1", "blocking_leaves=false"]
+desc = "The refusal path itself, asked for with `blocking_leaves=false`: the waiting worker holds its region, the churning workers request a collection at every safepoint (`--gc-stress safepoint=1`) and their collections are refused again and again, and the gate reports it once it repeats -- `gave_up>=3` and a `[prl] gc: no collection for N polls in a row ...` line naming the wait, the flows, the resident megabytes and the reason of the collection it could not serve. Before the fix this line did not exist at all: the refusal was counted and shown only under the gate's trace switch."
+args = [ "--threads", "${cores}", "--gc-stress", "safepoint=1", "--arg", "millis=2500", "--arg", "rounds=4000", "${case}", "${run_prl}", "gc_stats=1", "blocking_leaves=false"]
 verify_script = """
 ({ input, assert }) => {
 const line = /pending_polls=[0-9]+ collections=[0-9]+ in_flow=[0-9]+/.exec(input.normalized.stderr)

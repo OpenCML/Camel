@@ -33,6 +33,12 @@ What is measured, and how:
     body time of each. No list of names is kept in this file: `graph` and `tensor` were added as
     declaration modules after a tuple had pinned two names, and a third copy goes stale
     the same way.
+  * The module cache is off (`--no-cache`) for every measured run and for the smoke checks: a
+    reading is a compile from source, and the report states the cache state it measured. A warm
+    cache changes what the phase tree names (the prelude, rebuilt from its record's catalogue
+    rows, opens a `gct` phase the source path counts, and a unit declared from its record opens
+    none) and what the compiler is asked to do, so a reading with the cache on is a different
+    reading.
 
 Method. Every (input, pipeline) is run `--rounds` times, pinned with `taskset -c K` when
 taskset exists; when several compilers are compared (`--camel base=/path/one --camel
@@ -102,6 +108,7 @@ DEFAULT_MODULE_COUNTS = [1, 2, 4, 8, 16, 32, 64, 128]
 LARGE_SEED, LARGE_SIZE = 2, 20  # the generator rarely finds a usable program above size 20
 SCALE_FUNCTIONS = 4000
 SLOW_CASE_MS, SLOW_CASE_ROUNDS = 5000.0, 2  # a run longer than this is repeated only this often
+CACHE_STATE = "off"  # every measured run passes --no-cache: a compile from source, nothing cached
 
 # A library module is not a list of names kept here. It is a module the run compiled because a
 # pass loaded it as its tool program, and it is a file of the standard library
@@ -245,10 +252,11 @@ def camel_env(home: Path, extra: dict) -> dict:
 def run_camel(home: Path, source: str, passes: List[str], env: dict, cpu: Optional[int], report: Path,
               preload: Optional[Path] = None, timeout: float = 600.0) -> Tuple[float, int, dict]:
     """One run. Returns (wall seconds of the child, exit code, phase report)."""
-    # The plan runner names the case's scratch directory in CAMEL_TEST_TMPDIR; the command line
-    # names it as the cache root, so a run started by a plan leaves no module cache in the checkout.
-    cache_root = os.environ.get("CAMEL_TEST_TMPDIR")
-    cache = ["--cache-dir", cache_root] if cache_root else []
+    # A reading of a compile from source: the module cache is off, so nothing an earlier run left
+    # behind is read or written (the report states the cache state: `meta["cache"]`). The scratch
+    # root the plan runner names in CAMEL_TEST_TMPDIR is not needed for that, and the command line
+    # no longer carries a `--cache-dir`.
+    cache = ["--no-cache"]
     command = [str(tool_path(home, "camel")), *cache, f"--time-phases={report}", source] + passes
     if cpu is not None and shutil.which("taskset"):
         command = ["taskset", "-c", str(cpu)] + command
@@ -544,6 +552,7 @@ def measure(inputs: List[dict], versions: List[Tuple[str, Path]], rounds: int, c
             "loadavg": loads,
             "versions": {label: str(home) for label, home in versions},
             "alloc_shim": shim is not None,
+            "cache": CACHE_STATE,
         },
         "results": results,
     }
@@ -645,6 +654,7 @@ def render(data: dict) -> str:
                + f", {meta['rounds']} rounds per case"
                + (f", 1-minute load between {min(loads):.1f} and {max(loads):.1f}." if loads else "."))
     out.append("Times are milliseconds; phase rows are self times (the phases inside a phase are taken out).")
+    out.append(f"Module cache: {meta.get('cache', 'unstated')} (every run compiles from source).")
     out.append("")
     for label in labels:
         heading = f" ({label})" if len(labels) > 1 else ""
@@ -777,6 +787,9 @@ def cmd_check(_args) -> int:
         data = measure(inputs, [("current", default_home())], 1, None, work, ["compile", "passes", "fvm"], shim)
         expected_own = {item["id"]: item.get("own_modules") for item in inputs}
         problems = []
+        if data.get("meta", {}).get("cache") != CACHE_STATE:
+            problems.append(
+                f"the report does not state the cache state it was read with: {data.get('meta', {}).get('cache')!r}")
         for r in data["results"]:
             name = f"{r['input']}/{r['pipeline']}"
             if "error" in r:
@@ -860,7 +873,7 @@ def cmd_check(_args) -> int:
         plain = inputs[0]["path"]
         for form, report_file in (("--time-phases", None), ("--time-phases=", work / "by_flag.json")):
             argument = form + (str(report_file) if report_file else "")
-            done = subprocess.run([camel, argument, plain], env=camel_env(default_home(), {}),
+            done = subprocess.run([camel, "--no-cache", argument, plain], env=camel_env(default_home(), {}),
                                   capture_output=True, text=True, cwd=tmp)
             text = report_file.read_text(encoding="utf-8") if report_file and report_file.exists() else done.stderr
             try:
@@ -873,7 +886,7 @@ def cmd_check(_args) -> int:
                                 f"output {lines!r} (expected ['25', '0']), {len(phases)} phases")
         # The environment variable asks for the report where the option cannot be given.
         by_env = work / "by_env.json"
-        subprocess.run([str(tool_path(default_home(), "camel")), inputs[0]["path"], "std::nop"],
+        subprocess.run([str(tool_path(default_home(), "camel")), "--no-cache", inputs[0]["path"], "std::nop"],
                        env=camel_env(default_home(), {"CAMEL_TIME_PHASES": str(by_env)}),
                        stdout=subprocess.DEVNULL, cwd=tmp)
         if not by_env.exists() or "phases" not in json.loads(by_env.read_text(encoding="utf-8")):
