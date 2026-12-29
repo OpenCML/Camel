@@ -1,0 +1,38 @@
+id = "perf.mm.value_space"
+order = 437
+tier = "milestone"
+tags = ["perf", "mm", "value-space"]
+
+# The wall-clock side of the count space's two cost readings: the per-allocation time from a
+# hundred thousand to a million live values, and the small allocation against the locked free list
+# it replaced. What the shape promises is pinned by counts in feat/mm/value_space.plan.toml (one
+# block and one pool lock per pageful of makes at either live size, and a make-and-drop pair that
+# takes no process-wide lock); a ratio of durations is a performance reading, its value moves with
+# the host's load, and no entry here asserts one (docs/test-plans.md: "a verdict that depends on
+# time is a performance test"). The numbers these entries print are readings of the window they
+# ran in: read them beside the load the host reported for that window.
+#
+# The benchmark cases are the binary's ValueSpaceBench suite; the fast layer runs the ValueSpace
+# suite alone (--gtest_filter=ValueSpace.* in the feature plan), so these cases are never part of
+# a gate layer. Run the plan by its path, or one entry of it, where the numbers are wanted.
+
+[defaults]
+kind = "behavior"
+tool = "camel-value-space-test"
+case = "../../../tools/mm-graded/test_graded.cpp"
+expect_exit = 0
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 180000
+
+[[tests]]
+name = "live_value_allocation_cost"
+desc = "The count space's per-allocation wall clock at a hundred thousand, two hundred thousand, four hundred thousand and a million live values, read in turn: every round walks the four live sizes once, drops the live set between rounds, and prints each sample; the fastest sample of each size and their ratio are printed at the end. Three rounds. No duration is asserted."
+args = ["--gtest_color=no", "--gtest_filter=ValueSpaceBench.live_value_allocation_cost"]
+expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 1 test.", "VALUE_SPACE_BENCH round=1 live=100000 per_alloc_ns=", "VALUE_SPACE_BENCH round=1 live=200000 per_alloc_ns=", "VALUE_SPACE_BENCH round=1 live=400000 per_alloc_ns=", "VALUE_SPACE_BENCH round=1 live=1000000 per_alloc_ns=", "VALUE_SPACE_BENCH best live=100000 per_alloc_ns=", "VALUE_SPACE_BENCH live_flat ratio="]
+
+[[tests]]
+name = "small_allocation_cost"
+desc = "A 64-byte block made and released in a graded class against the same pair under one mutex on a growable free list: five passes with the two sides interleaved, the fastest pass of each side and their ratio printed. No duration is asserted."
+args = ["--gtest_color=no", "--gtest_filter=ValueSpaceBench.small_allocation_cost"]
+expect_stdout_contains = ["VALUE_SPACE_OK", "[  PASSED  ] 1 test.", "VALUE_SPACE_BENCH small_alloc per_op_ns new="]

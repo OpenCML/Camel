@@ -5,10 +5,13 @@
 // cut from 4 MiB segments (mm/alloc/graded.h). The cases pin what the shape promises: a thread
 // keeps one empty page of a class and returns the rest, a segment goes back to the OS only when
 // it is wholly empty and the pool is over its cap, a new thread takes an old cache off the table
-// before it makes one, a tight make-and-drop loop takes no process-wide lock, the cost of a
-// value does not grow with the number of values kept alive, a block released by another thread
-// does not grow the space, a word's space is answered without the pool's lock, and a block is
-// the allocation itself, 64-byte aligned.
+// before it makes one, a tight make-and-drop loop takes no process-wide lock, one make walks one
+// block and one page per capacity makes at a hundred thousand and at a million live values, a
+// block released by another thread does not grow the space, a word's space is answered without
+// the pool's lock, and a block is the allocation itself, 64-byte aligned. The two readings of
+// wall clock (the cost from a hundred thousand to a million live values, and a small allocation
+// against the locked free list it replaced) are ValueSpaceBench cases: they print, and the
+// entries that run them live in perf/mm/value_space.plan.toml.
 
 #include "camel/core/mm.h"
 #include "camel/core/mm/alloc/graded.h"
@@ -439,124 +442,112 @@ TEST(ValueSpace, make_and_drop_takes_no_process_wide_lock) {
     EXPECT_EQ(after.pagesHeld, before.pagesHeld);
 }
 
-TEST(ValueSpace, live_value_allocation_cost_does_not_grow_with_the_live_count) {
+TEST(ValueSpace, one_make_takes_one_block_and_one_page_per_capacity_makes_at_any_live_count) {
     ASSERT_EQ(mm::collectorMode(), mm::CollectorMode::Count);
-    const size_t levels[]  = {100'000, 200'000, 400'000, 1'000'000};
-    const size_t window    = 20'000;
-    const int repetitions  = 3;
+    // The work a make does is a count and not a duration: a block comes off the page at the head
+    // of the class's list (the allocator walks no list to find it), a page is taken once per
+    // pageful of makes, and the pool's lock is taken for that page and nowhere else. Those three
+    // numbers are the same at a hundred thousand and at a million live values, and nothing else
+    // of the space moves while makes are made from it.
+    //
+    // The capacity of the class Probe takes is not repeated here from the space's own
+    // configuration: values made one at a time move pagesAcquired once per page, and the distance
+    // between two moves is how many blocks one page holds. Only those first pages are walked this
+    // way; the rest of the live set is made without a reading.
     std::vector<Probe *> live;
     live.reserve(1'000'000);
-    double fastest[4] = {};
-    for (size_t level = 0; level < std::size(levels); ++level) {
-        while (live.size() < levels[level]) {
+    size_t capacity   = 0;
+    size_t made       = 0;
+    size_t lastMove   = 0;
+    uint64_t pagesNow = mm::countValueSpaceReadings().pagesAcquired;
+    while (capacity == 0) {
+        live.push_back(Probe::make());
+        ++made;
+        const uint64_t pagesAfter = mm::countValueSpaceReadings().pagesAcquired;
+        if (pagesAfter != pagesNow) {
+            if (lastMove != 0) {
+                capacity = made - lastMove;
+            }
+            lastMove = made;
+            pagesNow = pagesAfter;
+        }
+        ASSERT_LT(made, 100'000u) << "no page was taken while values were made";
+    }
+
+    // A window of whole pages: from whatever offset the live values end on, a window that fills
+    // the page they end on and then takes whole pages more takes exactly the number of pages the
+    // window is wide, so the two live sizes are held to the same integers and not to a ratio.
+    constexpr size_t kPages = 32;
+    const size_t window     = capacity * kPages;
+
+    struct Work {
+        uint64_t blocks   = 0; // blocks handed out: one per make
+        uint64_t pages    = 0; // pages taken for the thread's cache
+        uint64_t locks    = 0; // entries into the process-wide locks
+        uint64_t frees    = 0;
+        uint64_t deferred = 0; // blocks another thread queued for the page's owner
+        uint64_t retained = 0; // empty pages a cache keeps for its next make
+    };
+    auto measure = [&](size_t level) {
+        while (live.size() < level) {
             live.push_back(Probe::make());
         }
-        double best = 1e30;
-        for (int rep = 0; rep < repetitions; ++rep) {
-            std::vector<Probe *> batch;
-            batch.reserve(window);
-            const Clock::time_point started = Clock::now();
-            for (size_t i = 0; i < window; ++i) {
-                batch.push_back(Probe::make());
-            }
-            const Clock::time_point ended = Clock::now();
-            best = std::min(best, nanosPer(ended - started, window));
-            for (Probe *value : batch) {
-                value->drop();
-            }
+        const mm::GradedReadings before = mm::countValueSpaceReadings();
+        std::vector<Probe *> batch;
+        batch.reserve(window);
+        for (size_t i = 0; i < window; ++i) {
+            batch.push_back(Probe::make());
         }
-        fastest[level] = best;
-        std::printf(
-            "VALUE_SPACE live=%zu per_alloc_ns=%.1f\n", levels[level], fastest[level]);
-    }
+        const mm::GradedReadings after = mm::countValueSpaceReadings();
+        for (Probe *value : batch) {
+            value->drop();
+        }
+        return Work{
+            .blocks   = after.allocations - before.allocations,
+            .pages    = after.pagesAcquired - before.pagesAcquired,
+            .locks    = after.lockEntries - before.lockEntries,
+            .frees    = after.frees - before.frees,
+            .deferred = after.deferredQueued - before.deferredQueued,
+            .retained = after.retainedEmpty - before.retainedEmpty};
+    };
+    const Work atLow  = measure(100'000);
+    const Work atHigh = measure(1'000'000);
+    std::printf(
+        "VALUE_SPACE live_work live=100000 makes=%zu blocks=%llu pages=%llu locks=%llu\n",
+        window,
+        static_cast<unsigned long long>(atLow.blocks),
+        static_cast<unsigned long long>(atLow.pages),
+        static_cast<unsigned long long>(atLow.locks));
+    std::printf(
+        "VALUE_SPACE live_work live=1000000 makes=%zu blocks=%llu pages=%llu locks=%llu\n",
+        window,
+        static_cast<unsigned long long>(atHigh.blocks),
+        static_cast<unsigned long long>(atHigh.pages),
+        static_cast<unsigned long long>(atHigh.locks));
+    // One block per make, one page and one lock per pageful of makes, at either live size: the
+    // pages the live set fills are not walked, and no make takes the pool's lock for itself.
+    EXPECT_EQ(atLow.blocks, window);
+    EXPECT_EQ(atHigh.blocks, window);
+    EXPECT_EQ(atLow.pages, kPages);
+    EXPECT_EQ(atHigh.pages, kPages);
+    EXPECT_EQ(atLow.locks, kPages);
+    EXPECT_EQ(atHigh.locks, kPages);
+    EXPECT_EQ(atLow.frees, 0u);
+    EXPECT_EQ(atHigh.frees, 0u);
+    EXPECT_EQ(atLow.deferred, 0u);
+    EXPECT_EQ(atHigh.deferred, 0u);
+    EXPECT_EQ(atLow.retained, 0u);
+    EXPECT_EQ(atHigh.retained, 0u);
+    const bool same = atLow.blocks == atHigh.blocks && atLow.pages == atHigh.pages &&
+                      atLow.locks == atHigh.locks;
+    std::printf("VALUE_SPACE live_work same=%d window=%zu\n", same ? 1 : 0, window);
+
     for (Probe *value : live) {
         value->drop();
     }
     live.clear();
-
-    double low = fastest[0];
-    double high = fastest[0];
-    for (const double value : fastest) {
-        low  = std::min(low, value);
-        high = std::max(high, value);
-    }
-    std::printf("VALUE_SPACE live_flat ratio=%.2f\n", high / low);
-    // The cost of one make is a page pop; a million live values (the pages they fill) must not
-    // make it grow. The bound is loose so a noisy host does not fail a run whose numbers are flat.
-    EXPECT_LT(high / low, 3.0);
     mm::autoSpace().settleCountedValues();
-    const mm::GradedReadings r = mm::countValueSpaceReadings();
-    EXPECT_EQ(r.handedOutBytes, 0u); // every live value was released
-}
-
-TEST(ValueSpace, small_allocation_is_not_slower_than_the_locked_free_list_it_replaced) {
-    mm::GradedAllocator graded(spaceConfig({64}));
-    mm::GrowableFreeListAllocator oldSpace(mm::GrowableSpaceConfig{
-        .name            = "test.old",
-        .holds           = "graded blocks",
-        .segmentBytes    = 32 * 1024 * 1024,
-        .maxSegmentBytes = 256 * 1024 * 1024,
-        .limitBytes      = static_cast<size_t>(1) << 46,
-        .limitEnv        = "",
-        .payloadIsValue  = false,
-    });
-    // The space the values came from was only ever called under the heap's one mutex, once for
-    // every make and once for every drop; the graded space's own lock is not on that path. Both
-    // sides are timed as the make-and-drop pair they were.
-    std::mutex oldMutex;
-    constexpr size_t kRounds = 300'000;
-    constexpr int kPasses    = 5;
-    auto benchGraded = [&] {
-        for (size_t i = 0; i < 4096; ++i) {
-            graded.free(graded.alloc(64, alignof(slot_t)), 64);
-        }
-        const Clock::time_point started = Clock::now();
-        for (size_t i = 0; i < kRounds; ++i) {
-            graded.free(graded.alloc(64, alignof(slot_t)), 64);
-        }
-        return nanosPer(Clock::now() - started, kRounds);
-    };
-    auto benchOld = [&] {
-        for (size_t i = 0; i < 4096; ++i) {
-            void *block = nullptr;
-            {
-                std::lock_guard<std::mutex> lock(oldMutex);
-                block = oldSpace.alloc(64, alignof(slot_t));
-            }
-            {
-                std::lock_guard<std::mutex> lock(oldMutex);
-                oldSpace.free(block, 64);
-            }
-        }
-        const Clock::time_point started = Clock::now();
-        for (size_t i = 0; i < kRounds; ++i) {
-            void *block = nullptr;
-            {
-                std::lock_guard<std::mutex> lock(oldMutex);
-                block = oldSpace.alloc(64, alignof(slot_t));
-            }
-            {
-                std::lock_guard<std::mutex> lock(oldMutex);
-                oldSpace.free(block, 64);
-            }
-        }
-        return nanosPer(Clock::now() - started, kRounds);
-    };
-    // Interleaved passes, the best of each: the host is shared, and one busy pass says nothing
-    // about the code. What is compared is the floor each side reaches, not an average a busy
-    // host can drag.
-    double newNs = std::numeric_limits<double>::infinity();
-    double oldNs = std::numeric_limits<double>::infinity();
-    for (int pass = 0; pass < kPasses; ++pass) {
-        newNs = std::min(newNs, benchGraded());
-        oldNs = std::min(oldNs, benchOld());
-    }
-    std::printf(
-        "VALUE_SPACE small_alloc per_op_ns new=%.1f old=%.1f ratio=%.2f\n",
-        newNs,
-        oldNs,
-        newNs / oldNs);
-    EXPECT_LT(newNs, oldNs);
+    EXPECT_EQ(mm::countValueSpaceReadings().handedOutBytes, 0u); // every live value was released
 }
 
 TEST(ValueSpace, a_value_released_by_another_thread_does_not_grow_the_space) {
@@ -709,4 +700,136 @@ TEST(ValueSpace, exit_gives_the_count_space_back) {
     mm::autoSpace().settleCountedValues();
     mm::releaseSpacesAtExit();
     EXPECT_EQ(mm::countValueSpaceReadings().mappedBytes, 0u);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The benchmarks: the two readings of wall clock. They print and assert no duration -- a ratio of
+// durations is a performance reading whose value moves with the host's load (docs/test-plans.md),
+// and the plan that runs them is perf/mm/value_space.plan.toml; the shape they read is pinned by
+// the counts in the cases above.
+// ---------------------------------------------------------------------------------------------
+
+TEST(ValueSpaceBench, live_value_allocation_cost) {
+    ASSERT_EQ(mm::collectorMode(), mm::CollectorMode::Count);
+    // The four live counts are read in turn: every round walks the four of them once and drops
+    // the live set between rounds. A burst of the host's load then lands on one round's samples
+    // and not on the last count alone, which reading each count to the end in turn would do.
+    const size_t levels[] = {100'000, 200'000, 400'000, 1'000'000};
+    const size_t window   = 20'000;
+    const int rounds      = 3;
+    std::vector<Probe *> live;
+    live.reserve(1'000'000);
+    double fastest[std::size(levels)];
+    for (double &one : fastest) {
+        one = std::numeric_limits<double>::infinity();
+    }
+    for (int round = 0; round < rounds; ++round) {
+        for (size_t level = 0; level < std::size(levels); ++level) {
+            while (live.size() < levels[level]) {
+                live.push_back(Probe::make());
+            }
+            std::vector<Probe *> batch;
+            batch.reserve(window);
+            const Clock::time_point started = Clock::now();
+            for (size_t i = 0; i < window; ++i) {
+                batch.push_back(Probe::make());
+            }
+            const Clock::time_point ended = Clock::now();
+            const double perAlloc         = nanosPer(ended - started, window);
+            for (Probe *value : batch) {
+                value->drop();
+            }
+            fastest[level] = std::min(fastest[level], perAlloc);
+            std::printf(
+                "VALUE_SPACE_BENCH round=%d live=%zu per_alloc_ns=%.1f\n",
+                round + 1,
+                levels[level],
+                perAlloc);
+        }
+        for (Probe *value : live) {
+            value->drop();
+        }
+        live.clear();
+    }
+    for (size_t level = 0; level < std::size(levels); ++level) {
+        std::printf(
+            "VALUE_SPACE_BENCH best live=%zu per_alloc_ns=%.1f\n",
+            levels[level],
+            fastest[level]);
+    }
+    double low  = fastest[0];
+    double high = fastest[0];
+    for (const double value : fastest) {
+        low  = std::min(low, value);
+        high = std::max(high, value);
+    }
+    std::printf("VALUE_SPACE_BENCH live_flat ratio=%.2f\n", high / low);
+}
+
+TEST(ValueSpaceBench, small_allocation_cost) {
+    mm::GradedAllocator graded(spaceConfig({64}));
+    mm::GrowableFreeListAllocator oldSpace(mm::GrowableSpaceConfig{
+        .name            = "test.old",
+        .holds           = "graded blocks",
+        .segmentBytes    = 32 * 1024 * 1024,
+        .maxSegmentBytes = 256 * 1024 * 1024,
+        .limitBytes      = static_cast<size_t>(1) << 46,
+        .limitEnv        = "",
+        .payloadIsValue  = false,
+    });
+    // The space the values came from was only ever called under the heap's one mutex, once for
+    // every make and once for every drop; the graded space's own lock is not on that path. Both
+    // sides are timed as the make-and-drop pair they were, in interleaved passes, and the fastest
+    // pass of each side is printed: one busy pass says nothing about the code, and the floor is
+    // what a shared host cannot drag.
+    std::mutex oldMutex;
+    constexpr size_t kRounds = 300'000;
+    constexpr int kPasses    = 5;
+    auto benchGraded = [&] {
+        for (size_t i = 0; i < 4096; ++i) {
+            graded.free(graded.alloc(64, alignof(slot_t)), 64);
+        }
+        const Clock::time_point started = Clock::now();
+        for (size_t i = 0; i < kRounds; ++i) {
+            graded.free(graded.alloc(64, alignof(slot_t)), 64);
+        }
+        return nanosPer(Clock::now() - started, kRounds);
+    };
+    auto benchOld = [&] {
+        for (size_t i = 0; i < 4096; ++i) {
+            void *block = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(oldMutex);
+                block = oldSpace.alloc(64, alignof(slot_t));
+            }
+            {
+                std::lock_guard<std::mutex> lock(oldMutex);
+                oldSpace.free(block, 64);
+            }
+        }
+        const Clock::time_point started = Clock::now();
+        for (size_t i = 0; i < kRounds; ++i) {
+            void *block = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(oldMutex);
+                block = oldSpace.alloc(64, alignof(slot_t));
+            }
+            {
+                std::lock_guard<std::mutex> lock(oldMutex);
+                oldSpace.free(block, 64);
+            }
+        }
+        return nanosPer(Clock::now() - started, kRounds);
+    };
+    double newNs = std::numeric_limits<double>::infinity();
+    double oldNs = std::numeric_limits<double>::infinity();
+    for (int pass = 0; pass < kPasses; ++pass) {
+        newNs = std::min(newNs, benchGraded());
+        oldNs = std::min(oldNs, benchOld());
+    }
+    std::printf(
+        "VALUE_SPACE_BENCH small_alloc per_op_ns new=%.1f old=%.1f ratio=%.2f\n",
+        newNs,
+        oldNs,
+        newNs / oldNs);
 }
