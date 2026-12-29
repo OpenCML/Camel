@@ -40,19 +40,19 @@ expect_stdout_exact = "0 1 1\n4.0 7.0 2.0 -2.0 4.0 2.0 true false\n3 ab 2 -4 fal
 
 [[tests]]
 name = "operator_overloads.generic"
-desc = "Generic overloads (head type parameters) next to a plain one: each call takes the one overload that accepts its operands, and two generic overloads of one operator have instances of their own."
+desc = "Generic overloads (head type parameters) next to a plain one: each call takes the one overload that accepts its operands, and two generic overloads of one operator have instances of their own. A numeric array's `+` is the tensor module's (design principles 7.7), so the array-and-scalar overload is read at a string array; the plain `int[] + int[]` overload is the exact one and `[1] + [2, 3]` takes it."
 case = "../../../cases/consistency/operator_overloads/generic.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_stdout_exact = "[1, 2, 3] [x, y] (2, 9) (q, r) [1, 2, 3]\n"
+expect_stdout_exact = "[a, b, c] [x, y] (2, 9) (q, r) [1, 2, 3]\n"
 
 [[tests]]
 name = "operator_overloads.generic.inline"
 desc = "The same program through std::cxx::inline, std::opt, std::fvm."
 case = "../../../cases/consistency/operator_overloads/generic.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
-expect_stdout_exact = "[1, 2, 3] [x, y] (2, 9) (q, r) [1, 2, 3]\n"
+expect_stdout_exact = "[a, b, c] [x, y] (2, 9) (q, r) [1, 2, 3]\n"
 
 [[tests]]
 name = "operator_overloads.entering"

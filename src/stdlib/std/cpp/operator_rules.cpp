@@ -86,6 +86,43 @@ std::vector<std::string> marks(size_t n) {
     return out;
 }
 
+/// The element type of an integer array the elementwise rules below translate (`+ - * / % ^`,
+/// unary `-`, comparisons), or null for anything else: a non-array, or an array whose element is
+/// not one of the eight integer widths (a float array, a bool array, a struct array).
+const Type *integerArrayElementType(const Type *type) {
+    const ArrayType *array = asArrayType(type);
+    if (array == nullptr || array->elemType() == nullptr ||
+        !camel::core::type::isIntegerScalar(array->elemType()->code())) {
+        return nullptr;
+    }
+    return array->elemType();
+}
+
+/// The C++ name of an integer scalar of `code` (`int8_t` ... `uint64_t`), the element type a
+/// `rt::Array<T>` of it is spelt with; null for anything that is not one of the eight widths.
+const char *integerScalarCppName(TypeCode code) {
+    switch (code) {
+    case TypeCode::Int8:
+        return "int8_t";
+    case TypeCode::Int16:
+        return "int16_t";
+    case TypeCode::Int32:
+        return "int32_t";
+    case TypeCode::Int64:
+        return "int64_t";
+    case TypeCode::UInt8:
+        return "uint8_t";
+    case TypeCode::UInt16:
+        return "uint16_t";
+    case TypeCode::UInt32:
+        return "uint32_t";
+    case TypeCode::UInt64:
+        return "uint64_t";
+    default:
+        return nullptr;
+    }
+}
+
 /// The Site of the fault a reduction raises for an axis written negative: the operator is named and
 /// the axis is in the sentence, which is the interpreter's own (`reduceAxis`, "the axis -1 is
 /// negative: an axis is a position counted from 0" -- design principles 7.4), so a program faults
@@ -1541,6 +1578,106 @@ Rules buildRules() {
     // would be needed for is the result's own shape, and this operator's answer has none. The axis
     // form
     // (`tensor:sum_axis`) is the one that reads a dimension, and it is a step of its own.
+    // ---- Integer arrays: `+ - * / % ^`, unary `-` and comparisons, elementwise ----
+    //
+    // An integer array's operators are the tensor module's (modules/tensor/ops/
+    // elementwise_ops.cpp; kernels in modules/tensor/kernels/elementwise.cpp), with the scalar
+    // operators' semantics in the array's own element type: wrapping `+ - *` and unary `-`,
+    // truncating `/` and `%`, DivisionByZero at a zero divisor and at `0 ^ -n`, and a comparison
+    // answering a `bool` array. The module's kernels are not part of the standalone runtime, so
+    // each rule writes the helper of camel/standalone/array.h that does that same arithmetic over
+    // `rt::Array<T>` (arrayAdd ... arrayStrictNeq): the operands are arrays of the same integer
+    // width, or one such array and a scalar of that width (a literal takes the array's element
+    // type, design principles 7.1), which is the zero-dimensional array `rt::Array<T>::element`
+    // the broadcast reads; the answer has the broadcast shape (a shape mismatch is the kernels'
+    // DimensionMismatch with the same two values). A float array, a bool array and a mixed pair
+    // are not translated here.
+    const auto integerArrayBinary = [](const char *helper, bool faults) -> OperatorRule {
+        return OperatorRule{
+            [helper, faults](OperatorCall &c) -> std::optional<std::string> {
+                if (c.normCount() != 2 || c.resultType() == nullptr) {
+                    return std::nullopt;
+                }
+                const Type *left  = integerArrayElementType(c.normType(0));
+                const Type *right = integerArrayElementType(c.normType(1));
+                if (left == nullptr && right == nullptr) {
+                    return std::nullopt;
+                }
+                const Type *element  = left != nullptr ? left : right;
+                const bool leftArray = left != nullptr;
+                if (left != nullptr && right != nullptr && left->code() != right->code()) {
+                    return std::nullopt;
+                }
+                std::string leftText  = c.operand(0);
+                std::string rightText = c.operand(1);
+                if (left == nullptr || right == nullptr) {
+                    const Type *other = c.normType(leftArray ? 1 : 0);
+                    if (other == nullptr || other->code() != element->code() ||
+                        asArrayType(other) != nullptr) {
+                        return std::nullopt;
+                    }
+                    const char *name = integerScalarCppName(element->code());
+                    if (name == nullptr) {
+                        return std::nullopt;
+                    }
+                    std::string &text = leftArray ? rightText : leftText;
+                    text              = std::format("rt::Array<{}>::element({})", name, text);
+                }
+                const std::string shape = c.site(RuntimeDiag::DimensionMismatch, marks(2));
+                if (!faults) {
+                    return std::format("rt::{}({}, {}, {})", helper, leftText, rightText, shape);
+                }
+                const std::string zero = c.site(RuntimeDiag::DivisionByZero, marks(0));
+                return std::format(
+                    "rt::{}({}, {}, {}, {})",
+                    helper,
+                    leftText,
+                    rightText,
+                    shape,
+                    zero);
+            },
+            false};
+    };
+    r["tensor:add"]        = integerArrayBinary("arrayAdd", false);
+    r["tensor:subtract"]   = integerArrayBinary("arraySub", false);
+    r["tensor:multiply"]   = integerArrayBinary("arrayMul", false);
+    r["tensor:divide"]     = integerArrayBinary("arrayDiv", true);
+    r["tensor:mod"]        = integerArrayBinary("arrayMod", true);
+    r["tensor:pow"]        = integerArrayBinary("arrayPow", true);
+    r["tensor:lt"]         = integerArrayBinary("arrayLt", false);
+    r["tensor:le"]         = integerArrayBinary("arrayLe", false);
+    r["tensor:gt"]         = integerArrayBinary("arrayGt", false);
+    r["tensor:ge"]         = integerArrayBinary("arrayGe", false);
+    r["tensor:strict_eq"]  = integerArrayBinary("arrayStrictEq", false);
+    r["tensor:strict_neq"] = integerArrayBinary("arrayStrictNeq", false);
+    // Unary `-` over an integer array (`tensor:neg`, elementwise.cpp `unaryInt(UnaryOp::Neg)`):
+    // the negation wraps at the element width and the shape is the operand's.
+    r["tensor:neg"] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            if (c.normCount() != 1 || c.resultType() == nullptr ||
+                integerArrayElementType(c.normType(0)) == nullptr) {
+                return std::nullopt;
+            }
+            return std::format("rt::arrayNeg({})", c.operand(0));
+        },
+        false,
+    };
+    // `!` over a bool array (`tensor:not`, elementwise.cpp `unaryInt(UnaryOp::Not)`), which is also
+    // the last step of `!==` (`!(===)`): each mask negated, the answer keeping the array's shape.
+    r["tensor:not"] = {
+        [](OperatorCall &c) -> std::optional<std::string> {
+            if (c.normCount() != 1 || c.resultType() == nullptr) {
+                return std::nullopt;
+            }
+            const ArrayType *value = asArrayType(c.normType(0));
+            if (value == nullptr || value->elemType() == nullptr ||
+                value->elemType()->code() != TypeCode::Bool) {
+                return std::nullopt;
+            }
+            return std::format("rt::arrayNot({})", c.operand(0));
+        },
+        false,
+    };
     r["tensor:sum"] = {
         [](OperatorCall &c) -> std::optional<std::string> {
             const ArrayType *value = asArrayType(c.normType(0));

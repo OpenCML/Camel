@@ -101,8 +101,14 @@ void flattenArray(const Array *array, type::Type *valueType, Array *tensor, uint
         case type::TypeCode::Float16:
             tensor->setFromDouble(offset++, scalarToDouble(elemType->code(), value));
             break;
+        case type::TypeCode::Int8:
+        case type::TypeCode::Int16:
         case type::TypeCode::Int32:
         case type::TypeCode::Int64:
+        case type::TypeCode::UInt8:
+        case type::TypeCode::UInt16:
+        case type::TypeCode::UInt32:
+        case type::TypeCode::UInt64:
             tensor->setFromInt64(offset++, scalarToInt64(elemType->code(), value));
             break;
         case type::TypeCode::Bool:
@@ -119,10 +125,22 @@ void flattenArray(const Array *array, type::Type *valueType, Array *tensor, uint
 
 double scalarToDouble(type::TypeCode code, slot_t value) {
     switch (code) {
+    case type::TypeCode::Int8:
+        return static_cast<double>(rtdata::fromSlot<rtdata::Int8>(value));
+    case type::TypeCode::Int16:
+        return static_cast<double>(rtdata::fromSlot<rtdata::Int16>(value));
     case type::TypeCode::Int32:
         return static_cast<double>(rtdata::fromSlot<rtdata::Int32>(value));
     case type::TypeCode::Int64:
         return static_cast<double>(rtdata::fromSlot<rtdata::Int64>(value));
+    case type::TypeCode::UInt8:
+        return static_cast<double>(rtdata::fromSlot<rtdata::UInt8>(value));
+    case type::TypeCode::UInt16:
+        return static_cast<double>(rtdata::fromSlot<rtdata::UInt16>(value));
+    case type::TypeCode::UInt32:
+        return static_cast<double>(rtdata::fromSlot<rtdata::UInt32>(value));
+    case type::TypeCode::UInt64:
+        return static_cast<double>(rtdata::fromSlot<rtdata::UInt64>(value));
     case type::TypeCode::Float32:
         return static_cast<double>(rtdata::fromSlot<rtdata::Float32>(value));
     case type::TypeCode::Float64:
@@ -143,10 +161,24 @@ double scalarToDouble(type::TypeCode code, slot_t value) {
 
 int64_t scalarToInt64(type::TypeCode code, slot_t value) {
     switch (code) {
+    case type::TypeCode::Int8:
+        return static_cast<int64_t>(rtdata::fromSlot<rtdata::Int8>(value));
+    case type::TypeCode::Int16:
+        return static_cast<int64_t>(rtdata::fromSlot<rtdata::Int16>(value));
     case type::TypeCode::Int32:
         return static_cast<int64_t>(rtdata::fromSlot<rtdata::Int32>(value));
     case type::TypeCode::Int64:
         return rtdata::fromSlot<rtdata::Int64>(value);
+    // An unsigned value wider than an i64 keeps its low 64 bits: the readers of this answer store
+    // them in a tensor element of the same width, and the bits are the value there.
+    case type::TypeCode::UInt8:
+        return static_cast<int64_t>(rtdata::fromSlot<rtdata::UInt8>(value));
+    case type::TypeCode::UInt16:
+        return static_cast<int64_t>(rtdata::fromSlot<rtdata::UInt16>(value));
+    case type::TypeCode::UInt32:
+        return static_cast<int64_t>(rtdata::fromSlot<rtdata::UInt32>(value));
+    case type::TypeCode::UInt64:
+        return static_cast<int64_t>(rtdata::fromSlot<rtdata::UInt64>(value));
     case type::TypeCode::Float32:
         return static_cast<int64_t>(rtdata::fromSlot<rtdata::Float32>(value));
     case type::TypeCode::Float64:
@@ -166,10 +198,22 @@ bool scalarToBool(type::TypeCode code, slot_t value) {
     switch (code) {
     case type::TypeCode::Bool:
         return rtdata::fromSlot<rtdata::Bool>(value);
+    case type::TypeCode::Int8:
+        return rtdata::fromSlot<rtdata::Int8>(value) != 0;
+    case type::TypeCode::Int16:
+        return rtdata::fromSlot<rtdata::Int16>(value) != 0;
     case type::TypeCode::Int32:
         return rtdata::fromSlot<rtdata::Int32>(value) != 0;
     case type::TypeCode::Int64:
         return rtdata::fromSlot<rtdata::Int64>(value) != 0;
+    case type::TypeCode::UInt8:
+        return rtdata::fromSlot<rtdata::UInt8>(value) != 0;
+    case type::TypeCode::UInt16:
+        return rtdata::fromSlot<rtdata::UInt16>(value) != 0;
+    case type::TypeCode::UInt32:
+        return rtdata::fromSlot<rtdata::UInt32>(value) != 0;
+    case type::TypeCode::UInt64:
+        return rtdata::fromSlot<rtdata::UInt64>(value) != 0;
     case type::TypeCode::Float32:
         return rtdata::fromSlot<rtdata::Float32>(value) != 0.0f;
     case type::TypeCode::Float64:

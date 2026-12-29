@@ -1,0 +1,20 @@
+/**
+ * The other spelling: `import tensor` written at the top, and the same operators over integer
+ * arrays. Both spellings name the one tensor module and reach the one operator of each group
+ * (design principles 7.7); a second load is the import the program wrote, not a second operator.
+ */
+import tensor
+
+func i8s(a: i8[], b: i8[]) {
+    println('i8 add', a + b, 'sub', a - b, 'mul', a * b, 'div', a / b, 'mod', a % b, 'pow', a ^ 2, 'neg', -a)
+    println('i8 lt', a < b, 'le', a <= b, 'gt', a > b, 'ge', a >= b, 'eq', a === b, 'ne', a !== b)
+}
+func u16s(a: u16[], b: u16[]) {
+    println('u16 add', a + b, 'sub', a - b, 'mul', a * b, 'div', a / b, 'mod', a % b, 'pow', a ^ 2, 'neg', -a)
+    println('u16 lt', a < b, 'le', a <= b, 'gt', a > b, 'ge', a >= b, 'eq', a === b, 'ne', a !== b)
+}
+
+func main() sync {
+    i8s([7, 3, -8] as i8[], [2, 5, 3] as i8[])
+    u16s([7, 3, 8] as u16[], [2, 5, 3] as u16[])
+}

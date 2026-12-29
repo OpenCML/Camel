@@ -1,0 +1,85 @@
+/**
+ * The arithmetic of an integer array wraps at its own width (design principles 8.3, operators/
+ * integers 2): the sum and difference past the end of the width, the product out of it, the
+ * smallest signed value over -1 in a quotient, the power of two that leaves the width, and the
+ * negation of the smallest value. The remainder by -1 is 0 and the power of the width is 0.
+ */
+
+func i8s() {
+    let a: i8[] = [127]
+    let b: i8[] = [1]
+    let m: i8[] = [-128]
+    let n: i8[] = [-1]
+    let c: i8[] = [100]
+    let two: i8[] = [2]
+    println('i8 add', a + b, 'sub', m - b, 'mul', c * two, 'div', m / n, 'mod', m % n, 'pow', two ^ 7, 'neg', -m)
+}
+func i16s() {
+    let a: i16[] = [32767]
+    let b: i16[] = [1]
+    let m: i16[] = [-32768]
+    let n: i16[] = [-1]
+    let c: i16[] = [1000]
+    let d: i16[] = [100]
+    let two: i16[] = [2]
+    println('i16 add', a + b, 'mul', c * d, 'div', m / n, 'pow', two ^ 15)
+}
+func i32s() {
+    let a: i32[] = [2147483647]
+    let b: i32[] = [1]
+    let m: i32[] = [-2147483648]
+    let n: i32[] = [-1]
+    let c: i32[] = [1073741824]
+    let two: i32[] = [2]
+    println('i32 add', a + b, 'mul', c * two, 'div', m / n, 'pow', two ^ 31)
+}
+func ints() {
+    let a: int[] = [9223372036854775807]
+    let b: int[] = [1]
+    let m: int[] = [-9223372036854775808]
+    let n: int[] = [-1]
+    let c: int[] = [4611686018427387904]
+    let two: int[] = [2]
+    println('int add', a + b, 'mul', c * two, 'div', m / n, 'pow', two ^ 63)
+}
+func u8s() {
+    let a: u8[] = [255]
+    let b: u8[] = [1]
+    let z: u8[] = [0]
+    let x: u8[] = [16]
+    let two: u8[] = [2]
+    println('u8 add', a + b, 'sub', z - b, 'mul', x * x, 'div', a / two, 'mod', a % two, 'pow', two ^ 8, 'neg', -b)
+}
+func u16s() {
+    let a: u16[] = [65535]
+    let b: u16[] = [1]
+    let x: u16[] = [256]
+    let three: u16[] = [3]
+    let two: u16[] = [2]
+    println('u16 add', a + b, 'mul', x * x, 'div', a / three, 'pow', two ^ 16)
+}
+func u32s() {
+    let a: u32[] = [4294967295]
+    let b: u32[] = [1]
+    let x: u32[] = [65536]
+    let two: u32[] = [2]
+    println('u32 add', a + b, 'mul', x * x, 'pow', two ^ 32)
+}
+func u64s() {
+    let a: u64[] = [18446744073709551615]
+    let b: u64[] = [1]
+    let x: u64[] = [4294967296]
+    let two: u64[] = [2]
+    println('u64 add', a + b, 'mul', x * x, 'pow', two ^ 64)
+}
+
+func main() sync {
+    i8s()
+    i16s()
+    i32s()
+    ints()
+    u8s()
+    u16s()
+    u32s()
+    u64s()
+}

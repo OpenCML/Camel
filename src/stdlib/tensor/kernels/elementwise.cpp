@@ -241,22 +241,15 @@ TypeCode operandType(const Operand &lhs, const Operand &rhs) {
     return lhs.dtype;
 }
 
-/// Result type of a binary operator: `Div` and `Pow` produce a float, f64 when an operand's
-/// element type is f64, f32 otherwise (an integer tensor's division has always produced f32). A
-/// bf16 or f16 tensor keeps its element type: the operator computes in f32 and the store rounds
-/// once. The element type `operandType` settled decides it: an argument is an array or a value by
-/// what it holds, and a rank of zero is a rank like any other, so neither the `scalar` flag (which
-/// a rank-0 array shares with a value) nor a rank test may re-decide the width here.
-TypeCode binaryResultType(BinaryOp op, const Operand &lhs, const Operand &rhs) {
-    const TypeCode base = operandType(lhs, rhs);
-    if (!binaryProducesFloat(op)) {
-        return base;
-    }
-    if (isReducedFloatTensorType(base)) {
-        return base;
-    }
-    return base == TypeCode::Float64 ? TypeCode::Float64 : TypeCode::Float32;
-}
+/// Result type of a binary operator: the element type of its operands, which `operandType`
+/// settles. Every operator keeps that element type: a float tensor's quotient and power are its
+/// own width (f64 stays f64, bf16/f16 compute in f32 and the store rounds once), and an integer
+/// tensor's quotient, remainder and power are its own integer width, the way the scalar operators
+/// compute them (design principles 7.1). The element type `operandType` settled decides it: an
+/// argument is an array or a value by what it holds, and a rank of zero is a rank like any other,
+/// so neither the `scalar` flag (which a rank-0 array shares with a value) nor a rank test may
+/// re-decide the width here.
+TypeCode binaryResultType(const Operand &lhs, const Operand &rhs) { return operandType(lhs, rhs); }
 
 template <typename To> void convertBuffer(const Operand &src, To *dst) {
     const uint64_t count = numelOf(src.shape);
@@ -282,23 +275,50 @@ TypedBuffer asDType(const Operand &operand, TypeCode target) {
 }
 
 template <typename T> T applyBinary(BinaryOp op, T a, T b) {
+    // A bool element is not a number: its arithmetic keeps the old conversion through `T`, not
+    // the integer rules below (design principles 7.1, the scalar operators of a bool are the
+    // same ones `full` and the legacy tensor kernels used).
+    constexpr bool integerElement = std::is_integral_v<T> && !std::is_same_v<T, bool_t>;
     switch (op) {
     case BinaryOp::Add:
-        return static_cast<T>(a + b);
+        if constexpr (integerElement) {
+            return camel::utils::wrapAdd(a, b);
+        } else {
+            return static_cast<T>(a + b);
+        }
     case BinaryOp::Sub:
-        return static_cast<T>(a - b);
+        if constexpr (integerElement) {
+            return camel::utils::wrapSub(a, b);
+        } else {
+            return static_cast<T>(a - b);
+        }
     case BinaryOp::Mul:
-        return static_cast<T>(a * b);
+        if constexpr (integerElement) {
+            return camel::utils::wrapMul(a, b);
+        } else {
+            return static_cast<T>(a * b);
+        }
     case BinaryOp::Div:
-        if constexpr (std::is_same_v<T, int32_t> || std::is_same_v<T, int64_t>) {
+        if constexpr (integerElement) {
             // The quotient of the language: truncated towards zero, the smallest value over -1
             // wrapping (int_div.h). A zero divisor was refused before the loop (binary).
-            return camel::utils::quotient<T>(a, b);
+            return camel::utils::quotient(a, b);
         } else {
             return static_cast<T>(a / b);
         }
     case BinaryOp::Pow:
-        if constexpr (camel::core::rtdata::is_reduced_float_v<T>) {
+        if constexpr (integerElement) {
+            // The power of an integer is the language's integer power: repeated multiplication
+            // wrapping at the width, and for a negative exponent the truncated quotient of 1 by
+            // the positive power (int_div.h). `0 ^ -n` is the one fault, as the scalar operator
+            // reports it; the caller reads this as a runtime fault.
+            const std::optional<T> power = camel::utils::intPow(a, b);
+            if (!power) {
+                camel::core::error::throwRuntimeFault(
+                    camel::core::error::RuntimeDiag::DivisionByZero);
+            }
+            return *power;
+        } else if constexpr (camel::core::rtdata::is_reduced_float_v<T>) {
             // The power functions are computed in f32 and rounded once into the element type,
             // the same path as + - * / (dtype.h).
             return static_cast<T>(std::pow(static_cast<float>(a), static_cast<float>(b)));
@@ -310,7 +330,11 @@ template <typename T> T applyBinary(BinaryOp op, T a, T b) {
     case BinaryOp::Min:
         return minimum(a, b);
     case BinaryOp::Mod:
-        if constexpr (camel::core::rtdata::is_reduced_float_v<T>) {
+        if constexpr (integerElement) {
+            // The remainder of the language: truncated towards zero, every remainder by -1 is 0
+            // (int_div.h). A zero divisor was refused before the loop (binary).
+            return camel::utils::remainder(a, b);
+        } else if constexpr (camel::core::rtdata::is_reduced_float_v<T>) {
             // A reduced element type computes in f32 and rounds once when it is stored, the one
             // arithmetic path of a bf16 or f16 value (dtype.h), like + - * / and pow.
             return static_cast<T>(std::fmod(static_cast<float>(a), static_cast<float>(b)));
@@ -318,8 +342,6 @@ template <typename T> T applyBinary(BinaryOp op, T a, T b) {
             // The language's `%` is the truncated remainder (camel::utils::remainder, int_div.h):
             // on a floating element type that is fmod, the same definition, not a floor.
             return static_cast<T>(std::fmod(a, b));
-        } else if constexpr (std::is_same_v<T, int32_t> || std::is_same_v<T, int64_t>) {
-            return camel::utils::remainder<T>(a, b);
         } else {
             return static_cast<T>(a % b);
         }
@@ -402,13 +424,31 @@ void binaryTyped(BinaryOp op, const BroadcastPlan &plan, const T *a, const T *b,
     };
     switch (op) {
     case BinaryOp::Add:
-        run([](T x, T y) { return static_cast<T>(x + y); });
+        run([](T x, T y) {
+            if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool_t>) {
+                return camel::utils::wrapAdd(x, y);
+            } else {
+                return static_cast<T>(x + y);
+            }
+        });
         break;
     case BinaryOp::Sub:
-        run([](T x, T y) { return static_cast<T>(x - y); });
+        run([](T x, T y) {
+            if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool_t>) {
+                return camel::utils::wrapSub(x, y);
+            } else {
+                return static_cast<T>(x - y);
+            }
+        });
         break;
     case BinaryOp::Mul:
-        run([](T x, T y) { return static_cast<T>(x * y); });
+        run([](T x, T y) {
+            if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool_t>) {
+                return camel::utils::wrapMul(x, y);
+            } else {
+                return static_cast<T>(x * y);
+            }
+        });
         break;
     // Every operator gets its own loop, with the operator a compile-time constant inside it, so
     // the element loop vectorizes.  Handing the runtime `op` to the loop instead (the former
@@ -438,10 +478,21 @@ void binaryTyped(BinaryOp op, const BroadcastPlan &plan, const T *a, const T *b,
 
 /// Integer / bool unary function (only the dtype-preserving operators reach these dtypes).
 template <UnaryOp Op, typename T> inline T unaryInt(T x) {
+    constexpr bool integerElement = std::is_integral_v<T> && !std::is_same_v<T, bool_t>;
     if constexpr (Op == UnaryOp::Neg) {
-        return static_cast<T>(-x);
+        if constexpr (integerElement) {
+            // The negation of the language wraps at the width: the smallest integer negated is
+            // itself (int_div.h), the same rule the scalar operator follows.
+            return camel::utils::wrapNeg(x);
+        } else {
+            return static_cast<T>(-x);
+        }
     } else if constexpr (Op == UnaryOp::Abs) {
-        return x < T{} ? static_cast<T>(-x) : x;
+        if constexpr (integerElement) {
+            return camel::utils::intAbs(x);
+        } else {
+            return x < T{} ? static_cast<T>(-x) : x;
+        }
     } else if constexpr (Op == UnaryOp::Relu) {
         return relu(x);
     } else if constexpr (Op == UnaryOp::Not) {
@@ -586,11 +637,29 @@ ScalarOperand ScalarOperand::fromSlot(TypeCode code, slot_t slot) {
     case TypeCode::Float64:
         scalar.value.d = scalarToDouble(code, slot);
         break;
+    case TypeCode::Int8:
+        scalar.value.i8 = static_cast<int8_t>(scalarToInt64(code, slot));
+        break;
+    case TypeCode::Int16:
+        scalar.value.i16 = static_cast<int16_t>(scalarToInt64(code, slot));
+        break;
     case TypeCode::Int32:
         scalar.value.i32 = static_cast<int32_t>(scalarToInt64(code, slot));
         break;
     case TypeCode::Int64:
         scalar.value.i = scalarToInt64(code, slot);
+        break;
+    case TypeCode::UInt8:
+        scalar.value.u8 = static_cast<uint8_t>(scalarToInt64(code, slot));
+        break;
+    case TypeCode::UInt16:
+        scalar.value.u16 = static_cast<uint16_t>(scalarToInt64(code, slot));
+        break;
+    case TypeCode::UInt32:
+        scalar.value.u32 = static_cast<uint32_t>(scalarToInt64(code, slot));
+        break;
+    case TypeCode::UInt64:
+        scalar.value.u64 = static_cast<uint64_t>(scalarToInt64(code, slot));
         break;
     // The two reduced-precision floats keep their own form: a slot holds the two-byte pattern of
     // the type (camel/core/rtdata/half.h), and that pattern is what a kernel computing in the
@@ -619,8 +688,6 @@ bool unaryProducesFloat(UnaryOp op) {
     return op != UnaryOp::Neg && op != UnaryOp::Abs && op != UnaryOp::Relu &&
            op != UnaryOp::Not;
 }
-
-bool binaryProducesFloat(BinaryOp op) { return op == BinaryOp::Pow; }
 
 Shape broadcastShapes(std::span<const int64_t> lhs, std::span<const int64_t> rhs) {
     const std::span<const int64_t> shapes[] = {lhs, rhs};
@@ -677,17 +744,17 @@ void unaryF32(UnaryOp op, const float *src, float *dst, int64_t count) {
 }
 
 Tensor binary(BinaryOp op, Operand lhs, Operand rhs, mm::IAllocator &allocator) {
-    const TypeCode outType = binaryResultType(op, lhs, rhs);
+    const TypeCode outType                  = binaryResultType(lhs, rhs);
     const std::span<const int64_t> shapes[] = {lhs.shape, rhs.shape};
     const BroadcastPlan plan                = makePlan(shapes);
     const TypedBuffer a                     = asDType(lhs, outType);
     const TypedBuffer b                     = asDType(rhs, outType);
     if (op == BinaryOp::Div || op == BinaryOp::Mod) {
         // An integer quotient or remainder by zero is a fault, as the scalar one is (the float
-        // quotient by zero is an infinity). Every element of the divisor meets some element of the
-        // dividend unless the result is empty.
+        // quotient by zero is an infinity). Every integer width faults alike; every element of the
+        // divisor meets some element of the dividend unless the result is empty.
         dispatchDType(outType, [&]<typename T>() {
-            if constexpr (std::is_same_v<T, int32_t> || std::is_same_v<T, int64_t>) {
+            if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool_t>) {
                 if (numelOf(plan.outShape) == 0) {
                     return;
                 }

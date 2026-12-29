@@ -1,0 +1,12 @@
+/**
+ * Integer arrays' arithmetic and remainder exported as ONNX operators on an int64 tensor: `+`,
+ * `-`, `*`, `/`, `%` and `^` are Add, Sub, Mul, Div, Mod and Pow in the element type the operands
+ * state, with no conversion and no float promotion (design principles 8.3). The target's
+ * capability data covers arithmetic on float32, float64 and int64 tensors, so the example is the
+ * `int` element type, which is int64. `%` is ONNX `Mod` with `fmod=1`, the truncated remainder
+ * whose sign follows the dividend.
+ */
+
+func main(x: int[3], y: int[3]) => int[3] {
+    return (x + y) * x - y / x + (x % y) + (x ^ y)
+}

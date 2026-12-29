@@ -1,6 +1,11 @@
 /**
  * Generic operator overloads (head type parameters, `func operator +::<T>`) next to plain
  * ones: each call takes the one overload that accepts its operands.
+ *
+ * A numeric array's `+` is its element type's operator, the `tensor` module's (design principles
+ * 7.7), so `int[] + int` meets the program's generic overload and an itemwise addition; the
+ * array-and-scalar overload below is read at a string array instead. A plain `int[] + int[]`
+ * overload is the exact one, so `[1] + [2, 3]` takes it over the elementwise operator.
  */
 
 func operator +::<T>(a: T[], b: T) => T[] {
@@ -14,5 +19,5 @@ func operator +(a: int[], b: int[]) => int[] {
 }
 
 func main() sync {
-    println([1, 2] + 3, ['x'] + 'y', (1, 2) + 9, ('p', 'q') + 'r', [1] + [2, 3])
+    println(['a', 'b'] + 'c', ['x'] + 'y', (1, 2) + 9, ('p', 'q') + 'r', [1] + [2, 3])
 }

@@ -4,8 +4,9 @@
 /*
  * Tensor element types.
  *
- * A tensor is an array of one scalar element type: f32, f64, bf16, f16, i32, i64 or bool.
- * The element type a program writes is the one the tensor stores (design
+ * A tensor is an array of one scalar element type: f32, f64, bf16, f16, each of the eight
+ * integer widths (i8, i16, i32, i64, u8, u16, u32, u64) or bool. The element type a program
+ * writes is the one the tensor stores (design
  * principles 7.1, "no implicit conversions between numeric types";
  * docs/design/values/arrays.cn.md 1, "element type exact"): `f64[..]` holds
  * f64 and `i32[..]` holds i32. There is no storage dtype that a written
@@ -44,8 +45,11 @@ namespace camel::tensor {
 
 namespace type = camel::core::type;
 
-/// Storage type used for bool tensors. One byte per element, 0 or 1.
-using bool_t = uint8_t;
+/// Storage type used for bool tensors: one byte per element, `false` or `true`. `bool` and not
+/// `uint8_t`: a bool element and a u8 element are different element types, and a kernel is
+/// instantiated per element type by `dispatchDType`, so the two must not be the same C++ type.
+using bool_t = bool;
+static_assert(sizeof(bool_t) == 1, "a bool tensor element is one byte");
 
 /// Bytes per element of a storage dtype.
 size_t elementSize(type::TypeCode dtype);
@@ -61,8 +65,8 @@ bool isFloatingTensorType(type::TypeCode code);
 bool isReducedFloatTensorType(type::TypeCode code);
 
 /// The element type as a program writes it in the array spelling: "f32", "f64", "bf16", "f16",
-/// "i32", "i64", "bool"; other codes fall back to their source name
-/// (`type::typeCodeToString`).
+/// "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "bool"; other codes fall back to their
+/// source name (`type::typeCodeToString`).
 std::string elementTypeSpelling(type::TypeCode code);
 
 /// Who is missing a tensor element type, which is what a refusal has to say: "unsupported" alone
@@ -99,8 +103,9 @@ inline std::string noTensorElement(type::TypeCode code, ElementSubject subject) 
     return "a tensor has no element of type '" + spelling + "'";
 }
 
-/// Human-readable element type name ("float32", "float64", "bfloat16", "float16", "int32",
-/// "int64", "bool"): the storage name the tensor print and the intern key use.
+/// Human-readable element type name ("float32", "float64", "bfloat16", "float16", "int8",
+/// "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "bool"): the storage name
+/// the tensor print and the intern key use.
 std::string_view dtypeName(type::TypeCode dtype);
 
 /// The element types a kernel takes, written for `RuntimeDiag::OperandTypeUnsupported`:
@@ -115,11 +120,29 @@ template <> struct StorageOf<type::TypeCode::Float32> {
 template <> struct StorageOf<type::TypeCode::Float64> {
     using type = double;
 };
+template <> struct StorageOf<type::TypeCode::Int8> {
+    using type = int8_t;
+};
+template <> struct StorageOf<type::TypeCode::Int16> {
+    using type = int16_t;
+};
 template <> struct StorageOf<type::TypeCode::Int32> {
     using type = int32_t;
 };
 template <> struct StorageOf<type::TypeCode::Int64> {
     using type = int64_t;
+};
+template <> struct StorageOf<type::TypeCode::UInt8> {
+    using type = uint8_t;
+};
+template <> struct StorageOf<type::TypeCode::UInt16> {
+    using type = uint16_t;
+};
+template <> struct StorageOf<type::TypeCode::UInt32> {
+    using type = uint32_t;
+};
+template <> struct StorageOf<type::TypeCode::UInt64> {
+    using type = uint64_t;
 };
 template <> struct StorageOf<type::TypeCode::Bool> {
     using type = bool_t;
@@ -141,10 +164,22 @@ template <typename Fn> decltype(auto) dispatchDType(type::TypeCode dtype, Fn &&f
         return fn.template operator()<float>();
     case type::TypeCode::Float64:
         return fn.template operator()<double>();
+    case type::TypeCode::Int8:
+        return fn.template operator()<int8_t>();
+    case type::TypeCode::Int16:
+        return fn.template operator()<int16_t>();
     case type::TypeCode::Int32:
         return fn.template operator()<int32_t>();
     case type::TypeCode::Int64:
         return fn.template operator()<int64_t>();
+    case type::TypeCode::UInt8:
+        return fn.template operator()<uint8_t>();
+    case type::TypeCode::UInt16:
+        return fn.template operator()<uint16_t>();
+    case type::TypeCode::UInt32:
+        return fn.template operator()<uint32_t>();
+    case type::TypeCode::UInt64:
+        return fn.template operator()<uint64_t>();
     case type::TypeCode::Bool:
         return fn.template operator()<bool_t>();
     case type::TypeCode::BFloat16:
@@ -162,10 +197,22 @@ template <typename T> constexpr type::TypeCode dtypeOf() {
         return type::TypeCode::Float32;
     } else if constexpr (std::is_same_v<T, double>) {
         return type::TypeCode::Float64;
+    } else if constexpr (std::is_same_v<T, int8_t>) {
+        return type::TypeCode::Int8;
+    } else if constexpr (std::is_same_v<T, int16_t>) {
+        return type::TypeCode::Int16;
     } else if constexpr (std::is_same_v<T, int32_t>) {
         return type::TypeCode::Int32;
     } else if constexpr (std::is_same_v<T, int64_t>) {
         return type::TypeCode::Int64;
+    } else if constexpr (std::is_same_v<T, uint8_t>) {
+        return type::TypeCode::UInt8;
+    } else if constexpr (std::is_same_v<T, uint16_t>) {
+        return type::TypeCode::UInt16;
+    } else if constexpr (std::is_same_v<T, uint32_t>) {
+        return type::TypeCode::UInt32;
+    } else if constexpr (std::is_same_v<T, uint64_t>) {
+        return type::TypeCode::UInt64;
     } else if constexpr (std::is_same_v<T, camel::core::rtdata::BFloat16>) {
         return type::TypeCode::BFloat16;
     } else if constexpr (std::is_same_v<T, camel::core::rtdata::Float16>) {

@@ -20,6 +20,7 @@
 
 #include "camel/rt/core.h"
 #include "camel/rt/half.h"
+#include "camel/rt/num.h"
 #include "camel/standalone/record.h"
 #include "camel/standalone/str.h"
 
@@ -1640,6 +1641,224 @@ R zip(const Site &site, const Array<First> &first, const Array<Rest> &...rest) {
         out.push(typename R::value_type{first[i], rest[i]...});
     }
     return out;
+}
+
+// ---- Integer arrays: the tensor module's arithmetic and comparisons, elementwise ----
+//
+// `+ - * / % ^`, unary `-` and the comparisons over a numeric array are the tensor module's
+// operators (modules/tensor/ops/elementwise_ops.cpp, kernels in modules/tensor/kernels/
+// elementwise.cpp): computed in the array's element type with the scalar operator's rules, and a
+// comparison answers a `bool` array (docs/design-principles.cn.md 8.3). The module's kernels are
+// not linked into a standalone program, so the functions below are that same arithmetic over
+// `rt::Array<T>`: the scalar helpers of camel/rt/num.h per element (`rt::add`, `rt::div`, ...),
+// and the broadcast plan of `makePlan` (elementwise.cpp): dimensions align from the right, an
+// extent 1 reads one element, and two extents that disagree are the DimensionMismatch the kernels
+// raise, with the operator's name and "cannot broadcast [..] with [..]" as its two values.
+namespace arrayops {
+
+/// The extent list broadcast reads for `xs`: a value that states no shape is the one dimension of
+/// what it holds, and a value that *is* its element (rank zero) has no dimension at all.
+template <typename T> std::vector<std::size_t> extentsOf(const Array<T> &xs) {
+    if (xs.rank() == 0 && !xs.zeroDimensional()) {
+        return {xs.size()};
+    }
+    std::vector<std::size_t> extents(xs.rank());
+    for (std::size_t i = 0; i < xs.rank(); ++i) {
+        extents[i] = xs.extent(i);
+    }
+    return extents;
+}
+
+template <typename T> std::string shapeTextOf(const Array<T> &xs) {
+    const std::vector<std::size_t> extents = extentsOf(xs);
+    std::string out                        = "[";
+    for (std::size_t i = 0; i < extents.size(); ++i) {
+        out += (i == 0 ? "" : ", ") + std::to_string(extents[i]);
+    }
+    return out + "]";
+}
+
+/// The strides of `xs`, in elements, once its extents are aligned to the right of `rank` output
+/// dimensions: a broadcast dimension (extent 1) reads its one element.
+template <typename T> std::vector<std::size_t> stridesOf(const Array<T> &xs, std::size_t rank) {
+    const std::vector<std::size_t> extents = extentsOf(xs);
+    std::vector<std::size_t> strides(rank, 0);
+    std::size_t running = 1;
+    for (std::size_t i = extents.size(); i-- > 0;) {
+        const std::size_t dim = rank - extents.size() + i;
+        strides[dim]          = extents[i] == 1 ? 0 : running;
+        running *= extents[i];
+    }
+    return strides;
+}
+
+/// The output shape of two operands of the same element type, or the kernels' broadcast fault.
+template <typename T>
+std::vector<std::size_t>
+outputShape(const char *op, const Array<T> &a, const Array<T> &b, const Site &site) {
+    const std::vector<std::size_t> ea = extentsOf(a);
+    const std::vector<std::size_t> eb = extentsOf(b);
+    const std::size_t rank            = std::max(ea.size(), eb.size());
+    std::vector<std::size_t> out(rank, 1);
+    const std::vector<std::size_t> *shapes[2] = {&ea, &eb};
+    for (const std::vector<std::size_t> *shape : shapes) {
+        const std::size_t offset = rank - shape->size();
+        for (std::size_t i = 0; i < shape->size(); ++i) {
+            std::size_t &extent    = out[offset + i];
+            const std::size_t cand = (*shape)[i];
+            if (cand == extent || cand == 1) {
+                continue;
+            }
+            if (extent != 1) {
+                fault(site, {op, "cannot broadcast " + shapeTextOf(a) + " with " + shapeTextOf(b)});
+            }
+            extent = cand;
+        }
+    }
+    return out;
+}
+
+/// `fn` over every position of `a` and `b` broadcast together, the answer keeping the element type
+/// `R` (the same type for an arithmetic operator, `bool` for a comparison).
+template <typename T, typename R, typename Fn>
+Array<R> zip(const char *op, const Array<T> &a, const Array<T> &b, const Site &site, Fn fn) {
+    const std::vector<std::size_t> extents = outputShape(op, a, b, site);
+    if (extents.empty()) {
+        return Array<R>::element(fn(a[0], b[0]));
+    }
+    const std::vector<std::size_t> sa = stridesOf(a, extents.size());
+    const std::vector<std::size_t> sb = stridesOf(b, extents.size());
+    std::size_t total                 = 1;
+    for (const std::size_t extent : extents) {
+        total *= extent;
+    }
+    Array<R> out;
+    out.reserve(total);
+    std::vector<std::size_t> coords(extents.size(), 0);
+    for (std::size_t flat = 0; flat < total; ++flat) {
+        std::size_t ia = 0;
+        std::size_t ib = 0;
+        for (std::size_t d = 0; d < extents.size(); ++d) {
+            ia += coords[d] * sa[d];
+            ib += coords[d] * sb[d];
+        }
+        out.push(fn(a[ia], b[ib]));
+        for (std::size_t d = extents.size(); d-- > 0;) {
+            if (++coords[d] < extents[d]) {
+                break;
+            }
+            coords[d] = 0;
+        }
+    }
+    std::vector<int64_t> shape(extents.begin(), extents.end());
+    out.setExtents(shape);
+    return out;
+}
+
+template <typename T, typename Fn> Array<T> map(const Array<T> &a, Fn fn) {
+    const std::vector<std::size_t> extents = extentsOf(a);
+    if (extents.empty()) {
+        return Array<T>::element(fn(a[0]));
+    }
+    Array<T> out;
+    out.reserve(a.size());
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        out.push(fn(a[i]));
+    }
+    std::vector<int64_t> shape(extents.begin(), extents.end());
+    out.setExtents(shape);
+    return out;
+}
+
+} // namespace arrayops
+
+/// `a + b` over integer arrays (`tensor:add`, elementwise.cpp `applyBinary(BinaryOp::Add)`):
+/// wrapping at the element width, the answer the broadcast shape.
+template <typename T> Array<T> arrayAdd(const Array<T> &a, const Array<T> &b, const Site &site) {
+    return arrayops::zip<T, T>("add", a, b, site, [](T x, T y) {
+        return camel::utils::wrapAdd(x, y);
+    });
+}
+
+/// `a - b` over integer arrays (`tensor:subtract`): wrapping at the element width.
+template <typename T> Array<T> arraySub(const Array<T> &a, const Array<T> &b, const Site &site) {
+    return arrayops::zip<T, T>("subtract", a, b, site, [](T x, T y) {
+        return camel::utils::wrapSub(x, y);
+    });
+}
+
+/// `a * b` over integer arrays (`tensor:multiply`): wrapping at the element width.
+template <typename T> Array<T> arrayMul(const Array<T> &a, const Array<T> &b, const Site &site) {
+    return arrayops::zip<T, T>("multiply", a, b, site, [](T x, T y) {
+        return camel::utils::wrapMul(x, y);
+    });
+}
+
+/// `a / b` over integer arrays (`tensor:divide`): the quotient truncated towards zero, the
+/// smallest value over -1 wrapping, and a zero divisor a DivisionByZero at `zero`.
+template <typename T>
+Array<T> arrayDiv(const Array<T> &a, const Array<T> &b, const Site &site, const Site &zero) {
+    return arrayops::zip<T, T>("divide", a, b, site, [&zero](T x, T y) {
+        return camel::rt::div(x, y, zero);
+    });
+}
+
+/// `a % b` over integer arrays (`tensor:mod`): the remainder truncated towards zero (the sign of
+/// the dividend), and a zero divisor a DivisionByZero at `zero`.
+template <typename T>
+Array<T> arrayMod(const Array<T> &a, const Array<T> &b, const Site &site, const Site &zero) {
+    return arrayops::zip<T, T>("mod", a, b, site, [&zero](T x, T y) {
+        return camel::rt::mod(x, y, zero);
+    });
+}
+
+/// `a ^ b` over integer arrays (`tensor:pow`): repeated multiplication wrapping at the element
+/// width, a negative exponent the truncated quotient of 1 by the positive power, and `0 ^ -n` a
+/// DivisionByZero at `zero`.
+template <typename T>
+Array<T> arrayPow(const Array<T> &a, const Array<T> &b, const Site &site, const Site &zero) {
+    return arrayops::zip<T, T>("pow", a, b, site, [&zero](T x, T y) {
+        return camel::rt::pow(x, y, zero);
+    });
+}
+
+/// `-a` over an integer array (`tensor:neg`): the negation wraps at the element width.
+template <typename T> Array<T> arrayNeg(const Array<T> &a) {
+    return arrayops::map(a, [](T x) { return camel::utils::wrapNeg(x); });
+}
+
+/// `!a` over a `bool` array (`tensor:not`, elementwise.cpp `unaryInt(UnaryOp::Not)`): the negation
+/// of each mask, the answer keeping the array's shape (this is what `!==` is built from).
+template <typename T> Array<T> arrayNot(const Array<T> &a) {
+    return arrayops::map(a, [](T x) { return static_cast<T>(!x); });
+}
+
+/// The comparisons of two integer arrays (`tensor:lt` ... `tensor:strict_neq`,
+/// elementwise.cpp `applyCompare`): the answer is a `bool` array of the broadcast shape.
+template <typename T> Array<bool> arrayLt(const Array<T> &a, const Array<T> &b, const Site &site) {
+    return arrayops::zip<T, bool>("lt", a, b, site, [](T x, T y) { return x < y; });
+}
+
+template <typename T> Array<bool> arrayLe(const Array<T> &a, const Array<T> &b, const Site &site) {
+    return arrayops::zip<T, bool>("le", a, b, site, [](T x, T y) { return x <= y; });
+}
+
+template <typename T> Array<bool> arrayGt(const Array<T> &a, const Array<T> &b, const Site &site) {
+    return arrayops::zip<T, bool>("gt", a, b, site, [](T x, T y) { return x > y; });
+}
+
+template <typename T> Array<bool> arrayGe(const Array<T> &a, const Array<T> &b, const Site &site) {
+    return arrayops::zip<T, bool>("ge", a, b, site, [](T x, T y) { return x >= y; });
+}
+
+template <typename T>
+Array<bool> arrayStrictEq(const Array<T> &a, const Array<T> &b, const Site &site) {
+    return arrayops::zip<T, bool>("strict_eq", a, b, site, [](T x, T y) { return x == y; });
+}
+
+template <typename T>
+Array<bool> arrayStrictNeq(const Array<T> &a, const Array<T> &b, const Site &site) {
+    return arrayops::zip<T, bool>("strict_neq", a, b, site, [](T x, T y) { return x != y; });
 }
 
 } // namespace camel::standalone

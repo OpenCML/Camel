@@ -1,0 +1,52 @@
+/**
+ * An integer array's `+ - * / % ^`, unary `-` and comparisons, all eight widths and the wrap at
+ * each width: the standalone translation writes the same arithmetic over `rt::Array<T>`
+ * (docs/design/targets/cpp.cn.md 7), the answer of a comparison being a bool array, and the
+ * program builds and runs without linking the tensor module.
+ */
+
+func main() sync {
+    let a8: i8[3] = [7, 3, -8]
+    let b8: i8[3] = [2, 5, 3]
+    println('i8', a8 + b8, a8 - b8, a8 * b8, a8 / b8, a8 % b8, a8 ^ 2, -a8)
+    println('i8 cmp', a8 < b8, a8 <= b8, a8 > b8, a8 >= b8, a8 === b8, a8 !== b8)
+    let min8: i8[1] = [-128]
+    let one8: i8[1] = [1]
+    let minus8: i8[1] = [-1]
+    println('i8 wrap', min8 - one8, -min8, min8 / minus8, min8 % minus8)
+
+    let a16: i16[3] = [7, 3, -8]
+    let b16: i16[3] = [2, 5, 3]
+    println('i16', a16 + b16, a16 - b16, a16 * b16, a16 / b16, a16 % b16, a16 ^ 2, -a16)
+    println('i16 cmp', a16 < b16, a16 <= b16, a16 > b16, a16 >= b16, a16 === b16, a16 !== b16)
+
+    let a32: i32[3] = [7, 3, -8]
+    let b32: i32[3] = [2, 5, 3]
+    println('i32', a32 + b32, a32 - b32, a32 * b32, a32 / b32, a32 % b32, a32 ^ 2, -a32)
+    println('i32 cmp', a32 < b32, a32 <= b32, a32 > b32, a32 >= b32, a32 === b32, a32 !== b32)
+
+    let an: int[3] = [7, 3, -8]
+    let bn: int[3] = [2, 5, 3]
+    println('int', an + bn, an - bn, an * bn, an / bn, an % bn, an ^ 2, -an)
+    println('int cmp', an < bn, an <= bn, an > bn, an >= bn, an === bn, an !== bn)
+
+    let au8: u8[3] = [7, 3, 8]
+    let bu8: u8[3] = [2, 5, 3]
+    println('u8', au8 + bu8, au8 - bu8, au8 * bu8, au8 / bu8, au8 % bu8, au8 ^ 2, -au8)
+    println('u8 cmp', au8 < bu8, au8 <= bu8, au8 > bu8, au8 >= bu8, au8 === bu8, au8 !== bu8)
+
+    let au16: u16[3] = [7, 3, 8]
+    let bu16: u16[3] = [2, 5, 3]
+    println('u16', au16 + bu16, au16 - bu16, au16 * bu16, au16 / bu16, au16 % bu16, au16 ^ 2, -au16)
+    println('u16 cmp', au16 < bu16, au16 <= bu16, au16 > bu16, au16 >= bu16, au16 === bu16, au16 !== bu16)
+
+    let au32: u32[3] = [7, 3, 8]
+    let bu32: u32[3] = [2, 5, 3]
+    println('u32', au32 + bu32, au32 - bu32, au32 * bu32, au32 / bu32, au32 % bu32, au32 ^ 2, -au32)
+    println('u32 cmp', au32 < bu32, au32 <= bu32, au32 > bu32, au32 >= bu32, au32 === bu32, au32 !== bu32)
+
+    let au64: u64[3] = [7, 3, 8]
+    let bu64: u64[3] = [2, 5, 3]
+    println('u64', au64 + bu64, au64 - bu64, au64 * bu64, au64 / bu64, au64 % bu64, au64 ^ 2, -au64)
+    println('u64 cmp', au64 < bu64, au64 <= bu64, au64 > bu64, au64 >= bu64, au64 === bu64, au64 !== bu64)
+}
