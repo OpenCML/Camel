@@ -53,6 +53,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -441,6 +442,310 @@ std::string besideSourceCachePath(const std::string &source) {
 }
 } // namespace
 
+namespace {
+
+/// The epoch a successful write of any container last moved, and the epoch each source last moved
+/// at: a source's entry is absent until this run writes its container, which makes an image made
+/// before that write stale the next time it is asked for. One compile is one thread; no lock is
+/// taken here on purpose.
+std::atomic<std::uint64_t> &writeEpochCounter() {
+    static std::atomic<std::uint64_t> counter{0};
+    return counter;
+}
+
+std::map<std::string, std::uint64_t> &writeEpochs() {
+    static std::map<std::string, std::uint64_t> epochs;
+    return epochs;
+}
+
+std::uint64_t writeEpochOf(const std::string &source) {
+    const auto found = writeEpochs().find(source);
+    return found == writeEpochs().end() ? 0 : found->second;
+}
+
+/// Moves the epoch of `source` after a container for it was written, so that no image made before
+/// the write answers a read of the unit again.
+void noteContainerWritten(const std::string &source) {
+    writeEpochs()[source] = ++writeEpochCounter();
+}
+
+} // namespace
+
+struct UnitCacheImage {
+    /// A number field of the header, parsed the first time a read asks for it. `detail` is the
+    /// sentence a failed parse answers with.
+    struct Number {
+        bool parsed        = false;
+        bool ok            = false;
+        std::int64_t value = 0;
+        std::string detail;
+    };
+
+    std::string cacheRootAtCreation;
+    bool rootOnlyAtCreation       = false;
+    std::uint64_t epochAtCreation = 0;
+
+    /// False when the lookup or the part of the header before the keys stopped the read: the answer
+    /// is then `earlyOutcome` and `earlyDetail`, the same for every key.
+    bool usable                   = false;
+    UnitCacheOutcome earlyOutcome = UnitCacheOutcome::NoFile;
+    std::string earlyDetail;
+
+    std::string path;
+    std::map<std::string, std::string> fields;
+    /// The whole container, read once, so that every later question is asked of the same bytes.
+    std::string bytes;
+    std::size_t recordOffset = 0;
+
+    Number size;
+    Number modified;
+    Number graph;
+    Number options;
+    Number payload;
+    Number recordCount;
+
+    /// The record decode: attempted once per image, whether it succeeded or not.
+    bool recordAttempted = false;
+    bool recordOk        = false;
+    std::string recordDetail;
+    UnitRecord record;
+
+    /// The body decode: attempted once per image, whether it succeeded or not.
+    bool bodyAttempted = false;
+    bool bodyOk        = false;
+    std::string bodyDetail;
+    std::string bodyBytes;
+    UnitBody body;
+};
+
+struct UnitCacheImages::Impl {
+    std::map<std::string, std::unique_ptr<UnitCacheImage>> images;
+};
+
+namespace {
+
+/// Reads the container of `source` into `image`, which is first cleared to an image with nothing
+/// read yet. The lookup is the one the read has always made -- the path in the cache root first,
+/// then the one beside the source -- and the bytes are read whole, once. A failed lookup or a
+/// header the part before the keys refuses becomes the image's early answer, not a return, so that
+/// the answer is kept like any other and the file is not looked at again until this source is
+/// written or the images are dropped.
+void readContainerInto(UnitCacheImage &image, const std::string &source) {
+    image                     = UnitCacheImage();
+    image.cacheRootAtCreation = cacheRoot();
+    image.rootOnlyAtCreation  = rootOnlySwitch().load(std::memory_order_acquire);
+    image.epochAtCreation     = writeEpochOf(source);
+
+    std::string path = unitCachePath(source);
+    if (path.empty()) {
+        image.earlyOutcome = UnitCacheOutcome::NoFile;
+        image.earlyDetail  = "the unit has no source path to cache beside";
+        return;
+    }
+    const bool underRoot = !image.cacheRootAtCreation.empty();
+    const bool rootOnly  = underRoot && image.rootOnlyAtCreation;
+    std::error_code error;
+    bool found = std::filesystem::exists(camel::utils::pathFromUtf8(path), error) && !error;
+    if (!found && underRoot && !rootOnly) {
+        // A miss under the cache root reads the container beside the source, and only reads it: an
+        // install pre-generates its standard library's caches there and the root stays the one
+        // place this run writes. Every key is checked the same way whichever file answered, so a
+        // container another build wrote is a miss and the unit is compiled and written under the
+        // root.
+        const std::string beside = besideSourceCachePath(source);
+        std::error_code besideError;
+        if (!beside.empty() && beside != path &&
+            std::filesystem::exists(camel::utils::pathFromUtf8(beside), besideError) &&
+            !besideError) {
+            path  = beside;
+            found = true;
+        }
+    }
+    if (!found) {
+        image.earlyOutcome = UnitCacheOutcome::NoFile;
+        image.earlyDetail  = !underRoot ? "no cache file beside the source"
+                             : rootOnly
+                                 ? "no cache file in the cache directory"
+                                 : "no cache file in the cache directory or beside the source";
+        return;
+    }
+    image.path = path;
+    std::ifstream input(camel::utils::pathFromUtf8(path), std::ios::binary);
+    if (!input.good()) {
+        image.earlyOutcome = UnitCacheOutcome::Unreadable;
+        image.earlyDetail  = "the cache file cannot be opened";
+        return;
+    }
+    image.bytes.assign((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    if (input.bad()) {
+        image.earlyOutcome = UnitCacheOutcome::Unreadable;
+        image.earlyDetail  = "the cache file cannot be read";
+        return;
+    }
+    camel::utils::phase::count("cache.record.reads", 1);
+
+    // The header: the magic line, then one `name value` line per field up to the first empty line;
+    // what follows is the record and the unit's own bytes.
+    std::size_t cursor  = 0;
+    const auto nextLine = [&image, &cursor](std::string &line) -> bool {
+        if (cursor >= image.bytes.size()) {
+            return false;
+        }
+        const std::size_t newline = image.bytes.find('\n', cursor);
+        if (newline == std::string::npos) {
+            line.assign(image.bytes, cursor, std::string::npos);
+            cursor = image.bytes.size();
+        } else {
+            line.assign(image.bytes, cursor, newline - cursor);
+            cursor = newline + 1;
+        }
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        return true;
+    };
+
+    std::string line;
+    if (!nextLine(line)) {
+        image.earlyOutcome = UnitCacheOutcome::Unreadable;
+        image.earlyDetail  = "the cache file is empty";
+        return;
+    }
+    std::string magic;
+    std::uint32_t version = 0;
+    if (!parseMagicLine(line, magic, version)) {
+        image.earlyOutcome = UnitCacheOutcome::BadMagic;
+        image.earlyDetail  = "the first line is not a magic and a version";
+        return;
+    }
+    if (magic != kMagic) {
+        image.earlyOutcome = UnitCacheOutcome::BadMagic;
+        image.earlyDetail = "the file starts with '" + magic + "', not with " + std::string(kMagic);
+        return;
+    }
+    if (version != kFormatVersion) {
+        image.earlyOutcome = UnitCacheOutcome::BadVersion;
+        image.earlyDetail  = "container version " + std::to_string(version) +
+                             ", and this build reads " + std::to_string(kFormatVersion);
+        return;
+    }
+
+    std::map<std::string, std::string> fields;
+    while (nextLine(line)) {
+        if (line.empty()) {
+            break; // the header ends at the first empty line; what follows is the unit's bytes
+        }
+        std::string name;
+        std::string value;
+        if (!parseFieldLine(line, name, value)) {
+            image.earlyOutcome = UnitCacheOutcome::Unreadable;
+            image.earlyDetail  = "a header line is not a name and a value";
+            return;
+        }
+        fields.insert_or_assign(std::move(name), std::move(value));
+    }
+    for (const char *required :
+         {"graph",
+          "options",
+          "size",
+          "mtime",
+          "digest",
+          "imports",
+          "compiler",
+          "record",
+          "payload"}) {
+        if (fields.find(required) == fields.end()) {
+            image.earlyOutcome = UnitCacheOutcome::Unreadable;
+            image.earlyDetail  = std::string("the header carries no '") + required + "' field";
+            return;
+        }
+    }
+    image.fields       = std::move(fields);
+    image.recordOffset = cursor;
+    image.usable       = true;
+}
+
+/// The number field `name` in `slot`, parsed once: a failed parse is remembered with `detail`, and
+/// a later read gets the same answer without parsing the field again.
+bool numberOf(
+    UnitCacheImage &image, UnitCacheImage::Number &slot, const char *name, const char *detail) {
+    if (!slot.parsed) {
+        slot.parsed = true;
+        slot.ok     = parseNumber(fieldOf(image.fields, name), slot.value);
+        if (!slot.ok) {
+            slot.detail = detail;
+        }
+    }
+    return slot.ok;
+}
+
+/// The record, decoded once per image. The count is counted on the attempt, not on success: what
+/// the counter answers is how many times the bytes were made a record.
+bool decodeRecordOf(UnitCacheImage &image) {
+    if (!image.recordAttempted) {
+        image.recordAttempted = true;
+        const std::string_view text(
+            image.bytes.data() + image.recordOffset,
+            static_cast<std::size_t>(image.recordCount.value));
+        image.recordOk = parseUnitRecord(text, image.record);
+        if (!image.recordOk) {
+            image.recordDetail = "the record is not one this format writes";
+        }
+        camel::utils::phase::count("cache.record.decoded", 1);
+    }
+    return image.recordOk;
+}
+
+/// The body, decoded once per image, in the same way as the record.
+bool decodeBodyOf(UnitCacheImage &image) {
+    if (!image.bodyAttempted) {
+        image.bodyAttempted = true;
+        const std::size_t start =
+            image.recordOffset + static_cast<std::size_t>(image.recordCount.value);
+        image.bodyBytes.assign(image.bytes, start, static_cast<std::size_t>(image.payload.value));
+        std::string why;
+        image.bodyOk = decodeUnitBody(image.bodyBytes, image.body, why);
+        if (!image.bodyOk) {
+            image.bodyDetail = "the unit's body is not one this format writes: " + why;
+        }
+        camel::utils::phase::count("cache.body.decoded", 1);
+    }
+    return image.bodyOk;
+}
+
+/// Whether `image` may no longer answer for `source`: the run wrote its container since the image
+/// was made, or the cache root the read looks under moved.
+bool imageIsStale(const UnitCacheImage &image, const std::string &source) {
+    return image.epochAtCreation != writeEpochOf(source) ||
+           image.cacheRootAtCreation != cacheRoot() ||
+           image.rootOnlyAtCreation != rootOnlySwitch().load(std::memory_order_acquire);
+}
+
+} // namespace
+
+UnitCacheImage *imageForSource(UnitCacheImages &images, const std::string &source) {
+    std::map<std::string, std::unique_ptr<UnitCacheImage>> &kept = images.impl_->images;
+    const auto found                                             = kept.find(source);
+    if (found == kept.end()) {
+        auto created = std::make_unique<UnitCacheImage>();
+        readContainerInto(*created, source);
+        return kept.emplace(source, std::move(created)).first->second.get();
+    }
+    if (imageIsStale(*found->second, source)) {
+        readContainerInto(*found->second, source);
+    }
+    return found->second.get();
+}
+
+UnitCacheImages::UnitCacheImages() : impl_(std::make_unique<Impl>()) {}
+UnitCacheImages::~UnitCacheImages()                                      = default;
+UnitCacheImages::UnitCacheImages(UnitCacheImages &&) noexcept            = default;
+UnitCacheImages &UnitCacheImages::operator=(UnitCacheImages &&) noexcept = default;
+
+void UnitCacheImages::forget(const std::string &source) { impl_->images.erase(source); }
+
+void UnitCacheImages::clear() { impl_->images.clear(); }
+
 std::string unitCachePath(const std::string &source) {
     const std::filesystem::path path = asPath(source);
     if (path.empty() || path.filename().empty()) {
@@ -497,100 +802,24 @@ bool prepareCacheDirectory(const std::string &directory, std::string &detail) {
     return true;
 }
 
-static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkImports) {
+static UnitCacheReading
+readUnitCacheWith(const UnitCacheKeys &keys, bool checkImports, UnitCacheImages *images) {
     if (!enabled()) {
         return miss(UnitCacheOutcome::Disabled, "the switch is off");
     }
-    std::string path = unitCachePath(keys.source);
-    if (path.empty()) {
-        return miss(UnitCacheOutcome::NoFile, "the unit has no source path to cache beside");
+    std::unique_ptr<UnitCacheImage> own;
+    UnitCacheImage *image = nullptr;
+    if (images != nullptr) {
+        image = imageForSource(*images, keys.source);
+    } else {
+        // No images: the call gets an image of its own, so every call reads and decodes the file
+        // again and a caller that asks one question sees the file as it is now.
+        own = std::make_unique<UnitCacheImage>();
+        readContainerInto(*own, keys.source);
+        image = own.get();
     }
-    const bool underRoot = !cacheRoot().empty();
-    const bool rootOnly  = underRoot && rootOnlySwitch().load(std::memory_order_acquire);
-    std::error_code error;
-    bool found = std::filesystem::exists(camel::utils::pathFromUtf8(path), error) && !error;
-    if (!found && underRoot && !rootOnly) {
-        // A miss under the cache root reads the container beside the source, and only reads it: an
-        // install pre-generates its standard library's caches there and the root stays the one
-        // place this run writes. Every key is checked the same way whichever file answered, so a
-        // container another build wrote is a miss and the unit is compiled and written under the
-        // root.
-        const std::string beside = besideSourceCachePath(keys.source);
-        std::error_code besideError;
-        if (!beside.empty() && beside != path &&
-            std::filesystem::exists(camel::utils::pathFromUtf8(beside), besideError) &&
-            !besideError) {
-            path  = beside;
-            found = true;
-        }
-    }
-    if (!found) {
-        return miss(
-            UnitCacheOutcome::NoFile,
-            !underRoot ? "no cache file beside the source"
-            : rootOnly ? "no cache file in the cache directory"
-                       : "no cache file in the cache directory or beside the source");
-    }
-    std::ifstream input(camel::utils::pathFromUtf8(path), std::ios::binary);
-    if (!input.good()) {
-        return miss(UnitCacheOutcome::Unreadable, "the cache file cannot be opened");
-    }
-
-    std::string line;
-    if (!std::getline(input, line)) {
-        return miss(UnitCacheOutcome::Unreadable, "the cache file is empty");
-    }
-    if (!line.empty() && line.back() == '\r') {
-        line.pop_back();
-    }
-    std::string magic;
-    std::uint32_t version = 0;
-    if (!parseMagicLine(line, magic, version)) {
-        return miss(UnitCacheOutcome::BadMagic, "the first line is not a magic and a version");
-    }
-    if (magic != kMagic) {
-        return miss(
-            UnitCacheOutcome::BadMagic,
-            "the file starts with '" + magic + "', not with " + std::string(kMagic));
-    }
-    if (version != kFormatVersion) {
-        return miss(
-            UnitCacheOutcome::BadVersion,
-            "container version " + std::to_string(version) + ", and this build reads " +
-                std::to_string(kFormatVersion));
-    }
-
-    std::map<std::string, std::string> fields;
-    while (std::getline(input, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (line.empty()) {
-            break; // the header ends at the first empty line; what follows is the unit's bytes
-        }
-        std::string name;
-        std::string value;
-        if (!parseFieldLine(line, name, value)) {
-            return miss(UnitCacheOutcome::Unreadable, "a header line is not a name and a value");
-        }
-        fields.insert_or_assign(std::move(name), std::move(value));
-    }
-
-    for (const char *required :
-         {"graph",
-          "options",
-          "size",
-          "mtime",
-          "digest",
-          "imports",
-          "compiler",
-          "record",
-          "payload"}) {
-        if (fields.find(required) == fields.end()) {
-            return miss(
-                UnitCacheOutcome::Unreadable,
-                std::string("the header carries no '") + required + "' field");
-        }
+    if (!image->usable) {
+        return miss(image->earlyOutcome, image->earlyDetail);
     }
 
     // The keys, in the order the design lists them. The source comes first, in two stages: while
@@ -599,12 +828,12 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
     // moved is the content compared. A file that was touched, copied or checked out again keeps
     // its unit; only a content that moved refuses it. A container that carries no digest cannot
     // excuse a moved size or time, because nothing here could show that the content stayed.
-    std::int64_t size          = 0;
-    std::int64_t modifiedTicks = 0;
-    if (!parseNumber(fieldOf(fields, "size"), size) ||
-        !parseNumber(fieldOf(fields, "mtime"), modifiedTicks)) {
+    if (!numberOf(*image, image->size, "size", "the source size or time is not a number") ||
+        !numberOf(*image, image->modified, "mtime", "the source size or time is not a number")) {
         return miss(UnitCacheOutcome::Unreadable, "the source size or time is not a number");
     }
+    const std::int64_t size          = image->size.value;
+    const std::int64_t modifiedTicks = image->modified.value;
     // A tick is not a count of anything: the clock's epoch can lie after the filesystem's, and a
     // file older than the epoch then has a negative tick, as every source here does. The marker of
     // a key nobody computed is the value `UnitCacheKeys` gives it, -1, and that alone: a sign test
@@ -613,7 +842,7 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
     const bool timeMoved =
         keys.sourceModifiedTicks != -1 && modifiedTicks != keys.sourceModifiedTicks;
     if (sizeMoved || timeMoved) {
-        const std::string stored = fieldOf(fields, "digest");
+        const std::string stored = fieldOf(image->fields, "digest");
         if (isUnset(stored)) {
             return miss(
                 UnitCacheOutcome::KeyMismatch,
@@ -638,7 +867,7 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
                 UnitCacheOutcome::KeyUnavailable,
                 "the imports' interface fingerprints were not computed for this read");
         }
-        if (fieldOf(fields, "imports") != keys.importsFingerprint) {
+        if (fieldOf(image->fields, "imports") != keys.importsFingerprint) {
             return miss(UnitCacheOutcome::KeyMismatch, "an imported unit's interface moved");
         }
     }
@@ -647,19 +876,27 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
             UnitCacheOutcome::KeyUnavailable,
             "no compiler fingerprint is computed in this tree");
     }
-    if (fieldOf(fields, "compiler") != keys.compilerFingerprint) {
+    if (fieldOf(image->fields, "compiler") != keys.compilerFingerprint) {
         return miss(
             UnitCacheOutcome::KeyMismatch,
             "the compiler that wrote the unit is not this one");
     }
-    std::int64_t graphFormat = 0;
-    std::int64_t optionsHash = 0;
-    if (!parseNumber(fieldOf(fields, "graph"), graphFormat) ||
-        !parseNumber(fieldOf(fields, "options"), optionsHash)) {
+    if (!numberOf(
+            *image,
+            image->graph,
+            "graph",
+            "the graph format or the options are not numbers") ||
+        !numberOf(
+            *image,
+            image->options,
+            "options",
+            "the graph format or the options are not numbers")) {
         return miss(
             UnitCacheOutcome::Unreadable,
             "the graph format or the options are not numbers");
     }
+    const std::int64_t graphFormat = image->graph.value;
+    const std::int64_t optionsHash = image->options.value;
     if (keys.graphFormatVersion == 0 || keys.optionsHash == 0) {
         return miss(UnitCacheOutcome::KeyUnavailable, "a key this read needs was not computed");
     }
@@ -670,53 +907,52 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
         return miss(UnitCacheOutcome::KeyMismatch, "the front-end options moved");
     }
 
-    std::int64_t payload = 0;
-    if (!parseNumber(fieldOf(fields, "payload"), payload)) {
+    if (!numberOf(*image, image->payload, "payload", "the payload count is not a number")) {
         return miss(UnitCacheOutcome::Unreadable, "the payload count is not a number");
     }
+    const std::int64_t payload = image->payload.value;
 
     // The record sits between the header and the unit's own bytes.
-    std::int64_t recordBytes = 0;
-    if (!parseNumber(fieldOf(fields, "record"), recordBytes) || recordBytes <= 0) {
+    if (!numberOf(
+            *image,
+            image->recordCount,
+            "record",
+            "the record count is not a positive number") ||
+        image->recordCount.value <= 0) {
         return miss(UnitCacheOutcome::Unreadable, "the record count is not a positive number");
     }
-    UnitRecord record;
-    std::string recordText(static_cast<std::size_t>(recordBytes), '\0');
-    if (!input.read(recordText.data(), recordBytes)) {
+    const std::int64_t recordBytes = image->recordCount.value;
+    if (static_cast<std::size_t>(recordBytes) > image->bytes.size() - image->recordOffset) {
         return miss(UnitCacheOutcome::Unreadable, "the file ends inside the record");
     }
-    if (!parseUnitRecord(recordText, record)) {
-        return miss(UnitCacheOutcome::Unreadable, "the record is not one this format writes");
+    if (!decodeRecordOf(*image)) {
+        return miss(UnitCacheOutcome::Unreadable, image->recordDetail);
     }
 
     UnitCacheReading reading;
-    reading.record        = std::move(record);
+    reading.record        = image->record;
     reading.recordPresent = true;
-    reading.importsKey    = fieldOf(fields, "imports");
+    reading.importsKey    = fieldOf(image->fields, "imports");
     if (payload > 0) {
         // The unit's own bytes sit after the record: the body `unit_body.h` formats, which is what
-        // a load would take. It is read and parsed even though nothing here loads it, because a
-        // container whose body does not parse is one no build wrote, and answering a load over it
-        // would hide that.
+        // a load would take. It is decoded even though nothing here loads it, because a container
+        // whose body does not parse is one no build wrote, and answering a load over it would hide
+        // that.
         if (payload > kBodyCeiling) {
             return miss(
                 UnitCacheOutcome::Unreadable,
                 "the payload count is larger than a unit's body can be: " +
                     std::to_string(payload));
         }
-        std::string bytes(static_cast<std::size_t>(payload), '\0');
-        if (!input.read(bytes.data(), payload)) {
+        const std::size_t bodyStart = image->recordOffset + static_cast<std::size_t>(recordBytes);
+        if (static_cast<std::size_t>(payload) > image->bytes.size() - bodyStart) {
             return miss(UnitCacheOutcome::Unreadable, "the file ends inside the unit's body");
         }
-        UnitBody body;
-        std::string why;
-        if (!decodeUnitBody(bytes, body, why)) {
-            return miss(
-                UnitCacheOutcome::Unreadable,
-                "the unit's body is not one this format writes: " + why);
+        if (!decodeBodyOf(*image)) {
+            return miss(UnitCacheOutcome::Unreadable, image->bodyDetail);
         }
-        reading.bodyBytes   = std::move(bytes);
-        reading.body        = std::move(body);
+        reading.bodyBytes   = image->bodyBytes;
+        reading.body        = image->body;
         reading.bodyPresent = true;
         if (!reading.record.hasBody) {
             // A declaration-only record stands for the unit's declarations alone; its payload is
@@ -751,10 +987,12 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
     return reading;
 }
 
-UnitCacheReading readUnitCache(const UnitCacheKeys &keys) { return readUnitCacheWith(keys, true); }
+UnitCacheReading readUnitCache(const UnitCacheKeys &keys, UnitCacheImages *images) {
+    return readUnitCacheWith(keys, true, images);
+}
 
-UnitCacheReading readUnitCacheBeforeImports(const UnitCacheKeys &keys) {
-    return readUnitCacheWith(keys, false);
+UnitCacheReading readUnitCacheBeforeImports(const UnitCacheKeys &keys, UnitCacheImages *images) {
+    return readUnitCacheWith(keys, false, images);
 }
 
 std::string renderUnitRecord(const UnitRecord &record) {
@@ -1298,6 +1536,9 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
             return result;
         }
         result.written = true;
+        // A container this run wrote is never answered from an image read before it: the source's
+        // epoch moves so the next read of the unit looks at the file again.
+        noteContainerWritten(keys.source);
         return result;
     } catch (const std::exception &) {
         result.written = false;

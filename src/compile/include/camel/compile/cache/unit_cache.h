@@ -38,6 +38,7 @@
 #include "camel/core/resource_semantics.h"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -406,20 +407,70 @@ bool prepareCacheDirectory(const std::string &directory, std::string &detail);
 /// Empty for a source path that is empty.
 std::string unitCachePath(const std::string &source);
 
+/// One container as a run has read it: its bytes, the fields of its header, and whatever has been
+/// made of them so far. An implementation shape of `UnitCacheImages`, not part of this header's
+/// contract.
+struct UnitCacheImage;
+
+/// The containers a run has already read, one image per source, so that a unit's container is read
+/// from the file and its record and body are decoded once (`docs/design/modules/cache.cn.md` §4).
+/// A run keeps one of these and hands it to every `readUnitCache` it makes; a read handed no images
+/// keeps the old behaviour -- one file, one record decode and one body decode per call -- which is
+/// what a tool asking a container one question wants.
+///
+/// An image answers what a fresh read would: every key is compared on every call, in the same order
+/// and with the same sentences, so a key that moved between two reads is still the one that refuses
+/// the container. The image keeps the file's bytes, the header fields, and -- once a call has asked
+/// for them -- the decoded record and the decoded body. The record and the body are decoded at most
+/// once per image: `cache.record.reads` counts the file reads, `cache.record.decoded` the record
+/// decodes and `cache.body.decoded` the body decodes.
+///
+/// A container this run writes is never answered from an image made under the write's own epoch:
+/// every successful `writeUnitCache` moves that source's epoch and an older image is read again the
+/// next time it is asked, so a unit written and then asked about is not served a stale answer.
+///
+/// One compile is one thread, and the images are that thread's: they are not locked.
+class UnitCacheImages {
+  public:
+    UnitCacheImages();
+    ~UnitCacheImages();
+    UnitCacheImages(UnitCacheImages &&) noexcept;
+    UnitCacheImages &operator=(UnitCacheImages &&) noexcept;
+    UnitCacheImages(const UnitCacheImages &)            = delete;
+    UnitCacheImages &operator=(const UnitCacheImages &) = delete;
+
+    /// Drops the image of `source`, so the next read of it reads the file again. A container this
+    /// run writes needs no call: its write moved the source's epoch already.
+    void forget(const std::string &source);
+
+    /// Drops every image.
+    void clear();
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+    friend UnitCacheImage *imageForSource(UnitCacheImages &images, const std::string &source);
+};
+
 /// Reads the unit's container and decides. Without a cache root that is the file beside
 /// `keys.source`; under a root it is the one under the root first and, when there is none there,
 /// the one beside the source, which is read and never written (`setCacheRootOnly` turns that second
 /// read off). It never throws and never reports an error: a cache file that cannot be understood is
 /// a miss, because the compile that follows produces the right answer anyway, and a run may not
 /// fail over an optimization's bookkeeping.
-UnitCacheReading readUnitCache(const UnitCacheKeys &keys);
+///
+/// A non-null `images` makes the read use the images a run keeps (`UnitCacheImages`): the container
+/// is read from the file once and its record decoded once for all the reads of the unit. With none,
+/// every call reads and decodes the file again.
+UnitCacheReading readUnitCache(const UnitCacheKeys &keys, UnitCacheImages *images = nullptr);
 
 /// The same read before the unit's imports are known: every key is checked except the imports
 /// one, which the caller fills in and checks itself from what it resolves out of the record's
 /// import statements. The answer carries the record the rest of the check and the declaration
 /// read need; it is a `Hit` or `RecordOnly` only when every other key agrees, so a caller that
 /// resolves the imports from the record never trusts a container this build would not read.
-UnitCacheReading readUnitCacheBeforeImports(const UnitCacheKeys &keys);
+UnitCacheReading
+readUnitCacheBeforeImports(const UnitCacheKeys &keys, UnitCacheImages *images = nullptr);
 
 /// The graph format's version both the key and the body are under: `graph_block.h`'s major and
 /// minor versions, major in the high half. No second version is invented for the cache.
