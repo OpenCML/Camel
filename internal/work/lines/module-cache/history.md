@@ -703,3 +703,9 @@
 - **1131 新卡**（module-cache）：导出视图 `ProgramExports::forEachExportedEntity` 每单位重建（p_opt 40.3 ms、段 133.1 的 30%）→ 接口定稿时建一次存模块上、导入方读同一份；与 1115 同碰多则排 1115 后。
 - **opt 自身重编另开一张（排 1130 后）**：先只读回答——`graph '__g_383__'` 静态 Graph 常量来自 `opt.cml` 哪一句、encoder 哪行拒、1088 的单一捕获形式或 1040 的常量入口落地后是否自然消失（会→挂到那张卡判据；不会→新卡修）。已发 lane-loop-delivery（不挡 1040）。
 - **落地后重分账**：1130、1128、1115 落地后用同一套采样再分一次账，和 14:05 这份并排（待三条落点，交给 lane-kernel-tidy）。
+
+## 2026-12-29T14:45+08:00 D-1229-116 二 只读答：opt `__g_383__` 是 Graph[] 模板空位；1040 ① 落地即消；判据挂进 1040
+- lane-loop-delivery（未改码；1040 的 -Changed 等 test slot）：**拒点** `src/kernel/runtime/graph_block.cpp:86-99` `supportedStaticConstantType`（只认 String/Complex64/Complex128/Array/Tuple/Struct/Function）；`:783-788` 类型判在 `:789-792` `slot == NullSlot`（写 kStaticConstantNull）**之前** → null 也拒；Array/Tuple/Struct 递归（`:847-872`）把含 Graph 类型空槽的 `Graph[]` 模板递入；报处 `builder_cache.cpp:8201-8206`（`graphLabelOf + detail`）、`:8306-8309` `Module 'opt' is not cached: graph '__g_383__': a constant of type 'Graph' …`；模板由 `builder_literal.cpp:1038 compositeWithHolesInType` 建、空位 null（`builder_expr.cpp:570-572`）。
+- **来自 opt.cml**：`Graph[]` 字面量+运行值元素只 3 处、各在匿名 lambda：`:341` `case c => [c]`（`:338` `callees_of` 的 `flat_map` lambda）、`:350` `[g]`（`reaches(c, target, concat(seen, [g]))`）、`:359` `[g]`。09:39 探针（全 stdlib `--cache-root-only`，run `20261229_093950_34036_dms8`）：opt 单位 3 个匿名图各 1 个 Graph 常量、全 null（`__g_714__/723/726`）；p_opt `__g_383__` 是三者之一（最可能 `callees_of`）。**不是 Graph 值，是 FILL 模板空位。**
+- **会不会消**：1040 ①（空值先于类型判、读端同步）落地后消失；**1088 不会**（改捕获形式，不碰 composite 模板/静态区空位）。1040 ① 后 Array 递归到 Graph 空槽写 tag 0、读回 null，模板空位被 FILL 覆写，标准库单位不多出诊断；opt 过 encoder、不再重编。
+- **已把判据挂进 C-1216-1040 的 done**（卡面改）：「含 Graph[] 运行值字面量的单位（opt 的匿名 lambda 模板与同写法用户模块）可缓存、p_opt 不再因 graph 静态常量重编（读数）」；不另开卡。
