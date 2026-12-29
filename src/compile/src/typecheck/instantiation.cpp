@@ -198,10 +198,14 @@ std::string constasValueText(const data_ptr_t &data, bool key) {
     // float's bits in hex keep `1e-8` and `1e-9` apart, and a value built from values is its
     // members' texts by the same rule, so `(1e-8, 0.0)` and `(1e-9, 0.0)` are two texts too.
     if (const auto tuple = std::dynamic_pointer_cast<TupleData>(data)) {
+        // The members are read as they are, like an array's: a tuple of graph values is not
+        // resolved until the graph runs (its members are holes), and the interface text of a
+        // template whose body holds one writes its members' texts. `get` refused that tuple.
+        const std::vector<data_ptr_t> &members = tuple->raw();
         std::string text = "(";
-        for (std::size_t i = 0; i < tuple->size(); ++i) {
+        for (std::size_t i = 0; i < members.size(); ++i) {
             text += i == 0 ? "" : ", ";
-            text += constasValueText(tuple->get(i), key);
+            text += constasValueText(members[i], key);
         }
         return text + ")";
     }
