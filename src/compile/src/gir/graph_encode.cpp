@@ -834,6 +834,20 @@ class EncodeSession {
         }
         std::vector<std::string> placeholdersHeldByValue;
         std::vector<std::string> placeholderDeclarationsOwned;
+        // Rule references, read back after the merge: how many the environment tables name, how
+        // many stay by value, and how many by-value ones hold a declaration a cache hit left
+        // without a body. The last count is the invariant a rule tag across units rests on: a
+        // rule a loaded body answers is named, and a by-value rule entry names a graph this
+        // encode builds itself -- never a placeholder the body load replaces.
+        std::unordered_map<camel::runtime::GraphId, const PreparedGraph *> preparedByRuntimeIdAll;
+        for (const PreparedGraph &candidate : prepared_) {
+            if (camel::runtime::isValid(candidate.runtimeId)) {
+                preparedByRuntimeIdAll.emplace(candidate.runtimeId, &candidate);
+            }
+        }
+        size_t ruleEntriesByName  = 0;
+        size_t ruleEntriesByValue = 0;
+        std::vector<std::string> rulePlaceholdersHeldByValue;
         for (auto &prepared : prepared_) {
             if (prepared.preloaded) {
                 continue;
@@ -889,9 +903,52 @@ class EncodeSession {
             for (const auto &ref : staticRefs) {
                 staticGraphPtrs.push_back(resolvePreparedGraph(ref)->runtimeId);
             }
+            // A rule argument the environment tables name is written by that key: the entry
+            // carries the key and the graph needs no by-value rule entry for it. The key resolves
+            // the loaded graph, so a rule tag across units resolves through the table the graph
+            // reads its names in and does not hold a placeholder by value. A target the tables do
+            // not name (a decorated graph, a transform's graph) has no key and stays by value.
             std::vector<camel::runtime::GraphId> ruleGraphPtrs;
             ruleGraphPtrs.reserve(ruleRefs.size());
             for (const auto &ref : ruleRefs) {
+                const camel::core::SymId name = freshIds_ == nullptr
+                                                    ? functionValueName(directCalleeKeys_, ref)
+                                                    : camel::core::kEmptySym;
+                if (name != camel::core::kEmptySym) {
+                    const bool known = std::ranges::any_of(namedRefs, [&](const GCGraphRef &entry) {
+                        return entry.name == name;
+                    });
+                    if (!known) {
+                        namedRefs.push_back(
+                            camel::runtime::GCGraphRef{
+                                .id    = camel::runtime::kInvalidGraphId,
+                                .name  = name,
+                                .roles = camel::runtime::kGraphRefRule});
+                    }
+                    continue;
+                }
+                // A rule tag whose target a cache hit left without a body, on a declaration the
+                // tables do not name: no key names the loaded graph, and a by-value rule entry
+                // would hold the placeholder the load replaces. The tag itself is sound; the
+                // graph's rule is a declaration of another unit and the table must name it, so
+                // this encode stops here with the tag and its target named, rather than leaving
+                // the graph with a rule that no loaded version stands behind.
+                const PreparedGraph *const target = findPreparedGraph(ref);
+                GUARD(
+                    target == nullptr || target->preloaded || target->source == nullptr ||
+                        !target->source->isCachedPlaceholder(),
+                    std::format(
+                        "The graph '{}' names a rule tag whose rule '{}' of unit '{}' is a "
+                        "declaration a cache hit left without a body, and the rule is not an "
+                        "environment-table entry: a rule tag across units resolves its graph "
+                        "through the environment tables, and a declaration the tables do not "
+                        "name cannot be reached from the holder's cache body.",
+                        prepared.source->name(),
+                        target != nullptr && target->source != nullptr ? target->source->name()
+                                                                       : std::string{"<unknown>"},
+                        target != nullptr && target->source != nullptr
+                            ? target->source->cachedPlaceholderUnit()
+                            : std::string{"<unknown>"}));
                 ruleGraphPtrs.push_back(resolvePreparedGraph(ref)->runtimeId);
             }
             // A function constant written by name holds its graph through the environment table,
@@ -992,6 +1049,26 @@ class EncodeSession {
                 namedRefs,
                 nullptr);
             for (const camel::runtime::GCGraphRef &entry : prepared.refs) {
+                if ((entry.roles & camel::runtime::kGraphRefRule) != 0) {
+                    if (entry.byName()) {
+                        ++ruleEntriesByName;
+                    } else {
+                        ++ruleEntriesByValue;
+                        const auto target = preparedByRuntimeIdAll.find(entry.id);
+                        if (target != preparedByRuntimeIdAll.end() && !target->second->preloaded &&
+                            target->second->source != nullptr &&
+                            target->second->source->isCachedPlaceholder()) {
+                            rulePlaceholdersHeldByValue.push_back(
+                                std::format(
+                                    "graph '{}' holds by value (role rule) the placeholder "
+                                    "declaration "
+                                    "'{}' of unit '{}'",
+                                    prepared.source->name(),
+                                    target->second->source->name(),
+                                    target->second->source->cachedPlaceholderUnit()));
+                        }
+                    }
+                }
                 if (entry.byName()) {
                     continue;
                 }
@@ -1061,6 +1138,33 @@ class EncodeSession {
                 placeholderDeclarationsOwned.size(),
                 placeholderDeclarationsOwned.front());
         }
+        // Rule references of the encode: the count is a reading of the rule path's by-value leg.
+        // An entry program's encode resolves a rule tag across units through the environment
+        // tables (by name), and an own program's encode builds every graph it holds itself, so
+        // the third count is zero on both paths; a by-value rule entry naming a placeholder would
+        // be a rule no loaded version stands behind.
+        CAMEL_LOG_INFO_S(
+            "GIREncode",
+            "Rule references ({} program): {} by name, {} by value, {} by value naming a "
+            "placeholder declaration{}.",
+            placeholderBodiesLoadLater_ ? "entry" : "own",
+            ruleEntriesByName,
+            ruleEntriesByValue,
+            rulePlaceholdersHeldByValue.size(),
+            rulePlaceholdersHeldByValue.empty()
+                ? std::string{}
+                : std::format(" (first: {})", rulePlaceholdersHeldByValue.front()));
+        GUARD(
+            rulePlaceholdersHeldByValue.empty(),
+            rulePlaceholdersHeldByValue.empty()
+                ? std::string{"no rule tag held by a placeholder declaration"}
+                : std::format(
+                      "{} rule tag(s) hold a declaration a cache hit left without a body "
+                      "(rule entries: {} by name, {} by value): {}",
+                      rulePlaceholdersHeldByValue.size(),
+                      ruleEntriesByName,
+                      ruleEntriesByValue,
+                      rulePlaceholdersHeldByValue.front()));
         GUARD(
             placeholdersHeldByValue.empty(),
             placeholdersHeldByValue.empty()

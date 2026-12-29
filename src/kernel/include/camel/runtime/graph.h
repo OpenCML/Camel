@@ -394,9 +394,10 @@ enum GCGraphRefRole : uint8_t {
 /// One entry of a graph's reference table as a builder supplies it. A by-value entry names the
 /// graph by its id; a by-name entry names an environment-table entry by its encoded key, interned
 /// as a symbol, and has no graph id. The two are distinct references even when the name currently
-/// resolves to the same graph. A direct call, a bind's target, a function constant and a recorded
-/// dependency that name a graph the environment tables hold are written by name; a graph the tables
-/// do not name (a lambda, a nested graph, a transform's graph) and a rule tag stay by value.
+/// resolves to the same graph. A direct call, a bind's target, a function constant, a recorded
+/// dependency and a declaration tag's rule that name a graph the environment tables hold are
+/// written by name; a graph the tables do not name (a lambda, a nested graph, a transform's graph)
+/// stays by value.
 struct GCGraphRef {
     GraphId id              = kInvalidGraphId;
     camel::core::SymId name = camel::core::kEmptySym;
@@ -983,12 +984,13 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     bool isNamedRef(size_t index) const { return refNames_[index] != camel::core::kEmptySym; }
     /// The roles of entry `index` of the reference table (GCGraphRefRole bits).
     uint8_t refRoles(size_t index) const { return refRoles_[index]; }
-    /// Visits every name this graph reads through its environment table: a by-name callee and a
-    /// by-name function value of its static area are both entries of the reference table with a
-    /// name. One place answers "which names does this graph resolve", so a reader that follows
-    /// names (the import links of the table the graph reads in, a walk over the graphs it names,
-    /// a re-encode closure) asks this and not the nodes alone: a by-name function value is no
-    /// node's callee. The visitor receives the encoded key.
+    /// Visits every name this graph reads through its environment table: a by-name callee, a
+    /// by-name function value of its static area and a by-name rule entry all are entries of the
+    /// reference table with a name. One place answers "which names does this graph resolve", so a
+    /// reader that follows names (the import links of the table the graph reads in, a walk over
+    /// the graphs it names, a re-encode closure) asks this and not the nodes alone: a by-name
+    /// function value is no node's callee, and a rule is no node's callee either. The visitor
+    /// receives the encoded key.
     template <typename Visitor> void forEachNamedReference(Visitor &&visit) const {
         for (gc_cnt_t i = 0; i < refCount_; ++i) {
             if (refNames_[i] != camel::core::kEmptySym) {
@@ -1018,6 +1020,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// graphs does it hold", not a role read off a reference.
     std::vector<GraphId> subGraphs() const;
     std::vector<GCGraph *> staticGraphRefs() const { return refsWithRole(kGraphRefStatic); }
+    /// The graphs a declaration tag of this graph names (`kGraphRefRule`), held by value: a rule
+    /// whose argument is a declaration the environment tables name is a by-name entry and holds no
+    /// graph here, so a reader that resolves the rule asks `Program::ruleGraphs(graph)` -- the
+    /// table answers the name, the same answer a by-name direct call gets.
     std::vector<GCGraph *> ruleGraphs() const { return refsWithRole(kGraphRefRule); }
     /// True when a declaration tag of this graph names a graph (`#vjp(rule)`, `#jvp(rule)`,
     /// `#transpose(rule)`): the fact `declaration_tags` reads in Camel, recorded as `kGraphRefRule`

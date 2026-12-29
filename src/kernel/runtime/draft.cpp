@@ -1020,6 +1020,19 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     draft->subGraphs_       = graph->subGraphs();
     draft->staticGraphRefs_ = idsOf(graph->staticGraphRefs());
     draft->ruleGraphs_      = idsOf(graph->ruleGraphs());
+    // A rule whose argument is a declaration the environment tables name is a by-name entry: it
+    // holds no graph, so its key is what the draft keeps (`ruleNames_`, `namedReferenceEntries`).
+    draft->ruleNames_.clear();
+    for (size_t i = 0; i < draft->payloadRefNames_.size(); ++i) {
+        if (draft->payloadRefNames_[i] != camel::core::kEmptySym &&
+            (graph->refRoles(i) & kGraphRefRule) != 0 &&
+            std::find(
+                draft->ruleNames_.begin(),
+                draft->ruleNames_.end(),
+                draft->payloadRefNames_[i]) == draft->ruleNames_.end()) {
+            draft->ruleNames_.push_back(draft->payloadRefNames_[i]);
+        }
+    }
     draft->lineageRefs_     = graph->lineageRefs();
     draft->draftIdsBySourceRef_.assign(graph->nodeCount(), kInvalidNodeRef);
 
@@ -3218,6 +3231,15 @@ void GraphDraft::addRuleGraphRef(GraphId graph) {
     }
 }
 
+void GraphDraft::addRuleGraphNameRef(camel::core::SymId name) {
+    ++mutations_;
+    touchRefs();
+    if (name != camel::core::kEmptySym &&
+        std::find(ruleNames_.begin(), ruleNames_.end(), name) == ruleNames_.end()) {
+        ruleNames_.push_back(name);
+    }
+}
+
 void GraphDraft::addLineageRef(GraphId graph) {
     ++mutations_;
     touchRefs();
@@ -3515,6 +3537,15 @@ std::vector<GCGraphRef> GraphDraft::namedReferenceEntries(const std::vector<bool
     }
     for (const camel::core::SymId name : staticNames) {
         addName(name, kGraphRefStatic);
+    }
+    // A rule whose argument is a declaration the environment tables name names its graph through a
+    // by-name rule entry: the entry the rule's environment-table key gives, which the target
+    // program resolves. The key is the rule's own; a key a call or a function constant also reads
+    // is one entry carrying the rule role beside theirs. A rule tag is a fact on the declaration,
+    // not a name a live node calls or a live slot holds, so its key is kept for as long as the
+    // draft carries the tag (`ruleNames_`), whatever its nodes read.
+    for (const camel::core::SymId name : ruleNames_) {
+        addName(name, kGraphRefRule);
     }
     return namedRefs;
 }

@@ -334,6 +334,14 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 draft.addRuleGraphRef(rule->id());
             }
         }
+        // A rule argument the environment tables name is a by-name rule entry of the source: the
+        // copy declares the same rule and keeps the key, so the table answers it where the copy
+        // runs, the same answer a by-name direct call gets.
+        for (size_t i = 0; i < source->refs().size(); ++i) {
+            if (source->isNamedRef(i) && (source->refRoles(i) & rt::kGraphRefRule) != 0) {
+                draft.addRuleGraphNameRef(source->refName(i));
+            }
+        }
     }
     group.encode();
     auto *reinterpretedGraph = group.encoded(made);

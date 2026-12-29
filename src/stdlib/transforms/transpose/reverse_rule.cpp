@@ -40,7 +40,10 @@ bool buildReverseRuleMember(
         return false;
     };
     const FunctionType *stubType = stub->funcType();
-    const auto rules             = stub->ruleGraphs();
+    // A rule argument the environment tables name is a by-name entry: the program the graph runs
+    // in answers the key (`Program::ruleGraphs`).
+    const std::vector<rt::GCGraph *> rules =
+        state.program != nullptr ? state.program->ruleGraphs(*stub) : stub->ruleGraphs();
     const rt::GCGraph *ruleGraph = rules.empty() ? nullptr : rules.front();
     if (stubType == nullptr || ruleGraph == nullptr || !state.program->holds(*ruleGraph)) {
         return refuse("the declaration's rule is not a graph of the program");

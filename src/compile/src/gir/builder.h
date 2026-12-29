@@ -3623,8 +3623,10 @@ class Builder : public std::enable_shared_from_this<Builder> {
     std::optional<compile_graph_ptr_t> functionGraphNamed(const std::string &written);
     /// Makes the graphs the declaration facts `set` name (a tag with a `func` parameter) rule
     /// references of `graph` (kGraphRefRule): the tag's fact is a graph reference, and the graph
-    /// must be part of the program so that the tag's reader finds it in the frozen graph
-    /// (the frozen graph's `ruleGraphs`) without looking the name up again.
+    /// must be part of the program so that the tag's reader finds it in the frozen graph. The
+    /// compile graph holds the rule target by value; the entry program's encode writes a rule
+    /// argument the environment tables name by that key (`Program::ruleGraphs` resolves it), and
+    /// the fact keeps the graph id, which the program the reading runs in pins to the same number.
     void attachRuleGraphs(const compile_graph_ptr_t &graph, camel::core::attr::AttrSetId set);
     /// The graphs named by `func`-valued tag arguments, by GraphId: attachRuleGraphs needs the
     /// graph, and the attribute value only keeps the id.

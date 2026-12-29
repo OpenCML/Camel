@@ -1,0 +1,29 @@
+/**
+ * The gradient of `scale` comes from its `#vjp` rule `square_rule`, declared in `rulelib`: the
+ * rule gives 10 * dy, the derivative of the body would give 2 * x * dy. The cache off, the cold
+ * run and the warm run print the same gradient, value and `used` reading: the rule the
+ * declaration of `scale` names is the one that answered in every run.
+ *
+ * The declaration facts of `scale` (`declaration_tags`, `rule_of`) are read in `facts.cml`: they
+ * are facts on the compiled declaration of the unit that declares the function. A warm run takes
+ * `holder`'s body from the cache, and that body does not carry the facts yet (a cache body holds
+ * the declaration facts set of the writing process; the reader does not rebuild it), so the
+ * facts are read with the cache off and in the cold run.
+ */
+
+import { grad } from autodiff
+import { scale } from holder
+
+// `grad` differentiates the first `with` parameter (design principles 9.9); the call of `scale`
+// inside stays a call, so the rule the declaration of `scale` names is the one that answers.
+with <x: float>
+func use_scale() => float {
+    return scale(x)
+}
+
+func main() spelling sync {
+    let g = grad(use_scale)<2.0>()
+    let v = scale(3.0)
+    let used = g == 10.0
+    'rule_tag_cache g={} v={} used={}'->format<g, v, used>->println
+}

@@ -2962,7 +2962,13 @@ struct JvpLift {
         // different function than the declaration states, so the call is refused by name.
         // `#vjp(rule)` is read where the callee is lifted, below.
         const bool declaresReverse = callee->declaredRule("vjp").has_value();
-        if (!callee->ruleGraphs().empty() && !declaresReverse) {
+        // A rule argument the environment tables name is a by-name entry: the program the graph
+        // runs in answers the key (`Program::ruleGraphs`).
+        const camel::runtime::Program *const calleeProgram = programOfGraph();
+        const bool hasRuleGraphs = calleeProgram != nullptr
+                                       ? !calleeProgram->ruleGraphs(*callee).empty()
+                                       : !callee->ruleGraphs().empty();
+        if (hasRuleGraphs && !declaresReverse) {
             refusal.stop.origin = static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
             refusal.stop.construct = "a call of a function declared with a derivative rule";
             refusal.stop.why       = std::format(
