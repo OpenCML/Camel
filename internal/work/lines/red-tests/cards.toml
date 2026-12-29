@@ -12,3 +12,8 @@ done = "三问各交回：7 行结论+依据（修代码或改基线，规则 29
 id = "C-1216-1150"
 do = "标题「循环外的值每轮重传」：region_outline.cpp 的 uploadControl 取完公共区域后再往外提：当前区域是循环体且值定义在循环之外就提到循环所在区域，一层层提；遇 PICK 的臂停下（没选中的臂不传）；下载不动。"
 done = "hotspot 三档步数搬运次数相同（零轮若因此传一次，只把该步断言放宽为「不多于一轮上传次数、无内核」，不传则不动）；最小用例：循环外的值在循环体 if 臂内被段读，确认停在臂里；下载不动；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
+
+[[card]]
+id = "C-1216-1164"
+do = "c2_training_cpu_cuda 收尾 CPU 拒绝腿（c2_training.py:176；--devices cpu steps=1 tiles::compile std::nvm 期望 exit 1）超 180 s：b280 装 191.59 s、66e2e 装 195.76 s（负载约 100–110）。嫌疑批 32 四枝；先查该腿停在编译还是运行。"
+done = "该腿负载下不再超时或按名归因到一枝并修到通过；c2 gpu 观测绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"

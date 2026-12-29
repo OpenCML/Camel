@@ -1275,3 +1275,12 @@ oteFactsRuntimeProgram，debugger programOfRuntimeGraph 只问 published。等 1
 - 排批 32（批 31 是 1158 revert）；等 1158 落点换底再跑一次 -Changed，绿了报一句。
 
 ## 2026-12-29T22:47+08:00 关卡 C-1216-1114（b280f29c10）：落 b280f29c101c（批 32；397 读数 0 新红 0 新崩）；6.1 默认值补齐普通与 with 同一条、rewrite 三例四后端绿、无默认值点名拒绝等各一例；规则 29/30。
+
+## 2026-12-29T23:15+08:00 C-1216-1147 交回（lane-prl-each；枝 3afc5b75ec，底 89a5d5a0cd）
+- 3 笔（3a715e0f76 bench 冷跑、655dc50947 process_state 两臂按次数、3afc5b75ec calls_remain 期望），只动 bench/计划 3 文件；树净；merge-tree 对 8e9fd4804e rc=0。
+- 读数：终读 run 20261229_220317_2772_0a2q total 15/pass 4/fail 0/skip 11 reds 0（calls_remain 6.79 s、stw 两臂 33.19/32.12 s、smoke 13.51 s）；stw 第 2 趟 20261229_222236_5968_nz38 两臂 PASS（26.05/26.93 s）；AST 0；-Changed fast 20261229_230041_8972_hx43：total 63/pass 51/fail 1/skip 11，[NEW] 0 new red(s) against promotion 396，唯一 fail broken_graph.commit_validation 在 396 表内；guards/traces 0。
+- 规则 29 三条：bench.py --no-cache 固定冷跑（报告/自检写 cache: off；依据 cache_options.h:66、config.cpp:844、builder_cache.cpp:2766、module_source.cpp:465）；generic.plan.toml calls_remain 放宽点名（direct_calls>100→>50 加「growth_budget 4096 达界」stderr 断言；依据 engine.cpp:1089/1086-1105/1235-1334/1604-1746、std.cml:252-254）；process_state.plan.toml 两臂加 --gc-stress safepoint=1（bool 断言/timeout 未动；依据 gen.cpp:450-452/415-422、prl_sched.cpp:258-406）。审过放行。
+- 排 fast-lane 批（与 1136 一起，不编不跑计划）。
+
+## 2026-12-29T23:15+08:00 C-1216-1164 开（red-tests，after 397 的 gpu 观测）
+- D-1229-174/175 两次单跑：c2_training_cpu_cuda 收尾 CPU 拒绝腿（c2_training.py:176 check_checkpoint_failure，--devices cpu steps=1 tiles::compile std::nvm，期望 exit 1）在 180 s 被切；b280 装 191.59 s（install=retained/merge-seat-2-2708786034 按指纹）、66e2e 装 195.76 s（install=retained/promotion/66e2deeb9f），负载 before/after ~103–110，CPU 时间 54.5/53.0 s，前段仅 ~12–16 s。66e2e 在 398 gpu 观测绿、现同负载也超时。判据：仍超时→开卡；嫌疑批 32 四枝（默认值补齐 1114、规则标签按名 1087、检查器去重 1151、顶层函数按名 1108）；先查该腿停在编译还是运行（merge-seat-1 在计时包装）。
