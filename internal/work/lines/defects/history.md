@@ -2424,3 +2424,11 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T23:31+08:00 关卡 C-1216-1157（fc0a1897dd）：批 34 落 fc0a1897dd（与 1161）：compile 读区间拼写并折叠（src/compile/src/const_eval.h），新增 range_spelling_comprehension/each 两例；8 条点名四后端绿、AST 整表 6568 行无 stale、guards/traces 净；合后 moved-entries 加 2。
 
 ## 2026-12-29T23:31+08:00 关卡 C-1216-1161（fc0a1897dd）：批 34 落 fc0a1897dd（与 1157）：3 处 with→context 措辞、d6_rgir_port_names 认 PORT/CLOSURE_PORT、删 fig5 mnist_anchor_unreachable 一条；-AsMerge 215/211/4（known 1 旧红、new 3 归 1162 D）；AST 6566/0、guards/doc-links/traces 净。
+
+## 2026-12-30T00:47+08:00 关卡 C-1216-1162（3d19ab8556）：落 3d19ab8556cb（批 36，1162 单独；exit=0 end=00:46:23；builds 1、751.7 s、merged 1 skipped 0）；点名 9/9 PASS（run 20261230_001840_57700_bxf3；quant ×4、screens、diag_json、module_imports、opt/generic、devirtualize_callee）；与 1161 共 5 条红全绿；枝 b4c6ccb21a（底 3bb4b310e3，25 文件 +229/−283）、merge-tree 对 c6df rc=0；规则 29 空、30 三件；guards/AST/traces 净；-AsMerge 宽趟（390 plans/10875 条）中止、改点名（D-1230-4）。
+
+## 2026-12-30T00:49+08:00 批 36 落 3d19ab8556cb：1162 闭（两处 closure 修）
+- **落点** 3d19ab8556cb（exit=0 end=00:46:23；builds 1、751.7 s、merged 1 skipped 0；base pin 8e217a34154b；1162@5aed55cae80c；1162 枝尖 b4c6ccb21a is-ancestor rc=0；到达并入 f825a41b2b0 前的 6 笔 docs 批、重合并；moved-entries 9042→9042 0/0/0；build steps 85/compile 627 s、ccache 232/68；regen 207.8 s）。
+- **1162**：① captured→run 烘捕获后新图交新函数（pplyRewrite 顶替处 module.cpp:2450-2455），原函数与调用者不动 → 4 红 quant 绿；② 草稿不存 closure 类型、提交时按 capture ports 现算（draft.h:584/draft.cpp:955，draft.cpp:3630、draft_session.cpp:904 一处灌入；etype.cpp:466 不再重算）→ screens 1 红 + 1161 的 3 条 slow new 绿；点名 9/9 PASS（run 20261230_001840_57700_bxf3）；规则 29 空、30 三件（一处写/旧路死/逐条快照）；guards/AST 6568 0 stale/doc-links/traces 净。
+- **口径**：-AsMerge 宽趟 390 plans/10875 条（54 targets 含 8 目录）中止、改点名；D-1230-4 起各线不用 -AsMerge（点名或 -Changed 快层）。
+- 下面就是 **398**（带 1116+1131+1162）。

@@ -21,11 +21,6 @@ do = "1132 回归：按名 callee 条目成 decl 边，draft_session.cpp:2638 ca
 done = "envtable 整份、opt.generic、trans.macro、opt.inline_cycle、graph_facts 全过；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1162"
-do = "253c60dc72 两处：① captured->run 烘捕获后新图顶了原图名位，commit 报 1/1→1/0（4 红 quant）——遍交新函数，原函数与调用者不动，顶替处修；② 草稿单独存 closureType 与捕获口类型两遍，seal 报 port 1 int[0]& vs slot int[]&（1 红 screens）——草稿不存、提交时按 closureNodes 现算。"
-done = "两处修好（新图顶替处修；closureType 不单独存、提交时现算）；rules_quant 4 用例 + screens 1 用例绿；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1167"
 do = "jit 的 loop region 在同步输入是故障值时把故障提前/丢掉：故障写→loop 读 state 时 nvm/fvm/prl 打印 before\\nafter\\n，jit 什么都不打；与 evaluation.cn.md 11 及 integer_widths 已钉 jit 口径不符；修 src/stdlib/std/fvm/fastvm.cpp 故障传播。"
 done = "探针 7 例 jit 输出与 nvm/fvm/prl 一致（loop_console 等）；integer_widths 已钉 jit 项仍绿；read_dependency 的 G.jit known_fail 可摘；规则 29/30；guards/AST/traces；树净/merge-tree。"
