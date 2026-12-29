@@ -324,6 +324,11 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
                         return array != nullptr ? array->elemType() : nullptr;
                     }
                     if (shape->code() == TypeCode::Struct) {
+                        // The literal's own value is the struct whose fields the position names;
+                        // another kind of value (a tuple, an array) has no field to name.
+                        if (data->type() == nullptr || data->type()->code() != TypeCode::Struct) {
+                            return nullptr;
+                        }
                         auto *own = tt::as_ptr<StructType>(data->type());
                         auto *pos = tt::as_ptr<StructType>(shape);
                         if (own != nullptr && pos != nullptr && hole < own->size()) {

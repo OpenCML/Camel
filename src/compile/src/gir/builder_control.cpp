@@ -5839,8 +5839,12 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     // trailing parameters the type leaves out filled from the declaration's defaults
     // (expressions 6.1).
     node_handle_t resNode = valueNodeOf(visit(gct->at(0)));
+    // A name of several functions is no value here: the position does not choose among
+    // overloads at a `return`, so only a name that is one declaration can be its value of the
+    // exit's type (expressions 3.2, 6.1).
     if (exitExpected != nullptr && exitExpected->code() == TypeCode::Function &&
-        isDrefNode(resNode) && !genericDrefs_.contains(resNode)) {
+        isDrefNode(resNode) && !genericDrefs_.contains(resNode) &&
+        singleGraphOfDref(nodeGraphOf(resNode)->drefTarget(resNode)) != nullptr) {
         node_handle_t chosen =
             overloadValueFor(resNode, tt::as_ptr<FunctionType>(exitExpected), gct->at(0));
         if (chosen != nullptr) {
