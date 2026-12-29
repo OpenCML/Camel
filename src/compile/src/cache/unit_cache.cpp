@@ -5,10 +5,10 @@
  * The read side of the module cache's container: does the file beside a unit's source describe the
  * unit as it is now, and if not, which key says so?
  *
- * The container is text, one field per line, so that a person can read a cache file and a test can
- * write one by hand:
+ * The container's header is text, one field per line, so that a person can read a cache file's
+ * keys and a test can write one by hand:
  *
- *     CAMELCMC 1
+ *     CAMELCMC 5
  *     graph 0
  *     options 00000000
  *     size 1234
@@ -23,8 +23,9 @@
  * keys a unit is valid under; `-` is a key nobody computed, and `payload` counts the bytes of the
  * unit that follow the header -- a container that counts none carries nothing to load. `record`
  * counts the bytes of the unit's record, which follow the blank line and come before the unit's
- * own bytes; those bytes are the body `unit_body.h` formats, and a container written by this tree
- * carries the record and, when its caller had one, the body.
+ * own bytes; those bytes are the record's own binary format (`kRecordMagic`, `kRecordVersion`, see
+ * `renderUnitRecord`), and the bytes after them are the body `unit_body.h` formats. A container
+ * written by this tree carries the record and, when its caller had one, the body.
  *
  * The source's `digest` is `camel::utils::sha256Hex` of the file's bytes, and the reader computes
  * it only when the size or the time moved: a file that was touched, copied or checked out again
@@ -53,6 +54,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -299,43 +301,6 @@ std::string escapeField(const std::string &text) {
     return escaped;
 }
 
-int hexDigit(char character) {
-    if (character >= '0' && character <= '9') {
-        return character - '0';
-    }
-    if (character >= 'A' && character <= 'F') {
-        return character - 'A' + 10;
-    }
-    if (character >= 'a' && character <= 'f') {
-        return character - 'a' + 10;
-    }
-    return -1;
-}
-
-/// The inverse of `escapeField`. False for an escape this format never writes, which the caller
-/// answers as a record it cannot read.
-bool unescapeField(const std::string &text, std::string &field) {
-    field.clear();
-    field.reserve(text.size());
-    for (std::size_t index = 0; index < text.size(); ++index) {
-        if (text[index] != '%') {
-            field += text[index];
-            continue;
-        }
-        if (index + 2 >= text.size()) {
-            return false;
-        }
-        const int high = hexDigit(text[index + 1]);
-        const int low  = hexDigit(text[index + 2]);
-        if (high < 0 || low < 0) {
-            return false;
-        }
-        field += static_cast<char>(high * 16 + low);
-        index += 2;
-    }
-    return true;
-}
-
 std::string hexOfBytes(std::string_view bytes) {
     static constexpr char digits[] = "0123456789abcdef";
     std::string out;
@@ -348,22 +313,88 @@ std::string hexOfBytes(std::string_view bytes) {
     return out;
 }
 
-bool bytesOfHex(std::string_view text, std::string &bytes) {
-    if (text.size() % 2 != 0) {
-        return false;
+/// A little-endian 32-bit word, then a string as its u32 length and its bytes: the shape every
+/// binary field of the record is written in.
+void putU32(std::string &bytes, std::uint32_t value) {
+    for (int shift = 0; shift < 32; shift += 8) {
+        bytes.push_back(static_cast<char>((value >> shift) & 0xFFu));
     }
-    bytes.clear();
-    bytes.reserve(text.size() / 2);
-    for (std::size_t index = 0; index < text.size(); index += 2) {
-        const int high = hexDigit(text[index]);
-        const int low  = hexDigit(text[index + 1]);
-        if (high < 0 || low < 0) {
+}
+
+void putString(std::string &bytes, std::string_view text) {
+    putU32(bytes, static_cast<std::uint32_t>(text.size()));
+    bytes.append(text);
+}
+
+/// Reads the record's fields out of its bytes, and answers false at the first one that is not
+/// there. Every reader here checks the bytes left before it reads them, so a count a corrupt record
+/// states cannot make it walk past the end; no vector is sized from a count alone.
+class RecordCursor {
+  public:
+    explicit RecordCursor(std::string_view bytes) : bytes_(bytes) {}
+
+    bool u32(std::uint32_t &value) {
+        if (bytes_.size() - at_ < 4) {
             return false;
         }
-        bytes.push_back(static_cast<char>(high * 16 + low));
+        value = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            value |= static_cast<std::uint32_t>(static_cast<unsigned char>(bytes_[at_++])) << shift;
+        }
+        return true;
     }
-    return true;
-}
+
+    /// One byte holding 0 or 1; any other byte is not one this format writes.
+    bool flag(bool &value) {
+        if (bytes_.size() - at_ < 1) {
+            return false;
+        }
+        const unsigned char byte = static_cast<unsigned char>(bytes_[at_++]);
+        if (byte > 1) {
+            return false;
+        }
+        value = byte == 1;
+        return true;
+    }
+
+    /// One byte, without a constraint on its value.
+    bool u8(std::uint8_t &value) {
+        if (bytes_.size() - at_ < 1) {
+            return false;
+        }
+        value = static_cast<std::uint8_t>(static_cast<unsigned char>(bytes_[at_++]));
+        return true;
+    }
+
+    bool text(std::string &value) {
+        std::uint32_t length = 0;
+        if (!u32(length)) {
+            return false;
+        }
+        if (bytes_.size() - at_ < length) {
+            return false;
+        }
+        value.assign(bytes_, at_, length);
+        at_ += length;
+        return true;
+    }
+
+    /// A field of exactly `length` bytes: the fixed-width magic, which has no length of its own.
+    bool fixed(std::size_t length, std::string_view &value) {
+        if (bytes_.size() - at_ < length) {
+            return false;
+        }
+        value = bytes_.substr(at_, length);
+        at_ += length;
+        return true;
+    }
+
+    bool atEnd() const { return at_ == bytes_.size(); }
+
+  private:
+    std::string_view bytes_;
+    std::size_t at_ = 0;
+};
 
 /// A suffix that tells two writes of the same unit apart, so the temporary file one of them is
 /// writing is never the one the other renames into place.
@@ -441,6 +472,310 @@ std::string besideSourceCachePath(const std::string &source) {
 }
 } // namespace
 
+namespace {
+
+/// The epoch a successful write of any container last moved, and the epoch each source last moved
+/// at: a source's entry is absent until this run writes its container, which makes an image made
+/// before that write stale the next time it is asked for. One compile is one thread; no lock is
+/// taken here on purpose.
+std::atomic<std::uint64_t> &writeEpochCounter() {
+    static std::atomic<std::uint64_t> counter{0};
+    return counter;
+}
+
+std::map<std::string, std::uint64_t> &writeEpochs() {
+    static std::map<std::string, std::uint64_t> epochs;
+    return epochs;
+}
+
+std::uint64_t writeEpochOf(const std::string &source) {
+    const auto found = writeEpochs().find(source);
+    return found == writeEpochs().end() ? 0 : found->second;
+}
+
+/// Moves the epoch of `source` after a container for it was written, so that no image made before
+/// the write answers a read of the unit again.
+void noteContainerWritten(const std::string &source) {
+    writeEpochs()[source] = ++writeEpochCounter();
+}
+
+} // namespace
+
+struct UnitCacheImage {
+    /// A number field of the header, parsed the first time a read asks for it. `detail` is the
+    /// sentence a failed parse answers with.
+    struct Number {
+        bool parsed        = false;
+        bool ok            = false;
+        std::int64_t value = 0;
+        std::string detail;
+    };
+
+    std::string cacheRootAtCreation;
+    bool rootOnlyAtCreation       = false;
+    std::uint64_t epochAtCreation = 0;
+
+    /// False when the lookup or the part of the header before the keys stopped the read: the answer
+    /// is then `earlyOutcome` and `earlyDetail`, the same for every key.
+    bool usable                   = false;
+    UnitCacheOutcome earlyOutcome = UnitCacheOutcome::NoFile;
+    std::string earlyDetail;
+
+    std::string path;
+    std::map<std::string, std::string> fields;
+    /// The whole container, read once, so that every later question is asked of the same bytes.
+    std::string bytes;
+    std::size_t recordOffset = 0;
+
+    Number size;
+    Number modified;
+    Number graph;
+    Number options;
+    Number payload;
+    Number recordCount;
+
+    /// The record decode: attempted once per image, whether it succeeded or not.
+    bool recordAttempted = false;
+    bool recordOk        = false;
+    std::string recordDetail;
+    UnitRecord record;
+
+    /// The body decode: attempted once per image, whether it succeeded or not.
+    bool bodyAttempted = false;
+    bool bodyOk        = false;
+    std::string bodyDetail;
+    std::string bodyBytes;
+    UnitBody body;
+};
+
+struct UnitCacheImages::Impl {
+    std::map<std::string, std::unique_ptr<UnitCacheImage>> images;
+};
+
+namespace {
+
+/// Reads the container of `source` into `image`, which is first cleared to an image with nothing
+/// read yet. The lookup is the one the read has always made -- the path in the cache root first,
+/// then the one beside the source -- and the bytes are read whole, once. A failed lookup or a
+/// header the part before the keys refuses becomes the image's early answer, not a return, so that
+/// the answer is kept like any other and the file is not looked at again until this source is
+/// written or the images are dropped.
+void readContainerInto(UnitCacheImage &image, const std::string &source) {
+    image                     = UnitCacheImage();
+    image.cacheRootAtCreation = cacheRoot();
+    image.rootOnlyAtCreation  = rootOnlySwitch().load(std::memory_order_acquire);
+    image.epochAtCreation     = writeEpochOf(source);
+
+    std::string path = unitCachePath(source);
+    if (path.empty()) {
+        image.earlyOutcome = UnitCacheOutcome::NoFile;
+        image.earlyDetail  = "the unit has no source path to cache beside";
+        return;
+    }
+    const bool underRoot = !image.cacheRootAtCreation.empty();
+    const bool rootOnly  = underRoot && image.rootOnlyAtCreation;
+    std::error_code error;
+    bool found = std::filesystem::exists(camel::utils::pathFromUtf8(path), error) && !error;
+    if (!found && underRoot && !rootOnly) {
+        // A miss under the cache root reads the container beside the source, and only reads it: an
+        // install pre-generates its standard library's caches there and the root stays the one
+        // place this run writes. Every key is checked the same way whichever file answered, so a
+        // container another build wrote is a miss and the unit is compiled and written under the
+        // root.
+        const std::string beside = besideSourceCachePath(source);
+        std::error_code besideError;
+        if (!beside.empty() && beside != path &&
+            std::filesystem::exists(camel::utils::pathFromUtf8(beside), besideError) &&
+            !besideError) {
+            path  = beside;
+            found = true;
+        }
+    }
+    if (!found) {
+        image.earlyOutcome = UnitCacheOutcome::NoFile;
+        image.earlyDetail  = !underRoot ? "no cache file beside the source"
+                             : rootOnly
+                                 ? "no cache file in the cache directory"
+                                 : "no cache file in the cache directory or beside the source";
+        return;
+    }
+    image.path = path;
+    std::ifstream input(camel::utils::pathFromUtf8(path), std::ios::binary);
+    if (!input.good()) {
+        image.earlyOutcome = UnitCacheOutcome::Unreadable;
+        image.earlyDetail  = "the cache file cannot be opened";
+        return;
+    }
+    image.bytes.assign((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    if (input.bad()) {
+        image.earlyOutcome = UnitCacheOutcome::Unreadable;
+        image.earlyDetail  = "the cache file cannot be read";
+        return;
+    }
+    camel::utils::phase::count("cache.record.reads", 1);
+
+    // The header: the magic line, then one `name value` line per field up to the first empty line;
+    // what follows is the record and the unit's own bytes.
+    std::size_t cursor  = 0;
+    const auto nextLine = [&image, &cursor](std::string &line) -> bool {
+        if (cursor >= image.bytes.size()) {
+            return false;
+        }
+        const std::size_t newline = image.bytes.find('\n', cursor);
+        if (newline == std::string::npos) {
+            line.assign(image.bytes, cursor, std::string::npos);
+            cursor = image.bytes.size();
+        } else {
+            line.assign(image.bytes, cursor, newline - cursor);
+            cursor = newline + 1;
+        }
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        return true;
+    };
+
+    std::string line;
+    if (!nextLine(line)) {
+        image.earlyOutcome = UnitCacheOutcome::Unreadable;
+        image.earlyDetail  = "the cache file is empty";
+        return;
+    }
+    std::string magic;
+    std::uint32_t version = 0;
+    if (!parseMagicLine(line, magic, version)) {
+        image.earlyOutcome = UnitCacheOutcome::BadMagic;
+        image.earlyDetail  = "the first line is not a magic and a version";
+        return;
+    }
+    if (magic != kMagic) {
+        image.earlyOutcome = UnitCacheOutcome::BadMagic;
+        image.earlyDetail = "the file starts with '" + magic + "', not with " + std::string(kMagic);
+        return;
+    }
+    if (version != kFormatVersion) {
+        image.earlyOutcome = UnitCacheOutcome::BadVersion;
+        image.earlyDetail  = "container version " + std::to_string(version) +
+                             ", and this build reads " + std::to_string(kFormatVersion);
+        return;
+    }
+
+    std::map<std::string, std::string> fields;
+    while (nextLine(line)) {
+        if (line.empty()) {
+            break; // the header ends at the first empty line; what follows is the unit's bytes
+        }
+        std::string name;
+        std::string value;
+        if (!parseFieldLine(line, name, value)) {
+            image.earlyOutcome = UnitCacheOutcome::Unreadable;
+            image.earlyDetail  = "a header line is not a name and a value";
+            return;
+        }
+        fields.insert_or_assign(std::move(name), std::move(value));
+    }
+    for (const char *required :
+         {"graph",
+          "options",
+          "size",
+          "mtime",
+          "digest",
+          "imports",
+          "compiler",
+          "record",
+          "payload"}) {
+        if (fields.find(required) == fields.end()) {
+            image.earlyOutcome = UnitCacheOutcome::Unreadable;
+            image.earlyDetail  = std::string("the header carries no '") + required + "' field";
+            return;
+        }
+    }
+    image.fields       = std::move(fields);
+    image.recordOffset = cursor;
+    image.usable       = true;
+}
+
+/// The number field `name` in `slot`, parsed once: a failed parse is remembered with `detail`, and
+/// a later read gets the same answer without parsing the field again.
+bool numberOf(
+    UnitCacheImage &image, UnitCacheImage::Number &slot, const char *name, const char *detail) {
+    if (!slot.parsed) {
+        slot.parsed = true;
+        slot.ok     = parseNumber(fieldOf(image.fields, name), slot.value);
+        if (!slot.ok) {
+            slot.detail = detail;
+        }
+    }
+    return slot.ok;
+}
+
+/// The record, decoded once per image. The count is counted on the attempt, not on success: what
+/// the counter answers is how many times the bytes were made a record.
+bool decodeRecordOf(UnitCacheImage &image) {
+    if (!image.recordAttempted) {
+        image.recordAttempted = true;
+        const std::string_view recordBytes(
+            image.bytes.data() + image.recordOffset,
+            static_cast<std::size_t>(image.recordCount.value));
+        image.recordOk = parseUnitRecord(recordBytes, image.record);
+        if (!image.recordOk) {
+            image.recordDetail = "the record is not one this format writes";
+        }
+        camel::utils::phase::count("cache.record.decoded", 1);
+    }
+    return image.recordOk;
+}
+
+/// The body, decoded once per image, in the same way as the record.
+bool decodeBodyOf(UnitCacheImage &image) {
+    if (!image.bodyAttempted) {
+        image.bodyAttempted = true;
+        const std::size_t start =
+            image.recordOffset + static_cast<std::size_t>(image.recordCount.value);
+        image.bodyBytes.assign(image.bytes, start, static_cast<std::size_t>(image.payload.value));
+        std::string why;
+        image.bodyOk = decodeUnitBody(image.bodyBytes, image.body, why);
+        if (!image.bodyOk) {
+            image.bodyDetail = "the unit's body is not one this format writes: " + why;
+        }
+        camel::utils::phase::count("cache.body.decoded", 1);
+    }
+    return image.bodyOk;
+}
+
+/// Whether `image` may no longer answer for `source`: the run wrote its container since the image
+/// was made, or the cache root the read looks under moved.
+bool imageIsStale(const UnitCacheImage &image, const std::string &source) {
+    return image.epochAtCreation != writeEpochOf(source) ||
+           image.cacheRootAtCreation != cacheRoot() ||
+           image.rootOnlyAtCreation != rootOnlySwitch().load(std::memory_order_acquire);
+}
+
+} // namespace
+
+UnitCacheImage *imageForSource(UnitCacheImages &images, const std::string &source) {
+    std::map<std::string, std::unique_ptr<UnitCacheImage>> &kept = images.impl_->images;
+    const auto found                                             = kept.find(source);
+    if (found == kept.end()) {
+        auto created = std::make_unique<UnitCacheImage>();
+        readContainerInto(*created, source);
+        return kept.emplace(source, std::move(created)).first->second.get();
+    }
+    if (imageIsStale(*found->second, source)) {
+        readContainerInto(*found->second, source);
+    }
+    return found->second.get();
+}
+
+UnitCacheImages::UnitCacheImages() : impl_(std::make_unique<Impl>()) {}
+UnitCacheImages::~UnitCacheImages()                                      = default;
+UnitCacheImages::UnitCacheImages(UnitCacheImages &&) noexcept            = default;
+UnitCacheImages &UnitCacheImages::operator=(UnitCacheImages &&) noexcept = default;
+
+void UnitCacheImages::forget(const std::string &source) { impl_->images.erase(source); }
+
+void UnitCacheImages::clear() { impl_->images.clear(); }
+
 std::string unitCachePath(const std::string &source) {
     const std::filesystem::path path = asPath(source);
     if (path.empty() || path.filename().empty()) {
@@ -497,100 +832,24 @@ bool prepareCacheDirectory(const std::string &directory, std::string &detail) {
     return true;
 }
 
-static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkImports) {
+static UnitCacheReading
+readUnitCacheWith(const UnitCacheKeys &keys, bool checkImports, UnitCacheImages *images) {
     if (!enabled()) {
         return miss(UnitCacheOutcome::Disabled, "the switch is off");
     }
-    std::string path = unitCachePath(keys.source);
-    if (path.empty()) {
-        return miss(UnitCacheOutcome::NoFile, "the unit has no source path to cache beside");
+    std::unique_ptr<UnitCacheImage> own;
+    UnitCacheImage *image = nullptr;
+    if (images != nullptr) {
+        image = imageForSource(*images, keys.source);
+    } else {
+        // No images: the call gets an image of its own, so every call reads and decodes the file
+        // again and a caller that asks one question sees the file as it is now.
+        own = std::make_unique<UnitCacheImage>();
+        readContainerInto(*own, keys.source);
+        image = own.get();
     }
-    const bool underRoot = !cacheRoot().empty();
-    const bool rootOnly  = underRoot && rootOnlySwitch().load(std::memory_order_acquire);
-    std::error_code error;
-    bool found = std::filesystem::exists(camel::utils::pathFromUtf8(path), error) && !error;
-    if (!found && underRoot && !rootOnly) {
-        // A miss under the cache root reads the container beside the source, and only reads it: an
-        // install pre-generates its standard library's caches there and the root stays the one
-        // place this run writes. Every key is checked the same way whichever file answered, so a
-        // container another build wrote is a miss and the unit is compiled and written under the
-        // root.
-        const std::string beside = besideSourceCachePath(keys.source);
-        std::error_code besideError;
-        if (!beside.empty() && beside != path &&
-            std::filesystem::exists(camel::utils::pathFromUtf8(beside), besideError) &&
-            !besideError) {
-            path  = beside;
-            found = true;
-        }
-    }
-    if (!found) {
-        return miss(
-            UnitCacheOutcome::NoFile,
-            !underRoot ? "no cache file beside the source"
-            : rootOnly ? "no cache file in the cache directory"
-                       : "no cache file in the cache directory or beside the source");
-    }
-    std::ifstream input(camel::utils::pathFromUtf8(path), std::ios::binary);
-    if (!input.good()) {
-        return miss(UnitCacheOutcome::Unreadable, "the cache file cannot be opened");
-    }
-
-    std::string line;
-    if (!std::getline(input, line)) {
-        return miss(UnitCacheOutcome::Unreadable, "the cache file is empty");
-    }
-    if (!line.empty() && line.back() == '\r') {
-        line.pop_back();
-    }
-    std::string magic;
-    std::uint32_t version = 0;
-    if (!parseMagicLine(line, magic, version)) {
-        return miss(UnitCacheOutcome::BadMagic, "the first line is not a magic and a version");
-    }
-    if (magic != kMagic) {
-        return miss(
-            UnitCacheOutcome::BadMagic,
-            "the file starts with '" + magic + "', not with " + std::string(kMagic));
-    }
-    if (version != kFormatVersion) {
-        return miss(
-            UnitCacheOutcome::BadVersion,
-            "container version " + std::to_string(version) + ", and this build reads " +
-                std::to_string(kFormatVersion));
-    }
-
-    std::map<std::string, std::string> fields;
-    while (std::getline(input, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (line.empty()) {
-            break; // the header ends at the first empty line; what follows is the unit's bytes
-        }
-        std::string name;
-        std::string value;
-        if (!parseFieldLine(line, name, value)) {
-            return miss(UnitCacheOutcome::Unreadable, "a header line is not a name and a value");
-        }
-        fields.insert_or_assign(std::move(name), std::move(value));
-    }
-
-    for (const char *required :
-         {"graph",
-          "options",
-          "size",
-          "mtime",
-          "digest",
-          "imports",
-          "compiler",
-          "record",
-          "payload"}) {
-        if (fields.find(required) == fields.end()) {
-            return miss(
-                UnitCacheOutcome::Unreadable,
-                std::string("the header carries no '") + required + "' field");
-        }
+    if (!image->usable) {
+        return miss(image->earlyOutcome, image->earlyDetail);
     }
 
     // The keys, in the order the design lists them. The source comes first, in two stages: while
@@ -599,12 +858,12 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
     // moved is the content compared. A file that was touched, copied or checked out again keeps
     // its unit; only a content that moved refuses it. A container that carries no digest cannot
     // excuse a moved size or time, because nothing here could show that the content stayed.
-    std::int64_t size          = 0;
-    std::int64_t modifiedTicks = 0;
-    if (!parseNumber(fieldOf(fields, "size"), size) ||
-        !parseNumber(fieldOf(fields, "mtime"), modifiedTicks)) {
+    if (!numberOf(*image, image->size, "size", "the source size or time is not a number") ||
+        !numberOf(*image, image->modified, "mtime", "the source size or time is not a number")) {
         return miss(UnitCacheOutcome::Unreadable, "the source size or time is not a number");
     }
+    const std::int64_t size          = image->size.value;
+    const std::int64_t modifiedTicks = image->modified.value;
     // A tick is not a count of anything: the clock's epoch can lie after the filesystem's, and a
     // file older than the epoch then has a negative tick, as every source here does. The marker of
     // a key nobody computed is the value `UnitCacheKeys` gives it, -1, and that alone: a sign test
@@ -613,7 +872,7 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
     const bool timeMoved =
         keys.sourceModifiedTicks != -1 && modifiedTicks != keys.sourceModifiedTicks;
     if (sizeMoved || timeMoved) {
-        const std::string stored = fieldOf(fields, "digest");
+        const std::string stored = fieldOf(image->fields, "digest");
         if (isUnset(stored)) {
             return miss(
                 UnitCacheOutcome::KeyMismatch,
@@ -638,7 +897,7 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
                 UnitCacheOutcome::KeyUnavailable,
                 "the imports' interface fingerprints were not computed for this read");
         }
-        if (fieldOf(fields, "imports") != keys.importsFingerprint) {
+        if (fieldOf(image->fields, "imports") != keys.importsFingerprint) {
             return miss(UnitCacheOutcome::KeyMismatch, "an imported unit's interface moved");
         }
     }
@@ -647,19 +906,27 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
             UnitCacheOutcome::KeyUnavailable,
             "no compiler fingerprint is computed in this tree");
     }
-    if (fieldOf(fields, "compiler") != keys.compilerFingerprint) {
+    if (fieldOf(image->fields, "compiler") != keys.compilerFingerprint) {
         return miss(
             UnitCacheOutcome::KeyMismatch,
             "the compiler that wrote the unit is not this one");
     }
-    std::int64_t graphFormat = 0;
-    std::int64_t optionsHash = 0;
-    if (!parseNumber(fieldOf(fields, "graph"), graphFormat) ||
-        !parseNumber(fieldOf(fields, "options"), optionsHash)) {
+    if (!numberOf(
+            *image,
+            image->graph,
+            "graph",
+            "the graph format or the options are not numbers") ||
+        !numberOf(
+            *image,
+            image->options,
+            "options",
+            "the graph format or the options are not numbers")) {
         return miss(
             UnitCacheOutcome::Unreadable,
             "the graph format or the options are not numbers");
     }
+    const std::int64_t graphFormat = image->graph.value;
+    const std::int64_t optionsHash = image->options.value;
     if (keys.graphFormatVersion == 0 || keys.optionsHash == 0) {
         return miss(UnitCacheOutcome::KeyUnavailable, "a key this read needs was not computed");
     }
@@ -670,53 +937,52 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
         return miss(UnitCacheOutcome::KeyMismatch, "the front-end options moved");
     }
 
-    std::int64_t payload = 0;
-    if (!parseNumber(fieldOf(fields, "payload"), payload)) {
+    if (!numberOf(*image, image->payload, "payload", "the payload count is not a number")) {
         return miss(UnitCacheOutcome::Unreadable, "the payload count is not a number");
     }
+    const std::int64_t payload = image->payload.value;
 
     // The record sits between the header and the unit's own bytes.
-    std::int64_t recordBytes = 0;
-    if (!parseNumber(fieldOf(fields, "record"), recordBytes) || recordBytes <= 0) {
+    if (!numberOf(
+            *image,
+            image->recordCount,
+            "record",
+            "the record count is not a positive number") ||
+        image->recordCount.value <= 0) {
         return miss(UnitCacheOutcome::Unreadable, "the record count is not a positive number");
     }
-    UnitRecord record;
-    std::string recordText(static_cast<std::size_t>(recordBytes), '\0');
-    if (!input.read(recordText.data(), recordBytes)) {
+    const std::int64_t recordBytes = image->recordCount.value;
+    if (static_cast<std::size_t>(recordBytes) > image->bytes.size() - image->recordOffset) {
         return miss(UnitCacheOutcome::Unreadable, "the file ends inside the record");
     }
-    if (!parseUnitRecord(recordText, record)) {
-        return miss(UnitCacheOutcome::Unreadable, "the record is not one this format writes");
+    if (!decodeRecordOf(*image)) {
+        return miss(UnitCacheOutcome::Unreadable, image->recordDetail);
     }
 
     UnitCacheReading reading;
-    reading.record        = std::move(record);
+    reading.record        = image->record;
     reading.recordPresent = true;
-    reading.importsKey    = fieldOf(fields, "imports");
+    reading.importsKey    = fieldOf(image->fields, "imports");
     if (payload > 0) {
         // The unit's own bytes sit after the record: the body `unit_body.h` formats, which is what
-        // a load would take. It is read and parsed even though nothing here loads it, because a
-        // container whose body does not parse is one no build wrote, and answering a load over it
-        // would hide that.
+        // a load would take. It is decoded even though nothing here loads it, because a container
+        // whose body does not parse is one no build wrote, and answering a load over it would hide
+        // that.
         if (payload > kBodyCeiling) {
             return miss(
                 UnitCacheOutcome::Unreadable,
                 "the payload count is larger than a unit's body can be: " +
                     std::to_string(payload));
         }
-        std::string bytes(static_cast<std::size_t>(payload), '\0');
-        if (!input.read(bytes.data(), payload)) {
+        const std::size_t bodyStart = image->recordOffset + static_cast<std::size_t>(recordBytes);
+        if (static_cast<std::size_t>(payload) > image->bytes.size() - bodyStart) {
             return miss(UnitCacheOutcome::Unreadable, "the file ends inside the unit's body");
         }
-        UnitBody body;
-        std::string why;
-        if (!decodeUnitBody(bytes, body, why)) {
-            return miss(
-                UnitCacheOutcome::Unreadable,
-                "the unit's body is not one this format writes: " + why);
+        if (!decodeBodyOf(*image)) {
+            return miss(UnitCacheOutcome::Unreadable, image->bodyDetail);
         }
-        reading.bodyBytes   = std::move(bytes);
-        reading.body        = std::move(body);
+        reading.bodyBytes   = image->bodyBytes;
+        reading.body        = image->body;
         reading.bodyPresent = true;
         if (!reading.record.hasBody) {
             // A declaration-only record stands for the unit's declarations alone; its payload is
@@ -751,13 +1017,71 @@ static UnitCacheReading readUnitCacheWith(const UnitCacheKeys &keys, bool checkI
     return reading;
 }
 
-UnitCacheReading readUnitCache(const UnitCacheKeys &keys) { return readUnitCacheWith(keys, true); }
-
-UnitCacheReading readUnitCacheBeforeImports(const UnitCacheKeys &keys) {
-    return readUnitCacheWith(keys, false);
+UnitCacheReading readUnitCache(const UnitCacheKeys &keys, UnitCacheImages *images) {
+    return readUnitCacheWith(keys, true, images);
 }
 
-std::string renderUnitRecord(const UnitRecord &record) {
+UnitCacheReading readUnitCacheBeforeImports(const UnitCacheKeys &keys, UnitCacheImages *images) {
+    return readUnitCacheWith(keys, false, images);
+}
+
+namespace {
+
+/// The tags of a record in the order the record writes them: by ident, so two records built in two
+/// orders write the same bytes.
+std::vector<const UnitRecord::TagDecl *> sortedTagsOf(const UnitRecord &record) {
+    std::vector<const UnitRecord::TagDecl *> tags;
+    tags.reserve(record.tags.size());
+    for (const UnitRecord::TagDecl &tag : record.tags) {
+        tags.push_back(&tag);
+    }
+    std::sort(tags.begin(), tags.end(), [](const auto *a, const auto *b) {
+        return a->ident < b->ident;
+    });
+    return tags;
+}
+
+/// The rule rows of a record in the order the record writes them: by the rule's identity -- the
+/// module, the name in it, the operand count, the operator URIs of the head, the head as written
+/// and whether it is an operator token -- so two records of one unit's rules write the same bytes.
+std::vector<const UnitRecord::RuleRow *> sortedRulesOf(const UnitRecord &record) {
+    std::vector<const UnitRecord::RuleRow *> rows;
+    rows.reserve(record.rules.size());
+    for (const UnitRecord::RuleRow &row : record.rules) {
+        rows.push_back(&row);
+    }
+    std::sort(rows.begin(), rows.end(), [](const auto *a, const auto *b) {
+        if (a->module != b->module) {
+            return a->module < b->module;
+        }
+        if (a->name != b->name) {
+            return a->name < b->name;
+        }
+        if (a->arity != b->arity) {
+            return a->arity < b->arity;
+        }
+        if (a->operatorUris != b->operatorUris) {
+            return a->operatorUris < b->operatorUris;
+        }
+        if (a->head != b->head) {
+            return a->head < b->head;
+        }
+        return a->operatorHead < b->operatorHead;
+    });
+    return rows;
+}
+
+/// The generic instance keys of a record, sorted and without repeats.
+std::vector<std::string> sortedInstancesOf(const UnitRecord &record) {
+    std::vector<std::string> instances = record.genericInstances;
+    std::sort(instances.begin(), instances.end());
+    instances.erase(std::unique(instances.begin(), instances.end()), instances.end());
+    return instances;
+}
+
+} // namespace
+
+std::string describeUnitRecord(const UnitRecord &record) {
     std::ostringstream text;
     text << "unit " << escapeField(record.unit) << '\n';
     text << "interface "
@@ -789,10 +1113,7 @@ std::string renderUnitRecord(const UnitRecord &record) {
              << field(effect.signature) << ' ' << field(effect.exitType) << ' '
              << field(effect.resources) << ' ' << (effect.freelyArranged ? 1 : 0) << '\n';
     }
-    std::vector<std::string> instances = record.genericInstances;
-    std::sort(instances.begin(), instances.end());
-    instances.erase(std::unique(instances.begin(), instances.end()), instances.end());
-    for (const std::string &instance : instances) {
+    for (const std::string &instance : sortedInstancesOf(record)) {
         text << "instance " << escapeField(instance) << '\n';
     }
     for (const std::string &warning : record.warnings) {
@@ -802,19 +1123,11 @@ std::string renderUnitRecord(const UnitRecord &record) {
         // One `tag` line per tag the unit declares, in the order their names sort: a record built
         // two ways writes the same bytes. Every field is hex (or `-` for empty), so a written
         // condition or parameter type with spaces in it stays one token.
-        std::vector<const UnitRecord::TagDecl *> tags;
-        tags.reserve(record.tags.size());
-        for (const UnitRecord::TagDecl &tag : record.tags) {
-            tags.push_back(&tag);
-        }
-        std::sort(tags.begin(), tags.end(), [](const auto *a, const auto *b) {
-            return a->ident < b->ident;
-        });
         const auto hexField = [](const std::string &bytes) {
             const std::string hex = hexOfBytes(bytes);
             return hex.empty() ? std::string("-") : hex;
         };
-        for (const UnitRecord::TagDecl *tag : tags) {
+        for (const UnitRecord::TagDecl *tag : sortedTagsOf(record)) {
             text << "tag " << hexField(tag->ident) << ' ' << static_cast<unsigned>(tag->on);
             text << ' ' << (tag->exported ? 1 : 0);
             text << ' ' << tag->typeParams.size();
@@ -844,34 +1157,11 @@ std::string renderUnitRecord(const UnitRecord &record) {
         // count and the operator URIs the head resolved to. Written in a fixed order, so two
         // records of one unit's rules write the same bytes, and never as a rule table number: the
         // number a program gives a rule is its own order, not a fact another program reads.
-        std::vector<const UnitRecord::RuleRow *> rows;
-        rows.reserve(record.rules.size());
-        for (const UnitRecord::RuleRow &row : record.rules) {
-            rows.push_back(&row);
-        }
-        std::sort(rows.begin(), rows.end(), [](const auto *a, const auto *b) {
-            if (a->module != b->module) {
-                return a->module < b->module;
-            }
-            if (a->name != b->name) {
-                return a->name < b->name;
-            }
-            if (a->arity != b->arity) {
-                return a->arity < b->arity;
-            }
-            if (a->operatorUris != b->operatorUris) {
-                return a->operatorUris < b->operatorUris;
-            }
-            if (a->head != b->head) {
-                return a->head < b->head;
-            }
-            return a->operatorHead < b->operatorHead;
-        });
         const auto hexField = [](const std::string &bytes) {
             const std::string hex = hexOfBytes(bytes);
             return hex.empty() ? std::string("-") : hex;
         };
-        for (const UnitRecord::RuleRow *row : rows) {
+        for (const UnitRecord::RuleRow *row : sortedRulesOf(record)) {
             text << "rule " << hexField(row->module) << ' ' << hexField(row->name) << ' '
                  << hexField(row->head) << ' ' << (row->operatorHead ? 1 : 0) << ' ' << row->arity
                  << ' ' << row->operatorUris.size();
@@ -884,308 +1174,259 @@ std::string renderUnitRecord(const UnitRecord &record) {
     return text.str();
 }
 
-bool parseUnitRecord(std::string_view text, UnitRecord &record) {
-    UnitRecord parsed;
-    bool sawUnit      = false;
-    bool sawInterface = false;
-    bool sawSegments  = false;
-    bool sawGraphs    = false;
-    bool sawBodies    = false;
-    std::size_t start = 0;
-    while (start < text.size()) {
-        std::size_t end = text.find('\n', start);
-        if (end == std::string_view::npos) {
-            end = text.size();
-        }
-        std::string line(text.substr(start, end - start));
-        start = end + 1;
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (line.empty()) {
-            continue;
-        }
-        const std::size_t space = line.find(' ');
-        if (space == std::string::npos || space == 0) {
-            return false;
-        }
-        const std::string name  = line.substr(0, space);
-        const std::string value = line.substr(space + 1);
-        std::string field;
-        if (name == "unit") {
-            if (!unescapeField(value, field)) {
-                return false;
+std::string renderUnitRecord(const UnitRecord &record) {
+    std::string bytes;
+    bytes.append(kRecordMagic);
+    putU32(bytes, kRecordVersion);
+    putString(bytes, record.unit);
+    putString(bytes, record.interfaceFingerprint);
+    putString(bytes, record.declaredInterfaceFingerprint);
+    putU32(bytes, static_cast<std::uint32_t>(record.effects.size()));
+    for (const UnitGraphEffect &effect : record.effects) {
+        putU32(bytes, effect.localId);
+        bytes.push_back(effect.exitTypeChanged ? 1 : 0);
+        putString(bytes, effect.signature);
+        putString(bytes, effect.exitType);
+        putString(bytes, effect.resources);
+        bytes.push_back(effect.freelyArranged ? 1 : 0);
+    }
+    putU32(bytes, record.topLevelSegments);
+    putU32(bytes, record.functionGraphs);
+    bytes.push_back(record.hasBody ? 1 : 0);
+    {
+        // The tags in the order their names sort, so two records built two ways are one record.
+        const std::vector<const UnitRecord::TagDecl *> tags = sortedTagsOf(record);
+        putU32(bytes, static_cast<std::uint32_t>(tags.size()));
+        for (const UnitRecord::TagDecl *tag : tags) {
+            putString(bytes, tag->ident);
+            bytes.push_back(static_cast<char>(tag->on));
+            bytes.push_back(tag->exported ? 1 : 0);
+            putU32(bytes, static_cast<std::uint32_t>(tag->typeParams.size()));
+            for (const std::string &name : tag->typeParams) {
+                putString(bytes, name);
             }
-            parsed.unit = std::move(field);
-            sawUnit     = true;
-        } else if (name == "interface") {
-            if (value != "-") {
-                if (!unescapeField(value, field)) {
-                    return false;
-                }
-                parsed.interfaceFingerprint = std::move(field);
+            putU32(bytes, static_cast<std::uint32_t>(tag->functionTypeParams.size()));
+            for (const std::string &name : tag->functionTypeParams) {
+                putString(bytes, name);
             }
-            sawInterface = true;
-        } else if (name == "declared-interface") {
-            if (value != "-") {
-                if (!unescapeField(value, field)) {
-                    return false;
-                }
-                parsed.declaredInterfaceFingerprint = std::move(field);
+            putString(bytes, tag->when);
+            putU32(bytes, static_cast<std::uint32_t>(tag->aliases.size()));
+            for (const std::string &alias : tag->aliases) {
+                putString(bytes, alias);
             }
-        } else if (name == "declared-interface-bytes") {
-            if (value != "-") {
-                if (!bytesOfHex(value, parsed.declaredInterface)) {
-                    return false;
-                }
+            putU32(bytes, static_cast<std::uint32_t>(tag->params.size()));
+            for (const UnitRecord::TagParam &param : tag->params) {
+                putString(bytes, param.name);
+                putString(bytes, param.type);
+                bytes.push_back(static_cast<char>(param.kind));
+                putString(bytes, param.valueType);
             }
-        } else if (name == "import") {
-            if (!unescapeField(value, field)) {
-                return false;
-            }
-            parsed.imports.push_back(std::move(field));
-        } else if (name == "import-unit") {
-            if (!unescapeField(value, field)) {
-                return false;
-            }
-            parsed.importUnits.push_back(std::move(field));
-        } else if (name == "effect") {
-            std::istringstream fields(value);
-            std::string idText;
-            std::string movedText;
-            std::string signatureHex;
-            std::string exitHex;
-            std::string resourcesHex;
-            std::string freelyText;
-            std::string extra;
-            if (!(fields >> idText >> movedText >> signatureHex >> exitHex >> resourcesHex >>
-                  freelyText)) {
-                return false;
-            }
-            if ((freelyText != "0" && freelyText != "1") || (fields >> extra)) {
-                return false;
-            }
-            std::int64_t localId = 0;
-            if (!parseNumber(idText, localId) || localId < 0 ||
-                localId > static_cast<std::int64_t>(0xFFFFFFFFu) ||
-                (movedText != "0" && movedText != "1")) {
-                return false;
-            }
-            const auto hexField = [](const std::string &token, std::string &bytes) {
-                if (token == "-") {
-                    bytes.clear();
-                    return true;
-                }
-                return bytesOfHex(token, bytes);
-            };
-            UnitGraphEffect effect;
-            effect.localId         = static_cast<std::uint32_t>(localId);
-            effect.exitTypeChanged = movedText == "1";
-            effect.freelyArranged  = freelyText == "1";
-            if (!hexField(signatureHex, effect.signature) || !hexField(exitHex, effect.exitType) ||
-                !hexField(resourcesHex, effect.resources)) {
-                return false;
-            }
-            parsed.effects.push_back(std::move(effect));
-        } else if (name == "top-segments" || name == "function-graphs") {
-            std::int64_t number = 0;
-            if (!parseNumber(value, number) || number < 0) {
-                return false;
-            }
-            if (name == "top-segments") {
-                parsed.topLevelSegments = static_cast<std::uint32_t>(number);
-                sawSegments             = true;
-            } else {
-                parsed.functionGraphs = static_cast<std::uint32_t>(number);
-                sawGraphs             = true;
-            }
-        } else if (name == "bodies") {
-            if (value != "0" && value != "1") {
-                return false;
-            }
-            parsed.hasBody = value == "1";
-            sawBodies      = true;
-        } else if (name == "instance") {
-            if (!unescapeField(value, field)) {
-                return false;
-            }
-            parsed.genericInstances.push_back(std::move(field));
-        } else if (name == "warning") {
-            if (!unescapeField(value, field)) {
-                return false;
-            }
-            parsed.warnings.push_back(std::move(field));
-        } else if (name == "tag") {
-            // `tag <ident> <on> <exported> <type-param count> <name...> <function-type-param
-            //  count> <name...> <when> <alias count> <alias...> <param count>
-            //  <name> <type> <kind> <value type>` per parameter. Every field but the four counts,
-            // the position, the exported flag and the kind is hex, `-` for empty; a token the line
-            // lacks, a count the line cannot hold, or an exported flag other than 0 or 1 makes the
-            // line not one this format writes.
-            std::istringstream stream(value);
-            const auto hexToken = [](const std::string &token, std::string &out) {
-                if (token == "-") {
-                    out.clear();
-                    return true;
-                }
-                return bytesOfHex(token, out);
-            };
-            const auto countToken = [](const std::string &token, std::size_t &count) {
-                std::int64_t number = 0;
-                if (!parseNumber(token, number) || number < 0) {
-                    return false;
-                }
-                count = static_cast<std::size_t>(number);
-                return true;
-            };
-            const auto readCount = [&stream, &countToken](std::size_t &count) {
-                std::string token;
-                return static_cast<bool>(stream >> token) && countToken(token, count);
-            };
-            const auto readHex = [&stream, &hexToken](std::string &out) {
-                std::string token;
-                return static_cast<bool>(stream >> token) && hexToken(token, out);
-            };
-            UnitRecord::TagDecl tag;
-            std::string token;
-            std::size_t count = 0;
-            if (!(stream >> token) || !hexToken(token, tag.ident) || tag.ident.empty()) {
-                return false;
-            }
-            if (!(stream >> token) || !countToken(token, count) || count > 255) {
-                return false;
-            }
-            tag.on = static_cast<std::uint8_t>(count);
-            if (!(stream >> token) || (token != "0" && token != "1")) {
-                return false;
-            }
-            tag.exported = token == "1";
-            // A count is read as a number and its items are read one by one: a count the line
-            // cannot hold runs out of tokens at the first item a token is missing, and no
-            // allocation is made from the count alone.
-            const auto readName = [&readHex](std::string &out) {
-                return readHex(out) && !out.empty();
-            };
-            if (!readCount(count)) {
-                return false;
-            }
-            for (std::size_t i = 0; i < count; ++i) {
-                std::string entry;
-                if (!readName(entry)) {
-                    return false;
-                }
-                tag.typeParams.push_back(std::move(entry));
-            }
-            if (!readCount(count)) {
-                return false;
-            }
-            for (std::size_t i = 0; i < count; ++i) {
-                std::string entry;
-                if (!readName(entry)) {
-                    return false;
-                }
-                tag.functionTypeParams.push_back(std::move(entry));
-            }
-            if (!readHex(tag.when)) {
-                return false;
-            }
-            if (!readCount(count)) {
-                return false;
-            }
-            for (std::size_t i = 0; i < count; ++i) {
-                std::string entry;
-                if (!readName(entry)) {
-                    return false;
-                }
-                tag.aliases.push_back(std::move(entry));
-            }
-            if (!readCount(count)) {
-                return false;
-            }
-            for (std::size_t i = 0; i < count; ++i) {
-                UnitRecord::TagParam param;
-                if (!readName(param.name) || !readHex(param.type)) {
-                    return false;
-                }
-                std::size_t kind = 0;
-                if (!(stream >> token) || !countToken(token, kind) || kind > 3) {
-                    return false;
-                }
-                param.kind = static_cast<std::uint8_t>(kind);
-                if (!readHex(param.valueType)) {
-                    return false;
-                }
-                if ((param.kind == 0) != !param.valueType.empty()) {
-                    return false;
-                }
-                tag.params.push_back(std::move(param));
-            }
-            if (static_cast<bool>(stream >> token)) {
-                return false;
-            }
-            parsed.tags.push_back(std::move(tag));
-        } else if (name == "rule") {
-            // `rule <module> <name> <head> <operator head> <arity> <URI count> <hex URI...>`
-            // carries one rule the unit registers, by identity and never by a rule table number.
-            // Every text field is hex (or `-` for an empty one); the operator-head flag is 0 or 1;
-            // the operand count and the URI count are decimal; a token the line lacks, a flag
-            // other than 0 or 1, or a trailing token makes the line not one this format writes.
-            std::istringstream stream(value);
-            std::string token;
-            const auto hexToken = [](const std::string &text, std::string &out) {
-                if (text == "-") {
-                    out.clear();
-                    return true;
-                }
-                return bytesOfHex(text, out);
-            };
-            const auto countToken = [](const std::string &text, std::uint32_t &out) {
-                if (text.empty() || text.size() > 10) {
-                    return false;
-                }
-                std::uint64_t number = 0;
-                for (const char c : text) {
-                    if (c < '0' || c > '9') {
-                        return false;
-                    }
-                    number = number * 10 + static_cast<std::uint64_t>(c - '0');
-                }
-                if (number > 0xFFFFFFFFull) {
-                    return false;
-                }
-                out = static_cast<std::uint32_t>(number);
-                return true;
-            };
-            UnitRecord::RuleRow row;
-            std::uint32_t count = 0;
-            std::string flag;
-            if (!(stream >> token) || !hexToken(token, row.module) || row.module.empty() ||
-                !(stream >> token) || !hexToken(token, row.name) || row.name.empty() ||
-                !(stream >> token) || !hexToken(token, row.head) || !(stream >> flag) ||
-                (flag != "0" && flag != "1") || !(stream >> token) ||
-                !countToken(token, row.arity) || !(stream >> token) || !countToken(token, count)) {
-                return false;
-            }
-            row.operatorHead = flag == "1";
-            // The operator-head flag is read above before the tokens that follow it; the count is
-            // `count` and the loop below reads exactly that many URIs, never allocating from the
-            // count alone.
-            for (std::uint32_t i = 0; i < count; ++i) {
-                std::string uri;
-                if (!(stream >> token) || !hexToken(token, uri)) {
-                    return false;
-                }
-                row.operatorUris.push_back(std::move(uri));
-            }
-            if (static_cast<bool>(stream >> token)) {
-                return false;
-            }
-            parsed.rules.push_back(std::move(row));
-        } else {
-            return false;
         }
     }
-    if (!sawUnit || !sawInterface || !sawSegments || !sawGraphs || !sawBodies) {
+    {
+        // The rules in their identity order, never as a rule table number: the number a program
+        // gives a rule is its own order, not a fact another program reads.
+        const std::vector<const UnitRecord::RuleRow *> rows = sortedRulesOf(record);
+        putU32(bytes, static_cast<std::uint32_t>(rows.size()));
+        for (const UnitRecord::RuleRow *row : rows) {
+            putString(bytes, row->module);
+            putString(bytes, row->name);
+            putString(bytes, row->head);
+            bytes.push_back(row->operatorHead ? 1 : 0);
+            putU32(bytes, row->arity);
+            putU32(bytes, static_cast<std::uint32_t>(row->operatorUris.size()));
+            for (const std::string &uri : row->operatorUris) {
+                putString(bytes, uri);
+            }
+        }
+    }
+    {
+        const std::vector<std::string> instances = sortedInstancesOf(record);
+        putU32(bytes, static_cast<std::uint32_t>(instances.size()));
+        for (const std::string &instance : instances) {
+            putString(bytes, instance);
+        }
+    }
+    putU32(bytes, static_cast<std::uint32_t>(record.warnings.size()));
+    for (const std::string &warning : record.warnings) {
+        putString(bytes, warning);
+    }
+    putU32(bytes, static_cast<std::uint32_t>(record.imports.size()));
+    for (const std::string &import : record.imports) {
+        putString(bytes, import);
+    }
+    putU32(bytes, static_cast<std::uint32_t>(record.importUnits.size()));
+    for (const std::string &unit : record.importUnits) {
+        putString(bytes, unit);
+    }
+    putString(bytes, record.declaredInterface);
+    return bytes;
+}
+
+bool parseUnitRecord(std::string_view text, UnitRecord &record) {
+    RecordCursor cursor(text);
+    std::string_view magic;
+    std::uint32_t version = 0;
+    if (!cursor.fixed(kRecordMagic.size(), magic) || magic != kRecordMagic) {
+        return false;
+    }
+    if (!cursor.u32(version) || version != kRecordVersion) {
+        return false;
+    }
+    UnitRecord parsed;
+    if (!cursor.text(parsed.unit) || !cursor.text(parsed.interfaceFingerprint) ||
+        !cursor.text(parsed.declaredInterfaceFingerprint)) {
+        return false;
+    }
+    std::uint32_t count = 0;
+    if (!cursor.u32(count)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        UnitGraphEffect effect;
+        if (!cursor.u32(effect.localId) || !cursor.flag(effect.exitTypeChanged) ||
+            !cursor.text(effect.signature) || !cursor.text(effect.exitType) ||
+            !cursor.text(effect.resources) || !cursor.flag(effect.freelyArranged)) {
+            return false;
+        }
+        parsed.effects.push_back(std::move(effect));
+    }
+    if (!cursor.u32(parsed.topLevelSegments) || !cursor.u32(parsed.functionGraphs) ||
+        !cursor.flag(parsed.hasBody)) {
+        return false;
+    }
+    if (!cursor.u32(count)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        // A tag is written the way `describeUnitRecord` prints it: the ident and every name are
+        // not empty, the position is one byte, the exported flag is 0 or 1, and a value parameter
+        // is the only kind that carries a value type and the one kind that must carry one.
+        UnitRecord::TagDecl tag;
+        if (!cursor.text(tag.ident) || tag.ident.empty()) {
+            return false;
+        }
+        if (!cursor.u8(tag.on) || !cursor.flag(tag.exported)) {
+            return false;
+        }
+        std::uint32_t items = 0;
+        if (!cursor.u32(items)) {
+            return false;
+        }
+        for (std::uint32_t i = 0; i < items; ++i) {
+            std::string name;
+            if (!cursor.text(name) || name.empty()) {
+                return false;
+            }
+            tag.typeParams.push_back(std::move(name));
+        }
+        if (!cursor.u32(items)) {
+            return false;
+        }
+        for (std::uint32_t i = 0; i < items; ++i) {
+            std::string name;
+            if (!cursor.text(name) || name.empty()) {
+                return false;
+            }
+            tag.functionTypeParams.push_back(std::move(name));
+        }
+        if (!cursor.text(tag.when) || !cursor.u32(items)) {
+            return false;
+        }
+        for (std::uint32_t i = 0; i < items; ++i) {
+            std::string alias;
+            if (!cursor.text(alias) || alias.empty()) {
+                return false;
+            }
+            tag.aliases.push_back(std::move(alias));
+        }
+        if (!cursor.u32(items)) {
+            return false;
+        }
+        for (std::uint32_t i = 0; i < items; ++i) {
+            UnitRecord::TagParam param;
+            if (!cursor.text(param.name) || param.name.empty() || !cursor.text(param.type) ||
+                !cursor.u8(param.kind) || param.kind > 3 || !cursor.text(param.valueType)) {
+                return false;
+            }
+            if ((param.kind == 0) != !param.valueType.empty()) {
+                return false;
+            }
+            tag.params.push_back(std::move(param));
+        }
+        parsed.tags.push_back(std::move(tag));
+    }
+    if (!cursor.u32(count)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        // A rule names its module and its name in it; the head may be empty, and the operator
+        // URIs are written in the order the head resolved to them.
+        UnitRecord::RuleRow row;
+        if (!cursor.text(row.module) || row.module.empty() || !cursor.text(row.name) ||
+            row.name.empty() || !cursor.text(row.head) || !cursor.flag(row.operatorHead) ||
+            !cursor.u32(row.arity)) {
+            return false;
+        }
+        std::uint32_t uris = 0;
+        if (!cursor.u32(uris)) {
+            return false;
+        }
+        for (std::uint32_t i = 0; i < uris; ++i) {
+            std::string uri;
+            if (!cursor.text(uri)) {
+                return false;
+            }
+            row.operatorUris.push_back(std::move(uri));
+        }
+        parsed.rules.push_back(std::move(row));
+    }
+    if (!cursor.u32(count)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        std::string instance;
+        if (!cursor.text(instance)) {
+            return false;
+        }
+        parsed.genericInstances.push_back(std::move(instance));
+    }
+    if (!cursor.u32(count)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        std::string warning;
+        if (!cursor.text(warning)) {
+            return false;
+        }
+        parsed.warnings.push_back(std::move(warning));
+    }
+    if (!cursor.u32(count)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        std::string import;
+        if (!cursor.text(import)) {
+            return false;
+        }
+        parsed.imports.push_back(std::move(import));
+    }
+    if (!cursor.u32(count)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        std::string unit;
+        if (!cursor.text(unit)) {
+            return false;
+        }
+        parsed.importUnits.push_back(std::move(unit));
+    }
+    if (!cursor.text(parsed.declaredInterface)) {
+        return false;
+    }
+    // The bytes after the version are all the record holds: a record with bytes left over is not
+    // one this format writes, whatever those bytes say.
+    if (!cursor.atEnd()) {
         return false;
     }
     record = std::move(parsed);
@@ -1224,7 +1465,7 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
         result.detail = "the record says it carries the unit's bodies and no body was given";
         return result;
     }
-    const std::string recordText = renderUnitRecord(record);
+    const std::string recordBytes = renderUnitRecord(record);
     try {
         const std::filesystem::path target = camel::utils::pathFromUtf8(path);
         std::error_code error;
@@ -1263,10 +1504,37 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
         header << "compiler "
                << (keys.compilerFingerprint.empty() ? std::string("-") : keys.compilerFingerprint)
                << '\n';
-        header << "record " << recordText.size() << '\n';
+        header << "record " << recordBytes.size() << '\n';
         // The unit's own bytes after the record, or `kNoPayload` when the caller has none: the
         // reader tells the two apart, and a body no load can take is still the unit's own bytes.
         header << "payload " << (body.empty() ? kNoPayload : body.size()) << '\n';
+
+        // The bytes this write would leave: the header, the record and the unit's body. A container
+        // already on disk that holds exactly these bytes is not rewritten. A unit rebuilt to the
+        // same record and body (a unit the read could not take, compiled again from the same
+        // source) would otherwise replace its file on every run, moving the file's time for a
+        // change that is none and making the next read compare the source's content digest where
+        // the unchanged time alone would have kept it unread.
+        std::string container = header.str();
+        container.push_back('\n');
+        container.append(recordBytes);
+        container.append(body);
+        {
+            std::ifstream present(target, std::ios::binary);
+            if (present.good()) {
+                const std::string existing(
+                    (std::istreambuf_iterator<char>(present)),
+                    std::istreambuf_iterator<char>());
+                if (existing == container) {
+                    // The file on disk is this unit's container already: it stays, and the source's
+                    // epoch does not move, so an image read earlier is still the file it was.
+                    result.written = true;
+                    result.detail =
+                        "the container on disk already holds these bytes; it was not rewritten";
+                    return result;
+                }
+            }
+        }
 
         const std::filesystem::path temporary =
             target.parent_path() /
@@ -1277,10 +1545,7 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
                 result.detail = "the temporary file cannot be opened";
                 return result;
             }
-            output << header.str() << '\n' << recordText;
-            if (!body.empty()) {
-                output.write(body.data(), static_cast<std::streamsize>(body.size()));
-            }
+            output.write(container.data(), static_cast<std::streamsize>(container.size()));
             output.flush();
             if (!output.good()) {
                 output.close();
@@ -1298,6 +1563,9 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
             return result;
         }
         result.written = true;
+        // A container this run wrote is never answered from an image read before it: the source's
+        // epoch moves so the next read of the unit looks at the file again.
+        noteContainerWritten(keys.source);
         return result;
     } catch (const std::exception &) {
         result.written = false;

@@ -36,6 +36,8 @@
 
 `Context::importModule`：空名字是内建模块；相对写法按导入者自己的点分名字展开；路径依次在导入者目录、`-I` 根（命令行次序）、`CAMEL_PACKAGES`、标准库、可执行文件与安装根旁的 `stdlib` 中找；`.cmo` 经 `loadCmoModule` 核对 ABI 版本后创建（见 [values-memory.cn.md](values-memory.cn.md) 第 10 节），源文件交内核创建 `UserDefinedModule`。找不到的诊断列出搜过的每一处。
 
+**导出视图**：模块留的是给导入方看的名字，实体不存这里——一个导出函数的图属于一个程序，在 `ProgramExports` 里。视图（`Module::ExportView`）是"本程序为该模块导出的名字，其后是模块自己、未被前者遮住的名字"，并带算子组索引（`group` 与 `group#k` 各自归哪几个名字）。`Builder::freezeDeclaredInterface` 在单位接口定稿时建一次，此后每导出一个名字追加一次；没有接口可定稿的 C++ 模块由第一个读者建。`ProgramExports::forEachExportedEntity` 与 `exportedOperatorOverloads` 从视图读：每个名字先问本程序的表，落空再问模块自己的。`exportedEntity` 的单名合并查法不变。
+
 **装载接口**：内核拥有 `UserDefinedModule`，读源码、建构造树、编进图是编译器的事，经 `SourceModuleLoader`：`attach` 给模块不透明的前端状态；声明与构造树阶段（读源码、建构造树、`declare`）；建图（入口程序、库、以某函数为入口的程序）；只读查询（导出函数、是否声明某函数、记号位置）；`encodeProgram` 把图写进运行时的程序，`definitionGraph` 取库函数的定义图。编译器连同遍声明的读取器作为 `CompilerService` 由 `camel_install_compiler` 发布，宿主经 `camel_install_compiler_provider` 交给内核，第一次需要编译 Camel 模块时才安装（见 [overview.cn.md](overview.cn.md)、[host-tools.cn.md](host-tools.cn.md)）。
 
 ## 5. 编译单位
@@ -57,7 +59,7 @@
 
 ## 6. 模块缓存
 
-**容器与键**：一个单位一份文件，在源文件旁 `__cmc__/<模块名>.cmc`；`--cache-dir` 时写到 `<目录>/<文件名>-<路径散列八位十六进制>.cmc`，也是先查的地方——根里没有这个单位的容器时再读源文件旁那份，只读不写，键照核，不符就从源码重编并写进根里（`--cache-root-only` 关掉这次回读，只认根）。互相导入的几个模块编成一个单位时，文件放在第一个成员旁，其余成员各放一个只写"属于哪个单位"的小条目。容器 `CAMELCMC`（`kFormatVersion`）含魔数与版本、文本头、记录、单位字节。头里的键 `UnitCacheKeys`：源文件路径、大小与修改时间（内容散列只在这些变了时才算）；`importsFingerprint`，即编译时读过的各单位的接口指纹，含排布事实，读过的比直接导入的多（对命名类型做运算读类型声明模块，实例化导入的模板读模板所在模块），C++ 模块按"模块名 + 路径"进键；`compilerFingerprint`（`build-info.json`：修订号、未提交改动、源码指纹、构建选项）；`graphFormatVersion` 与 `optionsHash`。记录 `UnitRecord` 含单位名、`interfaceFingerprint` 与 `declaredInterfaceFingerprint`（命中时与现从源码得出的声明接口比，一致才说明缓存对着这份声明编）、图个数、每个声明函数图的效应 `UnitGraphEffect`（命中时先于任何调用方函数体的建造套回声明，使调用方所见与冷编译相同）、泛型实例键、编译期警告。读 `readUnitCache` 的答案是 `UnitCacheOutcome`（`Hit`、`RecordOnly`、`Disabled`、`NoFile`、`Unreadable`、`BadMagic`、`BadVersion`、`KeyMismatch`、`KeyUnavailable`）；写 `writeUnitCache` 之前先问 `containerWouldBeReadBack`。
+**容器与键**：一个单位一份文件，在源文件旁 `__cmc__/<模块名>.cmc`；`--cache-dir` 时写到 `<目录>/<文件名>-<路径散列八位十六进制>.cmc`，也是先查的地方——根里没有这个单位的容器时再读源文件旁那份，只读不写，键照核，不符就从源码重编并写进根里（`--cache-root-only` 关掉这次回读，只认根）。互相导入的几个模块编成一个单位时，文件放在第一个成员旁，其余成员各放一个只写"属于哪个单位"的小条目。容器 `CAMELCMC`（`kFormatVersion`）含魔数与版本、文本头、二进制记录（`CAMELCMR`，`kRecordVersion`；字段按固定次序，字符串是 u32 长度前缀，布尔与标志是一字节的 0/1，末尾不留多余字节）、单位字节。头里的键 `UnitCacheKeys`：源文件路径、大小与修改时间（内容散列只在这些变了时才算）；`importsFingerprint`，即编译时读过的各单位的接口指纹，含排布事实，读过的比直接导入的多（对命名类型做运算读类型声明模块，实例化导入的模板读模板所在模块），C++ 模块按"模块名 + 路径"进键；`compilerFingerprint`（`build-info.json`：修订号、未提交改动、源码指纹、构建选项）；`graphFormatVersion` 与 `optionsHash`。记录 `UnitRecord` 含单位名、`interfaceFingerprint` 与 `declaredInterfaceFingerprint`（命中时与现从源码得出的声明接口比，一致才说明缓存对着这份声明编）、图个数、每个声明函数图的效应 `UnitGraphEffect`（命中时先于任何调用方函数体的建造套回声明，使调用方所见与冷编译相同）、泛型实例键、编译期警告。读 `readUnitCache` 的答案是 `UnitCacheOutcome`（`Hit`、`RecordOnly`、`Disabled`、`NoFile`、`Unreadable`、`BadMagic`、`BadVersion`、`KeyMismatch`、`KeyUnavailable`）；写 `writeUnitCache` 之前先问 `containerWouldBeReadBack`。一次运行把读过的容器留成映像（`UnitCacheImages`，程序状态，各单位建图器与编码器共用）：一次读里键照样全核，容器的字节与头字段读一次，记录与体各解一次；`--time-phases` 计 `cache.record.reads`（物理读一次一个容器）、`cache.record.decoded`（记录解一次）、`cache.body.decoded`（体解一次）；写成功后该源的轮次后移，下次读重新打开文件；盘上那份若已逐字节是这次要写的（头、记录、体相同），不重写、轮次不动、文件时间也不动。声明最终从源码建（记录与声明行都没接住）时，按最近一次拒绝的阶段计 `cache.source.<why>`（`keymismatch`、`unreadable`、`facts`、`rows`），正常命中与没有容器的首编不计；`cache.miss.<stage>.<reason>` 仍计每一次拒绝。
 
 **不缓存**：入口模块与入口所在的单位（`unitIsCacheable`）；`--no-cache` 同时关读与写，不设环境变量，在第一个模块装载之前取出；读源码的工具（`--verify-ops`、`inspect`）。
 

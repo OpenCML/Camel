@@ -16,6 +16,7 @@
  */
 
 import { spawnSync } from '../../../../scripts/lib/child-process.mjs'
+import { parseRecord, readContainer } from '../../../tools/unit-cache-record.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -85,38 +86,16 @@ function phaseRowsOf(stderr, name, detail) {
     return (report.phases ?? []).filter((row) => row.name === name && row.detail === detail)
 }
 
-/** The record's single-valued fields, as `renderUnitRecord` writes them. */
-function recordOf(text) {
-    const headerEnd = text.indexOf('\n\n')
-    const fields = {}
-    for (const line of text.slice(0, headerEnd).split('\n')) {
-        if (!line || line.startsWith('CAMELCMC ')) continue
-        const space = line.indexOf(' ')
-        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
-    }
-    const recordSize = Number(fields.record ?? 0)
-    const record = text.slice(headerEnd + 2, headerEnd + 2 + recordSize)
-    const map = {}
-    for (const line of record.split('\n')) {
-        if (!line) continue
-        const space = line.indexOf(' ')
-        const name = space > 0 ? line.slice(0, space) : line
-        const value = space > 0 ? line.slice(space + 1) : ''
-        if (!(name in map)) map[name] = value
-    }
-    return map
-}
-
 /** The declaration rows the record of `unit` carries, or null when it wrote none. */
 function rowsOfUnit(dir, unit) {
     const file = path.join(dir, '__cmc__', `${unit}.cmc`)
     if (!fs.existsSync(file)) return null
-    const hex = recordOf(fs.readFileSync(file, 'latin1'))['declared-interface-bytes']
-    if (hex === undefined) return null
-    const bytes = Buffer.from(hex, 'hex')
+    // The record is the container's own binary record (`unit_cache.h`, `parseUnitRecord`); its
+    // declared interface bytes are the field this check reads. The helper reads the container and
+    // the record the way the engine does, so the record's text is never assumed.
+    const bytes = parseRecord(readContainer(fs.readFileSync(file)).record).declaredInterface
     // The interface bytes are binary: the rows sit in the declarations section after its magic,
-    // version and count, each row a length and its text. They are read byte for byte (one
-    // character of a latin1 string is one byte), so the bytes around them stay as they are.
+    // version and count, each row a length and its text.
     const at = bytes.indexOf('CAMELCMD')
     if (at < 0) return null
     const count = bytes.readUInt32LE(at + 8 + 4)
@@ -125,12 +104,7 @@ function rowsOfUnit(dir, unit) {
     for (let i = 0; i < count; i += 1) {
         const length = bytes.readUInt32LE(pos)
         pos += 4
-        rows.push(
-            bytes
-                .subarray(pos, pos + length)
-                .toString('latin1')
-                .replace(/^decl names=/, '')
-        )
+        rows.push(bytes.subarray(pos, pos + length).toString('latin1').replace(/^decl names=/, ''))
         pos += length
     }
     return rows

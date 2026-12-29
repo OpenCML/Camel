@@ -25,6 +25,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseRecord, readContainer as readContainerOf } from './unit-cache-record.mjs'
 
 const repoRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))))
 const camel =
@@ -99,24 +100,9 @@ function containersOf(dir, stem) {
 
 /** The unit a container names and the bytes of its body, which follow the record. */
 function readContainer(dir, fileName) {
-    const bytes = fs.readFileSync(path.join(dir, fileName))
-    const headerEnd = bytes.indexOf(Buffer.from('\n\n'))
-    const fields = {}
-    const header = bytes.subarray(0, headerEnd).toString('latin1')
-    for (const line of header.split('\n')) {
-        if (!line || line.startsWith('CAMELCMC ')) continue
-        const space = line.indexOf(' ')
-        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
-    }
-    const recordBytes = Number(fields.record ?? 0)
-    const payloadBytes = Number(fields.payload ?? 0)
-    const recordStart = headerEnd + 2
-    const record = bytes.subarray(recordStart, recordStart + recordBytes).toString('latin1')
-    const body = bytes.subarray(recordStart + recordBytes, recordStart + recordBytes + payloadBytes)
-    const unit = record
-        .split('\n')
-        .find((line) => line.startsWith('unit '))
-    return { unit: unit === undefined ? '' : unit.slice(5), body }
+    const container = readContainerOf(fs.readFileSync(path.join(dir, fileName)))
+    const record = parseRecord(container.record)
+    return { unit: record.unit, body: container.body }
 }
 
 /**

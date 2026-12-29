@@ -148,6 +148,25 @@ void noteCacheMiss(std::string_view stage, std::string_view reason) {
         1);
 }
 
+/// The stage a `cache.source.<why>` counter names for a read outcome: `keymismatch` when a key
+/// refused the container, `unreadable` when the container could not be read or is not one this
+/// build reads, and empty when no container was there at all (the ordinary first compile, the
+/// entry module, a module the cache was not asked about). Empty records nothing: a unit whose
+/// declaration comes from its source because the cache was never asked is not a fallback.
+std::string_view sourceWhyOf(camel::compile::cache::UnitCacheOutcome outcome) {
+    switch (outcome) {
+    case camel::compile::cache::UnitCacheOutcome::KeyMismatch:
+        return "keymismatch";
+    case camel::compile::cache::UnitCacheOutcome::Unreadable:
+    case camel::compile::cache::UnitCacheOutcome::BadMagic:
+    case camel::compile::cache::UnitCacheOutcome::BadVersion:
+    case camel::compile::cache::UnitCacheOutcome::KeyUnavailable:
+        return "unreadable";
+    default:
+        return {};
+    }
+}
+
 /// The body-derived fact an importer's key carries for a unit it calls: whether each declared
 /// function graph can be arranged freely. The effects record carries that fact after a hit has
 /// restored the body's signatures; the imports fingerprint includes it so a caller whose graph
@@ -1215,6 +1234,11 @@ void Builder::freezeDeclaredInterface(ModuleUnit &unit) {
     if (program_ == nullptr || unit.module == nullptr) {
         return;
     }
+    // The names the module brings to its importers are read from the module's export view:
+    // build it here, when the declaration interface is final, so the operator lookups of every
+    // importer and the interface readers read that one list instead of walking the program's
+    // export table and the module's own table again for each lookup.
+    exports().freezeExportView(*unit.module);
     auto &info                                          = program_->cacheUnits_[&unit];
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
     const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
@@ -1341,6 +1365,31 @@ void Builder::noteSourceRead(const camel::core::module::Module &module) {
     cacheReadEnabled_    = true;
     cacheProgram_        = true;
     cacheEntryCompiling_ = true;
+}
+
+void Builder::noteCacheDecline(const camel::core::module::Module &module, std::string_view why) {
+    if (program_ == nullptr || why.empty()) {
+        return;
+    }
+    program_->cacheSourceWhys_[&module] = std::string(why);
+}
+
+void Builder::noteCacheSourceFallback(const camel::core::module::Module &module) {
+    if (program_ == nullptr) {
+        return;
+    }
+    const auto found = program_->cacheSourceWhys_.find(&module);
+    if (found == program_->cacheSourceWhys_.end()) {
+        return;
+    }
+    const std::string why = found->second;
+    program_->cacheSourceWhys_.erase(found);
+    camel::utils::phase::count("cache.source." + why, 1);
+    CAMEL_LOG_INFO_S(
+        "Module",
+        "Module '{}' is declared from its source after the cache declined: {}.",
+        module.name(),
+        why);
 }
 
 namespace {
@@ -2461,12 +2510,13 @@ bool Builder::readCatalogueDeclarations(
     camel::compile::cache::UnitCacheKeys keys = camel::compile::cache::keysForUnit(module->path());
     keys.importsFingerprint.clear();
     const camel::compile::cache::UnitCacheReading reading =
-        camel::compile::cache::readUnitCacheBeforeImports(keys);
+        camel::compile::cache::readUnitCacheBeforeImports(keys, &unitCacheImages_);
     if ((reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit &&
          reading.outcome != camel::compile::cache::UnitCacheOutcome::RecordOnly) ||
         !reading.recordPresent || !reading.bodyPresent) {
         const std::string_view outcome = camel::compile::cache::outcomeName(reading.outcome);
         noteCacheMiss("rows", outcome);
+        noteCacheDecline(*module, sourceWhyOf(reading.outcome));
         CAMEL_LOG_INFO_S(
             "Module",
             "Module '{}' is not declared from its record: no usable record ({}: {}).",
@@ -2477,6 +2527,7 @@ bool Builder::readCatalogueDeclarations(
     }
     const auto noteRowsMiss = [&](const char *reason, const std::string &detail) {
         noteCacheMiss("rows", reason);
+        noteCacheDecline(*module, "rows");
         CAMEL_LOG_INFO_S(
             "Module",
             "Module '{}' is not declared from its record: {} ({}).",
@@ -2830,6 +2881,7 @@ bool Builder::readCatalogueDeclarations(
                     module->name(),
                     auxWhy);
                 noteCacheMiss("rows", "aux");
+                noteCacheDecline(*module, "rows");
                 return false;
             }
             declareCatalogueAuxRows(module);
@@ -3880,7 +3932,7 @@ bool Builder::declareUnitBeforeParse(
     camel::compile::cache::UnitCacheKeys keys = camel::compile::cache::keysForUnit(module->path());
     keys.importsFingerprint.clear();
     camel::compile::cache::UnitCacheReading reading =
-        camel::compile::cache::readUnitCacheBeforeImports(keys);
+        camel::compile::cache::readUnitCacheBeforeImports(keys, &unitCacheImages_);
     // Without the imports key the answer is a record that agreed on every other key; the read at
     // the unit's build states the imports key and decides the hit itself.
     if ((reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit &&
@@ -3888,6 +3940,7 @@ bool Builder::declareUnitBeforeParse(
         !reading.recordPresent || !reading.bodyPresent) {
         const std::string_view outcome = camel::compile::cache::outcomeName(reading.outcome);
         noteCacheMiss("read", outcome);
+        noteCacheDecline(*module, sourceWhyOf(reading.outcome));
         CAMEL_LOG_INFO_S(
             "Module",
             "Module '{}' is not declared from its record: no usable record ({}: {}).",
@@ -3922,6 +3975,7 @@ bool Builder::declareUnitBeforeParse(
         camel::compile::cache::interfaceFingerprintOf(declared) !=
             record.declaredInterfaceFingerprint) {
         noteCacheMiss("tags", "interface");
+        noteCacheDecline(*module, "facts");
         CAMEL_LOG_INFO_S(
             "Module",
             "Module '{}' is not declared from its record: the tag-only record's declared "
@@ -3947,6 +4001,7 @@ bool Builder::declareUnitBeforeParse(
     auto user = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(module);
     if (user == nullptr) {
         noteCacheMiss("tags", "module");
+        noteCacheDecline(*module, "facts");
         return false;
     }
     // The record's tag declarations are declared on the module before its declaration tree is
@@ -3958,6 +4013,7 @@ bool Builder::declareUnitBeforeParse(
         std::string tagDetail;
         if (!restoreTagDecls(*module, record.tags, *program_->exports_, tagDetail)) {
             noteCacheMiss("tags", "tags");
+            noteCacheDecline(*module, "facts");
             CAMEL_LOG_INFO_S(
                 "Module",
                 "Module '{}' was not declared from its record: {}.",
@@ -3975,6 +4031,7 @@ bool Builder::declareUnitBeforeParse(
     declareModule(module, *built, user->diagnostics());
     if (user->diagnostics()->hasErrors()) {
         noteCacheMiss("tags", "declare");
+        noteCacheDecline(*module, "facts");
         return false;
     }
     if (const auto found = program_->units_.find(module.get()); found != program_->units_.end()) {
@@ -4131,6 +4188,7 @@ bool Builder::declareUnitFromCatalogueFacts(
     // kind (`row`), a refusal of the whole record names what the record failed.
     const auto decline = [&](const std::string &reason, const char *key = "declined") {
         noteCacheMiss("facts", key);
+        noteCacheDecline(*module, "facts");
         CAMEL_LOG_INFO_S(
             "Module",
             "Module '{}' is not declared from the facts in its record: {}.",
@@ -5422,7 +5480,9 @@ bool Builder::prepareCatalogueImports(
                     camel::compile::cache::keysForUnit(member->path());
                 memberKeys.importsFingerprint.clear();
                 const camel::compile::cache::UnitCacheReading memberReading =
-                    camel::compile::cache::readUnitCacheBeforeImports(memberKeys);
+                    camel::compile::cache::readUnitCacheBeforeImports(
+                        memberKeys,
+                        &unitCacheImages_);
                 if (memberReading.outcome != camel::compile::cache::UnitCacheOutcome::Hit) {
                     return false;
                 }
@@ -5586,7 +5646,8 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
         camel::compile::cache::keysForUnit(unit.module->path());
     keys.importsFingerprint = imports;
     keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
-    camel::compile::cache::UnitCacheReading reading = camel::compile::cache::readUnitCache(keys);
+    camel::compile::cache::UnitCacheReading reading =
+        camel::compile::cache::readUnitCache(keys, &unitCacheImages_);
     // A record that stands for the unit's declarations alone is answered here, where the unit's
     // declarations are the question: a declaration-only record ('hasBody' false) is no answer
     // for a body, and no read that needs one takes it.
@@ -5881,7 +5942,7 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         camel::compile::cache::keysForUnit(unit.module->path());
     keys.importsFingerprint = imports;
     keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
-    reading                 = camel::compile::cache::readUnitCache(keys);
+    reading                 = camel::compile::cache::readUnitCache(keys, &unitCacheImages_);
     info.keys               = keys;
     bool accepted           = reading.outcome == camel::compile::cache::UnitCacheOutcome::Hit;
     std::string why;
