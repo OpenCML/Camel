@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-1087"
-do = "规则标签引用按名：kGraphRefRule 按值→按名（Program 侧按名解析规则、草稿存规则名、role 区分）；跨 autodiff/transforms/exec 约 20 处；守卫对「跨单位规则标签+缓存命中」显式报错；今天无跨单位规则实参用例、读数测不到；1084 之后起。"
-done = "跨单位规则标签冷/热命中都解析到正确规则图、不靠 rebind；自检 by-value→占位=0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1160"
 do = "S5 续（line.toml next）：整程序操作收函数值，遍的产物是函数值——收掉余下 function->program() 34、adoptProgram 16、producedHold_ 2、collectGivenProgram 3；S6 在后。"
 done = "整程序操作以函数值为输入/输出、遍的产物是函数值；该四处计数到零；图与诊断逐例比快照不变；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
