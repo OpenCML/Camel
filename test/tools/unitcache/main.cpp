@@ -2435,6 +2435,25 @@ int checkBody() {
     // `Unreadable`, not `RecordOnly`, because the bytes are not one this format wrote.
     const std::filesystem::path containerPath =
         camel::utils::pathFromUtf8(camel::compile::cache::unitCachePath(source));
+
+    // Writing the same container again leaves the file it already is: the bytes on disk are the
+    // ones the write would write, so the write says the container is there and replaces no file.
+    // The file is back-dated first, so a rewrite cannot pass for the unchanged file by its time.
+    {
+        std::error_code stampError;
+        const std::filesystem::file_time_type oldTime =
+            std::filesystem::file_time_type::clock::now() - std::chrono::hours(24 * 30);
+        std::filesystem::last_write_time(containerPath, oldTime, stampError);
+        const camel::compile::cache::UnitCacheWrite again =
+            camel::compile::cache::writeUnitCache(keys, recordOfTheUnit(), once.bytes);
+        const std::filesystem::file_time_type after =
+            std::filesystem::last_write_time(containerPath, stampError);
+        std::cout << "second write: " << again.detail << '\n';
+        check(again.written, "the unchanged container's write says the container is there");
+        check(
+            !stampError && after == oldTime,
+            "a container that already holds the bytes the write would write is not rewritten");
+    }
     bool versionMoved = false;
     {
         std::fstream file(containerPath, std::ios::binary | std::ios::in | std::ios::out);

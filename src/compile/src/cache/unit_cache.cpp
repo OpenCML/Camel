@@ -1509,6 +1509,33 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
         // reader tells the two apart, and a body no load can take is still the unit's own bytes.
         header << "payload " << (body.empty() ? kNoPayload : body.size()) << '\n';
 
+        // The bytes this write would leave: the header, the record and the unit's body. A container
+        // already on disk that holds exactly these bytes is not rewritten. A unit rebuilt to the
+        // same record and body (a unit the read could not take, compiled again from the same
+        // source) would otherwise replace its file on every run, moving the file's time for a
+        // change that is none and making the next read compare the source's content digest where
+        // the unchanged time alone would have kept it unread.
+        std::string container = header.str();
+        container.push_back('\n');
+        container.append(recordBytes);
+        container.append(body);
+        {
+            std::ifstream present(target, std::ios::binary);
+            if (present.good()) {
+                const std::string existing(
+                    (std::istreambuf_iterator<char>(present)),
+                    std::istreambuf_iterator<char>());
+                if (existing == container) {
+                    // The file on disk is this unit's container already: it stays, and the source's
+                    // epoch does not move, so an image read earlier is still the file it was.
+                    result.written = true;
+                    result.detail =
+                        "the container on disk already holds these bytes; it was not rewritten";
+                    return result;
+                }
+            }
+        }
+
         const std::filesystem::path temporary =
             target.parent_path() /
             (target.filename().string() + ".tmp." + std::to_string(temporarySuffix()));
@@ -1518,10 +1545,7 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
                 result.detail = "the temporary file cannot be opened";
                 return result;
             }
-            output << header.str() << '\n' << recordBytes;
-            if (!body.empty()) {
-                output.write(body.data(), static_cast<std::streamsize>(body.size()));
-            }
+            output.write(container.data(), static_cast<std::streamsize>(container.size()));
             output.flush();
             if (!output.good()) {
                 output.close();

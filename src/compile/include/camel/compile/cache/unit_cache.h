@@ -304,6 +304,13 @@ struct UnitCacheWrite {
 /// temporary file renamed over the old one, so that a reader never sees a half-written container
 /// and two processes writing the same unit cannot corrupt it. Called on a miss only.
 ///
+/// A container already on disk that holds exactly the bytes this write would write (the header,
+/// the record and the body) is not rewritten: the answer says the container is there, the file and
+/// its time stay as they are, and the source's write epoch does not move. A unit rebuilt to the
+/// same record and body therefore leaves the file it found, where a rewrite would have moved the
+/// file's time for no change and made the next read compare the source's content digest where the
+/// unchanged time alone would have kept it unread.
+///
 /// `body` is the unit body as `unit_body.h` formats it, and it is written after the record; an
 /// empty one writes `payload 0`, which is a container with a record and no unit. A body that is not
 /// that format is refused rather than written, because a reader that cannot parse it would answer a
