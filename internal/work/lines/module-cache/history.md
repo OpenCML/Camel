@@ -663,3 +663,8 @@
 
 ## 2026-12-29T13:20+08:00 1116：先量事实路试装开销再定（D-1229-113）
 - 决策者：硬错留、不做 B 同意；但试装不动不能先定。先量 p_empty/p_multi/p_opt 热跑 `builder_cache.cpp:4689–4726` 试装 CPU 毫秒、解了几体、后来真采纳几体；多数未采纳或 ≥5% 热跑 → 声明期只核校验和/版本/分段边界/计数，体到采纳才解（校验和过而体坏=内部错 `ModuleCacheBodyMissing`）；readback 三例若是「容器改写但校验和仍对」的人为态 → 便宜判提前、其余期望硬错并逐条写原文/新文/依据；几乎不花时间就照 A 记数。量完先报数。
+
+## 2026-12-29T13:25+08:00 1045 收下（列下一批）
+- 枝 `e77a66e25d`（底 d8f565b788，1 笔 `builder_cache.cpp` +1/−0：`readCatalogueDeclarations` 本地 diagnostics 加 `setModuleIdentity`）；树净；落后 30、merge-tree `c053761809d3` rc=0、上游未动其文件 → 不换底。
+- 读数 A（`-Plan` 21 文件，`-Tier all -Backends all -Check ast-hashes`，run `20261229_091502_25124_25yq`，exit 0）：36/36；两同名模块各声明 rule 冷热命中、规则头各归各家（`same_name_rules.cold_and_warm`、`rule_heads.cold_and_warm` PASS）。读数 B（`-Changed -Tier fast -Check all`，run `20261229_092847_65100_r7et`）：4844/4827/5/12、`[NEW] 0` 对 390/391（5 红全在表）。读数 C（`-Check all`，run `20261229_125236_57092_zdsf`）：28 项 24 exit 0；`gate-static` 唯一决定红=既有基线 C-1216-1114（13 子查只 #7 `rewrite.cml` 三条 @example）；traces/diagnostic-ownership/operator-uses 三项报告红不判。规则 29：无期望改动（unitcache sha 真值复核=既有 pin）；规则 30：一处，无旧路，`builder_rule` 的 `empty()?moduleName()` 回落保留给名字-only 工具。guards 0、plan-fields 0、doc-links 0。
+- 1045 枝 ref 留到落点；车道接 C-1216-1114（已绑，prl-each，枝 `lane/C-1216-1114-default-arguments-fill`）。
