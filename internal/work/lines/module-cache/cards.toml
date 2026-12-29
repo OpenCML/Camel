@@ -28,3 +28,8 @@ after = ["C-1216-1128"]
 id = "C-1216-1170"
 do = "标准库每个模块单独 import 一次，各跑 --no-cache、冷、热三遍，比退出码、报错、导出名单要一致；写成 test/plans 一条普通计划条目（tier fast，脚本放 test/cases，由带安装的运行器跑；test/tools 不留），几分钟内跑完；绿后与 626 同进批 39；再给 1128 当门槛用。"
 done = "一条常驻用例进树并在主干上点名跑绿（原文）；三遍的退出码/报错/导出名单逐模块可核；几分钟内跑完；只在 test/plans 与 test/cases（只测试）；规则 29（新用例）/30 不适用；AST/guards/traces；树净/merge-tree。"
+
+[[card]]
+id = "C-1216-1180"
+do = "399 新红 module_cache_array_read/array_read.cold_and_warm（1129 批新带、卡表无行）：cold 的 lib 容器不是 helper unit、cold 记录带 read 不带 import、warm 命中重放 read 保持 read 无 import；12 checks 3 failed、exit 1；写最小例并归因。"
+done = "该例在尖上绿或按名归因到一枝并修；卡表行与红表对得上；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
