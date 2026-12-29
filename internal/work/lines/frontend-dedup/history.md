@@ -1030,3 +1030,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-30T04:44+08:00 1159 裁定：when 条件错要检查器记录明确错，builder 只打印
 - lane-fmt 问：条件类错（with_name/non_bool/not_constant/unknown_name/positions_refused_when）可否「记录仍 Undecided、builder 只在报错处读一次条件（复用 evaluateWhenCondition/reportWhenProblem）再抛错」。
 - **裁定**：不可——卡面要「记录补齐或**明确错**覆盖每处调用」「同一件事只在做一处」；**检查器把条件问题写进该调用记录（明确错：kind/detail/条件 origin/位置），builder 只打印并退出，不再读条件、不靠 `unitOfFunction` 现推**。按 lane-fmt 自己提的第二方案（检查器携带条件问题）做。
+
+## 2026-12-30T07:07+08:00 批 44 落 `7e551bea8ac3`：1179 前两块落，卡开
+- **落点** `7e551bea8ac37ec31d3495db399ba3a67362bb4c`（tree `d18fbf15a88b`；parents `e674db9a42da`＋`78815a298c`）；merge-batch `merged 2` 含 1179 `7e551bea8ac3`、`builds 1, 282.4 s`、`BATCH_EXIT=0`、moved-entries 9076→9077 +1。
+- 1179 前两块（`87e004dc01`＋`78815a298c`：`argument_positions.h` 321 行、`name_lookup.h` 267 行、`type_checker.cpp` 12994→12784）落；**卡保持开**：第三块规则侧 `65a7b844b4` 在 `lane/C-1216-1179-rule-side`（`typecheck/rule_side.h` 258 行、`checker_helpers.h` +23、`type_checker.cpp` 12784→12610），批 44 落点出来后换底、跑 `-Build release -Changed -Tier fast` 读数再交回；实例请求块未动。
