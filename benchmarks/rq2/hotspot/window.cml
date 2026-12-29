@@ -5,14 +5,14 @@ type StencilJob = {
     initial: f32[...], inputs: StencilInputs, steps: int, cuda: bool
 }
 
-#cpu
+#on(host)
 func start_window(job: StencilJob) => StencilJob sync {
     println('HOTSPOT_READY')
     let _ = input('')
     return job
 }
 
-#cpu
+#on(host)
 func finish_window(grid: f32[...], cuda: bool) => (f32[...], f32) sync {
     // A host element read forces the final ordinary CUDA array to the host.
     let witness = reshape<[-1]>(grid)[0]

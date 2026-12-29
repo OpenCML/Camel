@@ -492,8 +492,8 @@ c8988ed0645a7c0a ok benchmarks/rq2/c3_onnx_vs_direct.cml
 58b360ad92251a59 ok benchmarks/rq2/four_stage.cml
 f497297f10ee5612 ok benchmarks/rq2/four_stage_gpu.cml
 ce4e90763c15509d ok benchmarks/rq2/opt_local.cml
-8a10bda254d18f32 ok benchmarks/rq2/hotspot/hotspot.cml
-35d73589eae0cfc7 ok benchmarks/rq2/hotspot/window.cml
+7e022342652a1e82 ok benchmarks/rq2/hotspot/hotspot.cml
+d230e31a17e3987f ok benchmarks/rq2/hotspot/window.cml
 24e9833f8bdc0c5d ok benchmarks/rq2/mnist/train.cml
 74a59c6845cb53e4 ok benchmarks/rq2/mnist/train_gpu.cml
 6b332e39da25c4aa ok benchmarks/rq2/mnist/train_gpu_lib.cml

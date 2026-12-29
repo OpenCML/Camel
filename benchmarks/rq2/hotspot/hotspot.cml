@@ -10,7 +10,7 @@ type StencilInputs = {
     scale: f32, inv_rx: f32, inv_ry: f32, inv_rz: f32
 }
 
-#gpu
+#on(tiles::gpu(0))
 func thermal_step(
     temperature: f32[...], power: f32[...],
     north: int[], south: int[], west: int[], east: int[],
@@ -26,7 +26,7 @@ func thermal_step(
     return next
 }
 
-#cpu
+#on(host)
 func coefficients(rows: int, cols: int) => (f32, f32, f32, f32) sync {
     let thickness = float(f32(0.0005))
     let dy = f32(float(f32(0.016)) / float(rows))
@@ -64,10 +64,10 @@ func thermal_run(initial: f32[...], inputs: StencilInputs, steps: int) => f32[..
     let inv_rx = inputs.inv_rx
     let inv_ry = inputs.inv_ry
     let inv_rz = inputs.inv_rz
-    let (result, _) = loop t = initial, i = 0 while i < steps do (
+    let (result, _) = (loop t = initial, i = 0 while i < steps do (
         thermal_step(t, power, north, south, west, east, scale, inv_rx, inv_ry, inv_rz),
         i + 1
-    )
+    ))->last_or<(initial, 0)>
     return result
 }
 
