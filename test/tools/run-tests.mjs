@@ -1257,6 +1257,9 @@ const TIMEOUT_MARGIN = 4
 // decided the first verdict -- a floor would be a second bound the plan never wrote, and an
 // absolute minimum would make the same plan read differently on a fast host and a slow one.
 const RERUN_TIMEOUT_FACTOR = 2
+// How many second attempts run at once: few enough that a case starved by the layer is not starved
+// again by its neighbours, and enough that a loaded host's timeouts are all answered inside the cap.
+const RERUN_JOBS = 4
 
 // Where a second attempt's record goes, under the run's own directory: the first attempt's logs
 // stay the first attempt's (`rerun/first/`), and a case that ends green on the second attempt is
@@ -8062,15 +8065,14 @@ async function executePlans(plans, options, sharedVars, logDir) {
     drain()
     // A timeout is the one verdict a loaded host can hand a case that did nothing wrong: the child
     // is killed at its bound, and a starved case and a slow one read the same in that kill. So every
-    // case whose bound took it gets one more attempt -- at the end of the run, one at a time, with
-    // twice the bound (`runOneTest` doubles it from `logContext.rerun`).
+    // case whose bound took it gets one more attempt -- at the end of the run, a few at a time
+    // (`RERUN_JOBS`), with twice the bound (`runOneTest` doubles it from `logContext.rerun`).
     //
     // Every other failure -- an exit code, a diagnostic, a verification failure -- has answered its
     // question with its own output and is not re-run.
     //
-    // Serial and after every other case, because a timeout that came from being starved must not be
-    // re-tested beside the same crowd it was starved by. Nothing takes a slot here: there is nothing
-    // left to run beside it, and the verification lane is the only permit still needed.
+    // After every other case, because a timeout that came from being starved must not be re-tested
+    // beside the same crowd it was starved by. A case that runs alone in the layer runs alone here.
     //
     // The second attempt is judged by `runOneTest` -- the same assertions, the same normalizers, the
     // same CPU-budget and timeout-margin rules -- so the re-run decides exactly what the first
@@ -8079,11 +8081,19 @@ async function executePlans(plans, options, sharedVars, logDir) {
     clearInterval(capTimer)
     // The cases compared with one of them come after all of them: each reads its reference's second attempt.
     const rerunPending = entries.filter((entry) => entry.rerunPending === true)
-    const rerunWaiting = [
-        ...rerunPending.filter((entry) => entry.outcome.result.timedOut === true),
-        ...rerunPending.filter((entry) => entry.outcome.result.timedOut !== true),
+    const rerunWaves = [
+        rerunPending.filter((entry) => entry.outcome.result.timedOut === true),
+        rerunPending.filter((entry) => entry.outcome.result.timedOut !== true),
     ]
-    for (const entry of rerunWaiting) {
+    // A plan header for a case whose plan's block is already above: the line is printed where the
+    // second attempt ended, and a bare case name at the end of a multi-plan run would not say which
+    // plan it belongs to. Printed only when the plan changes.
+    const rerunHeader = (plan) => {
+        if (plan === printedPlan) return
+        printPlanHeader(plan)
+        printedPlan = plan
+    }
+    const rerunOne = async (entry) => {
         const { plan, test } = entry
         // The re-runs are test time as well: the clock is read here because the timer is off by now.
         if (cap.tripped || capReached(cap.startedAt, performance.now(), cap.limitMs)) {
@@ -8091,19 +8101,12 @@ async function executePlans(plans, options, sharedVars, logDir) {
             summary.fail += 1
             if (entry.outcome.result.timedOut) summary.timedOut += 1
             else if (entry.outcome.result.signal) summary.crashed += 1
+            rerunHeader(plan)
             transcript.caseLine(printStatusLine('fail', test.name))
-            continue
+            return
         }
         const first = entry.outcome.result
         const load = hostLoadReading()
-        // A plan header for a case whose plan's block is already above: the line is printed where
-        // the second attempt happened, and a bare case name at the end of a multi-plan run would
-        // not say which plan it belongs to. Printed only when the plan changes, so a run whose
-        // timeouts all sit in one plan gets one header.
-        if (plan !== printedPlan) {
-            printPlanHeader(plan)
-            printedPlan = plan
-        }
         // A second attempt at a GPU case is still one of our GPU cases on the machine: it waits for
         // the same lock as a first attempt. The lock is taken before the fresh scratch directory, and
         // released when this attempt's process and verification are gone.
@@ -8256,6 +8259,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             if (result.timedOut) summary.timedOut += 1
             else if (result.signal) summary.crashed += 1
         }
+        rerunHeader(plan)
         transcript.caseLine(printStatusLine(status, test.name, rerunNote(status, result, load, first)))
         if (options.listKnownRows) {
             const firstFailure = Array.isArray(outcome.failures) && outcome.failures.length > 0
@@ -8281,6 +8285,14 @@ async function executePlans(plans, options, sharedVars, logDir) {
         completed.set(`${plan.id}/${test.name}`, result)
         completed.set(test.name, result)
         fs.rmSync(scratch, { recursive: true, force: true })
+    }
+    for (const wave of rerunWaves) {
+        const beside = wave.filter((entry) => !isSerial(entry.plan, entry.test))
+        const take = async () => {
+            while (beside.length > 0) await rerunOne(beside.shift())
+        }
+        await Promise.all(Array.from({ length: Math.min(RERUN_JOBS, options.jobs) }, take))
+        for (const entry of wave.filter((one) => isSerial(one.plan, one.test))) await rerunOne(entry)
     }
     // The back end copies the limit left out: cases this reading did not run, so each gets its own
     // `[SKIP]` line here with the reason in the line's own words, and is counted in `skip`. It has to

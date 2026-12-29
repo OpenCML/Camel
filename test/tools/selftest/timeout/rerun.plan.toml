@@ -1,5 +1,5 @@
 # Fixture of test/tools/selftest/run.mjs: a case whose own bound took it gets one more attempt, at
-# the end of the run, alone, with twice the bound.
+# the end of the run, with twice the bound.
 #
 # Three entries, all green: `timeout.compared` is judged against `timeout.then_passes`, whose first attempt was
 # killed, so it is judged again after that case's second attempt. `timeout.normal` is printed where it ran and never re-runs, and

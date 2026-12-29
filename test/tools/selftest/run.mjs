@@ -30,7 +30,7 @@
 //      declare, how many it copies, and how many it leaves out (the line below `[calibration]`);
 //   * a benchmark whose timed pass fails: `--timeit` then reports the failed iteration with no
 //      mean, and the runner reports that failure instead of throwing on the missing metric;
-//   * a case whose own bound took it: the runner re-runs it once at the end, alone, with twice the
+//   * a case whose own bound took it: the runner re-runs it once at the end, with twice the
 //      bound, prints the case's one line with both attempts on it, counts it once in the total and
 //      once in the re-run count, and keeps the first attempt's record under `rerun/first/`;
 //   * the `--changed` mapping: the directory rule and the file rules together (the mirrored
