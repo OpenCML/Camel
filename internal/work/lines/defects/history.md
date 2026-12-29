@@ -2336,3 +2336,6 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-29T14:45+08:00 1123「一」只读回：不是 std::macro 求值次序漏；进入「二」
 - lane-moved-witness：用例流水线（`test/plans/feat/transforms/compositions.plan.toml:6-9`、`src/stdlib/autodiff.cml:36-38`）本来没有 `std::macro`，运行时 grad/jvp 看到 `vjp(g)` 调用并提升 graph=589，是 transpose/PassEffectOrder 墙，不是 1029 的 split 墙也不是同轮次序漏；显式加 `std::macro` 的对照里不再出现 `REINTERP jvp function=vjp::vjp`（出现 `jvp function=g`/`g_backward`、墙变成旧 split 墙——该底 `aeb57eace9` 缺 1029 A）；`macro.cpp:94-144`（116-124 先求值后改写）本例外层 grad 未求值，无竞态——不改 `std::macro`。**1123 实现必须处理无 `std::macro` 的运行期路径**（外层 jvp 见 `vjp` 调用→闭包→成员调用），显式 macro 路径已走到取成员/闭包；等 1029 落点换底后跑 cube/linear 12、`jvp(jvp)`、`g` 捕获外层值。已进「二」：只读 `split.cpp`/`split_internal.h` 与 `vjp` 图后设计递归「函数值→代码/捕获/所在图」解析。
+
+## 2026-12-29T14:50+08:00 1123「二」只读结论：走 (a) 值半重造，等 1029 落点
+- 只传 code 到 `memberCallCaptures`（772–810）仍失败：答案调用 callee 是 `vjp(g)(w)` 的 Call、不是 Bind，`.1` 的 BIND 与捕获在 Vjp 闭包代码图 677 的出口；**定 (a)**＝把 A 的「重造答案调用→split→取 `.1` 线性成员」整段搬到值半、`linV` 作后半捕获端口（transpose 走 Port 分支，不补 call 规则）＝ D-1229-81 落点；不在解析器里另做捕获映射。等 1029 落点换底后实现、读 cube 12 / `jvp(jvp)` / `g` 捕获外层值。
