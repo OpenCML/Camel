@@ -1,0 +1,13 @@
+/**
+ * The same two statements as `unimported_tensor_name_after_use`, in the other order: the
+ * numeric array's `+` reads `tensor` for the operator it resolves and does not make the module's
+ * names visible, so `tensor::zeros` is refused here as well and the two orders agree.
+ */
+func main() sync {
+    let a: int[] = [1, 2, 3]
+    let b: int[] = [4, 5, 6]
+    let z = tensor::zeros::<int>([2, 3])
+    println(z->len())
+    let c = a + b
+    println(c->len())
+}

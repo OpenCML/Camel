@@ -455,3 +455,10 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 开工顺序：state/module.cpp overwriting → effect_analysis 传 modifiers/root → builder_resources 读等所有写＋covered 一处判定 → 内核放宽（appendInput/setSyncInputs/checkSyncEdges/checkSyncChainForks 同一判定；readsOnlyTheWrite 含 RMW/原子更新；链位/链改写/回溯只认链边）；内联/克隆/草稿改接同步前驱不丢；P143③ 内联边只扩同一处判定。1154 后 1155（先跑 sync { q; f() } 看红绿）、1156；1141 等 1114。
 
 ## 2026-12-29T22:02+08:00 关卡 C-1216-1141（9e15e961da）：docs 快车道落 9e15e961da6a（仅 docs/reference/expressions.cn.md +4/-3，第二父 3ecf85f7d44b）；-NoBuild -Check gate-static 13/13 PASS、doc-links 969/969、guards 0
+
+## 2026-12-30T01:54+08:00 关卡 C-1216-1129（8fd5dc9b47）：批 37 落定 8fd5dc9b4715（合 4d3eec4b7c）；四例按没导入拒绝、写没写 import 同路；1089 用例输出不变；冷热编译同判；run10 读数 5432/5404/8/19，NEW 0 对 397，checks 27 run 0 failed。
+
+## 2026-12-30T01:56+08:00 批 37 落定：C-1216-1129 关（8fd5dc9b4715）
+- merge-batch 落 8fd5dc9b4715（parents 479d63c83a 4d3eec4b7c；base 2d9e85a9ac57；builds 1、3383.4 s；total 3799.8 s；build 期间尖动了 11 笔无 build input，重合并后推送）；`git merge-base --is-ancestor 32c9f9387432 8fd5dc9b4715` rc=0。
+- 1129 交回（lane-fmt）：32 文件 +645/−131；四例按没导入拒绝、写没写 import 同路、1089 用例输出不变、冷热编译同判；D-1230-7 一：只解了文档冲突（`docs/internals/modules-units.cn.md`），按旧读数 run10 5432/5404/8/19，NEW 0 对 397，checks 27 run 0 failed。
+- 卡 C-1216-1129 已随落点关（commit=落点）；批 38 = 1164 + 1152 起。

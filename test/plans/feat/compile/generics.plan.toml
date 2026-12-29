@@ -639,11 +639,11 @@ expect_output_contains = ["is '{ name: string }' here (T = string)"]
 
 [[tests]]
 name = "body_error"
-desc = "An error in the body is found at instantiation and reported at its position in the body, with the instance and the call that asked for it. The instances for int and string are fine."
+desc = "An error in the body is found at instantiation and reported at its position in the body, with the instance and the call that asked for it. The instances for int and string are fine; `bool` has no `+`."
 kind = "negative"
 case = "../../../cases/compile/generics/err_body.cml"
 expect_exit = 1
-expect_output_contains = ["SemanticDiag::NoMatchingFunction", "err_body.cml:2:16:", "in the instance 'double<int[1]>' of the generic function 'double' with T = int[1]", "instantiated by the call at 8:19"]
+expect_output_contains = ["SemanticDiag::NoMatchingFunction", "err_body.cml:2:16:", "in the instance 'double<bool>' of the generic function 'double' with T = bool", "instantiated by the call at 8:19"]
 
 [[tests]]
 name = "body_literal"

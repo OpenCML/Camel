@@ -5,5 +5,5 @@ func double::<T>(x: T) => T {
 func main() sync {
     println(double(21))
     println(double('ab'))
-    println(double([1]))
+    println(double(true))
 }

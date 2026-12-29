@@ -236,6 +236,30 @@ bool isOverloadableOperatorGroup(std::string_view group) {
     return false;
 }
 
+bool isNumericArrayOperatorGroup(std::string_view group) {
+    static constexpr std::array<std::string_view, 13> kGroups = {
+        "__add__",
+        "__sub__",
+        "__mul__",
+        "__div__",
+        "__mod__",
+        "__pow__",
+        "__neg__",
+        "__lt__",
+        "__le__",
+        "__gt__",
+        "__ge__",
+        "__strict_eq__",
+        "__strict_neq__",
+    };
+    for (const std::string_view member : kGroups) {
+        if (member == group) {
+            return true;
+        }
+    }
+    return false;
+}
+
 const char *operatorSymbolOf(std::string_view group) {
     // Built from the tables above: the plain forms, the compound assignments (the plain
     // symbol and `=`), and the few names that are not overloadable forms.

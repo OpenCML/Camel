@@ -153,3 +153,57 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["Invalid call to '__add__'", "(i32[2], i16[2])", "the two tensor operands have different element types ('i32' and 'i16')", "no implicit conversion between numeric types"]
+
+[[tests]]
+name = "tensor.array_operators.unimported_tensor_name_after_use"
+desc = "`a + b` on int arrays reads the operator group of `tensor` and nothing else: after the sum `tensor::zeros` is an unresolved name at its own line."
+kind = "negative"
+case = "../../../../cases/modules/tensor/array_operators/unimported_tensor_name_after_use.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
+expect_diagnostic_line = 11
+expect_output_contains = ["Unresolved reference: 'tensor::zeros'"]
+
+[[tests]]
+name = "tensor.array_operators.unimported_tensor_name_before_use"
+desc = "The same two lines in the other order: `tensor::zeros` is refused at its own line before `a + b`, and the later sum does not change the verdict."
+kind = "negative"
+case = "../../../../cases/modules/tensor/array_operators/unimported_tensor_name_before_use.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UnresolvedReference"
+expect_diagnostic_line = 9
+expect_output_contains = ["Unresolved reference: 'tensor::zeros'"]
+
+[[tests]]
+name = "tensor.array_operators.matmul_stays_behind_import"
+desc = "`a + b` reads only the element-wise operator groups: `@` (`__mat__`) is refused on the same arrays after it, with no matching function for the pair."
+kind = "negative"
+case = "../../../../cases/modules/tensor/array_operators/matmul_stays_behind_import.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_line = 12
+expect_output_contains = ["operator '@' is not defined for these operand types", "(float[2, 2], float[2, 2])"]
+
+[[tests]]
+name = "tensor.array_operators.alias_tensor_covers_its_own_names"
+desc = "A program's own `import ... as tensor` keeps `tensor` naming its own module while the numeric array's `+` reads the operator group of the module that declares it; `tensor::scale` resolves in the alias on every back end."
+case = "../../../../cases/modules/tensor/array_operators/alias_tensor_covers_its_own_names.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "sum [5, 7, 9] scale 20\n"
+
+[[tests]]
+name = "tensor.array_operators.alias_tensor_has_no_tensor_names"
+desc = "The same alias program with `tensor::numel`: `tensor` is the program's module, so a name of the tensor library is not exported by it and is refused."
+kind = "negative"
+case = "../../../../cases/modules/tensor/array_operators/alias_tensor_has_no_tensor_names.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ImportNameNotExported"
+expect_diagnostic_line = 14
+expect_output_contains = ["Reference 'tensor::numel' is declared as imported but is not exported by its module."]
