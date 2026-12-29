@@ -83,6 +83,10 @@
  *                           stress directories the tree has); tells a case that left the layer from one that is gone
  *   --cleanup <command>     ends and drops the remote run of {worktree}; used when a job ends abnormally
  *   --publish-command <c>   publishes {sha} to develop from {worktree}
+ *   --daily-all-command <c>  the independent whole-tree daily reading started after a successful publish;
+ *                           {readingTree} is the measured tree and {dir} the job directory; its output goes to
+ *                           <dir>/daily-all.log. It is never awaited and cannot change the publication; an
+ *                           explicit empty string turns the hook off
  *   --publish-worktree <p>  the tree the publish runs in (default: mergeWorktree of the local settings)
  *   --tree-maker <command>  makes a missing tree ({repo}, {tree}, {sha}); the default is
  *                           internal/tools/new-worktree.ps1, which copies the machine-local settings
@@ -117,7 +121,7 @@
  * no such job; the worker 0 no new red, 1 new reds, 2 an error.
  */
 
-import { spawnSync } from './lib/child-process.mjs'
+import { spawn, spawnSync } from './lib/child-process.mjs'
 import { ALLOW_STALE_TOOL_FLAG, guardToolVersion } from './lib/tool-self-version.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -189,6 +193,11 @@ const DEFAULT_TREE_MAKER =
 // What the record's `scope` says of a reading of the whole plan tree.
 const WHOLE_SCOPE = 'test/plans (the whole plan tree)'
 const DEFAULT_PUBLISH = 'git -C "{worktree}" push {remote} {sha}:refs/heads/{develop}'
+// After a successful publish: the independent daily-all script decides by the landed records whether a
+// whole-tree slow reading is due. It is started detached and its output goes to its own log; a script
+// that cannot start costs the promotion one line and nothing else.
+const DEFAULT_DAILY_ALL =
+    'node "{readingTree}/scripts/daily-all.mjs" --worktree "{readingTree}" --tip "{sha}" --remote "{remote}" --log-dir "{dir}/daily-all"'
 
 /** One line naming the cases taken in as known, the first few and the total. */
 function knownNamesLine(names, shown = 10) {
@@ -320,7 +329,7 @@ function parseArgs(argv) {
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
         'layer-timeout', 'short-timeout', 'list-cases-command', 'approved-by', 'unread',
-        'reread-command', 'rerun-alone-command', 'promotion', 'compile-command',
+        'reread-command', 'rerun-alone-command', 'promotion', 'compile-command', 'daily-all-command',
     ])
     const bare = new Set(['publish', 'no-fetch', 'json', ALLOW_STALE_TOOL_FLAG.slice(2)])
     for (let i = 0; i < argv.length; i += 1) {
@@ -908,6 +917,8 @@ async function doStart(flags) {
             compile: flags['compile-command'] || DEFAULT_COMPILE,
             cleanup: flags.cleanup === undefined ? DEFAULT_CLEANUP : flags.cleanup,
             publishCommand: flags['publish-command'] || DEFAULT_PUBLISH,
+            // The independent whole-tree daily reading, started only after a successful publish; `--daily-all-command ''` turns it off.
+            dailyAllCommand: flags['daily-all-command'] === undefined ? DEFAULT_DAILY_ALL : flags['daily-all-command'],
             publishWorktree: flags['publish-worktree'] || null,
             treeMaker: flags['tree-maker'] || DEFAULT_TREE_MAKER,
             reports: flags.reports || 'internal/reports',
@@ -2592,7 +2603,7 @@ async function runWorker(flags) {
     // test/results/fetched/<run>/; the layer run's file is the one written since it started.
     let summaryFile = null
     let hostName = null
-    const values = { worktree: tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
+    const values = { worktree: tree, readingTree: tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
 
     try {
         // ---- tree
@@ -2763,6 +2774,45 @@ function remoteDevelop(config, repo) {
 function notFastForward(config, repo, developBefore, tip) {
     if (!developBefore || git(repo, ['merge-base', '--is-ancestor', developBefore, tip], { allowFailure: true }) !== null) return null
     return `${config.remote}/${config.develop} (${developBefore.slice(0, 9)}) is not an ancestor of the measured commit ${tip.slice(0, 12)}, so the publish would not be a fast-forward`
+}
+
+/**
+ * Starts the independent daily-all script after a successful publish. It is detached with its own log
+ * under the job directory and is never awaited: a script that is not there, or cannot start, writes
+ * one line to the job log and leaves the publication exactly as it was.
+ */
+function startDailyAll({ config, dir, repo, tip, values }) {
+    // An older job's config predates the hook: undefined means the default, and only an explicit empty
+    // string turns it off.
+    const template = config.dailyAllCommand === undefined ? DEFAULT_DAILY_ALL : config.dailyAllCommand
+    if (!template) return
+    const command = fill(template, { ...values, sha: tip, dir, repo })
+    try {
+        const [program, ...args] = splitCommand(command)
+        if (!program) throw new Error('the daily-all command is empty')
+        const logFile = path.join(dir, 'daily-all.log')
+        const fd = fs.openSync(logFile, 'a')
+        const child = spawn(program, args, {
+            cwd: values.readingTree || repo,
+            env: process.env,
+            detached: true,
+            stdio: ['ignore', fd, fd],
+            windowsHide: true,
+        })
+        let complained = false
+        child.on('error', (error) => {
+            complained = true
+            appendLog(dir, `[daily-all] could not start: ${error.message}`)
+        })
+        child.on('exit', (code) => {
+            if (code !== 0 && code !== null && !complained) appendLog(dir, `[daily-all] ended with exit ${code}; its output is in ${logFile}`)
+        })
+        child.unref()
+        fs.closeSync(fd)
+        appendLog(dir, `[daily-all] started after publish of ${tip.slice(0, 12)}; its output is in ${logFile}`)
+    } catch (error) {
+        appendLog(dir, `[daily-all] could not start: ${error.message}`)
+    }
 }
 
 /**
@@ -3023,6 +3073,9 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
     // Said only once the publish has happened: the commit that carries the deletion is the one that
     // just landed, so a line here is a deletion the tree will see, not one a tree dropped on the floor.
     for (const number of retired) appendLog(dir, `retention: dropped promotion ${number} (${RETENTION_KEEP} kept)`)
+    // The daily whole-tree reading follows a published promotion, in its own detached run: this hook is
+    // after the publication is complete, and nothing it does can change the verdict or the exit code.
+    startDailyAll({ config, dir, repo, tip, values })
 }
 
 /**
@@ -3231,7 +3284,7 @@ async function publishLater(flags) {
                 JSON.stringify({ ...record, ...(job.compile ? { compile: job.compile } : {}), ...publishRecordFields({ config, tip, developBefore, cardsReadAt, cardJudgement: publishCardJudgement, publishedBy: 'promote.mjs publish, after the measurement' }) }, null, 2) + '\n',
             )
             const children = new Children(dir)
-            const values = { worktree: job.paths.tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
+            const values = { worktree: job.paths.tree, readingTree: job.paths.tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
             const setPhase = (phase) => appendLog(dir, `[publish] ${phase}`)
             try {
                 await publish({

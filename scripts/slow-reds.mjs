@@ -17,10 +17,11 @@
 //   node scripts/slow-reds.mjs --from <summary.json>
 //
 // `--from` is required and names the run's `summary.json`; no run is picked by its age. A full
-// two-layer pass is made by hand through `internal/tools/camel-remote.ps1` (the only entry that
-// reaches the build host) with the whole plan tree at `--tier fast,slow --jobs 8`, and its summary is
-// read here. The pass costs half an hour of the build host that the merge gate and the promotions are
-// also waiting for, so this script is not wired into a hook, a timer, the gate or a promotion.
+// whole-tree pass is made by `scripts/daily-all.mjs` after a publish, or by hand through
+// `internal/tools/camel-remote.ps1` (the only entry that reaches the build host) with the whole plan
+// tree, and its summary is read here. The pass costs half an hour of the build host that the merge
+// gate and the promotions are also waiting for, so nothing else starts it: not a hook, a timer or the
+// gate.
 //
 // The table is the slow layer's baseline in the sense `scripts/lib/known-reds.mjs` reads: it is named
 // `<date>-daily-all-<sha10>-reds.tsv` and sits beside `<date>-daily-all-<sha10>.record.json`, whose
@@ -45,19 +46,24 @@
 //     the card of its case) is in the family of that card's item;
 //   * a case with no card is in the family of its plan id.
 //
-// The header is four lines and a column line, so the file can be read without this script:
+// The header is four lines and a column line, and a summary that carries the daily reading's pass lines
+// puts them between "approved by" and the failed count, so a table merged from two runs says so without
+// this script:
 //
 //   # tree: merge of <branch sha> onto <integration sha> (or `tree <sha>, <mode>` when the reading
 //     has no base) | <date> | host <hostname> | -Jobs 8 |
 //     tier fast,slow | wall_ms <n> | run <run id> | build <release|debug|profile>
 //   # approved by: <dispatch id> (or `(not recorded)`)
+//   # two-pass reading ... (when the daily reading merged two runs)
 //   # <n> failed in this layer; class: assertion <n>, exit <n>, signal <n>, timeout <n>
 //   # family: <family> <n>, ...
 //   # plan	test	class	evidence	family	tier
 //
-// and, below the rows, one commented section holds what the previous table did not have. "New" means
-// new in this reading and not in the previous one: the entries the previous file did not name. The
-// first table has nothing to compare against and says so instead.
+// and, below the rows, commented sections hold what changed against the previous table: "new" means
+// new in this reading and not in the previous one, and "turned green" means in the previous table and
+// not in this one. The first table has nothing to compare against and says so instead. The record
+// beside the table carries `new_reds` / `new_red_names` and `turned_green` / `turned_green_names` in
+// the same reading, so the watch can name a new slow red without opening the table.
 //
 //   node scripts/slow-reds.mjs --from <summary.json> --previous <older table>
 //
@@ -186,9 +192,10 @@ function comparisonOf(selection, previousFile) {
         : { with: name, comparable: false, why: `not the same selection as ${name}: ${diff.join('; ')}` }
 }
 
-function recordOf(summary, rows, runFile, args, host, selection, comparison, tableName, date) {
+function recordOf(summary, rows, runFile, args, host, selection, comparison, tableName, date, compared = null) {
     const reading = summary.reading_record || {}
     const tree = reading.commit || reading.tree || null
+    const names = (list) => list.map((row) => `${row.plan}\t${row.test}`)
     return {
         kind: 'daily-all',
         date,
@@ -213,6 +220,14 @@ function recordOf(summary, rows, runFile, args, host, selection, comparison, tab
         red_table_rows: rows.length,
         families: Object.fromEntries(countBy(rows, 'family')),
         comparison,
+        ...(compared === null ? {} : {
+            new_reds: compared.newReds.length,
+            new_red_names: names(compared.newReds),
+            turned_green: compared.turnedGreen.length,
+            turned_green_names: names(compared.turnedGreen),
+        }),
+        ...(Array.isArray(summary.passes) ? { passes: summary.passes } : {}),
+        ...(Array.isArray(summary.unrun_after_second_run) ? { unrun_after_second_run: summary.unrun_after_second_run } : {}),
     }
 }
 
@@ -311,6 +326,7 @@ function header(summary, rows, runFile, args, host, cards) {
         `tier ${summary.tier} | wall_ms ${Math.round(summary.wall_ms)} | ` +
         `run ${runIdOf(runFile) || '(unnamed)'} | build ${summary.build}`)
     lines.push(`# approved by: ${summary.approved_by || '(not recorded)'}`)
+    for (const line of Array.isArray(summary.pass_lines) ? summary.pass_lines : []) lines.push(String(line))
     lines.push(`# ${rows.length} failed in this layer; class: ` +
         countBy(rows, 'class').map(([k, n]) => `${k} ${n}`).join(', '))
     lines.push('# family: ' + countBy(rows, 'family').map(([k, n]) => `${k} ${n}`).join(', '))
@@ -341,24 +357,37 @@ function newestTable(dir, notThis) {
     return tables.length ? tables[0] : ''
 }
 
-function render(summary, rows, runFile, args, host, cards, previousFile) {
+function compareRows(rows, previousFile) {
+    const prev = previousRows(previousFile)
+    if (!previousFile || prev.length === 0) return null
+    const known = new Set(prev.map((p) => `${p.plan}\t${p.test}`))
+    const current = new Set(rows.map((r) => `${r.plan}\t${r.test}`))
+    return {
+        newReds: rows.filter((r) => !known.has(`${r.plan}\t${r.test}`)),
+        turnedGreen: prev.filter((p) => !current.has(`${p.plan}\t${p.test}`)),
+    }
+}
+
+function render(summary, rows, runFile, args, host, cards, previousFile, compared) {
     const out = header(summary, rows, runFile, args, host, cards)
     for (const r of rows) {
         out.push([r.plan, r.test, r.class, r.evidence, r.family, r.tier].join('\t'))
     }
-    const prev = previousRows(previousFile)
     out.push('')
-    if (!previousFile || prev.length === 0) {
+    if (!previousFile || !compared) {
         out.push('# new since the previous table: none to compare -- this is the first table of this layer')
         return out.join('\n') + '\n'
     }
-    const known = new Set(prev.map((p) => `${p.plan}\t${p.test}`))
-    const fresh = rows.filter((r) => !known.has(`${r.plan}\t${r.test}`))
+    const fresh = compared.newReds
     const owned = new Map(knownByCardOf(fresh.map((r) => `${r.plan}\t${r.test}`), cards.cardOfCase, cards.isBackEndName)
         .knownByCard.map((k) => [k.case, k.card]))
     out.push(`# new since ${path.basename(previousFile)}: ${fresh.length} of ${rows.length}`)
     for (const r of fresh) {
         out.push(['# new', r.plan, r.test, r.class, r.evidence, r.family, owned.get(`${r.plan} ${r.test}`) || '-'].join('\t'))
+    }
+    out.push(`# turned green since ${path.basename(previousFile)}: ${compared.turnedGreen.length}`)
+    for (const r of compared.turnedGreen) {
+        out.push(['# turned-green', r.plan, r.test].join('\t'))
     }
     return out.join('\n') + '\n'
 }
@@ -399,9 +428,10 @@ async function main() {
         : newestTable(path.dirname(outFile), outFile)
     const selection = selectionOf(summary)
     const comparison = comparisonOf(selection, previous)
+    const compared = compareRows(rows, previous)
     const recordText = JSON.stringify(
-        recordOf(summary, rows, runFile, args, host, selection, comparison, path.basename(outFile), date), null, 2) + '\n'
-    const text = render(summary, rows, runFile, args, host, cards, previous)
+        recordOf(summary, rows, runFile, args, host, selection, comparison, path.basename(outFile), date, compared), null, 2) + '\n'
+    const text = render(summary, rows, runFile, args, host, cards, previous, compared)
     if (args.print) {
         process.stdout.write(text)
         return 0
