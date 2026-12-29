@@ -425,7 +425,7 @@ expect_stdout_exact = "local-lib\n"
 
 [[tests]]
 name = "imports.d6_rgir_port_names"
-desc = "The capture port is named by the captured name and the parameter by its own (the capture had the parameter's name and the parameter none). The parameter's port also carries the position the parameter is written at, so what is said about a parameter has somewhere to point."
+desc = "The capture port is named by the captured name and the parameter by its own (the capture had the parameter's name and the parameter none). The capture is a closure port of the graph; the parameter is a port of the graph's ARGS. The parameter's port also carries the position the parameter is written at, so what is said about a parameter has somewhere to point."
 case = "../../../cases/compile/module_imports/d4_cpp_literal.cml"
 args = ["${case}", "std::gir", "std::nop"]
 verify_script = """
@@ -438,35 +438,58 @@ const field = (line, key) => {
   const end = line.indexOf('"', start)
   return end < 0 ? null : line.slice(start, end)
 }
-const ports = lines.filter((line) => line.includes('type="PORT"') && /^N[0-9]+ /.test(line))
+const nodes = []
+const stack = []
+for (const line of lines) {
+  if (/^subgraph cluster_\w+ \{$/.test(line)) {
+    stack.push({ label: null })
+    continue
+  }
+  const group = line.match(/^label="([^"]*)";$/)
+  if (group && stack.length) {
+    stack[stack.length - 1].label = group[1]
+    continue
+  }
+  if (line === '}') {
+    stack.pop()
+    continue
+  }
+  const n = line.match(/^([A-Z][0-9A-Z]+) \[label="([^"]*)", type="([^"]+)"/)
+  if (n) nodes.push({ id: n[1], label: n[2], type: n[3], raw: line, graph: stack.length ? stack[stack.length - 1].label : null })
+}
+// A graph's ports are the nodes inside its subgraph, in both port kinds: an ordinary parameter
+// (`PORT`) and a capture (`CLOSURE_PORT`).
+const ports = nodes.filter((n) => n.graph === 'add_k' && (n.type === 'PORT' || n.type === 'CLOSURE_PORT'))
 const port = (label) => {
-  const found = ports.filter((line) => field(line, 'label') === label)
-  assert(found.length === 1, `expected one port labelled ${label}, got ${found.length}`)
+  const found = ports.filter((n) => n.label === label)
+  assert(found.length === 1, `expected one port labelled ${label} in add_k, got ${found.length}`)
   return found[0]
 }
 const capture = port('k')
 const parameter = port('x')
-assert(field(capture, 'param_name') === 'k', `the capture port must be named by the captured name: ${capture}`)
-assert(field(capture, 'param_kind') === 'capture', `the capture port must say it is a capture: ${capture}`)
-assert(field(capture, 'param_index') === '0', `the capture port must carry index 0: ${capture}`)
-assert(field(capture, 'value_type') === 'int', `the capture port must keep the captured type: ${capture}`)
-assert(field(parameter, 'param_name') === 'x', `the parameter port must be named by its own name: ${parameter}`)
-assert(field(parameter, 'param_kind') === 'normal', `the parameter port must say it is a normal parameter: ${parameter}`)
-assert(field(parameter, 'param_index') === '0', `the parameter port must carry index 0: ${parameter}`)
-assert(field(parameter, 'value_type') === 'int', `the parameter port must keep its type: ${parameter}`)
-assert(/[, ]origin=[0-9]+/.test(parameter), `the parameter port must carry an origin: ${parameter}`)
-const span = field(parameter, 'span')
-assert(span !== null && /^[0-9]+:[0-9]+-[0-9]+:[0-9]+$/.test(span), `the parameter port must carry the source position it is written at: ${parameter}`)
+assert(capture.type === 'CLOSURE_PORT', `the capture port must be a closure port: ${capture.raw}`)
+assert(parameter.type === 'PORT', `the parameter port must be an ordinary port: ${parameter.raw}`)
+assert(field(capture.raw, 'param_name') === 'k', `the capture port must be named by the captured name: ${capture.raw}`)
+assert(field(capture.raw, 'param_kind') === 'capture', `the capture port must say it is a capture: ${capture.raw}`)
+assert(field(capture.raw, 'param_index') === '0', `the capture port must carry index 0: ${capture.raw}`)
+assert(field(capture.raw, 'value_type') === 'int', `the capture port must keep the captured type: ${capture.raw}`)
+assert(field(parameter.raw, 'param_name') === 'x', `the parameter port must be named by its own name: ${parameter.raw}`)
+assert(field(parameter.raw, 'param_kind') === 'normal', `the parameter port must say it is a normal parameter: ${parameter.raw}`)
+assert(field(parameter.raw, 'param_index') === '0', `the parameter port must carry index 0: ${parameter.raw}`)
+assert(field(parameter.raw, 'value_type') === 'int', `the parameter port must keep its type: ${parameter.raw}`)
+assert(/[, ]origin=[0-9]+/.test(parameter.raw), `the parameter port must carry an origin: ${parameter.raw}`)
+const span = field(parameter.raw, 'span')
+assert(span !== null && /^[0-9]+:[0-9]+-[0-9]+:[0-9]+$/.test(span), `the parameter port must carry the source position it is written at: ${parameter.raw}`)
 const source = (line) => line.slice(0, line.indexOf(' -> '))
-const edge = (target, kind) => {
-  const found = lines.filter((line) => line.includes(` -> ${target} [`) && line.includes(`type="${kind}"`) && field(line, 'label') === '0')
-  assert(found.length === 1, `expected one ${kind} edge to ${target}, got ${found.length}`)
-  return found[0]
-}
-const capId = capture.slice(0, capture.indexOf(' '))
-const paramId = parameter.slice(0, parameter.indexOf(' '))
-const withEdge = edge(capId, 'WITH_PORT')
-const normEdge = edge(paramId, 'NORM_PORT')
-assert(source(withEdge) === source(normEdge), `both port edges must leave the same function node: ${withEdge} / ${normEdge}`)
+const portEdges = (target) => lines.filter((line) => line.includes(` -> ${target} [`) && field(line, 'label') === '0' && /type="[A-Z_]*PORT"/.test(line))
+const args = nodes.find((n) => n.graph === 'add_k' && n.type === 'ARGS')
+assert(args, 'add_k has no ARGS node')
+const normEdges = portEdges(parameter.id)
+assert(normEdges.length === 1, `expected one NORM_PORT edge to the parameter, got ${normEdges.length}`)
+assert(source(normEdges[0]) === args.id, `the parameter's port edge must leave add_k's ARGS: ${normEdges[0]}`)
+// A capture is the graph's own capture port now, not one of its ARGS's context-parameter edges.
+assert(capture.graph === parameter.graph, `the capture and the parameter must be ports of one graph: ${capture.graph} / ${parameter.graph}`)
+const captureEdges = portEdges(capture.id)
+assert(captureEdges.length === 0, `the capture must not be an ARGS port edge: ${captureEdges.join(' / ')}`)
 }
 """
