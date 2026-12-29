@@ -1300,3 +1300,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 订正上节：394 的 32 条新红里 28 条是读数工具毛病——超时用例应再跑一次再判，重跑原一条一条排队、跑完 46 条即撞 30 分钟上限，剩 18 条没重跑就记红（record `timeouts_rerun` green 46、`host_fate.hung` 18）；另 10 条 autodiff 断言红是拿首遍超时的残缺输出去比、参照重跑绿了却没再比。真红＝1145×2＋1146×2（4 条 exit）＋graph_facts（1144→1134），均有卡；394 表里 28 条假红不当缺陷派。
 - 修在 fsh-dev：`5124d177ab`「second attempts of timed-out cases run four at a time」，同枝还有带调试信息编译不占 0 号位那笔；令 seat-1 快车道合 fsh-dev 头 `385a0896e7`；**397 起跑前核钉尖含 `5124d177ab`**（`git merge-base --is-ancestor` rc 0）。397 若仍有超上限没重跑的，条数单列报决策者、不算新缺陷。
 - 1087 占 slot 2 不追：编译后的检查要读那棵构建树，本来就该占着。
+## 2026-12-29T19:00+08:00 D-1229-149：编译位不再被附带检查占着；按 1149→1145→1108→1133→1114→1123→1110→1116 排位（撤队重排）
+- 决策者更正：1087/1129 编完后的附带检查（autodiff-parity/node-kind-switch/layer-symbols）占编译位一小时、八条车道等位，是工具的错；fsh-dev 改：autodiff-parity 不占位、不进 -Check all（改了导数库才点名跑），只报数的两项位上最多 10 分钟、到点报没读到，clang-syntax 照旧判红。
+- 我办的：杀叶子 `node scripts/autodiff-parity.mjs`（pid 3795092，1129 的检查；1129 已放 slot 1 转 test 槽 2 跑 plan；1087 的该检查早已 exit 0 findings=7）；撤 1100（fn-values-r2 8340）与 1134 的 -Changed（fn-values-26728，在 6333e3a38d 上含 1134 栈；nvm-residual 18:41 已重起，排第 2）；1149 拿 slot 1（18:43:37 起编，run 11268），1145 排第 2；1108 在 slot 2；撤 1114 重起（19980）让 1133 排前，余下 1123→1110→1116 等点名；1116 的 run 14052 18:47 抢到 slot 1 后 18:50 被撤（首撤因 stale tool 被拒）、自行重起那趟又被 stale tool 拒、未入队。
+- 1123/1110 裁[defects]：1123 先看实测（删 A 后数值全对收 (a)，否则 skeleton 6.1 额外实参、值半不读切向）；两枝 split 里只留一份解析函数值的函数，后落用先落（1123 的 `functionLiftOperandOf`/`ResolveFunctionValue`/`resolveMemberFunction`）。
+- 1143 快车道落 `7496102ce2`（no compile，19 文件，第二父 689a3e687a rc=0）；fsh-dev 又落 `0bc5769dd2`；批 28 仍在 slot 3 编（18:12 起；18:46 日志 [720/864]）。

@@ -2357,3 +2357,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-29T15:31+08:00 关卡 C-1216-1126（06143fdbe1）：examples 两例（accuracy.cml 三处 f32/取整/`sum<0,true>`、fibs.cml `() => int`）对现行编译器不再失配，examples.plan 收上（golden+AST 同笔）；检查器/语言规则未改；读数 accuracy 四后端 4/4、fibs RunCamel exit 0；-Changed 11404/6599/33 对 392 表 NEW 3＝1084 三条（现挂 1132/1134，本卡 0 新红）；规则 29/30 已列；guards/AST/traces 0；快车道 lane tip `9bfc69d08c`（5 文件 +66/−24）落 `06143fdbe1`。
 
 ## 2026-12-29T18:07+08:00 关卡 C-1216-1029（13f8359e9f）：批 27 落 13f8359e9f；A-only 交回：-Changed NEW 0 对 391/392、slow 24 22/0/2；grad_vjp_g_cube_scalar 四后端读数与拒句摘净见 defects/history 15:10。
+
+## 2026-12-29T19:00+08:00 D-1229-149[defects]：1123 先看实测；1123/1110 共用一份解析函数值；958 非缺规则
+- 1123：删后向 A 块后 `grad_vjp_g_cube_scalar` 四后端 12.0/−6.0 全对且无 wall → 收 (a)；丢方向 → 按 skeleton 6.1 把捕获与方向作额外实参、值半不读切向。跑本地当前树（删 A＋resolver＋cube/linear 正期望），不跑 17:23 旧快照。
+- 1123 与 1110 的 split 里解析函数值只留一份：谁先落谁的那份成标准，后落者 rebase 后删自己那份（1123 的公共 resolver 名为 `functionLiftOperandOf`/`ResolveFunctionValue`/`resolveMemberFunction`）。
+- 958（lane-rule-engine-b 只读）：非缺规则——`jvp_pick_at` 已在 jvp.cml:1476，断在 `linear_read` 把开放秩 `T[...]` 结果交 `pick_at`；按设计原则 7.4 在四个数分支 `as T[]`（取旧 `wip/958-jvp-pick-at` @0de32b8051 hunk），新例 `pick_at_open_rank_under_a_second_lift.cml` 四后端；不新增/放宽规则；grad_vjp_g_linear 的 known_fail 摘除等 1123 落点后收。
