@@ -7089,9 +7089,11 @@ if command -v ccache >/dev/null 2>&1; then
     # Twenty gigabytes hold about two configurations of the tree, so lanes on different bases evict
     # each other and a build in a fresh checkout compiles from scratch. Forty is taken when the disk
     # under the cache has twice that free; otherwise the old bound stays, so the cache never fills it.
+    # The directory and the bound are this run's own: a bare ccache -s reads the user's default cache
+    # with the default bound, which is neither the cache this run fills nor the size it keeps it to.
     ccache_free_kb=`$(df -Pk "`$HOME" 2>/dev/null | awk 'NR == 2 { print `$4 }')
     if [ "`${ccache_free_kb:-0}" -gt 83886080 ]; then export CCACHE_MAXSIZE=40G; else export CCACHE_MAXSIZE=20G; fi
-    echo "[camel-remote] ccache: `$(ccache --version | head -1), bound `$CCACHE_MAXSIZE"
+    echo "[camel-remote] ccache: `$(ccache --version | head -1), cache `$CCACHE_DIR, bound `$CCACHE_MAXSIZE"
 fi
 phase_mark ccache
 # The split the plan runner prints: unless a build runs below, this run built nothing.
@@ -8283,9 +8285,10 @@ build_started_s=`$(date +%s)
 # The build slot is not given back on this line: the run that takes it empties the slot's tree, and
     # the stamps, the kept copy and the tree-state check below still read it. It goes back once this
     # run has moved to its checkout and the kept install (see "the plan reads the kept install").
-    # Whether the cache carried this build: its hit rate, size and evictions, on one line.
+    # Whether the cache carried this build: its hit rate, size and evictions on one line, naming the
+    # directory they came from.
     if [ "`${CAMEL_USE_CCACHE:-}" = 1 ]; then
-        echo "[camel-remote] ccache after build: `$(ccache -s 2>/dev/null | grep -iE 'hits|cache size|cleanups' | tr -s ' ' | paste -sd ';' -)"
+        echo "[camel-remote] ccache after build (cache `${CCACHE_DIR:-}): `$(ccache -s 2>/dev/null | grep -iE 'hits|cache size|cleanups' | tr -s ' ' | paste -sd ';' -)"
     fi
     # Captured so the number of steps this build ran can be read here. Zero steps on a clean tree is
     # "nothing to rebuild": the tree is already the latest, and the install below it is this tree's
