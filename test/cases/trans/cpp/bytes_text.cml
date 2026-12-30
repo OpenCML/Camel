@@ -1,0 +1,17 @@
+/**
+ * A numeric `u8[]` prints as an array (`[9, 8, 11]`) while a `Bytes` keeps the byte text of its
+ * own (`Bytes[61 62 63]`); the length, concatenation, equality and conversions of a `Bytes` are
+ * the interpreter's. `agree_with_fvm` compares the lines below with std::fvm byte for byte.
+ */
+
+import bytes
+
+func main() sync {
+    let values: u8[3] = [9, 8, 11]
+    let raw = bytes::encode('abc')
+    let more = bytes::from_array([65, 66])
+    println('u8', values)
+    println('Bytes', raw, more, raw + more, len(raw + more), raw == bytes::encode('abc'))
+    println('values', bytes::to_array(raw + more))
+    println('text', bytes::decode(raw + more) !! '')
+}

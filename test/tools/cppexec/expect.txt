@@ -23,6 +23,9 @@ test/cases/trans/cpp/math_sqrt_domain.cml
 # included: the standalone helpers of camel/standalone/array.h compute the same values the tensor
 # module's kernels do, and the program links neither the module nor the bridge.
 test/cases/trans/cpp/integer_array_operators.cml
+# A numeric `u8[]` prints as an array while a `Bytes` keeps the byte text of its own; the same
+# `Bytes`'s length, concatenation, equality and conversions agree with the interpreter.
+test/cases/trans/cpp/bytes_text.cml
 
 # Values and their text.
 test/cases/linear/loops/iterate_string.cml

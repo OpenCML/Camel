@@ -6388,6 +6388,7 @@ b4ae013e36b77c0d ok test/cases/trans/compositions/pullback_of_a_sum_of_squares.c
 822833dee3105bdc ok test/cases/trans/cpp/arg_axis_rank.cml
 a359d888499691ed ok test/cases/trans/cpp/array_compare.cml
 8aa33c2f68ac3385 ok test/cases/trans/cpp/bit_ops.cml
+3ae1ab8336a44a8c ok test/cases/trans/cpp/bytes_text.cml
 f3647b133820b56e ok test/cases/trans/cpp/cast_shape_fault.cml
 4e53bee456806d2b ok test/cases/trans/cpp/cast_shape_holds.cml
 691c9ed00062e41c ok test/cases/trans/cpp/complex_scalar.cml
