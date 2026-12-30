@@ -19,15 +19,18 @@ import { conv2d, sgd } from nn
 import { load_npy, set_num_threads, mean } from tensor
 import { now } from time
 
-func lin(x: f32[...], w: f32[...]) => float {
+with <w: f32[...]>
+func lin(x: f32[...]) => float {
     return float(mean(x @ w))
 }
 
-func conv_s1_p2(x: f32[...], w: f32[...], b: f32[...]) => float {
+with <w: f32[...], b: f32[...]>
+func conv_s1_p2(x: f32[...]) => float {
     return float(mean(conv2d<1, 2>(x, w, b)))
 }
 
-func conv_s1_p0(x: f32[...], w: f32[...], b: f32[...]) => float {
+with <w: f32[...], b: f32[...]>
+func conv_s1_p0(x: f32[...]) => float {
     return float(mean(conv2d<1, 0>(x, w, b)))
 }
 
@@ -55,7 +58,7 @@ func main() sync {
     let w = load_npy::<f32>(dir + '/w.npy')
     if op == 'lin' then sync {
         let step = func () => float {
-            return with_grad(lin)(x, w).0
+            return with_grad(lin)<w>(x).0
         }
         let first = step()
         let warmed = warm(step, int(get_env('CAMEL_BENCH_WARMUP') ?? '') - 1)
@@ -73,9 +76,9 @@ func main() sync {
     } else sync {
         let b = load_npy::<f32>(dir + '/b.npy')
         let step = if op == 'conv_s1_p2' then func () => float {
-            return with_grad(conv_s1_p2)(x, w, b).0
+            return with_grad(conv_s1_p2)<w, b>(x).0
         } else func () => float {
-            return with_grad(conv_s1_p0)(x, w, b).0
+            return with_grad(conv_s1_p0)<w, b>(x).0
         }
         let first = step()
         let warmed = warm(step, int(get_env('CAMEL_BENCH_WARMUP') ?? '') - 1)

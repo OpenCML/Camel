@@ -7,7 +7,7 @@
 //   camel benchmarks/cc/paper-data/training-residual-chain-inproc.cml std::fvm
 import std
 import opt
-import { nodes, graph_of } from graph
+import { nodes } from graph
 import { with_grad } from vjp
 import { sgd, softmax_cross_entropy } from nn
 import { load_npy, relu, sum } from tensor
@@ -28,10 +28,10 @@ func loss(x: f32[...], y: f32[...]) => float {
 /// The step is built once, before the loop; the loop only calls it.
 func train(init: Net, x: f32[...], y: f32[...]) => (Net, float, int) {
     let step = loss->opt::cse->with_grad !! with_grad(loss)
-    return loop p = init, l = 1.0, i = 0 while l > 0.05 && i < 50 do {
+    return (loop p = init, l = 1.0, i = 0 while l > 0.05 && i < 50 do {
         let (l1, g) = step<p>(x, y)
         (sgd(p, g, 0.05), l1, i + 1)
-    }
+    })->last
 }
 
 func main() => int spelling sync {
@@ -43,10 +43,11 @@ func main() => int spelling sync {
     let mac = std::macro
     let o = std::opt
     let afterMacro = mac(train) !! train
-    let macroNodes = len(nodes(graph_of(afterMacro)))
+    let macroNodes = view d = (afterMacro) { len(nodes(d)) }
     let afterOpt = o(afterMacro) !! afterMacro
-    let optNodes = len(nodes(graph_of(afterOpt)))
-    'TRAIN sizes: original={} macro={} opt={}'->format<len(nodes(graph_of(train))), macroNodes, optNodes>->println
+    let optNodes = view d = (afterOpt) { len(nodes(d)) }
+    let trainNodes = view d = (train) { len(nodes(d)) }
+    'TRAIN sizes: original={} macro={} opt={}'->format<trainNodes, macroNodes, optNodes>->println
     let (rp, rl, rs) = afterOpt(init, x, y)
     let (op, ol, os) = train(init, x, y)
     'TRAIN residual steps={} last_loss={} w1_sum={} w2_sum={}'->format<rs, rl, sum(rp.w1), sum(rp.w2)>->println

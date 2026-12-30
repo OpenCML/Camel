@@ -9,7 +9,8 @@
 import { grad } from autodiff
 import { relu, mean, reshape } from tensor
 
-func branchy(x: float) => float {
+with <x: float>
+func branchy() => float {
     return if x > 0.0 then x * x * x else x * x
 }
 
@@ -36,7 +37,7 @@ func loss_s() => float {
 }
 
 func main() sync {
-    let d2_branch = grad(grad(branchy))(2.0)
+    let d2_branch = grad(grad(branchy))<2.0>()
     let d2_mlp = grad(grad(loss_s))<1.0>()
     'd2_branch={} d2_mlp={}'->format<d2_branch, d2_mlp>->println
 }

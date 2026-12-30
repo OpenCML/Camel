@@ -56,7 +56,7 @@ func step(m: Mlp, x: float[...]) => (float, Mlp) {
 func load() => Mlp {
     return {
         w1: reshape<[3, 4]>([0.5, -0.25, 0.75, -1.0, -0.5, 0.25, 0.5, -0.75, 1.0, 0.5, -0.25, -0.25]),
-        b1: zeros::<f32>([4]),
+        b1: zeros::<float>([4]),
         w2: reshape<[4, 4]>([0.4, -0.3, 0.2, 0.1, -0.2, 0.5, -0.4, 0.3, 0.3, 0.1, -0.1, 0.6, -0.5, -0.4, -0.3, -0.2]),
         b2: reshape<[4]>([0.5, 0.5, 0.5, 0.5]),
         w3: reshape<[4, 4]>([0.3, -0.2, 0.1, 0.4, 0.2, 0.5, -0.3, -0.1, -0.4, 0.1, 0.6, 0.2, 0.1, -0.5, 0.3, -0.3]),
@@ -76,7 +76,7 @@ func do_run(m: Mlp) => int sync {
     let dump = get_env('DUMP') ?? ''
     let xa = input_a()
     let xb = reshape<[2, 3]>([-0.5, -0.5, -0.5, -0.5, -0.5, -0.5])
-    let x0 = zeros::<f32>([2, 3])
+    let x0 = zeros::<float>([2, 3])
     save_params(m, dump + '/init')
     save_npy(xa, dump + '/xa.npy')
     save_npy(xb, dump + '/xb.npy')

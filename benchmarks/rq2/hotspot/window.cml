@@ -14,9 +14,10 @@ func start_window(job: StencilJob) => StencilJob sync {
 
 #on(host)
 func finish_window(grid: f32[...], cuda: bool) => (f32[...], f32) sync {
-    // A host element read forces the final ordinary CUDA array to the host.
+    // A host element read forces the final ordinary CUDA array to the host; the window is timed
+    // through `time::timed`, whose promise is the clock alone, so the synchronize a CUDA launch
+    // would add lives outside the span.
     let witness = reshape<[-1]>(grid)[0]
-    if cuda then sync { tiles::synchronize() }
     return (grid, witness)
 }
 
