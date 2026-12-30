@@ -34,3 +34,8 @@ done = "18 个文件直连账归零或逐条记录依据；该条绿；-Changed 
 id = "C-1216-1289"
 do = "graph.h（408 单位）拆法一页：改哪些内联体、预计降到多少、fvm 热路径怎么保证不慢；先交页给决策者，看过再动手（动手另卡）。"
 done = "一页拆法（内联体清单/预计单位数/fvm 热路径保证/风险）交回通道；未动代码。"
+
+[[card]]
+id = "C-1216-1293"
+do = "introspect.cpp:177 用 std::tuple 缺 <tuple>（批 65 的 1249 ff8204a26a 引入；gate-static 的 std includes 在底 1653dea90e 红、a2591540cd 绿）。补 include 使 gate-static 绿。"
+done = "gate-static 红转绿（给原文）；-Changed 对 412 表 NEW 0；树净/底/尖/merge-tree。"
