@@ -59,6 +59,44 @@ std::uint64_t closureRevisionOfGraphs(
 
 } // namespace
 
+std::string Builder::resolvedAmbientName(const std::string &name) const {
+    if (name.empty() || name == "*") {
+        return name;
+    }
+    const size_t colon = name.find(':');
+    if (colon != std::string::npos) {
+        // A clause names a resource of another module through that module (`random::rng`); an
+        // operator record may spell the same resource with one colon (`tensor:threads`). The
+        // reading states the one spelling the clause uses.
+        if (name.compare(colon, 2, "::") == 0) {
+            return name;
+        }
+        return name.substr(0, colon) + "::" + name.substr(colon + 1);
+    }
+    if (camel::core::sem::isStandardResource(name)) {
+        return name;
+    }
+    if (module_ != nullptr) {
+        // A resource the reading module declares is named bare there, the way its own clause and
+        // its operators' records name it. A resource reached through a named import or an imported
+        // namespace is the one the module that declares it names, and that is what a signature
+        // written there states bare.
+        if (module_->resource(name) != nullptr) {
+            return name;
+        }
+        if (const auto source = module_->importedSource(Reference(name))) {
+            return source->first->name() + "::" + source->second.toString();
+        }
+        for (const auto &entry : module_->importedNamespaces()) {
+            const auto &mod = entry.second;
+            if (mod != nullptr && mod->resource(name) != nullptr) {
+                return mod->name() + "::" + name;
+            }
+        }
+    }
+    return name;
+}
+
 runtime::ResourceOwner Builder::resourceOwner() {
     runtime::ResourceOwner owner;
 
@@ -217,6 +255,12 @@ runtime::ResourceOwner Builder::resourceOwner() {
         return out;
     };
 
+    return owner;
+}
+
+runtime::ResourceOwner Builder::resolvingResourceOwner() {
+    runtime::ResourceOwner owner = resourceOwner();
+    owner.ambientName = [this](const std::string &name) { return resolvedAmbientName(name); };
     return owner;
 }
 

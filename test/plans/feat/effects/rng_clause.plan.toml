@@ -1,0 +1,19 @@
+id = "effects.rng_clause"
+order = 994
+tier = "fast"
+tags = ["feat", "effects", "resources", "runtime"]
+desc = "A consumer names the random module's resource through its import binding in a written clause, while the called function's signature and the operator records name that resource as the module that declares it does. The reading resolves the published name in the importing module, so the promise and the body compare as one resource and the declaration is accepted on every back end."
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+expect_exit = 0
+expect_stdout_exact = "true\n"
+
+[[tests]]
+name = "rng_clause.reads_and_writes"
+desc = "`draw` promises `[rng, var rng]` and calls `rand`; the imported name resolves to `random::rng`, the same resource `rand` reaches, so the program prints whether the draw is in range on all four back ends."
+case = "../../../cases/effects/rng_clause/imported_rng.cml"

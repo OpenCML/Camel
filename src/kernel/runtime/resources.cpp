@@ -1879,12 +1879,43 @@ bool regionsMayOverlap(const std::optional<RegionBounds> &a, const std::optional
     return true;
 }
 
+namespace {
+
+/// The name of an ambient resource as the module reading this graph names it. A name with no
+/// binding in that module, or an owner that resolves none, stays as the signature or record
+/// wrote it.
+void resolveAmbientName(const ResourceOwner &owner, sem::Resource &resource) {
+    if (owner.ambientName == nullptr || resource.cls != ResourceClass::Ambient) {
+        return;
+    }
+    resource.name = owner.ambientName(resource.name);
+}
+
+NodeResources resolveAmbientNames(const ResourceOwner &owner, NodeResources read) {
+    for (NodeAccess &access : read.accesses) {
+        resolveAmbientName(owner, access.resource);
+    }
+    for (NodeAccess &access : read.observedReads) {
+        resolveAmbientName(owner, access.resource);
+    }
+    return read;
+}
+
+GraphFootprint resolveAmbientNames(const ResourceOwner &owner, GraphFootprint footprint) {
+    for (sem::ResourceAccess &access : footprint.accesses) {
+        resolveAmbientName(owner, access.resource);
+    }
+    return footprint;
+}
+
+} // namespace
+
 NodeResources
 resourcesOf(const ResourceOwner &owner, const camel::graph::Graph &graph, gc_node_ref_t node) {
     Resolver resolver(owner, [&owner](const camel::graph::Graph *callee) {
         return footprintOf(owner, *callee);
     });
-    return resolver.node(graph, node);
+    return resolveAmbientNames(owner, resolver.node(graph, node));
 }
 
 std::optional<FunctionValueAt> functionValueAt(
@@ -1918,7 +1949,7 @@ std::optional<FunctionValueAt> functionValueAt(
 
 GraphFootprint footprintOf(const ResourceOwner &owner, const camel::graph::Graph &graph) {
     FootprintWalk walk(owner);
-    return walk.run(&graph);
+    return resolveAmbientNames(owner, walk.run(&graph));
 }
 
 GraphFootprint footprintOf(const ResourceOwner &owner, const camel::graph::GraphView &view) {

@@ -443,47 +443,6 @@ void Builder::layRegionWriteEdges() {
     effects().regionWrites().clear();
 }
 
-std::string Builder::canonicalResourceName(const std::string &name) const {
-    if (name.empty() || name == "*") {
-        return name;
-    }
-    const size_t colon = name.find(':');
-    if (colon != std::string::npos) {
-        // A clause names a resource of another module through that module (`random::rng`); a
-        // record may spell the same resource with one colon (`tensor:threads`). One spelling.
-        if (name.compare(colon, 2, "::") == 0) {
-            return name;
-        }
-        return name.substr(0, colon) + "::" + name.substr(colon + 1);
-    }
-    if (camel::core::sem::isStandardResource(name)) {
-        return name;
-    }
-    if (module_ != nullptr) {
-        // A resource this module declares is named bare here, the way its clause and the record of
-        // its own operators name it (resolveAmbientResource, design principles 14.2).
-        if (module_->resource(name) != nullptr) {
-            return name;
-        }
-        if (const auto source = module_->importedSource(Reference(name))) {
-            return source->first->name() + "::" + source->second.toString();
-        }
-        for (const auto &entry : module_->importedNamespaces()) {
-            const auto &mod = entry.second;
-            if (mod != nullptr && mod->resource(name) != nullptr) {
-                return mod->name() + "::" + name;
-            }
-        }
-    }
-    return name;
-}
-
-void Builder::canonicalizeResourceNames(camel::core::sem::ResourceSignature &signature) const {
-    for (auto &use : signature.ambient) {
-        use.name = canonicalResourceName(use.name);
-    }
-}
-
 void Builder::reportResourceViolation(
     const compile_graph_ptr_t &graph, const camel::core::sem::ResourceSignature &promised,
     const camel::core::sem::ResourceSignature &measured, camel::source::origin_id_t noteOrigin,
@@ -507,8 +466,8 @@ void Builder::reportResourceViolation(
                     promised,
                     sem::writes(use.mode),
                     sem::ResourceClass::Ambient,
-                    canonicalResourceName(use.name))) {
-                resource = sem::resourceDisplayName(canonicalResourceName(use.name));
+                    use.name)) {
+                resource = sem::resourceDisplayName(use.name);
                 write    = sem::writes(use.mode);
                 break;
             }
@@ -597,16 +556,16 @@ void Builder::reportResourceViolation(
         if (purePromise && !sem::writes(use.mode)) {
             continue;
         }
-        const std::string name = canonicalResourceName(use.name);
-        const bool promisedUse = std::any_of(
-                                     promised.ambient.begin(),
-                                     promised.ambient.end(),
-                                     [&](const auto &other) {
-                                         return canonicalResourceName(other.name) == name &&
-                                                sem::coversAccess(other.mode, use.mode);
-                                     }) ||
-                                 (promised.anyResource.has_value() &&
-                                  sem::coversAccess(*promised.anyResource, use.mode));
+        const std::string name = use.name;
+        const bool promisedUse =
+            std::any_of(
+                promised.ambient.begin(),
+                promised.ambient.end(),
+                [&](const auto &other) {
+                    return other.name == name && sem::coversAccess(other.mode, use.mode);
+                }) ||
+            (promised.anyResource.has_value() &&
+             sem::coversAccess(*promised.anyResource, use.mode));
         if (!promisedUse && !anyPromised) {
             unnamed.push_back(sem::resourceDisplayName(name));
         }
