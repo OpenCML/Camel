@@ -418,10 +418,7 @@ struct GCEachRef {
     /// LOOP's form. The byte was `reserved0`: it carries a meaning now, and a later meaning of this
     /// record does not take this byte again.
     uint8_t spaceForm = 0;
-    /// One byte the record does not give a meaning: the byte `batched` was, which `vmap` wrote
-    /// for a repetition whose rounds answered rows of a batch. A repetition lifted over a batch
-    /// answers plain rounds -- one `RowsOf<R>` per round, the node's value an array of them -- so
-    /// the byte is a reserved byte again and no later meaning takes it without a ruling.
+    /// A reserved byte; write 0.
     uint8_t reserved1  = 0;
     uint32_t reserved2 = 0;
 };
