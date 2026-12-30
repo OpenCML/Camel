@@ -47,6 +47,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <type_traits>
 #include <vector>
 
 namespace camel::runtime {
@@ -90,6 +91,19 @@ class SequenceFactReader {
     std::function<camel::core::SequenceUse(const GCGraph &)> calleeUse_;
 };
 
+/// Whether the walk was given a table to answer `calleeOf` with. A walk that has none (the test
+/// helper rebuilding the tables of a graph it holds alone) cannot look inside a call: the call is
+/// no reader it can name, rather than a call through an empty function.
+template <typename CalleeOf> inline bool calleeTablePresent(const CalleeOf &calleeOf) {
+    if constexpr (
+        std::is_constructible_v<bool, std::remove_cv_t<std::remove_reference_t<CalleeOf>>>) {
+        return static_cast<bool>(calleeOf);
+    } else {
+        static_cast<void>(calleeOf);
+        return true;
+    }
+}
+
 /// The operator or function call `ref` is, when it reads the sequence `value` as its first normal
 /// input and asks one of the sequence questions. A call that passes the sequence as a default or
 /// capture (a `with` input) is not such a reader: it uses the value as a value. A native reader
@@ -97,7 +111,8 @@ class SequenceFactReader {
 /// (`core.sequenceUse`). `calleeOf(graph, ref)` answers the graph a function call node names: the
 /// Program's table for the reader that has one, the function value's own tables for the reader
 /// that holds a value. `graph` is any graph reader the walk answers for (a frozen graph or a
-/// draft; see the file comment).
+/// draft; see the file comment). A walk without a callee table (`calleeTablePresent`) reads no
+/// function call as a terminal reader.
 template <typename Graph, typename CalleeOf>
 inline camel::core::SequenceUse sequenceQuestionWith(
     const Graph &graph, CalleeOf &&calleeOf, const SequenceFactReader &facts, gc_node_ref_t ref,
@@ -120,7 +135,9 @@ inline camel::core::SequenceUse sequenceQuestionWith(
         return camel::core::OperatorTable::instance().sequenceUseOf(oper);
     }
     if (payload_detail::kindOf(node) == GCNodeKind::Func) {
-        const GCGraph *calleeGraph = calleeOf(graph, ref);
+        // A walk without a callee table (the test helper rebuilding the tables of a graph alone)
+        // has no answer for a call: it is not read as a terminal reader.
+        const GCGraph *calleeGraph = calleeTablePresent(calleeOf) ? calleeOf(graph, ref) : nullptr;
         return calleeGraph != nullptr ? facts.of(*calleeGraph) : camel::core::SequenceUse::None;
     }
     return camel::core::SequenceUse::None;
