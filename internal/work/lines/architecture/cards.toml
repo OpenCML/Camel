@@ -1,4 +1,4 @@
 [[card]]
 id = "C-1216-1213"
-do = "LOOP 改写成 EACH，vmap 过循环（D-1230-65，第二批大；等有界循环那件）：条件＝各轮互不冲突，且各轮不写资源或不会故障且已知终止；判据＝满足与不满足各例；vmap 遇满足条件的 LOOP 能过，其余点名拒绝；先量条件与 vmap 现拒绝点。"
-done = "满足与不满足各例；vmap 遇满足条件 LOOP 过、其余点名拒绝；`-Changed` 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
+do = "D-1230-68 收窄：只做两样——足迹/交换/已知终止三个内置事实（facts.cn.md §3，图、检查器、Camel 面读同一份）；vmap 遇 LOOP 用三事实判一次，满足照 EACH 提升走，不满足保留原拒绝并点名是哪个条件。不做改写与原语。"
+done = "三事实可用且图/检查器/Camel 面同源；vmap 遇满足 LOOP 四后端过（EACH 提升、Collect/Keep、空间不变）；不满足者保留原三句/流句并新点名失败条件；最小例只看 vmap；`-Changed` 对 402/404 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
