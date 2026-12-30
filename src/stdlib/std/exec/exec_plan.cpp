@@ -12,7 +12,6 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/resources.h"
-#include "camel/runtime/slot_table.h"
 #include "camel/runtime/storage_reuse.h"
 #include "camel/runtime/terminal_readers.h"
 
@@ -2108,7 +2107,8 @@ groupChainAt(const ExecPlan &plan, uint32_t r, const ExecPlan::ExecRegion &group
     return chainAt;
 }
 
-void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf) {
+void planStorageReuse(
+    const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &calleeOf, bool withSlotTable) {
     const size_t count = plan.topo.size();
     plan.storageReuseAt.assign(count, StorageReuse::None);
     // The uses of every value first: this walk and the references that come back read one answer
@@ -2877,19 +2877,18 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
     // The new table of the redo (slot-ownership.cn.md), computed beside the old rows and not yet
     // read by a back end: the table and the static check over it are all there is so far. Until a
     // back end runs it, it is computed only where it is read -- a debug build (which checks every
-    // new plan, slot-ownership.cn.md §9), and the sweep (`test::plan_refs`) through
-    // `requestSlotTable` (camel/runtime/slot_table.h). A release program pays nothing for it.
-#ifdef NDEBUG
-    if (slotTableRequested()) {
+    // new plan, slot-ownership.cn.md §9), and the scan passes (`test::plan_refs`,
+    // `test::slot_check_selfcheck`) through `execPlanForScan`. The caller says which plan this is:
+    // the plan fact asks for the rows in a debug build and a release program asks for none.
+    if (withSlotTable) {
         planSlotRows(graph, plan, valueUses, calleeOf);
     }
-#else
-    planSlotRows(graph, plan, valueUses, calleeOf);
+#ifndef NDEBUG
     // Every new plan is checked in a debug build: a table the walk wrote that does not hold its
     // own rows is a defect of the walk, and the sweep would only see it for the programs it
     // compiles. A graph the table refused is not a failure here -- the refusal is the answer it
     // gives.
-    {
+    if (withSlotTable) {
         const ExecPlan::SlotCheck check = plan.checkSlotOwnership(graph);
         if (check.checked && !check.passed) {
             throw std::logic_error(
@@ -2902,7 +2901,6 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
 #endif
     checkLoopBodyRanges(graph, plan);
 }
-
 
 /// The values the graph answers with: the reference the caller takes over when the graph returns.
 ///
@@ -5452,7 +5450,7 @@ namespace {
 /// all the ones that order makes -- there is no second writer of any of them.
 std::unique_ptr<ExecPlan> buildPlanInOrder(
     const GCGraph &graph, const CalleeGraphOf &calleeOf, const CalleeSequenceUseOf &sequenceUseOf,
-    const std::vector<gc_node_ref_t> &order) {
+    const std::vector<gc_node_ref_t> &order, bool withSlotTable) {
     // The helpers of graph_runtime_support read the graph through its const interface only.
     auto *mutableGraph = const_cast<GCGraph *>(&graph);
     auto plan          = std::make_unique<ExecPlan>();
@@ -5726,7 +5724,7 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
     // The storage plan and the references that come back are one walk
     // (the last use is computed by the storage walk, not written twice), so the second
     // table is filled from inside the first and has no call of its own here.
-    planStorageReuse(graph, *plan, calleeOf);
+    planStorageReuse(graph, *plan, calleeOf, withSlotTable);
     // The graph's LOOP nodes, as one fact of the plan: the bytecode hand-off asks the plan instead
     // of walking the nodes (handoff.cpp). `loops` is not that fact -- it holds the repetitions the
     // region model covers, and a guard record is a LOOP node it leaves out -- so this asks the
@@ -5749,10 +5747,34 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
 
 } // namespace
 
+namespace {
+
+/// The two hooks a plan asks across a call, read off the access its fact is computed with: which
+/// graph a callee node names (`GraphAccess::callee`), and what a callee's result asks of its
+/// sequence parameter (`GraphAccess::sequenceUse`).
+CalleeGraphOf calleeGraphOf(const facts::GraphAccess &access) {
+    return [&access](const GCGraph &graph, gc_node_ref_t call) -> const GCGraph * {
+        if (!access.callee) {
+            return nullptr;
+        }
+        return dynamic_cast<const GCGraph *>(access.callee(graph, call));
+    };
+}
+
+CalleeSequenceUseOf calleeSequenceUseOf(const facts::GraphAccess &access) {
+    return [&access](const GCGraph &callee) -> camel::core::SequenceUse {
+        return access.sequenceUse ? access.sequenceUse(callee) : camel::core::SequenceUse::None;
+    };
+}
+
+} // namespace
+
 std::unique_ptr<ExecPlan> buildExecPlan(
-    const GCGraph &graph, const CalleeGraphOf &calleeOf, const CalleeSequenceUseOf &sequenceUseOf) {
+    const GCGraph &graph, const CalleeGraphOf &calleeOf, const CalleeSequenceUseOf &sequenceUseOf,
+    bool withSlotTable) {
     (void)recordPlanBuilt(graph);
-    std::unique_ptr<ExecPlan> plan = buildPlanInOrder(graph, calleeOf, sequenceUseOf, {});
+    std::unique_ptr<ExecPlan> plan =
+        buildPlanInOrder(graph, calleeOf, sequenceUseOf, {}, withSlotTable);
     // The linear order the cut names: one run per chain (`prl-single-path-spec.cn.md`, P1). A back
     // end that emits the plan as one run reads a chain as a run of positions, so the plan is built
     // again in that order rather than rearranged afterwards: every column a position indexes -- the
@@ -5764,9 +5786,30 @@ std::unique_ptr<ExecPlan> buildExecPlan(
     // for. A graph whose order already is that one is built once: the reading says so.
     std::vector<gc_node_ref_t> order;
     while (chainContiguousOrder(graph, *plan, order)) {
-        plan = buildPlanInOrder(graph, calleeOf, sequenceUseOf, order);
+        plan = buildPlanInOrder(graph, calleeOf, sequenceUseOf, order, withSlotTable);
     }
     return plan;
+}
+
+std::shared_ptr<const ExecPlan> execPlanForScan(const GCGraph &graph) {
+    // The scan reads the table the plan builder writes for a graph: the same plan its fact is
+    // computed to, with the hooks that fact is computed with (the store's answers across calls)
+    // and the rows asked for. A release build's plan fact computes no rows -- nothing runs them
+    // yet -- so this asks the builder directly, with the store's access; a graph outside any
+    // store (none today) builds with no hooks, as `buildExecPlan` answers for a caller that has
+    // none.
+    if (!graph.executable()) [[unlikely]] {
+        throw std::logic_error(
+            "Graph '" + graph.name() +
+            "' has values with several writings: it has no execution plan until they are "
+            "extracted.");
+    }
+    const facts::GraphAccess none;
+    const facts::Store *store               = facts::storeHolding(graph);
+    const facts::GraphAccess &all           = store != nullptr ? store->access() : none;
+    const CalleeGraphOf calleeOf            = calleeGraphOf(all);
+    const CalleeSequenceUseOf sequenceUseOf = calleeSequenceUseOf(all);
+    return std::shared_ptr<const ExecPlan>(buildExecPlan(graph, calleeOf, sequenceUseOf, true));
 }
 
 namespace {
@@ -5828,21 +5871,11 @@ CAMEL_FACT_KIND(
                 // reaches the callee through the store's own resolver (facts.h,
                 // GraphAccess::callee): reading it out of a program here would be a second way of
                 // answering one question.
-                const CalleeGraphOf calleeOf =
-                    [&access](const GCGraph &graph, gc_node_ref_t call) -> const GCGraph * {
-                    if (!access.callee) {
-                        return nullptr;
-                    }
-                    return dynamic_cast<const GCGraph *>(access.callee(graph, call));
-                };
+                const CalleeGraphOf calleeOf = calleeGraphOf(access);
                 // What a callee's result asks of its sequence parameter is the program fact
                 // `core.sequenceUse`; the store fills this hook on the access it hands its
                 // computations, so the plan reaches it without a second analysis of the callee.
-                const CalleeSequenceUseOf sequenceUseOf =
-                    [&access](const GCGraph &callee) -> camel::core::SequenceUse {
-                    return access.sequenceUse ? access.sequenceUse(callee)
-                                              : camel::core::SequenceUse::None;
-                };
+                const CalleeSequenceUseOf sequenceUseOf = calleeSequenceUseOf(access);
                 // A plan is resolved for every by-name call the graph makes: the target is read
                 // through the environment table, which a commit may replace with a new table
                 // without the caller graph moving. Reporting those names lets the store ask the
@@ -5860,7 +5893,16 @@ CAMEL_FACT_KIND(
                         log.name(*frozen, text, holds);
                     }
                 }
-                std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen, calleeOf, sequenceUseOf);
+    // The plan fact: a debug build asks for the slot table so the section 9 check can
+    // run over every plan; a release program computes no rows (a scan asks through
+    // `execPlanForScan`).
+#ifndef NDEBUG
+                constexpr bool withSlotTable = true;
+#else
+                constexpr bool withSlotTable = false;
+#endif
+                std::unique_ptr<ExecPlan> built =
+                    buildExecPlan(*frozen, calleeOf, sequenceUseOf, withSlotTable);
                 return std::shared_ptr<const void>(std::move(built));
             },
             .merge = {},
@@ -5926,16 +5968,6 @@ void noteCountedCreationForNodeInPlan(
     const ExecPlan *plan, gc_node_ref_t node, uint64_t boxes) noexcept {
     noteCountedCreationInPlan(plan, node, boxes);
 }
-
-namespace {
-std::atomic<bool> g_slotTableRequested{false};
-} // namespace
-
-void requestSlotTable(bool wanted) {
-    g_slotTableRequested.store(wanted, std::memory_order_relaxed);
-}
-
-bool slotTableRequested() { return g_slotTableRequested.load(std::memory_order_relaxed); }
 
 std::span<const ExecPlan::SlotRow> ExecPlan::slotRowSegment(size_t position, uint32_t scope) const {
     // A position whose rows are only scope zero's has one segment with scope zero; the paths
