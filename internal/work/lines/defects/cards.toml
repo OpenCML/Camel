@@ -57,5 +57,20 @@ done = "CI macOS 腿信号用例取栈重跑落地（仅信号时）；4 条有�
 
 [[card]]
 id = "C-1216-1280"
-do = "慢层老红 S1：split 拒绝 6 条（loop_gradient.struct_weight、autodiff.two_loops、open_shape_loop_round_counts 各 nvm/fvm）。给循环值/分支/收集补 split 规则或按规格点名拒绝（与 1226/1269 协同）；四后端一致。"
-done = "6 条转绿或按规格点名拒绝（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
+do = "慢层老红 S1：split 拒绝 6 条（loop_gradient.struct_weight、autodiff.two_loops、open_shape_loop_round_counts 各两后端）。判读=合法应算出：补循环切线/分支残差/fold 的 split 规则（skeleton.cn.md:56,63,76,77,149；与 1226/1269）；四后端一致。"
+done = "6 条转绿（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1281"
+do = "慢层老红 S2：append 数组梯度无末元素 3 条（loop_gradient.for_while nvm/fvm、loop_grad_zero_rounds）：`gradient of an appended array has no last element`；按规格给梯度或点名拒绝；四后端一致。"
+done = "3 条转绿或按规格点名拒绝（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1284"
+do = "慢层老红 S5：opt.camel_inline_order_edge :: camel_inline.fs_copies_order（opt 效应自检，首红 165/12-09）：查该例 fs 访问顺序/自检口径与实现谁错，按规格修或改名；四后端一致。"
+done = "该例绿或按规格改名（规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1282"
+do = "慢层老红 S3：two_states/two_tangent_states 4 条 Index -1（空流 last）。判读=用例错：rounds=0 时 loop 值不含初态、空流 last 按 repetition.cn.md:36 / prelude:1678-1684 应 fault，却期望 1.0。改用例（last_or<初态>/fold 或删 0 轮）+ 复核期望。"
+done = "4 条按规格改用例（期望/说明规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"

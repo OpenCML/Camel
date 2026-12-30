@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-1285"
+do = "慢层老红 S6：test::block_body/block_identity/block_scheduler（12-12 起）仍读旧循环值（return r.0 型 → TypeNotIndexable）；按现行 loop/each 语义改用例（不迁就旧表）；Plan/AST 重录。"
+done = "3 例按现行语义改对并绿（期望/说明规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
