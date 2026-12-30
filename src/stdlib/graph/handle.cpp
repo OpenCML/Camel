@@ -9,6 +9,7 @@
 #include "camel/core/resource_semantics.h"
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/rtdata/held_program.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/stable.h"
@@ -41,8 +42,8 @@ Handle::Handle(
     // an explicit root, and lets go in `finalize`. A handle that names a draft takes none of its
     // own: the session holds the Program it was opened on, and the handle holds the value that
     // carries the session (`draft`, below).
-    if (transaction == nullptr && closure != nullptr) {
-        closure->pinHolder();
+    if (transaction == nullptr) {
+        rtdata::pinHeldProgram(closure);
     }
     if (function != nullptr) {
         const_cast<::Function *>(function)->retainCount();
@@ -622,27 +623,24 @@ void Handle::updateRefs(const rtdata::Object::RefRelocator &relocate, const Type
                 .slotName  = "function",
             }));
     }
-    if (closure_ == nullptr || !mm::graphSpace().isAllocated(const_cast<Program *>(closure_))) {
-        return;
-    }
-    closure_ = static_cast<const Program *>(relocate(
-        static_cast<rtdata::Object *>(const_cast<Program *>(closure_)),
-        nullptr,
+    closure_ = rtdata::traceHeldProgram(
+        closure_,
+        relocate,
         rtdata::RefTraceInfo{
             .owner     = this,
             .ownerType = type,
             .slotType  = nullptr,
             .ownerKind = "Handle",
             .slotName  = "closure",
-        }));
+        });
 }
 
 void Handle::finalize() noexcept {
     // The explicit root a handle of a published closure took when it was made ends with the handle:
     // in count mode this is what lets the closure go once no other value names it, and in tracing
     // mode the closure was reached through the handle too, so the root ends with the same reach.
-    if (transaction_ == nullptr && closure_ != nullptr) {
-        closure_->unpinHolder();
+    if (transaction_ == nullptr) {
+        rtdata::unpinHeldProgram(closure_);
     }
 }
 

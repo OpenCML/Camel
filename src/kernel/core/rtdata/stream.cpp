@@ -5,6 +5,7 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
+#include "camel/core/rtdata/held_program.h"
 
 #include <ostream>
 
@@ -54,6 +55,9 @@ Stream *Stream::createRegionAt(
             stream->construct_   = construct;
             stream->captures_    = captures;
             stream->captureType_ = captureType;
+            // The recipe names the program it runs in: the stream is an explicit root of it while
+            // the recipe is a value, and lets go in `finalize`.
+            rtdata::pinHeldProgram(program);
             return stream;
         },
         allocator);
@@ -81,6 +85,9 @@ Stream *Stream::createJoinAt(
             stream->construct_   = construct;
             stream->captures_    = captures;
             stream->captureType_ = captureType;
+            // The recipe names the program it runs in: the stream is an explicit root of it while
+            // the recipe is a value, and lets go in `finalize`.
+            rtdata::pinHeldProgram(program);
             return stream;
         },
         allocator);
@@ -243,7 +250,9 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
         copy->markRegionObject();
         allocator.noteRegionObject(copy, sizeof(Stream));
     }
-    // A copy of a recipe holds the same sequence or child; it takes its own reference to it.
+    // A copy of a recipe holds the same program, sequence or child; it takes its own root of the
+    // program and its own reference to the values.
+    rtdata::pinHeldProgram(program_);
     if (sequence_ != nullptr) {
         copy->retainChild(sequence_, sequenceType_);
     }
@@ -251,6 +260,14 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
         copy->retainChild(child_);
     }
     return reinterpret_cast<rtdata::Object *>(copy);
+}
+
+void Stream::finalize() noexcept {
+    // The explicit root a stream took on the program its recipe names ends with the stream: in
+    // count mode this is what lets the program go once no other value names it, and under the
+    // collector the program was reached through the stream too, so the root ends with the same
+    // reach.
+    rtdata::unpinHeldProgram(program_);
 }
 
 void Stream::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
@@ -345,6 +362,17 @@ void Stream::updateRefs(const rtdata::Object::RefRelocator &relocate, const type
             error_ = toSlot(failed);
         }
     }
-    // The program is a non-owning reference and lives as long as the streams made in it: a stream
-    // the collector reaches after the program was freed is dead and names nothing.
+    // The program a region recipe names is a graph-space object like the graphs: the collector
+    // marks it through this slot, follows it where the graph space moves it, and the slot is
+    // written back here.
+    program_ = rtdata::traceHeldProgram(
+        program_,
+        relocate,
+        rtdata::RefTraceInfo{
+            .owner     = this,
+            .ownerType = type,
+            .slotType  = nullptr,
+            .ownerKind = "Stream",
+            .slotName  = "program",
+        });
 }

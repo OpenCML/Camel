@@ -15,8 +15,10 @@
  * registered under is the spelling of that same operator, so `byUri` is `byOper` reached through
  * the table, and the two can never disagree.
  *
- * A program registered here is pinned by the context and lives as long as the context does: the
- * module that compiled it is gone by the time the block's node runs, and so is its name.
+ * A program registered here is rooted by its entry and lives as long as the context that holds the
+ * store does: the module that compiled it is gone by the time the block's node runs, and so is its
+ * name. The entry ropes the program through a `ProgramHold`, so the program does not depend on a
+ * pin some other part of the build left in the context.
  *
  * Written while a program is being built, read while it runs -- the two do not overlap, so the
  * store carries no lock; a scheduler that ran a block while another was being registered would
@@ -25,6 +27,7 @@
 #pragma once
 
 #include "camel/core/operator_table.h"
+#include "camel/runtime/graph.h"
 
 #include <cstdint>
 #include <span>
@@ -35,7 +38,6 @@
 
 namespace camel::runtime {
 
-class Program;
 class GCGraph;
 
 /// One block: the URI its operator is named by, the program of its body and the graph of that
@@ -45,10 +47,11 @@ struct BlockProgram {
     /// its kernel and what this entry is keyed by (`camel/core/operator_table.h`).
     camel::core::OperId oper = camel::core::kNoOper;
     std::string uri;
-    // program-holder-exempt: kept-by-another-root -- a block's program is one the context pins
-    // (Context::pinRuntimeProgram, the block test's compileBody), which keeps its entry's graphs.
-    Program *program = nullptr;
-    GCGraph *root    = nullptr;
+    /// The program of the block's body, rooted by this entry for as long as the entry stands. A
+    /// reader names it as `const Program *` through the handle: the handle is the program's root,
+    /// not a way to keep one.
+    ProgramHold program;
+    GCGraph *root = nullptr;
 };
 
 class BlockPrograms {
