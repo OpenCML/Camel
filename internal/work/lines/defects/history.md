@@ -2749,3 +2749,5 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 ## 2026-12-31T01:09+08:00 关卡 C-1216-1268（5fd0d10890）：4 条 macos-only 信号（attempt.library.inline_opt/pipeline.inline、probe.t345_blocks_inline/_opt）：无栈可取、无递归、linux/win 绿、12-17 已红且死法变过 → 平台限定，已立 1276（CI macOS 腿信号取栈重跑，排后）。
 
 ## 2026-12-31T01:25+08:00 关卡 C-1216-1278（01a99b417e）：1255 新 plan 级 tier 误写 fast（唯一用例 slow）→ fast 层起跑前 FAIL，412a/412b 同因；单行改 slow 落 01a99b417e；验 fast 层 10/10 PASS、slow 选中该例 1/1 PASS；412 重起。
+
+## 2026-12-31T01:28+08:00 关卡 C-1216-1260（7f8f308591）：1177 后 jvp 在 split 前点名拒绝（非回归；liftFill 单修撞 PassInternalError）；期望钉 READING_REFUSAL cause=loop；补说明写明本该算 6.0、拒绝是能力没到；1273 做成后改核 6.0。
