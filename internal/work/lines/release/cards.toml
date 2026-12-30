@@ -5,5 +5,5 @@ done = "20 项逐项有行号＋实跑用例或承接卡号；没有承接的单
 
 [[card]]
 id = "C-1216-1212"
-do = "0.3.0 特性表重核后 3 处文档滞后按实况改：`docs/design/execution/resident.cn.md:11` 驻留已接上、`internal/work/release-0-3-0/weeks.cn.md:173–174` P7/P8、`docs/design/graph-editing/rules.cn.md` 多根；只读核对＋文档。"
-done = "三处与代码/表一致（行号与说法）；只读；merge-tree 无冲突；树净/枝底/尖。"
+do = "0.3.0 特性表重核后收尾：承接栏按 D-1230-64 写事情名字（#45/#49/#54/#56/#57/#59/#60/#26）；#8 `state.cml:36` 过期 `@pure` 注释删或签名写明；3 处文档滞后（`resident.cn.md:11`、`weeks.cn.md:173–174`、`rules.cn.md` 多根）按实况改；只读核对＋文档。"
+done = "承接栏 8 项名字与实况一致；#8 注释/签名改好；三处文档与代码/表一致；只读（除 #8 注释）；merge-tree 无冲突；树净/枝底/尖。"
