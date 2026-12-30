@@ -527,3 +527,5 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - 旧底（d6270572762a）-Check all 27 项 0 失败、3 项既有 report-only 红；ast-hashes 6612 checked, 0 stale；新底 AST 重录 +2 行同笔。
 - 规则 29：无既有期望改（无旧顺序名钉；generic_function_values 仍绿）；规则 30：排序一处（declarationTypeParametersOf+instanceOrderedBindings），旧隐式迭代路退场；fold 显式被拒 + segments/both 显式 2 份 → 归 C-1216-1206。
 - merge-tree 对 43d569 干净、对交回时尖 65c60170dd 干净（18 文件差含 state.cml −1 行 + ast_hashes 2 行）；未在 65c6 重跑。进批 54 候补（到件 15:47）。车道（lane-loop-delivery，tidy-775）转 C-1216-1215（tools）。
+
+## 2026-12-30T17:07+08:00 关卡 C-1216-1199（3ed0737ff5）：批 54 落 3ed0737ff5；实例按声明序列类型实参、fold 推断名 fold<int, int[], pure>；交回未列 modules.graph 两条实例名期望 → 406 判 2 新红，承接卡 C-1216-1232。

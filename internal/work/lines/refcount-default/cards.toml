@@ -57,11 +57,6 @@ do = "计数模式 `stdlib/hot.cml:64` `Profile.executed` 空数组而 `names` �
 done = "该四行 count 转绿；默认层不变红；基/尖两装 count 对照；-Changed 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1211"
-do = "count 模式捕获故障的错误信息泄漏：编辑/`!!` 路径 `makeErrorInfoAt` 造的 3 String＋1 Struct 在 catch 后不归零（p11/p17/`body_fault_keeps_function` 修后仍余 3S+1Struct）。"
-done = "上述各例 count leak=0（String/Struct 归零）；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1210"
 do = "count 模式 loop/stream 轮状态与 each_by 泄漏：纯 loop-stream `make(n)` 在 base 漏 1 Tuple；EACH/map 常结果 lambda 漏句柄；`case_fuse_primitive`/`case_draft_facts` 余数。`stream_recipe_program.count_check` 三后端余 1 Tuple 归本卡。"
 done = "上述各例 count leak=0（含 EACH/map 常结果）；`stream_recipe_program.count_check` 三后端在 1188+1201+本枝合树转绿；最小例 leak=0；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"

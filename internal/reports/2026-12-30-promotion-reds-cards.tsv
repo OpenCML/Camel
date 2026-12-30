@@ -138,3 +138,6 @@ modules.graph	node_kinds_match_the_graph	C-1216-1198
 runtime.stream_recipe_program	stream_recipe_program.count_check.nvm	C-1216-1210
 runtime.stream_recipe_program	stream_recipe_program.count_check.fvm	C-1216-1210
 runtime.stream_recipe_program	stream_recipe_program.count_check.jit	C-1216-1210
+# New reds of promotion 406 at a42bc80bc7 (both due to 1199 instance naming; graph.plan expectations not updated): to C-1216-1232.
+modules.graph	anyof_callbacks_keep_their_instances	C-1216-1232
+modules.graph	node_kinds_match_the_graph	C-1216-1232
