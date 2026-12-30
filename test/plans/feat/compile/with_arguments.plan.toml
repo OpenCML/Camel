@@ -69,3 +69,48 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_stdout_exact = "[1, 2, 3]\n[3]\n[2, 3]\n[2, 3]\nlo\nel\n"
+
+[[tests]]
+name = "with_arguments.group_shadow_diff"
+desc = "A module-level `bump` overload group and a same-named local group of another body with different signatures: `top()` passes the module group before `first()` passes its local `string`/`bool` group, so each `tree_map` instance reads the declarations of the group it was passed."
+case = "../../../cases/compile/with_arguments/group_shadow_diff.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_stdout_exact = "(110, 220.5)\n(2, 1)\n"
+
+[[tests]]
+name = "with_arguments.group_shadow"
+desc = "A module-level `bump` overload group and a same-named local group of one body with the same `int`/`float` signatures and different bodies: each `tree_map` instance runs the body of the group it was passed."
+case = "../../../cases/compile/with_arguments/group_shadow.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_stdout_exact = "(110, 220.5)\n(2, 2.5)\n"
+
+[[tests]]
+name = "with_arguments.group_local_str"
+desc = "A local `bump` overload group with `string`/`bool` signatures passed as the `with` value of `tree_map`, with no module-level group of that name."
+case = "../../../cases/compile/with_arguments/group_local_str.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_stdout_exact = "(2, 1)\n"
+
+[[tests]]
+name = "with_arguments.group_shadow_unregistered"
+desc = "A module-level `bump` overload group and a same-named local group whose signatures differ; the module-level group is never passed as a `with` value."
+case = "../../../cases/compile/with_arguments/group_shadow_unregistered.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_stdout_exact = "(2, 1)\n"
+
+[[tests]]
+name = "with_arguments.group_module_str"
+desc = "A module-level `bump` overload group with `string`/`bool` signatures passed as the `with` value of `tree_map`, with no local group of that name."
+case = "../../../cases/compile/with_arguments/group_module_str.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_stdout_exact = "(2, 1)\n"

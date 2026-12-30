@@ -1,0 +1,15 @@
+/* A module-level `bump` overload group with `string`/`bool` signatures passed as the `with`
+ * value of `tree_map`, with no local group of that name. */
+
+import { tree_map } from tree
+
+func bump(x: string) => int { return len(x) }
+func bump(x: bool) => int { return if x then 1 else 0 }
+
+func top() => (int, int) {
+    return tree_map<bump>(("ab", true))
+}
+
+func main() sync {
+    println(top())
+}
