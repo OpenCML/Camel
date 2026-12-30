@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-1056"
-do = "核实 2ab40bde49 已把 DebugMap 两行（0cf11b2c44）收进 docs/internals/frontend.cn.md:141——1052 落地后确认该段在新页里且无旧页断链即关（原报“两行失落”为误报，无需另补）。"
-done = "1052 落地（落点含 1056 的核实）；docs/internals/frontend.cn.md 有 DebugMap 代码映像分组/释放/查询先定映像与 FastVM setPcOrigins 按映像发布两句、无旧页引用；树净。"
