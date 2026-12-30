@@ -2618,11 +2618,33 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         nestedCalls_ = nestedCallsBase;
         stackDepth_  = stackDepthBase;
         framePool_.releaseFrom(start);
-
-        throw reportRuntimeFault(
-            *context_,
-            fault,
-            makePcExecutionSite(context_->sourceContext(), siteFrame, pc));
+        // A limit of the run (or a defect that is not the program's own) is recorded and reported
+        // once at this activation, and the activation leaves by its return: the handler of an open
+        // call is not kept alive under the next one while the native stack unwinds. The call's
+        // return (`FastVMSchedPass::call`) raises the marker again or, at the entry, throws the
+        // report once.
+        limitFault_.emplace(fault);
+        limitStop_ = true;
+        reportLimitFault(siteFrame, pc);
+        return CallResult{NullSlot, nullptr};
+    } catch (const camel::execute::LimitStop &) {
+        fastVmUnwindChains();
+        activeWait_.reset();
+        Frame *const start = unwindStart();
+        if (!framePool_.owns(rootActiveFrame)) {
+            camel::execute::giveBackStoredRoot(*rootActiveFrame, parallelChains);
+        }
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_, start, parallelChains);
+#if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
+        s_jit_save_depth = jitSaveBase;
+#endif
+        nestedCalls_ = nestedCallsBase;
+        stackDepth_  = stackDepthBase;
+        framePool_.releaseFrom(start);
+        // A guard raised in this activation's loop is reported here, at the instruction it was
+        // executing; a nested activation's stop was reported where it happened.
+        reportLimitFault(currFrame ? currFrame : rootActiveFrame, pc);
+        return CallResult{NullSlot, nullptr};
     } catch (Diagnostic &) {
         fastVmUnwindChains();
         activeWait_.reset();
@@ -2682,6 +2704,11 @@ FastVMSchedPass::pullProducer(Frame &frame, size_t pc, const camel::runtime::Exe
     producerElement_   = NullSlot;
     producerResumePc_  = 0;
     callBorrowed(pc, &frame, &producing);
+    if (limitStop_) [[unlikely]] {
+        // The producing activation stopped at a limit and reported it: the stop leaves as its
+        // caller's return, through the stream that pulled it, to the activation whose loop it is.
+        throw camel::execute::LimitStop{};
+    }
     if constexpr (camel::profile::kProfile) {
         ++streamProducerPulls_;
     }

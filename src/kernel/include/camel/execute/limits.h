@@ -13,6 +13,10 @@ namespace camel::core::context {
 class Context;
 }
 
+namespace camel::core::error {
+class RuntimeFault;
+}
+
 namespace camel::execute {
 
 /// The limit on non-tail recursion (design principles 3.6: tail recursion is optimized, non-tail
@@ -69,6 +73,20 @@ inline constexpr bool kNativeStackGuard = false;
 #endif
 inline constexpr size_t kMaxDepthLimit = kNativeStackGuard ? 1000000 : kDefaultMaxRecursionDepth;
 
+/// The native stack kept free on every platform: the guard refuses one more nested call when the
+/// thread's stack pointer is less than this above the low bound of its stack. One rule and one
+/// fixed amount for Windows and Linux (and macOS). The check reads the real remaining stack (the
+/// bounds of the thread's stack and the stack pointer of the frame that checks); no estimate of
+/// what one call takes part in it, and the amount does not follow the size of the thread's stack.
+/// The margin covers the call that passed the check, its operators, and the construction of the
+/// report. What makes a fixed margin enough is that a limit fault leaves a run by each activation
+/// returning, not by raising it through the handler of every open call: the handler of an open
+/// call keeps about 8-10 KiB of the native stack alive on Windows while it unwinds the next one
+/// (`src/kernel/execute/limits.cpp`, measured on `feat.bindings.python_stack`), which no margin
+/// independent of the depth could hold. The node VM and the bytecode VM carry the stop out as a
+/// value (`limitStop_` in `src/stdlib/std/nvm/nodevm.h` and `src/stdlib/std/fvm/fastvm.h`).
+inline constexpr size_t kNativeStackMargin = 256 * 1024;
+
 /// Bytes of the frame pool of an interpreter that runs with `limit`: 4 KiB per call that may be
 /// open (about 4 MiB for the default limit of 1000), up to 256 MiB. The pool is reserved once
 /// and only the part in use is touched.
@@ -99,9 +117,25 @@ size_t macroRoundLimit(const core::context::Context &context);
 /// `graphName` is the graph the call is written in. Every back end raises this one, so the
 /// diagnostic reads the same on all of them; they report it at the call expression.
 [[noreturn]] void throwRecursionLimitReached(std::string_view graphName, size_t limit);
+/// The same fault as a value, for a back end that records it in its run and leaves by returning
+/// (`limitStop_` in nodevm.h/fastvm.h): the report is then made once, at the activation that met
+/// the limit. `RuntimeFault` is complete at the definition of the back end, not here.
+camel::core::error::RuntimeFault recursionLimitFault(std::string_view graphName, size_t limit);
 /// The fault of a call refused because the native stack of the thread is nearly full, with
 /// `openCalls` calls open, before the count reached the limit.
 [[noreturn]] void throwNativeStackExhausted(std::string_view graphName, size_t openCalls);
+/// The same fault as a value (see `recursionLimitFault`).
+camel::core::error::RuntimeFault
+nativeStackExhaustedFault(std::string_view graphName, size_t openCalls);
+
+/// Thrown when a run that carries its limits as a return value meets one of them. The fault
+/// itself is recorded in the pass (`limitStop_`); this empty marker only leaves the walk that met
+/// it, and none of the handlers of the walk catch it: not a fault (`catch (RuntimeFault)`), not a
+/// report (`catch (Diagnostic)`), not a boundary's error value (`runAcrossBoundary`), and not a
+/// callee's handed fault (`catch (PropagatedFault)`). The pass reports the fault at the activation
+/// that met it and throws the report once, at its entry. It is distinct from every fault type on
+/// purpose: a handler that catches one of those must not turn a limit into something else.
+struct LimitStop {};
 
 /// What stands in place of the limit in that diagnostic (throwNativeStackExhausted), for a back
 /// end that raises it itself.
@@ -116,13 +150,15 @@ void setNativeStackGuardEnabled(bool enabled);
 /// The bounds of the calling thread's native stack (it grows down from `high`); both 0 where
 /// they cannot be read. Read once per thread.
 void nativeStackBounds(uintptr_t &low, uintptr_t &high);
-/// True when the calling thread has less native stack left than one more nested call of an
-/// interpreter may need (the reserve covers the call and the unwinding of the diagnostic). Always
-/// false where the stack bounds cannot be read (!kNativeStackGuard).
+/// True when the calling thread has less native stack left than kNativeStackMargin: the room one
+/// more nested call of an interpreter, the operators it calls and the report of a stop need. The
+/// check is against the real remaining stack (the low bound and the stack pointer here), not an
+/// estimate of what the calls made so far took. Always false where the stack bounds cannot be read
+/// (!kNativeStackGuard).
 bool nativeStackNearlyExhausted();
 /// The lowest stack address at which the calling thread still passes that check: the low bound
-/// plus the reserve. Code that cannot call nativeStackNearlyExhausted (native code compiled by
-/// std::jit) compares its stack pointer with this. 0 where the bounds cannot be read or the
+/// plus kNativeStackMargin. Code that cannot call nativeStackNearlyExhausted (native code compiled
+/// by std::jit) compares its stack pointer with this. 0 where the bounds cannot be read or the
 /// guard is switched off: no stack pointer is below it.
 uintptr_t nativeStackFloor();
 /// Native stack the calling thread has used so far, in bytes (0 where it cannot be read).

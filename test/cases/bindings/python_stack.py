@@ -7,20 +7,20 @@
 The Python binding runs the module on the thread that calls it (`src/bindings/python/module.cpp`),
 so the native stack the runtime reads is the calling thread's. The cases name the stack the host
 asks for: 1024 KiB, the small host stack, and 8192 KiB, the stack a `std::prl` worker has under a
-host. Windows is the platform that makes the small case the sharp one: the thread it gives for a
-1 MiB request there is 1984 KiB (the same size `python.exe`'s main thread has, measured), and the
-Windows SEH dispatch unwinds a fault on the stack below the frame that raised it, so the guard
-must leave room for the frames it let through to unwind, not only for the diagnostic itself
-(`src/kernel/execute/limits.cpp#stackReserve`).
+host.
 
 `dive(1000000)` is a recursion of the default limit (1000 open calls): the call is not a tail
-call, so each level stays open and nests on the native stack. On the small stack the native stack
-guard meets it before the count; the 8 MiB stack stops at the count on Unix and at the guard on
-Windows (the rule keeps part of it for the unwind). Either way the run must come back as a
-`RuntimeDiag::MaxRecursionDepthExceeded` diagnostic and the process must survive: no end of the
-process by the stack overflow is the answer this case refuses. Before the reserve followed the
-stack, a 1984 KiB Windows thread whose guard tripped with 382 KiB left ended the process with
-0xC00000FD.
+call, so each level stays open and nests on the native stack. The node VM runs each open call as
+a native frame of a few KiB (measured on release builds: about 1.6 KiB on Linux, 2.4 to 2.9 KiB on
+Windows), and the guard keeps the last 256 KiB of the thread's stack free on
+every platform (`src/kernel/execute/limits.cpp#nativeStackNearlyExhausted`): a fixed amount,
+checked against the stack the thread has left, not a share of the stack and not an estimate of
+what a call took. A 1024 KiB stack therefore stops at the guard, and an 8192 KiB stack has room
+for the whole count. Either way the run must come back as a `RuntimeDiag::MaxRecursionDepthExceeded`
+diagnostic and the process must survive: no end of the process by the stack overflow is the answer
+this case refuses. When the guard kept a share of the stack, a 1984 KiB Windows thread whose guard
+tripped with 382 KiB left ended the process with 0xC00000FD while the fault unwound the handlers
+of the calls it had let through.
 
     python3 test/cases/bindings/python_stack.py 1024
     python3 test/cases/bindings/python_stack.py 8192
@@ -109,20 +109,15 @@ def main():
         open_calls = 1000
         thread_kib = 0
     if stack_kib == 1024:
-        # The small host stack: the guard must stop this recursion (it nests one fvm activation
-        # per open call, so the count cannot come first on a stack this small).
+        # The small host stack: the guard must stop this recursion (it nests one node VM
+        # activation per open call, so the count cannot come first on a stack this small).
         check(
             guard is not None,
             f"the small stack is stopped by its native stack guard: {message}",
         )
-    # On Windows the guard reports the stack the host actually gave the thread, which for a
-    # 1 MiB request is larger than the request. The case pins the stop, not a size.
-    if os.name == "nt" and stack_kib == 8192:
-        check(
-            guard is not None,
-            f"an 8 MiB Windows stack keeps part of itself for the unwind and the guard stops "
-            f"the recursion: {message}",
-        )
+    # The guard reports the stack the host actually gave the thread, which for a 1 MiB request is
+    # larger than the request. The case pins the stop, not a size; on an 8 MiB stack either stop is
+    # the answer (the count when the stack has room for the whole recursion, the guard when not).
     if guard is not None:
         print(f"stack: {stack_kib} KiB asked, {thread_kib} KiB reported; stopped at {open_calls} "
               f"open calls")

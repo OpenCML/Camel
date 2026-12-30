@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "camel/core/context/frame.h"
+#include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/array.h"
@@ -24,6 +25,7 @@
 #include <deque>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 
@@ -203,6 +205,23 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
 
     // Activations of call() on the native stack, the entry graph's included.
     size_t currRecursionDepth_ = 0;
+
+    // A limit of the run met inside a walk (the count of open calls, the native stack, a fault the
+    // walk cannot isolate): what `requireRecursionRoom` and the walks record here instead of
+    // raising, and how the activation leaves. `limitStop_` says a limit was met and the walk must
+    // not run another node; the fault the guard refused (`limitFault_`) is reported at the
+    // activation whose walk met it; the report (`limitDiagnostic_`) travels to the entry, where it
+    // is thrown once. Limits leave by each activation returning, not by raising the fault through
+    // the handler of every open call: the handler of an open call keeps about 8-10 KiB of native
+    // stack alive on Windows while it unwinds the next one, against 2.4-2.9 KiB of native frame
+    // for a call of this VM, which the fixed margin of the stack guard (limits.h,
+    // `kNativeStackMargin`) does not hold. `LimitStop` is the empty marker that leaves the walk
+    // that met the limit (`limits.h`); a call that returns with `limitStop_` set is followed at
+    // once by the call node (`onCall`, `onFunc`, `evalNativeOperator`) raising that marker, and
+    // `call` turns it into the return of this activation (the entry throws the report once).
+    bool limitStop_ = false;
+    std::optional<camel::core::error::RuntimeFault> limitFault_;
+    std::optional<camel::core::error::Diagnostic> limitDiagnostic_;
     ctx::FramePool framePool_;
     // The programs whose graphs this run executes (a frozen graph names its callees by id).
     camel::execute::RunPrograms programs_;
@@ -282,12 +301,26 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         NodeWalk &walk, uint32_t begin, uint32_t end, slot_t element,
         camel::runtime::gc_data_idx_t portSlot, camel::runtime::gc_data_idx_t resultSlot,
         const camel::runtime::ExecLoop *keyedRegionOf = nullptr);
-    // Raises MaxRecursionDepthExceeded when one more non-tail call would exceed the limit, or
-    // would not fit the native stack (every call() nests on it). It is checked in the caller,
-    // before the call, so the diagnostic points at the call expression (as FastVM's does) and
-    // not at the callee's definition. The activation of the entry graph is not a call of the
-    // program and is not counted.
-    void requireRecursionRoom(const camel::runtime::GCGraph *caller) const;
+    // Records the fault of a call that is not in tail position and would exceed the limit of open
+    // calls or not fit the native stack (every call() nests on it), sets `limitStop_` and throws
+    // the empty `LimitStop` marker: the walk leaves at once and the report is made once, at this
+    // activation's call (`leaveLimitStop`), not raised as a fault through every open call. It is
+    // checked in the caller, before the call, so the diagnostic points at the call expression (as
+    // FastVM's does) and not at the callee's definition. The activation of the entry graph is not
+    // a call of the program and is not counted.
+    void requireRecursionRoom(const camel::runtime::GCGraph *caller);
+    // The way an activation leaves when its walk met a limit of the run (`limitStop_`): the loops
+    // give back what they held, the activation's frames go back, and the fault the walk met is
+    // reported here when this activation is the one that met it. `call` answers the report as the
+    // diagnostic to throw once, outside its own handlers (those have already given the frames
+    // back, and must not see a report leaving), when this activation is the entry one or was
+    // entered as a call's own entry (`rootActivation`: a host's `callGraph`, `applyFrom`,
+    // `applyWithFunction`, which no node above it would carry the marker for); every other
+    // activation answers NullSlot, and the call node raises the marker at the call's return. Out
+    // of line, and no local is kept in `call`: this does not widen the native frame every open
+    // call holds.
+    __attribute__((noinline)) std::optional<camel::core::error::Diagnostic>
+    leaveLimitStop(NodeWalk &walk, bool rootActivation);
     // Tail-call frame management (see the comment above call() in nodevm.cpp). `bind` writes the
     // arguments into the frame this chooses; `stageBeforeRelease` runs only when choosing it
     // releases the source frame, so a direct call can copy its arguments out before the frame goes

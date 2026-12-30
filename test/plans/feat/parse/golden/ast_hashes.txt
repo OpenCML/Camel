@@ -3329,6 +3329,7 @@ f8a6ae872017441b ok test/cases/compile/with_overloads/generic_explicit.cml
 0ef50b369bc80cc1 ok test/cases/consistency/attempt/compiled.cml
 ecdf0032def3474d ok test/cases/consistency/attempt/concurrent.cml
 e32c9739f45a29ac ok test/cases/consistency/attempt/depth.cml
+f5c9dc2e98126fa6 ok test/cases/consistency/attempt/depth_in_try.cml
 e6a68facb851f5d1 ok test/cases/consistency/attempt/effects.cml
 c9a238034c0df654 ok test/cases/consistency/attempt/fault_in_argument.cml
 84a71dbca7d13543 ok test/cases/consistency/attempt/fault_outside.cml
@@ -6220,7 +6221,7 @@ c64c71d9b8b3ba68 ok test/cases/para/core/pairwise_fold_sum.cml
 29964fe01b1fa0fb ok test/cases/para/core/plan_counts.cml
 bee86b3c62cd5d0d ok test/cases/para/core/plan_counts_loop.cml
 1fa296a3cdd131b7 ok test/cases/para/core/println_whole_lines.cml
-d1f1aec8c3cba0c2 ok test/cases/para/core/recursion_too_deep.cml
+e9fb350bb7ee065a ok test/cases/para/core/recursion_too_deep.cml
 c1655e8080940de2 ok test/cases/para/core/ref_after_each_read.cml
 3de5d07fb6893eeb ok test/cases/para/core/ref_after_each_read_write.cml
 a8aef4eefc782f95 ok test/cases/para/core/ref_after_each_write.cml
