@@ -3678,6 +3678,13 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
 Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
     GCGraph *g                            = act.graph;
     const camel::runtime::GCEachBody each = g->eachBodyOf(ref);
+    if (each.batched) {
+        unsupported(
+            act,
+            "the export lowers an EACH whose rounds answer one value each; this is a batched EACH "
+            "(the repetition a transform lifted a loop into), whose rounds answer rows of a batch "
+            "and whose value is the rows' collected arrays");
+    }
     // A comprehension is one EACH node: the rounds are the elements of the array its space names,
     // the body is a region of this graph (so a round is not a call), and the round port is the
     // node's `with` input (`graph_runtime_support.cpp` lays the plan out by that). Only the form

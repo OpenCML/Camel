@@ -1,0 +1,13 @@
+// The condition that keeps a round reads the row's value: the rows would keep different rounds, and
+// an EACH's condition is one condition for the whole batch. `vmap` names the loop and refuses.
+import rulesets.vmap
+import { vmap } from transforms
+
+func picky(x: f32) => f32[2] {
+    return [x * 2.0 for i in 0..2 if x > 0.0] as f32[2]
+}
+
+func main() sync {
+    let xs: f32[2] = [1.0, -1.0]
+    println(vmap(picky)(xs))
+}

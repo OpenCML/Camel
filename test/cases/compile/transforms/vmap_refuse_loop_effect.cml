@@ -1,0 +1,18 @@
+// The round calls a function that prints: the round has an effect, and an EACH's rounds have no
+// order between them. `vmap` names the loop and refuses before the walk.
+import rulesets.vmap
+import { vmap } from transforms
+
+func side(x: f32) => f32 {
+    println("side")
+    return x
+}
+
+func noisy(x: f32) => f32[2] {
+    return [side(x) * 2.0 for i in 0..2] as f32[2]
+}
+
+func main() sync {
+    let xs: f32[2] = [1.0, 2.0]
+    println(vmap(noisy)(xs))
+}

@@ -2074,6 +2074,37 @@ std::string_view conflictKindName(ConflictKind kind) {
 
 namespace {
 
+/// Whether two accesses meet: one resource (by class and name, or through the value that names
+/// it), values that may be one object, and places that may overlap. The one identity a conflict and
+/// a commutation are both judged on. Two local accesses are two rounds' own fresh values (each
+/// round makes its own), so they do not meet; an access to a shared resource (a port, a captured
+/// value, a carried state) meets the same access of another round.
+bool accessesMeet(
+    const Resolver &resolver, const GCGraph &graph, gc_node_ref_t xNode, const NodeAccess &x,
+    bool xLocal, gc_node_ref_t yNode, const NodeAccess &y, bool yLocal) {
+    if (xLocal && yLocal) {
+        return false;
+    }
+    if (!compatible(x.resource, y.resource)) {
+        return false;
+    }
+    // An ambient resource is named by its name only, which compatible() compared; a resource named
+    // by a value meets it only when one of the two is of unknown class. A variable is a name for
+    // values: two accesses of it meet only on one value. What orders the uses of different values
+    // is the data between them, not a resource.
+    if (x.resource.cls == ResourceClass::Variable && y.resource.cls == ResourceClass::Variable &&
+        !x.anyValue && !y.anyValue && x.value != y.value) {
+        return false;
+    }
+    const bool ambientX = x.resource.cls == ResourceClass::Ambient;
+    const bool ambientY = y.resource.cls == ResourceClass::Ambient;
+    if (!ambientX && !ambientY && !x.anyValue && !y.anyValue &&
+        !resolver.mayAlias(graph, x.value, y.value)) {
+        return false;
+    }
+    return regionsOverlap(graph, xNode, x, yNode, y);
+}
+
 /// The conflict of two nodes, resolved with one resolver (the public query makes one). A conflict
 /// is decided by resource: the pair is the accesses', and the two nodes must then run in the order
 /// the program gives them. Two effects outside the program that name different resources are not a
@@ -2093,25 +2124,7 @@ ResourceConflict conflictOf(
             if (!sem::writes(x.mode) && !sem::writes(y.mode)) {
                 continue;
             }
-            if (!compatible(x.resource, y.resource)) {
-                continue;
-            }
-            // An ambient resource is named by its name only, which compatible() compared; a
-            // resource named by a value meets it only when one of the two is of unknown class.
-            // A variable is a name for values: two accesses of it conflict only on one value. What
-            // orders the uses of different values is the data between them, not a resource.
-            if (x.resource.cls == ResourceClass::Variable &&
-                y.resource.cls == ResourceClass::Variable && !x.anyValue && !y.anyValue &&
-                x.value != y.value) {
-                continue;
-            }
-            const bool ambientX = x.resource.cls == ResourceClass::Ambient;
-            const bool ambientY = y.resource.cls == ResourceClass::Ambient;
-            if (!ambientX && !ambientY && !x.anyValue && !y.anyValue &&
-                !resolver.mayAlias(graph, x.value, y.value)) {
-                continue;
-            }
-            if (!regionsOverlap(graph, a, x, b, y)) {
+            if (!accessesMeet(resolver, graph, a, x, false, b, y, false)) {
                 continue;
             }
             conflict.kind    = ConflictKind::Resource;
@@ -2138,6 +2151,152 @@ ResourceConflict resourceConflict(
         return footprintOf(owner, *callee);
     });
     return conflictWith(resolver, graph, a, b);
+}
+
+namespace {
+
+/// The nodes `graph` holds inside any of `regions`, with everything in the regions under them: a
+/// node belongs to a region when that region is on the chain from its innermost region to the body.
+std::vector<gc_node_ref_t>
+nodesOfRegions(const GCGraph &graph, std::span<const camel::graph::RegionId> regions) {
+    std::vector<gc_node_ref_t> nodes;
+    if (regions.empty()) {
+        return nodes;
+    }
+    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        if (graph.node(ref) == nullptr) {
+            continue;
+        }
+        for (uint32_t r = graph.nodeRegion(ref); r != 0 && r != camel::graph::kNoRegion;) {
+            if (std::find(regions.begin(), regions.end(), r) != regions.end()) {
+                nodes.push_back(ref);
+                break;
+            }
+            const camel::runtime::GCRegion *part = graph.region(r);
+            if (part == nullptr) {
+                break;
+            }
+            r = part->parent;
+        }
+    }
+    return nodes;
+}
+
+} // namespace
+
+std::vector<gc_node_ref_t> regionNodes(const GCGraph &graph, camel::graph::RegionId region) {
+    const camel::graph::RegionId one[] = {region};
+    return nodesOfRegions(graph, std::span<const camel::graph::RegionId>(one, 1));
+}
+
+std::vector<gc_node_ref_t> roundNodes(const GCGraph &graph, gc_node_ref_t roundOwner) {
+    const std::vector<camel::graph::RegionId> owned = graph.view().regionsOwnedBy(roundOwner);
+    return nodesOfRegions(graph, owned);
+}
+
+/// The footprint of a set of nodes: each node's accesses through the resolver, with the accesses
+/// that name the set's own fresh values marked local. One node repeated in `nodes` is counted once.
+RegionFootprint footprintOfNodes(
+    const ResourceOwner &owner, const GCGraph &graph, std::span<const gc_node_ref_t> nodes) {
+    Resolver resolver(owner, [&owner](const camel::graph::Graph *callee) {
+        return footprintOf(owner, *callee);
+    });
+    RegionFootprint footprint;
+    std::vector<gc_node_ref_t> seen;
+    seen.reserve(nodes.size());
+    for (const gc_node_ref_t ref : nodes) {
+        if (ref == kInvalidNodeRef || !graph.containsNodeRef(ref) || graph.node(ref) == nullptr) {
+            continue;
+        }
+        if (std::find(seen.begin(), seen.end(), ref) != seen.end()) {
+            continue;
+        }
+        seen.push_back(ref);
+        const NodeResources resources = resolver.node(graph, ref);
+        footprint.external            = footprint.external || resources.external;
+        footprint.declared            = footprint.declared && resources.declared;
+        if (resources.unknownAll || !resources.declared) {
+            footprint.unknown = true;
+        }
+        for (const NodeAccess &access : resources.accesses) {
+            FootprintAccess carried{access, ref, false};
+            if (sem::writes(access.mode)) {
+                footprint.writes = true;
+            }
+            if (access.anyValue || access.global || access.resource.cls == ResourceClass::Unknown) {
+                footprint.unknown = true;
+            } else if (
+                access.value != kInvalidNodeRef && access.resource.cls != ResourceClass::Ambient) {
+                // A fresh value made by a node of the set is the round's own: each round that
+                // runs the set makes its own copy, so two accesses to it do not meet across
+                // rounds. A value the set receives (a port, a captured value) is shared.
+                const ValueOrigin origin = resolver.originOf(graph, access.value);
+                carried.local = origin.kind == ValueOrigin::Kind::Fresh &&
+                                origin.node != kInvalidNodeRef &&
+                                std::find(seen.begin(), seen.end(), origin.node) != seen.end();
+            }
+            footprint.accesses.push_back(std::move(carried));
+        }
+    }
+    return footprint;
+}
+
+RegionFootprint
+footprintOfRegion(const ResourceOwner &owner, const GCGraph &graph, camel::graph::RegionId region) {
+    const std::vector<gc_node_ref_t> nodes = regionNodes(graph, region);
+    return footprintOfNodes(owner, graph, nodes);
+}
+
+RegionFootprint
+footprintOfNode(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t node) {
+    const GCNode *record =
+        node != kInvalidNodeRef && graph.containsNodeRef(node) ? graph.node(node) : nullptr;
+    if (record != nullptr &&
+        (record->kind == GCNodeKind::Loop || record->kind == GCNodeKind::Each)) {
+        const std::vector<gc_node_ref_t> nodes = roundNodes(graph, node);
+        return footprintOfNodes(owner, graph, nodes);
+    }
+    const gc_node_ref_t one[] = {node};
+    return footprintOfNodes(owner, graph, std::span<const gc_node_ref_t>(one, 1));
+}
+
+bool footprintsCommute(
+    const ResourceOwner &owner, const GCGraph &graph, const RegionFootprint &a,
+    const RegionFootprint &b) {
+    if (a.unknown || b.unknown) {
+        return false;
+    }
+    Resolver resolver(owner, [&owner](const camel::graph::Graph *callee) {
+        return footprintOf(owner, *callee);
+    });
+    for (const FootprintAccess &x : a.accesses) {
+        for (const FootprintAccess &y : b.accesses) {
+            if (!accessesMeet(
+                    resolver,
+                    graph,
+                    x.node,
+                    x.access,
+                    x.local,
+                    y.node,
+                    y.access,
+                    y.local)) {
+                continue;
+            }
+            if (sem::accessesConflict(
+                    x.access.modifiers,
+                    x.access.mode,
+                    y.access.modifiers,
+                    y.access.mode)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool nodeCommutesWithItself(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t node) {
+    const RegionFootprint footprint = footprintOfNode(owner, graph, node);
+    return footprintsCommute(owner, graph, footprint, footprint);
 }
 
 bool dependsOn(const GCGraph &graph, gc_node_ref_t later, gc_node_ref_t earlier) {

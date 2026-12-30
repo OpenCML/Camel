@@ -968,6 +968,9 @@ void buildLoopTables(
                                                             : ExecLoop::Join::Position;
             loop.iterates = true;
             loop.hasCond  = condRegion != 0;
+            // A lifted EACH: its body reads and writes a batch record; the space and the condition
+            // stay those of the repetition it was lifted from, one round at a time.
+            loop.batched = graph.eachBodyOf(ref).batched != 0;
         } else {
             // The form of the loop is one record, not three accessors (LoopForm).
             const camel::graph::LoopForm form = view.loopFormOf(ref);

@@ -900,7 +900,10 @@ bool BytecodeHandoff::runEach(
         return false;
     }
     if (chainPool_->threads() < 2 || loop.terminalRecord || loop.delivers ||
-        loop.cursorSlot != UINT32_MAX) {
+        loop.cursorSlot != UINT32_MAX || loop.batched) {
+        // A batched EACH's rounds each read and write the whole batch's value through the loop's
+        // own frame, so the rounds are run one after the other here: the chain keeps the sequential
+        // path. Running them as independent rows is a question this scheduler leaves open.
         return false;
     }
     // A LOOP carries state between its rounds and keeps the linear order; only one that carries no

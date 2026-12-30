@@ -228,6 +228,11 @@ enum class TransposeRefusalCause {
     /// `each arrived`.
     EachFiltered,
     EachArrived,
+    /// A batched `each`: the rounds answer rows of a batch (the repetition a transform lifted a
+    /// loop into), and the value is the rows' collected arrays. A cotangent of one row's round
+    /// results is not what one cotangent per round at the round's position names, and the walk has
+    /// no row for it.
+    EachBatched,
     /// An `each` over a space that is neither one array nor one counted interval: a stream, or a
     /// tuple that pulls from one. Only a space whose rounds have positions the round's number can
     /// name -- an array's elements, an interval's or a counted tuple's integers -- can have a

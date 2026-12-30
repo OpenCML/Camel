@@ -3417,7 +3417,7 @@ GCEachBody GraphDraft::eachBodyOf(gc_node_ref_t id) const {
             id,
             draftNode == nullptr ? -1 : static_cast<int>(draftNode->header.kind)));
     const auto *ref = DraftNodeView::payloadAs<GCEachRef>(draftNode);
-    return GCEachBody{.join = ref->join, .spaceForm = ref->spaceForm};
+    return GCEachBody{.join = ref->join, .spaceForm = ref->spaceForm, .batched = ref->batched != 0};
 }
 
 namespace {
@@ -3477,7 +3477,10 @@ void collectSlotFunctionNames(
     case TypeCode::Array: {
         auto *array     = fromSlot<::Array *>(slot);
         auto *arrayType = static_cast<ArrayType *>(type);
-        for (size_t i = 0; i < array->size(); ++i) {
+        // A flat read indexes the elements the array holds (`numel`), not the first extent
+        // (`size`): an array whose first extent is positive and a later extent is zero holds no
+        // element at all, and reading element 0 of it would abort the encoder.
+        for (size_t i = 0; i < array->numel(); ++i) {
             collectSlotFunctionNames(array->get<slot_t>(i), arrayType->elemType(), names, visited);
         }
         break;

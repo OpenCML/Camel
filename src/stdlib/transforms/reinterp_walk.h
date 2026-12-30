@@ -255,6 +255,42 @@ class WalkDraft {
     /// thrown away, so each branch is ended as discarded rather than left open for the encoder to
     /// refuse.
     virtual void discardBranches() = 0;
+
+    /// The regions and the repetition a host writes when it lifts a loop as a repetition of its
+    /// own: an EACH node, the round's regions, the port a round's element is read through and the
+    /// port the round number is counted in. A host that turns a LOOP into an EACH makes the EACH
+    /// itself; the walk writes the body's nodes into the regions the host names (`redirectRegion`).
+    virtual camel::runtime::gc_node_ref_t
+    addEach(const camel::runtime::GCEachBody &body, camel::core::type::Type *type) = 0;
+    virtual uint32_t addRegion(
+        camel::runtime::GCRegionKind kind, uint32_t parent, camel::runtime::gc_node_ref_t owner,
+        uint32_t index) = 0;
+    virtual void
+    setRegionOwner(uint32_t region, camel::runtime::gc_node_ref_t owner, uint32_t index) = 0;
+    virtual void setRegionResult(uint32_t region, camel::runtime::gc_node_ref_t result)  = 0;
+    virtual void
+    setRegionPorts(uint32_t region, std::span<const camel::runtime::gc_node_ref_t> ports) = 0;
+    virtual void
+    setRegionParams(uint32_t region, const camel::core::type::FunctionType *params) = 0;
+    /// Retires a region the walk copied and the host did not use: its nodes stand in the region
+    /// that held it, and the region is no longer a region of the graph.
+    virtual void retireRegion(uint32_t region) = 0;
+    /// A port node written in `region`: the element a repetition's round reads, or the slot its
+    /// round number is counted in.
+    virtual camel::runtime::gc_node_ref_t
+    addPortIn(uint32_t region, camel::core::type::Type *type)                       = 0;
+    virtual void setNodeRegion(camel::runtime::gc_node_ref_t node, uint32_t region) = 0;
+    virtual void setNormInputs(
+        camel::runtime::gc_node_ref_t node,
+        std::span<const camel::runtime::gc_node_ref_t> inputs) = 0;
+    virtual void setWithInputs(
+        camel::runtime::gc_node_ref_t node,
+        std::span<const camel::runtime::gc_node_ref_t> inputs) = 0;
+    /// Re-points the inputs `from` of every node `region` holds to `to`: a repetition whose rounds'
+    /// condition and body are two regions reads one round's element through one port in the source,
+    /// and the lifted copy has a port per region.
+    virtual void repointInputsIn(
+        uint32_t region, camel::runtime::gc_node_ref_t from, camel::runtime::gc_node_ref_t to) = 0;
 };
 
 /// What a rule set answers to the walk.
@@ -334,6 +370,39 @@ class WalkHost {
     virtual bool closeBranch(
         ReinterpWalk &walk, camel::runtime::gc_node_ref_t node,
         camel::runtime::gc_node_ref_t condition, std::span<const uint32_t> arms, Lift &out);
+    /// A node the host lifts its own way, before the walk's reading of it: the LOOP the host lifts
+    /// into an EACH, and the nodes of that loop the lifted repetition has no node for (the state it
+    /// carried, the append that grew it, the branch that kept a round). Handled: `dropped` says the
+    /// node has no place in the lifted graph and `out` is the lift of the node otherwise. False:
+    /// the walk's own reading of the node.
+    virtual bool
+    liftNode(ReinterpWalk &walk, camel::runtime::gc_node_ref_t node, Lift &out, bool &dropped) {
+        (void)walk;
+        (void)node;
+        (void)out;
+        (void)dropped;
+        return false;
+    }
+    /// A region port the host lifts its own way: a repetition's element port and the state port a
+    /// LOOP carries. Handled: `dropped` says the port has no place in the lifted graph and `out` is
+    /// the lift of the port otherwise. False: the walk's own reading of a port.
+    virtual bool liftRegionPort(
+        ReinterpWalk &walk, camel::runtime::gc_node_ref_t node, Lift &out, bool &dropped) {
+        (void)walk;
+        (void)node;
+        (void)out;
+        (void)dropped;
+        return false;
+    }
+    /// Judges the repetitions of the body and makes the lifted repetitions of the ones it takes,
+    /// after the walk copied the body's regions and before a node is lifted. False, with the stop
+    /// recorded, when a repetition is refused. The default takes none: the walk's own reading of a
+    /// loop is its refusal.
+    virtual bool prepareRepetitions(ReinterpWalk &walk, std::vector<uint32_t> &liftedRegion) {
+        (void)walk;
+        (void)liftedRegion;
+        return true;
+    }
     /// The reading printed when a member is written, after its walk.
     virtual void readMember(
         ReinterpWalk &walk, camel::runtime::GraphId member,
@@ -365,6 +434,18 @@ class ReinterpWalk {
     const Lift &lifted(camel::runtime::gc_node_ref_t node) const { return lift_[node]; }
     bool hasLift(camel::runtime::gc_node_ref_t node) const {
         return node < lift_.size() && lift_[node].valid();
+    }
+    /// The region of the copy a region of the body is written into. A host that lifts a loop as a
+    /// repetition of its own redirects that loop's regions to the regions of the repetition.
+    uint32_t liftedRegionOf(uint32_t sourceRegion) const {
+        return liftedRegion_ != nullptr && sourceRegion < liftedRegion_->size()
+                   ? (*liftedRegion_)[sourceRegion]
+                   : 0;
+    }
+    void redirectRegion(uint32_t sourceRegion, uint32_t region) {
+        if (liftedRegion_ != nullptr && sourceRegion < liftedRegion_->size()) {
+            (*liftedRegion_)[sourceRegion] = region;
+        }
     }
     /// Records where the walk stopped.
     void stopAt(
@@ -407,6 +488,8 @@ class ReinterpWalk {
     /// ports, typed by the lift, instead of being read as constants of the closure a value carries.
     bool capturePorts_;
     std::vector<Lift> lift_;
+    // the copy's region of every source region, set by `run` before the nodes are lifted
+    std::vector<uint32_t> *liftedRegion_ = nullptr;
     // the draft of the member, set by `run`
     std::unique_ptr<WalkDraft> draft_;
 };

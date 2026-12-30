@@ -240,6 +240,10 @@ std::string refusalSentence(const TransposeRefusal &refusal) {
         return "an `each arrived` has no transpose: its results arrive in the order the rounds "
                "finish, not in the rounds' positions, so a cotangent by position cannot name the "
                "round it belongs to";
+    case TransposeRefusalCause::EachBatched:
+        return "a batched `each` has no transpose: its rounds answer rows of a batch and its value "
+               "is the rows' collected arrays, so a cotangent of one row's round results is not "
+               "what a cotangent at a round's position names";
     case TransposeRefusalCause::EachSpace:
         return "an `each` over a space that is neither one array nor one counted interval (a "
                "stream, or a tuple that pulls from one) has no transpose: the transposition hands "

@@ -442,6 +442,67 @@ bool roundsConflict(const ResourceOwner &owner, const GCGraph &graph, gc_node_re
 /// `roundsConflict`, and kept nowhere in the graph, so an edit of the body cannot leave it stale.
 bool roundsOverlap(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t roundOwner);
 
+// ---- Region footprints -------------------------------------------------------------------------
+//
+// A footprint question is asked of a piece of a graph: a set of nodes, or a region (the nodes it
+// holds, everything under it), or a node (the code it stands for: a repetition owner is the nodes
+// of the regions it owns -- one round; any other node is itself). One implementation answers all
+// three: the set of nodes is the question, the other two spellings say which set.
+//
+// A round that makes a value of its own does not share it with the round before: an access whose
+// resource is a fresh allocation of a node of the set is `local`, and two local accesses never
+// meet, whichever rounds they are in. What a round receives (a port, a captured value, the state a
+// repetition carries) is shared: an access to it meets the same access of another round.
+
+/// One access a set of nodes makes, with the node that makes it and whether the resource it names
+/// is the set's own.
+struct FootprintAccess {
+    NodeAccess access;
+    gc_node_ref_t node = kInvalidNodeRef;
+    /// The resource is a fresh allocation of a node of the set: each round that runs the set makes
+    /// its own, and two accesses to it do not meet across rounds.
+    bool local                                     = false;
+    bool operator==(const FootprintAccess &) const = default;
+};
+
+/// What a set of nodes does to resources: its accesses, whether it writes or reaches outside, and
+/// whether any of it cannot be told. `unknown` covers an access of a resource the reading cannot
+/// name (an unknown class, a value of unknown origin, the global resource) and a reading that is
+/// not from declarations: commutation is refused then, because it cannot be proven.
+struct RegionFootprint {
+    std::vector<FootprintAccess> accesses;
+    bool external                                  = false;
+    bool writes                                    = false;
+    bool unknown                                   = false;
+    bool declared                                  = true;
+    bool operator==(const RegionFootprint &) const = default;
+};
+
+/// The nodes `region` holds: every node whose innermost region is `region`, and every node of a
+/// region it owns under them, transitively.
+std::vector<gc_node_ref_t> regionNodes(const GCGraph &graph, camel::graph::RegionId region);
+/// The nodes the regions `roundOwner` owns hold, with everything under them: the nodes one round of
+/// the repetition runs. Empty for a node that owns no region.
+std::vector<gc_node_ref_t> roundNodes(const GCGraph &graph, gc_node_ref_t roundOwner);
+/// The footprint of a set of nodes of `graph`. A node repeated in `nodes` is counted once.
+RegionFootprint footprintOfNodes(
+    const ResourceOwner &owner, const GCGraph &graph, std::span<const gc_node_ref_t> nodes);
+/// The footprint of a region: the special case of `footprintOfNodes` over `regionNodes`.
+RegionFootprint
+footprintOfRegion(const ResourceOwner &owner, const GCGraph &graph, camel::graph::RegionId region);
+/// The footprint of the code a node stands for: a LOOP or an EACH is the nodes of the regions it
+/// owns (its round); any other node is itself. What `commute(e, e)` asks about, twice.
+RegionFootprint
+footprintOfNode(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t node);
+/// Whether two footprints commute: no access of one meets an access of the other with which it
+/// conflicts (`sem::accessesConflict`). `false` when either cannot be told (`unknown`).
+bool footprintsCommute(
+    const ResourceOwner &owner, const GCGraph &graph, const RegionFootprint &a,
+    const RegionFootprint &b);
+/// Whether two copies of the node's code commute: the rounds of a repetition, the accesses of any
+/// other node. One reading of the node's footprint, judged against itself.
+bool nodeCommutesWithItself(const ResourceOwner &owner, const GCGraph &graph, gc_node_ref_t node);
+
 /// Computation dependence: `later` uses the value of `earlier`, directly or not, through Norm
 /// and With edges only.
 bool dependsOn(const GCGraph &graph, gc_node_ref_t later, gc_node_ref_t earlier);

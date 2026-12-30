@@ -1991,6 +1991,9 @@ void FunctionEmitter::lowerEach(
     const gc_node_ref_t bodyResult = results[0];
     const gc_node_ref_t condResult = hasCond ? results[1] : kInvalidNodeRef;
     const auto form                = g->eachBodyOf(each);
+    if (form.batched) {
+        refuse(g, each, "a batched EACH (the rounds' results are rows of a batch) has no C++ form");
+    }
     const bool interval            = form.spaceForm == 1;
     const gc_node_ref_t element    = g->view().regionParameters(bodyRegion).front();
 

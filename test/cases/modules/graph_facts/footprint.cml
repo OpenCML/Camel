@@ -1,0 +1,107 @@
+/**
+ * The region-level footprint questions at a node of a published graph: `footprint(n)` (what the
+ * code the node stands for does to resources), `commute(n, n)` (whether two copies of it commute)
+ * and `terminates(n)` (whether running it is known to end). A LOOP's node stands for one round --
+ * the nodes of the regions it owns -- and any other node for itself. The three answer about
+ * resource accesses: a variable the function declares is its own state, not a resource the
+ * footprint carries, and `counting` below reads that boundary.
+ *
+ * A round that only computes (`pure_loop`, `faulty`) or only reads what it received
+ * (`reading_loop`) touches nothing it could conflict on: it does not write, nothing about it is
+ * unknown, and two rounds commute; a fault a round may raise is not a resource conflict and is
+ * not what `commute` answers (`faulty` still commutes). A round that reaches outside the program
+ * (`noisy_loop`, printing to the console) writes that channel: it writes, is external, has
+ * nothing unknown, and does not commute with itself (`for` over an array still ends). A `while`
+ * whose round counts in a variable (`counting`) names no resource: its footprint is empty, the two
+ * rounds' footprints commute, and the `while` is not known to end; a `for` over an array is known
+ * to end whatever its round does (`terminates`).
+ */
+import { Node, Graph, name, nodes, kind, NodeKind, graphs, footprint, commute, terminates } from graph
+
+// A comprehension over an interval: the round computes `x * 2.0` and appends it to the
+// collection, neither of which is a resource access.
+func pure_loop(x: f32) => f32[] {
+    return [x * 2.0 for i in 0..3]
+}
+
+// A comprehension that reads a received array: reads of the same value in two rounds commute.
+func reading_loop(xs: int[]) => int[] {
+    return [x + xs[0] for x in xs]
+}
+
+// A round that may fault: dividing by a row value may raise, and a fault is not a conflict between
+// two rounds, so the rounds still commute.
+func faulty(xs: int[]) => int[] {
+    return [100 / x for x in xs]
+}
+
+func noisy(x: int) => int sync {
+    println(x)
+    return x
+}
+
+// A round that reaches outside the program: printing writes the console, a resource the footprint
+// names as external and written, so two rounds do not commute; nothing about it is unknown.
+func noisy_loop(xs: int[]) => int[] sync {
+    return [noisy(x) for x in xs]
+}
+
+// A `while` whose round counts in a variable the function declares: the variable is the function's
+// own state and not a resource the footprint names, so the round's footprint is empty and two
+// rounds' footprints commute; a `while` is still not known to end.
+func counting(n: int) => int {
+    var c = 0
+    let r = loop i = 0 while i < n do {
+        c = c + 1
+        i + 1
+    }
+    return c
+}
+
+// A `while` whose round only computes: the rounds commute and the loop is still not known to end.
+func while_loop(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+// The one function the view reaches: the graphs of one block are the graphs the function reaches.
+func everything() => int sync {
+    return len(pure_loop(1.0)) + len(reading_loop([1, 2])) + len(faulty([1, 2])) +
+        len(noisy_loop([1, 2])) + counting(3) + len(while_loop(3)->take<1>->collect)
+}
+
+func withName(d: Graph, text: string) => Graph[] spelling {
+    return graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == text
+    }>
+}
+
+func loopOf(g: Graph) => Node {
+    let loops: Node[] = nodes(g)->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Loop
+    }>
+    return loops[0]
+}
+
+func report(d: Graph, label: string) {
+    let named: Graph[] = withName(d, label)
+    let n = named[0]
+    let l = loopOf(n)
+    let f = footprint(l)
+    println(label)
+    println(f.writes)
+    println(f.unknown)
+    println(f.external)
+    println(commute(l, l))
+    println(terminates(l))
+}
+
+func main() spelling sync {
+    view d = everything {
+        report(d, 'pure_loop')
+        report(d, 'reading_loop')
+        report(d, 'faulty')
+        report(d, 'noisy_loop')
+        report(d, 'counting')
+        report(d, 'while_loop')
+    }
+}

@@ -89,6 +89,73 @@ template <typename Draft> class DraftAdapter final : public WalkDraft {
         draft_.eraseNode(node);
     }
     void discardBranches() override { branches_.discardAll(); }
+    gc_node_ref_t addEach(const rt::GCEachBody &body, Type *type) override {
+        return draft_.addEachNode(body, type);
+    }
+    uint32_t addRegion(
+        rt::GCRegionKind kind, uint32_t parent, gc_node_ref_t owner, uint32_t index) override {
+        return draft_.addRegion(kind, parent, owner, index);
+    }
+    void setRegionOwner(uint32_t region, gc_node_ref_t owner, uint32_t index) override {
+        draft_.setRegionOwner(region, owner, index);
+    }
+    void setRegionResult(uint32_t region, gc_node_ref_t result) override {
+        draft_.setRegionResult(region, result);
+    }
+    void setRegionPorts(uint32_t region, std::span<const gc_node_ref_t> ports) override {
+        draft_.setRegionPorts(region, ports);
+    }
+    void setRegionParams(uint32_t region, const FunctionType *params) override {
+        draft_.setRegionParams(region, params);
+    }
+    void retireRegion(uint32_t region) override { draft_.retireRegion(region); }
+    gc_node_ref_t addPortIn(uint32_t region, Type *type) override {
+        const uint32_t saved = draft_.insertRegion();
+        draft_.setInsertRegion(region);
+        const gc_node_ref_t port = draft_.addPortNode(type, draft_.allocateRuntimeSlot(type));
+        draft_.setInsertRegion(saved);
+        return port;
+    }
+    void setNodeRegion(gc_node_ref_t node, uint32_t region) override {
+        draft_.setNodeRegion(node, region);
+    }
+    void setNormInputs(gc_node_ref_t node, std::span<const gc_node_ref_t> inputs) override {
+        draft_.setNormInputs(node, inputs);
+    }
+    void setWithInputs(gc_node_ref_t node, std::span<const gc_node_ref_t> inputs) override {
+        draft_.setWithInputs(node, inputs);
+    }
+    void repointInputsIn(uint32_t region, gc_node_ref_t from, gc_node_ref_t to) override {
+        for (gc_node_ref_t ref = 0; ref < draft_.nodeCount(); ++ref) {
+            if (draft_.node(ref) == nullptr || draft_.nodeRegion(ref) != region) {
+                continue;
+            }
+            const std::vector<gc_node_ref_t> norm(
+                draft_.normInputsOf(ref).begin(),
+                draft_.normInputsOf(ref).end());
+            if (std::find(norm.begin(), norm.end(), from) != norm.end()) {
+                std::vector<gc_node_ref_t> next = norm;
+                for (gc_node_ref_t &input : next) {
+                    if (input == from) {
+                        input = to;
+                    }
+                }
+                draft_.setNormInputs(ref, next);
+            }
+            const std::vector<gc_node_ref_t> with(
+                draft_.withInputsOf(ref).begin(),
+                draft_.withInputsOf(ref).end());
+            if (std::find(with.begin(), with.end(), from) != with.end()) {
+                std::vector<gc_node_ref_t> next = with;
+                for (gc_node_ref_t &input : next) {
+                    if (input == from) {
+                        input = to;
+                    }
+                }
+                draft_.setWithInputs(ref, next);
+            }
+        }
+    }
 
   private:
     Draft &draft_;
@@ -315,6 +382,14 @@ bool ReinterpWalk::run() {
     // (`branch_walk.h`). A body with no region but its own copies nothing here.
     std::vector<uint32_t> liftedRegion;
     draft_->copyRegions(*function, liftedRegion);
+    liftedRegion_ = &liftedRegion;
+    // A host that lifts a repetition of the body as a repetition of its own makes the lifted
+    // repetition's regions here, before a node is written: the walk then writes the body's nodes
+    // into those regions and reads the ports the lifted repetition declares.
+    if (!host_.prepareRepetitions(*this, liftedRegion)) {
+        liftedRegion_ = nullptr;
+        return false;
+    }
     struct DiscardOnExit {
         WalkDraft &draft;
         ~DiscardOnExit() { draft.discardBranches(); }
@@ -480,6 +555,21 @@ bool ReinterpWalk::run() {
                     continue;
                 }
                 ++seenKinds;
+                // A node the host lifts its own way -- a LOOP it turns into an EACH, and the nodes
+                // of that loop the EACH has no node for -- is answered here, before the walk's
+                // reading of the node.
+                {
+                    Lift special;
+                    bool dropped = false;
+                    if (host_.liftNode(*this, ref, special, dropped)) {
+                        ++copiedKinds;
+                        if (!dropped) {
+                            lift_[ref] = special;
+                        }
+                        noteLifted(ref);
+                        continue;
+                    }
+                }
                 // What the copy of this node is written into: the region of the body it came from.
                 // A body whose nodes are all in the member itself writes where it always did.
                 const uint32_t sourceRegion = function->nodeRegion(ref);
@@ -712,6 +802,20 @@ bool ReinterpWalk::run() {
                             SourceValue{SourceValue::Form::Static, value, GraphId{}, type};
                         ++copiedKinds;
                         break;
+                    }
+                    // A port the host lifts its own way: a repetition's element port, the slot its
+                    // round number is counted in, and the state port a LOOP carries that the lifted
+                    // repetition does not.
+                    {
+                        Lift special;
+                        bool dropped = false;
+                        if (host_.liftRegionPort(*this, ref, special, dropped)) {
+                            if (!dropped) {
+                                lift_[ref] = special;
+                            }
+                            ++copiedKinds;
+                            break;
+                        }
                     }
                     const auto parameter =
                         std::find(sourceParameters.begin(), sourceParameters.end(), ref);

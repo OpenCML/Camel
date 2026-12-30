@@ -39,6 +39,7 @@ using namespace camel::core::module;
 using namespace camel::core::type;
 using camel::graphmod::effectsType;
 using camel::graphmod::factKernels;
+using camel::graphmod::footprintType;
 using camel::graphmod::HandleKind;
 using camel::graphmod::HandleType;
 using camel::graphmod::nodeKindType;
@@ -152,6 +153,9 @@ class GraphModule final : public BuiltinModule {
         // The type of the value `effects` gives: a structural type has no name of its own, and
         // the declaration of `effects` names its result.
         camel::core::type::registerNativeType("graph", "Effects", effectsType());
+        // The type of the value `footprint` gives: a structural type whose fields are `writes`,
+        // `unknown` and `external`, named by the declaration of `footprint` in stdlib/graph.cml.
+        camel::core::type::registerNativeType("graph", "Footprint", footprintType());
         // `Draft<F>`: the draft an edit block opens on a function of type `F`. It is the graph
         // handle -- the kernels take it as they take a graph -- and carries `F`, which is the type
         // its commit hands back. Registered without one: a declaration that states one (`Draft<F>`)
@@ -255,6 +259,9 @@ class GraphModule final : public BuiltinModule {
                 {"shape_dims", true},
                 {"permissions", true},
                 {"range", true},
+                {"footprint", true},
+                {"commute", true},
+                {"terminates", true},
                 // equality of two handles
                 {"eq", true},
                 {"ne", true},
@@ -356,6 +363,17 @@ class GraphModule final : public BuiltinModule {
                 "graph::graph",
                 AccessMode::Read,
                 camel::core::sem::ResourceModifiers{.readonly = true}));
+            // `commute` is asked of two nodes: it reads the draft each handle names, the access
+            // `readsDraft` states for the one handle a query of a node is handed, and the graph.
+            // A declaration that names both operands (`uses [a, b, graph]`) names the accesses
+            // this record states; a record that named only the first would promise less than the
+            // declaration does, and the operator's record is the one a call is measured by.
+            ResourceSpec readsDraftOfBoth = readsDraft;
+            readsDraftOfBoth.accesses.push_back(operandAccess(
+                ResourceClass::Handle,
+                1,
+                AccessMode::Read,
+                camel::core::sem::kGraphDraftResourceName));
             table.declareResources(
                 "graph",
                 {
@@ -406,6 +424,9 @@ class GraphModule final : public BuiltinModule {
                     {"shape_dims", readsDraft},
                     {"permissions", readsDraft},
                     {"range", readsDraft},
+                    {"footprint", readsDraft},
+                    {"commute", readsDraftOfBoth},
+                    {"terminates", readsDraft},
                 });
             // The remaining queries and the graph a function value is: they read the readonly
             // `graph` resource and no draft operand. `size` and `recursive` take either a handle or

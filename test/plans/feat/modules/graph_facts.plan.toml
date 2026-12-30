@@ -289,3 +289,19 @@ desc = "`effects` on a `for` over a finite stream whose producer may fault, prin
 case = "../../../cases/modules/graph_facts/loop_over_faulting_stream.cml"
 args = ["${case}"]
 expect_stdout_exact = "faulty_finite\ntrue\ntrue\nbounded\nfalse\nfalse\n"
+
+# The region-level footprint questions at a LOOP node: `footprint` (what one round does to
+# resources), `commute(n, n)` (whether two rounds commute) and `terminates` (whether the loop is
+# known to end). A LOOP stands for the nodes of the regions it owns; the node query is the special
+# case of the region query. These three answer about resource accesses: a round that only computes
+# or reads what it received touches nothing that conflicts, a round that reaches outside the
+# program writes that channel and does not commute, a write to a variable the function declares is
+# the function's own state and not a resource they carry; a fault a round may raise is not a
+# conflict and still commutes; a `for` over an array ends and a `while` does not, whatever the
+# round does.
+[[tests]]
+name = "loop_footprint_commute_terminates"
+desc = "`footprint`, `commute` and `terminates` at the LOOP node of six functions, printing the three footprint flags, then `commute(loop, loop)` and `terminates(loop)`. `pure_loop` (a comprehension `[x * 2.0 for i in 0..3]`), `reading_loop` (`[x + xs[0] for x in xs]`, reading a received array) and `faulty` (`[100 / x for x in xs]`, a round that may fault) print `false false false true true`: a round's accesses commute with the same accesses of another round (reads of a shared value commute), a possible fault is not a resource conflict, and a `for` over an array ends. `noisy_loop` (`[noisy(x) for x in xs]`, a round calling a function that prints) prints `true false true false true`: the round writes the console, which the footprint names as an external resource it writes and nothing about it is unknown, so it does not commute, while the `for` still ends. `counting` (a `while` whose round increments the variable `c` the function declares) prints `false false false true false`: the variable is the function's own state, not a resource the footprint carries, so the footprint is empty and the two rounds' footprints commute, and a `while` is not known to end. `while_loop` (a `while` whose round only computes) prints `false false false true false`: the rounds commute, the loop still need not end."
+case = "../../../cases/modules/graph_facts/footprint.cml"
+args = ["${case}"]
+expect_stdout_exact = "pure_loop\nfalse\nfalse\nfalse\ntrue\ntrue\nreading_loop\nfalse\nfalse\nfalse\ntrue\ntrue\nfaulty\nfalse\nfalse\nfalse\ntrue\ntrue\nnoisy_loop\ntrue\nfalse\ntrue\nfalse\ntrue\ncounting\nfalse\nfalse\nfalse\ntrue\nfalse\nwhile_loop\nfalse\nfalse\nfalse\ntrue\nfalse\n"

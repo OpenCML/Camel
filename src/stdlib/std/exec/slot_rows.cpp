@@ -298,6 +298,11 @@ const char *loopCollectRefusal(const GCGraph &graph, const ExecPlan &plan, const
 const char *
 eachPositionRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &loop, bool keep) {
     const size_t count = plan.topo.size();
+    if (loop.batched) {
+        // A batched EACH's round writes a batch's rows through the loop's own value; the slot rows
+        // written here fill one value per round. The rows for this shape are not written.
+        return "batched-each";
+    }
     if (loop.keyed) {
         return "each-keyed";
     }

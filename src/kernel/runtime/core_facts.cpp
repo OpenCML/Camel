@@ -594,6 +594,61 @@ resourcesAnchors(const graph::Graph &graphArg, const facts::GraphAccess &graphs)
     return all;
 }
 
+// ---- core.footprint, core.commute, core.terminates ---------------------------------------------
+//
+// The region-level footprint questions, kept at the node that owns the code: a LOOP's or an EACH's
+// answer is one round, any other node's is itself (resources.h, footprintOfNode). The region
+// question is the same reading over the nodes the region holds, so no second walk is written here.
+
+std::optional<RegionFootprint> computeFootprint(
+    std::span<const facts::Anchor> anchors, const facts::GraphAccess &graphs, facts::ReadLog &log) {
+    if (anchors.empty()) {
+        log.uncovered();
+        return std::nullopt;
+    }
+    const GCGraph *graph = bindGraph(anchors[0], log);
+    if (graph == nullptr) {
+        return std::nullopt;
+    }
+    return footprintOfNode(
+        resourceOwnerOf(graphs),
+        *graph,
+        static_cast<gc_node_ref_t>(anchors[0].node));
+}
+
+std::optional<bool> computeCommute(
+    std::span<const facts::Anchor> anchors, const facts::GraphAccess &graphs, facts::ReadLog &log) {
+    if (anchors.empty()) {
+        log.uncovered();
+        return std::nullopt;
+    }
+    const GCGraph *graph = bindGraph(anchors[0], log);
+    if (graph == nullptr) {
+        return std::nullopt;
+    }
+    return nodeCommutesWithItself(
+        resourceOwnerOf(graphs),
+        *graph,
+        static_cast<gc_node_ref_t>(anchors[0].node));
+}
+
+std::optional<bool> computeTerminates(
+    std::span<const facts::Anchor> anchors, const facts::GraphAccess &graphs, facts::ReadLog &log) {
+    if (anchors.empty()) {
+        log.uncovered();
+        return std::nullopt;
+    }
+    const GCGraph *graph = bindGraph(anchors[0], log);
+    if (graph == nullptr) {
+        return std::nullopt;
+    }
+    return !effectwalk::ofNode(
+                GraphAccessReader{&graphs},
+                graph,
+                static_cast<gc_node_ref_t>(anchors[0].node))
+                .mayNotTerminate;
+}
+
 void registerShapeReader(ShapeReader reader) {
     ShapeReaders &r = shapeReaders();
     std::unique_lock lock(r.mutex);
@@ -655,6 +710,33 @@ EffectSummary nodeEffects(facts::Store &facts, const GCGraph &graph, gc_node_ref
         rejectMissing("core.nodeEffects", graph, node);
     }
     return *summary;
+}
+
+RegionFootprint footprintOfNode(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
+    const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
+    const auto footprint = facts.obtain<RegionFootprint>(facts::footprintKind(), anchor);
+    if (!footprint) {
+        rejectMissing("core.footprint", graph, node);
+    }
+    return *footprint;
+}
+
+bool nodeCommutesWithItself(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
+    const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
+    const auto commutes = facts.obtain<bool>(facts::commuteKind(), anchor);
+    if (!commutes) {
+        rejectMissing("core.commute", graph, node);
+    }
+    return *commutes;
+}
+
+bool nodeTerminates(facts::Store &facts, const GCGraph &graph, gc_node_ref_t node) {
+    const facts::Anchor anchor{&graph, static_cast<facts::NodeId>(node)};
+    const auto terminates = facts.obtain<bool>(facts::terminatesKind(), anchor);
+    if (!terminates) {
+        rejectMissing("core.terminates", graph, node);
+    }
+    return *terminates;
 }
 
 std::optional<NodeResources>
@@ -730,6 +812,25 @@ std::string toString(const EffectSummary &e) {
         }
     }
     return out.empty() ? "none" : out;
+}
+
+std::string toString(const RegionFootprint &f) {
+    std::string out;
+    for (const auto &[on, name] :
+         {std::pair{f.writes, "writes"},
+          std::pair{f.external, "external"},
+          std::pair{f.unknown, "unknown"},
+          std::pair{!f.declared, "undeclared"}}) {
+        if (on) {
+            out += (out.empty() ? "" : ", ") + std::string(name);
+        }
+    }
+    if (out.empty()) {
+        out = "none";
+    }
+    const std::string count =
+        std::format("{} {}", f.accesses.size(), f.accesses.size() == 1 ? "access" : "accesses");
+    return out + ", " + count;
 }
 
 std::string toString(const LoopDomain &d) {
@@ -823,6 +924,55 @@ CAMEL_FACT_KIND(
                 },
             .anchorsIn = ::camel::runtime::fact::noBulkAnchors,
         }));
+
+CAMEL_FACT_KIND(
+    camel::facts, footprintKind,
+    ::camel::facts::registerKind<::camel::runtime::RegionFootprint>(
+        ::camel::facts::Kind<::camel::runtime::RegionFootprint>{
+            .key               = "core.footprint",
+            .owner             = "core",
+            .cls               = ::camel::facts::Class::Derived,
+            .scope             = ::camel::facts::Scope::Node,
+            .dependence        = ::camel::facts::Dependence::Anchors,
+            .readsDeclarations = true,
+            .compute           = ::camel::runtime::fact::computeFootprint,
+            .print =
+                [](const ::camel::runtime::RegionFootprint &f) {
+                    return ::camel::runtime::fact::toString(f);
+                },
+            .anchorsIn = ::camel::runtime::fact::noBulkAnchors,
+        }));
+
+CAMEL_FACT_KIND(
+    camel::facts, commuteKind,
+    ::camel::facts::registerKind<bool>(::camel::facts::Kind<bool>{
+        .key               = "core.commute",
+        .owner             = "core",
+        .cls               = ::camel::facts::Class::Derived,
+        .scope             = ::camel::facts::Scope::Node,
+        .dependence        = ::camel::facts::Dependence::Anchors,
+        .readsDeclarations = true,
+        .compute           = ::camel::runtime::fact::computeCommute,
+        .print     = [](bool commutes) { return std::string(commutes ? "commutes" : "conflicts"); },
+        .anchorsIn = ::camel::runtime::fact::noBulkAnchors,
+    }));
+
+CAMEL_FACT_KIND(
+    camel::facts, terminatesKind,
+    ::camel::facts::registerKind<bool>(::camel::facts::Kind<bool>{
+        .key               = "core.terminates",
+        .owner             = "core",
+        .cls               = ::camel::facts::Class::Derived,
+        .scope             = ::camel::facts::Scope::Node,
+        .dependence        = ::camel::facts::Dependence::Anchors,
+        .readsDeclarations = true,
+        .compute           = ::camel::runtime::fact::computeTerminates,
+        .print =
+            [](bool terminates) {
+                return std::string(terminates ? "terminates" : "may not terminate");
+            },
+        .anchorsIn = ::camel::runtime::fact::noBulkAnchors,
+    }));
 
 CAMEL_FACT_KIND(
     camel::facts, loopDomainKind,

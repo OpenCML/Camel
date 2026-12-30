@@ -1,0 +1,22 @@
+import { max } from array
+import { abs } from tensor
+import rulesets.vmap
+import { vmap } from transforms
+
+// The function walks one space (`0..3`) and collects its rounds: `vmap` lifts the loop as a
+// batched EACH, one round per element of the space, the same rounds for every row. The lifted
+// value is the transpose of the row-wise `map` of the same function: `[4, 3]`, row `i` the
+// function of `xs[i]`. `vmap`'s declared type answers `U[]` for a function `(T) => U`, so the
+// batch is read a row at a time; each row is cast to the `[3]` the loop collects.
+func f(x: f32) => f32[] {
+    return [x * 2.0 for i in 0..3]
+}
+
+func main() sync {
+    let xs: f32[4] = [-2.0, -0.5, 0.0, 1.5]
+    let batched = vmap(f)(xs)
+    let looped = xs->map<func (y: f32) => f32[] { f(y) }>
+    let diff: f32[] = [max(abs((batched[i] as f32[3]) - (looped[i] as f32[3]))) for i in 0..4]
+    println(`rows ${len(batched)}x${len(batched[0])}`)
+    println(`maxdiff ${max(diff)}`)
+}

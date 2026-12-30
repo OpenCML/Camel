@@ -662,7 +662,7 @@ c19567558a98bee2 ok src/stdlib/autodiff.cml
 7b61f78adc63464e ok src/stdlib/debug.cml
 19f2f2efb970ee43 ok src/stdlib/env.cml
 aef85591e2419516 ok src/stdlib/fs.cml
-81559a64f72673a4 ok src/stdlib/graph.cml
+5a1846d4acb78b11 ok src/stdlib/graph.cml
 309e77e50262463e ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 9231b05da44c091d ok src/stdlib/io.cml
@@ -3069,10 +3069,16 @@ b6fd69c6abe5c988 ok test/cases/compile/transforms/vmap_calls_a_function.cml
 30aaaa5c18ff28e5 ok test/cases/compile/transforms/vmap_function_value.cml
 37f913ae7b06a568 ok test/cases/compile/transforms/vmap_layout_ops.cml
 9bc64c39be1e1639 ok test/cases/compile/transforms/vmap_loop_count_from_row.cml
+97f67f9a9cf81626 ok test/cases/compile/transforms/vmap_loop_to_each_collect.cml
+d8cc434eee12de79 ok test/cases/compile/transforms/vmap_loop_to_each_keep.cml
 903eb99b1c8c3f29 ok test/cases/compile/transforms/vmap_matmul.cml
 0c72ad31074fdeec ok test/cases/compile/transforms/vmap_n2_batch_vs_loop.cml
 152badbc5713ed6c ok test/cases/compile/transforms/vmap_over_a_branch.cml
 7f54381709c7c64c ok test/cases/compile/transforms/vmap_reductions.cml
+f2ff18f719eee750 ok test/cases/compile/transforms/vmap_refuse_loop_branch.cml
+e810063313749b64 ok test/cases/compile/transforms/vmap_refuse_loop_condition.cml
+a84f5543314b3d86 ok test/cases/compile/transforms/vmap_refuse_loop_effect.cml
+1ea8313ab6e1822d ok test/cases/compile/transforms/vmap_refuse_loop_space.cml
 27b8283ca9dc5a75 ok test/cases/compile/transforms/vmap_rewritten_order.cml
 2e27f460b27889d2 ok test/cases/compile/transforms/vmap_row_reductions.cml
 b2a472d34d305600 ok test/cases/compile/transforms/vmap_rule_outer_variable.cml
@@ -4563,6 +4569,7 @@ c9a646161e34e4a9 ok test/cases/modules/graph_edits/replace_exit_plain_two_inputs
 fcf4ba309699ef9b ok test/cases/modules/graph_edits/replace_exit_sync_other_readers.cml
 a2e36a9e6da0309b ok test/cases/modules/graph_facts/draft_effects_refused.cml
 b0dbb1d9960598f2 ok test/cases/modules/graph_facts/draft_facts.cml
+f41e504dbfc9993a ok test/cases/modules/graph_facts/footprint.cml
 a695e2385fc3e160 ok test/cases/modules/graph_facts/loop_effects.cml
 92d029855a5a8f82 ok test/cases/modules/graph_facts/loop_over_faulting_stream.cml
 56f4b00b0ff7abd4 ok test/cases/modules/graph_facts/loop_over_infinite_stream.cml
