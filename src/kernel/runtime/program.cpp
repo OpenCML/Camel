@@ -31,6 +31,7 @@
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/collection.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/rtdata/held_program.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/composite.h"
@@ -1573,3 +1574,36 @@ void GCGraphManager::freeEnvTable(const EnvTable *table) {
 }
 
 } // namespace camel::runtime
+
+// The three things a heap value does with a program it holds by a raw pointer; the declarations
+// are in the core layer's `held_program.h`, which says why.
+namespace camel::core::rtdata {
+
+void pinHeldProgram(const camel::runtime::Program *program) noexcept {
+    if (program != nullptr) {
+        program->pinHolder();
+    }
+}
+
+void unpinHeldProgram(const camel::runtime::Program *program) noexcept {
+    if (program != nullptr) {
+        program->unpinHolder();
+    }
+}
+
+const camel::runtime::Program *traceHeldProgram(
+    const camel::runtime::Program *program, const Object::RefRelocator &relocate,
+    RefTraceInfo info) {
+    if (program == nullptr || !camel::core::mm::graphSpace().isAllocated(
+                                  const_cast<camel::runtime::Program *>(program))) {
+        return program;
+    }
+    // The program is a graph-space object like the graphs: the collector moves it the way it moves
+    // any other object, through the slot that names it, and the slot is written back here.
+    return static_cast<const camel::runtime::Program *>(relocate(
+        static_cast<Object *>(const_cast<camel::runtime::Program *>(program)),
+        nullptr,
+        std::move(info)));
+}
+
+} // namespace camel::core::rtdata

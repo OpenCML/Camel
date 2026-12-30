@@ -1,0 +1,51 @@
+// A stream's recipe names the program its graph runs in. When the function value that made the
+// stream is gone, the recipe is that program's only holder: the stream roots the program when it
+// is made and lets go in its finalizer, and it traces the slot in `updateRefs`, so a collection
+// forced between the call that made the stream and the pull that consumes it leaves both the
+// program and its graph in place.
+//
+// `firstOf` commits an edit of `make`: the loop's bound `n * 10` is replaced by its first input
+// `n`, so the function value the block answers is a new graph version in a program of its own,
+// and `g(3)` delivers 2 and 3 rather than 2 through 30. The call answers the stream, the function
+// value that named the edited program is gone with the frame, and `std::mem::collect()` asks for
+// the collection the next call runs. The stream's positions after it are the edited loop's.
+import { flatten } from array
+import { Graph, Node, graphs, inputs, nodes, op, op_name, replace } from graph
+
+// The multiplication the edit takes out: `make` writes `n * 10` in the loop's bound, and `i + 1`
+// is an addition, so this is the one node the filter answers. The bound is written in a graph of
+// the loop's own, so the node list is the one over every graph the function is.
+func is_mul(n: Node) => bool {
+    return match op(n) {
+        case null => false
+        case o => op_name(o) == 'std:op/mul_l'
+    }
+}
+
+func all_nodes(gs: Graph[]) => Node[] {
+    return flatten(gs->map<nodes>)
+}
+
+// The loop's bound is ten times the parameter; replacing the product by its first input makes the
+// bound the parameter itself, which is what the edited value's graph says.
+func make(n: int) => int.. {
+    return loop i = 1 while i < n * 10 do i + 1
+}
+
+// A stream value whose recipe is the only holder of the program that runs it: the edited function
+// value is a local of this frame and the frame is gone before the caller collects.
+func firstOf() => int.. {
+    let made = edit d from make {
+        let muls = all_nodes(graphs(d))->filter<is_mul>
+        replace(muls[0], inputs(muls[0])[0])
+    }
+    let g = made !! make
+    return g(3)
+}
+
+func main() sync {
+    let s = firstOf()
+    std::mem::collect()
+    println('collected')
+    println(s->collect)
+}

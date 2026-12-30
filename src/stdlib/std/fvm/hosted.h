@@ -33,11 +33,13 @@
 #include "fastvm.h"
 
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <shared_mutex>
 #include <span>
 #include <unordered_map>
+#include <vector>
 
 class FastVMHostImage {
   public:
@@ -64,7 +66,8 @@ class FastVMHostImage {
     /// The entry pc of every compiled graph, as of now. The map is owned by the image; a caller
     /// that runs while an interpreter may append must use entryOf() instead.
     const std::unordered_map<camel::runtime::GCGraph *, size_t> &entries() const {
-        return entries_;
+        static const std::unordered_map<camel::runtime::GCGraph *, size_t> none;
+        return programs_.empty() ? none : programs_.front()->entries;
     }
     /// The entry pc of `graph` in the image built for the program the image names, or nullopt when
     /// it is not in the image. Reads the current table under the image's shared lock.
@@ -85,7 +88,7 @@ class FastVMHostImage {
     /// Whether this image accepts graphs created at run time.
     bool appendAllowed() const { return appendAllowed_; }
     /// The program the image was built for; null before build.
-    const camel::runtime::Program *program() const { return program_; }
+    const camel::runtime::Program *program() const { return program_.get(); }
     /// What an interpreter is constructed over.
     bytecode_vec_t &codes() { return codes_; }
     /// How many bytecodes the image has published. `appendGraph` writes the vector while other
@@ -117,33 +120,40 @@ class FastVMHostImage {
     // needed and the whole set goes with the image.
     camel::source::code_image_id_t pcOriginsImage_ = camel::source::kInvalidCodeImageId;
     std::weak_ptr<camel::source::SourceContext> pcOriginsSource_;
-    // program-holder-exempt: kept-by-another-root -- the image lives for one run, which roots the
-    // program it was built for (RunPrograms::beginAt) and holds the values whose programs are
-    // appended to it.
-    const camel::runtime::Program *program_ = nullptr;
-    bool appendAllowed_                     = false;
+    /// The program the image was built for, rooted for the image's whole life: the image's codes
+    /// and entries are that program's, and nothing else keeps it for as long as the run holds
+    /// the image.
+    camel::runtime::ProgramHold program_;
+    bool appendAllowed_ = false;
     // Whether the graphs in this image carry OPER's kArrivesLater flag. Only the single-threaded
     // parallel host asks for it; graphs appended at run time use the same answer as build().
     bool emitWaits_ = false;
     bytecode_vec_t codes_;
     std::vector<BytecodeIndex> graphs_;
-    // The entries of the program build() was given; `entries()` reads these.
-    std::unordered_map<camel::runtime::GCGraph *, size_t> entries_;
-    // Every program's entries, including the ones appended for a function value's program. A graph
-    // version can be held by several programs and each has its own bytecode, keyed by the program
-    // whose table its by-name callees are read in.
-    // program-holder-exempt: kept-by-another-root -- keyed by the program whose table the bytecode
-    // reads: the image's run roots its program and holds the function values whose programs are
-    // appended.
-    std::unordered_map<
-        const camel::runtime::Program *, std::unordered_map<camel::runtime::GCGraph *, size_t>>
-        programEntries_;
-    // program-holder-exempt: kept-by-another-root -- the loop places of the bytecode entries,
-    // keyed like `programEntries_`; the image's run keeps the programs alive as those entries do.
-    std::unordered_map<
-        const camel::runtime::Program *,
-        std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>>>
-        programLoopPcs_;
+    /// One program the image has bytecode for: the entry of each graph version in this image and
+    /// the loop places of that entry. A graph version can be held by several programs and each
+    /// has its own bytecode, keyed by the program whose table its by-name callees are read in.
+    /// The program is rooted through its record for as long as the record is, so the entries a
+    /// record names outlive the image's own root of the program. The records are owned by pointer
+    /// so a record's maps keep their addresses while another program's record is added.
+    struct ProgramBytecode {
+        camel::runtime::ProgramHold program;
+        std::unordered_map<camel::runtime::GCGraph *, size_t> entries;
+        std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs;
+    };
+    /// Every program's entries, including the ones appended for a function value's program: the
+    /// program build() was given first, then each program a recorded append named.
+    std::vector<std::unique_ptr<ProgramBytecode>> programs_;
+    /// The record of the program named, or null when this image holds no bytecode for it.
+    /// Caller holds `tableMutex_`.
+    const ProgramBytecode *bytecodeOf(const camel::runtime::Program *program) const {
+        for (const auto &record : programs_) {
+            if (record->program.get() == program) {
+                return record.get();
+            }
+        }
+        return nullptr;
+    }
     mutable std::shared_mutex tableMutex_;
     std::mutex appendMutex_;
     std::atomic<size_t> appendedGraphs_{0};

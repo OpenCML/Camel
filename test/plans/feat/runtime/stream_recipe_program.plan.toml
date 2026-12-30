@@ -1,0 +1,45 @@
+id = "runtime.stream_recipe_program"
+order = 615
+tier = "fast"
+tags = ["feat", "runtime", "stream", "gc", "function"]
+desc = "A stream's region recipe holds the program its graph runs in: the function value that made the stream is gone, a collection runs before the pull, and the stream still answers under mark-sweep and under the count collector."
+
+[defaults]
+kind = "behavior"
+case = "../../../cases/runtime/stream_recipe_program/stream_recipe_holds_program.cml"
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+# The case commits an edit of `make`, calls the edited function value through a frame that returns
+# the stream and is gone, asks for a collection, and only then pulls the stream: the edited loop
+# delivers 2 and 3, where the unedited one would deliver 2 through 30.
+[[tests]]
+name = "stream_recipe_program.mark_sweep"
+desc = "Under mark-sweep, the recipe's program is the edited program the commit made, and the function value that named it is gone before the collection: the stream's trace keeps the program and its graph through the collection, and the pull answers the edited loop's positions."
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "collected\n[2, 3]\n"
+
+# Count mode does not trace values, so the explicit root the stream takes on the recipe's program is
+# the only thing between the collection and a program the sweep would free.
+[[tests]]
+name = "stream_recipe_program.count_mode"
+desc = "The same program under `--gc kind=count`, where the count collector marks no value: the stream's pin on the recipe's program is what keeps the edited program and its graph alive through the requested collection, and the pull still answers 2 and 3."
+args = ["--gc", "kind=count", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "collected\n[2, 3]\n"
+
+# The count check runs on the count-holding front ends: the node VM and the bytecode VM (whose
+# frames hold counts; `blocks.check_counts_reports` reads the same three). The count collector checks
+# its counts at the collection and at the end of the run.
+[[tests]]
+name = "stream_recipe_program.count_check"
+desc = "The same program under `--gc kind=count --gc-check counts`: the count collector marks no value, so the check is the one place that traces them; the collection the stream crosses and the end of the run compare cleanly, and the stream's finalizer gives the program back."
+args = ["--gc", "kind=count", "--gc-check", "counts", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+expect_stdout_exact = "collected\n[2, 3]\n"
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["GC counts leak:", "GC counts premature:"]

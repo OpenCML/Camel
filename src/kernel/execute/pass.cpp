@@ -2844,13 +2844,16 @@ CarriedFunction carryFunctionCaptures(
 class FactsVisibleProgram {
   public:
     FactsVisibleProgram(const context_ptr_t &context, const camel::runtime::Program *program)
-        : context_(context), program_(program) {
-        if (context_ != nullptr && program_ != nullptr) {
+        : context_(context) {
+        if (context_ != nullptr && program != nullptr) {
+            // The mark names the program to the facts store for the whole pass, so the scope roots
+            // it until the mark is taken back.
+            program_ = camel::runtime::ProgramHold(*context_, program);
             context_->noteFactsRuntimeProgram(program_);
         }
     }
     ~FactsVisibleProgram() {
-        if (context_ != nullptr && program_ != nullptr) {
+        if (context_ != nullptr && program_) {
             context_->forgetFactsRuntimeProgram(program_);
         }
     }
@@ -2859,9 +2862,7 @@ class FactsVisibleProgram {
 
   private:
     context_ptr_t context_;
-    // program-holder-exempt: kept-by-another-root -- the scope only marks the pass's program
-    // readable to the facts store for the length of the pass; the pipeline roots that program.
-    const camel::runtime::Program *program_ = nullptr;
+    camel::runtime::ProgramHold program_;
 };
 
 } // namespace
