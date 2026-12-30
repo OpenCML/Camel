@@ -642,8 +642,9 @@ sidecar_size_kib() {
 # sibling; the slot labels are the tags a live build does not use (the active latest/debug/sanitize tags
 # are not counted here). The retained records live inside each install and buildtree; a missing one
 # (an item written by a tool that replaced the directory without a record) is measured once and
-# written, not the whole category. The output is one line of key=MiB pairs, which the oversight band
-# reads.
+# written, not the whole category. A `<run>.tar.gz` beside the run directories is a packed reading and
+# counts in the readings category through its `<run>.tar.gz.size` record (the cap counts it too). The
+# output is one line of key=MiB pairs, which the oversight band reads.
 usage() {
     local workroot="${1:-$HOME/camel-work}" root out p name size retained_kib=0 readings_kib=0 labels_kib=0 tmp_kib=0 free_mb
     workroot=${workroot%/}
@@ -662,6 +663,12 @@ usage() {
             if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
             readings_kib=$((readings_kib + size))
         done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+        # A run packed into `<run>.tar.gz` is still a reading and still counts here; the cap counts it
+        # too. Its record is `<run>.tar.gz.size`; an old pack without one is measured once and recorded.
+        while IFS= read -r -d '' p; do
+            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
+            readings_kib=$((readings_kib + size))
+        done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type f -name '*.tar.gz' -print0 2>/dev/null)
     fi
     for out in "$workroot"/.slots/build-*/out; do
         [ -d "$out" ] || continue
@@ -1035,6 +1042,23 @@ st_stale_record_usage() {
     [ "$ok" = 1 ]
 }
 
+# A packed reading (`<run>.tar.gz`) counts in the readings category, through its record and -- for an
+# old pack that has none -- once measured. 1024 + 256 + 1024 KiB = 2304 KiB = 3 MiB rounded up.
+st_usage_counts_packs() {
+    local base out value ok=0
+    base=$(mktemp -d "$st_dir/usage-packs.XXXXXX") || return 1
+    mkdir -p "$base/work/.readings/20261201_010101_1_aaaa" || return 1
+    echo x > "$base/work/.readings/20261201_010101_1_aaaa/f"
+    printf '%s\t%s\n' 1024 1700000000 > "$base/work/.readings/20261201_010101_1_aaaa.size"
+    head -c 262144 /dev/zero > "$base/work/.readings/20261201_010102_1_bbbb.tar.gz" || return 1
+    printf '%s\t%s\n' 256 1700000000 > "$base/work/.readings/20261201_010102_1_bbbb.tar.gz.size"
+    head -c 1048576 /dev/zero > "$base/work/.readings/20261201_010103_1_cccc.tar.gz" || return 1
+    out=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" usage "$base/work" 2>/dev/null)
+    value=$(printf '%s\n' "$out" | sed -n 's/.*readings_MB=\([0-9][0-9]*\).*/\1/p')
+    if [ "${value:-0}" = 3 ] && [ -f "$base/work/.readings/20261201_010103_1_cccc.tar.gz.size" ]; then ok=1; fi
+    [ "$ok" = 1 ]
+}
+
 st_stale_record_enforce() {
     local old base src p ok=0
     old="$st_dir"
@@ -1278,6 +1302,7 @@ self_test() {
     st_check "a build's exclusive lock turned shared lets readers in and keeps writers out" st_downgrade_keeps_the_install
     st_check "a retained install of a key is replaced by the next one of that key" st_with_slots st_retain_replaces
     st_check "usage measures an install replaced without its record, not a stale file beside it" st_stale_record_usage
+    st_check "usage counts a packed reading in the readings category, recording an old pack once" st_usage_counts_packs
     st_check "the cap measures an install replaced without its record, not a stale file beside it" st_stale_record_enforce
     st_check "keeping an install neither waits for a reading of the earlier one nor takes it away" st_with_slots st_retain_beside_reader
     st_check "the cleanup removes an old key's copy and spares a held one and a recent one" st_with_slots st_clean_spares_held

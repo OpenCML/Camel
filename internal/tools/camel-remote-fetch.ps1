@@ -171,6 +171,13 @@ function New-CamelFetchStampCommand {
 # before the scratch goes, and the run's stream beside them. Asking the host for the first of
 # `plan/<suffix>`, `late/<suffix>`, `<suffix>` is asking *this run* -- the directory is named by the
 # run id -- and that order says which stage's copy wins when two stages wrote the same file name.
+#
+# A run old enough and failed enough may have been packed whole into `<run>.tar.gz` beside the run
+# directories (`readings_cap`): the directory is gone and its reading is the pack. The directory is
+# still asked first (the ordinary reading and the legacy packs both live by "a directory wins"); only
+# when it holds no such file is the pack asked, one file at a time with `tar -xzOf`, extracted into
+# `<workroot>/.tmp/camel-reading-fetch/<run>/` and printed; the caller copies it and removes that
+# directory. Nothing is written under `.readings` for this: an extraction is not a reading.
 function New-CamelReadingFileCommand {
     [CmdletBinding()]
     param(
@@ -181,8 +188,19 @@ function New-CamelReadingFileCommand {
     if (-not (Test-CamelRunName -Name $Run)) {
         throw "camel-remote: '$Run' is not a plain run name"
     }
+    # The same rule the caller already applied, applied here too: the candidates below splice the
+    # suffix into a shell word, so a suffix that climbs out of the run must not reach that splice
+    # even when a second caller forgets to resolve it first.
+    $Suffix = Resolve-CamelFetchSuffix -Suffix $Suffix
     $root = $ReadingsRootOnHost.TrimEnd('/')
-    return 'd="' + $root + '/' + $Run + '"; for p in "plan/' + $Suffix + '" "late/' + $Suffix + '" "' + $Suffix + '"; do if [ -f "$d/$p" ]; then echo "$d/$p"; break; fi; done'
+    $candidates = '"plan/' + $Suffix + '" "late/' + $Suffix + '" "' + $Suffix + '"'
+    return 'd="' + $root + '/' + $Run + '"; for p in ' + $candidates + '; do if [ -f "$d/$p" ]; then echo "$d/$p"; exit 0; fi; done; ' +
+        'pkg="' + $root + '/' + $Run + '.tar.gz"; ' +
+        'if [ -f "$pkg" ]; then t="$(dirname "' + $root + '")/.tmp/camel-reading-fetch/' + $Run + '"; ' +
+        'for p in ' + $candidates + '; do ' +
+        'if tar -tzvf "$pkg" -- "' + $Run + '/$p" 2>/dev/null | grep -q "^-"; then ' +
+        'mkdir -p "$t/$(dirname "$p")" && tar -xzOf "$pkg" -- "' + $Run + '/$p" > "$t/$p" 2>/dev/null && { echo "$t/$p"; exit 0; }; ' +
+        'fi; done; fi'
 }
 
 function New-CamelFetchStageCommand {
@@ -235,6 +253,15 @@ fi
 #
 # `cp -a -n` never overwrites: the first copy of a name is the one that was read, and a later stage's
 # copy of the same name goes beside it in `late/` only when it is a name `plan/` does not hold.
+#
+# A run kept as a pack (`<run>.tar.gz`, made by `readings_cap`) is already saved: the same name is
+# never saved again as a directory, because the two would be two readings of one run and whoever
+# reads one would not see the other. A checkout that still holds such a run (it may hold the run
+# whole while the pack is the kept part of it) is refused: the save prints the run and the pack and
+# exits 2, copying nothing of that run. The run script then stops before it writes where.txt and
+# caps the archive, and `-Clean` stops before it removes the checkout -- so neither reports a save
+# that did not happen nor removes the only full copy. Run names carry a timestamp and a pid and a
+# random tail; this is a guard, not a routine outcome.
 function New-CamelSaveReadingsCommand {
     [CmdletBinding()]
     param(
@@ -275,6 +302,16 @@ function New-CamelSaveReadingsCommand {
         @'
 # Every run directory the checkout still holds is saved: the caller is removing the checkout, and
 # anything left behind goes with it.
+# A run the archive already holds as a pack is refused before anything is copied, so the caller
+# stops with its checkout intact rather than removing the only full copy of a run it did not save.
+for camel_packed in "READINGS"/*.tar.gz; do
+    [ -f "$camel_packed" ] || continue
+    camel_base=$(basename "$camel_packed" .tar.gz)
+    case "$camel_base" in .*|*/*) continue ;; esac
+    [ -d "LOGROOT/$camel_base" ] || continue
+    echo "[camel-remote] readings: run $camel_base is already archived as $camel_packed; refusing to save the checkout as well (the pack is kept; nothing was copied)" >&2
+    exit 2
+done
 '@
     } else {
         @'
@@ -284,6 +321,10 @@ camel_own="RUNID"
 camel_stamp="NEWER"
 if [ ! -f "$camel_stamp" ]; then
     echo "[camel-remote] readings: this run touched no stamp at $camel_stamp, so the save cannot tell this run's reading from the history the checkout still holds; nothing was copied" >&2
+    exit 2
+fi
+if [ -f "READINGS/$camel_own.tar.gz" ]; then
+    echo "[camel-remote] readings: run $camel_own is already archived as READINGS/$camel_own.tar.gz; refusing to save it as a directory as well (the pack is kept; nothing was copied)" >&2
     exit 2
 fi
 '@
@@ -312,6 +353,11 @@ if [ -d "LOGROOT" ]; then
         camel_run=$(basename "$camel_run_dir")
         case "$camel_run" in .*|*/*) continue ;; esac
 GUARD
+        # A run already kept as a pack is never saved again as a directory: same name, two readings.
+        if [ -f "READINGS/$camel_run.tar.gz" ]; then
+            echo "[camel-remote] readings: run $camel_run is already archived as READINGS/$camel_run.tar.gz; refusing to save it as a directory as well (the pack is kept)" >&2
+            exit 2
+        fi
         mkdir -p "READINGS/$camel_run/late"
         cp -a -n "$camel_run_dir/." "READINGS/$camel_run/late/" 2>/dev/null || true
         echo "[camel-remote] readings: saved run $camel_run from the checkout; its plan and late stages stay readable"
@@ -455,6 +501,13 @@ function Format-CamelRedLines {
 # and `meta.json` for every case that is not green (and `rerun/first|second/` for the reruns). The
 # command copies exactly those files, with their directories, into `<run id>/failures/` beside it, and
 # prints that directory when it holds a file; it prints nothing otherwise.
+#
+# A run packed into `<run>.tar.gz` (`readings_cap`) has no `<run>/plan/` left, and the same files live
+# inside the pack. They are unpacked to `<workroot>/.tmp/camel-reading-fetch/<run>/plan/`, the same
+# selection is made into `<workroot>/.tmp/camel-reading-fetch/<run>/failures/`, the unpacked plan is
+# removed, and that `failures/` directory is printed; the caller copies it and removes the fetch
+# directory. A directory reading is still asked first, and the old whole-run packs (which hold the
+# whole `plan/`) are read the same way. Nothing is written under `.readings` for this.
 function New-CamelRedBodiesCommand {
     [CmdletBinding()]
     param(
@@ -466,9 +519,14 @@ function New-CamelRedBodiesCommand {
     }
     $root = $ReadingsRootOnHost.TrimEnd('/')
     $notRed = '^\./(rerun/(first|second)/)?(pass|skip|xfail|capped|notcomparable)/'
+    $gather = '(cd "$d" && find . -type f \( -name stdout.txt -o -name stderr.txt -o -name output.txt -o -name meta.json -o -name "verify_*.txt" \) ' +
+        "| grep -Ev '" + $notRed + "' | xargs -r -d '\n' cp --parents -t `"`$o`")"
     return 'd="' + $root + '/' + $Run + '/plan"; o="' + $root + '/' + $Run + '/failures"; ' +
-        'if [ -d "$d" ]; then rm -rf "$o"; mkdir -p "$o"; ' +
-        '(cd "$d" && find . -type f \( -name stdout.txt -o -name stderr.txt -o -name output.txt -o -name meta.json -o -name "verify_*.txt" \) ' +
-        "| grep -Ev '" + $notRed + "' | xargs -r -d '\n' cp --parents -t `"`$o`"); " +
-        'if [ -n "$(find "$o" -type f 2>/dev/null | head -n 1)" ]; then echo "$o"; fi; fi'
+        'if [ -d "$d" ]; then rm -rf "$o"; mkdir -p "$o"; ' + $gather + '; ' +
+        'if [ -n "$(find "$o" -type f 2>/dev/null | head -n 1)" ]; then echo "$o"; fi; ' +
+        'elif [ -f "' + $root + '/' + $Run + '.tar.gz" ]; then t="$(dirname "' + $root + '")/.tmp/camel-reading-fetch/' + $Run + '"; rm -rf "$t"; mkdir -p "$t"; ' +
+        'if tar -xzf "' + $root + '/' + $Run + '.tar.gz" -C "$t" -- "' + $Run + '/plan" 2>/dev/null; then ' +
+        'd="$t/' + $Run + '/plan"; o="$t/failures"; mkdir -p "$o"; ' + $gather + '; ' +
+        'if [ -n "$(find "$o" -type f 2>/dev/null | head -n 1)" ]; then rm -rf "$t/' + $Run + '"; echo "$o"; else rm -rf "$t"; fi; ' +
+        'else rm -rf "$t"; fi; fi'
 }

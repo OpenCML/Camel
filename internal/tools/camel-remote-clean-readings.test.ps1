@@ -127,6 +127,24 @@ try {
     $refused = $_.Exception.Message
 }
 Check '-EveryRun and a run id are exclusive, not silently one of the two' ($refused -ne '') $refused
+# A reading may already be a pack (`readings_cap` packs a referenced failure whole into
+# `<run>.tar.gz`). Saving a run of the same name again as a directory would leave two different
+# readings under one name, so both callers refuse it: `-Clean` scans every run the checkout holds
+# against the packs before it copies anything, and a plain run checks its own name up front and each
+# directory in the loop. The refusal names the run and the pack, copies nothing for it, and exits 2
+# so the caller stops before it removes the checkout (or its scratch).
+Check '-EveryRun checks the checkout against the packs before it copies anything, and refuses' `
+    (($every -like '*for camel_packed in "$root/.readings"/*.tar.gz*') -and
+     ($every -like '*refusing to save the checkout as well*') -and
+     ($every -like '*is already archived as*') -and
+     ($every -match '(?m)^\s*exit 2$')) $every
+Check 'a plain run checks its own name against a pack before saving, and says nothing was copied' `
+    (($fragment -like '*if [ -f "$readings/$camel_own.tar.gz" ]*') -and
+     ($fragment -like '*refusing to save it as a directory as well (the pack is kept; nothing was copied)*')) $fragment
+Check 'a plain run also checks each run directory it is about to copy against a pack, before mkdir' `
+    (($fragment -like '*if [ -f "$readings/$camel_run.tar.gz" ]*') -and
+     ($fragment -like '*refusing to save it as a directory as well (the pack is kept)*') -and
+     ($fragment.IndexOf('if [ -f "$readings/$camel_run.tar.gz" ]') -lt $fragment.IndexOf('mkdir -p "$readings/$camel_run/late"'))) $fragment
 
 # --- 2. the two places that remove a checkout-side reading run this fragment first ------------
 # The tool's text: the fragment is inserted as one variable (so the bash is exactly what the
@@ -293,6 +311,90 @@ if ($null -eq $bash) {
             (-not (Test-Path -LiteralPath $readings4)) (Get-ChildItem -LiteralPath $readings4 -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }) -join ', '
     } finally {
         Remove-Item -LiteralPath $work4 -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# --- 6. a run name that is already a pack: refuse, keep the pack, leave the checkout -----------
+# The same run name can reappear in a checkout after `readings_cap` packed it (a re-run, a restored
+# log, a post-stage run). Saving it as a directory would leave the archive with two different
+# readings under one name, so the save exits 2: the caller (the run script or `-Clean`) stops there,
+# before the scratch or the checkout is removed.
+if ($null -eq $bash) {
+    Write-Host '  SKIP  the save refusal against a planted host layout: no Git for Windows bash found'
+} else {
+    $work6 = Join-Path ([System.IO.Path]::GetTempPath()) ('camel-pack-refuse-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $root6 = Join-Path $work6 'camel-work'
+        $checkout6 = Join-Path $root6 'checkout'
+        $readings6 = Join-Path $root6 '.readings'
+        $own6 = '20261208_050505_1111_own1'
+        $post6 = '20261208_050606_2222_post'
+        $log6 = Join-Path $checkout6 'test/results/log'
+        foreach ($run in @($own6, $post6)) {
+            New-Item -ItemType Directory -Path (Join-Path $log6 "$run/plan") -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $log6 "$run/summary.json") -Value ('{"run":"' + $run + '"}')
+        }
+        New-Item -ItemType Directory -Path $readings6 -Force | Out-Null
+        $stamp6 = Join-Path $checkout6 '.readings-newer-than'
+        Set-Content -LiteralPath $stamp6 -Value 'x'
+        (Get-Item -LiteralPath $stamp6).LastWriteTime = (Get-Date).AddSeconds(-5)
+        $checkoutPosix6 = ($checkout6 -replace '\\', '/')
+        $readingsPosix6 = ($readings6 -replace '\\', '/')
+        $runFrag6 = New-CamelSaveReadingsCommand -LogRoot '$R/test/results/log' -ReadingsRoot '$readings' `
+            -RunId $own6 -Newer '$R/.readings-newer-than'
+        $save6 = Join-Path $work6 'save6.sh'
+        $saveText6 = ("R='$checkoutPosix6'`nreadings='$readingsPosix6'`n" + $runFrag6 + "`n") -replace "`r`n", "`n"
+        [System.IO.File]::WriteAllText($save6, $saveText6, (New-Object System.Text.UTF8Encoding($false)))
+
+        # (a) the run's own name is already a pack: refused before anything is copied.
+        Set-Content -LiteralPath (Join-Path $readings6 "$own6.tar.gz") -Value 'PACK-OWN'
+        $ErrorActionPreference = 'Continue'
+        $out6 = (& $bash $save6.Replace('\', '/') 2>&1 | Out-String)
+        $rc6 = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        Check 'a run whose name is already a pack is refused before its reading is saved' `
+            (($rc6 -ne 0) -and ($out6 -like "*run $own6 is already archived as $readingsPosix6/$own6.tar.gz*") -and
+             ($out6 -like '*nothing was copied*') -and (-not (Test-Path -LiteralPath (Join-Path $readings6 $own6)))) ("exit=$rc6 " + $out6)
+        Check 'and the pack it refused to duplicate is kept' `
+            ((Test-Path -LiteralPath (Join-Path $readings6 "$own6.tar.gz")) -and
+             ((Get-Content -LiteralPath (Join-Path $readings6 "$own6.tar.gz") -Raw).Trim() -eq 'PACK-OWN')) ''
+        Remove-Item -LiteralPath (Join-Path $readings6 "$own6.tar.gz") -Force
+
+        # (b) a post-stage run the checkout holds is already a pack: its own reading is already saved
+        # (it was copied first), then the post-stage name stops the save instead of doubling it.
+        Set-Content -LiteralPath (Join-Path $readings6 "$post6.tar.gz") -Value 'PACK-POST'
+        $ErrorActionPreference = 'Continue'
+        $out6 = (& $bash $save6.Replace('\', '/') 2>&1 | Out-String)
+        $rc6 = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        Check 'a post-stage run already kept as a pack stops the save instead of making a second reading' `
+            (($rc6 -ne 0) -and ($out6 -like "*run $post6 is already archived as*") -and
+             (-not (Test-Path -LiteralPath (Join-Path $readings6 $post6))) -and
+             (Test-Path -LiteralPath (Join-Path $readings6 "$own6/late/summary.json"))) ("exit=$rc6 " + $out6)
+        Check 'the post-stage pack is kept, not saved over' `
+            ((Test-Path -LiteralPath (Join-Path $readings6 "$post6.tar.gz")) -and
+             ((Get-Content -LiteralPath (Join-Path $readings6 "$post6.tar.gz") -Raw).Trim() -eq 'PACK-POST')) ''
+
+        # (c) `-Clean`: it would remove the checkout and every run it holds; it refuses before copying
+        # anything and before `rm -rf`, so the checkout and the pack both survive.
+        Remove-Item -LiteralPath (Join-Path $readings6 $own6) -Recurse -Force -ErrorAction SilentlyContinue
+        $cleanFrag6 = New-CamelSaveReadingsCommand -LogRoot '$d/test/results/log' -ReadingsRoot '$root/.readings' -EveryRun
+        $clean6 = Join-Path $work6 'clean6.sh'
+        $rootPosix6 = ($root6 -replace '\\', '/')
+        $cleanText6 = ("d='$checkoutPosix6'`nroot='$rootPosix6'`n" + $cleanFrag6 + "`nrm -rf `"`$d`"`n") -replace "`r`n", "`n"
+        [System.IO.File]::WriteAllText($clean6, $cleanText6, (New-Object System.Text.UTF8Encoding($false)))
+        $ErrorActionPreference = 'Continue'
+        $out6 = (& $bash $clean6.Replace('\', '/') 2>&1 | Out-String)
+        $rc6 = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        Check '-Clean refuses before copying or removing when a run it holds is already a pack' `
+            (($rc6 -ne 0) -and ($out6 -like "*run $post6 is already archived as*") -and ($out6 -like '*refusing to save the checkout as well*') -and
+             (Test-Path -LiteralPath $checkout6) -and (-not (Test-Path -LiteralPath (Join-Path $readings6 $own6)))) ("exit=$rc6 " + $out6)
+        Check 'and the checkout it refused to clean is intact, with the pack kept' `
+            ((Test-Path -LiteralPath (Join-Path $checkout6 "test/results/log/$own6/summary.json")) -and
+             (Test-Path -LiteralPath (Join-Path $readings6 "$post6.tar.gz"))) $out6
+    } finally {
+        Remove-Item -LiteralPath $work6 -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 

@@ -336,6 +336,160 @@ try {
 } finally {
     Remove-Item -LiteralPath $redRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
+# --- 9. a packed run is read like a directory reading ---------------------------------------
+# `readings_cap` may pack a referenced failure whole into `<run>.tar.gz`. The readers then find the
+# run as a pack: `-FetchFile` asks `<run>/plan|late|root` first and, finding no directory, reads the
+# one file out of the pack into `<workroot>/.tmp/camel-reading-fetch/<run>/`; the red-text gatherer
+# unpacks only `<run>/plan/` there, selects the reds into `failures/`, drops the unpacked plan and
+# prints that directory; the caller removes the fetch directory after the copy. Nothing is written
+# under `.readings`. A directory reading is always asked first, and the whole-run packs the old 86
+# hold (`<run>/plan/...`) are the same layout, so they are read the same way.
+#
+# The roots passed to the commands are MSYS absolute paths (`/d/Temp/...`): GNU tar would read a
+# `C:/...` argument as a remote `host:path`, while on the real host the root is already an absolute
+# `/home/...` path and the red gatherer's `cd` keeps working with it.
+if ($null -eq $bash) {
+    Write-Host '  SKIP  the packed-run reading: no Git for Windows bash found'
+} else {
+    $packBase = Join-Path ([System.IO.Path]::GetTempPath()) ('camel-pack-read-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $packReadings = Join-Path $packBase '.readings'
+        New-Item -ItemType Directory -Path $packReadings -Force | Out-Null
+        $baseM = '/' + $packBase.Substring(0, 1).ToLower() + ($packBase.Substring(2) -replace '\\', '/')
+        $readingsM = "$baseM/.readings"
+
+        function New-PackTree {
+            param([string]$Src, [string]$Run, [hashtable]$Files)
+            foreach ($rel in $Files.Keys) {
+                $p = Join-Path (Join-Path $Src $Run) $rel
+                New-Item -ItemType Directory -Path (Split-Path $p -Parent) -Force | Out-Null
+                Set-Content -LiteralPath $p -Value $Files[$rel] -NoNewline
+            }
+        }
+        $makePack = {
+            param([string]$SrcRel, [string]$Run)
+            [System.IO.File]::WriteAllText((Join-Path $packBase 'mkpack.sh'), "tar -czf '.readings/$Run.tar.gz' -C '$SrcRel' '$Run'`n")
+            Push-Location -LiteralPath $packBase
+            try { & $bash 'mkpack.sh' | Out-Null } finally { Pop-Location }
+        }
+        $runInBase = {
+            param([string]$Script, [string]$Name)
+            [System.IO.File]::WriteAllText((Join-Path $packBase $Name), $Script)
+            Push-Location -LiteralPath $packBase
+            try { (& $bash $Name | Out-String).Trim() } finally { Pop-Location }
+        }
+        $readFile = {
+            param([string]$Run, [string]$Suffix)
+            & $runInBase (New-CamelReadingFileCommand -ReadingsRootOnHost $readingsM -Run $Run -Suffix $Suffix) 'read.sh'
+        }
+
+        # One whole-run pack laid out the way `readings_cap` and the old 86 write them: <run>/plan/...
+        $runR = '20261211_020202_1_pack'
+        $srcR = Join-Path $packBase 'src-r'
+        New-PackTree -Src $srcR -Run $runR -Files @{
+            'plan/plan.txt'     = 'PLAN-COPY'
+            'late/plan.txt'     = 'LATE-COPY'
+            'late/late.txt'     = 'LATE-ONLY'
+            'root.txt'          = 'ROOT-ONLY'
+            'plan/summary.json' = '{}'
+        }
+        & $makePack 'src-r' $runR
+        $tmpR = "$baseM/.tmp/camel-reading-fetch/$runR"
+        $winTmpR = Join-Path $packBase ".tmp/camel-reading-fetch/$runR"
+
+        $out = & $readFile $runR 'plan.txt'
+        Check 'a file is read out of a packed run into the fetch temp, plan first' `
+            (($out -eq "$tmpR/plan/plan.txt") -and ((Get-Content -LiteralPath (Join-Path $winTmpR 'plan/plan.txt') -Raw) -eq 'PLAN-COPY')) $out
+        $out = & $readFile $runR 'late.txt'
+        Check 'a file the run kept only under late/ is read from there, into the fetch temp' `
+            (($out -eq "$tmpR/late/late.txt") -and ((Get-Content -LiteralPath (Join-Path $winTmpR 'late/late.txt') -Raw) -eq 'LATE-ONLY')) $out
+        $out = & $readFile $runR 'root.txt'
+        Check 'a file at the run root is read from the run root inside the pack' `
+            (($out -eq "$tmpR/root.txt") -and ((Get-Content -LiteralPath (Join-Path $winTmpR 'root.txt') -Raw) -eq 'ROOT-ONLY')) $out
+        $out = & $readFile $runR 'nope.txt'
+        Check 'a file the pack does not hold answers nothing, not an empty path' ($out -eq '') $out
+        $out = & $readFile $runR 'plan/summary.json'
+        Check 'a whole-run pack (the old layout is <run>/plan/...) answers with that same member' `
+            (($out -eq "$tmpR/plan/summary.json") -and ((Get-Content -LiteralPath (Join-Path $winTmpR 'plan/summary.json') -Raw) -eq '{}')) $out
+        $out = & $readFile $runR 'late/plan.txt'
+        Check 'a late/ file at the run root of the pack is read as its own late copy' `
+            (($out -eq "$tmpR/late/plan.txt") -and ((Get-Content -LiteralPath (Join-Path $winTmpR 'late/plan.txt') -Raw) -eq 'LATE-COPY')) $out
+
+        # A directory reading is always asked first, even when a pack of the same run is beside it.
+        $runD = '20261213_040404_1_dir'
+        New-Item -ItemType Directory -Path (Join-Path $packReadings "$runD/plan") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $packReadings "$runD/plan/plan.txt") -Value 'DIR-COPY' -NoNewline
+        $srcD = Join-Path $packBase 'src-d'
+        New-PackTree -Src $srcD -Run $runD -Files @{ 'plan/plan.txt' = 'PACK-COPY' }
+        & $makePack 'src-d' $runD
+        $out = & $readFile $runD 'plan.txt'
+        Check 'a directory reading is still read directly, before the pack beside it' `
+            (($out -eq "$readingsM/$runD/plan/plan.txt") -and ((Get-Content -LiteralPath (Join-Path $packReadings "$runD/plan/plan.txt") -Raw) -eq 'DIR-COPY')) $out
+
+        $packR = Join-Path $packReadings "$runR.tar.gz"
+        Check 'the reads leave nothing under .readings: no run directory was made, the pack stays' `
+            ((-not (Test-Path -LiteralPath (Join-Path $packReadings $runR))) -and (Test-Path -LiteralPath $packR) -and
+             (-not (Test-Path -LiteralPath (Join-Path $packBase ".tmp/camel-reading-fetch/$runR/$runR"))) -and
+             (-not (Test-Path -LiteralPath (Join-Path $packReadings "$runR/failures")))) $packR
+        $badSuffix = Refusal { New-CamelReadingFileCommand -ReadingsRootOnHost $readingsM -Run $runR -Suffix '../x' }
+        Check 'the reading command refuses a suffix that climbs out of the run before it is spliced' ($badSuffix -ne '') $badSuffix
+
+        # The red-text gatherer on a packed run: only the red cases, into the fetch temp, plan removed.
+        $runB = '20261212_030303_1_reds'
+        $srcB = Join-Path $packBase 'src-b'
+        New-PackTree -Src $srcB -Run $runB -Files @{
+            'plan/fail/feat_modules/bad.1/stdout.txt'            = 'RED-STDOUT'
+            'plan/fail/feat_modules/bad.1/stderr.txt'            = 'RED-STDERR'
+            'plan/fail/feat_modules/bad.1/meta.json'             = '{}'
+            'plan/pass/feat_modules/ok.1/meta.json'              = '{}'
+            'plan/rerun/first/fail/feat_modules/bad.1/meta.json' = '{}'
+            'plan/timeout/feat_modules/slow.1/output.txt'        = 'TIMEOUT'
+            'plan/summary.json'                                  = '{}'
+        }
+        & $makePack 'src-b' $runB
+        $out = & $runInBase (New-CamelRedBodiesCommand -ReadingsRootOnHost $readingsM -Run $runB) 'reds-pack.sh'
+        $winFailB = Join-Path $packBase ".tmp/camel-reading-fetch/$runB/failures"
+        Check 'the reds of a packed run are gathered into the fetch temp and that failures directory is printed' `
+            (($out -eq "$baseM/.tmp/camel-reading-fetch/$runB/failures") -and (Test-Path -LiteralPath $winFailB)) $out
+        $got = @()
+        if (Test-Path -LiteralPath $winFailB) {
+            $got = @(Get-ChildItem -LiteralPath $winFailB -Recurse -File | ForEach-Object { $_.FullName.Substring($winFailB.Length + 1) -replace '\\', '/' })
+        }
+        Check 'the packed run''s red cases of the first attempt, the rerun and a timeout are gathered with their directories' `
+            (($got -contains 'fail/feat_modules/bad.1/stdout.txt') -and ($got -contains 'fail/feat_modules/bad.1/stderr.txt') -and
+             ($got -contains 'rerun/first/fail/feat_modules/bad.1/meta.json') -and ($got -contains 'timeout/feat_modules/slow.1/output.txt')) ($got -join ',')
+        Check 'no green case of the packed run and not its summary are gathered' `
+            (@($got | Where-Object { $_ -like '*pass/*' -or $_ -like '*summary.json' }).Count -eq 0) ($got -join ',')
+        Check 'the unpacked plan is removed and nothing is written under .readings for a packed run' `
+            ((-not (Test-Path -LiteralPath (Join-Path $packBase ".tmp/camel-reading-fetch/$runB/$runB"))) -and
+             (-not (Test-Path -LiteralPath (Join-Path $packReadings $runB))) -and
+             (Test-Path -LiteralPath (Join-Path $packReadings "$runB.tar.gz"))) $out
+
+        # A directory reading is asked first for the reds too.
+        $runB2 = '20261212_030304_1_redsdir'
+        New-Item -ItemType Directory -Path (Join-Path $packReadings "$runB2/plan/fail/p/t") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $packReadings "$runB2/plan/fail/p/t/stdout.txt") -Value 'DIR-RED' -NoNewline
+        $srcB2 = Join-Path $packBase 'src-b2'
+        New-PackTree -Src $srcB2 -Run $runB2 -Files @{ 'plan/fail/p/t/stdout.txt' = 'PACK-RED' }
+        & $makePack 'src-b2' $runB2
+        $out = & $runInBase (New-CamelRedBodiesCommand -ReadingsRootOnHost $readingsM -Run $runB2) 'reds-dir.sh'
+        $dirFail = Join-Path $packReadings "$runB2/failures"
+        Check 'a directory reading''s reds are still gathered in the reading itself, before any pack' `
+            (($out -eq "$readingsM/$runB2/failures") -and (Test-Path -LiteralPath (Join-Path $dirFail 'fail/p/t/stdout.txt')) -and
+             ((Get-Content -LiteralPath (Join-Path $dirFail 'fail/p/t/stdout.txt') -Raw) -eq 'DIR-RED')) $out
+
+        # A packed run with no red at all: nothing printed, the fetch temp cleaned up.
+        $runG = '20261212_030305_1_green'
+        $srcG = Join-Path $packBase 'src-g'
+        New-PackTree -Src $srcG -Run $runG -Files @{ 'plan/pass/p/t/meta.json' = '{}'; 'plan/summary.json' = '{}' }
+        & $makePack 'src-g' $runG
+        $out = & $runInBase (New-CamelRedBodiesCommand -ReadingsRootOnHost $readingsM -Run $runG) 'reds-green.sh'
+        Check 'a packed run with no red prints nothing and leaves no fetch temp behind' `
+            (($out -eq '') -and (-not (Test-Path -LiteralPath (Join-Path $packBase ".tmp/camel-reading-fetch/$runG")))) $out
+    } finally {
+        Remove-Item -LiteralPath $packBase -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 Check 'a run id that is not a plain name is refused by the red-text command' ($null -ne (Refusal { New-CamelRedBodiesCommand -ReadingsRootOnHost '/r' -Run '../x' }) -and (Refusal { New-CamelRedBodiesCommand -ReadingsRootOnHost '/r' -Run '../x' }) -ne '')
 Check 'the tool lists the reds and brings their text back after the summary arrives' `
     ($tool.Contains('Get-CamelRedRows -SummaryPath $summaryTarget') -and $tool.Contains('New-CamelRedBodiesCommand -ReadingsRootOnHost') -and $tool.Contains('& $scpExe -q $script:CamelAliveOptions -r'))

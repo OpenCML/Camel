@@ -6024,6 +6024,18 @@ readings_unit_record() {
 # fetch its summary, and no file on the host says whether it has. Such runs can hold the archive over the
 # cap; that is said, and they go at the next cap after they have aged. A dry run only prints; an actual removal first writes
 # the name to the removal list beside the cleanup log, then removes it.
+#
+# A referenced FAILURE older than a day is the run that has no smaller form: its evidence is the reading,
+# so it is neither trimmed nor removed. When the removals above have not brought the archive under the
+# cap, such a run is packed whole instead: `<run>.tar.gz` beside the run directories, holding the same
+# tree under `<run>/`, counted in the cap through `<run>.tar.gz.size` (du -k KiB, the same measure a
+# directory's record uses; the record keeps the directory's last-write time, so packing does not make
+# the reading young again). The pack is verified against the directory -- entries, regular files,
+# their byte sum, symlinks -- before the directory is removed; a pack that does not match is removed
+# and the directory stays, and the line says so. Largest first, one at a time, stopping as soon as the
+# total fits again. Runs written within the last day are never packed. Old whole-run packs already in
+# the archive count against the cap too; they are never packed again, and only `reclaim_readings`
+# removes one (unreferenced and past the retention).
 readings_cap() {
     local root="$1" referenced="$2" trusted="$3" dry="$4" logroot="$5" cap_mb="${6:-${CAMEL_READINGS_CAP_MB:-20480}}" protect="${7:-}"
     local young_min="${CAMEL_READINGS_YOUNG_MIN:-360}" old_before
@@ -6031,23 +6043,28 @@ readings_cap() {
     old_before=$(( $(date +%s) - young_min * 60 ))
     local total_kib=0 cap_kib unit n ref age size dirs=0 dmb=0 files=0 fmb=0 f fsize before after before_kib after_kib rec newest trim_files trim_kb trim_mb
     local workroot checkout lockf run run_mtime base copies='' uniques='' rule when size_kib size_mb why co_dirs=0 co_kib=0
+    local packs=0 pack_out_kib=0 pack_before pkg entries links bytes p_entries p_files p_links p_n p_bytes pk
     [ -d "$root" ] || return 0
     case "$cap_mb" in ''|*[!0-9]*) cap_mb=20480;; esac
     cap_kib=$((cap_mb * 1024))
     [ -n "$logroot" ] || logroot="$(dirname "$root")/.records"
     mkdir -p "$logroot"
+    # Run directories and packed runs (`<run>.tar.gz`) count against the same cap, each through its
+    # `<name>.size` record; a pack with no record (an old whole-run pack) is measured once and
+    # recorded. Both measures are du -k KiB, the same measure the cap uses for directories.
     while IFS= read -r -d '' unit; do
-        [ -d "$unit" ] || continue
+        if [ ! -d "$unit" ] && [ ! -f "$unit" ]; then continue; fi
         if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
         size=${rec%%$'\t'*}
         case "$size" in ''|*[!0-9]*) continue;; esac
         total_kib=$((total_kib + size))
-    done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+    done < <(find "$root" -mindepth 1 -maxdepth 1 \( -type d -o \( -type f -name '*.tar.gz' \) \) -print0 2>/dev/null)
     # A checkout's test/results/log keeps every run the checkout wrote, and the archive keeps the
-    # copy saved from it: the two count against this one cap. A copy the archive already holds is
-    # the first to go -- no reading is lost by that -- and a run the archive has no copy of goes
-    # only when nothing the tracked tree carries cites it, oldest last write first, and not written
-    # in the young bound. A checkout a run holds is a run in progress and is not looked at.
+    # copy saved from it: the two count against this one cap. A copy the archive already holds -- as
+    # the run's directory or as its pack, `<run>.tar.gz` -- is the first to go (no reading is lost by
+    # that), and a run the archive has no copy of goes only when nothing the tracked tree carries
+    # cites it, oldest last write first, and not written in the young bound. A checkout a run holds
+    # is a run in progress and is not looked at.
     workroot=$(dirname "$root")
     if [ "$workroot" != "$root" ] && [ -d "$workroot" ]; then
         for checkout in "$workroot"/*/; do
@@ -6061,7 +6078,7 @@ readings_cap() {
                 base=${run##*/}
                 case "$base" in .*|*/*) continue;; esac
                 total_kib=$((total_kib + size_kib))
-                if [ -d "$root/$base" ]; then
+                if [ -d "$root/$base" ] || [ -f "$root/$base.tar.gz" ]; then
                     copies="$copies$size_kib"$'\t'"$run"$'\n'
                 else
                     uniques="$uniques$run_mtime"$'\t'"$size_kib"$'\t'"$run"$'\n'
@@ -6111,6 +6128,7 @@ readings_cap() {
         [ "$total_kib" -le "$cap_kib" ] && break
         n=$(basename "$unit")
         [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
+        case "$n" in *.keep) continue;; esac
         ref=1
         if [ "$trusted" = 1 ]; then
             ref=0
@@ -6138,6 +6156,7 @@ readings_cap() {
         find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null | while IFS= read -r -d '' unit; do
             n=$(basename "$unit")
             [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
+            case "$n" in *.keep) continue;; esac
             ref=1
             if [ "$trusted" = 1 ]; then
                 ref=0
@@ -6205,12 +6224,87 @@ readings_cap() {
             done | sort -n
         )
     fi
+    # Whole unreferenced directories and the trim of referenced successes are done; if the archive is
+    # still over the cap, a referenced failure older than a day is packed whole (the rule is described
+    # above the function). A dry run writes no archive: it says nothing about packing and the pack
+    # step is a real run's alone. Largest first, and stop as soon as the total fits.
+    if [ "$total_kib" -gt "$cap_kib" ] && [ "$trusted" = 1 ] && [ "$dry" != True ] && command -v tar >/dev/null 2>&1; then
+        pack_before=$(( $(date +%s) - 86400 ))
+        while IFS=$'\t' read -r size newest unit; do
+            [ -n "$unit" ] || continue
+            [ "$total_kib" -le "$cap_kib" ] && break
+            n=$(basename "$unit")
+            [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
+            case "$n" in *.keep|.*) continue;; esac
+            case " $referenced " in *" $n "*) ;; *) continue;; esac
+            case "${newest%%.*}" in ''|*[!0-9]*) continue;; esac
+            [ "${newest%%.*}" -le "$pack_before" ] || continue
+            readings_is_success "$unit" && continue
+            pkg="$root/$n.tar.gz"
+            if [ -e "$pkg" ]; then
+                echo "[camel-remote] readings: not packing $n: $pkg already exists (two readings of one run name; left as they are)"
+                continue
+            fi
+            entries=$(find "$unit" -printf '.' 2>/dev/null | wc -c | tr -d ' ')
+            links=$(find "$unit" -type l -printf '.' 2>/dev/null | wc -c | tr -d ' ')
+            files=$(find "$unit" -type f -printf '.' 2>/dev/null | wc -c | tr -d ' ')
+            bytes=$(find "$unit" -type f -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {printf "%d", s+0}')
+            if ! tar -czf "$pkg" -C "$root" "$n" 2>/dev/null; then
+                rm -f -- "$pkg"
+                echo "[camel-remote] readings: packing $n failed (tar exited non-zero); the original directory is kept"
+                continue
+            fi
+            p_entries=$(tar -tzf "$pkg" 2>/dev/null | wc -l | tr -d ' ')
+            p_files=$(tar -tzvf "$pkg" 2>/dev/null | awk 'substr($1,1,1)=="-" {n++; s+=$3} END {printf "%d\t%d", n+0, s+0}')
+            p_links=$(tar -tzvf "$pkg" 2>/dev/null | awk 'substr($1,1,1)=="l" {n++} END {printf "%d", n+0}')
+            p_n=${p_files%%$'\t'*}; p_bytes=${p_files#*$'\t'}
+            if [ "$entries" -ne "$p_entries" ] || [ "$files" -ne "$p_n" ] || [ "$bytes" -ne "$p_bytes" ] || [ "$links" -ne "$p_links" ]; then
+                rm -f -- "$pkg"
+                echo "[camel-remote] readings: packing $n failed its check (entries $entries/$p_entries, files $files/$p_n, bytes $bytes/$p_bytes, links $links/$p_links); the original directory is kept"
+                continue
+            fi
+            pk=$(du -sk -- "$pkg" 2>/dev/null | awk '{print $1}')
+            case "$pk" in ''|*[!0-9]*) pk=0;; esac
+            # The pack keeps the original's last-write time: how old the reading is does not change by
+            # being packed, so the reclaim's retention judges it by the same date as before.
+            printf '%s\t%s\n' "$pk" "$newest" > "$pkg.size"
+            if printf "%s\t%s\tkind=readings-cap-pack\tname=%s\tpath=%s\tsize_before=%s MB\tpack=%s KiB\n" \
+                    "$(date -Iseconds)" "$(uname -n)" "$n" "$pkg" "$(( (size + 1023) / 1024 ))" "$pk" >> "$logroot/readings-removals.tsv" &&
+               rm -rf -- "$unit" "$unit.size"; then
+                printf "%s\t%s\tkind=readings-cap-pack\tname=%s\tsize_before=%s MB\tpack=%s KiB\tpath=%s\n" \
+                    "$(date -Iseconds)" "$(uname -n)" "$n" "$(( (size + 1023) / 1024 ))" "$pk" "$pkg" >> "$logroot/cleanup.log"
+                total_kib=$((total_kib - size + pk))
+                packs=$((packs + 1)); pack_out_kib=$((pack_out_kib + pk))
+                echo "[camel-remote] packed referenced failed reading $n into $n.tar.gz: $(( (size + 1023) / 1024 )) MB -> ${pk} KiB (verified: entries $entries, files $files, bytes $bytes, links $links)"
+            else
+                rm -f -- "$pkg" "$pkg.size"
+                echo "[camel-remote] readings: packing $n could not be recorded or the directory could not be removed; the pack is dropped and the original directory is kept"
+            fi
+        done < <(
+            find "$root" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null | while IFS= read -r -d '' unit; do
+                n=$(basename "$unit")
+                [ -n "$protect" ] && [ "$n" = "$protect" ] && continue
+                case "$n" in *.keep|.*) continue;; esac
+                case " $referenced " in *" $n "*) ;; *) continue;; esac
+                readings_is_success "$unit" && continue
+                if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
+                size=${rec%%$'\t'*}
+                newest=${rec#*$'\t'}
+                case "$size" in ''|*[!0-9]*) continue;; esac
+                case "${newest%%.*}" in ''|*[!0-9]*) continue;; esac
+                [ "${newest%%.*}" -le "$pack_before" ] || continue
+                printf '%s\t%s\t%s\n' "$size" "$newest" "$unit"
+            done | sort -rn -k1,1
+        )
+    fi
     if [ "$dry" = True ]; then
         echo "[camel-remote] -DryRun: readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): would release $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB); checkout test results: $co_dirs run(s) ($(( (co_kib + 1023) / 1024 )) MB)"
     else
-        echo "[camel-remote] readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): released $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB); checkout test results: $co_dirs run(s) ($(( (co_kib + 1023) / 1024 )) MB)"
+        pack_text="${pack_out_kib} KiB"
+        [ "$pack_out_kib" -ge 1024 ] && pack_text="$(( (pack_out_kib + 1023) / 1024 )) MB"
+        echo "[camel-remote] readings cap $cap_mb MB (was $(( (cap_start_kib + 1023) / 1024 )) MB): released $dirs whole director(ies) ($dmb MB) and $files file(s) from referenced successes ($fmb MB); checkout test results: $co_dirs run(s) ($(( (co_kib + 1023) / 1024 )) MB); packed $packs referenced failure run(s) into .tar.gz ($pack_text)"
     fi
-    [ "$total_kib" -le "$cap_kib" ] || echo "[camel-remote] readings cap: $(( (total_kib + 1023) / 1024 )) MB remains over $cap_mb MB; referenced failures and runs written in the last $young_min minutes are kept whole"
+    [ "$total_kib" -le "$cap_kib" ] || echo "[camel-remote] readings cap: $(( (total_kib + 1023) / 1024 )) MB remains over $cap_mb MB; referenced failures are packed whole once older than a day; failures and runs written in the last day, and runs written in the last $young_min minutes, are kept whole"
     return 0
 }
 
@@ -6221,43 +6315,80 @@ reclaim_readings() {
     local retention_days="$4"
     local dry="$5"
     local logroot="$6"
-    local dirs=0 dmb=0 files=0 fmb=0 depth unit n ref mb f fsize anc removed_here=0
+    local dirs=0 dmb=0 files=0 fmb=0 packs=0 pmb=0 depth unit n ref mb f fsize anc removed_here=0 pack_mode aged newest cut_off
     [ -d "$root" ] || return 0
     [ -n "$logroot" ] || logroot="$(dirname "$root")/.records"
     mkdir -p "$logroot"
+    cut_off=$(( $(date +%s) - retention_days * 86400 ))
     # Every unit, deepest first: a run directory nested in another is judged and removed on its own, and
     # a parent that goes takes what is left of its children with it. A top-level directory is a unit
     # whatever it is called -- a name is not evidence that what it holds is not a reading -- while below
-    # the top only a run id names one.
+    # the top only a run id names one. A top-level `<run>.tar.gz` is a unit too: the reading of a run
+    # packed whole by the cap, judged by the run name its base carries and by its recorded last write
+    # (the pack keeps the run's own date; the file's mtime for an old pack with no record). A `.keep`
+    # directory is a legacy kept-file copy: left alone here, never judged -- its name is not a run id,
+    # so the map cannot speak for it, and its sidecar time was written so the cap keeps it.
     while IFS=$'\t' read -r depth unit; do
-        [ -d "$unit" ] || continue
-        n=$(basename "$unit")
+        pack_mode=0
+        if [ -d "$unit" ]; then
+            n=$(basename "$unit")
+            case "$n" in *.keep) continue;; esac
+        else
+            case "$unit" in *.tar.gz) pack_mode=1; n=$(basename "$unit" .tar.gz);; *) continue;; esac
+        fi
         # A unit is pointed at when its own name is in the map, and also when any directory above it is:
         # a nested run directory is part of the reading that holds it, so taking it out of a reading
         # somebody cites would tear that reading in half -- the same argument that keeps a
         # `<pid>-<yyyymmddHHMMSS>` save from being a unit of its own. Reading too little is the error
-        # this pass is allowed to make; reading too much is not.
+        # this pass is allowed to make; reading too much is not. A pack is judged by the run name its
+        # base carries (the map holds run names; `<run>.tar.gz` is a reading of `<run>`).
         ref=1
         if [ "$trusted" = 1 ]; then
             ref=0
-            anc="$unit"
-            while [ -n "$anc" ]; do
-                case " $referenced " in *" $(basename "$anc") "*) ref=1; break;; esac
-                [ "$anc" = "$root" ] && break
-                anc=$(dirname "$anc")
-            done
+            if [ "$pack_mode" = 1 ]; then
+                case " $referenced " in *" $n "*) ref=1;; esac
+            else
+                anc="$unit"
+                while [ -n "$anc" ]; do
+                    case " $referenced " in *" $(basename "$anc") "*) ref=1; break;; esac
+                    [ "$anc" = "$root" ] && break
+                    anc=$(dirname "$anc")
+                done
+            fi
         fi
         # The unit goes only when every FILE in it is older than the retention and there is at least one
         # of them: `-type f` is what keeps directory nodes out of the judgement (see the note above), and
         # the second test keeps this from removing a directory it could not read or one that holds no
-        # reading at all -- "I found no young file" must not be read as "there is nothing here".
-        if [ "$ref" = 0 ] \
-            && [ -n "$(find "$unit" -type f -print -quit 2>/dev/null)" ] \
-            && [ -z "$(find "$unit" -type f -newermt "-$retention_days days" -print -quit 2>/dev/null)" ]; then
-            mb=$(du -sm "$unit" 2>/dev/null | cut -f1)
+        # reading at all -- "I found no young file" must not be read as "there is nothing here". A pack
+        # goes when its recorded last write (the run's own last write, which packing preserved in
+        # `<run>.tar.gz.size`; the pack file's mtime for an old pack with no record) is past the
+        # retention. A referenced pack is never taken here -- the map protects the reading it holds.
+        aged=0
+        if [ "$pack_mode" = 1 ]; then
+            if readings_read_record "$unit"; then newest=${READINGS_REC#*$'\t'}; else newest=$(stat -c %Y -- "$unit" 2>/dev/null); fi
+            case "${newest%%.*}" in ''|*[!0-9]*) newest=0;; esac
+            [ "${newest%%.*}" -le "$cut_off" ] && aged=1
+        else
+            [ -n "$(find "$unit" -type f -print -quit 2>/dev/null)" ] \
+                && [ -z "$(find "$unit" -type f -newermt "-$retention_days days" -print -quit 2>/dev/null)" ] && aged=1
+        fi
+        if [ "$ref" = 0 ] && [ "$aged" = 1 ]; then
+            mb=$(du -sm -- "$unit" 2>/dev/null | cut -f1)
             case "$mb" in ''|*[!0-9]*) mb=0;; esac
-            dirs=$((dirs + 1))
-            dmb=$((dmb + mb))
+            if [ "$pack_mode" = 1 ]; then
+                packs=$((packs + 1)); pmb=$((pmb + mb))
+                if [ "$dry" = True ]; then
+                    echo "[camel-remote] would reclaim readings pack ${unit#"$root"/} (depth=$depth): nothing points at it, archived over $retention_days d, ${mb} MB"
+                elif printf "%s\t%s\tkind=readings-unreferenced\tname=%s\tpath=%s\tsize_before=%s MB\n" \
+                        "$(date -Iseconds)" "$(uname -n)" "${unit#"$root"/}" "$unit" "$mb" >> "$logroot/readings-removals.tsv" &&
+                     rm -f -- "$unit" "$unit.size"; then
+                    echo "[camel-remote] reclaiming readings pack ${unit#"$root"/} (depth=$depth): nothing points at it, archived over $retention_days d, ${mb} MB"
+                    printf "%s\t%s\tkind=readings-unreferenced\tidle_days>%s\tdepth=%s\tsize_before=%s MB\tpath=%s\n" \
+                        "$(date -Iseconds)" "$(uname -n)" "$retention_days" "$depth" "$mb" "${unit#"$root"/}" >> "$logroot/cleanup.log"
+                fi
+                continue
+            fi
+            dirs=$((dirs + 1)); dmb=$((dmb + mb))
             if [ "$dry" = True ]; then
                 echo "[camel-remote] would reclaim readings directory ${unit#"$root"/} (depth=$depth): nothing points at it, idle over $retention_days d, ${mb} MB"
             elif printf "%s\t%s\tkind=readings-unreferenced\tname=%s\tpath=%s\tsize_before=%s MB\n" \
@@ -6275,6 +6406,7 @@ reclaim_readings() {
             continue
         fi
         [ "$depth" = 1 ] || continue
+        [ "$pack_mode" = 0 ] || continue
         # A successful run directory somebody points at keeps its reading and loses the debris in it, one
         # file at a time: larger than a megabyte and untouched for the retention, which is the shape of a
         # trace, a dump or a core file rather than of the run's own output. A failure's evidence is the
@@ -6301,15 +6433,17 @@ reclaim_readings() {
         echo "[camel-remote] readings $n (depth=$depth): kept, large files reclaimed: $files so far"
     done < <(
         { find "$root" -mindepth 1 -maxdepth 1 -type d -printf '%d\t%p\n' 2>/dev/null
+          find "$root" -mindepth 1 -maxdepth 1 -type f -name '*.tar.gz' -printf '%d\t%p\n' 2>/dev/null
           find "$root" -mindepth 2 -type d \
+              ! -path '*.keep/*' \
               -name '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]_*' \
               -printf '%d\t%p\n' 2>/dev/null
         } | sort -rn
     )
     if [ "$dry" = True ]; then
-        echo "[camel-remote] -DryRun: readings would reclaim $dirs whole director(ies) ($dmb MB) and $files large file(s) ($fmb MB)"
+        echo "[camel-remote] -DryRun: readings would reclaim $dirs whole director(ies) ($dmb MB) and $files large file(s) ($fmb MB); archived pack(s): $packs ($pmb MB)"
     else
-        echo "[camel-remote] readings: reclaimed $dirs director(ies) ($dmb MB) and $files large file(s) ($fmb MB)"
+        echo "[camel-remote] readings: reclaimed $dirs director(ies) ($dmb MB) and $files large file(s) ($fmb MB); archived pack(s): $packs ($pmb MB)"
     fi
     readings_cap "$root" "$referenced" "$trusted" "$dry" "$logroot" "${CAMEL_READINGS_CAP_MB:-20480}" ""
 }
@@ -9856,6 +9990,9 @@ if ($summarySentBack -and $null -ne $summaryTarget -and (Test-Path -LiteralPath 
         $redListLine = ('reds: {0} (list: {1})' -f $redLines.Count, $redFile)
         if ($redLines.Count -gt 0) {
             $redBodiesDir = ''
+            # The directory a packed run's red text is unpacked into on the host (see
+            # New-CamelRedBodiesCommand); removed after the copy, whether or not it succeeded.
+            $redsFetchTemp = '$HOME/{0}/.tmp/camel-reading-fetch/{1}' -f $cfg.hostWorkRoot, $runName
             try {
                 $redBodiesDir = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
                     -Command (New-CamelRedBodiesCommand -ReadingsRootOnHost ('$HOME/{0}/.readings' -f $cfg.hostWorkRoot) -Run $runName)
@@ -9863,7 +10000,7 @@ if ($summarySentBack -and $null -ne $summaryTarget -and (Test-Path -LiteralPath 
                 $redBodiesDir = ''
             }
             if ($redBodiesDir -notlike '/*') {
-                Write-Host ("[camel-remote] reds: the host has no text of the red cases under .readings/{0}/plan, so none came back" -f $runName)
+                Write-Host ("[camel-remote] reds: the host has no text of the red cases under .readings/{0}/plan or in .readings/{0}.tar.gz, so none came back" -f $runName)
             } else {
                 $redBodiesLocal = Join-Path $redDir 'failures'
                 if (Test-Path -LiteralPath $redBodiesLocal) { Remove-Item -LiteralPath $redBodiesLocal -Recurse -Force }
@@ -9873,7 +10010,15 @@ if ($summarySentBack -and $null -ne $summaryTarget -and (Test-Path -LiteralPath 
                 } finally {
                     Stop-CamelWait $redWait
                 }
-                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $redBodiesLocal)) {
+                # Take the copy's exit before the cleanup below: a native command after it would
+                # overwrite $LASTEXITCODE, and a failed copy would then read as a success.
+                $redScpCode = $LASTEXITCODE
+                # A packed run's red text was unpacked into the host's `.tmp/camel-reading-fetch/<run>/`
+                # (New-CamelRedBodiesCommand); the copy is done, so the extraction goes. A reading
+                # directory's own `failures/` is under `.readings` and is not touched by this. Done
+                # whether or not the copy succeeded, so a failure leaves no unpacked plan behind.
+                & $sshExe $script:CamelAliveOptions $sshHost ('rm -rf -- "' + $redsFetchTemp + '"') 2>&1 | Out-Null
+                if ($redScpCode -ne 0 -or -not (Test-Path -LiteralPath $redBodiesLocal)) {
                     Write-Host ("[camel-remote] reds: the text of the red cases is at {0} on the host and could not be copied ({1})" -f $redBodiesDir, ($redScp | Out-String).Trim())
                 } else {
                     $redFiles = @(Get-ChildItem -LiteralPath $redBodiesLocal -Recurse -File).Count
@@ -9887,6 +10032,9 @@ if ($summarySentBack -and $null -ne $summaryTarget -and (Test-Path -LiteralPath 
 if ($FromThisRun -and $FetchFile -ne '') {
     $remoteLogRoot ='$HOME/{0}/{1}/test/results/log' -f $cfg.hostWorkRoot, $name
     $readingsRoot = '$HOME/{0}/.readings' -f $cfg.hostWorkRoot
+    # Where a packed run's file is unpacked on the host (see New-CamelReadingFileCommand); removed
+    # after the copy so a fetch leaves nothing behind.
+    $fetchTemp = '$HOME/{0}/.tmp/camel-reading-fetch/{1}' -f $cfg.hostWorkRoot, $runName
     $runPath = ''
     try {
         $runPath = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
@@ -9923,7 +10071,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
                 $fileOnHost = ''
             }
             if ($fileOnHost -like '/*') {
-                $fileFrom = 'the run''s kept reading'
+                $fileFrom = if ($fileOnHost -like '*/.tmp/camel-reading-fetch/*') { 'the run''s pack (.readings/<run id>.tar.gz)' } else { 'the run''s kept reading' }
             } elseif ($runPath -like '/*') {
                 $candidate = "$runPath/$fetchSuffix"
                 $found = Invoke-CamelHostQuery -SshExe $sshExe -SshHost $sshHost `
@@ -9943,7 +10091,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
     } elseif ($fileOnHost -notlike '/*') {
         # Two different things, said apart: "this run's reading was not sent back" is about a run that
         # existed and whose file is missing, and it names every place the file was looked for.
-        Write-Host ("[camel-remote] -FetchFile -FromThisRun: 本趟读数没有回传 -- this run's reading was not sent back: run {0} has no {1} under {2}/{0} (looked in plan/, late/ and the run root) and none under {3}/{0}; nothing was fetched" -f
+        Write-Host ("[camel-remote] -FetchFile -FromThisRun: 本趟读数没有回传 -- this run's reading was not sent back: run {0} has no {1} under {2}/{0} (looked in plan/, late/ and the run root, as a directory or a pack) or in {2}/{0}.tar.gz, and none under {3}/{0}; nothing was fetched" -f
             $runName, $fetchSuffix, $readingsRoot, $remoteLogRoot)
         # A passing case writes its text only under -KeepOutput, and -FromThisRun reads this call's own
         # run: a `pass/` file asked for without the switch was never written, whatever an earlier run kept.
@@ -9966,7 +10114,14 @@ if ($FromThisRun -and $FetchFile -ne '') {
         } finally {
             Stop-CamelWait $fetchWait
         }
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $fetchTarget)) {
+        # Take the copy's exit before the cleanup below: a native command after it would overwrite
+        # $LASTEXITCODE, and a failed copy would then read as a success.
+        $fetchScpCode = $LASTEXITCODE
+        # A packed run's file was unpacked into the host's `.tmp/camel-reading-fetch/<run>/` (see
+        # New-CamelReadingFileCommand); the copy is done, so the extraction goes. Done whether or not
+        # the copy succeeded.
+        & $sshExe $script:CamelAliveOptions $sshHost ('rm -rf -- "' + $fetchTemp + '"') 2>&1 | Out-Null
+        if ($fetchScpCode -ne 0 -or -not (Test-Path -LiteralPath $fetchTarget)) {
             Write-Host ("[camel-remote] -FetchFile -FromThisRun: 本趟读数没有回传 -- this run's reading was not sent back: {0} is at {1} but could not be copied ({2})" -f
                 $fetchSuffix, $fileOnHost, ($scpOutput | Out-String).Trim())
             $code = 2
