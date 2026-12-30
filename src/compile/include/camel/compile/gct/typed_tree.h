@@ -475,6 +475,15 @@ class TypedTree {
         /// not settled yet (a template body's type variable; a call argument whose call has not
         /// been selected).
         std::optional<LambdaCompletion> lambda;
+        /// The declaration identity text of a compile-time callable `with` argument: a generic
+        /// template's or an overload group's identity text (`module::name`), a local function or
+        /// function group's own text (`module::name#<chain>.<ordinal>`, the chain of the named
+        /// functions the declaration is written in, each with which same-named function of its
+        /// enclosing declaration it is, and which same-named local group of the innermost body it
+        /// is), or the text a hidden `$template:` binding carried down. Written by the type checker
+        /// where it resolves the name; the graph builder reads this text and computes no identity
+        /// of its own. Empty for an ordinary value.
+        std::string callableIdentity;
     };
 
     const TypedNode *find(NodeId id) const;

@@ -2739,11 +2739,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // instance copy's record is asked. `recordMadeCallOperator` files each one here.
     std::unordered_set<GCT::node_ptr_t> madeCallsWithoutRecord_;
     std::unordered_map<node_handle_t, generic_ref_t> genericDrefs_;
-    // The declaration identity of a compile-time callable `with` argument, by the argument's
-    // lowered node: the text the call's hidden `$template:` binding and its instance key carry.
-    // A callable name inside an expansion's body lowers to the outer call's name node, so it
-    // reads the recorded identity instead of computing another from the parameter's name.
-    std::unordered_map<node_handle_t, std::string> callableIdentityTexts_;
     // The containers of generic function values: an array literal whose elements are all generic
     // function values, by the node the literal stands for. The container is a compile-time list
     // of templates, not a value with elements at run time: an element is taken out where the
