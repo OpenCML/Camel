@@ -2835,3 +2835,11 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 - `lane/C-1216-1269-nested-capture-tangent`@`2269da0915`（底 `0f606bd3c0`）——待 build + `grad_capture_v1` trace + 点名 + `-Changed`。
 
 ## 2026-12-31T05:52+08:00 关卡 C-1216-1275（ca0ff209db）：落批 68c（merge ca0ff209db6d）；换底重读对 416 表 NEW 0；fast 118/118；slow 10/11（唯红 limit.largest→1299）；规则 29/30
+
+## 2026-12-31T06:21+08:00 关卡 C-1216-1306（8e4fa65706）：develop 默认与 gc-stress 都不复现（M1 5/exit 0）；尖 46542e18da 默认与 gc-stress 也不复现；原用例 slow 四后端 gc-stress 4/4 PASS；崩溃只在 850 WIP 2cfb57cff8 行驱动交付，随 850 rebase 后复验
+
+## 2026-12-31T06:25+08:00 C-1216-1306 交回（空枝 `lane/C-1216-1306-gc-stress-collect` @ `46542e18da`，0 笔，树净；关卡）
+- **develop **9bd62b2204** 默认：不复现**（m1 最小例 `M1 5`/exit 0；run 20261231_060126_29048_8smm）；**develop gc-stress 也不复现**（run 20261231_060351_40304_qwtz）；develop 原用例 slow 四后端 gc-stress **4/4 PASS**（run 20261231_061804_36384_ovc4，安装 provenance 416 晋级）。
+- **尖 `46542e18da`：默认不复现**（run 20261231_061334_26684_p0kg）；**gc-stress 不复现**（run 20261231_061544_47004_kjnv）；**原用例四后端 gc-stress 4/4 PASS**（run 20261231_061103_8828_j2a9）。
+- 判断：崩溃在 850 WIP `2cfb57cff8` 的行驱动交付（该笔覆盖 delivering repetition、plain state home 改 `roundValueSlotOf(loop)`、改 `frame.h#Frame::set` 的 view 判定；提交说明已把 `stream_fault_collect_counts` 列 known red）；try 边界+计数状态交付 loop 帧保存为触发（850 记 m1 崩/h1 绿；栈 `markObject←Frame::updateRefs←FramePool::traceActiveFrames←markPhase←safepoint←runLoop`）。**1306 不在此修；850 rebase 后用 `stream.fault_collect_counts` slow 四后端 + m1/h1 复验**，若仍红落点在它的 row 交付或 `Frame::set`/state-in-value-slot，p6 裁。
+- 细节 `D:\Temp\c1306-handback.md`；日志 `D:\Temp\c1306_*.log`。1306 关；会话转 1269（修 `Half::makeCopy` 的 `portOf` 映射）。
