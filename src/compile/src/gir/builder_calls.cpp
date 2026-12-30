@@ -1800,8 +1800,29 @@ void Builder::bindArguments(
     // The signature a
     // call of several declarations does have -- the one entry whose parameters are the same as the
     // others' -- answers for the types of the arguments, not for which parameter a name is.
-    const std::optional<CalleeSet> declarations = declarationsOfCallee(callee);
-    bool readable                               = declarations.has_value();
+    std::optional<CalleeSet> declarations = declarationsOfCallee(callee);
+    // A call that wrote explicit type arguments names its declaration: the checker's record
+    // selected one among the overloads of the name, or -- where a named argument left the record
+    // undecided -- the names written beside the types reach the one declaration that has them.
+    // A named argument is placed by that declaration's parameter names, exactly as in the call the
+    // checker resolved.
+    if (declarations.has_value() && declarations->declarations.size() > 1 && call != nullptr &&
+        call->size() > 0 && writesExplicitTypeArguments(call->at(0))) {
+        const generic_template_ptr_t chosen =
+            selectedGenericTemplate(callee, typedRecordOf(call), call);
+        if (chosen != nullptr) {
+            declarations->declarations.erase(
+                std::remove_if(
+                    declarations->declarations.begin(),
+                    declarations->declarations.end(),
+                    [&](const CalleeDeclaration &declaration) {
+                        return declaration.owner != static_cast<const void *>(chosen.get());
+                    }),
+                declarations->declarations.end());
+            declarations->label = chosen->name;
+        }
+    }
+    bool readable = declarations.has_value();
     if (readable) {
         for (const CalleeDeclaration &declaration : declarations->declarations) {
             // A `rest` parameter and a `constas` parameter are written at their own position, not
