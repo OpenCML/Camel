@@ -6015,6 +6015,20 @@ readings_unit_record() {
     fi
 }
 
+# Read a pack's record only when the pack carries the mark this change writes: the third column
+# `packed=1` in `<run>.tar.gz.size`. A pack without it is an old whole-run pack (C-1216-785); nothing
+# is written beside it, its record (if any) is not trusted, and its size and age are measured now.
+readings_pack_record() {
+    local unit="$1" sc size newest mark rest
+    sc="$unit.size"
+    [ -f "$sc" ] || return 1
+    IFS=$'\t' read -r size newest mark rest < "$sc" 2>/dev/null || true
+    case "$size" in ''|*[!0-9]*) return 1;; esac
+    [ "$mark" = packed=1 ] || return 1
+    READINGS_REC="$size"$'\t'"${newest:-0}"
+    return 0
+}
+
 # A successful reading that a report, a paper or a known-result table points at keeps its summary and
 # its durations under cap pressure; a failed reading is kept whole because the evidence of the failure
 # is the reading. A top-level run that nothing points at can go whole at the cap, oldest idle first. An
@@ -6030,12 +6044,20 @@ readings_unit_record() {
 # cap, such a run is packed whole instead: `<run>.tar.gz` beside the run directories, holding the same
 # tree under `<run>/`, counted in the cap through `<run>.tar.gz.size` (du -k KiB, the same measure a
 # directory's record uses; the record keeps the directory's last-write time, so packing does not make
-# the reading young again). The pack is verified against the directory -- entries, regular files,
-# their byte sum, symlinks -- before the directory is removed; a pack that does not match is removed
-# and the directory stays, and the line says so. Largest first, one at a time, stopping as soon as the
-# total fits again. Runs written within the last day are never packed. Old whole-run packs already in
-# the archive count against the cap too; they are never packed again, and only `reclaim_readings`
-# removes one (unreferenced and past the retention).
+# the reading young again, and carries a third column `packed=1` marking it as a pack this rule made).
+# The pack is read back before the directory is removed: the listing check (entries, regular files,
+# their byte sum, symlinks) is only a fast pre-check; then the whole pack is unpacked into a temporary
+# directory outside `.readings`, and the tree that comes out is measured the same way and compared with
+# the original directory. Only a full match lets the directory go; a manifest mismatch, a failed
+# unpack or a read-back mismatch removes the pack, keeps the directory and says so, and the temporary
+# directory is removed in every case. Largest first, one at a time, stopping as soon as the total fits
+# again. Runs written within the last day are never packed.
+#
+# OLD PACKS AND LEGACY KEEP COPIES ARE READ-ONLY HERE. An old whole-run pack (C-1216-785) has no
+# `packed=1` record: the cap measures it with `du -sk` now and writes nothing beside it, and
+# `reclaim_readings` never removes it (only a marked pack, unreferenced and past the retention, goes).
+# A legacy `<run>.keep` copy is counted (its record if it has one, else measured now) and is never
+# written, trimmed, packed or removed; its files keep the future "young" time they were given.
 readings_cap() {
     local root="$1" referenced="$2" trusted="$3" dry="$4" logroot="$5" cap_mb="${6:-${CAMEL_READINGS_CAP_MB:-20480}}" protect="${7:-}"
     local young_min="${CAMEL_READINGS_YOUNG_MIN:-360}" old_before
@@ -6044,17 +6066,37 @@ readings_cap() {
     local total_kib=0 cap_kib unit n ref age size dirs=0 dmb=0 files=0 fmb=0 f fsize before after before_kib after_kib rec newest trim_files trim_kb trim_mb
     local workroot checkout lockf run run_mtime base copies='' uniques='' rule when size_kib size_mb why co_dirs=0 co_kib=0
     local packs=0 pack_out_kib=0 pack_before pkg entries links bytes p_entries p_files p_links p_n p_bytes pk
+    local check_base check_dir c_unit c_entries c_links c_files c_bytes
     [ -d "$root" ] || return 0
     case "$cap_mb" in ''|*[!0-9]*) cap_mb=20480;; esac
     cap_kib=$((cap_mb * 1024))
     [ -n "$logroot" ] || logroot="$(dirname "$root")/.records"
     mkdir -p "$logroot"
     # Run directories and packed runs (`<run>.tar.gz`) count against the same cap, each through its
-    # `<name>.size` record; a pack with no record (an old whole-run pack) is measured once and
-    # recorded. Both measures are du -k KiB, the same measure the cap uses for directories.
+    # `<name>.size` record; both measures are du -k KiB, the same measure the cap uses for directories.
+    # A pack this rule made has a marked record; an old whole-run pack has none, is measured with
+    # `du -sk` now and gets nothing written beside it. A legacy `.keep` copy is measured the same way
+    # when it has no record: it is never written, trimmed, packed or removed here.
     while IFS= read -r -d '' unit; do
         if [ ! -d "$unit" ] && [ ! -f "$unit" ]; then continue; fi
-        if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi
+        if [ -d "$unit" ]; then
+            case "${unit##*/}" in
+                *.keep)
+                    if readings_read_record "$unit"; then rec="$READINGS_REC"; else
+                        size=$(du -sk -- "$unit" 2>/dev/null | awk '{print $1}')
+                        case "$size" in ''|*[!0-9]*) continue;; esac
+                        rec="$size"$'\t'"0"
+                    fi ;;
+                *)
+                    if readings_read_record "$unit"; then rec="$READINGS_REC"; else rec=$(readings_unit_record "$unit" "$dry"); fi ;;
+            esac
+        else
+            if readings_pack_record "$unit"; then rec="$READINGS_REC"; else
+                size=$(du -sk -- "$unit" 2>/dev/null | awk '{print $1}')
+                case "$size" in ''|*[!0-9]*) continue;; esac
+                rec="$size"$'\t'"0"
+            fi
+        fi
         size=${rec%%$'\t'*}
         case "$size" in ''|*[!0-9]*) continue;; esac
         total_kib=$((total_kib + size))
@@ -6263,11 +6305,41 @@ readings_cap() {
                 echo "[camel-remote] readings: packing $n failed its check (entries $entries/$p_entries, files $files/$p_n, bytes $bytes/$p_bytes, links $links/$p_links); the original directory is kept"
                 continue
             fi
+            # The listing above is a manifest check, not a read of the content. Unpack the whole pack
+            # into a temporary directory outside `.readings` and measure the tree that comes out the
+            # same way as the original; only the read-back's match lets the directory go. The
+            # temporary directory is removed on every path.
+            check_base="$(dirname "$root")/.tmp"
+            if ! mkdir -p -- "$check_base" 2>/dev/null; then check_base="${TMPDIR:-/tmp}"; fi
+            check_dir=$(mktemp -d "$check_base/camel-pack-check-XXXXXX" 2>/dev/null)
+            if [ -z "$check_dir" ]; then
+                rm -f -- "$pkg"
+                echo "[camel-remote] readings: packing $n failed its check (no temporary directory for the read-back); the original directory is kept"
+                continue
+            fi
+            if ! tar -xzf "$pkg" -C "$check_dir" 2>/dev/null; then
+                rm -rf -- "$check_dir"
+                rm -f -- "$pkg"
+                echo "[camel-remote] readings: packing $n failed its check (the pack could not be unpacked for the read-back); the original directory is kept"
+                continue
+            fi
+            c_unit="$check_dir/$n"
+            c_entries=$(find "$c_unit" -printf '.' 2>/dev/null | wc -c | tr -d ' ')
+            c_links=$(find "$c_unit" -type l -printf '.' 2>/dev/null | wc -c | tr -d ' ')
+            c_files=$(find "$c_unit" -type f -printf '.' 2>/dev/null | wc -c | tr -d ' ')
+            c_bytes=$(find "$c_unit" -type f -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {printf "%d", s+0}')
+            rm -rf -- "$check_dir"
+            if [ "$entries" -ne "$c_entries" ] || [ "$files" -ne "$c_files" ] || [ "$bytes" -ne "$c_bytes" ] || [ "$links" -ne "$c_links" ]; then
+                rm -f -- "$pkg"
+                echo "[camel-remote] readings: packing $n failed its check on the read-back (entries $entries/$c_entries, files $files/$c_files, bytes $bytes/$c_bytes, links $links/$c_links); the original directory is kept"
+                continue
+            fi
             pk=$(du -sk -- "$pkg" 2>/dev/null | awk '{print $1}')
             case "$pk" in ''|*[!0-9]*) pk=0;; esac
             # The pack keeps the original's last-write time: how old the reading is does not change by
-            # being packed, so the reclaim's retention judges it by the same date as before.
-            printf '%s\t%s\n' "$pk" "$newest" > "$pkg.size"
+            # being packed, so the reclaim's retention judges it by the same date as before. The third
+            # column marks a pack this rule made; only a marked pack is ever reclaimed.
+            printf '%s\t%s\tpacked=1\n' "$pk" "$newest" > "$pkg.size"
             if printf "%s\t%s\tkind=readings-cap-pack\tname=%s\tpath=%s\tsize_before=%s MB\tpack=%s KiB\n" \
                     "$(date -Iseconds)" "$(uname -n)" "$n" "$pkg" "$(( (size + 1023) / 1024 ))" "$pk" >> "$logroot/readings-removals.tsv" &&
                rm -rf -- "$unit" "$unit.size"; then
@@ -6275,7 +6347,7 @@ readings_cap() {
                     "$(date -Iseconds)" "$(uname -n)" "$n" "$(( (size + 1023) / 1024 ))" "$pk" "$pkg" >> "$logroot/cleanup.log"
                 total_kib=$((total_kib - size + pk))
                 packs=$((packs + 1)); pack_out_kib=$((pack_out_kib + pk))
-                echo "[camel-remote] packed referenced failed reading $n into $n.tar.gz: $(( (size + 1023) / 1024 )) MB -> ${pk} KiB (verified: entries $entries, files $files, bytes $bytes, links $links)"
+                echo "[camel-remote] packed referenced failed reading $n into $n.tar.gz: $(( (size + 1023) / 1024 )) MB -> ${pk} KiB (verified by manifest and read-back: entries $entries, files $files, bytes $bytes, links $links)"
             else
                 rm -f -- "$pkg" "$pkg.size"
                 echo "[camel-remote] readings: packing $n could not be recorded or the directory could not be removed; the pack is dropped and the original directory is kept"
@@ -6323,11 +6395,14 @@ reclaim_readings() {
     # Every unit, deepest first: a run directory nested in another is judged and removed on its own, and
     # a parent that goes takes what is left of its children with it. A top-level directory is a unit
     # whatever it is called -- a name is not evidence that what it holds is not a reading -- while below
-    # the top only a run id names one. A top-level `<run>.tar.gz` is a unit too: the reading of a run
-    # packed whole by the cap, judged by the run name its base carries and by its recorded last write
-    # (the pack keeps the run's own date; the file's mtime for an old pack with no record). A `.keep`
-    # directory is a legacy kept-file copy: left alone here, never judged -- its name is not a run id,
-    # so the map cannot speak for it, and its sidecar time was written so the cap keeps it.
+    # the top only a run id names one. A top-level `<run>.tar.gz` is a unit too, but only a pack this
+    # change made (its record carries `packed=1`): the reading of a run packed whole by the cap, judged
+    # by the run name its base carries and by the last write the pack's record preserved. An old
+    # whole-run pack (C-1216-785, no `packed=1`) is read-only here: never judged, never removed, and
+    # nothing is written beside it -- its size, name and date are for the decision-maker to list, not
+    # for this pass to take. A `.keep` directory is a legacy kept-file copy: left alone here, never
+    # judged -- its name is not a run id, so the map cannot speak for it, and its sidecar time was
+    # written so the cap keeps it.
     while IFS=$'\t' read -r depth unit; do
         pack_mode=0
         if [ -d "$unit" ]; then
@@ -6360,12 +6435,14 @@ reclaim_readings() {
         # of them: `-type f` is what keeps directory nodes out of the judgement (see the note above), and
         # the second test keeps this from removing a directory it could not read or one that holds no
         # reading at all -- "I found no young file" must not be read as "there is nothing here". A pack
-        # goes when its recorded last write (the run's own last write, which packing preserved in
-        # `<run>.tar.gz.size`; the pack file's mtime for an old pack with no record) is past the
-        # retention. A referenced pack is never taken here -- the map protects the reading it holds.
+        # goes only when it is marked (`packed=1`, so this change made it) and its recorded last write
+        # (the run's own last write, which packing preserved) is past the retention; an old pack with
+        # no mark is skipped before this test and stays. A referenced pack is never taken here -- the
+        # map protects the reading it holds.
         aged=0
         if [ "$pack_mode" = 1 ]; then
-            if readings_read_record "$unit"; then newest=${READINGS_REC#*$'\t'}; else newest=$(stat -c %Y -- "$unit" 2>/dev/null); fi
+            readings_pack_record "$unit" || continue
+            newest=${READINGS_REC#*$'\t'}
             case "${newest%%.*}" in ''|*[!0-9]*) newest=0;; esac
             [ "${newest%%.*}" -le "$cut_off" ] && aged=1
         else

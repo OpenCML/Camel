@@ -610,7 +610,9 @@ cleanup_tmp() {
 
 # A category's entry can have a size record beside it (the readings archive writes one per run; a slot
 # label or a tmp snapshot gets one the first time this tool counts it). A missing record is measured
-# once and written, so later reads add the small records and never walk the trees again.
+# once and written, so later reads add the small records and never walk the trees again -- EXCEPT for
+# a legacy `.keep` copy and an old whole-run pack (no `packed=1` mark), which are read-only: measured
+# now with du -sk and left without any record beside them.
 # Read one item's size record into SIDECAR_SIZE_KIB without a subshell. The usage loops read
 # thousands of records; a command substitution per item costs minutes on the build host.
 sidecar_read() {
@@ -637,14 +639,31 @@ sidecar_size_kib() {
     printf '%s\n' "$size"
 }
 
+# Read a pack's record only when it is the one the cap's packing writes: a new pack's
+# `<run>.tar.gz.size` carries `packed=1` as its third column, and only a pack with that mark is a
+# reading this code may judge (the cap's reclaim takes only such a pack, past the retention and
+# unreferenced). An old whole-run pack has no mark; nothing is written beside it and its size is
+# measured now with du -sk.
+sidecar_pack_read() {
+    local path="$1" sc size newest mark rest
+    sc="$path.size"
+    [ -f "$sc" ] || return 1
+    IFS=$'\t' read -r size newest mark rest < "$sc" 2>/dev/null || true
+    case "$size" in ''|*[!0-9]*) return 1;; esac
+    [ "$mark" = packed=1 ] || return 1
+    SIDECAR_SIZE_KIB="$size"
+}
+
 # usage [work-root]: the four space holders a lane can act on, in MiB, read from the size records. The
 # readings and tmp categories are the work root's; the retained category is the slot directory's
 # sibling; the slot labels are the tags a live build does not use (the active latest/debug/sanitize tags
 # are not counted here). The retained records live inside each install and buildtree; a missing one
 # (an item written by a tool that replaced the directory without a record) is measured once and
-# written, not the whole category. A `<run>.tar.gz` beside the run directories is a packed reading and
-# counts in the readings category through its `<run>.tar.gz.size` record (the cap counts it too). The
-# output is one line of key=MiB pairs, which the oversight band reads.
+# written, not the whole category (a legacy `.keep` copy and an old whole-run pack are measured now and
+# get nothing written). A `<run>.tar.gz` beside the run directories is a packed reading and counts in
+# the readings category through its `<run>.tar.gz.size` record when that record is marked `packed=1`
+# (the pack the cap now makes; the cap counts it too); an old whole-run pack is measured with du -sk.
+# The output is one line of key=MiB pairs, which the oversight band reads.
 usage() {
     local workroot="${1:-$HOME/camel-work}" root out p name size retained_kib=0 readings_kib=0 labels_kib=0 tmp_kib=0 free_mb
     workroot=${workroot%/}
@@ -660,13 +679,24 @@ usage() {
     if [ -d "$workroot/.readings" ]; then
         while IFS= read -r -d '' p; do
             [ -d "$p" ] || continue
-            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
+            case "$(basename -- "$p")" in
+                *.keep)
+                    # A legacy keep copy of an old reading: read its record if it has one, measure it
+                    # now otherwise, and never write beside it (the cap treats it the same way).
+                    if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(du -sk -- "$p" 2>/dev/null | awk '{print $1}'); case "$size" in ''|*[!0-9]*) size=0;; esac; fi ;;
+                *)
+                    if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi ;;
+            esac
             readings_kib=$((readings_kib + size))
         done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
         # A run packed into `<run>.tar.gz` is still a reading and still counts here; the cap counts it
-        # too. Its record is `<run>.tar.gz.size`; an old pack without one is measured once and recorded.
+        # too. A pack this change's cap made carries a marked record (`packed=1`); an old whole-run
+        # pack has none, is measured now with du -sk, and nothing is written beside it.
         while IFS= read -r -d '' p; do
-            if sidecar_read "$p"; then size="$SIDECAR_SIZE_KIB"; else size=$(sidecar_size_kib "$p"); fi
+            if sidecar_pack_read "$p"; then size="$SIDECAR_SIZE_KIB"; else
+                size=$(du -sk -- "$p" 2>/dev/null | awk '{print $1}')
+                case "$size" in ''|*[!0-9]*) size=0;; esac
+            fi
             readings_kib=$((readings_kib + size))
         done < <(find "$workroot/.readings" -mindepth 1 -maxdepth 1 -type f -name '*.tar.gz' -print0 2>/dev/null)
     fi
@@ -1042,20 +1072,37 @@ st_stale_record_usage() {
     [ "$ok" = 1 ]
 }
 
-# A packed reading (`<run>.tar.gz`) counts in the readings category, through its record and -- for an
-# old pack that has none -- once measured. 1024 + 256 + 1024 KiB = 2304 KiB = 3 MiB rounded up.
+# A new pack (marked `packed=1` in its record) counts through that record; an old whole-run pack with
+# no mark is measured now with du -sk and nothing is written beside it, so is a legacy `.keep` copy
+# without a record, while a `.keep` copy that has one counts through it untouched.
 st_usage_counts_packs() {
-    local base out value ok=0
+    local base out value ok=0 exp total
     base=$(mktemp -d "$st_dir/usage-packs.XXXXXX") || return 1
     mkdir -p "$base/work/.readings/20261201_010101_1_aaaa" || return 1
     echo x > "$base/work/.readings/20261201_010101_1_aaaa/f"
     printf '%s\t%s\n' 1024 1700000000 > "$base/work/.readings/20261201_010101_1_aaaa.size"
     head -c 262144 /dev/zero > "$base/work/.readings/20261201_010102_1_bbbb.tar.gz" || return 1
-    printf '%s\t%s\n' 256 1700000000 > "$base/work/.readings/20261201_010102_1_bbbb.tar.gz.size"
+    printf '%s\t%s\tpacked=1\n' 256 1700000000 > "$base/work/.readings/20261201_010102_1_bbbb.tar.gz.size"
     head -c 1048576 /dev/zero > "$base/work/.readings/20261201_010103_1_cccc.tar.gz" || return 1
+    head -c 262144 /dev/zero > "$base/work/.readings/20261201_010104_1_dddd.tar.gz" || return 1
+    printf '999\t1700000000\n' > "$base/work/.readings/20261201_010104_1_dddd.tar.gz.size"
+    mkdir -p "$base/work/.readings/20261201_010105_1_eeee.keep" || return 1
+    head -c 1048576 /dev/zero > "$base/work/.readings/20261201_010105_1_eeee.keep/f"
+    mkdir -p "$base/work/.readings/20261201_010106_1_ffff.keep" || return 1
+    head -c 262144 /dev/zero > "$base/work/.readings/20261201_010106_1_ffff.keep/f"
+    printf '512\t4102444800\n' > "$base/work/.readings/20261201_010106_1_ffff.keep.size"
     out=$(CAMEL_SLOT_DIR="$st_dir" bash "$0" usage "$base/work" 2>/dev/null)
     value=$(printf '%s\n' "$out" | sed -n 's/.*readings_MB=\([0-9][0-9]*\).*/\1/p')
-    if [ "${value:-0}" = 3 ] && [ -f "$base/work/.readings/20261201_010103_1_cccc.tar.gz.size" ]; then ok=1; fi
+    total=$(( 1024 + 256 + $(du -sk -- "$base/work/.readings/20261201_010103_1_cccc.tar.gz" | awk '{print $1}') \
+        + $(du -sk -- "$base/work/.readings/20261201_010104_1_dddd.tar.gz" | awk '{print $1}') \
+        + $(du -sk -- "$base/work/.readings/20261201_010105_1_eeee.keep" | awk '{print $1}') + 512 ))
+    exp=$(( (total + 1023) / 1024 ))
+    if [ "${value:-0}" = "$exp" ] \
+        && [ ! -f "$base/work/.readings/20261201_010103_1_cccc.tar.gz.size" ] \
+        && [ "$(cat "$base/work/.readings/20261201_010104_1_dddd.tar.gz.size")" = "$(printf '999\t1700000000')" ] \
+        && [ ! -f "$base/work/.readings/20261201_010105_1_eeee.keep.size" ] \
+        && [ "$(cat "$base/work/.readings/20261201_010106_1_ffff.keep.size")" = "$(printf '512\t4102444800')" ] \
+        && [ "$(cut -f3 "$base/work/.readings/20261201_010102_1_bbbb.tar.gz.size")" = packed=1 ]; then ok=1; fi
     [ "$ok" = 1 ]
 }
 
@@ -1302,7 +1349,7 @@ self_test() {
     st_check "a build's exclusive lock turned shared lets readers in and keeps writers out" st_downgrade_keeps_the_install
     st_check "a retained install of a key is replaced by the next one of that key" st_with_slots st_retain_replaces
     st_check "usage measures an install replaced without its record, not a stale file beside it" st_stale_record_usage
-    st_check "usage counts a packed reading in the readings category, recording an old pack once" st_usage_counts_packs
+    st_check "usage counts a marked pack through its record and an old pack or keep copy measured now, writing nothing beside them" st_usage_counts_packs
     st_check "the cap measures an install replaced without its record, not a stale file beside it" st_stale_record_enforce
     st_check "keeping an install neither waits for a reading of the earlier one nor takes it away" st_with_slots st_retain_beside_reader
     st_check "the cleanup removes an old key's copy and spares a held one and a recent one" st_with_slots st_clean_spares_held
