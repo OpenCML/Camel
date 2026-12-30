@@ -598,7 +598,7 @@ to_array: (content: Bytes) => int[] pure
 
 ```text
 tree_leaves: (tree: T) => L pure
-save_tree: <dir: string, dataset_manifest_sha256: string? = null> (tree: T) => void! panic uses var fs when has_ckpt_form::<T>()
+save_tree: <dir: string, dataset_manifest_sha256: string? = null> (tree: T) => void! panic uses [fs, var fs] when has_ckpt_form::<T>()
 load_tree: <dataset_manifest_sha256: string? = null> (dir: string) => T! panic uses [fs, var console] when has_ckpt_form::<T>()
 ```
 
@@ -954,22 +954,22 @@ shuffle: <k: Key> (xs: T[]) => T[]
 choice: <k: Key> (xs: T[]) => T
 sample: <k: Key, n: int> (xs: T[]) => T[]
 seed: (value: int) => void uses var rng
-next_key: () => Key uses var rng
-rand: () => float
-randn: () => float
+next_key: () => Key uses [rng, var rng]
+rand: () => float uses [rng, var rng]
+randn: () => float uses [rng, var rng]
 ```
 
 **`time`** — import { ... } from time — 8 name(s)
 
 ```text
-now: () => float uses var clock
-until: (t: float) => float panic uses var clock
-sleep: (seconds: float) => void uses var clock
-ticks: (seconds: float) => float.. panic uses var clock
+now: () => float uses [clock, var clock]
+until: (t: float) => float panic uses clock
+sleep: (seconds: float) => void uses [clock, var clock]
+ticks: (seconds: float) => float.. panic uses [clock, var clock]
 strftime: <format: string> (timestamp: float) => string pure panic
 strptime: <format: string> (text: string) => float! pure
-timed: (f: ((x: T) => R uses var clock), x: T) => (R, float) uses var clock
-timed: (f: (() => R uses var clock)) => (R, float) uses var clock
+timed: (f: ((x: T) => R uses var clock), x: T) => (R, float) uses [clock, var clock]
+timed: (f: (() => R uses var clock)) => (R, float) uses [clock, var clock]
 ```
 
 **`fs`** — import { ... } from fs — 18 name(s)
@@ -983,7 +983,7 @@ write_text: <path: string, via_temp: bool = false> (content: string) => void! us
 write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void! uses var fs
 append_text: <path: string> (content: string) => void! uses var fs
 append_bytes: <path: string> (content: Bytes) => void! uses var fs
-write_lines: <path: string> (lines: string.. uses fs) => void! uses var fs
+write_lines: <path: string> (lines: string.. uses fs) => void! uses [fs, var fs]
 exists: (path: string) => bool uses fs
 is_file: (path: string) => bool uses fs
 is_dir: (path: string) => bool uses fs
@@ -999,17 +999,17 @@ remove_dir: (path: string) => void! uses var fs
 
 ```text
 set_terminal_raw_mode: (enabled: bool) => void! uses var console
-input: (prompt: string) => string uses var console
+input: (prompt: string) => string uses [console, var console]
 has_input: () => bool uses console
-get_chars: (max: int) => string panic uses var console
-get_char: () => string? uses var console
-clear_input_buffer: () => void uses var console
+get_chars: (max: int) => string panic uses [console, var console]
+get_char: () => string? uses [console, var console]
+clear_input_buffer: () => void uses [console, var console]
 ```
 
 **`process`** — import { ... } from process — 3 name(s)
 
 ```text
-exit: (code: int) => never uses var process
+exit: (code: int) => never uses var *
 user_name: () => string! uses env
 cpu_count: () => int uses env
 ```
@@ -1079,9 +1079,9 @@ get: (r: T&) => T uses r
 set: (r: T&, v: T) => T panic uses var r
 operator edit: (r: T&) => T
 operator commit: (r: T&, v: T) => void
-fetch_add: (r: T&, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
-set_if_null: (r: T?&, v: T) => bool panic uses var r
-compare_and_set: (r: T&, expected: T, new: T) => bool uses var r when is_supported_yet_by_compare_and_set::<T>()
+fetch_add: (r: T&, n: T) => T uses [r, var r] when is_supported_by_fetch_add::<T>()
+set_if_null: (r: T?&, v: T) => bool panic uses [r, var r]
+compare_and_set: (r: T&, expected: T, new: T) => bool uses [r, var r] when is_supported_yet_by_compare_and_set::<T>()
 update: (r: T&, f: (x: T) => T pure) => T
 ```
 
@@ -1216,17 +1216,17 @@ range: (n: Node<T>) => Interval<T> uses [n, graph] when is_same::<T, i32>() || i
 range: (n: Node<Range>) => Interval<int> uses [n, graph]
 relative_cost: (n: Node) => float uses [n, graph]
 replace: (old: Node, new: Node) => void
-erase: (n: Node) => void uses var n
-merge_attributes: (kept: Node, other: Node) => bool uses [var kept, var other]
-eval: (n: Node) => Node? uses var n
-order: (before: Node, after: Node) => void uses [var before, var after]
-inline: (at: Node, fn: G, ...args) => Node uses var at when is_function::<G>()
-inline_call: (at: Node) => Node uses var at
+erase: (n: Node) => void uses [n, var n]
+merge_attributes: (kept: Node, other: Node) => bool uses [kept, var kept, other, var other]
+eval: (n: Node) => Node? uses [n, var n]
+order: (before: Node, after: Node) => void uses [before, var before, after, var after]
+inline: (at: Node, fn: G, ...args) => Node uses [at, var at] when is_function::<G>()
+inline_call: (at: Node) => Node uses [at, var at]
 callee_is_self: (at: Node) => bool uses [at, graph]
-outline: (ns: Node[]) => Node uses var ns
-fuse: (consumer: Node) => Node? uses var consumer
-add_param: (like: Node) => Node uses var like
-add_constant: (g: Graph, value: T) => Node uses var g when is_ordered::<T>()
+outline: (ns: Node[]) => Node uses [ns, var ns]
+fuse: (consumer: Node) => Node? uses [consumer, var consumer]
+add_param: (like: Node) => Node uses [like, var like]
+add_constant: (g: Graph, value: T) => Node uses [g, var g] when is_ordered::<T>()
 operator edit: (f: F) => Draft<F> when is_function::<F>()
 operator commit: (f: F, d: Draft<F>) => G when is_function::<F>()
 operator ==: (a: Graph, b: Graph) => bool
@@ -1250,9 +1250,9 @@ is_columns: () => bool
 rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic uses graph when is_function::<F>()
 matches: <rules: Rule[]> (d: Graph) => Match<rules>[] panic uses d
 matches: <rules: Rule> (d: Graph) => Match<rules>[] panic uses d
-apply: <rules: Rule[]> (n: Node) => bool panic uses var n
-apply: <rules: Rule[], by: (n: Node) => float> (n: Node) => bool panic uses var n
-apply: <rules: Rule> (n: Node) => bool panic uses var n
+apply: <rules: Rule[]> (n: Node) => bool panic uses [n, var n]
+apply: <rules: Rule[], by: (n: Node) => float> (n: Node) => bool panic uses [n, var n]
+apply: <rules: Rule> (n: Node) => bool panic uses [n, var n]
 saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic uses graph when is_function::<F>()
 extract: <cost: (n: Node) => float> (f: F) => F! uses graph when is_function::<F>()
 run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null> (f: F) => Run<F>! panic uses graph when is_function::<F>()
@@ -1277,16 +1277,16 @@ rule_consts: (r: Rule) => int pure
 ```text
 upload: (value: f32[...]) => f32[...] pure
 download: (value: f32[...]) => f32[...] pure
-run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => f32 uses var driver
+run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => f32 uses [driver, var driver]
 source: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
 inspect: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
-benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses var driver
+benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses [driver, var driver]
 regions: <fn: (a: f32, b: f32) => f32> () => string pure
 gpu: (i: int) => Place
-available: () => bool uses var driver
-device: () => string! uses var driver
-memory_stats: () => string! uses var driver
-synchronize: () => void panic uses var driver
+available: () => bool uses [driver, var driver]
+device: () => string! uses [driver, var driver]
+memory_stats: () => string! uses [driver, var driver]
+synchronize: () => void panic uses [driver, var driver]
 compile: <constant_budget: int = 8388608, safe_fp: bool = false, report_calls: bool = false> (f: F) => F! uses var driver when is_function::<F>()
 census: (f: F) => F! uses var console when is_function::<F>()
 ```
@@ -1446,6 +1446,6 @@ supported_operators: () => string[] pure
 export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! uses [var fs, var console] when is_function::<F>()
 save: <out: string> (m: Model<F>) => void! uses var fs
 model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! pure when is_function::<F>()
-run: <model: Model<F>> (args: A) => ResultOf<F>! uses var fs when is_function::<F>()
+run: <model: Model<F>> (args: A) => ResultOf<F>! uses [fs, var fs] when is_function::<F>()
 ```
 <!-- camel-for-ai end: stdlib-signatures -->
