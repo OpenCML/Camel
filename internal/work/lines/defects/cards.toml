@@ -64,3 +64,8 @@ done = "该条转绿（或按规则 29 单列期望改动的原文/新文/依据
 id = "C-1216-1244"
 do = "409 新红 `compile.module_cache_invalidation table.readback_invalidation`（FAIL 改掉警告：库重新编译、警告不再出现、中间单位的缓存仍被读回；220 checks 1 failed）——归因未定（1219 / 1240 fit fallback / 批 59），先判哪笔引入再修；不改期望。"
 done = "该条转绿（或按规格点名；改期望按规则 29 单列）；`compile.module_cache_invalidation` 整计划原文；-Changed 对届时表 NEW 0；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1247"
+do = "慢层 `trans.cpp agree_with_fvm` 新红（12-29 daily 后落）：`integer_array_operators.cml` fvm 打 `u8 [9, 8, 11]` vs cpp 打 `u8 Bytes[09 08 0b]`（211 程序 210 同 1 异）；case 最后改于 29c210d7ef。判谁对、修一边。"
+done = "该 case fvm 与 cpp 输出一致；`agree_with_fvm` 点名复测绿；`-Changed` 对新表 NEW 0；规则 29/30、树净/底/尖/merge-tree。"
