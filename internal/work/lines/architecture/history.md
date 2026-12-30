@@ -281,3 +281,9 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - **在途**：1248 `lane/C-1216-1248-compile-path-s3 @ ba9cff8ed5`（kernel-tidy；P1 二修：`-Changed` 抓到 2 条 P1 回归 `module_cache_readback declaration_hit.records_kept`、`module_cache_same_name same_name.cold_and_warm`，根因 `writeUnitsToCache` 改 `programUnits()` 漏 declaration-only 单元；在修+重跑 10 验收 plan+`-Changed`；探针枝名 `lane/C-1216-1248-probe-<n>`）；1249 `lane-nvm-residual`（步 3 口径 C 195–209、步 4 一笔 179；要动 `builder_helpers.h` 就停）；1250 `lane/C-1216-1250-each-batched-byte @ prl-each`（D-1230-155 改道：不加新算子——`rulesets/vmap.cml` 有体函数+现有 `tensor:permute`（放宽任意元素类型/内核按类型补/嵌套用 stack 或等价/结构体退回两层 each）；行数=`len(批样例)` 普通实参、无 `like`；嵌套用 permute 批规则（缺则补）；grad 只 collect、keep 拒「带筛选的 each 还不能转置」不提批处理；文档随代码一笔；先可行性核对+净行数重估；用户写的 each 做成并有例）。
 - **等待**：1246 等 1248；1220 等 1128+1249；批 63 候队：1128 `35a4587c5c`（新尖 build+verify8h/17b/15c/17a+`-Changed` 中）、1243 `5a87dccba0`、1250、1248-P1。
 - **410**：no new red，发布 develop `84e3abcefc`；记录 `1c484ffb52`；daily-all 22:36:01 自起。
+
+## 2026-12-30T22:43+08:00 关卡 C-1216-1213（cd4d5a416f）：三内置事实同源；vmap 遇 LOOP 用三事实判一次，满足照 EACH 提升、不满足保留拒绝并点名条件；落批 61（22b11cccf5）。
+
+## 2026-12-30T22:43+08:00 关卡 C-1216-1221（b53c9d0fcb）：合并重复编译路径 S2：resolveHostCall 走上下文建图器、buildLibrary/buildProgram 合 buildClosure、compileAsLibrary 变薄壳；点名计划全过；落批 61。
+
+## 2026-12-30T22:43+08:00 关卡 C-1216-1222（b7f60af1d2）：求导入口换库版：甲0 清单与不重做转置证据 + 甲1 std::cxx:: 新例过；autodiff.plan 不变；落批 61。

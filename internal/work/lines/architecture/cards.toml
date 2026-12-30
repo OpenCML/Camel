@@ -1,23 +1,8 @@
 [[card]]
-id = "C-1216-1213"
-do = "D-1230-68 收窄：只做两样——足迹/交换/已知终止三个内置事实（facts.cn.md §3，图、检查器、Camel 面读同一份）；vmap 遇 LOOP 用三事实判一次，满足照 EACH 提升走，不满足保留原拒绝并点名是哪个条件。不做改写与原语。"
-done = "三事实可用且图/检查器/Camel 面同源；vmap 遇满足 LOOP 四后端过（EACH 提升、Collect/Keep、空间不变）；不满足者保留原三句/流句并新点名失败条件；最小例只看 vmap；`-Changed` 对 402/404 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1220"
 do = "合并重复的编译路径 S1（one-builder.cn.md）：loadHitUnitBodiesForProgram 与 loadCachedUnitBodies 合成一个（参数为图号怎么给），删旧函数；builder_cache.cpp 与 1128 撞先问清。"
 done = "module_cache_readback/nested_graphs/rule_instances/definition_expansion/output_closure 与 tools/unitcache 全过；旧函数为 0；净行数为负；-Changed NEW 0；树净/枝底/尖。"
 after = ["C-1216-1249"]
-
-[[card]]
-id = "C-1216-1221"
-do = "合并重复的编译路径 S2（one-builder.cn.md）：resolveHostCall 改在上下文建图器上 inModule(resolveHostEntry)；buildLibrary/buildProgram 合 buildClosure；compileAsLibrary 变薄壳。"
-done = "python_binding、modules/definitions、compile/generics、compile/generic_instance_key、modules/install_diag 全过；旧入口为 0；净行数约 -120；-Changed NEW 0；树净/枝底/尖。"
-
-[[card]]
-id = "C-1216-1222"
-do = "求导入口换库版：甲0 量缺口（换库导入后哪些红及原因、更新 baseline；循环里 grad(f) 是否每步重做转置，用分配与变换次数证明）+ 甲1 引擎挂 std::cxx（grad/with_grad 含 aux 形声明进 std.cml 的 cxx 命名空间，旧名不动）；甲4 不放行。"
-done = "甲0 两份清单交回（红因、循环不重做转置的分配/变换次数证据）；甲1 新例（标量、多 with、has_aux、函数值分支）用 std::cxx:: 名过，autodiff.plan.toml 不变。"
 
 [[card]]
 id = "C-1216-1246"

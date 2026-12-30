@@ -548,3 +548,5 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-30T22:36+08:00 重启前交接快照（language）
 - **1154** `lane/C-1216-1154-read-dependency @ e31910f1e4`（换底 84e3 完成；`resources.cpp` 与 1213 块相邻加块冲突按「两侧都留、内容不动」解；build+5 计划（74）+merge-tree+`-Changed -ChangedBase 84e3abcefc` 中；交回→批 63）。862/1121 未派。
+
+## 2026-12-30T22:43+08:00 关卡 C-1216-1245（6e4a42a117）：uses S 不再当 uses only；两最小例过、window.cml 恢复原写法转绿；落批 61。
