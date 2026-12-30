@@ -3,7 +3,8 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/slot.h"
 #include "camel/runtime/graph.h"

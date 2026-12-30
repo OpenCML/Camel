@@ -22,6 +22,7 @@
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/static_expand.h"
 #include "camel/compile/template.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/type/members.h"
 #include "camel/core/type/stable.h"
@@ -100,20 +101,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     struct UnitManifest;
     struct ProgramManifest;
     /// A builder for a program of its own: it owns the program's export table (ProgramExports).
-    explicit Builder(const camel::core::context::context_ptr_t &context)
-        : context_(camel::core::context::Context::handleOf(context)),
-          draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
-          programStorage_(std::make_unique<ProgramState>()), program_(programStorage_.get()) {}
+    explicit Builder(const camel::core::context::context_ptr_t &context);
 
     /// A builder that declares its modules into `exports`: the program the table belongs to
     /// (the context's own program, whose table other readers use too).
     Builder(
         const camel::core::context::context_ptr_t &context,
-        camel::core::module::ProgramExports &exports)
-        : context_(camel::core::context::Context::handleOf(context)),
-          draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
-          programStorage_(std::make_unique<ProgramState>(&exports)),
-          program_(programStorage_.get()) {}
+        camel::core::module::ProgramExports &exports);
 
     /// The builder of the program compiled on `context`, created on first use.
     static Builder &of(const camel::core::context::context_ptr_t &context);
@@ -132,13 +126,7 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// record and body decoded once (`docs/design/modules/cache.cn.md` §4). A write through
     /// `writeUnitCache` that replaces a container drops that source's image, so a read after the
     /// write opens the file again without a call here.
-    camel::compile::cache::UnitCacheImages &unitCacheImages() {
-        std::shared_ptr<void> &slot = context_->unitCacheImages();
-        if (!slot) {
-            slot = std::make_shared<camel::compile::cache::UnitCacheImages>();
-        }
-        return *static_cast<camel::compile::cache::UnitCacheImages *>(slot.get());
-    }
+    camel::compile::cache::UnitCacheImages &unitCacheImages();
 
     /// The context's registry of the drafts this builder and its unit builders made. The
     /// constructor makes this builder's registry the current one for its free helpers and

@@ -21,6 +21,7 @@
 //   the commit delivers is seeded with (draft_session.cpp, `collectCommitClosure`).
 
 #include "camel/runtime/draft_outline.h"
+#include "camel/core/context/context.h"
 
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/func.h"

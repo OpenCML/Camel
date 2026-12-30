@@ -3,6 +3,7 @@
 
 // Public module boundary: function graphs are inspected, never traced by executing the body.
 
+#include "camel/core/context/context.h"
 #include "camel/core/derivative.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/gen.h"

@@ -43,6 +43,7 @@
  * judgment no longer refuses a write inside an EACH body.
  */
 
+#include "camel/core/context/context.h"
 #include "camel/passes/test/anchor.h"
 #include "camel/passes/test/each.h"
 

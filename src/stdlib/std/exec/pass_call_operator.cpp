@@ -1,6 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#include "camel/core/context/context.h"
 #include "camel/execute/pass_call.h"
 
 #include "builtin/executors/builtin.h"

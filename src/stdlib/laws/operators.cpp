@@ -8,7 +8,7 @@
 #include "operators.h"
 #include "camel/core/operator_table.h"
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/derivative.h"
 #include "camel/core/operator_traits.h"
 #include "camel/core/rtdata/foreign.h"

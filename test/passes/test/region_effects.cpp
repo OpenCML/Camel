@@ -1,6 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#include "camel/core/context/context.h"
 #include "camel/passes/test/region_effects.h"
 
 #include "camel/core/node_attrs.h"

@@ -11,6 +11,7 @@
 #include "region_opener.h"
 
 #include "camel/core/arrival_table.h"
+#include "camel/core/context/context.h"
 #include "camel/core/global_config.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator.h"

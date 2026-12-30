@@ -15,6 +15,7 @@
  */
 
 #include "engine.h"
+#include "camel/core/context/context.h"
 #include "camel/facts/arrangeable.h"
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"

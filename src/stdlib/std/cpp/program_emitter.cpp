@@ -5,6 +5,7 @@
 
 #include "export_wrappers.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/module/module.h"
 #include "camel/core/numeric_convert.h"

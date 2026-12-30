@@ -33,6 +33,7 @@
  * rest counted on the tally, so a large corpus cannot bury the summary either.
  */
 
+#include "camel/core/context/context.h"
 #include "camel/passes/test/operator_records.h"
 
 #include "camel/execute/pass/registration.h"

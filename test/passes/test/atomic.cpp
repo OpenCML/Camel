@@ -4,6 +4,7 @@
 // The checks of `atomic.h`: the place of an Atomic region -- it stands in the body of an
 // each-family node and nowhere else -- and the lock manager.
 
+#include "camel/core/context/context.h"
 #include "camel/passes/test/atomic.h"
 
 #include "camel/core/mm.h"

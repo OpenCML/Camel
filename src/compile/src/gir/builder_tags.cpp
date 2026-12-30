@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "builder_helpers.h"
+#include "camel/core/context/context.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"

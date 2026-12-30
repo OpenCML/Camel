@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "operators.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/type/bytes.h"

@@ -7,6 +7,7 @@
 
 #include "stats.h"
 
+#include "camel/core/context/context.h"
 #include "camel/execute/node_step.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/cycle.h"

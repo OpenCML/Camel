@@ -1,6 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#include "camel/core/context/context.h"
 #include "camel/graph/graph_view.h"
 
 #include "camel/runtime/node_operator_view.h"

@@ -3,6 +3,7 @@
 
 #include "camel/execute/pass.h"
 #include "camel/common/scope.h"
+#include "camel/core/context/context.h"
 #include "camel/core/context/frame_activities.h"
 #include "camel/core/debug_breakpoint.h"
 #include "camel/core/error/diagnostics.h"

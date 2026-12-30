@@ -3,6 +3,7 @@
 
 #include "pass_declarations.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/module/compiler_service.h"
 #include "camel/core/operator_table.h"

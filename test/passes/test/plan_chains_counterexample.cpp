@@ -3,6 +3,7 @@
 
 // The counterexample reading of `chainContiguousOrder`: see plan_chains_counterexample.h.
 
+#include "camel/core/context/context.h"
 #include "camel/passes/test/plan_chains_counterexample.h"
 
 #include "camel/execute/pass/registration.h"

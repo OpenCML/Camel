@@ -14,7 +14,7 @@
 #include "camel/common/scope.h"
 #include "camel/compile/expression_depth.h"
 #include "camel/compile/gct.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/error/abort.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/module/module.h"
@@ -39,10 +39,7 @@ class Builder {
   public:
     Builder(
         const camel::core::context::context_ptr_t &context,
-        const camel::core::module::module_ptr_t &module)
-        : context_(camel::core::context::Context::handleOf(context)), module_(module) {
-        typeScope_ = std::make_shared<Scope<Reference, Type *>>();
-    };
+        const camel::core::module::module_ptr_t &module);
     virtual ~Builder() = default;
 
     /// The tree of the module whose AST is `node`. Null when the module could not be lowered

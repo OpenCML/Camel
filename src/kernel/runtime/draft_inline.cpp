@@ -18,6 +18,7 @@
  */
 
 #include "camel/runtime/draft_inline.h"
+#include "camel/core/context/context.h"
 #include "camel/facts/arrangeable.h"
 #include "camel/facts/chain_place.h"
 #include "camel/runtime/control.h"

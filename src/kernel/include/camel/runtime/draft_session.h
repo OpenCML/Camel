@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/mm/alloc/growable.h"
 #include "camel/runtime/committed_graphs.h"
 #include "camel/runtime/draft.h"

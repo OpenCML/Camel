@@ -7,6 +7,7 @@
 #include "builder.h"
 
 #include "camel/compile/gir/rule_templates.h"
+#include "camel/core/context/context.h"
 #include "camel/core/mm.h"
 #include "camel/graph/draft_view.h"
 #include "camel/runtime/env_table.h"

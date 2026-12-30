@@ -198,6 +198,9 @@ std::string Executor::getNameOfAnOperator(const operator_t &op) {
     return "";
 }
 
+ExecutorManager::ExecutorManager(camel::core::context::context_ptr_t ctx)
+    : context_(ctx ? ctx->handle() : camel::core::context::context_ptr_t{}) {}
+
 bool ExecutorManager::factoryRegistered(const std::string &protocol) const {
     // The registry is the process's: a context registers no factory of its own, and `find` files
     // the executor it builds into this context's map the first time the protocol is asked for.

@@ -20,6 +20,7 @@
 #include "emitter.h"
 #include "lowering.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/node_attrs.h"

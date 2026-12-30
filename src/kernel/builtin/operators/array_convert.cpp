@@ -4,7 +4,7 @@
 #include "array_convert.h"
 
 #include "camel/core/array_convert.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"

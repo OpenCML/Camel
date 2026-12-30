@@ -6,7 +6,9 @@
 #include "builder_support.h"
 
 #include "camel/compile/expression_depth.h"
+#include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/static_function.h"
+#include "camel/core/context/context.h"
 #include "camel/core/error/abort.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
@@ -46,6 +48,24 @@ using namespace camel::core::data;
 using namespace camel::core::type;
 
 namespace camel::compile::gir {
+
+Builder::Builder(const camel::core::context::context_ptr_t &context)
+    : context_(camel::core::context::Context::handleOf(context)),
+      draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
+      programStorage_(std::make_unique<ProgramState>()), program_(programStorage_.get()) {}
+Builder::Builder(
+    const camel::core::context::context_ptr_t &context,
+    camel::core::module::ProgramExports &exports)
+    : context_(camel::core::context::Context::handleOf(context)),
+      draftOwners_(&ensureDraftOwners(*context_)), draftOwnersScope_(*draftOwners_),
+      programStorage_(std::make_unique<ProgramState>(&exports)), program_(programStorage_.get()) {}
+camel::compile::cache::UnitCacheImages &Builder::unitCacheImages() {
+    std::shared_ptr<void> &slot = context_->unitCacheImages();
+    if (!slot) {
+        slot = std::make_shared<camel::compile::cache::UnitCacheImages>();
+    }
+    return *static_cast<camel::compile::cache::UnitCacheImages *>(slot.get());
+}
 
 void Builder::ensureRootGraph() {
     if (program_->rootGraph_) {

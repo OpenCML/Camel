@@ -12,6 +12,7 @@
 #include "typecheck/overload.h"
 
 #include "camel/compile/gir/static_function.h"
+#include "camel/core/context/context.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/rtdata/string.h"

@@ -27,6 +27,7 @@
 
 #include "../state.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/error/runtime.h"
 #include "camel/passes/trans/json/gir.h"

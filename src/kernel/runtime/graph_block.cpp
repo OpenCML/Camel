@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/runtime/graph_block.h"
+#include "camel/core/context/context.h"
 
 #include "camel/core/mm.h"
 #include "camel/core/node_attrs.h"

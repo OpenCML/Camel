@@ -15,7 +15,7 @@
  * - tasks 仅父进程维护；子进程 g_tasks 为空，getStateJson 输出单任务字段以兼容“隐式任务”。
  */
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/module/userdef.h"
 #include "camel/parse/parse.h"
 #include "server.h"

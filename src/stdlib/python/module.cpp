@@ -181,3 +181,24 @@ Module *camel_module_create_python(Context *ctx) {
 // The executor factory of this module: the protocol it answers and how its executor is built. The
 // table generated from this macro registers it when the module loads.
 CAMEL_EXECUTOR_FACTORY(python, "python", createPythonExecutor);
+
+namespace camel::pyembed {
+
+void ensureContextPathsInPath(camel::core::context::Context &ctx) {
+    if (!Py_IsInitialized())
+        return;
+    try {
+        py::module_ sys      = py::module_::import("sys");
+        py::module_ os       = py::module_::import("os");
+        py::object normalize = py::cpp_function([&os](const std::string &value) {
+            py::object pathMod = os.attr("path");
+            return pathMod.attr("normcase")(pathMod.attr("normpath")(value));
+        });
+        py::list path        = sys.attr("path");
+        detail::prepend_path_if_missing(path, normalize, ctx.entryDir());
+    } catch (...) {
+        // Failing to add a path does not block the interpreter.
+    }
+}
+
+} // namespace camel::pyembed

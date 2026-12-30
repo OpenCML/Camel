@@ -6,6 +6,7 @@
 // `match type` with its arms and cases, including the case-pattern machinery those cases share.
 
 #include "builder_internal.h"
+#include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
 
 /*

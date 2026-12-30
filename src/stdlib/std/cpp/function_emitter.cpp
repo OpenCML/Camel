@@ -3,6 +3,7 @@
 
 #include "function_emitter.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"

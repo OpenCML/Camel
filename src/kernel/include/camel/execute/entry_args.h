@@ -54,7 +54,8 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/type/base.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
@@ -161,16 +162,8 @@ void writeEntryResultTo(
 /// ends with a value, and that value is neither printed nor written), and nullptr when the
 /// declaration names no type the graph carries (no graph, no function type, or no exit type).
 /// The one place that answers this, asked by the driver and by the C++ writer.
-inline const core::type::Type *
-entryResultType(const core::context::Context &context, runtime::GCGraph *graph) {
-    if (!context.entryResultDeclared()) {
-        return nullptr;
-    }
-    if (graph == nullptr || graph->funcType() == nullptr || !graph->funcType()->hasExitType()) {
-        return nullptr;
-    }
-    return graph->funcType()->exitType();
-}
+const core::type::Type *
+entryResultType(const core::context::Context &context, runtime::GCGraph *graph);
 
 /// The names of the parameters of the entry graph that have no value, `with` ones first.
 std::vector<std::string> unboundEntryParameters(const runtime::GCGraph *root);

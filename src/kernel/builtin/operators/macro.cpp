@@ -3,7 +3,7 @@
 
 #include "macro.h"
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/operator.h"
 #include "camel/utils/assert.h"
 

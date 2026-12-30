@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "vmap.h"
+#include "camel/core/context/context.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program_hold.h"

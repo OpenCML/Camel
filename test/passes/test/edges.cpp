@@ -7,6 +7,7 @@
  * edit as the control.
  */
 
+#include "camel/core/context/context.h"
 #include "camel/core/operator_names.h"
 #include "camel/passes/test/edges.h"
 #include "camel/facts/arrangeable.h"

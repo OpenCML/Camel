@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "camel/core/error/diagnostics.h"
 #include "module.h"
 
 #include <memory>

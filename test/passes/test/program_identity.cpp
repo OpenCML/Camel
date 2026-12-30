@@ -56,6 +56,7 @@
  *        reading is one about a real graph and not about an empty one.
  */
 
+#include "camel/core/context/context.h"
 #include "camel/passes/test/program_identity.h"
 
 #include "camel/execute/pass/registration.h"

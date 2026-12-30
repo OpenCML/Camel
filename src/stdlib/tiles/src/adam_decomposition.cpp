@@ -5,6 +5,7 @@
 
 #include "tiles/internal/adam_decomposition.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/derivative.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/node_attrs.h"

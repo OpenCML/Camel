@@ -19,6 +19,7 @@
 #include "camel/compile/gct/argument_entering.h"
 #include "camel/compile/gct/value_type_functions.h"
 #include "camel/compile/gir/static_function.h"
+#include "camel/core/context/context.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/numeric_convert.h"

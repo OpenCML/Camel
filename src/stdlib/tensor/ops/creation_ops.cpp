@@ -9,9 +9,10 @@
  */
 
 #include "../interop.h"
-#include "camel/core/array_convert.h"
 #include "../kernels/elementwise.h"
 #include "../kernels/layout.h"
+#include "camel/core/array_convert.h"
+#include "camel/core/context/context.h"
 #include "catalog.h"
 #include "support.h"
 

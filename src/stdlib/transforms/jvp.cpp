@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "jvp.h"
+#include "camel/core/context/context.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/graph.h"

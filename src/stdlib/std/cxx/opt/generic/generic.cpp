@@ -6,6 +6,7 @@
  */
 
 #include "generic.h"
+#include "camel/core/context/context.h"
 #include "camel/facts/chain_place.h"
 #include "camel/graph/graph_view.h"
 

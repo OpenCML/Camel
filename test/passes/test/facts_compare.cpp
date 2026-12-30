@@ -7,6 +7,7 @@
 
 #include "facts_compare.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/facts/arrangeable.h"

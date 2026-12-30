@@ -10,7 +10,7 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/execute/executor.h"
 
 executor_ptr_t createNnExecutor(camel::core::context::context_ptr_t ctx);

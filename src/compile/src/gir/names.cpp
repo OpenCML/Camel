@@ -22,6 +22,7 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 
+#include "camel/core/context/context.h"
 #include "core/module/entity_internal.h"
 
 using namespace camel::core::error;

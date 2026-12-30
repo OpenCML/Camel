@@ -17,6 +17,7 @@
  * The regions mean nothing to the back ends yet; the program runs on as before.
  */
 
+#include "camel/core/context/context.h"
 #include "camel/passes/test/regions.h"
 
 #include "camel/core/type/base.h"

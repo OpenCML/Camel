@@ -24,6 +24,7 @@
 
 #include "camel/compile/windows_parser_guard.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
 #include "core/module/entity_internal.h"

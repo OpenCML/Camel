@@ -12,6 +12,7 @@
  */
 
 #include "camel/runtime/draft_session.h"
+#include "camel/core/context/context.h"
 #include "camel/runtime/graph_ref_check.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"

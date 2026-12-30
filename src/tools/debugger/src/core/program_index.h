@@ -26,7 +26,7 @@
  */
 
 #include "camel/compile/semantic_recorder.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/graph.h"
 

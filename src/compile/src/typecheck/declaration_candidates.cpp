@@ -5,7 +5,6 @@
 
 #include "name_table.h"
 
-#include "camel/core/context/context.h"
 #include "camel/core/module/module.h"
 #include "camel/utils/phase_timer.h"
 

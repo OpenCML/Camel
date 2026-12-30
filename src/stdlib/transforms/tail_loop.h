@@ -15,7 +15,7 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program_hold.h"
 

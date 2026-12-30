@@ -9,7 +9,7 @@
 
 #include "camel/passes/test/broken_boundary.h"
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/base.h"
 #include "camel/execute/pass/registration.h"

@@ -7,7 +7,7 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator_table.h"
 #include "camel/graph/graph_view.h"
