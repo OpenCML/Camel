@@ -3295,8 +3295,11 @@ f39d31d7daeffbcc ok test/cases/compile/with_arguments/fold_library.cml
 9addbfa495a9b29b ok test/cases/compile/with_arguments/group_shadow.cml
 b30ba3df0c261dcc ok test/cases/compile/with_arguments/group_shadow_diff.cml
 57d4de5517647b97 ok test/cases/compile/with_arguments/group_shadow_unregistered.cml
+496daf4b5a42594c ok test/cases/compile/with_arguments/nullable_with_param.cml
+d31a3c5046fc26d8 ok test/cases/compile/with_arguments/ordinary_enters.cml
 dfd5a8fc71e7607c ok test/cases/compile/with_arguments/overloads_by_count.cml
 37db64cc97ee9aa1 ok test/cases/compile/with_arguments/positions.cml
+07d5939a94847a4c ok test/cases/compile/with_arguments/slice_const_call.cml
 c2924cc1d481c166 ok test/cases/compile/with_arguments/slice_short.cml
 05f1560effb7f57e ok test/cases/compile/with_defaults/after_default.cml
 4b07acb6d613c8f2 ok test/cases/compile/with_defaults/callee_unknown.cml
@@ -5516,6 +5519,7 @@ e028737b23c63090 ok test/cases/modules/tensor/bounds/index_const.cml
 72679ceb1e2d9eb8 ok test/cases/modules/tensor/bounds/index_declared_shape.cml
 5261cec8c0903cd9 ok test/cases/modules/tensor/bounds/index_negative.cml
 7b898269cff68f11 ok test/cases/modules/tensor/bounds/slice_const.cml
+cfeb0d5dee5c004e ok test/cases/modules/tensor/bounds/slice_const_with.cml
 ca4d5737120cc0c7 ok test/cases/modules/tensor/bounds/slice_runtime.cml
 44402f2d539e3dfd ok test/cases/modules/tensor/bounds/slice_untaken_branch.cml
 c95b72dca5a4ac9b ok test/cases/modules/tensor/bounds/unknown_runtime.cml

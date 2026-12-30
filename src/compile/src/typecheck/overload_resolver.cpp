@@ -38,6 +38,8 @@
 
 #include <algorithm>
 #include <bit>
+#include <cstdio>
+#include <cstdlib>
 #include <format>
 #include <string>
 #include <utility>
@@ -2025,14 +2027,14 @@ Fit fitCall(
                     entered = enters(parameter, signature->withTypeAt(i), *orderedWith[i]);
                 }
             }
-            // A group rule's ordinary arguments reach its resolver as written; only a `with`
-            // argument that enters its parameter is retried, as the resolver itself does. Entering
-            // an ordinary argument here would select a rule the builder then cannot build for it
-            // (`f32(0)` choosing `itof` for the int literal); program operator overloads keep the
-            // entering pass their own path has.
+            // A group rule's ordinary arguments reach its resolver as written, with one entrance
+            // the rule and the builder both state: after the declaration's type variables are
+            // bound from the written arguments (`state::set::<T>(r: T&, v: T)` binds `T` to the
+            // reference's content `int?`), a value enters the `T?`/`T!` position the parameter
+            // then names. Numeric and composite entrances are still not admitted here: an int
+            // literal must not choose `itof`, and the rule's own argument reading decides them.
             // The group's rules are matched as written, whatever name the call reached them by
-            // (`f32(0)`, `slice<...>(xs)`, a written operator): the rule's own argument reading,
-            // not the entering pass, decides them here.
+            // (`f32(0)`, `slice<...>(xs)`, a written operator), except for that tagged entrance.
             const bool operatorRuleSite =
                 (site.kind == UseSiteKind::Operator || site.operatorSite) &&
                 (candidate.form == Candidate::Form::OperatorRule ||
@@ -2053,8 +2055,11 @@ Fit fitCall(
                         entered = enters(parameter, signature->normTypeAt(i), effective);
                     }
                 } else if (operatorRuleSite) {
-                    entered =
-                        parameter != nullptr && parameter->assignableFrom(site.normArgs[i].type);
+                    Type *written = site.normArgs[i].type;
+                    entered = parameter != nullptr && written != nullptr &&
+                              (parameter->assignableFrom(written) ||
+                               (asTagged(parameter) != nullptr && asTagged(written) == nullptr &&
+                                camel::core::type::entersImplicitly(parameter, written)));
                 } else {
                     entered = enters(parameter, signature->normTypeAt(i), site.normArgs[i]);
                 }
@@ -2407,11 +2412,20 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
                 return std::nullopt;
             }
         }
-        // A written signature that fit after an argument entered its parameter -- a value into a
-        // `T?`/`T!` position, a literal into the parameter's numeric type, a composite literal
-        // into the stated array -- asks the rule with that entered type: `append<4.0>(xs: f32[])`
-        // is asked as `(f32[], f32)`, the call the builder's literal retry makes, not as
-        // `(f32[], float)`, which the rule rightly refuses.
+        // The rule is asked with the types the call wrote first. A rule that takes the call as
+        // written answers it with those types, and the record then holds the written types:
+        // `slice` reads its constant bounds as the `int` they are written as, so the graph keeps
+        // the value the call wrote instead of entering it. Only a rule that refuses the written
+        // types is asked with the entered instance: a written signature that fit after an
+        // argument entered its parameter -- a value into a `T?`/`T!` position, a literal into the
+        // parameter's numeric type, a composite literal into the stated array -- enters each such
+        // position to the parameter type and reads that position's constant in the type it
+        // entered (`append<4.0>(xs: f32[])` is asked as `(f32[], f32)`, the call the builder's
+        // literal retry makes, not as `(f32[], float)`, which the rule rightly refuses). The
+        // instance the record holds states which positions entered: the ones whose parameter type
+        // the written type is not assignable to. The graph builder asks no rule of its own for a
+        // selected rule; it builds the call with the instance the record holds, and the call's
+        // own argument conversion enters a value the parameter takes by its form.
         FunctionType *writtenResolved = nullptr;
         if (written != nullptr && signatureOf(candidate) != nullptr) {
             writtenResolved = substituteFunctionType(signatureOf(candidate), written->bindings);
@@ -2438,22 +2452,6 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
             }
             return arg.type;
         };
-        type_vec_t withActual;
-        withActual.reserve(askedSite.withArgs.size());
-        for (size_t i = 0; i < askedSite.withArgs.size(); ++i) {
-            Type *parameter = writtenResolved != nullptr && i < writtenResolved->withTypesCount()
-                                  ? writtenResolved->withTypeAt(i)
-                                  : nullptr;
-            withActual.push_back(enteredType(askedSite.withArgs[i], parameter));
-        }
-        type_vec_t normActual;
-        normActual.reserve(askedSite.normArgs.size());
-        for (size_t i = 0; i < askedSite.normArgs.size(); ++i) {
-            Type *parameter = writtenResolved != nullptr && i < writtenResolved->normTypesCount()
-                                  ? writtenResolved->normTypeAt(i)
-                                  : nullptr;
-            normActual.push_back(enteredType(askedSite.normArgs[i], parameter));
-        }
         type_vec_t explicitTypes;
         for (Type *written : askedSite.explicitTypes.types) {
             Type *resolved =
@@ -2465,47 +2463,95 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
         }
         // The rule reads the constant arguments the builder reads: without their slots a rule
         // such as `tensor:multiply` sees `1.0` as a value whose type is its own and refuses a
-        // call the builder accepts. Each slot is written in the type the rule is asked with
-        // (a literal that entered an `f32` position has an `f32` slot, as the builder's literal
-        // retry makes it).
-        std::vector<camel::core::type::StaticArg> statics;
-        statics.reserve(askedSite.normArgs.size());
-        for (size_t i = 0; i < askedSite.normArgs.size(); ++i) {
-            Type *asked = i < normActual.size() ? normActual[i] : askedSite.normArgs[i].type;
-            statics.push_back(staticArgOf(askedSite.normArgs[i].value, asked));
-        }
-        // The `with` arguments' compile-time values follow the ordinary ones, the order the
-        // builder's call statics use: a native operator's result inference reads its axis and
-        // `keepdims` there (`sum<axis, true>` keeps the operand's extents).
-        for (size_t i = 0; i < askedSite.withArgs.size(); ++i) {
-            Type *asked = i < withActual.size() ? withActual[i] : askedSite.withArgs[i].type;
-            statics.push_back(staticArgOf(askedSite.withArgs[i].value, asked));
-        }
-        const auto resolved = resolver->resolveForCall(
-            explicitTypes,
-            askedSite.expected,
-            withActual,
-            normActual,
-            statics);
-        if (!resolved.has_value() || *resolved == nullptr) {
-            // A rule with no written signature that does not answer the call here and names no
-            // refusal for these arguments has not refused it: its result can depend on what the
-            // position states (a tensor dtype the call names or the position gives), which the
-            // checker holds only where the position states a type. At a position that states
-            // none, that call is undecided, not a no-match; the builder asks the rule again with
-            // the position type it has there.
-            if (candidate.signature == nullptr && askedSite.expected == nullptr &&
-                !resolver
-                     ->explainCallRejection(
-                         explicitTypes,
-                         askedSite.expected,
-                         withActual,
-                         normActual,
-                         statics)
-                     .has_value()) {
-                return std::nullopt;
+        // call the builder accepts. Each slot is read in the type the rule is asked with: a
+        // literal that entered an `f32` position has an `f32` slot, as the builder's literal
+        // retry makes it, and a value that entered a `T?`/`T!` position has the tagged word the
+        // position reads (`enteredStaticArg`, the builder's own conversion). The `with`
+        // arguments' compile-time values follow the ordinary ones, the order the builder's call
+        // statics use: a native operator's result inference reads its axis and `keepdims` there
+        // (`sum<axis, true>` keeps the operand's extents).
+        const auto resolveWith = [&](bool enter,
+                                     type_vec_t &withActual,
+                                     type_vec_t &normActual,
+                                     std::vector<camel::core::type::StaticArg> &statics) {
+            withActual.clear();
+            normActual.clear();
+            statics.clear();
+            withActual.reserve(askedSite.withArgs.size());
+            for (size_t i = 0; i < askedSite.withArgs.size(); ++i) {
+                Type *parameter =
+                    writtenResolved != nullptr && i < writtenResolved->withTypesCount()
+                        ? writtenResolved->withTypeAt(i)
+                        : nullptr;
+                withActual.push_back(
+                    enter ? enteredType(askedSite.withArgs[i], parameter)
+                          : askedSite.withArgs[i].type);
             }
-            return false;
+            normActual.reserve(askedSite.normArgs.size());
+            for (size_t i = 0; i < askedSite.normArgs.size(); ++i) {
+                Type *parameter =
+                    writtenResolved != nullptr && i < writtenResolved->normTypesCount()
+                        ? writtenResolved->normTypeAt(i)
+                        : nullptr;
+                normActual.push_back(
+                    enter ? enteredType(askedSite.normArgs[i], parameter)
+                          : askedSite.normArgs[i].type);
+            }
+            statics.reserve(askedSite.normArgs.size() + askedSite.withArgs.size());
+            for (size_t i = 0; i < askedSite.normArgs.size(); ++i) {
+                Type *written = askedSite.normArgs[i].type;
+                Type *asked   = i < normActual.size() ? normActual[i] : written;
+                statics.push_back(
+                    gct::enteredStaticArg(
+                        staticArgOf(askedSite.normArgs[i].value, written),
+                        written,
+                        asked));
+            }
+            for (size_t i = 0; i < askedSite.withArgs.size(); ++i) {
+                Type *written = askedSite.withArgs[i].type;
+                Type *asked   = i < withActual.size() ? withActual[i] : written;
+                statics.push_back(
+                    gct::enteredStaticArg(
+                        staticArgOf(askedSite.withArgs[i].value, written),
+                        written,
+                        asked));
+            }
+            return resolver->resolveForCall(
+                explicitTypes,
+                askedSite.expected,
+                withActual,
+                normActual,
+                statics);
+        };
+        type_vec_t withActual;
+        type_vec_t normActual;
+        std::vector<camel::core::type::StaticArg> statics;
+        // The written types first: the rule takes the call as written, or it does not.
+        auto resolved = resolveWith(false, withActual, normActual, statics);
+        if (!resolved.has_value() || *resolved == nullptr) {
+            // The written types were refused; the entered instance is asked instead.
+            auto entered = resolveWith(true, withActual, normActual, statics);
+            if (!entered.has_value() || *entered == nullptr) {
+                // A rule with no written signature that does not answer the call here and names
+                // no refusal for these arguments has not refused it: its result can depend on
+                // what the position states (a tensor dtype the call names or the position gives),
+                // which the checker holds only where the position states a type. At a position
+                // that states none, that call is undecided, not a no-match; the builder asks the
+                // rule again with the position type it has there.
+                if (candidate.signature == nullptr && askedSite.expected == nullptr &&
+                    !resolver
+                         ->explainCallRejection(
+                             explicitTypes,
+                             askedSite.expected,
+                             withActual,
+                             normActual,
+                             statics)
+                         .has_value()) {
+                    return std::nullopt;
+                }
+                return false;
+            }
+            resolved = std::move(entered);
         }
         target.nativeSignature = *resolved;
         target.nativeResult    = (*resolved)->hasExitType() ? (*resolved)->exitType() : nullptr;

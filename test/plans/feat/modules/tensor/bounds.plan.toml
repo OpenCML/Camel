@@ -18,6 +18,13 @@ expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["slice bounds 8..9 are outside axis 0 of extent 3"]
 
 [[tests]]
+name = "slice_const_with"
+desc = "The angle-bracket form of a slice with constant bounds is read at the bounds the call writes: outside the statically known extent it is a compile-time error."
+case = "../../../../cases/modules/tensor/bounds/slice_const_with.cml"
+expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
+expect_output_contains = ["slice bounds 8..9 are outside axis 0 of extent 3"]
+
+[[tests]]
 name = "index_const"
 desc = "A constant index outside a statically known extent is a compile-time error."
 case = "../../../../cases/modules/tensor/bounds/index_const.cml"

@@ -1,0 +1,12 @@
+/* `slice` with constant bounds, in both call forms: the function form
+ * `slice(xs, axis, start, end, step)` writes its bounds as ordinary arguments that enter the
+ * rule's `int?` parameters, and the `with` form `xs->slice<axis, start, end>` writes the same
+ * constants in the angle brackets. The slice the call builds is the range the constants state. */
+
+func main() sync {
+    let xs: f64[4] = [1.0, 2.0, 3.0, 4.0]
+    // The four-word form leaves the step at the declaration's 1.
+    println(slice(xs, 0, 1, 3))
+    println(slice(xs, 0, 1, 4, 2))
+    println(xs->slice<0, 1, 3>)
+}
