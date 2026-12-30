@@ -258,11 +258,17 @@ class CamelPassApplier final : public GraphIRPass {
                 withArgs.push_back(toSlot(
                     ::String::from(args_.getString(param.name), camel::core::mm::autoSpace())));
                 break;
-            case TypeCode::Function:
+            case TypeCode::Function: {
                 // The value the pipeline resolved, not a name: the pass calls it like any other
-                // function value. The PassArgs keeps it rooted across the call.
-                withArgs.push_back(args_.getFunction(param.name).value);
+                // function value. The PassArgs keeps it rooted across the call, and the reference
+                // the callee's formal owns is one this layer takes for it (`callGraph` takes one
+                // per counted formal; a string or an array the pass is given is made here and born
+                // with that reference).
+                const auto &functionParam = args_.getFunction(param.name);
+                withArgs.push_back(functionParam.value);
+                camel::core::rtdata::fromSlot<::Function *>(functionParam.value)->retainCount();
                 break;
+            }
             case TypeCode::Array: {
                 // `Rule[]`: the rule set is a constant -- the names the declaration lists, which
                 // `[]` leaves empty -- so the pass takes the array of those rules, made of the
@@ -291,7 +297,16 @@ class CamelPassApplier final : public GraphIRPass {
         slot_t argument = 0;
         if (const ::Function *subjectFunctionValue = subjectFunction();
             subjectFunctionValue != nullptr) {
+            // The pipeline holds the value this borrows, and keeps its hold. The callee's formal
+            // owns one reference of its own (`callGraph` takes one per counted formal), so the
+            // borrowed subject takes that reference here: the callee gives it back, or hands it
+            // on with the answer. Without it a pass that answers with another value has the
+            // subject's last use inside the pass give back the pipeline's hold, and the pipeline
+            // gives that hold back again when it takes the answer: the value is released twice
+            // and the next pass's subject is freed under it. The entry value the branch below
+            // makes is born with the reference the callee takes.
             argument = camel::core::rtdata::toSlot(const_cast<::Function *>(subjectFunctionValue));
+            const_cast<::Function *>(subjectFunctionValue)->retainCount();
         } else {
             camel::core::mm::NoCollectionScope noCollection;
             argument = camel::core::rtdata::toSlot(

@@ -153,5 +153,21 @@ void RuleObject::updateRefs(const rtdata::Object::RefRelocator &relocate, const 
     trace(when_, "when");
 }
 
+void RuleObject::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
+    // The references the constructor took of the sides and the condition. `dropCountedReference`
+    // hands a value that reaches zero to the queue, so a release that runs inside another value's
+    // release frees in the same worklist as everything else; the sweep calls this once for a dead
+    // rule and the flag in `Object::dropReferences` keeps the two paths from dropping twice.
+    if (lhs_ != nullptr) {
+        rtdata::dropCountedReference(lhs_, queue);
+    }
+    if (rhs_ != nullptr) {
+        rtdata::dropCountedReference(rhs_, queue);
+    }
+    if (when_ != nullptr) {
+        rtdata::dropCountedReference(when_, queue);
+    }
+}
+
 } // namespace camel::rewritemod
 

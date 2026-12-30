@@ -60,7 +60,7 @@
 
 **施加**：`PassApplyResult{program, status, errorValue, errorCause}`，`status` 取 `Transformed`、`Consumed`、`Failed`、`Errored`。`applyRegisteredPass` 让一个遍内部施加另一个（`std::opt` 施加 `rules::simplify`），内层错误值交给外层遍以同一个值结束。遍交出的函数值带着一份引用，拿它的驱动（流水线或 `applyRegisteredPass` 的调用者）把这份引用与值一起拿着，换掉值、走到头或只取程序时交还（`PassRunResult::releaseFunction`，见 [values-memory.cn.md](values-memory.cn.md) 第 6 节）。第一个调度遍之后的遍永不运行，发 `PassesNeverRun` 警告。
 
-**Camel 遍**：遍是 `(f: F) => F!`，模块被当作以该函数为入口的工具程序编译、跑在 `std::nvm` 上；参数是函数自己的 `with` 列表（流水线只能放 `bool`、`int`、`float`、`string`、函数，每个必须写值）；应用只有 `makeCamelPassApplier` 一处；内核登记在运行时决定。
+**Camel 遍**：遍是 `(f: F) => F!`，模块被当作以该函数为入口的工具程序编译、跑在 `std::nvm` 上；参数是函数自己的 `with` 列表（流水线只能放 `bool`、`int`、`float`、`string`、函数，每个必须写值）；应用只有 `makeCamelPassApplier` 一处；内核登记在运行时决定。施加的调用按和其他执行器同一条调用边界（[nvm.cn.md](nvm.cn.md) 第 3 节第 8 条）给每个计数的形参一份引用：主体是流水线持有的函数值，函数值的 `with` 参数是流水线解析出的值，两者都是借来的，遍层在这里为它们取一份引用交给被调（字符串与数组等由遍层在调用前造出的值生来就带这份引用）；被调的进入行把这份引用在形参最后一次使用时交还，或随答案交出去，遍层不再另还。少了它，交出另一个函数值的遍会在主体最后一次使用时用掉流水线的那份持有，驱动换值时再还一次，同一个值被释放两次；计数模式下下一遍的主体可以在交给它之前就被释放。
 
 **钩子**：遍后快照（`pass/snapshot.h`）、遍的警告（`pass/warnings.h`，与运行时错误通道分开）、执行观察者（`execute/observer.h#ExecutionObserver`：一个进程一个，钩子可阻塞或抛异常，不得执行 Camel 代码；`std::nvm`、`std::fvm` 调用它，机器码与并行调度器不调，使用见 [host-tools.cn.md](host-tools.cn.md)）。
 
