@@ -34,3 +34,8 @@ done = "每函数 jvp、vjp 对有限差分、四后端各一张表驱动用例�
 id = "C-1216-1206"
 do = "显式类型实参调用建图器两处不一致（`gir/type_arguments.cpp`）：多泛型重载名预选只按类型参数个数/with 名，`fold::<int,int[]><add,0>` 两重载皆 fit 报 `GenericArgumentsMismatch`；显式调用还漏 `<w>` 绑定（`$resources:`/`$template:` 不进实例）。"
 done = "显式类型实参调用的模板与 with 绑定取检查器已选记录：`fold::<int,int[]><add,0>`、`segments::<int[],int>`、`both::<A,B,C>` 与推断同实例同键同名字（含 `pure`）；旧预选路退场；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1225"
+do = "嵌套 grad 里内层闭包捕获变量 x 的切向没进内层 cut 的 lin：实测 d 恒 = ∂inner/∂y，缺 x·∂v/∂x（1177 的 7 变体表与 CBWD 原文）。先判是否与 1196/1177 同一条 lift/cut 共用路径一次解决，不按形状打补丁；甲0 清单对库版也量这一例。"
+done = "共用路径一次修好则 7 变体表全对、四后端一致；若判库版已覆盖，写明依据与用例落点后关；-Changed NEW 0；树净。"

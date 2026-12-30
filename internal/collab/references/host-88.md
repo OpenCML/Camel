@@ -4,7 +4,7 @@
 
 | 项 | 值 |
 |---|---|
-| 别名 | `88zjwei`（= tangshan88，10.126.62.88，用户 `zjwei`） |
+| 别名 | `88zjwei`（= tangshan88，用户 `zjwei`） |
 | 系统 | Ubuntu 22.04，32 核 EPYC 7343，503 GB 内存 |
 | 磁盘 | 1.8 T，常年余 ~530 GB |
 | GPU | 8× RTX 3090；驱动 CUDA 13，**没有 nvcc**（Tiles 的 GPU 编译跑不了） |
