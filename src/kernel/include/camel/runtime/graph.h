@@ -44,7 +44,6 @@
 
 #pragma once
 
-#include "camel/core/frame_layout.h"
 #include "camel/core/graph_id.h"
 #include "camel/core/loop_kind.h"
 #include "camel/core/oper_id.h"
@@ -57,11 +56,8 @@
 #include "camel/graph/graph.h"
 #include "camel/graph/node_kind.h"
 #include "camel/graph/stored_kinds.h"
-#include "camel/runtime/fact_slots.h"
 #include "camel/utils/assert.h"
 
-#include "camel/core/operator_names.h"
-#include "camel/core/operator_table.h"
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
@@ -100,6 +96,9 @@ class ClosurePrograms;
 class ExecPlan;
 class EnvTable;
 class EnvTableSet;
+struct FactNodeArray;
+struct FactSlotTable;
+struct FrameLayout;
 class GCGraphManager;
 class Program;
 
@@ -323,14 +322,6 @@ struct WritingUnion {
 static_assert(std::is_trivially_copyable_v<WritingUnion>);
 
 /// No payload: the value of GCNode::payload for a node that carries nothing beyond its record.
-/// The operator a `yield` is (streams note 1.2; work/release-0-3-0/streams-core-spec.cn.md 1.2):
-/// `std:op/yield`, whose first input is the producing construction's local resource. The operator
-/// arrives with the front end that builds a producer, so until then no graph has one, and the
-/// checks that read it hold vacuously. One spelling, here, because three places answer for it: the
-/// seal's rules that read a local port's readers, the interpreter that hands an element out where
-/// it meets one, and the front end that builds one.
-inline const std::string kYieldOperatorUriText{camel::core::uri::Yield};
-inline const std::string_view kYieldOperatorUri{kYieldOperatorUriText};
 inline constexpr gc_off_t kNoPayload = static_cast<gc_off_t>(-1);
 
 /// One node of a frozen graph: a fixed 28-byte record (docs/design/graph-model/storage.cn.md, 2.1).
@@ -1449,40 +1440,24 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// limit": it is a kind this graph's table has not grown to yet, and the store answers it.
 
     /// The slot of a Graph fact `kind`: null when this graph's table has no slot for it.
-    const void *factSlot(std::uint32_t kind) const noexcept {
-        return factSlotIn(factSlots_.load(std::memory_order_acquire), kind);
-    }
+    const void *factSlot(std::uint32_t kind) const noexcept;
     /// The slot `kind` has in `table`, which a caller took with `factSlotTable`: the same read,
     /// through the table as it stood at that moment. A table a growth replaced still answers --
     /// the graph keeps it until it ends -- so a reader that took it before the growth is safe.
-    static const void *factSlotInTable(const FactSlotTable *table, std::uint32_t kind) noexcept {
-        return factSlotIn(table, kind);
-    }
+    static const void *factSlotInTable(const FactSlotTable *table, std::uint32_t kind) noexcept;
     /// The table the graph's slots are in right now: null until the first fact is written into
     /// it. A handle for a reader that wants to read the same table twice (a test that grows the
     /// table between the two reads).
-    const FactSlotTable *factSlotTable() const noexcept {
-        return factSlots_.load(std::memory_order_acquire);
-    }
+    const FactSlotTable *factSlotTable() const noexcept;
     /// How many kinds the graph's current table has a slot for: 0 when it has none, which is a
     /// graph no fact was written into and not a graph whose table is merely empty.
-    std::uint32_t factSlotCapacity() const noexcept {
-        const FactSlotTable *table = factSlots_.load(std::memory_order_acquire);
-        return table == nullptr ? 0 : table->capacity;
-    }
+    std::uint32_t factSlotCapacity() const noexcept;
     /// Publishes (`value` not null) or clears (null) the slot of `kind`. Clearing never makes a
     /// table: a graph no fact was written into has nothing to clear.
     void setFactSlot(std::uint32_t kind, const void *value) const noexcept;
     /// The slot of a Node fact `kind` at `node`: null when the graph has no array for that kind or
     /// the node is not one of its nodes.
-    const void *nodeFactSlot(std::uint32_t kind, gc_node_ref_t node) const noexcept {
-        const FactSlotTable *table = factSlots_.load(std::memory_order_acquire);
-        if (table == nullptr || kind >= table->capacity || node >= nodeCount()) {
-            return nullptr;
-        }
-        const auto *array = table->nodeArrays[kind].load(std::memory_order_acquire);
-        return array == nullptr ? nullptr : array->slots[node].load(std::memory_order_acquire);
-    }
+    const void *nodeFactSlot(std::uint32_t kind, gc_node_ref_t node) const noexcept;
     /// Writes one node's slot, making the kind's dense array on the first Node fact of it. The
     /// store calls it under its own lock, so two threads writing different nodes of one kind do
     /// not make two arrays; the making is still guarded by compare-exchange, because a writer that

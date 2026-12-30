@@ -35,6 +35,7 @@
 #include "runtime/graph_build.h"
 
 #include "camel/core/context/frame.h"
+#include "camel/core/frame_layout.h"
 #include "camel/core/mm.h"
 #include "camel/core/mm/deferred.h"
 #include "camel/core/node_attrs.h"
@@ -4350,6 +4351,32 @@ void GCGraph::setNodeFactSlot(
             return;
         }
     }
+}
+
+const void *GCGraph::factSlot(std::uint32_t kind) const noexcept {
+    return factSlotIn(factSlots_.load(std::memory_order_acquire), kind);
+}
+
+const void *GCGraph::factSlotInTable(const FactSlotTable *table, std::uint32_t kind) noexcept {
+    return factSlotIn(table, kind);
+}
+
+const FactSlotTable *GCGraph::factSlotTable() const noexcept {
+    return factSlots_.load(std::memory_order_acquire);
+}
+
+std::uint32_t GCGraph::factSlotCapacity() const noexcept {
+    const FactSlotTable *table = factSlots_.load(std::memory_order_acquire);
+    return table == nullptr ? 0 : table->capacity;
+}
+
+const void *GCGraph::nodeFactSlot(std::uint32_t kind, gc_node_ref_t node) const noexcept {
+    const FactSlotTable *table = factSlots_.load(std::memory_order_acquire);
+    if (table == nullptr || kind >= table->capacity || node >= nodeCount()) {
+        return nullptr;
+    }
+    const auto *array = table->nodeArrays[kind].load(std::memory_order_acquire);
+    return array == nullptr ? nullptr : array->slots[node].load(std::memory_order_acquire);
 }
 
 namespace {

@@ -15,6 +15,7 @@
 #include "camel/core/global_config.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/execute/call_result.h"
@@ -434,18 +435,18 @@ __attribute__((noinline)) bool NodeVMSchedPass::finishFaultedExit(
 
 namespace {
 
-/// The operator `std:op/yield` is, resolved once from its one spelling in the kernel's graph header
-/// (camel/runtime/graph.h). The branch that hands an element out asks every operator it meets who
-/// it is, so it asks this table once and then compares identifiers: a URI is an identity, and an
-/// identity compared as text would pay a table lookup and a string comparison per node, and would
-/// stop matching if the spelling or an alias ever changed.
+/// The operator `std:op/yield` is, resolved once from the operator table's URI constant
+/// (camel/core/operator_table.h). The branch that hands an element out asks every operator it meets
+/// who it is, so it asks this table once and then compares identifiers: a URI is an identity, and
+/// an identity compared as text would pay a table lookup and a string comparison per node, and
+/// would stop matching if the spelling or an alias ever changed.
 std::optional<camel::core::OperId> yieldOperatorId() {
     // Once per process: the table is built before any graph runs, so an answer it does not have now
     // it will not have later. No answer is an answer here -- a table without the operator has no
     // node carrying it, so nothing to compare against and nothing to hand out; that is the state of
     // every program this tree can run, where the operator is not registered.
     static const std::optional<camel::core::OperId> id =
-        camel::core::OperatorTable::instance().lookup(camel::runtime::kYieldOperatorUri);
+        camel::core::OperatorTable::instance().lookup(camel::core::uri::Yield);
     return id;
 }
 
