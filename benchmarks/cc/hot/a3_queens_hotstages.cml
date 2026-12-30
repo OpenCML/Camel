@@ -5,7 +5,7 @@ import opt
 
 func place(c: int, n: int, var rows: int[], var up: int[], var down: int[]) => int sync {
     return if c == n then 1 else {
-        let r = loop r = 0, total = 0 while r < n do {
+        let r = (loop r = 0, total = 0 while r < n do {
             let free = rows[r] == 0 && up[c + r] == 0 && down[c - r + n - 1] == 0
             if free then {
                 rows[r] = 1
@@ -17,7 +17,7 @@ func place(c: int, n: int, var rows: int[], var up: int[], var down: int[]) => i
                 down[c - r + n - 1] = 0
                 (r + 1, total + below)
             } else (r + 1, total)
-        }
+        })->last
         r.1
     }
 }

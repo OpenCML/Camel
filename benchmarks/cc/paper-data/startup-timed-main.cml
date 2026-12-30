@@ -27,9 +27,9 @@
 import { now } from time
 
 func work(n: int) => int {
-    let r = loop i = 0, total = 0 while i < n do {
+    let r = (loop i = 0, total = 0 while i < n do {
         (i + 1, total + i)
-    }
+    })->last
     return r.1
 }
 

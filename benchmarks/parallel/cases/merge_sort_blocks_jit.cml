@@ -15,13 +15,13 @@ func merge_pair(lhs: int[], rhs: int[]) => int[] {
     let na = len(lhs)
     let nb = len(rhs)
     let none: int[] = []
-    let (i, j, out) = loop i = 0, j = 0, acc = none while i < na || j < nb do {
+    let (i, j, out) = (loop i = 0, j = 0, acc = none while i < na || j < nb do {
         if j >= nb || (i < na && lhs[i] <= rhs[j]) then {
             (i + 1, j, acc->append<lhs[i]>)
         } else {
             (i, j + 1, acc->append<rhs[j]>)
         }
-    }
+    })->last
     return out
 }
 
@@ -44,10 +44,10 @@ func insertion_sort(block: int[]) => int[] {
     let n = len(out)
     loop i = 1 while i < n do {
         let v = out[i]
-        let j = loop j = i while j > 0 && out[j - 1] > v do {
+        let j = (loop j = i while j > 0 && out[j - 1] > v do {
             out[j] = out[j - 1]
             j - 1
-        }
+        })->last
         out[j] = v
         i + 1
     }

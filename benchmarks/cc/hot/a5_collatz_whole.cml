@@ -5,15 +5,15 @@ func next(x: int) => int {
 }
 
 func steps(n: int) => int {
-    let r = loop x = n, c = 0 while x != 1 do {
+    let r = (loop x = n, c = 0 while x != 1 do {
         (next(x), c + 1)
-    }
+    })->last
     return r.1
 }
 
 func main(lim: int) sync {
-    let r = loop i = 1, s = 0 while i <= lim do {
+    let r = (loop i = 1, s = 0 while i <= lim do {
         (i + 1, s + steps(i))
-    }
+    })->last
     println(r.1)
 }

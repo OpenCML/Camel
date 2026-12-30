@@ -31,10 +31,10 @@ func loss(x: f32[...], y: f32[...]) => float {
 /// The step is built once, before the loop; the loop only calls it.
 func train(init: Net, x: f32[...], y: f32[...]) => (Net, float, int) {
     let step = loss->opt::cse->with_grad !! with_grad(loss)
-    return loop p = init, l = 1.0, i = 0 while l > 0.5 && i < 50 do {
+    return (loop p = init, l = 1.0, i = 0 while l > 0.5 && i < 50 do {
         let (l1, g) = step<p>(x, y)
         (sgd(p, g, 0.05), l1, i + 1)
-    }
+    })->last
 }
 
 func main() sync {
