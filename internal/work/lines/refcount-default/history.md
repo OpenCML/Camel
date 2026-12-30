@@ -1155,3 +1155,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 读数 run `20261231_051805_41128_e24k`：`-Changed -ChangedBase 158b50dc1b` 9868/9800/26/42 skip38、**NEW 0 vs 415**；`-Check plan-slots` BAD 15 与 step10 逐行同（新 0）、uncovered unknown 1（20 s 读截断）；plan-fields 0（fields=32、9208）、ast-hashes 0/6701、doc-links 973/973；merge-tree 对 `b45611fff2` rc=0（05:52 预核树 `96e6f5406e16`）。
 - 遗留 15 条：7 read-empty（check 侧 mode 2 回退 scope-0 段）、3 读侧（嵌套 region capture 与外层环 state 端口同 data slot 不同 node，scanStatePort 按 node 比）、5 make-full（state_in_place_block×4、fold_view）→ 新卡 C-1216-1304/1305（本线）；1263 不进 68c，进 68d 候选。
 - 规则 29 无；规则 30 五族合一（净 −145，卡估 −900 未达，已如实报）。
+
+## 2026-12-31T06:05+08:00 关卡 C-1216-1263（8e4fa65706）：落批 68d（merge 8e4fa65706a4，含到达合并 46542e18da）；-Changed 对 415 表 NEW 0（对 416 行同）；plan-slots BAD 15 遗留→卡 1304/1305；plan-fields/ast-hashes/doc-links 绿；规则 30 五族一处
+
+## 2026-12-31T06:06+08:00 关卡 C-1216-1263（8e4fa65706a4）：落批 68d（merge 8e4fa65706a4，含到达合并 46542e18da）；-Changed 对 415 表 NEW 0（对 416 行同）；plan-slots BAD 15 遗留→卡 1304/1305；plan-fields/ast-hashes/doc-links 绿；规则 30 五族一处
+- 批 builds 1（273.3 s）、total 479.0 s；落点结构含到达合并；1304/1305 现起底于此尖。

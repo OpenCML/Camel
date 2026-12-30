@@ -1484,3 +1484,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 落点 `ca0ff209db6d`（base `b45611fff2`；父 `e903ccf0b943`=1288 合并 + `fbce734d13`=1275 尖）；merged 2、skipped 0；builds 1（160.1 s）、regenerate 60.8 s、total 338.5 s；checks 全 exit 0；moved 9208→9214（+6：`with_arguments` 3、`attempt.depth_in_try` 2、`slice_const_with` 1）。
 - 417 钉候选 `ca0ff209db6d`（develop 仍 `9bd62b220467`=416 钉）；68c 不含 1263（进 68d）、不含 1286（基线放宽待负责人，D-1231-48）。
 - docs 批：本段随 docs 合并推（1288/1275 关卡、68c 落点、工具盘点 1303/1302、1263 交回与新卡 1304/1305、1286 清单与持有）。
+
+## 2026-12-31T06:06+08:00 批 68d 落（1263；merge `8e4fa65706a4`）
+- 落点 `8e4fa65706a4`：第一父 `46542e18da`（到达的 docs/internal 新到：开卡 1306/1307/1308 + 1301 scope），第二父 `dc0a6e861c92`（批合并：父 `4e055c7d53` + 1263 尖 `2f012e1d47`）；首次推 `dc0a6e861c92` 被拒（non-fast-forward，期间新到 `46542e18da`）→ 并入新尖重推成功；未重编。
+- builds 1（273.3 s）、regen 104.9 s、total 479.0 s；merged 1、skipped 0；moved 9214→9214（0 增/删/移）；checks 全 0。4e055c7d53..8e4fa65706a4 9 文件 +713/−844（含删 `slot_table.h`）。
+- 417 钉 = `8e4fa65706a4`（已同步晋级席）；docs 批：本段随 docs 合并推（1263 关卡、68d 落点）。
