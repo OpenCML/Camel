@@ -374,3 +374,7 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - 覆盖：树里 26 个含 fact 声明的 case 全被这 10 份计划走到；未跑（纯 parse/kernel facts/GPU）已列。merge-tree 对 `26fbbc7dd7` rc=0 树 `55e5d70d8414`。
 
 ## 2026-12-31T07:15+08:00 关卡 C-1216-1289（b73b37c168）：被 1298 取代：拆法页与施工由 1298 交回材料并落地 b73b37c168（graph.h 1621→1414，四头读者 fact_slots 409→3/op_names 438→145/op_table 487→412）；graph.h 收工（D-1231-54/57），无未动代码项。
+
+## 2026-12-31T07:31+08:00 C-1320 头文件二轮改派 lane-moved-witness；1297/1235 待后
+- 1320 先派 lane-rule-engine-b 被名额闸拒（占 frontend-dedup 2 条、走后剩 1）；改派刚空出的 lane-moved-witness（`agree-red` 树、新枝 `lane/C-1216-1320-header-round-two`）；lane-rule-engine-b 留 frontend-dedup 接 1279。
+- 1289 卡关（被 1298 取代，graph.h 收工）。

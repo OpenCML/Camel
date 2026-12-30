@@ -1153,3 +1153,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-31T07:27+08:00 1319 落 68i、卡关；1301 判据加「检查器记对」
 - 1319 落 `22787cddee`、卡关（退回老路稳住 418 红；真修在 1301，D-1231-58）。1301 卡面加：「查清 append 带匿名结构体字面量时检查器为何把位置记成具名类型，改在检查器里；建图器只读记录（with 实参也只读）」、done 加「with 实参只读记录、`loops.grad_struct_array_name_types` 绿」；已通知 lane-fmt。
 - 1289 卡关（被 1298 取代，graph.h 收工）。
+
+## 2026-12-31T07:31+08:00 1279 派 lane-rule-engine-b（frontend-dedup 第 2 条）；1301 加判据
+- 1279（前端去重 A，泛型调用 bindings/instanceKey/instanceType/checkedBody/expected 读记录 + 删旧绑定路）派 lane-rule-engine-b（`call-record` 树、新枝 `lane/C-1216-1279-generic-call-records`）；边界：1301 的范围（typedArgumentExpectedOf 家族、with 实参、推参数位置/旧读者分支）不碰；同区改动交回列 hunk，合并位按序。读对 419 表。
+- 1301（lane-fmt）判据已加：查清 append 带匿名结构体字面量时检查器为何把位置记成具名类型，改在检查器里；建图器 with 实参也只读记录；以 `loops.grad_struct_array_name_types` 为准（D-1231-58）。
+- 1319 落 68i 后卡关；1235 前置 S5 未开卡故不派。

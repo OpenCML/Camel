@@ -800,3 +800,8 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 旧 86 包/`.keep`：旧包同形可直接读、首次量一次计 cap/usage；cap 不再打包/不删包；reclaim 下 65 被引用保留、21 已过 2 天未引用可删；`.keep` 原样（按原 `.size` 计）；旧目录读法不变。
 - 交回材料：`D:\Temp\lane-tools-clean\packing-report.md` + 逐文件 diff（`packing-diff-*.diff`）；探针临时目录 `/home/zjwei/camel-work/.tmp/C-1216-1318/`（5 文件 26 MB）卡关时删。
 - **合并要求（提醒合并位）**：① `camel-remote.ps1` 有改 → 并入前经 `camel-remote` 在宿主跑一次 `-NoBuild` 最小无 plan run；② `host-slots.sh` 需 `camel-run.sh install` 部署（装上前宿主 usage 不计包、oversight 哈希可能报不一致，预期）。
+
+## 2026-12-31T07:31+08:00 1318 第 2 步：决策者口径（D-1231-58）与要改两处
+- 同意：同名 run 再出现拒绝保存 exit 2；`.keep` 不动。
+- 要改：① 打包后**读回整个包**（解出到临时目录与原目录比条目/文件数/字节和/链接，全等才删原目录；现版仅 `tar -tzf(v)` 列清单不合格）；② **旧包默认不动**：新包带标记（侧车第三列 `packed=1`），reclaim 只删「带标记+未引用+>2 天」；旧 86 包不写侧车不删、cap/usage 现量；列出未被引用的 21 个旧包（run 名、大小、最后写入时间）给决策者看；「旧包首次量一次并写侧车」撤掉。
+- 决策者看不到 D 盘：交回需把 updated diff 的打包段/reclaim 段原文 + 21 名单文本贴进回信；看过 diff 放行后发合并位（合前宿主 `-NoBuild` 最小无 plan run；装后 `camel-run.sh install`）。
