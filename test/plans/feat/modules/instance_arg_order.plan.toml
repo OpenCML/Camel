@@ -1,7 +1,7 @@
 id = "modules.instance_arg_order"
 tier = "fast"
 tags = ["feat", "modules", "generics"]
-desc = "A generic instance's type arguments are listed in the order the declaration writes them, not the order a call binds them: the names a program prints and the type arguments the manifest key carries both follow the declaration. The fixture calls fold, scan and segments, a local `both` whose callback binds B before A under a head `<A, B, C>`, and a local `flipped` whose head writes `<A, B>` while its parameters bind B then A. Its inferred and explicit spellings of `flipped` must name one instance; the inferred and explicit spellings of `segments` and `both` each still make two instances, the explicit one lacking the callback's resource binding (tracked separately), so the test locks the order of both and not one instance for them. A cold, a warm and a cache-off run must print the same program lines and list the same instance names (the graphs list's order is the warm run's cache load order and is not compared); the cold run's own cache root holds the lib and prelude containers, format version 6."
+desc = "A generic instance's type arguments are listed in the order the declaration writes them, not the order a call binds them: the names a program prints and the type arguments the manifest key carries both follow the declaration. The fixture calls fold, scan and segments, a local `both` whose callback binds B before A under a head `<A, B, C>`, and a local `flipped` whose head writes `<A, B>` while its parameters bind B then A. The inferred and explicit spellings of each of fold, flipped, both and segments name one instance, one key and one name: old rule made the explicit `::<...><w>` spelling an instance of its own with the type arguments alone, new rule binds it by the same call binding the inferred spelling uses, so the callback's resource binding is in the key of both (rule: a call's `::<...>` types are fixed on the instance the call makes, not applied to a declaration value before the call). A cold, a warm and a cache-off run must print the same program lines and list the same instance names (the graphs list's order is the warm run's cache load order and is not compared); the cold run's own cache root holds the lib and prelude containers, format version 6."
 
 [defaults]
 kind = "behavior"
@@ -13,6 +13,6 @@ timeout_ms = 120000
 
 [[tests]]
 name = "declaration_order"
-desc = "The printed instance names and the manifest key's type arguments are in declaration order; `flipped`'s inferred and explicit spellings make one instance with the key `[string, int]`; the module containers are format version 6 and the record version 1; cold, warm and cache-off runs print the same program lines and list the same instance names."
+desc = "The printed instance names and the manifest key's type arguments are in declaration order; the inferred and explicit spellings of fold, flipped, both and segments make one instance each (`keys fold=1 flipped=1 both=1 scan=1 segments=1`), `flipped`'s with the key `[string, int]`; the module containers are format version 6 and the record version 1; cold, warm and cache-off runs print the same program lines and list the same instance names."
 args = ["${case}"]
-expect_stdout_contains = ["instance-arg-order: ok", "flipped key=[string,int]"]
+expect_stdout_contains = ["instance-arg-order: ok", "keys fold=1 flipped=1 both=1 scan=1 segments=1", "flipped key=[string,int]"]

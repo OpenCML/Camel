@@ -4,13 +4,14 @@
  * `B` then `A`; `both` writes `<A, B, C>` while its callback binds `B` then `A` then `C`;
  * `segments` writes `<K, T>` while its callback binds `T` then `K`.
  *
- * `fold_inferred` and `scan_inferred` are the stdlib generics whose calls bind their type
- * parameters in another order than the head writes them. `flipped_inferred` / `flipped_explicit`
- * are the two call spellings of a generic without a callback: after the ordering change they name
- * one instance. `both_*` and `segments_*` are the two spellings of a generic whose callback's
- * resources bind into the instance key: the inferred spelling lists the type arguments in
- * declaration order followed by the callback's resource binding, while the explicit spelling
- * creates its instance at `::<...>` with the type arguments alone.
+ * `fold_inferred` / `fold_explicit` and `scan_inferred` are the stdlib generics whose calls bind
+ * their type parameters in another order than the head writes them; `fold` also takes its
+ * callback through `with`. `flipped_inferred` / `flipped_explicit` are the two call spellings of a
+ * generic without a callback: they name one instance. `both_*` and `segments_*` are the two
+ * spellings of a generic whose callback's resources bind into the instance key: the explicit
+ * spelling `::<...><w>` takes the declaration the checker selected and binds the instance the way
+ * the inferred spelling does, so the callback's resource binding is in the key of both and the
+ * two spellings name one instance with one key.
  */
 
 func add(acc: int, x: int) => int {
@@ -42,6 +43,12 @@ func both::<A, B, C>(a: A, b: B) => C {
 
 export func fold_inferred(xs: int[]) => int {
     return xs->fold<add, 0>
+}
+
+// The head is `<U, T>`; the explicit types are written in that order, and the call derives the
+// same instance and the same bindings the inferred spelling of `fold_inferred` derives.
+export func fold_explicit(xs: int[]) => int {
+    return xs->fold::<int, int[]><add, 0>
 }
 
 export func flipped_inferred() => string {

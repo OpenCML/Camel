@@ -10,20 +10,20 @@
  * and, with `--log-include Manifest`, the manifest rows; the key's type arguments are decoded
  * from the length-prefixed key text, so the order is read from the key itself, not from the name.
  *
- * The test locks: the instance names and the key's type arguments in declaration order;
- * `flipped`'s inferred and explicit spellings making one instance, one key and one name; the
- * container format version 6 and record version 1; and the cold, warm and cache-off runs
- * printing the same program lines and listing the same instance names. The graphs list's order
- * is not compared: a warm run loads its units from the cache and lists their graphs in that
- * load order. The cold and warm runs use `--cache-root-only`, so the standard library's units are
- * built under the test's own cache root and their containers are read back from there instead of
- * from the caches an install keeps beside its sources.
+ * The test locks: the instance names and the key's type arguments in declaration order; the
+ * inferred and explicit spellings of `fold`, `flipped`, `both` and `segments` each making one
+ * instance, one key and one name, the explicit `::<...><w>` carrying the same callback resource
+ * bindings as the inferred spelling; the container format version 6 and record version 1; and the
+ * cold, warm and cache-off runs printing the same program lines and listing the same instance
+ * names. The graphs list's order is not compared: a warm run loads its units from the cache and
+ * lists their graphs in that load order. The cold and warm runs use `--cache-root-only`, so the
+ * standard library's units are built under the test's own cache root and their containers are read
+ * back from there instead of from the caches an install keeps beside its sources.
  *
- * `segments` and `both` each make two instances after the change as before it: the inferred
- * spelling binds its callback's resources into the key (`..., pure`), while the explicit
- * spelling `::<...><w>` instantiates at `::<...>` with the type arguments alone. That second
- * divergence is a builder defect tracked separately; this test locks the type-argument order of
- * both spellings, not one instance for them.
+ * The rule this locks: a call's `::<...>` types are fixed by the call's own binding, not applied
+ * to a declaration value before the call. `fold::<int, int[]><add, 0>` and `fold<add, 0>` name one
+ * instance, and `both` and `segments` each make one instance whose key lists the type arguments in
+ * declaration order followed by the callback's resource binding (`..., pure`).
  */
 
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
@@ -136,17 +136,19 @@ function countName(text, name) {
     return count
 }
 
-const wantLines = ['8', 'x', 'x', 'x', 'x', '4', '3', '3']
+const wantLines = ['8', '8', 'x', 'x', 'x', 'x', '4', '3', '3']
 // The names a graphs() list may hold, as whole names, and how many instances each spelling makes.
+// The inferred and the explicit spelling of each generic share one instance; the name without the
+// callback's resource binding belongs to an instance neither spelling makes.
 const wantNames = [
     ['prelude::fold<int, int[], pure>', 1],
     ['prelude::scan<int, float, pure>', 1],
     ['prelude::scan<float, int, pure>', 0],
     ['prelude::segments<int[], int, pure, pure>', 1],
-    ['prelude::segments<int[], int>', 1],
+    ['prelude::segments<int[], int>', 0],
     ['prelude::segments<int, int[], pure, pure>', 0],
     ['lib::both<int, string, string, pure>', 1],
-    ['lib::both<int, string, string>', 1],
+    ['lib::both<int, string, string>', 0],
     ['lib::both<string, int, string, pure>', 0],
     ['lib::flipped<string, int>', 1],
     ['lib::flipped<int, string>', 0],
@@ -230,40 +232,30 @@ const scan = expectKey('scan', ['int', 'float', endsPure], '/prelude.cml')
 const flipped = expectKey('flipped', ['string', 'int'], '/lib.cml')
 
 const bothRows = rowsOf('both')
-if (bothRows.length !== 2) {
-    failed.push(`the manifest holds ${bothRows.length} both instance(s), not 2`)
+if (bothRows.length !== 1) {
+    failed.push(`the manifest holds ${bothRows.length} both instance(s), not 1`)
 } else {
-    const sorted = bothRows.map((row) => readKey(row)).sort((a, b) => a.typeArgs.length - b.typeArgs.length)
-    const explicit = sorted[0]
-    const inferred = sorted[1]
-    if (explicit.typeArgs.length !== 3 || explicit.typeArgs.join(',') !== 'int,string,string') {
-        failed.push(`the explicit both key lists ${JSON.stringify(explicit.typeArgs)}`)
-    }
+    const inferred = readKey(bothRows[0])
     if (
         inferred.typeArgs.length !== 4 ||
         inferred.typeArgs.slice(0, 3).join(',') !== 'int,string,string' ||
         !endsPure(inferred.typeArgs[3])
     ) {
-        failed.push(`the inferred both key lists ${JSON.stringify(inferred.typeArgs)}`)
+        failed.push(`the both key lists ${JSON.stringify(inferred.typeArgs)}`)
     }
 }
 const segmentRows = rowsOf('segments')
-if (segmentRows.length !== 2) {
-    failed.push(`the manifest holds ${segmentRows.length} segments instance(s), not 2`)
+if (segmentRows.length !== 1) {
+    failed.push(`the manifest holds ${segmentRows.length} segments instance(s), not 1`)
 } else {
-    const sorted = segmentRows.map((row) => readKey(row)).sort((a, b) => a.typeArgs.length - b.typeArgs.length)
-    const explicit = sorted[0]
-    const inferred = sorted[1]
-    if (explicit.typeArgs.length !== 2 || explicit.typeArgs.join(',') !== 'int[],int') {
-        failed.push(`the explicit segments key lists ${JSON.stringify(explicit.typeArgs)}`)
-    }
+    const inferred = readKey(segmentRows[0])
     if (
         inferred.typeArgs.length !== 4 ||
         inferred.typeArgs.slice(0, 2).join(',') !== 'int[],int' ||
         !endsPure(inferred.typeArgs[2]) ||
         !endsPure(inferred.typeArgs[3])
     ) {
-        failed.push(`the inferred segments key lists ${JSON.stringify(inferred.typeArgs)}`)
+        failed.push(`the segments key lists ${JSON.stringify(inferred.typeArgs)}`)
     }
 }
 

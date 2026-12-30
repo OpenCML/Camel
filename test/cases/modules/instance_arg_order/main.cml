@@ -7,6 +7,7 @@ import { name, graphs } from graph
 import { Graph } from graph
 import {
     fold_inferred,
+    fold_explicit,
     flipped_inferred,
     flipped_explicit,
     both_inferred,
@@ -24,6 +25,7 @@ func main() sync {
     view d = main {
         let xs: int[] = [1, 2, 2, 3]
         println(fold_inferred(xs))
+        println(fold_explicit(xs))
         println(flipped_inferred())
         println(flipped_explicit())
         println(both_inferred())

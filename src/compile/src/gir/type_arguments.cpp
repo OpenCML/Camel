@@ -7,7 +7,6 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 #include "camel/core/data/primary.h"
-#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/utils/str.h"
 #include <algorithm>
 #include <unordered_set>
@@ -125,8 +124,86 @@ FunctionType *Builder::signatureForArgumentContext(node_handle_t target, size_t 
     return nullptr;
 }
 
+bool Builder::writesExplicitTypeArguments(const GCT::node_ptr_t &callee) {
+    GCT::node_ptr_t node = callee;
+    while (node != nullptr) {
+        if (node->type() == GCT::NodeKind::TAPP) {
+            return true;
+        }
+        if (node->type() != GCT::NodeKind::WITH || node->size() == 0) {
+            return false;
+        }
+        node = node->at(0);
+    }
+    return false;
+}
+
+type_bindings_t Builder::explicitTypeBindingsFor(
+    const generic_template_ptr_t &tmpl, type_vec_t types, const std::vector<std::string> &given,
+    const GCT::node_ptr_t &writtenAt) {
+    std::vector<std::string> names = typeParameterNames(tmpl);
+    if (!given.empty()) {
+        // By name: each type variable of the signature once, in any order.
+        std::vector<Type *> byPosition(names.size(), nullptr);
+        for (size_t i = 0; i < given.size(); ++i) {
+            const auto at = std::ranges::find(names, given[i]);
+            std::string problem;
+            if (at == names.end())
+                problem = "'" + given[i] + "' is not a type parameter of " + tmpl->name;
+            else if (byPosition[static_cast<size_t>(at - names.begin())] != nullptr)
+                problem = "type parameter '" + given[i] + "' is given twice";
+            if (!problem.empty()) {
+                diags_->of(SemanticDiag::GenericArgumentsMismatch)
+                    .atOrigin(writtenAt->origin())
+                    .commit(
+                        tmpl->name,
+                        "explicit type arguments",
+                        problem + " (its type parameters: " +
+                            strutil::join(names, ", ", [](const std::string &n) { return n; }) +
+                            ")",
+                        tmpl->funcType->toString());
+                throw BuildAbortException();
+            }
+            byPosition[static_cast<size_t>(at - names.begin())] = types[i];
+        }
+        for (size_t i = 0; i < names.size(); ++i) {
+            if (byPosition[i] == nullptr) {
+                diags_->of(SemanticDiag::GenericArgumentsMismatch)
+                    .atOrigin(writtenAt->origin())
+                    .commit(
+                        tmpl->name,
+                        "explicit type arguments",
+                        "type parameter '" + names[i] + "' is not given",
+                        tmpl->funcType->toString());
+                throw BuildAbortException();
+            }
+        }
+        types = std::move(byPosition);
+    }
+    if (names.size() != types.size()) {
+        diags_->of(SemanticDiag::GenericArgumentsMismatch)
+            .atOrigin(writtenAt->origin())
+            .commit(
+                tmpl->name,
+                "explicit type arguments",
+                "expected " + std::to_string(names.size()) + " type argument(s), got " +
+                    std::to_string(types.size()),
+                tmpl->funcType->toString());
+        throw BuildAbortException();
+    }
+    type_bindings_t bindings;
+    for (size_t i = 0; i < types.size(); ++i) {
+        bindings.emplace_back(names[i], types[i]);
+    }
+    return bindings;
+}
+
 node_handle_t Builder::visitTypeApplication(const GCT::node_ptr_t &gct) {
     const bool outerAllowed = std::exchange(genericCalleeAllowed_, true);
+    // The call or `with` binding whose callee or target this application is: its record named the
+    // overload, and a call's record also makes the call the one that binds the instance.
+    const GCT::TypedTree::TypedNode *callRecord = std::exchange(typeApplicationCall_, nullptr);
+    const GCT::TypedTree::TypedNode *withRecord = std::exchange(typeApplicationWith_, nullptr);
     node_handle_t target{};
     try {
         target = valueNodeOf(visit(gct->at(0)));
@@ -147,178 +224,122 @@ node_handle_t Builder::visitTypeApplication(const GCT::node_ptr_t &gct) {
         }
         types.push_back(resolveTypeNode(gct->at(i)->dataType(), gct->at(i)));
     }
-    // The `with` arguments written after these types and the names they carry (visitWithNode); the
-    // outer application's are not this one's.
-    const size_t withWritten = std::exchange(typeApplicationWithWritten_, 0);
-    const std::vector<std::optional<std::string>> withNames =
-        std::exchange(typeApplicationWithNames_, {});
-    const std::vector<Type *> withWrittenTypes = std::exchange(typeApplicationWithTypes_, {});
     if (const auto found = genericDrefs_.find(target); found != genericDrefs_.end()) {
-        // The explicit types go to one function, so they choose among the overloads of the
-        // name when it has several: the ones whose type parameters are exactly the names given
-        // (design principles 6.4). A name with one generic function is that function.
-        generic_template_ptr_t tmpl = found->second.one();
-        if (const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(target);
-            candidates.size() > 1) {
-            std::vector<generic_template_ptr_t> fits;
+        // The overload is the one the checker's record selected: the call's record when this
+        // application is the callee of a call (`f::<T>(...)`, `f::<T><w>(...)`), the `with`
+        // binding's record when it is the target of one (`f::<T><w>` as a value), and the
+        // application's own record when it stands alone (`f::<T>`). A name with one generic
+        // function is that function; the builder does not fit the candidates a second time.
+        const GCT::TypedTree::TypedNode *typed = callRecord != nullptr ? callRecord : withRecord;
+        if (typed == nullptr) {
+            typed = typedRecordOf(gct);
+        }
+        const GCT::TypedTree::ResolutionRecord *resolution =
+            typed != nullptr ? typed->resolution.get() : nullptr;
+        const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(target);
+        const generic_template_ptr_t tmpl = selectedGenericTemplate(target, typed, gct);
+        // The types the application wrote against the declarations' own type parameters: by name
+        // each type variable once in any order, or by position. A count or a name no declaration of
+        // the name takes is the application's to report, where it is written.
+        const auto takesWrittenTypes = [&](const generic_template_ptr_t &declaration) {
+            const std::vector<std::string> names = typeParameterNames(declaration);
+            if (names.size() != types.size()) {
+                return false;
+            }
+            return std::ranges::all_of(given, [&](const std::string &name) {
+                return std::ranges::find(names, name) != names.end();
+            });
+        };
+        const bool callCallee = callRecord != nullptr;
+        if (callCallee && tmpl == nullptr &&
+            std::ranges::none_of(candidates.begin(), candidates.end(), takesWrittenTypes)) {
+            std::string listed;
             for (const auto &candidate : candidates) {
-                const std::vector<std::string> names = typeParameterNames(candidate);
-                if (names.size() != types.size()) {
-                    continue;
-                }
-                // The `with` parameters tell overloads of one name apart as the ordinary ones do:
-                // the arguments written fit when they are not more than the parameters, not fewer
-                // than the ones without a default, and every name written is a parameter's.
-                {
-                    const FunctionType *signature = candidate->funcType;
-                    const size_t declared         = signature->withTypesCount();
-                    size_t required               = declared;
-                    if (const auto defaults = defaults_.find(candidate.get());
-                        defaults != defaults_.end()) {
-                        required = 0;
-                        for (const auto &value : defaults->second.with) {
-                            required += value.has_value() ? 0 : 1;
-                        }
-                    }
-                    if (withWritten > declared || withWritten < required) {
-                        continue;
-                    }
-                    bool namesFit = true;
-                    for (const auto &written : withNames) {
-                        if (!written.has_value()) {
-                            continue;
-                        }
-                        bool found = false;
-                        for (size_t i = 0; signature->hasArgNames() && i < declared; ++i) {
-                            found = found || signature->argNameAt(i) == *written;
-                        }
-                        namesFit = namesFit && found;
-                    }
-                    if (!namesFit) {
-                        continue;
-                    }
-                    // And so do their types, where the argument's type is known: a parameter
-                    // that mentions no type variable must take it (a number enters a number).
-                    bool typesFit = true;
-                    for (size_t w = 0; w < withWrittenTypes.size() && typesFit; ++w) {
-                        Type *argument = withWrittenTypes[w];
-                        if (argument == nullptr) {
-                            continue;
-                        }
-                        size_t slot = w;
-                        if (w < withNames.size() && withNames[w].has_value()) {
-                            for (size_t p = 0; signature->hasArgNames() && p < declared; ++p) {
-                                if (signature->argNameAt(p) == *withNames[w]) {
-                                    slot = p;
-                                }
-                            }
-                        }
-                        if (slot >= declared) {
-                            continue;
-                        }
-                        Type *parameter = signature->withTypeAt(slot);
-                        if (containsTypeVar(parameter)) {
-                            continue;
-                        }
-                        Type *given = valueTypeOf(argument);
-                        typesFit = parameter->assignableFrom(given) ||
-                                   (isNumericScalar(parameter->code()) &&
-                                    isNumericScalar(given->code()));
-                    }
-                    if (!typesFit) {
-                        continue;
-                    }
-                }
-                if (given.empty()) {
-                    fits.push_back(candidate); // positional: the count is what can be checked
-                    continue;
-                }
-                std::unordered_set<std::string> declared(names.begin(), names.end());
-                const bool allNamed = std::ranges::all_of(
-                    given, [&](const std::string &name) { return declared.contains(name); });
-                if (allNamed) {
-                    fits.push_back(candidate);
-                }
+                listed += (listed.empty() ? "" : ", ") + candidate->name +
+                          candidate->funcType->toString();
             }
-            if (fits.size() != 1) {
-                std::string listed;
-                for (const auto &candidate : candidates) {
-                    listed += (listed.empty() ? "" : ", ") + candidate->name +
-                              candidate->funcType->toString();
-                }
-                diags_->of(SemanticDiag::GenericArgumentsMismatch)
-                    .atOrigin(gct->origin())
-                    .commit(
-                        found->second.one()->name,
-                        "explicit type arguments",
-                        fits.empty() ? std::format(
-                                           "no overload of the name takes these {} type "
-                                           "argument(s); the candidates are {}",
-                                           types.size(),
-                                           listed)
-                                     : std::format(
-                                           "more than one overload takes these type arguments: "
-                                           "{}",
-                                           listed),
-                        found->second.one()->funcType->toString());
-                throw BuildAbortException();
-            }
-            tmpl = fits.front();
-        }
-        std::vector<std::string> names = typeParameterNames(tmpl);
-        if (!given.empty()) {
-            // By name: each type variable of the signature once, in any order.
-            std::vector<Type *> byPosition(names.size(), nullptr);
-            for (size_t i = 0; i < given.size(); ++i) {
-                const auto at = std::ranges::find(names, given[i]);
-                std::string problem;
-                if (at == names.end())
-                    problem = "'" + given[i] + "' is not a type parameter of " + tmpl->name;
-                else if (byPosition[static_cast<size_t>(at - names.begin())] != nullptr)
-                    problem = "type parameter '" + given[i] + "' is given twice";
-                if (!problem.empty()) {
-                    diags_->of(SemanticDiag::GenericArgumentsMismatch)
-                        .atOrigin(gct->origin())
-                        .commit(
-                            tmpl->name,
-                            "explicit type arguments",
-                            problem + " (its type parameters: " +
-                                strutil::join(names, ", ", [](const std::string &n) { return n; }) +
-                                ")",
-                            tmpl->funcType->toString());
-                    throw BuildAbortException();
-                }
-                byPosition[static_cast<size_t>(at - names.begin())] = types[i];
-            }
-            for (size_t i = 0; i < names.size(); ++i) {
-                if (byPosition[i] == nullptr) {
-                    diags_->of(SemanticDiag::GenericArgumentsMismatch)
-                        .atOrigin(gct->origin())
-                        .commit(
-                            tmpl->name,
-                            "explicit type arguments",
-                            "type parameter '" + names[i] + "' is not given",
-                            tmpl->funcType->toString());
-                    throw BuildAbortException();
-                }
-            }
-            types = std::move(byPosition);
-        }
-        if (names.size() != types.size()) {
+            const std::string named =
+                candidates.empty() ? std::string("?") : candidates.front()->name;
             diags_->of(SemanticDiag::GenericArgumentsMismatch)
                 .atOrigin(gct->origin())
                 .commit(
-                    tmpl->name,
+                    named,
                     "explicit type arguments",
-                    "expected " + std::to_string(names.size()) + " type argument(s), got " +
-                        std::to_string(types.size()),
-                    tmpl->funcType->toString());
+                    std::format(
+                        "no overload of the name takes these {} type argument(s); the candidates "
+                        "are {}",
+                        types.size(),
+                        listed),
+                    candidates.empty() ? std::string("?")
+                                       : candidates.front()->funcType->toString());
             throw BuildAbortException();
         }
-        type_bindings_t bindings;
-        for (size_t i = 0; i < types.size(); ++i) {
-            bindings.emplace_back(names[i], types[i]);
+        // A call's application leaves the instance to the call: it hands the call the type
+        // arguments it wrote, and the call -- its record, or the names written beside those types
+        // where a named argument left the record undecided -- names the declaration and binds the
+        // instance with these types fixed, exactly as an inferred call binds it (the `with`
+        // arguments' resources and value bindings included). A rest declaration is expanded where
+        // it is called (`inlineRestCall`) and has no instance to hand the call.
+        const bool restDeclaration =
+            tmpl != nullptr && (tmpl->funcType->hasRest() || tmpl->funcType->hasWithRest());
+        if (callCallee && !restDeclaration) {
+            explicitCallTypeArguments_[target] = {types, given, gct};
+            return target;
         }
+        if (tmpl == nullptr) {
+            // A value whose name carries several declarations none of which the record selected:
+            // the record says whether more than one takes the types or none does.
+            const std::string named =
+                candidates.empty() ? std::string("?") : candidates.front()->name;
+            std::string listed;
+            for (const auto &candidate : candidates) {
+                listed += (listed.empty() ? "" : ", ") + candidate->name +
+                          candidate->funcType->toString();
+            }
+            if (resolution != nullptr &&
+                resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous) {
+                diags_->of(SemanticDiag::GenericArgumentsMismatch)
+                    .atOrigin(gct->origin())
+                    .commit(
+                        named,
+                        "explicit type arguments",
+                        "more than one overload takes these type arguments: " + listed,
+                        candidates.front()->funcType->toString());
+                throw BuildAbortException();
+            }
+            if (resolution != nullptr &&
+                resolution->status == GCT::TypedTree::ResolutionRecord::Status::UnmetCondition) {
+                std::vector<std::string> conditions;
+                conditions.reserve(resolution->unmetConditions.size());
+                for (const auto &part : resolution->unmetConditions) {
+                    conditions.push_back(unmetConditionText(part));
+                }
+                std::sort(conditions.begin(), conditions.end());
+                conditions.erase(
+                    std::unique(conditions.begin(), conditions.end()),
+                    conditions.end());
+                diags_->of(SemanticDiag::WhenConditionUnmet)
+                    .atOrigin(gct->origin())
+                    .commit(
+                        named,
+                        "explicit type arguments",
+                        strutil::join(conditions, "; ", [](const std::string &s) { return s; }));
+                throw BuildAbortException();
+            }
+            diags_->of(SemanticDiag::GenericArgumentsMismatch)
+                .atOrigin(gct->origin())
+                .commit(
+                    named,
+                    "explicit type arguments",
+                    std::format(
+                        "no overload of the name takes these {} type argument(s); the candidates "
+                        "are {}",
+                        types.size(),
+                        listed),
+                    candidates.front()->funcType->toString());
+            throw BuildAbortException();
+        }
+        const type_bindings_t bindings = explicitTypeBindingsFor(tmpl, types, given, gct);
         if (tmpl->funcType->hasConstas()) {
             diags_->of(SemanticDiag::ConstasFunctionNeedsCall)
                 .atOrigin(gct->origin())
