@@ -2620,3 +2620,8 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 - **409**：1240 落点钉尖即起。**1241 两条**若仍红且只剩这两条：**不自动发布，先报决策者**（regions 是 std::opt 报内部错，看 1154 何时能到再定）。
 - **1236**：1213 或 1217 任一交回，**先接 1236**（tools 0/1 已空一个多小时）；1236 由 lane-nvm-residual（交 1213 后）或 lane-fact-layer（交 1217 后）先空者接。
 - 1221 补位 lane-kernel-tidy：同意。
+
+## 2026-12-30T20:08+08:00 卡 1242 与 1213 的 2 条红
+- **开 C-1216-1242（defects）**：`transforms.jvp_wrapped_closure_unruled_callee.nvm` 新红（expected exit 1, got exit 0）。归因：批 59 的 **1204**（lane-rule-engine-b，`jvp.cml`/`transpose.cml`/`math.cml` jvp 规则）让原「unruled callee」例的被调方不再 unruled（b7ae 绿、69e4 红）；证据：1217 第二段 `-Changed` 基 9eda 对 407 仅此 1 条 NEW（`[NEW] transforms transforms.jvp_wrapped_closure_unruled_callee.nvm`），1213 `-Changed` 基 69e4 对 407 亦列此条。**交 lane-rule-engine-b（1204 作者）**：1240 `-Changed` 完 → 1242（小、挡 410 发布）→ 1238（新枝 `lane/C-1216-1238-operands-kind-guard` 从 9eda）→ 1224。**不改期望除非按规则 29 单列原文/新文/依据**；优先改用仍旧 unruled 的被调方。
+- **1213 的另一条红**：`modules.stdlib_registry registry.verify_ops` 不在 407 表、不在 408 判词 9 条、不在卡表，1217 那趟（548 计划）未列 → 待 409 判（若在 e7530d49a2 上红且新 → 开卡）；已问 lane-nvm-residual 底 69e4 是否已红。
+- **1217 第二段收下**：尖 `e9b3eb5958`（底 9eda；range-diff 对 b7ae 两笔 `=`；49 文件 +898/−746；merge-tree 对 9eda `60ea8cef8a1`、对 e7530d49a2 rc=0）；`-Changed` 基 9eda（run `20261230_192433_41792_rxj5`）：10722/10617/46/55、NEW 1（=jvp）+ 9 owned（1240/1241）；量具 TU/obj：前 graph.h 407/412、program.h 376/381、context.h 469/504、builder.h 44/44、env_table.h 92/93；新头 obj `graph_manager.h` 3、`freed_graph_watch.h` 20、`program_hold.h` 134（新头 TU 据 obj→源推）；进批 60（pin `e9b3eb5958`）。

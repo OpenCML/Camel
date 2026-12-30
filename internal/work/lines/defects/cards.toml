@@ -54,3 +54,8 @@ done = "7 条对届时表转绿（4 后端）；NoMatchingFunction/ArgumentNeeds
 id = "C-1216-1241"
 do = "1223（std::opt 改名与元数展开）引入 2 条新红（408 表）：opt.generic simplify_growth_budget.table_is_not_an_owner（growth_budget 后 verify 失败）与 opt.regions regions.survive_optimization_body（forward 跨块边）。修好补最小例。"
 done = "2 条对届时表转绿；std::opt 预算/内联与块边不变量恢复；最小例；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1242"
+do = "批 59 的 1204（math jvp 规则）让 transforms.jvp_wrapped_closure_unruled_callee.nvm 从绿转红（b7ae 绿、69e4 红；期望 exit 1 得 exit 0）：被调方已不再 unruled。改用仍旧 unruled 的被调方（或按规则 29 改期望并写原文/新文/依据）；不改语义。"
+done = "该条转绿（或按规则 29 单列期望改动的原文/新文/依据）；四后端一致；-Changed 对届时表 NEW 0；树净/枝底/尖/merge-tree。"
