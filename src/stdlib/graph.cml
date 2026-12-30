@@ -572,8 +572,8 @@ export native func effects::<F>(f: F) => Effects uses graph when is_function::<F
 /// `footprintOfNode` of `camel/runtime/resources.h`); the region question is that reading over the
 /// nodes a region holds, and a node is its special case. A draft is refused: the fact is kept at a
 /// published graph's node.
-/// @example-fragment n is a node of the surrounding pass
-/// @example footprint(loop).writes
+/// @example-fragment loop_node is a LOOP node of the surrounding pass
+/// @example footprint(loop_node).writes
 export native func footprint(n: Node) => Footprint uses [n, graph] from 'graph:footprint'
 
 /// Whether two copies of the node's code commute: the rounds of a loop (`commute(e, e)`), the
