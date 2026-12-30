@@ -11,11 +11,6 @@ done = "cube/linear 的 nvm、fvm 正确（grad_vjp_g_cube_scalar 四后端 12�
 after = ["C-1216-1029"]
 
 [[card]]
-id = "C-1216-1145"
-do = "1132 回归：按名 callee 条目成 decl 边，draft_session.cpp:2638 callers 把按名调用者 markReencode。GraphEdge 加 byName，callers 里 byName 非 static 进 namedCallers 只 markReaches（static 照旧）；rule 边同；envtable 断言不动；叠 1134 枝同笔交。"
-done = "envtable 整份、opt.generic、trans.macro、opt.inline_cycle、graph_facts 全过；-Changed NEW 0；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1177"
 do = "nested confusion 按名拒之外：① split 不会把 lifted 函数值（移动闭包）还原成 primal/forward，值半读参数 0 切线只能拒；② liftCall 对 0 参移动闭包 liftedShapeOf=nullptr 却按 liftSignature(code,kMovingCaptures) 造闭包，答案调用走常量拷贝记切线 0，值会错。"
 done = "nested confusion 与 confusion_two_captures 四后端值正确（d=1.0/d=10.0 原期望）、known_fail 摘除；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"

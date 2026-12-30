@@ -1,4 +1,0 @@
-[[card]]
-id = "C-1216-908"
-do = "G5：fold 重载匹配失败（tutorial 05_map_order 传入 int[0] Range；mm/capacity perm_query_types）——候选 7088f223cbf（12-21 数组字面量按长度定型）、dd6a7dc7987（spread ranges）；点名复现、二分到引入提交，判匹配与定型哪边错。"
-done = "G5 二分到引入提交；修法一处（不双判）；点名前后读数。"
