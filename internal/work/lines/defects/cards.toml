@@ -66,11 +66,6 @@ do = "慢层红 limit.largest.value.no_crash.prl（不在 412 fast 表；12-30 d
 done = "该条 slow 层转绿或期望更新+规则 29 单列（原文→新文+依据行）；点名 slow 读数原文；-Changed NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1309"
-do = "daily-all 12-30（84e3abcefc）新慢层红：consistency.runner/runner.backend_matrix exit 1（原表无）。先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
-done = "仍红→根因+修好；转绿→读数+关闭理由。"
-
-[[card]]
 id = "C-1216-1310"
 do = "daily-all 12-30（84e3abcefc）新慢层红：exemplars/08_structured_control_flow exit 1（原表无）。先在届时尖/develop 慢层点名重跑验是否仍红；仍红→定位修到绿，转绿→关并记读数。"
 done = "仍红→根因+修好；转绿→读数+关闭理由。"

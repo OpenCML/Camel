@@ -1520,3 +1520,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 ## 2026-12-31T07:31+08:00 420 已起（钉 `22787cddeed6`，含 68g+68h+1319）
 - 420：job `20261230-231541-22787cdd`、钉 `22787cddeed6a240d6529f5c922e1ac3a32f48ff`、07:15:42.107 起（68i 落点即起）；基准=419 表；1319 红在基准内，修好应消失；1318 未含（不另等）；phase measure → compile/判词随后。
 - 68i 收尾：1319 落 `22787cddee`；1319/1289 卡关；docs 尖 `d2fe9fbee29`。
+
+## 2026-12-31T07:28+08:00 68j 落 1309（`ecb45fcbb685`，快车道）；1309 卡关
+- 快车道单条 1309（lane/C-1216-1309-daily-all-slow-verify@`3e3a6f1f70`，1 文件 1 行 `test/tools/selftest/run.mjs:1909`）：落 `ecb45fcbb685`（父 `b79560c999`+枝尖 `3e3a6f1f70`；无到达；builds 0、0.0 s；total 77.4 s）；**1309 卡关**。
+- 自测耗时观察（实测 CPU 208–211 s、wall 310–376 s 远超 plan 注释）：决策者说归他工具侧、不开卡。
+- 420 在测；1318 等决策者看改后 diff；其余在跑。
