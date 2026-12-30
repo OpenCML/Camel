@@ -3180,6 +3180,7 @@ c86f60163b96e218 ok test/cases/compile/var/loop_write_then_read.cml
 020356ded1580f17 ok test/cases/compile/var/step_var.cml
 d219cb044ea5f598 ok test/cases/compile/var/unused_assigned_value.cml
 1331e3866ac25da9 ok test/cases/compile/var/unused_assigned_value_both_bodies.cml
+1de4e70b19c236e5 ok test/cases/compile/var/var_handback_count.cml
 83161a7d3a37ddc9 ok test/cases/compile/var/var_parameter_write_at_exit.cml
 94d9f2135da41fa4 ok test/cases/compile/var/while_body_value_type.cml
 46325c13a88fbe66 ok test/cases/compile/var/write_in_branch.cml
