@@ -2566,3 +2566,5 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 
 ## 2026-12-30T10:00+08:00 1123 正式交回（bb3aec0a94ab）；排批 47
 - 枝 `lane/C-1216-1123-call-through-answer` @ `bb3aec0a94ab`（单笔、基 `98f5348aab`、树净；对 `8b911acc15`/`e099228ae4` merge-tree clean 树 `b35001c67d`）。读数 65672（`-Changed -Tier fast -Backends all`，15 targets）：`1236: 1220 pass / 12 fail / known 4 / re-run 2`，12 红全在 401 表且 402 表内亦全有 → NEW 0；70476（compositions tier=all）：`43: 39 pass / 0 fail / known 4`。pair 仍 known_fail（nvm 直跑 139；gdb 编译期递归 `liftedCapturedFunction→liftedValueOf→liftFunc→run→liftGraph→liftedCalleeFor→liftFuncValue`；修复归 1177 车道，D-1230-47①/48）；confusion 归 1177。四后端 cube 12.0/-6.0、linear [2,2,2,2]、recursion -2.0/4.0；runtime_choice/runtime_if 按名拒绝。guards/traces 0、AST 6599 0 stale。**排批 47**（1174 打头＋1123＋759）。
+
+## 2026-12-30T10:30+08:00 关卡 C-1216-1123（4c0b0e7399）：批 47 落 4c0b0e739915（含 1123 合并 6471c1fdc270）；is-ancestor bb3aec0a94 rc=0；65672/70476 读数、12 红全表内 NEW 0；1176 pair known_fail 归 1177/1189。

@@ -664,3 +664,5 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-30T10:00+08:00 1174 交回（974ce38eb0）；排批 47 打头
 - 枝 `lane/C-1216-1174-build-check` @ `974ce38eb0`（合并 `8b911acc15` 进枝；13 文件；merge-tree vs 8b911 rc0）。`-CompileCheck` 走 `-O0 -DNDEBUG`、工具去 `-O3 -g3`：冷编 59736 exit 0（2118 s，hits 0/misses 990，装 1.2G，990 条 RelWithDebInfo 全 -O0）；402 同层 debug-info 编译 29504 为 1558 s（hits 660/misses 74，装 3.6G）；**热缓存 55448：BUILD_SECONDS=153.5、hits 990/misses 0、装 1.2G**；编译错 26712 exit 1（1055.8 s）；链错 71588 exit 1（1870.6 s）。自测（合并树）：promote 46/0、217/0；args 170/0（25/24 失配原为旧枝缺 `040def3bf9` 的 4 个工具测试文件）。规则 29/30 齐。**批 47 起批前已复跑两份自测在合并树上：promote 46/0、217/0；args 170/0**；并跑 no-plan 最小运行核 `CAMEL_COMPILE_CHECK_ONLY`/stamp/profile。403 将用它并报 `[compile]` 秒数与命中数（DM D-1230-46）。
+
+## 2026-12-30T10:30+08:00 关卡 C-1216-1174（4c0b0e7399）：批 47 落 4c0b0e739915（含 1174 合并 5af9e305c748）；is-ancestor 974ce38eb0 rc=0；-CompileCheck 入 promote，热缓存 153.5 s/1.2G；自测与起批前置全绿。
