@@ -1042,3 +1042,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-30T11:51+08:00 关卡 C-1216-1179（814493cc74）：typechecker 自足面第三块（实例请求）落 e48b324bfa（合并 814493cc74，第二父）；读数对 402 表 NEW 0
 
 ## 2026-12-30T12:42+08:00 关卡 C-1216-1195（00a565a39b）：字面量函数名由构造树记原名、literalRefNames_ 删净；type_checker.cpp 12255→12173；批 50 落 b858d030c1（合并 11b9d30e76，第二父 00a565a39b）
+
+## 2026-12-30T12:50+08:00 1207 交回（gir 推断清单，12 项排序）；1209 开卡
+- 枝 `lane/C-1216-1207-gir-inference-inventory`（底=尖 `cb3abea78d`，0 提交、只读、不占构建）；清单落 `C-1216-1207-gir-inference-inventory.cn.md`。
+- Top 3：① 泛型调用绑定/实例身份（`instantiateForCallBinding` 自算 bindings/key，记录 0 处读）；② 实参期望（`signatureForArgumentContext`＋`positionBindings` 自解、不读 `expected`）；③ 算子组/算子值重选（候选集两套）。另 9 项、已读记录 13 处、诊断归属（gir 218 种 vs 检查器 11 种）。已另开卡 1206/1159；862 归 language 线。
+- 1209 开卡（下一张）：泛型调用的类型求解读检查器记录（`bindings`/`instanceKey`/`checkedBody`/`expected`），空记录才走旧绑定；先量 Selected 调用数、key 不一致数。
