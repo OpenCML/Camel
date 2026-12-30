@@ -1007,7 +1007,6 @@ struct NodeVMSchedPass::NodePolicy {
         std::span<const gc_node_ref_t> &currNodes            = walk.nodes;
         std::vector<camel::runtime::ExecNode> &currRecordsOf = walk.recordsOf;
         std::atomic<operator_t> *&currOpers                  = walk.opers;
-        const camel::runtime::Program *currProgram           = walk.closure.get();
         size_t &tillPos                                      = walk.tillPos;
         size_t &skipPos                                      = walk.skipPos;
         auto &enclosingArms                                  = walk.enclosingArms;
@@ -1088,7 +1087,6 @@ struct NodeVMSchedPass::NodePolicy {
             // The walk runs the callee from here on: its closure is the callee's program, rooted
             // by the walk so a producer suspended in the tail call keeps it.
             walk.closure = camel::runtime::ProgramHold(*owner.context_, targetProgram);
-            currProgram  = walk.closure.get();
             currFrame    = owner.tailCallFrame(
                 funcRuntimeGraph,
                 rootFrame,
@@ -2238,12 +2236,12 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
     std::vector<camel::runtime::ExecNode> &currRecordsOf = walk.recordsOf;
     const camel::runtime::ExecNode *&currRecords         = walk.records;
     std::atomic<operator_t> *&currOpers                  = walk.opers;
-    // The closure the running graph belongs to: its direct callees are in it. A root graph runs in
-    // the closure the back end was given; a graph reached through a function value runs in the
-    // closure built from that value's graph and tables. The walk always carries it, and no program
-    // lookup by graph id stands in for it.
-    const camel::runtime::Program *currProgram = walk.closure.get();
-    GUARD(currProgram != nullptr, "NodeVM walk has no closure to read its calls in.");
+    // The closure the running graph belongs to: its direct callees are in it, and a graph reached
+    // through a function value runs in the closure built from that value's graph and tables. The
+    // walk always carries it, and no program lookup by graph id stands in for it. A tail call
+    // through a function value moves it while this walk continues in the callee, so a recipe
+    // reads the closure where it is written and not the one the walk started in.
+    GUARD(walk.closure.get() != nullptr, "NodeVM walk has no closure to read its calls in.");
 
     currPlan      = &camel::execute::planOf(*currRuntimeGraph);
     currNodes     = currPlan->topo;
@@ -2358,7 +2356,7 @@ loop_start: {
                     *currFrame,
                     *currPlan,
                     *join,
-                    currProgram,
+                    walk.closure.get(),
                     currRuntimeGraph,
                     false);
                 tillPos = static_cast<size_t>(join->position) + 1;
@@ -2401,7 +2399,7 @@ loop_start: {
                     *currFrame,
                     *currPlan,
                     *delivers,
-                    currProgram,
+                    walk.closure.get(),
                     currRuntimeGraph,
                     false);
                 tillPos = static_cast<size_t>(delivers->position) + 1;
