@@ -889,3 +889,5 @@
 - 读数：`-Changed -ChangedBase b45611fff2` fast 四后端：**6346/6329/5/12，[NEW] 0 against 416**（5 红全在表）；定向 30 plan **129/129**；旧装（68b `9bd62b22`、415 `8a3a3ac39b`）跑新第 14 项 **FAIL**（`checked one 50 two 53; cache_hit one 11 two 12`），新装过；冷编译 1296 前后（每版 6 次，cpu_ns 中位）：**未见 >1% 稳定变慢**（>1% 的都在散布内、方向不一致，vmap 多出的落在未改的 GCT 行）。
 - 规则 29：旧 13 项断言未改，只加第 14 项；plan desc/注释/测试 desc/头注改 6 处（原文→新文列在交回），依据 D-1231-27 + 1296 语义。规则 30：身份文本一处产（`type_checker.cpp` `computeDeclarationIdentity`/`registerLocalDeclaration`→`localDeclarationIdentities_`→`recordCallableIdentity` 写 `record->callableIdentity`），builder 只读（`builder_rest.cpp` 两行；全 src 写者仅 type_checker 两行）；旧路删净（`generic_function_value.h` 340→158 行、`builder_rest.cpp` +12/−69、`builder.h` −5；grep 五个旧符号 = 0）。
 - checks：ast-hashes 0、plan-fields 0、doc-links 0、process-traces report-only；merge-tree 对 `0d7011fbde` rc=0 树 `a459f73eb924`。临时 worktree `tmp-1300-before/after` 已删；宿主机 retained/tmp-1300-* 留着。
+
+## 2026-12-31T06:38+08:00 关卡 C-1216-1300（9b8583e7ea）：落批 68f；-Changed 对 416 表 NEW 0；旧装跑新第 14 项 FAIL（checked one 50 two 53; cache_hit one 11 two 12）/新装过；30 plan 129/129；冷编译无 >1% 稳定变慢；规则 29/30 全列
