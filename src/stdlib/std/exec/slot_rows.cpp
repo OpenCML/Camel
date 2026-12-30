@@ -383,8 +383,9 @@ eachPositionRefusal(const GCGraph &graph, const ExecPlan &plan, const ExecLoop &
 /// Whether a fork group's record of a value is answered by the branch arms that make or take it
 /// instead of by the group's chains: a value an arm makes lives in its slot on that arm's path
 /// only, so its return at the graph's end would ask every chain to hold a slot only one arm fills.
-/// The arm installs it at the merge, and the rows give its reference back there. The table and the
-/// check read this one answer.
+/// The arm installs it at the merge, and the rows give its reference back there. The check judges
+/// the same question for itself instead of reading this answer: a table that judged it wrongly
+/// would otherwise be the only word on it.
 bool forkRecordAnsweredByItsArm(
     const ExecPlan &plan, const ExecPlan::ForkShared &shared, size_t count) {
     if (shared.value >= plan.topoIndexByRef.size()) {
@@ -856,19 +857,6 @@ void planSlotRows(
         refusal != nullptr) {
         plan.slotRowRefusal = refusal;
         return;
-    }
-    // Where a path leaves the frame: a node whose value type is `never` gives no value, so the
-    // path ends where the node runs and nothing after it on that path runs (slot-ownership.cn.md
-    // §7: the rows a fault blocks do not run, and the frame is scanned when it leaves). The check
-    // reads this fact from the plan, as it reads every other fact it uses.
-    for (size_t position = 0; position < count; ++position) {
-        if (plan.step[position] != ExecStep::Node) {
-            continue;
-        }
-        const camel::core::type::Type *type = graph.view().typeOf(plan.topo[position]);
-        if (type != nullptr && type->code() == camel::core::type::TypeCode::Never) {
-            plan.step[position] = ExecStep::Leave;
-        }
     }
     const auto &carried         = tableUses.carried;
     const auto &further         = tableUses.further;
@@ -1362,7 +1350,13 @@ void planSlotRows(
                 }
             }
             if (!inArm) {
-                continue; // not placed: the rows below refuse nothing, the check shows the gap
+                // A fork group's shared value comes back where the arms of its branch meet, and
+                // the place its head stands at has to be on one of those arms' paths: a return
+                // with no arm to take it has no row the walk can write, and the check would see
+                // only a full slot no path gives back.
+                plan.slotRowRefusal = "fork-shared-arm";
+                plan.slotRows.clear();
+                return;
             }
         }
         usesOf[value].push_back(Use{.position = shared.returnAt, .release = true, .scope = scope});
@@ -3215,6 +3209,7 @@ void planSlotRows(
                     if (slot <= 0) {
                         continue;
                     }
+                    bool found = false;
                     for (uint32_t at = loop.begin; at < loop.condEnd; ++at) {
                         const gc_node_ref_t nodeAt = plan.topo[at];
                         if (nodeAt < nodeCount &&
@@ -3222,8 +3217,17 @@ void planSlotRows(
                             nodeAt < plan.dataIndexByRef.size() &&
                             plan.dataIndexByRef[nodeAt] == slot) {
                             condPorts.push_back(nodeAt);
+                            found = true;
                             break;
                         }
+                    }
+                    if (!found) {
+                        // The kept each's condition port is a port of the round: without its port
+                        // node the rounds have no place to bind the value to, and the condition's
+                        // reads would have no row.
+                        plan.slotRowRefusal = "each-position-cond";
+                        plan.slotRows.clear();
+                        return;
                     }
                 }
                 for (const gc_node_ref_t port : condPorts) {
@@ -3895,10 +3899,15 @@ void planSlotRows(
                                     loop.testAt,
                                     condUses,
                                     condUsesOk);
-                                if (condUsesOk) {
-                                    for (const Use &use : condUses) {
-                                        usesOf[condPort[j]].push_back(use);
-                                    }
+                                if (!condUsesOk) {
+                                    // The condition's uses of the port are what the round's rows
+                                    // read: a use the walk cannot follow leaves a read with no
+                                    // row.
+                                    refuse("loop-collect-state-use");
+                                    return;
+                                }
+                                for (const Use &use : condUses) {
+                                    usesOf[condPort[j]].push_back(use);
                                 }
                             }
                             for (const Use &use : usesOf[condPort[j]]) {
@@ -3984,7 +3993,10 @@ void planSlotRows(
                             filterPorts.size() > 1 + j ? filterPorts[1 + j] : kInvalidNodeRef;
                         if (filterState == kInvalidNodeRef ||
                             !valueIsCounted(graph.view(), filterState)) {
-                            continue;
+                            // The filter's state port is where the round reads the state: with no
+                            // port of the count the filter's reads have no row to stand on.
+                            refuse("loop-collect-filterports");
+                            return;
                         }
                         const gc_data_idx_t filterStateSlot =
                             filterState < plan.dataIndexByRef.size()
@@ -5797,6 +5809,9 @@ void planSlotRows(
                            uint32_t to,
                            bool keep,
                            uint32_t scope) -> void {
+        if (!plan.slotRowRefusal.empty()) {
+            return;
+        }
         if (from > to) {
             return;
         }
@@ -5895,9 +5910,19 @@ void planSlotRows(
             // the round's end, under the round's scope, and the position is not on the path that
             // takes no round.
             uint32_t scopeAtLast = 0;
+            bool scopeSeen       = false;
             for (const Use &use : list) {
                 if (use.position == last.first && useScope(use) != 0) {
+                    if (scopeSeen && useScope(use) != scopeAtLast) {
+                        // Two scopes at one position are two paths that run different rows
+                        // there: one segment cannot hold both, and taking the last would run
+                        // one path's rows on the other.
+                        plan.slotRowRefusal = "rows-position-scope";
+                        plan.slotRows.clear();
+                        return;
+                    }
                     scopeAtLast = useScope(use);
+                    scopeSeen   = true;
                 }
             }
             lastUsesAt(list, slot, last.first, scopeAtLast);
@@ -6214,6 +6239,9 @@ void planSlotRows(
         if (count > 0) {
             place(place, value, slot, 0, static_cast<uint32_t>(count) - 1, false, 0);
         }
+        if (!plan.slotRowRefusal.empty()) {
+            return;
+        }
     }
     // A counted constant the graph returns: the constant pool keeps its own reference and the
     // caller takes a reference of its own, which only a copy can give.
@@ -6226,6 +6254,9 @@ void planSlotRows(
                 .to   = holderRef(Holder::Return, 0)});
     }
 
+    if (!plan.slotRowRefusal.empty()) {
+        return;
+    }
     // The rows laid out as the executor reads them: one segment per (position, scope), the scope
     // being the innermost one the path at the position is on. The walk below is the check's walk
     // (slot_check.cpp) without a state: the positions, the paths and the moments are the same, so
@@ -6427,24 +6458,13 @@ void planSlotRows(
                 same = sameRows(rows, other);
             }
             if (!same) {
-                // Every path runs a row whose scope is zero or the segment's own; a scope every
-                // path shares runs as well. What is left over is a row of a structure the paths
-                // disagree on, which no one segment can hold.
-                std::vector<uint32_t> common = contexts.front().chain;
-                for (size_t k = 1; k < contexts.size(); ++k) {
-                    const std::vector<uint32_t> &other = contexts[k].chain;
-                    common.erase(
-                        std::remove_if(
-                            common.begin(),
-                            common.end(),
-                            [&](uint32_t id) {
-                                return std::find(other.begin(), other.end(), id) == other.end();
-                            }),
-                        common.end());
-                }
-                Ctx shared{.chain = std::move(common), .only = false};
-                rows.clear();
-                rowsFor(position, shared, rows);
+                // One segment holds the rows every path to a (position, scope) runs. Two paths
+                // that reach it with different rows would have one path's rows dropped, and the
+                // rows the other path does not run would stand in for it: the walk decides this
+                // position, and the table has no rows it can answer with.
+                plan.slotRowRefusal = "rows-path-disagree";
+                plan.slotRows.clear();
+                return;
             }
             segments.emplace_back(scopes[i], std::move(rows));
         }

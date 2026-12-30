@@ -2888,6 +2888,20 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
     }
 #else
     planSlotRows(graph, plan, valueUses, calleeOf);
+    // Every new plan is checked in a debug build: a table the walk wrote that does not hold its
+    // own rows is a defect of the walk, and the sweep would only see it for the programs it
+    // compiles. A graph the table refused is not a failure here -- the refusal is the answer it
+    // gives.
+    {
+        const ExecPlan::SlotCheck check = plan.checkSlotOwnership(graph);
+        if (check.checked && !check.passed) {
+            throw std::logic_error(
+                std::format(
+                    "the slot table of graph '{}' fails its check: {}",
+                    graph.name(),
+                    check.reason));
+        }
+    }
 #endif
     checkLoopBodyRanges(graph, plan);
 }
@@ -5504,6 +5518,21 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
                 "A branch in the execution plan must have its head and its merge.");
             plan->branchAt[branch.head]  = at;
             plan->branchAt[branch.merge] = at;
+        }
+    }
+    // Where a path leaves the frame: a node whose value type is `never` gives no value, so the
+    // path ends where the node runs and nothing after it on that path runs (slot-ownership.cn.md
+    // §7: the rows a fault blocks do not run, and the frame is scanned when it leaves). The step
+    // is the plan's from the order it is built in, so the table and the check read the same steps
+    // whichever of them is asked for and a plan built without the table says where paths leave
+    // too.
+    for (size_t position = 0; position < count; ++position) {
+        if (plan->step[position] != ExecStep::Node) {
+            continue;
+        }
+        const camel::core::type::Type *type = graph.view().typeOf(plan->topo[position]);
+        if (type != nullptr && type->code() == camel::core::type::TypeCode::Never) {
+            plan->step[position] = ExecStep::Leave;
         }
     }
     plan->dataIndexByRef.resize(graph.nodeCount(), 0);

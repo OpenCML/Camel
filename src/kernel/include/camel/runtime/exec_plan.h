@@ -1402,10 +1402,18 @@ class ExecPlan {
         bool passed  = false;
         std::string reason;
     };
-    /// Checks the table alone (no graph, no frame): every source full, every target empty, the
-    /// frame left with only the result, no reference asked for twice along any path the plan has
-    /// (docs/internals/slot-ownership.cn.md §9).
-    SlotCheck checkSlotOwnership() const;
+    /// Checks the table of this plan (docs/internals/slot-ownership.cn.md §9): every source full,
+    /// every target empty, the frame left with only the result, no reference asked for twice
+    /// along any path the plan has; the graph's own reads answered at the position that reads
+    /// them and the result handed to the return site at the graph's end. The graph is the plan's
+    /// own graph; the rows are the plan's table.
+    SlotCheck checkSlotOwnership(const GCGraph &graph) const;
+    /// The same check over a table handed in: the plan's graph and columns, with `rows` and
+    /// `segments` in place of the plan's own. A reader that breaks a table on purpose (a test)
+    /// sees what the check makes of it without touching the plan's rows.
+    SlotCheck checkSlotOwnership(
+        const GCGraph &graph, std::span<const SlotRow> rows,
+        std::span<const SlotRowSegment> segments) const;
     /// By data slot: the position in `topo` of the node whose rows run where the instruction that
     /// writes the slot runs, and `kNotInPlan` for a slot no such node writes. A back end that runs
     /// bytecode has the instruction's destination slot where the node-form back ends have the

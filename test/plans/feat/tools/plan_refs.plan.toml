@@ -159,3 +159,10 @@ verify_script = '''
     'the entries balance row by row: ' + balances.join(' | '))
 }
 '''
+
+[[tests]]
+name = "plan_refs.slot_check_selfcheck"
+desc = "The static check of the slot table is asked about a table broken on purpose, the plan's own left as it wrote it: a read the graph makes and the table left out, the row that hands the result to the return site turned into a drop, and a counted constant result's copy left out. Each break has to be reported; the program the tables were read from still compiles."
+case = "../../../cases/compile/branch_exit/unused_arm_exit.cml"
+args = ["${case}", "test::slot_check_selfcheck", "std::nop"]
+expect_stdout_contains = ["SLOT_CHECK_SELFCHECK tables ", "missed-use caught drop-result caught constant-copy caught", " uncaught 0 ok"]

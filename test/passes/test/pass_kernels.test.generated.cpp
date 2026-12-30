@@ -161,6 +161,7 @@ std::size_t installAll() {
 #ifndef NDEBUG
     camelRegisterPass_shortRecordKernel();
 #endif
+    camelRegisterPass_slotCheckSelfCheckKernel();
     camelRegisterPass_structKeyedAccessKernel();
     camelRegisterPass_tabledKernel();
     camelRegisterPass_tagsKernel();
