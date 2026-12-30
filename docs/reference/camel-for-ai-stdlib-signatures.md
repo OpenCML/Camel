@@ -1145,7 +1145,7 @@ overload_set: (s: string) => string
 zen: () => string pure
 ```
 
-**`graph`** — import { ... } from graph — 77 name(s)
+**`graph`** — import { ... } from graph — 80 name(s)
 
 ```text
 nodes: (d: Graph) => Node[] uses [d, graph]
@@ -1207,6 +1207,9 @@ size: (g: Graph) => int
 size: (f: F) => int uses graph when is_function::<F>()
 recursive: (g: Graph) => bool
 recursive: (f: F) => bool uses graph when is_function::<F>()
+sequence_use: (n: Node) => string uses graph
+sequence_use: (f: F) => string uses graph when is_function::<F>()
+subscript_form: (n: Node) => string uses graph
 effects: (g: Graph) => Effects uses [g, graph]
 effects: (f: F) => Effects uses graph when is_function::<F>()
 shape_text: (n: Node) => string? uses [n, graph]

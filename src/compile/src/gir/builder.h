@@ -3275,13 +3275,15 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// the type the step stands for, and nothing reads its value: its application raises the
     /// fault, which the rewrite engine takes as the application being void.
     node_handle_t staticRefusalNode(const GCT::node_ptr_t &at, const std::string &message);
-    /// `(static loop …)->last_or<init>`: the fold's sequence is consumed for its last state alone,
-    /// so its rounds expand for the states they hand on and the last one stands where the call
-    /// is. No sequence is built and the call runs nowhere (design principles 4.3; the reference,
-    /// types 8.2: the states no one takes stay off the graph). `init` is the call's `with`
-    /// argument, the expression of the value a fold with no round hands out; `loop` is the one
-    /// static fold this fusion belongs to, so a fold built inside it for another call keeps its
-    /// own answer.
+    /// `(static loop …)->last_or<init>` on a rule's right side: the fold's sequence is consumed
+    /// for its last state alone, so its rounds expand for the states they hand on and the last one
+    /// stands where the call is. No sequence is built and the call runs nowhere (design principles
+    /// 4.3; the reference, types 8.2: the states no one takes stay off the graph). The side's
+    /// graph is read as a pattern and the pattern reader holds no call of a named function, so the
+    /// state is taken where the side is built; a program's graph keeps the sequence and the
+    /// optimizer answers the reader. `init` is the call's `with` argument, the expression of the
+    /// value a fold with no round hands out; `loop` is the one static fold this fusion belongs to,
+    /// so a fold built inside it for another call keeps its own answer.
     struct StaticLoopLastOnly {
         const GCT::Node *loop         = nullptr;
         const GCT::node_ptr_t *init   = nullptr;
@@ -4892,8 +4894,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// once per field, in the current graph, with the state names bound to the previous round's
     /// values; the value is the sequence of the states after the rounds (a tuple FILL per round
     /// when there are several), the initial value not among them and no round an empty sequence.
-    /// Under `staticLoopLastOnly_` the sequence is not built: the last round's state is the value,
-    /// or the call's `init` when no round ran.
+    /// Under `staticLoopLastOnly_` (a rule's right side) the sequence is not built: the last
+    /// round's state is the value, or the call's `init` when no round ran.
     node_handle_t visitStaticLoopNode(const GCT::node_ptr_t &gct);
     /// The pack a `static for` over a struct or tuple makes: a static value of `values.size()`
     /// slots and a FILL whose type has the fields of `shape` (a tuple of the values' types when
