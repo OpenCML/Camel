@@ -297,6 +297,8 @@ if (kind === 'profile') {
 }
 fs.writeFileSync(summaryFile, JSON.stringify(doc, null, 2) + '\n')
 process.stdout.write('[camel-remote] run name: ' + run + '\nHOST_NAME=daily-test-host\n')
+// As the real tool does: a run with a red case ends with 1.
+process.exitCode = doc.summary.fail > 0 ? 1 : 0
 `)
 
 const slowCommand = `node "${stub}" slow "{worktree}" {entries}`
@@ -430,6 +432,19 @@ function calls() {
         'a second call with the same landed record is still due by that record, with no state file',
         again.status === 0 && /due:/.test(again.stdout) && calls().length === before,
         again.stdout + again.stderr,
+    )
+    // A run that ended earlier becomes the first pass without being run again; only what it left is.
+    const earlier = path.join(scratch, 'earlier-reports')
+    const taken = runDaily('records-old', ['--slow-run', '20261229_150000_1_aaa1', '--out-dir', earlier])
+    const after = calls().slice(before)
+    const recordName = fs.existsSync(earlier) ? fs.readdirSync(earlier).find((name) => name.endsWith('.record.json')) : null
+    const earlierRecord = recordName ? JSON.parse(fs.readFileSync(path.join(earlier, recordName), 'utf8')) : null
+    check(
+        'an earlier run is recorded with its own time, and only its capped cases are run',
+        taken.status === 0 && after.filter((one) => one.kind === 'slow').every((one) => one.args.includes('-Entry')) &&
+            earlierRecord?.passes?.[0]?.run === '20261229_150000_1_aaa1' &&
+            Date.parse(earlierRecord.passes[0].ended_at) === Date.parse(nowIso) && earlierRecord.passes[0].duration_seconds === 12.3,
+        taken.stdout + taken.stderr + JSON.stringify(earlierRecord?.passes?.[0]),
     )
     const refs = git(wt, ['for-each-ref', '--format=%(refname)', 'refs/heads'])
     check(

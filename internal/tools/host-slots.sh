@@ -792,11 +792,12 @@ st_failed=0
 st_check() {   # st_check <what> <command...>
     local what="$1"; shift
     st_checks=$((st_checks + 1))
-    if "$@" >/dev/null 2>&1; then
+    if "$@" >"$st_dir/check.said" 2>&1; then
         echo "ok   $what"
     else
         st_failed=$((st_failed + 1))
         echo "FAIL $what"
+        tail -n 5 "$st_dir/check.said" | sed 's/^/     /'
     fi
 }
 

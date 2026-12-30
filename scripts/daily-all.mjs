@@ -98,6 +98,7 @@ const USAGE = [
     '  --no-land              write the table and record but do not commit, push or land them',
     '  --dry-run              decide whether the reading is due and stop; write nothing',
     '  --verbose              print each pass\'s output as it is read',
+    '  --slow-run <name>      read this already fetched run as the first slow pass instead of running it',
     '  --slow-command <c>     the slow-pass command; {worktree}, {jobs}, {entries}, {approvedBy}, {repo}, {remote} and {sha}',
     '  --profile-command <c>  the profile follow-up command; {worktree}, {jobs}, {profileEntries}, {approvedBy}, {repo}, {remote} and {sha}',
     '  --profile-entries <a,b>  the profile case names (default: the eleven in the 392 skip ledger)',
@@ -126,6 +127,7 @@ function parseArgs(argv) {
         noLand: false,
         dryRun: false,
         verbose: false,
+        slowRun: null,
         slowCommand: DEFAULT_SLOW_COMMAND,
         profileCommand: DEFAULT_PROFILE_COMMAND,
         profileEntries: PROFILE_CASES,
@@ -157,6 +159,7 @@ function parseArgs(argv) {
             case '--no-land': args.noLand = true; break
             case '--dry-run': args.dryRun = true; break
             case '--verbose': args.verbose = true; break
+            case '--slow-run': args.slowRun = next(); break
             case '--slow-command': args.slowCommand = next(); break
             case '--profile-command': args.profileCommand = next(); break
             case '--profile-entries': args.profileEntries = next().split(',').map((one) => one.trim()).filter(Boolean); break
@@ -323,13 +326,16 @@ function runReading({ label, command, values, worktree, logDir, timeoutSeconds, 
     const logFile = path.join(logDir, `${label}.log`)
     fs.writeFileSync(logFile, `${startedAt} [daily-all] ${label}: ${line}\n${output}${output.endsWith('\n') || !output ? '' : '\n'}`)
     if (verbose) process.stdout.write(output)
-    if (result.error || result.status !== 0) {
+    // A plan run with a red case ends with a non-zero status, and the reds are what this reading is for.
+    // What says the reading was taken is the summary of the run the output names; without one the
+    // status and the output's tail say why it was not.
+    const found = result.error ? { run: '', path: null } : summaryPathFor(worktree, output, startedMs)
+    if (result.error || (result.status !== 0 && !(found.run && found.path))) {
         throw new Error(
             `${label} failed (${result.error ? result.error.message : `exit ${result.status}`})` +
             `${output.trim() ? `:\n${logTail(output, 20)}` : ''}; its output is in ${logFile}`,
         )
     }
-    const found = summaryPathFor(worktree, output, startedMs)
     if (!found.path) throw new Error(`${label} printed no run name and fetched no summary.json; its output is in ${logFile}`)
     const summary = readSummary(found.path)
     const host = hostNameOfLog(output) || (typeof summary.host === 'string' ? summary.host : summary.host?.name) || null
@@ -347,6 +353,35 @@ function runReading({ label, command, values, worktree, logDir, timeoutSeconds, 
         endedMs,
         logFile,
         output,
+    }
+}
+
+/** A run of this checkout that ended earlier, as a reading: its clock is the one its summary carries. */
+function readingOfRun({ label, run, worktree, tip }) {
+    const file = summaryOfRun(worktree, run)
+    if (!file) throw new Error(`${label}: no fetched summary.json for the run ${run} under ${worktree}`)
+    const summary = readSummary(file)
+    const commit = String(summary.reading_record?.commit || '')
+    if (!commit || !tip.startsWith(commit)) throw new Error(`${label}: the run ${run} read ${commit || 'no named commit'}, not ${tip}`)
+    const endedMs = Date.parse(summary.generated_at)
+    const durationMs = Number(summary.wall_ms)
+    if (!Number.isFinite(endedMs) || !Number.isFinite(durationMs)) throw new Error(`${label}: the summary of ${run} names no time`)
+    const startedMs = endedMs - durationMs
+    const host = (typeof summary.host === 'string' ? summary.host : summary.host?.name) || null
+    return {
+        label,
+        line: `(run ${run}, taken earlier)`,
+        run,
+        summaryPath: file,
+        summary,
+        host,
+        startedAt: new Date(startedMs).toISOString(),
+        endedAt: new Date(endedMs).toISOString(),
+        durationMs,
+        startedMs,
+        endedMs,
+        logFile: null,
+        output: '',
     }
 }
 
@@ -769,7 +804,7 @@ async function main(argv = process.argv.slice(2)) {
     console.log(`[daily-all] due: ${due.why}`)
     if (args.dryRun) return 0
 
-    const first = runReading({
+    const first = args.slowRun ? readingOfRun({ label: 'slow-1', run: args.slowRun, worktree, tip }) : runReading({
         label: 'slow-1',
         command: args.slowCommand,
         values: {
