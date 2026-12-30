@@ -34,3 +34,8 @@ done = "两例读数与定性（必须算/顺手算）；若涨满按判据修�
 id = "C-1216-1216"
 do = "0.3.0 引擎面（D-1230-68）：体形参 `body e(x: X)`、规则两边能写 loop/each、`when` 里能写 `commute` 等事实；先只读交一页：parser/检查器/匹配/施加各缺什么、分几段、每段多大，fuse/fuse_loops/unorder 三例当验收，写明与「多写法函数、多根与高阶模式」重叠处。"
 done = "只读盘点页先交；随后按段做到：带体形参规则、loop/each 模式、commute 等 when 事实、unorder 声明式规则落地；fuse/fuse_loops/unorder 三例验收；反例：轮里累加外层 var 的循环不得被 unorder 改写；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1274"
+do = "09_streams:84 示例 find 于开区间期望 8；实跑 prelude.cml:1456 RangeWithoutEnd（open range has no rounds）。判 find 对开区间该惰性/流式（修实现）还是示例/文档错（改文档+期望，规则 29）；按裁定落地，用例 streams_find 随之转绿。"
+done = "裁定依据（设计原则/streams 设计页）写明；实现或文档+期望按裁定统一；streams_find 用例绿；-Changed NEW 0；树净/底/尖。"
