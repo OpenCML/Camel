@@ -38,6 +38,7 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/formal_slot.h"
 #include "camel/utils/assert.h"
+#include "camel/utils/brpred.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -330,8 +331,13 @@ inline bool positionReleasesProducedValue(
 /// (`applyRefEntriesAtPosition`): true only where this run's fork groups' chains are running on
 /// other threads. It is handed to the rows' walk as it is; a back end whose chains stay on one
 /// thread passes false.
+///
+/// The boundary belongs in the node's own loop: a loop that runs a node runs the rows that node
+/// owes in the same body, not through a copy shared by every node kind. Keep it in the caller,
+/// since a loop large enough to be split out would otherwise hand every node's row work to a call
+/// of its own.
 template <typename Run>
-slot_t runNode(const OperatorCallSite &site, Run &&run, bool parallelChains) {
+CAMEL_ALWAYS_INLINE slot_t runNode(const OperatorCallSite &site, Run &&run, bool parallelChains) {
     if (const auto failed = faultOfInputs(site); failed.has_value()) {
         site.frame.set(failed->first, failed->second);
         camel::runtime::applyRefEntriesAtPosition(
