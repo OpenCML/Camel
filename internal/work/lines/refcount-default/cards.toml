@@ -68,11 +68,6 @@ done = "两例及最小例 count leak=0（Tuple/ArraySlots 归零）；-Changed 
 after = ["C-1216-1210"]
 
 [[card]]
-id = "C-1216-1263"
-do = "D-1231-2 四：按 D-1227-200 的形状合并——循环初值 6 份、找条件端口 5 份、enclosingPort 4 份、条件使用出行 4 份、端口放置约 9 份各并成一份（估少约 900 行）；五套循环体并成按时刻填数据的一套；slot_table.h 与全局开关在切换那一笔删；每步表内容逐字不变、净行数为负。"
-done = "各份合一、旧副本删净；每步表内容逐字不变；净行数为负（报前/后）；slot_table.h 与开关在切换笔删；规则 30；读数交回。"
-
-[[card]]
 id = "C-1216-1304"
 do = "1263 遗留 10 条 BAD：7 条 read of empty slot 是 slot_check 臂/入口时刻（mode 2）回退 scope-0 段重跑 head 行；3 条是嵌套 region capture 与外层环 state 端口同 data slot 不同 node，scanStatePort 按 node 比漏读。各修一处带回归。"
 done = "10 条清零；-Check plan-slots 无新 BAD；read-empty 只改 check、capture 只改行表；规则 30。"
