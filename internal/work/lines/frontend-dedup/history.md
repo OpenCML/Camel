@@ -1139,3 +1139,5 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - 读数：`-Changed -ChangedBase 0d7011fbde -Tier fast -Backends all`：**6509 total / 6492 pass / 5 fail / 12 skip；[NEW] 0 against 416**；5 红全在 416 表。4 新用例全 PASS；定点 all 7/7；命名 all（修前，供慢层覆盖）4292/4275/9。途中自抓自修：`new_values.dropped_lambda_in_a_void_position` 旧期望退化（deferred lambda 记 None 被 builder 丢声明形参）→ 检查器在 pass 位置具体时记 Stated、未定时 fill 记，旧期望未改、转绿。
 - 规则 29：0 deletions，只新增 4 用例/3 plan/4 行 AST，无放宽；4 条新预期依据在交回。规则 30：`typed_tree.h ArgumentExpected` 格由检查器写、builder 只读（overload_resolver/type_checker 写；builder_call/builder_with/builder_literal 读；resolver 保留项已说明）。
 - checks：ast-hashes 6710/0；plan-fields 669/9218/0；doc-links 973/973；process-traces report-only（既有历史文本）。merge-tree 对 `a86b083aa3` rc=0 树 `ac734dcf1b2a`。
+
+## 2026-12-31T06:30+08:00 关卡 C-1216-1295（35d9b1b88f）：落批 68e（merge 35d9b1b88fc1，含到达合并 1ccdb18e40）；-Changed 对 417 表 NEW 0；4 新用例全 PASS；规则 29 新预期 4 条旧改 0；规则 30 检查器记 builder 只读；moved 9214→9218 (+4)

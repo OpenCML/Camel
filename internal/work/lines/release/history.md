@@ -1489,3 +1489,8 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 落点 `8e4fa65706a4`：第一父 `46542e18da`（到达的 docs/internal 新到：开卡 1306/1307/1308 + 1301 scope），第二父 `dc0a6e861c92`（批合并：父 `4e055c7d53` + 1263 尖 `2f012e1d47`）；首次推 `dc0a6e861c92` 被拒（non-fast-forward，期间新到 `46542e18da`）→ 并入新尖重推成功；未重编。
 - builds 1（273.3 s）、regen 104.9 s、total 479.0 s；merged 1、skipped 0；moved 9214→9214（0 增/删/移）；checks 全 0。4e055c7d53..8e4fa65706a4 9 文件 +713/−844（含删 `slot_table.h`）。
 - 417 钉 = `8e4fa65706a4`（已同步晋级席）；docs 批：本段随 docs 合并推（1263 关卡、68d 落点）。
+
+## 2026-12-31T06:29+08:00 批 68e 落（1295；merge `35d9b1b88fc1`）+ 418 起
+- 68e：落点 `35d9b1b88fc1`（第一父 `1ccdb18e40`＝417 records 落点；第二父 `e94c33254c61` 批合并：父 `66a90b5029e6` + 1295 尖 `732fc024e4`）；首推 `e94c33254c61` 被拒（期间到 `b58c5d1449`/`1ccdb18e40`）→并入重推。build 55.0 s、regen 115.4 s、total 313.3 s；merged 1、skipped 0；moved 9214→9218（+4：compile.literal_context/context.generic_argument_out_of_range、compile.rest_params/rest_params.arguments_have_no_position、compile.with_arguments/with_arguments.{failed_argument,nullable_argument}）；checks 全 0。
+- **418 起于 06:29:30，钉 `35d9b1b88fc1`**（job `20261230-222929-35d9b1b8`；基准=417 表；全量构建）。
+- 68f（1300+1273）由合并位 2 随后起；卡 1315/1316/1317（1273 余段①②③）、1318（readings 压缩）已开。
