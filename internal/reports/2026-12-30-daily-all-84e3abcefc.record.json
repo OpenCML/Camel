@@ -1,0 +1,276 @@
+{
+  "kind": "daily-all",
+  "date": "2026-12-30",
+  "tip": "84e3abcefcb8e8b6a7d80389a54f0c998a57777c",
+  "measured_tip": "84e3abcefcb8e8b6a7d80389a54f0c998a57777c",
+  "base": null,
+  "mode": "named",
+  "tier": "slow",
+  "layer_rows": "slow",
+  "backends": "fvm (asked on the command line)",
+  "selection": {
+    "tier": "slow",
+    "backends": "fvm",
+    "cases": "whole",
+    "perf": false
+  },
+  "scope": "test/plans (the whole plan tree)",
+  "jobs": 16,
+  "build": "release",
+  "approved_by": "D-1216-30",
+  "host": "(unknown)",
+  "measured_at": "2026-12-30T15:07:01.000Z",
+  "run": "20261230_223609_30912_6e17",
+  "summary": "D:\\Temp\\camel-daily-all\\2026-12-30T15-07-01-000Z-84e3abcefc\\20261230_223609_30912_6e17\\summary.json",
+  "red_table": "2026-12-30-daily-all-84e3abcefc-reds.tsv",
+  "red_table_format": "plan\ttest\tclass\tevidence\tfamily\ttier",
+  "red_table_rows": 58,
+  "families": {
+    "modules.onnx": 9,
+    "modules.stdlib_registry": 4,
+    "para.exec_pred": 4,
+    "modules.onnx_loop_collect": 3,
+    "opt.inline_use": 3,
+    "compile.diag_catalog": 2,
+    "examples": 2,
+    "exemplars": 2,
+    "linear.loops": 2,
+    "modules.graph_facts": 2,
+    "opt.algebra": 2,
+    "smoke.core": 2,
+    "tools.lsp": 2,
+    "trans.cml": 2,
+    "trans.cpp": 2,
+    "compile.diag_fixes": 1,
+    "compile.entry_args": 1,
+    "consistency.limits": 1,
+    "consistency.runner": 1,
+    "gpu.tiles_transfer": 1,
+    "linear.jit_framed": 1,
+    "mm.capacity": 1,
+    "mm.graph_space": 1,
+    "modules.import_audit": 1,
+    "modules.tiles": 1,
+    "opt.fold_warning": 1,
+    "opt.progen": 1,
+    "trans.jgir": 1,
+    "trans.port_fill_metadata": 1,
+    "transforms": 1
+  },
+  "comparison": {
+    "with": "2026-12-29-daily-all-935fe06ca0-reds.tsv",
+    "comparable": true,
+    "why": "same selection as 2026-12-29-daily-all-935fe06ca0-reds.tsv: tier slow, backends fvm, cases whole, perf false"
+  },
+  "new_reds": 8,
+  "new_red_names": [
+    "consistency.runner\trunner.backend_matrix",
+    "exemplars\t08_structured_control_flow",
+    "gpu.tiles_transfer\ttree_expansion_autodiff_and_device_update",
+    "modules.stdlib_registry\tregistry.parameter_types_match",
+    "modules.stdlib_registry\tregistry.result_types_match",
+    "smoke.core\tgir.gir_snapshot",
+    "smoke.core\tgir.rgir_snapshot",
+    "trans.cpp\tagree_with_fvm"
+  ],
+  "turned_green": 10,
+  "turned_green_names": [
+    "linear.jit_framed\tframed.faults.compiled",
+    "linear.jit_framed\tframed.faults.div.fvm",
+    "linear.jit_framed\tframed.faults.index.fvm",
+    "linear.jit_framed\tframed.faults.isolated.fvm",
+    "linear.jit_framed\tframed.faults.rem.fvm",
+    "mm.graph_space\tgraph_space.function_value_keeps_program",
+    "mm.process_state\tprocess_state.stw_give_up_escalates",
+    "opt.generic\tsimplify_growth_budget.calls_remain",
+    "opt.screens\tnn.checkpoint_roundtrip",
+    "tools.compile_bench\tcompile_bench.smoke"
+  ],
+  "passes": [
+    {
+      "run": "20261230_223609_30912_6e17",
+      "kind": "slow-full",
+      "started_at": "2026-12-30T14:36:43.343Z",
+      "ended_at": "2026-12-30T15:07:01.940Z",
+      "duration_seconds": 1818.6,
+      "wall_ms": 1818596.476087,
+      "build_seconds": 0,
+      "test_seconds": 1818.596476087,
+      "jobs": 16,
+      "build": "release",
+      "approved_by": "D-1216-30",
+      "cases": 2033,
+      "pass": 1949,
+      "fail": 58,
+      "skip": 22,
+      "xfail": 4,
+      "capped": 0,
+      "unrun": [],
+      "cpu_top": [
+        {
+          "plan": "tools.arrangeable",
+          "test": "facts.arrangeable_every_operator_answers",
+          "status": "pass",
+          "cpu_ms": 1173578.47,
+          "wall_ms": null
+        },
+        {
+          "plan": "cml_sweep",
+          "test": "cml.corpus_sweep",
+          "status": "pass",
+          "cpu_ms": 1159289.961,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.churn_prl",
+          "status": "pass",
+          "cpu_ms": 974758.964,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.churn_nvm",
+          "status": "pass",
+          "cpu_ms": 470082.642,
+          "wall_ms": null
+        },
+        {
+          "plan": "linear.backend_differential",
+          "test": "backend_differential.rest",
+          "status": "pass",
+          "cpu_ms": 441801.356,
+          "wall_ms": null
+        },
+        {
+          "plan": "trans.cpp",
+          "test": "agree_with_fvm",
+          "status": "fail",
+          "cpu_ms": 406092.233,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.default_sizes",
+          "status": "pass",
+          "cpu_ms": 275056.883,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.churn_mark_sweep",
+          "status": "pass",
+          "cpu_ms": 275052.48,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.churn_fvm",
+          "status": "pass",
+          "cpu_ms": 273970.863,
+          "wall_ms": null
+        },
+        {
+          "plan": "consistency.runner",
+          "test": "runner.backend_matrix",
+          "status": "fail",
+          "cpu_ms": 176509.157,
+          "wall_ms": null
+        },
+        {
+          "plan": "linear.backend_differential",
+          "test": "backend_differential.compile",
+          "status": "pass",
+          "cpu_ms": 161085.654,
+          "wall_ms": null
+        },
+        {
+          "plan": "modules.stdlib_registry",
+          "test": "registry.docs_complete",
+          "status": "fail",
+          "cpu_ms": 150858.128,
+          "wall_ms": null
+        },
+        {
+          "plan": "modules.autodiff",
+          "test": "resnetbn_gradient_relu_kinks_vs_torch64",
+          "status": "pass",
+          "cpu_ms": 141917.985,
+          "wall_ms": null
+        },
+        {
+          "plan": "trans.cpp",
+          "test": "every_fault_program_says_what_fvm_says",
+          "status": "fail",
+          "cpu_ms": 120390.822,
+          "wall_ms": null
+        },
+        {
+          "plan": "modules.onnx",
+          "test": "resnetbn_train_step_export",
+          "status": "pass",
+          "cpu_ms": 107998.465,
+          "wall_ms": null
+        },
+        {
+          "plan": "mm.gc_pacing",
+          "test": "gc_pacing.live_steps",
+          "status": "pass",
+          "cpu_ms": 100647.993,
+          "wall_ms": null
+        },
+        {
+          "plan": "examples",
+          "test": "examples.case_study.drop_print.fvm",
+          "status": "fail",
+          "cpu_ms": 97761.92,
+          "wall_ms": null
+        },
+        {
+          "plan": "linear.var_reference",
+          "test": "var_pipelines",
+          "status": "pass",
+          "cpu_ms": 97091.909,
+          "wall_ms": null
+        },
+        {
+          "plan": "trans.cpp",
+          "test": "every_expect_program_five_times",
+          "status": "pass",
+          "cpu_ms": 81339.558,
+          "wall_ms": null
+        },
+        {
+          "plan": "modules.autodiff",
+          "test": "resnet_gradient_relu_kinks_vs_torch64",
+          "status": "pass",
+          "cpu_ms": 77142.633,
+          "wall_ms": null
+        }
+      ]
+    }
+  ],
+  "unrun_after_second_run": [],
+  "summary_path": "D:\\Projects\\Camel-wt\\dailyall-1230\\test\\results\\fetched\\20261230_223609_30912_6e17\\summary.json",
+  "summaries": [
+    "D:\\Projects\\Camel-wt\\dailyall-1230\\test\\results\\fetched\\20261230_223609_30912_6e17\\summary.json"
+  ],
+  "merged_summary": "D:\\Temp\\camel-daily-all\\2026-12-30T15-07-01-000Z-84e3abcefc\\20261230_223609_30912_6e17\\summary.json",
+  "profile": {
+    "skipped": true,
+    "entries": [
+      "scope.one_compilation_for_two_calls",
+      "where_broadcast_and_shape_fill",
+      "recursive_resident_input",
+      "returned_closure_shares_demanded_upload",
+      "nested_closure_shares_demanded_upload",
+      "incremental_batch_and_loss",
+      "readonly_scalar_cache",
+      "type_only_parameter_upload",
+      "forward_input_exports",
+      "rodinia_hotspot_recurrence",
+      "implicit_host_cast_and_required_device_cast"
+    ],
+    "results": []
+  }
+}
