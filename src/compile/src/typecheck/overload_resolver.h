@@ -118,6 +118,11 @@ struct ResolveEnv {
     const camel::compile::Template *(*templateOf)(void *context, const gct::Node *function) =
         nullptr;
     void *templateContext = nullptr;
+    /// The record of a node the check has written, including a record still in the checker's
+    /// private overlay for a body checked on demand. Null in a caller that keeps no overlay; the
+    /// body reader then reads the owning tree's records.
+    const gct::TypedTree::TypedNode *(*recordOf)(void *context, const gct::Node *node) = nullptr;
+    void *recordContext                                                                = nullptr;
     /// The use site is inside the body of a generic instance: the modules that declare the
     /// argument types contribute their operator overloads to an operator site's candidate set.
     bool declaringModules = false;

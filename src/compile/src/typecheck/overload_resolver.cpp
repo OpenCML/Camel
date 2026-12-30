@@ -455,6 +455,7 @@ std::vector<Candidate> collectCandidatesFromSource(const UseSite &site, const Re
         site.localValueDeclaration != nullptr) {
         Candidate candidate;
         candidate.form       = Candidate::Form::CamelFunction;
+        candidate.localValue = true;
         candidate.node       = site.localValueDeclaration;
         candidate.signature  = site.localValueSignature;
         candidate.module     = env.user;
@@ -549,6 +550,9 @@ struct Fit {
     /// The value position could not be filled: the parameter the declaration leaves without a
     /// default, recorded by the same fit that fills so the report reads it from the record.
     std::optional<gct::TypedTree::ResolutionRecord::FilledDefault> fillRefusal;
+    /// What the condition oracle found wrong with this candidate's `when` condition, when the
+    /// condition is a declaration error rather than one it can decide.
+    gct::TypedTree::ResolutionRecord::ConditionProblem conditionProblem;
 };
 
 enum class ConditionAnswer : std::uint8_t { Holds, Fails, Unknown };
@@ -684,6 +688,12 @@ ConditionAnswer checkWhen(
         return ConditionAnswer::Fails;
     }
     fit.conditionUnknown = true;
+    if (env.conditions != nullptr) {
+        gct::TypedTree::ResolutionRecord::ConditionProblem problem;
+        if (env.conditions->takeConditionProblem(problem)) {
+            fit.conditionProblem = std::move(problem);
+        }
+    }
     return ConditionAnswer::Unknown;
 }
 
@@ -1110,7 +1120,14 @@ bool writtenCompositeTakesPosition(const ArgView &arg, Type *parameter, const Re
         return env.computedLiteralAtPosition != nullptr &&
                env.computedLiteralAtPosition(env.computedLiteralContext, value, parameter);
     }
-    return gct::literalEntersPosition(value, parameter);
+    if (gct::literalEntersPosition(value, parameter)) {
+        return true;
+    }
+    // A resolved literal whose elements need entering (an `int` and a `null` into `(int?)[]`)
+    // does not enter by the shared constant rule alone; the checker's answer for the fill the
+    // build makes covers the element-by-element entrance the build performs.
+    return env.computedLiteralAtPosition != nullptr &&
+           env.computedLiteralAtPosition(env.computedLiteralContext, value, parameter);
 }
 
 // ---- A function value at a bounded position --------------------------------------------------
@@ -1143,11 +1160,11 @@ functionValueFitsPosition(Type *positionType, const ArgView &arg, const ResolveE
     if (value == nullptr || value->resources().mode != sem::ResourceSignature::Mode::Generic) {
         return FunctionValueFit::Conforms;
     }
-    const gct::Node *func = bodyFunctionOf(env.tree, arg.node);
+    const gct::Node *func = bodyFunctionOf(env.tree, arg.node, env.recordOf, env.recordContext);
     if (func == nullptr) {
         return FunctionValueFit::Undecided;
     }
-    BodyReader reader(env.tree);
+    BodyReader reader(env.tree, env.recordOf, env.recordContext);
     if (!reader.read(func)) {
         return FunctionValueFit::Undecided;
     }
@@ -1166,7 +1183,7 @@ functionValueFitsPosition(Type *positionType, const ArgView &arg, const ResolveE
 
 Fit fitCall(
     const UseSite &inputSite, const Candidate &candidate, const ResolveEnv &env,
-    bool rangesEnter = true, bool positionsArguments = false) {
+    bool rangesEnter = true, bool positionsArguments = false, bool soleCandidate = false) {
     Fit fit;
     fit.generic = candidate.isGeneric();
     // The three fitting rules besides plain type compatibility, stated here once by rule and
@@ -1399,8 +1416,17 @@ Fit fitCall(
     const auto completeNormDefaults = [&]() -> bool {
         const bool nativeForm = candidate.native || candidate.nativeRule != nullptr;
         if (!nativeForm) {
-            if (candidate.defaults != nullptr && !candidate.defaults->norm.empty()) {
-                fit.state = Fit::State::Undecided;
+            // A short call of a declaration the builder completes is left undecided only where
+            // every missing fixed position actually writes a default. A missing required
+            // position is the ordinary no-match, decided here.
+            if (candidate.defaults != nullptr) {
+                bool everyMissingDefaulted = candidate.defaults->norm.size() >= fixedNorm;
+                for (size_t i = site.normArgs.size(); everyMissingDefaulted && i < fixedNorm; ++i) {
+                    everyMissingDefaulted = candidate.defaults->norm[i].expr != nullptr;
+                }
+                if (everyMissingDefaulted) {
+                    fit.state = Fit::State::Undecided;
+                }
             }
             return false;
         }
@@ -1866,7 +1892,7 @@ Fit fitCall(
         for (size_t i = 0; i < normCount; ++i) {
             const ArgView &arg = site.normArgs[i];
             if (!arg.fromDefault && arg.type == nullptr && !deferredLambdaArgument(arg, env) &&
-                !atPosition(i)) {
+                !atPosition(i) && !soleCandidate) {
                 fit.bindings.clear();
                 fit.state = Fit::State::Undecided;
                 return fit;
@@ -3469,7 +3495,8 @@ Resolution resolveStage(
                 env,
                 rangesEnter,
                 positionsArguments && candidate.form == Candidate::Form::CamelFunction &&
-                    !candidate.isGeneric() && !candidate.decorated);
+                    !candidate.isGeneric() && !candidate.decorated,
+                resolution.candidates.size() == 1);
         }
         if (fit.conditionFailed) {
             const std::string text = fit.conditionText.empty() && candidate.when != nullptr
@@ -3950,6 +3977,22 @@ Resolution resolveStage(
         resolution.status = Resolution::Status::NoMatch;
     } else if (logical.empty() && !resolution.unmetConditions.empty()) {
         resolution.status = Resolution::Status::UnmetCondition;
+    }
+    if (logical.empty() && effectiveSite.kind == UseSiteKind::Call && !effectiveSite.operatorSite) {
+        // A condition the checker read and found to be a declaration error (not a bool, an
+        // ordinary name, a runtime value) is the call's answer when no candidate applies: the
+        // record names the declaration, the outcome, the subject, the detail and the condition
+        // node, so the builder only reports it. An undecided candidate for another reason keeps
+        // the call Undecided for the stages that can decide it. Operators and value sites keep
+        // their own selection paths.
+        for (const size_t index : resolution.undecided) {
+            if (fits[index].conditionProblem.kind !=
+                gct::TypedTree::ResolutionRecord::ConditionProblem::Kind::None) {
+                resolution.conditionProblem = fits[index].conditionProblem;
+                resolution.status           = Resolution::Status::ConditionError;
+                break;
+            }
+        }
     }
 
     if (resolution.selected >= 0) {

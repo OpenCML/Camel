@@ -215,6 +215,10 @@ struct Candidate {
     bool genericTemplate = false;
     bool decorated       = false;
     bool native          = false;
+    /// The one function a function-typed local value carries, read from the binding the callee
+    /// names (`UseSite.localValueSignature`): the call is recorded as through-value, not as a
+    /// declaration under the written name.
+    bool localValue      = false;
     bool restParams      = false;
     bool withRest        = false;
     std::vector<std::string> headParams;
@@ -238,8 +242,12 @@ struct Resolution {
         Ambiguous,      // more than one candidate applies
         UnmetCondition, // candidates apply on types but every `when` condition fails
         Undecided,      // candidates need a stage this one does not have (S3, generics, guards)
+        ConditionError, // a candidate's `when` condition is a declaration error
     };
     Status status = Status::NoMatch;
+    /// The condition problem of a candidate when status is ConditionError: the checker read the
+    /// condition, recorded its outcome and the condition node, and the builder only reports it.
+    gct::TypedTree::ResolutionRecord::ConditionProblem conditionProblem;
     std::vector<Candidate> candidates; // collection order
     /// Conditions that held and failed (S4 wording): the candidate the report names and the
     /// condition it wrote, as two fields so no consumer parses display text.

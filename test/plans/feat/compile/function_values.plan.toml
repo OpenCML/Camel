@@ -207,6 +207,14 @@ expect_output_not_contains = ["Camel Invariant Violation", "Guarantee", "never p
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
 [[tests]]
+name = "with_parameter_function_value"
+desc = "A `with` parameter whose function type is concrete is called through its value: the checker selects the one function the binding carries and records the call, and the build reads that record."
+case = "../../../cases/compile/function_values/with_parameter_function_value.cml"
+backends = ["nvm", "fvm"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "2\n12\n"
+
+[[tests]]
 name = "operator_name_has_a_graph"
 desc = "A name bound to an operator holds the operator's function value: `let p = len` binds it and `p('abc')` calls it, and the graph the value path built is printed by `std::gir`."
 case = "../../../cases/compile/function_values/operator_name_has_a_graph.cml"
