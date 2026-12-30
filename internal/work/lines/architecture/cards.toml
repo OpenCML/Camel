@@ -32,8 +32,8 @@ done = "四例四后端与逐行结果一致；既有拒绝文本按新行为更
 
 [[card]]
 id = "C-1216-1273"
-do = "grad(vmap(f))/vmap(grad(f)) 的 f 带收集循环：jvp 后循环状态成对（值+切向）、多收集槽；现 loop_to_each 提升拒绝。含：循环状态里带不动的成员（整数数组）——autodiff.int_array_state_last 本该算 6.0（i 终值 4、len 2）、现 jvp 点名拒绝；做成后该用例改核对数字。两例各出正确值。"
-done = "两例（带循环）出正确值；int_array_state_last 改为核对数字 6.0；规则 29 单列；-Changed NEW 0；树净/底/尖/merge-tree。"
+do = "grad(vmap(f))/vmap(grad(f)) 的 f 带收集循环：jvp 后循环状态成对（值+切向）、多收集槽；现 loop_to_each 提升拒绝。含：循环状态里带不动的成员（整数数组）——autodiff.int_array_state_last 应得 6（i 终值 4、len 2）、现 jvp 点名拒绝；做成后该用例改核数字、以中心差分为准（说明里不写死数）。两例各出正确值。"
+done = "两例（带循环）出正确值；int_array_state_last 改以中心差分为准核对数字（不写死数）；规则 29 单列；-Changed NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1286"
