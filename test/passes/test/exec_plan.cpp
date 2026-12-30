@@ -20,6 +20,7 @@
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph_walk.h"
+#include "camel/runtime/program.h"
 
 const Function *ExecPlanTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;

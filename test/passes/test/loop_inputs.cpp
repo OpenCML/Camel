@@ -12,6 +12,7 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/loop.h"
 #include "camel/graph/oper_shape.h"
+#include "camel/runtime/program.h"
 
 #include <format>
 #include <string_view>

@@ -12,7 +12,7 @@ amespace camel::execute\, where a
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/range.h"
 #include "camel/execute/pass/base.h"

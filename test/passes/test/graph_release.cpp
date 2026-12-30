@@ -21,6 +21,7 @@
 #include "camel/core/mm.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/program.h"
 
 using camel::passes::test::anchorNode;
 using camel::passes::test::blankNode;

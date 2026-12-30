@@ -74,7 +74,7 @@
 #pragma once
 
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <cstdint>
 

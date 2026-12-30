@@ -13,6 +13,7 @@
 
 #include "../attrs.h"
 #include "../kernels/elementwise.h"
+#include "camel/core/context/context.h"
 #include "catalog.h"
 #include "cost.h"
 #include "support.h"

@@ -13,6 +13,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/program.h"
 
 #include <exception>
 

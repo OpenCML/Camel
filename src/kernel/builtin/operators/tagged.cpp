@@ -13,7 +13,7 @@
  */
 
 #include "tagged.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/struct.h"

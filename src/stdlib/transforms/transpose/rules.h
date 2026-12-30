@@ -14,7 +14,7 @@
 
 #include "rule_expand.h"
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/forward.h"
 #include "camel/core/type/base.h"
 #include "camel/graph/graph_view.h"

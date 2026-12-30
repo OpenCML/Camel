@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "program_index.h"
+#include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/node_step.h"
 #include "camel/graph/graph_view.h"
@@ -1151,6 +1152,37 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
     }
     return *graphs_.emplace(g, std::move(info)).first->second;
 }
+
+namespace pairing {
+
+GraphHandle
+graphOf(const camel::core::context::context_ptr_t &ctx, const camel::graph::GraphView *view) {
+    if (ctx == nullptr || view == nullptr) {
+        return nullptr;
+    }
+    if (const camel::runtime::Program *program = ctx->entryProgram()) {
+        for (GraphHandle graph : program->graphs()) {
+            if (graph != nullptr && &graph->view() == view) {
+                return graph;
+            }
+        }
+    }
+    GraphHandle found = nullptr;
+    ctx->forEachRuntimeProgram([&](const camel::runtime::Program &program) {
+        if (found != nullptr) {
+            return;
+        }
+        for (GraphHandle graph : program.graphs()) {
+            if (graph != nullptr && &graph->view() == view) {
+                found = graph;
+                return;
+            }
+        }
+    });
+    return found;
+}
+
+} // namespace pairing
 
 } // namespace debugger::core
 

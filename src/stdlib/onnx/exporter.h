@@ -27,7 +27,7 @@
 
 #include "proto/onnx_writer.h"
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/type/base.h"
 
 #include <span>

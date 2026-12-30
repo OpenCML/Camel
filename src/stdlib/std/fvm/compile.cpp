@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "compile.h"
+#include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/error/runtime.h"
@@ -19,6 +20,7 @@
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "inline_operators_registry.h"
 #include "runtime/graph_build.h"

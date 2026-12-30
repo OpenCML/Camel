@@ -36,6 +36,7 @@
 #include "camel/compile/cache/unit_origins.h"
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gir/static_function.h"
+#include "camel/core/context/context.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/primary.h"

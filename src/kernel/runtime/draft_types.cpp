@@ -18,6 +18,7 @@
 #include "camel/runtime/node_operator.h"
 
 #include "camel/graph/graph_view.h"
+#include "camel/runtime/program.h"
 
 #include <algorithm>
 #include <functional>

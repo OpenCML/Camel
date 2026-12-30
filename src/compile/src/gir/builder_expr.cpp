@@ -13,6 +13,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "camel/core/context/context.h"
 #include "camel/core/trace.h"
 #include <format>
 

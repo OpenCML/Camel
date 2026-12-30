@@ -10,6 +10,7 @@
 #include <exception>
 
 #include "camel/compile/semantic_recorder.h"
+#include "camel/core/context/context.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/composite/tuple.h"

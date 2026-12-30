@@ -10,7 +10,7 @@
  */
 
 #include "collection.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/rtdata/collection.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/tagged.h"

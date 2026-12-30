@@ -24,6 +24,7 @@
  */
 
 #include "camel/execute/pass/registration.h"
+#include "camel/runtime/program.h"
 
 #include "fastvm.h"
 #include "src/stdlib/std/nvm/nodevm.h"

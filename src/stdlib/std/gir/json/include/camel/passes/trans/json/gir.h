@@ -6,7 +6,7 @@
 #pragma once
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/runtime_trans.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 #include <string>
 
 /// What a JSON GIR document is: the display document every reader has seen since version 1, or

@@ -14,7 +14,7 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/error/fault_state.h"
 #include "camel/core/error/runtime.h"
@@ -24,7 +24,7 @@
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <cstdint>
 #include <exception>
@@ -306,21 +306,9 @@ inline void recordFrameFault(
 
 /// The site of a fault raised at `node`: the graph the node belongs to, and the node's own origin
 /// (the position every backend reports). `depth` is the activation depth at the fault.
-inline camel::core::error::ExecutionSite makeNodeFaultSite(
+camel::core::error::ExecutionSite makeNodeFaultSite(
     camel::core::context::Context *context, camel::runtime::GCGraph *graph,
-    camel::runtime::gc_node_ref_t node, size_t depth) {
-    auto sourceContext = context != nullptr ? context->sourceContext() : nullptr;
-    camel::core::error::ExecutionSite site =
-        camel::core::error::makeGraphExecutionSite(sourceContext, graph, depth);
-    site.kind = camel::core::error::ExecutionSiteKind::Node;
-    if (graph != nullptr && node != camel::runtime::kInvalidNodeRef) {
-        const uint64_t origin = graph->nodeOrigin(node);
-        if (origin != 0) {
-            site.cachedOrigin = origin;
-        }
-    }
-    return site;
-}
+    camel::runtime::gc_node_ref_t node, size_t depth);
 
 /// The fault the activation hands on: the first in the canonical order (9.5) of its graph. The
 /// records are the faults actually produced, not the nodes skipped because they depended on one;

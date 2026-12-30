@@ -6,12 +6,14 @@
 // Before any header that defines or undefines the C macro EOF that nlohmann/json uses.
 #include "nlohmann/json.hpp"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/execute/entry_args.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/snapshot.h"
 #include "camel/parse/entry.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/utils/log.h"
 #include "compile.h"

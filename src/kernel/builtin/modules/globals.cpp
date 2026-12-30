@@ -13,7 +13,7 @@
 #include "builtin/operators/struct.h"
 #include "builtin/operators/tagged.h"
 #include "builtin/operators/tangent_spaces.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/rtdata/axis.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/slice.h"

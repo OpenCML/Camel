@@ -3,6 +3,7 @@
 
 #include "camel/compile/cache/unit_body_load.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/stable.h"
 #include "camel/runtime/env_table.h"

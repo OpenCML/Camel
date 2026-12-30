@@ -19,6 +19,7 @@
 
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 
 #include <ostream>
 

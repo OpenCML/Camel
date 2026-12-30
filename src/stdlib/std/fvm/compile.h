@@ -4,7 +4,7 @@
 #pragma once
 
 #include "bytecode.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/source/ids.h"
 #include "camel/runtime/graph.h"
 #include "optimize.h"

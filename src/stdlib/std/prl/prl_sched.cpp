@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "prl_sched.h"
+#include "camel/core/context/context.h"
 #include "camel/execute/fork_points.h"
 #include "camel/execute/function_call.h"
 #include "camel/execute/loop_frame.h"
@@ -34,6 +35,7 @@
 #include "camel/runtime/call_handoff.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 #include "nodevm.h"
@@ -62,6 +64,12 @@ using namespace camel::core::rtdata;
 using namespace camel::core::type;
 using camel::core::OperatorTable;
 namespace oper = camel::core::oper;
+
+size_t PrlSchedPass::workerCount(const ctx::context_ptr_t &ctx, size_t requested) {
+    const size_t permitted = std::max<size_t>(1, ctx::hardwareThreadCount());
+    const size_t wanted    = requested != 0 ? requested : (ctx ? ctx->threadLimit() : permitted);
+    return std::min(std::max<size_t>(1, wanted), permitted);
+}
 
 namespace {
 

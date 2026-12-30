@@ -19,7 +19,6 @@
 
 #include "camel/passes/test/indirect_entry.h"
 
-#include "camel/core/context/context.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"

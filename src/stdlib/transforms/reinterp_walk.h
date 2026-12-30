@@ -33,7 +33,7 @@
 #include "camel/graph/graph_view.h"
 #include "walk_stop.h"
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/forward.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/source/ids.h"

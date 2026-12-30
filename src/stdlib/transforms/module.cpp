@@ -7,6 +7,7 @@
 
 #include "module.h"
 
+#include "camel/core/context/context.h"
 #include "camel/runtime/node_operator_view.h"
 #include "first_with_as_param_operator.h"
 #include "jvp.h"
@@ -33,7 +34,6 @@
 
 #include <array>
 #include "camel/runtime/graph_txn.h"
-#include "camel/runtime/program.h"
 
 #include "registrations.gen.h"
 #include <algorithm>

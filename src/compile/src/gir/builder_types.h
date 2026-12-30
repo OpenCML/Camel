@@ -21,7 +21,7 @@
 #include <unordered_map>
 
 #include "camel/common/scope.h"
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/error/abort.h"
 #include "camel/core/module/module.h"
 #include "camel/core/ref.h"

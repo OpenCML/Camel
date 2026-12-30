@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/module/source_loader.h"
 
 namespace camel::execute::detail {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "graphviz.h"
+#include "camel/core/context/context.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/symbol.h"
@@ -20,6 +21,7 @@
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_roles.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"

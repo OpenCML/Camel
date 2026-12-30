@@ -4,6 +4,7 @@
 // Choosing and landing a writing: the cost models, `extract`, and the classes a dump draws.
 
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/writings.h"
 #include "writings_internal.h"

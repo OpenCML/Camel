@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/exec/stream_activity.h"
@@ -419,11 +420,7 @@ class PrlSchedPass : public RuntimeGraphSchedulePass {
     ///   it. Worker stacks are sized by `BigStackThread` (`work_pool.cpp`); an idle worker sleeps
     ///   after a burst of four, so it no longer spends the run's wall time stealing from the core
     ///   the serial part is on.
-    static size_t workerCount(const ctx::context_ptr_t &ctx, size_t requested) {
-        const size_t permitted = std::max<size_t>(1, ctx::hardwareThreadCount());
-        const size_t wanted = requested != 0 ? requested : (ctx ? ctx->threadLimit() : permitted);
-        return std::min(std::max<size_t>(1, wanted), permitted);
-    }
+    static size_t workerCount(const ctx::context_ptr_t &ctx, size_t requested);
 
     std::mutex freedMutex_;
     std::unique_ptr<camel::runtime::FreedGraphWatch> freedGraphs_;

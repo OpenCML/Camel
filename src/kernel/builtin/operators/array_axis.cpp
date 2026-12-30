@@ -28,7 +28,7 @@
 
 #include "array.h"
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/math/mean.h"
 #include "camel/core/math/minmax.h"

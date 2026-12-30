@@ -7,6 +7,7 @@
 
 #include "profile.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/effect_trace.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator_table.h"
@@ -18,6 +19,7 @@
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/loop.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
 #include <format>

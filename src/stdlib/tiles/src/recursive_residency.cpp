@@ -5,11 +5,13 @@
 
 #include "tiles/internal/resident_capture.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/mm/gen.h"
 #include "camel/graph/graph_view.h"
 #include "camel/passes/opt/inline.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/frozen_resource_owner.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
 #include "tiles/device.h"
 #include "tiles/internal/closure_targets.h"

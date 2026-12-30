@@ -21,6 +21,7 @@
 
 #include "proof.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator.h"

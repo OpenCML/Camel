@@ -14,6 +14,7 @@
  */
 
 #include "camel/runtime/retype.h"
+#include "camel/runtime/program.h"
 
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
@@ -26,7 +27,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <algorithm>
 #include <format>

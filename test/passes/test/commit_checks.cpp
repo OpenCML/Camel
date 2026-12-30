@@ -32,6 +32,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/type_agreement.h"

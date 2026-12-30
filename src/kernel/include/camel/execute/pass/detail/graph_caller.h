@@ -18,10 +18,10 @@
 // driver that dispatches a pipeline word) can include it: the declaration is the interface, and
 // src/kernel/execute/ keeps an include shim under the old name so nothing else moves.
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/slot.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <span>
 

@@ -3,11 +3,13 @@
 
 #include "cpp_export.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/source/manager.h"
 #include "camel/execute/entry_args.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/node_kind.h"
+#include "camel/runtime/program.h"
 
 namespace {
 

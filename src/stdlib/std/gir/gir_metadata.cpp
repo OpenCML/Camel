@@ -8,6 +8,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
 #include <format>
 #include <sstream>

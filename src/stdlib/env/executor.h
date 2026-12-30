@@ -3,6 +3,6 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/execute/executor.h"
 executor_ptr_t createEnvExecutor(camel::core::context::context_ptr_t ctx);

@@ -13,7 +13,6 @@
 
 #include <memory>
 
-#include "camel/core/context/context.h"
 #include "camel/core/exec/stream_activity.h"
 #include "camel/core/slot.h"
 

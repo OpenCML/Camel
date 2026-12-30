@@ -3,6 +3,7 @@
 
 // The fork-group write proof: see plan_fork_writes.h.
 
+#include "camel/core/context/context.h"
 #include "camel/passes/test/plan_fork_writes.h"
 
 #include "camel/core/operator_table.h"
@@ -10,6 +11,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
 #include <cstdint>

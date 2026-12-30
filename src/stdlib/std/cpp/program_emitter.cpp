@@ -5,6 +5,7 @@
 
 #include "export_wrappers.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/module/module.h"
 #include "camel/core/numeric_convert.h"
@@ -17,6 +18,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 

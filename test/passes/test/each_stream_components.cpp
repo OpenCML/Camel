@@ -21,6 +21,7 @@
 #include "camel/passes/test/anchor.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 
 #include <cstdint>
 #include <exception>

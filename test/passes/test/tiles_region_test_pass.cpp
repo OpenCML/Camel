@@ -3,6 +3,7 @@
 
 // Test region rewriting through ordinary CPU calls and explicit GPU execution.
 
+#include "camel/core/context/context.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"

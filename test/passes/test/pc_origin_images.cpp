@@ -36,6 +36,7 @@
 #include "camel/core/source/manager.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
 #include "fvm/fastvm.h"

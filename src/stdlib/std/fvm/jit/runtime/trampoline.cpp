@@ -13,6 +13,7 @@
 
 #include "../../bytecode_semantics.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/rtdata.h"
 #include "camel/runtime/formal_slot.h"

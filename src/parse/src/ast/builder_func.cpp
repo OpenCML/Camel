@@ -6,6 +6,7 @@
 // indices and the paired slot `a: T` / `a = v` inside them.
 
 #include "builder_internal.h"
+#include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
 
 namespace {

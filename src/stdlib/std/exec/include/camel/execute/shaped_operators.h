@@ -43,7 +43,7 @@
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 
 #include <string_view>
 

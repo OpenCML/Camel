@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/operator.h"
 #include "camel/core/type.h"
@@ -111,7 +111,7 @@ using executor_ptr_t = std::shared_ptr<Executor>;
         ::setInstalledExecutorFactory(                                                             \
             protocol,                                                                              \
             make,                                                                                  \
-            ctx ? ctx->loadingModuleName() : ::std::string());                                     \
+            ::camel::core::context::loadingModuleName(ctx.get()));                                 \
     }                                                                                              \
     }
 
@@ -153,8 +153,7 @@ class ExecutorManager {
     // not own it: an owning one would keep the context alive through the context's own member. As
     // in Module, the conversion belongs in the constructor rather than at the construction site,
     // which is Context::create alone.
-    ExecutorManager(camel::core::context::context_ptr_t ctx)
-        : context_(ctx ? ctx->handle() : camel::core::context::context_ptr_t{}) {};
+    ExecutorManager(camel::core::context::context_ptr_t ctx);
     ~ExecutorManager() = default;
 
     std::optional<operator_t> find(const std::string &uri) const;

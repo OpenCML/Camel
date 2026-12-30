@@ -16,6 +16,7 @@
 #include "camel/graph/walk.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 
 #include <cstdint>

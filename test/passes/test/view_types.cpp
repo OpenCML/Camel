@@ -38,6 +38,7 @@
 #include "camel/graph/callee_graph_of.h"
 #include "camel/graph/draft_view.h"
 #include "camel/graph/gc_graph_view.h"
+#include "camel/runtime/program.h"
 
 #include <string>
 

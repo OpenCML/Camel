@@ -17,7 +17,6 @@
 
 #pragma once
 
-#include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/writings.h"
 

@@ -13,7 +13,6 @@
 #include "camel/core/type/base.h"
 #include "camel/facts/facts.h"
 #include "camel/runtime/core_facts.h"
-#include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
 
 #include <algorithm>

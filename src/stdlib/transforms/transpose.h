@@ -21,7 +21,7 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
+#include "camel/core/context/context_fwd.h"
 #include "camel/core/forward.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/graph.h"

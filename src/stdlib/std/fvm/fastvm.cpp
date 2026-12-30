@@ -3,6 +3,7 @@
 
 #include "fastvm.h"
 #include "camel/core/arrival_table.h"
+#include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/module/module.h"
@@ -3380,3 +3381,23 @@ CAMEL_PASS_KERNEL(
         pass->setVirtualClock(args.getString("clock") == "virtual");
         return pass;
     });
+
+namespace camel::execute {
+
+camel::core::error::ExecutionSite makeNodeFaultSite(
+    camel::core::context::Context *context, camel::runtime::GCGraph *graph,
+    camel::runtime::gc_node_ref_t node, size_t depth) {
+    auto sourceContext = context != nullptr ? context->sourceContext() : nullptr;
+    camel::core::error::ExecutionSite site =
+        camel::core::error::makeGraphExecutionSite(sourceContext, graph, depth);
+    site.kind = camel::core::error::ExecutionSiteKind::Node;
+    if (graph != nullptr && node != camel::runtime::kInvalidNodeRef) {
+        const uint64_t origin = graph->nodeOrigin(node);
+        if (origin != 0) {
+            site.cachedOrigin = origin;
+        }
+    }
+    return site;
+}
+
+} // namespace camel::execute

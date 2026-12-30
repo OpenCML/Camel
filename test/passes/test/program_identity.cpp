@@ -56,6 +56,7 @@
  *        reading is one about a real graph and not about an empty one.
  */
 
+#include "camel/core/context/context.h"
 #include "camel/passes/test/program_identity.h"
 
 #include "camel/execute/pass/registration.h"
@@ -63,6 +64,7 @@
 #include "camel/graph/callee_graph_of.h"
 #include "camel/graph/gc_graph_view.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program.h"
 
 #include <algorithm>
 #include <atomic>

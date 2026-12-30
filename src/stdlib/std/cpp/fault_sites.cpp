@@ -3,6 +3,7 @@
 
 #include "fault_sites.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/render.h"
 #include "camel/core/source/manager.h"

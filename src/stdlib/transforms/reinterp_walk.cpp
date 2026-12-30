@@ -9,6 +9,7 @@
 #include "camel/runtime/node_operator_view.h"
 #include "node_order.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
@@ -16,6 +17,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/program.h"
 
 #include <algorithm>
 #include <span>

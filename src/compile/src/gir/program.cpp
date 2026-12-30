@@ -31,6 +31,7 @@
 #include "builder_support.h"
 
 #include "camel/compile/gir/ruleset_tag.h"
+#include "camel/core/context/context.h"
 #include "camel/core/mm.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"

@@ -11,6 +11,7 @@
 #include "camel/execute/function_call.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/program.h"
 #include <array>
 #include <stdexcept>
 

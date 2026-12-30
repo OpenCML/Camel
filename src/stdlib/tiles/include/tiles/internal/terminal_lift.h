@@ -8,8 +8,8 @@
 
 #pragma once
 
-#include "camel/core/context/context.h"
-#include "camel/runtime/program.h"
+#include "camel/core/context/context_fwd.h"
+#include "camel/runtime/program_fwd.h"
 
 namespace camel::tiles {
 

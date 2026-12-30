@@ -16,6 +16,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "camel/core/context/context.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/typecall.h"
 #include "camel/utils/str.h"

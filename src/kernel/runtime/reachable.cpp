@@ -11,6 +11,7 @@
  */
 
 #include "camel/runtime/reachable.h"
+#include "camel/runtime/program.h"
 
 #include "camel/core/rtdata/func.h"
 #include "camel/core/symbol.h"

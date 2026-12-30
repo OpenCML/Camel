@@ -11,6 +11,7 @@
 #include "camel/core/resource_semantics.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/resources.h"
 #include "camel/runtime/frozen_resource_owner.h"
 

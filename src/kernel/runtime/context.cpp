@@ -1672,4 +1672,12 @@ Context::LoadingModuleScope::~LoadingModuleScope() {
     context_.loadingModuleName_ = std::move(previous_);
 }
 
+std::string loadingModuleName(const Context *context) {
+    return context != nullptr ? context->loadingModuleName() : std::string();
+}
+
+FrameActivities *frameActivities(const context_ptr_t &context) {
+    return context != nullptr ? &context->frameActivities() : nullptr;
+}
+
 } // namespace camel::core::context

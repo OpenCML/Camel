@@ -17,6 +17,7 @@
  * The regions mean nothing to the back ends yet; the program runs on as before.
  */
 
+#include "camel/core/context/context.h"
 #include "camel/passes/test/regions.h"
 
 #include "camel/core/type/base.h"
@@ -35,6 +36,7 @@
 #include <string_view>
 #include <vector>
 #include "camel/core/operator_names.h"
+#include "camel/runtime/program.h"
 
 const Function *RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;

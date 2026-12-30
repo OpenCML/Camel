@@ -6,7 +6,7 @@
 #pragma once
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/program.h"
+#include "camel/runtime/program_fwd.h"
 #include <string>
 #include <string_view>
 namespace camel::passes::gir {

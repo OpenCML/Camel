@@ -3,6 +3,7 @@
 
 #include "camel/execute/pass.h"
 #include "camel/common/scope.h"
+#include "camel/core/context/context.h"
 #include "camel/core/context/frame_activities.h"
 #include "camel/core/debug_breakpoint.h"
 #include "camel/core/error/diagnostics.h"
@@ -29,6 +30,7 @@
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_limits.h"
+#include "camel/runtime/program.h"
 #include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/resources.h"

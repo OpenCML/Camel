@@ -32,6 +32,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/graph_txn.h"
+#include "camel/runtime/program.h"
 
 #include <format>
 #include <memory>

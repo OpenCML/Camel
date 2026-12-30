@@ -11,6 +11,7 @@
 
 #include "camel/compile/gct/function_condition.h"
 #include "camel/compile/semantic_recorder.h"
+#include "camel/core/context/context.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/data/composite/tuple.h"
@@ -58,6 +59,13 @@ namespace camel::compile::gct {
 // `Type` is.
 namespace sem = camel::core::sem;
 namespace res = camel::core::sem::resource;
+
+Builder::Builder(
+    const camel::core::context::context_ptr_t &context,
+    const camel::core::module::module_ptr_t &module)
+    : context_(camel::core::context::Context::handleOf(context)), module_(module) {
+    typeScope_ = std::make_shared<Scope<Reference, Type *>>();
+}
 
 Reference defaultImportNamespace(const std::string &path);
 
