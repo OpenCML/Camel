@@ -36,6 +36,31 @@ export function debuggerPath() {
     return path.join(home, 'bin', exe)
 }
 
+/**
+ * The cache arguments a debugger started here gets: `--cache-dir <scratch>` for the directory the
+ * plan runner hands every case in `CAMEL_TEST_TMPDIR`, which is the cache root it names for a
+ * `camel` entry. The debugger's runs are started by the test itself, so the same root is named
+ * here: without it the module cache is written to `__cmc__` beside the fixture sources in the
+ * checkout, where a later case in the same run that starts with a cache of its own reads it as a
+ * hit. The debugger hands the switches on to the worker and adapter processes it spawns. A caller
+ * that names a cache switch keeps its own choice (`cli_session`, `dap_frames` and `index_lookup`
+ * ask for `--no-cache`), and `cache: 'source'` asks for the debugger's own default, the cache
+ * beside the program's sources (`dap_cache_origins` compares a cold session with a hot one reading
+ * that cache). A run by hand, with no variable, is left as it was.
+ */
+function cacheArguments(options) {
+    if (options.cache === 'source') {
+        return []
+    }
+    const args = options.args || []
+    const switches = ['--no-cache', '--cache-dir', '--cache-root-only']
+    if (args.some((word) => switches.includes(word) || word.startsWith('--cache-dir='))) {
+        return []
+    }
+    const root = process.env.CAMEL_TEST_TMPDIR
+    return root ? ['--cache-dir', root] : []
+}
+
 /** The absolute path of a fixture program. */
 export function fixture(name) {
     return path.join(FIXTURES, name)
@@ -186,7 +211,8 @@ export class Gateway {
         const gw = new Gateway()
         gw.port = await freePortPair()
         gw.output = ''
-        gw.proc = spawn(debuggerPath(), ['--serve', String(gw.port), ...(options.args || [])], {
+        const args = ['--serve', String(gw.port), ...cacheArguments(options), ...(options.args || [])]
+        gw.proc = spawn(debuggerPath(), args, {
             stdio: ['ignore', 'pipe', 'pipe'],
             env: { ...process.env, ...(options.env || {}) },
         })
@@ -243,7 +269,8 @@ export class DapClient {
     static async start(options = {}) {
         const dap = new DapClient()
         dap.output = '' // what the adapter wrote to its standard error (it should write nothing)
-        dap.proc = spawn(debuggerPath(), ['--dap', ...(options.args || [])], {
+        const args = ['--dap', ...cacheArguments(options), ...(options.args || [])]
+        dap.proc = spawn(debuggerPath(), args, {
             stdio: ['pipe', 'pipe', 'pipe'],
             env: { ...process.env, ...(options.env || {}) },
             cwd: options.cwd,
@@ -574,7 +601,8 @@ export class ReplClient {
     static async start(options = {}) {
         const repl = new ReplClient()
         repl.output = ''
-        repl.proc = spawn(debuggerPath(), options.args || [], {
+        const args = [...cacheArguments(options), ...(options.args || [])]
+        repl.proc = spawn(debuggerPath(), args, {
             stdio: ['pipe', 'pipe', 'pipe'],
             env: { ...process.env, ...(options.env || {}) },
             cwd: options.cwd,

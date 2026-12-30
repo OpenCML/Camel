@@ -275,6 +275,22 @@ def run(cmd, timeout, env=None, cwd=ROOT):
     return code, text(out), text(err), time.monotonic() - started
 
 
+def cache_arguments(*named):
+    """`--cache-dir <scratch>` for the directory the plan runner hands a case in the environment,
+    or nothing. The runner passes every case a scratch directory in `CAMEL_TEST_TMPDIR` and names it
+    as the cache root of a `camel` entry; a helper that starts Camel itself has to name it too, or
+    the module cache is written to `__cmc__` beside the case sources in the checkout, where the next
+    case in the same run that starts with an empty cache of its own reads it as a hit. `named` are
+    the words the caller already passes (entry arguments, the pass list): one that names a cache
+    switch keeps its own choice. A run by hand, with no variable, is left as it was."""
+    words = [word for group in named for word in group]
+    switches = ("--no-cache", "--cache-dir", "--cache-root-only")
+    if any(word in switches or word.startswith("--cache-dir=") for word in words):
+        return []
+    root = os.environ.get("CAMEL_TEST_TMPDIR")
+    return ["--cache-dir", root] if root else []
+
+
 STDLIB = {}
 
 
@@ -544,8 +560,8 @@ def check_standalone(paths, args):
                "ok": False, "lines": [], "reason": ""}
         # The arguments of a `main` are a run-time thing, so the translation does not see them:
         # the same program is written once, and what changes is what it is handed when it runs.
-        code, out, err, _ = run([CAMEL, program_rel] + args.passes + ["std::cpp", "std::nop"],
-                                args.timeout, env)
+        code, out, err, _ = run([CAMEL] + cache_arguments(args.passes) + [program_rel]
+                                + args.passes + ["std::cpp", "std::nop"], args.timeout, env)
         if code != 0 or "#include" not in out:
             # Why this one has no program is a fact of its own, and the answers are not the same
             # finding: the front end refusing the program (it is not a program, whatever the
@@ -759,7 +775,8 @@ def check(entry, workdir, args):
         # A bridged executable loads the core's libraries before its main function can run.
         env["PATH"] = os.path.join(env["CAMEL_HOME"], "libs") + os.pathsep + env.get("PATH", "")
 
-    code, out, err, _ = run([CAMEL, rel] + args.passes + ["std::cpp", "std::nop"], args.timeout, env)
+    code, out, err, _ = run([CAMEL] + cache_arguments(args.passes) + [rel]
+                            + args.passes + ["std::cpp", "std::nop"], args.timeout, env)
     text = out + "\n" + err
     if code != 0 or "#include" not in out:
         if "TranslationRefused" in text or "refused the graph" in text:
@@ -828,7 +845,8 @@ def check(entry, workdir, args):
     rec["runtime"] = manifest_runtime or artifact
     rec["link_asked"] = True
 
-    fcode, fout, ferr, _ = run([CAMEL] + entry_args + [rel] + args.passes + ["std::fvm"], args.timeout, env)
+    fcode, fout, ferr, _ = run([CAMEL] + cache_arguments(entry_args, args.passes) + entry_args
+                               + [rel] + args.passes + ["std::fvm"], args.timeout, env)
     if fcode is None:
         rec["outcome"] = "not a program"
         rec["detail"] = "std::fvm does not finish within %s s" % args.timeout
@@ -861,11 +879,11 @@ def back_end_run(program, entry_args, args, env, workdir, back_end):
     writes: translated, built, then run -- the same three steps `check` takes."""
     rel = os.path.relpath(program, ROOT).replace("\\", "/")
     if back_end != "std::cpp":
-        code, out, err, _ = run([CAMEL] + entry_args + [rel] + args.passes + [back_end],
-                                args.timeout, env)
+        code, out, err, _ = run([CAMEL] + cache_arguments(entry_args, args.passes) + entry_args
+                                + [rel] + args.passes + [back_end], args.timeout, env)
         return code, (out + ("\n" + err if err.strip() else ""))
-    code, out, err, _ = run([CAMEL] + entry_args + [rel] + args.passes + ["std::cpp", "std::nop"],
-                            args.timeout, env)
+    code, out, err, _ = run([CAMEL] + cache_arguments(entry_args, args.passes) + entry_args
+                            + [rel] + args.passes + ["std::cpp", "std::nop"], args.timeout, env)
     if code != 0 or "#include" not in out:
         return code, (out + err).strip()
     stem = artifact_stem(rel + "".join(" " + a for a in entry_args))
@@ -976,7 +994,8 @@ def check_fault(entry, workdir, args):
         env["PATH"] = os.path.join(env["CAMEL_HOME"], "libs") + os.pathsep + env.get("PATH", "")
     rec = {"program": rel + "".join(" " + a for a in entry_args)}
 
-    code, out, err, _ = run([CAMEL] + entry_args + [rel] + args.passes + ["std::cpp", "std::nop"], args.timeout, env)
+    code, out, err, _ = run([CAMEL] + cache_arguments(entry_args, args.passes) + entry_args
+                            + [rel] + args.passes + ["std::cpp", "std::nop"], args.timeout, env)
     text = out + "\n" + err
     if code != 0 or "#include" not in out:
         # A program the writer does not translate has no fault sentence of its own to compare:
@@ -1010,7 +1029,8 @@ def check_fault(entry, workdir, args):
         rec["detail"] = (errors[0] if errors else (cout + cerr).strip()[-200:])[:300]
         return rec
 
-    fcode, fout, ferr, _ = run([CAMEL] + entry_args + [rel] + args.passes + ["std::fvm"], args.timeout, env)
+    fcode, fout, ferr, _ = run([CAMEL] + cache_arguments(entry_args, args.passes) + entry_args
+                               + [rel] + args.passes + ["std::fvm"], args.timeout, env)
     ccode, xout, xerr, _ = run([target] + entry_args, args.timeout, env)
     ftext, ctext = fout + ferr, xout + xerr
     rec["fvm_exit"], rec["cpp_exit"] = fcode, ccode
