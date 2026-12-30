@@ -100,6 +100,7 @@
 #include "overload_binding.h"
 #include "overload_resolver.h"
 #include "report.h"
+#include "rule_side.h"
 #include "type_oracle.h"
 
 #include <algorithm>
@@ -3261,7 +3262,7 @@ struct TypeChecker::Impl {
             if (statement == nullptr) {
                 continue;
             }
-            if (statement->type() == gct::NodeKind::FUNC && !statement->name().empty()) {
+            if (isLocalFunctionDeclaration(statement)) {
                 continue; // a function declaration is a statement, not a value
             }
             if (statement->type() == gct::NodeKind::EXIT &&
@@ -7671,44 +7672,6 @@ struct TypeChecker::Impl {
         return changed;
     }
 
-    /// The expression a side function hands on: its body, or the tail value of a block, with the
-    /// single-child layers above it stepped through and a `let` name followed to what it bound.
-    /// This is the left side's own expression, as `leftHeadOf` (parse/ast/rule_head.cpp) reads it.
-    const gct::Node *sideResultExpression(const gct::Node *function) const {
-        if (function == nullptr || function->size() < 2 || function->at(1) == nullptr) {
-            return nullptr;
-        }
-        const gct::Node *value = function->at(1);
-        if (value->type() == gct::NodeKind::EXEC) {
-            const gct::Node *tail = nullptr;
-            for (size_t i = value->size(); i > 0; --i) {
-                const gct::Node *statement = value->at(i - 1);
-                if (statement != nullptr && statement->type() == gct::NodeKind::FUNC &&
-                    !statement->name().empty()) {
-                    continue;
-                }
-                tail = statement;
-                break;
-            }
-            if (tail != nullptr && tail->type() == gct::NodeKind::DREF) {
-                const std::string &bound = tail->name();
-                for (size_t i = value->size(); i > 0; --i) {
-                    const gct::Node *statement = value->at(i - 1);
-                    if (statement != nullptr && statement->type() == gct::NodeKind::NREF &&
-                        statement->name() == bound && statement->size() > 0) {
-                        tail = statement->at(0);
-                        break;
-                    }
-                }
-            }
-            value = tail;
-        }
-        while (value != nullptr && value->size() == 1) {
-            value = value->at(0);
-        }
-        return value;
-    }
-
     /// The value an action rule's block answers (graph-editing README 16.1): the new writing of
     /// the matched value, and so a node of its graph. That is the block's result type, and the
     /// check is made here, where the rule is declared, at the answer itself: a value that is not
@@ -7720,29 +7683,10 @@ struct TypeChecker::Impl {
     void checkActionRuleAnswer(
         const gct::Node *right, const std::string &ruleName,
         camel::source::origin_id_t ruleOrigin) {
-        // The right side's body is the block the rule's `edit` holds (a side written as a block is
-        // a `sync` block, parse/ast/builder_rule.cpp#side), so its tail value is the call of the
-        // closure the action block builds; the closure's exit type is the block's value type,
-        // which the side function's open signature leaves unwritten.
-        const gct::Node *value = right != nullptr && right->size() > 1 ? right->at(1) : nullptr;
-        if (value != nullptr && value->type() == gct::NodeKind::EXEC) {
-            const gct::Node *tail = nullptr;
-            for (size_t i = value->size(); i > 0; --i) {
-                const gct::Node *statement = value->at(i - 1);
-                if (statement != nullptr && statement->type() == gct::NodeKind::FUNC &&
-                    !statement->name().empty()) {
-                    continue;
-                }
-                tail = statement;
-                break;
-            }
-            value = tail;
-        }
-        const gct::Node *closure = value != nullptr && value->type() == gct::NodeKind::LINK &&
-                                           value->size() > 0 && value->at(0) != nullptr &&
-                                           value->at(0)->type() == gct::NodeKind::FUNC
-                                       ? value->at(0)
-                                       : nullptr;
+        // The right side's body is the block the rule's `edit` holds, so its tail value is the
+        // call of the closure the action block builds; the closure's exit type is the block's
+        // value type, which the side function's open signature leaves unwritten.
+        const gct::Node *closure = actionRuleClosure(right);
         if (closure == nullptr) {
             return;
         }
@@ -7764,15 +7708,9 @@ struct TypeChecker::Impl {
         if (!nodeType.has_value() || *nodeType == nullptr) {
             return;
         }
-        // The engine reads one tag over the node handle: `Node?`, where a null answer is no
-        // writing, and `Node!`, where an error answer fails. What is left under that one tag must
-        // be the node handle itself.
-        Type *payload = answer;
-        if (auto *nullable = camel::core::type::asNullable(payload); nullable != nullptr) {
-            payload = nullable->payloadType();
-        } else if (auto *fallible = camel::core::type::asFallible(payload); fallible != nullptr) {
-            payload = fallible->payloadType();
-        }
+        // The engine reads one tag over the node handle; what is left under that one tag must be
+        // the node handle itself.
+        Type *payload = actionAnswerPayload(answer);
         if (payload == nullptr || payload->code() == (*nodeType)->code()) {
             return;
         }
@@ -7808,61 +7746,13 @@ struct TypeChecker::Impl {
         if (root == nullptr) {
             return;
         }
-        std::unordered_map<std::string, const gct::Node *> sideFunctions;
-        for (size_t i = 0; i < root->size(); ++i) {
-            const gct::Node *child = root->at(i);
-            if (child != nullptr && child->type() == gct::NodeKind::FUNC &&
-                child->ruleSide() != gct::RuleSide::None) {
-                sideFunctions.emplace(lastSegmentOf(child->name()), child);
-            }
-        }
+        const std::unordered_map<std::string, const gct::Node *> sideFunctions =
+            ruleSideFunctions(root);
         if (sideFunctions.empty()) {
             return;
         }
-        const auto sideOf = [&](const gct::Node *argument) -> const gct::Node * {
-            if (argument == nullptr || (argument->type() != gct::NodeKind::DREF &&
-                                        argument->type() != gct::NodeKind::NREF)) {
-                return nullptr;
-            }
-            const auto found = sideFunctions.find(lastSegmentOf(argument->name()));
-            return found == sideFunctions.end() ? nullptr : found->second;
-        };
-        struct Maker {
-            const gct::Node *node;
-            const gct::Node *left;
-            const gct::Node *right;
-            size_t rightAt;
-        };
-        std::vector<Maker> makers;
-        std::unordered_set<const gct::Node *> seen;
-        const auto scan = [&](auto &&self, const gct::Node *node) -> void {
-            if (node == nullptr) {
-                return;
-            }
-            const gct::Node *leftSide  = nullptr;
-            const gct::Node *rightSide = nullptr;
-            size_t rightAt             = 0;
-            for (size_t i = 1; i < node->size(); ++i) {
-                const gct::Node *side = sideOf(node->at(i));
-                if (side == nullptr) {
-                    continue;
-                }
-                if (side->ruleSide() == gct::RuleSide::Left) {
-                    leftSide = side;
-                } else if (side->ruleSide() == gct::RuleSide::Right) {
-                    rightSide = side;
-                    rightAt   = i;
-                }
-            }
-            if (leftSide != nullptr && rightSide != nullptr && seen.insert(node).second) {
-                makers.push_back(Maker{node, leftSide, rightSide, rightAt});
-            }
-            for (size_t i = 0; i < node->size(); ++i) {
-                self(self, node->at(i));
-            }
-        };
-        scan(scan, root);
-        for (const Maker &maker : makers) {
+        const std::vector<RuleMaker> makers = ruleMakers(root, sideFunctions);
+        for (const RuleMaker &maker : makers) {
             const gct::Node *node   = maker.node;
             const gct::Node *callee = node->size() > 0 ? node->at(0) : nullptr;
             if (callee == nullptr ||
@@ -7878,49 +7768,13 @@ struct TypeChecker::Impl {
                 record != nullptr ? record->selected.nativeUri : std::string();
             const camel::core::type::FunctionType *makerSignature =
                 record != nullptr ? record->selected.signature : nullptr;
-            if (makerUri == camel::core::kRuleGenericOperatorUri) {
+            if (!checkedRuleMaker(makerUri, makerSignature)) {
                 continue;
             }
-            if (!makerUri.empty()) {
-                if (makerUri != camel::core::kRuleOperatorUri &&
-                    makerUri != camel::core::kRuleWhenOperatorUri) {
-                    continue;
-                }
-            } else {
-                // A native declaration's candidate can carry no implementation URI. The two
-                // ordinary makers take their sides and a condition as typed parameters; the
-                // generic maker is the one whose declared tail is a rest parameter.
-                if (makerSignature == nullptr || makerSignature->hasRest()) {
-                    continue;
-                }
-            }
-            // The marker of an action rule is the true bool its maker carries after the sides (and
-            // the condition): its right side is a block over the draft, not a value of the left
-            // type. An action rule refuses type or `with` parameters (`RuleActionUnsupported`), so
-            // it is not a generic instance and reaches no generic maker.
-            bool action = false;
-            for (size_t i = maker.rightAt + 1; i < node->size(); ++i) {
-                const gct::Node *argument = node->at(i);
-                if (argument == nullptr || argument->type() != gct::NodeKind::DATA) {
-                    continue;
-                }
-                if (const auto flag =
-                        std::dynamic_pointer_cast<camel::core::data::PrimaryData<bool>>(
-                            argument->data());
-                    flag != nullptr && flag->data()) {
-                    action = true;
-                    break;
-                }
-            }
-            std::string ruleName;
-            if (const gct::node_ptr_t &nameArgument = node->at(1);
-                nameArgument != nullptr && nameArgument->type() == gct::NodeKind::DATA) {
-                if (const auto text = std::dynamic_pointer_cast<camel::core::data::StringData>(
-                        nameArgument->data());
-                    text != nullptr) {
-                    ruleName = text->data();
-                }
-            }
+            // An action rule refuses type or `with` parameters (`RuleActionUnsupported`), so it is
+            // not a generic instance and reaches no generic maker.
+            const bool action          = ruleActionMarker(node, maker.rightAt);
+            const std::string ruleName = ruleNameOf(node);
             if (action) {
                 checkActionRuleAnswer(maker.right, ruleName, node->origin());
                 continue;
@@ -7953,33 +7807,11 @@ struct TypeChecker::Impl {
             // answers are compared with the parameters and the exit; a body the reader cannot
             // finish, or one that writes a cell, leaves its answer to the graph builder's effect
             // analysis.
-            Type *leftClosed       = leftResult;
-            Type *rightClosed      = rightResult;
-            bool clauseRead        = true;
-            const auto closeClause = [&](const gct::Node *sideFunction,
-                                         Type *result,
-                                         Type *&closed) {
-                const auto *function = camel::core::type::asFunctionType(result);
-                if (function == nullptr || function->resources().mode !=
-                                               camel::core::sem::ResourceSignature::Mode::Generic) {
-                    return;
-                }
-                const gct::Node *expression = sideResultExpression(sideFunction);
-                BodyReader reader(&tree);
-                if (expression == nullptr || expression->type() != gct::NodeKind::FUNC ||
-                    !reader.read(expression) || !reader.complete() || reader.writes()) {
-                    clauseRead = false; // the body's reach is the graph builder's effect analysis
-                    return;
-                }
-                if (FunctionType *written = functionTypeWithResources(function, reader.reached());
-                    written != nullptr) {
-                    closed = written;
-                } else {
-                    clauseRead = false;
-                }
-            };
-            closeClause(maker.left, leftResult, leftClosed);
-            closeClause(maker.right, rightResult, rightClosed);
+            const RuleSideClause leftClause  = closeRuleSideClause(tree, maker.left, leftResult);
+            const RuleSideClause rightClause = closeRuleSideClause(tree, maker.right, rightResult);
+            Type *leftClosed                 = leftClause.closed;
+            Type *rightClosed                = rightClause.closed;
+            const bool clauseRead            = leftClause.read && rightClause.read;
             if (clauseRead) {
                 if (leftClosed->equals(rightClosed)) {
                     continue;
@@ -11239,7 +11071,7 @@ struct TypeChecker::Impl {
         const bool valueDropped  = place.dropped;
         const auto declarationAt = [&](size_t index) {
             const gct::node_ptr_t &child = node->at(index);
-            return child->type() == gct::NodeKind::FUNC && !child->name().empty();
+            return isLocalFunctionDeclaration(child);
         };
         const auto hasValueAfter = [&](size_t index) {
             for (size_t j = index + 1; j < node->size(); ++j) {
@@ -11276,13 +11108,8 @@ struct TypeChecker::Impl {
             (place.expected != nullptr && takesNoValue(place.expected))) {
             blockType = Type::Void();
         } else {
-            for (size_t i = node->size(); i > 0; --i) {
-                const gct::node_ptr_t &statement = node->at(i - 1);
-                if (statement->type() == gct::NodeKind::FUNC && !statement->name().empty()) {
-                    continue; // a function declaration is a statement, not a value
-                }
-                blockType = recordedValueTypeOf(statement);
-                break;
+            if (const gct::node_ptr_t tail = blockTailStatement(node); tail != nullptr) {
+                blockType = recordedValueTypeOf(tail);
             }
         }
         if (blockType != nullptr) {
@@ -12696,8 +12523,7 @@ struct TypeChecker::Impl {
         }
         const auto declarationAt = [&](size_t index) {
             const gct::node_ptr_t &child = root->at(index);
-            return child != nullptr && child->type() == gct::NodeKind::FUNC &&
-                   !child->name().empty();
+            return isLocalFunctionDeclaration(child);
         };
         const auto hasValueAfter = [&](size_t index) {
             for (size_t j = index + 1; j < root->size(); ++j) {
