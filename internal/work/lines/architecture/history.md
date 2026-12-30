@@ -360,3 +360,8 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - 四头读者数（新底→新尖）：`fact_slots.h` 409→3、`frame_layout.h` 464→369、`operator_names.h` 438→145、`operator_table.h` 487→412、`graph.h` 409→409；新头 `graph_flags.h` 296、`graph_refs.h` 333；graph.h 行数 1621→1414（step1..4）、graph.cpp 4920→5084；搬出 inline 体 29 个。改一函数体只重编 1 单元（实测 31.1 s，3 个 CXX 步=2 build_stamp+graph.cpp.o）。
 - 点名（`-Tier fast -Backends fvm,nvm,jit,prl`，run 061318_36796）：smoke.core 4/4、feat.trans 140/141、feat.compile 3893/3904（3 红在 416 表）、feat.autodiff 528/531（3 红在表）四组 passed yes、NEW 0；`-Changed -ChangedBase b45611fff2` 10346 例 34 红全在 416 表、**NEW 0**（run 055122_37680）；process-traces report-only（既有 tree 文字 1096）、plan-fields/ast-hashes 0。
 - 规则 29：未改期望/说明；唯一文字改 `reserved1` 注释（按 D-1231-42）。规则 30：四处定义/头唯一、旧注释删、src/compile 5 行 include 无逻辑变化。merge-tree 对 `06386414d6` rc=0 树 `537ea44caa5a`。**68g 单条起批**。
+
+## 2026-12-31T06:58+08:00 关卡 C-1216-1298（b73b37c168）：落在 b73b37c168（批 68g，合并树 b2d3c2bd82bf）；四头读者 fact_slots 409→3、frame_layout 464→369、operator_names 438→145、operator_table 487→412、graph.h 1414 行；点名四组四后端 passed yes、-Changed 10346 例 NEW 0（对 416 表）；改一函数体只重编 1 单元；规则 29 未改期望、30 旧路清单齐；graph.h 收工。
+
+## 2026-12-31T06:58+08:00 C-1216-1298 落地：批 68g 单条，落点 `b73b37c168`（合并树 `b2d3c2bd82bf`）
+- 1298 卡关；graph.h 收工（D-1231-54）。architecture 空位等堆回落先补 1254（1254 自 1298 落地后仍未做；当前堆 26.5/31.4=84%）。

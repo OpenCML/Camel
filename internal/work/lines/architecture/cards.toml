@@ -30,11 +30,6 @@ do = "vmap keep/提升 超线性复测（1250 timing 前提：keep 256.6/337.4�
 done = "安静宿主复测数字与结论（比值/ms 带枝底与负载）；能定则定，不能定写明还需什么；不整树、不改语义。"
 
 [[card]]
-id = "C-1216-1298"
-do = "graph.h 两笔：① 断 operator_names/operator_table/frame_layout/fact_slots 四 include，缺的 .cpp 补；② 22 冷体回 .cpp，regionPorts/waitInputsOf/syncInputsOf 等逐节点调用者慢则留回 inline；③ 数：近两周改动按函数体/成员声明/记录布局计（graph.h）。"
-done = "改一处函数体只重编 1 单元；增量编译时间前后各报；四 include 断后数字（fact_slots 408→2、frame_layout 463→368、operator_names 437→142、operator_table 486→411）；22 冷体前后；③ 计数；-Changed NEW 0；树净/底/尖/merge-tree；perf.fvm 在测速车道另报。"
-
-[[card]]
 id = "C-1216-1315"
 do = "1273 余段①：vmap 批量规则补 array:sum_f（rulesets/vmap.cml 现只键 tensor:sum；grad(f) 的 sum 经 vmap 提升报 vmap has no rule for array:sum_f）——先做，每段单独交。"
 done = "该拒绝消失、vmap_grad_f_loop 走到下一关（下一关原文报回）；规则 29/30；-Changed 对 416 表 NEW 0；树净/底/尖/merge-tree。"
