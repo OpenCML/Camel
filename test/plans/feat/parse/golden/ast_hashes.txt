@@ -2849,7 +2849,8 @@ fdfc173aa428881a ok test/cases/compile/transforms/jvp_structural_zero_at_the_wid
 afe0c38b1e3918f4 ok test/cases/compile/transforms/jvp_vjp_array_product_cross.cml
 a5c59b296eb5e0fd ok test/cases/compile/transforms/jvp_wrapped_closure.cml
 16726d3b41f3e517 ok test/cases/compile/transforms/jvp_wrapped_closure_captures.cml
-41c90a9ff7627e7c ok test/cases/compile/transforms/jvp_wrapped_closure_sin.cml
+46c7213c9387afc7 ok test/cases/compile/transforms/jvp_wrapped_closure_floor.cml
+abb27c5cb86ce31d ok test/cases/compile/transforms/jvp_wrapped_closure_sin.cml
 c663860c85f0ff59 ok test/cases/compile/transforms/last_read_answers_its_gradient.cml
 dbd828b65f41d076 ok test/cases/compile/transforms/layer_norm_jvp.cml
 a547c4e546ae0aa5 ok test/cases/compile/transforms/library_grad_carries_the_second_with_value.cml
