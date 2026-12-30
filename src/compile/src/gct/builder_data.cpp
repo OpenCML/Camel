@@ -334,6 +334,9 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     // of the array (design principles 7.1).
     std::vector<Tree::LiteralElement> literalElements;
     literalElements.reserve(items->size());
+    // The names the elements are written as, with the slot each one stands at: the type checker
+    // reads a name at a function-typed slot from these, not from the literal's references.
+    std::vector<Tree::LiteralName> literalNames;
 
     // `[0, ...xs, 9]`: an item written `...e` stands for the elements of `e`, not for one element,
     // so the data cannot hold a value for it. The item keeps its slot (a place, not a value) and
@@ -374,6 +377,9 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
             dataNode = literalNodeInType(dataNode, Type::Float(), item);
         }
         literalElements.push_back(writtenElement(dataNode));
+        if (dataNode != nullptr && dataNode->type() == NodeKind::DREF) {
+            literalNames.push_back(Tree::LiteralName{itemIndex, dataNode->name()});
+        }
         if (hasSpread) {
             // A literal with a spread is a sequence of pieces the graph builder joins. An item
             // that computes a value is one of those pieces and is evaluated where the piece runs,
@@ -390,13 +396,13 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
             }
         }
         if (allComputed) {
-            auto [refNode, refData] = makeRefData(dataNode);
+            auto [refNode, refData] = makeRefData(dataNode, itemIndex);
             *execNode << refNode;
             dangling = true;
             factory.add(refData);
             continue;
         }
-        auto [data, _] = extractData(dataNode, execNode, dangling);
+        auto [data, _] = extractData(dataNode, execNode, dangling, itemIndex);
         try {
             factory.add(data);
         } catch (Diagnostic &d) {
@@ -422,6 +428,7 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     // `expected-type-through-literals-and-calls`, item 3). A computed element has no value of
     // its own, but it keeps its position, which is where it is reported.
     tree_->setLiteralElements(arrayData, std::move(literalElements));
+    tree_->setLiteralNames(arrayData, std::move(literalNames));
     if (!spreadItems.empty()) {
         tree_->setSpreadItems(arrayData, std::move(spreadItems));
     }
@@ -431,8 +438,7 @@ node_ptr_t Builder::visitArrayData(const AST::node_ptr_t &ast) {
     node_ptr_t res = tree_->makeData(arrayData);
 
     if (dangling) {
-        *execNode << res;
-        res = execNode;
+        res = attachLiteralOperands(execNode, res);
     }
 
     LEAVE("ArrayData");
@@ -926,8 +932,7 @@ node_ptr_t Builder::visitDataInto(const AST::node_ptr_t &ast, Type *type, bool &
         *execNode << refNode;
         factory.add(refData);
     }
-    *execNode << tree_->makeData(factory.build());
-    return execNode;
+    return attachLiteralOperands(execNode, tree_->makeData(factory.build()));
 }
 
 node_ptr_t
@@ -1110,15 +1115,20 @@ Builder::visitRankedArrayInto(const AST::node_ptr_t &ast, Type *arrayType, bool 
     factory.setExtents(lengths);
     node_ptr_t execNode = makeExec(false, true);
     std::vector<Tree::LiteralElement> literalElements;
+    std::vector<Tree::LiteralName> literalNames;
     bool dangling = false;
     for (const auto &leaf : leaves) {
-        bool nested         = false;
-        node_ptr_t dataNode = visitDataInto(leaf, elemType, nested);
+        const size_t leafIndex = literalElements.size();
+        bool nested            = false;
+        node_ptr_t dataNode    = visitDataInto(leaf, elemType, nested);
         if (!nested) {
             dataNode = literalNodeInType(dataNode, elemType, leaf);
         }
         literalElements.push_back(writtenElement(dataNode));
-        auto [data, _] = extractData(dataNode, execNode, dangling);
+        if (dataNode != nullptr && dataNode->type() == NodeKind::DREF) {
+            literalNames.push_back(Tree::LiteralName{leafIndex, dataNode->name()});
+        }
+        auto [data, _] = extractData(dataNode, execNode, dangling, leafIndex);
         try {
             factory.add(data);
         } catch (Diagnostic &d) {
@@ -1129,6 +1139,7 @@ Builder::visitRankedArrayInto(const AST::node_ptr_t &ast, Type *arrayType, bool 
     }
     const data_ptr_t built = factory.build();
     tree_->setLiteralElements(built, std::move(literalElements));
+    tree_->setLiteralNames(built, std::move(literalNames));
     node_ptr_t res = tree_->makeData(built);
     res->setLiteralInPosition();
     // The node is the literal as it was written, not the last element built for it: what the
@@ -1138,8 +1149,7 @@ Builder::visitRankedArrayInto(const AST::node_ptr_t &ast, Type *arrayType, bool 
     // states, so nothing is left to declaredValue (which would drop the shape).
     entered = true;
     if (dangling) {
-        *execNode << res;
-        res = execNode;
+        res = attachLiteralOperands(execNode, res);
     }
     LEAVE("ArrayDataRanked");
     return res;
@@ -1162,14 +1172,19 @@ node_ptr_t Builder::visitArrayInto(const AST::node_ptr_t &ast, Type *arrayType, 
     node_ptr_t execNode = makeExec(false, true);
     // Each element's position, as the ordinary build keeps it.
     std::vector<Tree::LiteralElement> literalElements;
+    std::vector<Tree::LiteralName> literalNames;
     for (const auto &item : *ast->atAs<AST::RepeatedLoad>(0)) {
-        bool nested         = false;
-        node_ptr_t dataNode = visitDataInto(item, elemType, nested);
+        const size_t itemIndex = literalElements.size();
+        bool nested            = false;
+        node_ptr_t dataNode    = visitDataInto(item, elemType, nested);
         if (!nested) {
             dataNode = literalNodeInType(dataNode, elemType, item);
         }
         literalElements.push_back(writtenElement(dataNode));
-        auto [data, _] = extractData(dataNode, execNode, dangling);
+        if (dataNode != nullptr && dataNode->type() == NodeKind::DREF) {
+            literalNames.push_back(Tree::LiteralName{itemIndex, dataNode->name()});
+        }
+        auto [data, _] = extractData(dataNode, execNode, dangling, itemIndex);
         try {
             factory.add(data);
         } catch (Diagnostic &d) {
@@ -1188,6 +1203,7 @@ node_ptr_t Builder::visitArrayInto(const AST::node_ptr_t &ast, Type *arrayType, 
     // `expected-type-through-literals-and-calls`, item 3). A computed element has no value of
     // its own, but it keeps its position, which is where it is reported.
     tree_->setLiteralElements(built, std::move(literalElements));
+    tree_->setLiteralNames(built, std::move(literalNames));
     node_ptr_t res = tree_->makeData(built);
     res->setLiteralInPosition();
     // The literal is the value of the type asked for when the two types are the same. When
@@ -1195,8 +1211,7 @@ node_ptr_t Builder::visitArrayInto(const AST::node_ptr_t &ast, Type *arrayType, 
     // the annotation CAST, which attaches that type as it does for any value.
     entered = arrayType->equals(built->type());
     if (dangling) {
-        *execNode << res;
-        res = execNode;
+        res = attachLiteralOperands(execNode, res);
     }
     LEAVE("ArrayData");
     return res;
@@ -1234,6 +1249,7 @@ node_ptr_t Builder::visitTupleInto(const AST::node_ptr_t &ast, Type *tupleType, 
     bool dangling       = false;
     node_ptr_t execNode = makeExec(false, true);
     std::vector<Tree::LiteralElement> literalElements;
+    std::vector<Tree::LiteralName> literalNames;
     for (size_t i = 0; i < items.size(); ++i) {
         Type *elemType      = tType->typeAt(i);
         bool nested         = false;
@@ -1242,7 +1258,10 @@ node_ptr_t Builder::visitTupleInto(const AST::node_ptr_t &ast, Type *tupleType, 
             dataNode = literalNodeInType(dataNode, elemType, items[i]);
         }
         literalElements.push_back(writtenElement(dataNode));
-        auto [element, elementDangling] = extractData(dataNode, execNode, dangling);
+        if (dataNode != nullptr && dataNode->type() == NodeKind::DREF) {
+            literalNames.push_back(Tree::LiteralName{i, dataNode->name()});
+        }
+        auto [element, elementDangling] = extractData(dataNode, execNode, dangling, i);
         if (elementDangling) {
             dangling = true;
         }
@@ -1258,11 +1277,11 @@ node_ptr_t Builder::visitTupleInto(const AST::node_ptr_t &ast, Type *tupleType, 
     }
     const data_ptr_t built = TupleData::create(tupleType, std::move(data));
     tree_->setLiteralElements(built, std::move(literalElements));
+    tree_->setLiteralNames(built, std::move(literalNames));
     node_ptr_t res = tree_->makeData(built);
     entered        = true;
     if (dangling) {
-        *execNode << res;
-        res = execNode;
+        res = attachLiteralOperands(execNode, res);
     }
     LEAVE("TupleData");
     return res;
@@ -1296,6 +1315,9 @@ node_ptr_t Builder::visitStructInto(const AST::node_ptr_t &ast, Type *structType
     // a field the field type cannot take is reported at the field, not at the
     // literal.
     std::unordered_map<std::string, Tree::LiteralElement> literalElementsByName;
+    // The names the fields are written as, with the field's index in the literal's struct type
+    // (the slot the field's reference carries).
+    std::vector<Tree::LiteralName> literalNames;
     for (size_t i = 0; i < sType->size(); ++i) {
         const std::string name(sType->fieldName(i));
         const AST::node_ptr_t *written = nullptr;
@@ -1326,7 +1348,10 @@ node_ptr_t Builder::visitStructInto(const AST::node_ptr_t &ast, Type *structType
             fieldNode = literalNodeInType(fieldNode, fieldType, valueAst);
         }
         literalElementsByName.emplace(name, writtenElement(fieldNode));
-        auto [data, fieldDangling] = extractData(fieldNode, execNode, dangling);
+        if (fieldNode != nullptr && fieldNode->type() == NodeKind::DREF) {
+            literalNames.push_back(Tree::LiteralName{i, fieldNode->name()});
+        }
+        auto [data, fieldDangling] = extractData(fieldNode, execNode, dangling, i);
         if (fieldDangling) {
             dangling = true;
         }
@@ -1364,13 +1389,13 @@ node_ptr_t Builder::visitStructInto(const AST::node_ptr_t &ast, Type *structType
         }
         tree_->setLiteralElements(built, std::move(literalElements));
     }
+    tree_->setLiteralNames(built, std::move(literalNames));
     node_ptr_t res = tree_->makeData(built);
     // The literal is a value of the type the position gives it: its fields are that type's
     // fields, in that type's order.
     entered = true;
     if (dangling) {
-        *execNode << res;
-        res = execNode;
+        res = attachLiteralOperands(execNode, res);
     }
     LEAVE("StructData");
     return res;
@@ -1392,8 +1417,13 @@ node_ptr_t Builder::visitStructData(const AST::node_ptr_t &ast) {
     // fields in name order, and the conversion walks the elements by index (design principles
     // 7.1; see visitArrayData).
     std::unordered_map<std::string, Tree::LiteralElement> literalElementsByName;
+    // The names the fields are written as, with the field's index in the literal's struct type
+    // (its written order): the slot the field's reference carries.
+    std::vector<Tree::LiteralName> literalNames;
+    const auto &fields = *ast->atAs<AST::RepeatedLoad>(0);
 
-    for (const auto &child : *ast->atAs<AST::RepeatedLoad>(0)) {
+    for (size_t i = 0; i < fields.size(); ++i) {
+        const auto &child     = fields[i];
         const auto &namedPair = child->loadAs<AST::NamedDataLoad>();
         const string &name    = namedPair->ref().ident();
         if (!fieldNames.insert(name).second) {
@@ -1403,7 +1433,10 @@ node_ptr_t Builder::visitStructData(const AST::node_ptr_t &ast) {
         }
         node_ptr_t dataNode = visitData(child->atAs<AST::DataLoad>(0));
         literalElementsByName.emplace(name, writtenElement(dataNode));
-        auto [data, _] = extractData(dataNode, execNode, dangling);
+        if (dataNode != nullptr && dataNode->type() == NodeKind::DREF) {
+            literalNames.push_back(Tree::LiteralName{i, dataNode->name()});
+        }
+        auto [data, _] = extractData(dataNode, execNode, dangling, i);
         factory.add(name, data);
     }
 
@@ -1422,12 +1455,12 @@ node_ptr_t Builder::visitStructData(const AST::node_ptr_t &ast) {
         }
         tree_->setLiteralElements(structData, std::move(literalElements));
     }
+    tree_->setLiteralNames(structData, std::move(literalNames));
     node_ptr_t res = tree_->makeData(structData);
 
     // If there are dangling nodes, attach them to the execution node
     if (dangling) {
-        *execNode << res;
-        res = execNode;
+        res = attachLiteralOperands(execNode, res);
     }
     LEAVE("StructData");
     return res;
@@ -1448,11 +1481,16 @@ node_ptr_t Builder::visitTupleData(const AST::node_ptr_t &ast) {
     // a tuple is positional, and an element the element type cannot take is reported at the
     // element.
     std::vector<Tree::LiteralElement> literalElements;
+    std::vector<Tree::LiteralName> literalNames;
 
     for (const auto &item : *ast->atAs<AST::RepeatedLoad>(0)) {
-        node_ptr_t dataNode = visitData(item);
+        const size_t itemIndex = literalElements.size();
+        node_ptr_t dataNode    = visitData(item);
         literalElements.push_back(writtenElement(dataNode));
-        auto [data, _] = extractData(dataNode, execNode, dangling);
+        if (dataNode != nullptr && dataNode->type() == NodeKind::DREF) {
+            literalNames.push_back(Tree::LiteralName{itemIndex, dataNode->name()});
+        }
+        auto [data, _] = extractData(dataNode, execNode, dangling, itemIndex);
         factory.add(data);
     }
 
@@ -1461,12 +1499,12 @@ node_ptr_t Builder::visitTupleData(const AST::node_ptr_t &ast) {
     // another element is computed (design principles 7.1; the rule on
     // `expected-type-through-literals-and-calls`, item 3).
     tree_->setLiteralElements(tupleData, std::move(literalElements));
+    tree_->setLiteralNames(tupleData, std::move(literalNames));
     node_ptr_t res = tree_->makeData(tupleData);
 
     // If there are dangling nodes, attach them to the execution node
     if (dangling) {
-        *execNode << res;
-        res = execNode;
+        res = attachLiteralOperands(execNode, res);
     }
 
     LEAVE("TupleData");

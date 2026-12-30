@@ -459,6 +459,34 @@ class Tree {
     void setLiteralElements(const data_ptr_t &data, std::vector<LiteralElement> elements);
     const std::vector<LiteralElement> *literalElementsOf(const data_ptr_t &data) const;
 
+    /// A name written at a slot of a composite literal: `slot` is the index its element has in
+    /// the literal's data (the hole the literal's reference stands in), `name` is the one the
+    /// program wrote. The tree keeps the written name and its slot when the element is built and
+    /// when the name is hoisted into the literal's operand scope, so the type checker reads both
+    /// from the tree instead of numbering a reference back to a name.
+    struct LiteralName {
+        size_t slot = 0;
+        std::string name;
+    };
+
+    /// The names written at a composite literal's slots, in the order the elements were built.
+    void setLiteralNames(const data_ptr_t &data, std::vector<LiteralName> names);
+    const std::vector<LiteralName> *literalNamesOf(const data_ptr_t &data) const;
+
+    /// The operand scope of a composite literal: the EXEC node that holds the elements hoisted
+    /// before the literal and the literal itself. The tree records the literal beside the scope
+    /// when the literal is wrapped around it, so the type checker reads a scope's literal from
+    /// the tree instead of looking for it among the children. Null for any other node (a
+    /// declaration's names, a statement block).
+    void setLiteralScope(const Node *scope, node_ptr_t literal);
+    node_ptr_t literalScopeOf(const Node *scope) const;
+
+    /// A name hoisted into a composite literal's operand scope: the written name and the slot it
+    /// was written at, kept beside the operand node the literal's reference names (the NREF that
+    /// hoists the name), so the type checker reads the slot of a hoisted name from the tree.
+    void setHoistedLiteralName(const Node *operand, LiteralName name);
+    const LiteralName *hoistedLiteralNameOf(const Node *operand) const;
+
     /// An item of an array literal that is written `...e`: it stands for the elements of `e`, not
     /// for one element, so the literal's data holds a place for it and no value. The index is the
     /// item's position among the items the literal was written with, which is the slot of that
@@ -767,6 +795,13 @@ class Tree {
     // Keyed the same way: the items of an array literal with a spread whose expressions the graph
     // builder evaluates with their segments.
     std::unordered_map<const camel::core::data::Data *, std::vector<DeferredItem>> deferredItems_;
+    // Keyed the same way: the names written at a composite literal's slots, each with the slot it
+    // is written at (the hole its reference carries).
+    std::unordered_map<const camel::core::data::Data *, std::vector<LiteralName>> literalNames_;
+    // The operand scope of a composite literal and the literal it wraps, and the name each
+    // hoisted operand stands for: keyed by the node the tree built.
+    std::unordered_map<const Node *, node_ptr_t> literalScopes_;
+    std::unordered_map<const Node *, LiteralName> hoistedLiteralNames_;
 };
 
 /// The source text an expression covers, quoted for a diagnostic when it is short, on one line

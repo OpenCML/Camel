@@ -105,7 +105,6 @@
 #include "type_oracle.h"
 
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <cstdint>
 #include <functional>
@@ -572,11 +571,6 @@ struct TypeChecker::Impl {
     /// The FUNC nodes of a top-level expression block's functions, which the name table holds no
     /// declaration for; the resolver's module-row candidates.
     std::unordered_map<std::string, std::vector<const gct::Node *>> moduleShadowOverloads_;
-    /// The written names the elements of the composite literal now being walked stand for: the
-    /// construction tree numbers a name it hoists before a computed element by a reference, and a
-    /// literal's slot is recorded under the name the program wrote. Only the literal's own operand
-    /// scope reads it; a nested literal saves and restores it.
-    std::unordered_map<std::string, std::string> literalRefNames_;
     /// The declaration whose `when` condition is being walked, or null outside one. A condition is
     /// checked in the private overlay; its predicate calls keep their selections and result types
     /// there, and only the selections are published.
@@ -5183,67 +5177,29 @@ struct TypeChecker::Impl {
         return slot != nullptr && slot->code() == TypeCode::Function ? slot : nullptr;
     }
 
-    /// The name a literal's reference stands for: the program's written name for a reference the
-    /// construction tree numbered when it hoisted the name before a computed element, else the
-    /// reference itself. Empty for a computed element (a numbered reference no name maps).
-    std::string literalRefName(const std::string &ref) const {
-        if (const auto found = literalRefNames_.find(ref); found != literalRefNames_.end()) {
-            return found->second;
-        }
-        if (!ref.empty() && std::isdigit(static_cast<unsigned char>(ref[0])) != 0) {
-            return {};
-        }
-        return ref;
-    }
-
-    /// The function slot a literal element hoisted under `ref` stands in: the slot the literal's
-    /// own data names that reference at, read from the literal's position. Null for any other slot.
-    Type *literalRefPosition(
-        const gct::node_ptr_t &literal, const std::string &ref, Type *expected) const {
-        if (literal == nullptr || literal->data() == nullptr) {
-            return nullptr;
-        }
-        const auto composed =
-            std::dynamic_pointer_cast<camel::core::data::CompositeData>(literal->data());
-        if (composed == nullptr) {
-            return nullptr;
-        }
-        const auto &refs  = composed->refs();
-        const auto &holes = composed->holes();
-        for (size_t i = 0; i < refs.size() && i < holes.size(); ++i) {
-            if (std::string(refs[i]) == ref) {
-                return literalSlotPosition(expected, literal->data(), holes[i]);
-            }
-        }
-        return nullptr;
-    }
-
     /// Records the declarations standing at the function-typed slots of a composite literal from
     /// the one fit the resolver makes of each name at its slot: the record states what the graph
     /// builder fills and the parameter a refusal names (expressions 6.1; design principles 6.4).
-    /// The literal's elements are not nodes of the tree (a name is written in the literal's data),
-    /// so the fit is asked here from the name and the slot's type, as the walk asks it for a name
-    /// written at a position.
+    /// The construction tree records the names written at the literal's slots and the slot each
+    /// one stands at (`Tree::literalNamesOf`); the fit is asked here from the name and the slot's
+    /// type, as the walk asks it for a name written at a position.
     void recordLiteralSlotFills(
         const gct::node_ptr_t &node, const gct::data_ptr_t &data, Type *expected) {
         if (node == nullptr || data == nullptr || conditionOwner_ != nullptr) {
             return;
         }
-        const auto composed = std::dynamic_pointer_cast<camel::core::data::CompositeData>(data);
-        if (composed == nullptr) {
+        const auto *names = gct::Tree::of(node)->literalNamesOf(data);
+        if (names == nullptr) {
             return;
         }
-        const auto &refs  = composed->refs();
-        const auto &holes = composed->holes();
         std::vector<gct::TypedTree::ResolutionRecord::FilledSlot> slots;
-        for (size_t i = 0; i < refs.size() && i < holes.size(); ++i) {
-            Type *position = literalSlotPosition(expected, data, holes[i]);
+        for (const gct::Tree::LiteralName &element : *names) {
+            Type *position = literalSlotPosition(expected, data, element.slot);
             if (position == nullptr || !isConcrete(position)) {
                 continue;
             }
-            const std::string name = literalRefName(std::string(refs[i]));
-            if (name.empty() || camel::core::isOverloadableOperatorGroup(name) ||
-                isOperatorName(name)) {
+            const std::string &name = element.name;
+            if (camel::core::isOverloadableOperatorGroup(name) || isOperatorName(name)) {
                 continue;
             }
             UseSite site;
@@ -5261,7 +5217,7 @@ struct TypeChecker::Impl {
                     continue;
                 }
                 gct::TypedTree::ResolutionRecord::FilledSlot slot;
-                slot.hole                    = static_cast<std::uint32_t>(holes[i]);
+                slot.hole                    = static_cast<std::uint32_t>(element.slot);
                 slot.position                = position;
                 slot.selectedSourceSignature = candidate->signature;
                 slot.filledDefaults          = resolution.filledDefaults;
@@ -5270,7 +5226,7 @@ struct TypeChecker::Impl {
                 resolution.status == Resolution::Status::NoMatch &&
                 resolution.refusedFill.has_value()) {
                 gct::TypedTree::ResolutionRecord::FilledSlot slot;
-                slot.hole                    = static_cast<std::uint32_t>(holes[i]);
+                slot.hole                    = static_cast<std::uint32_t>(element.slot);
                 slot.position                = position;
                 slot.selectedSourceSignature = resolution.refusedFill->declared;
                 slot.refusal                 = resolution.refusedFill;
@@ -5301,9 +5257,10 @@ struct TypeChecker::Impl {
     }
 
     /// Records the slots of a composite literal standing at `position`: the literal's own node,
-    /// or the operand scope that hoisted its written names before a computed element. The call
-    /// path states the position of its arguments after the walk, as a binding states its own
-    /// while walking the value; the slots are read from that position here.
+    /// or the operand scope that hoisted its written names before a computed element, whose
+    /// literal the construction tree keeps beside the scope. The call path states the position of
+    /// its arguments after the walk, as a binding states its own while walking the value; the
+    /// slots are read from that position here.
     void recordLiteralPosition(const gct::node_ptr_t &node, Type *position) {
         if (node == nullptr || position == nullptr || conditionOwner_ != nullptr) {
             return;
@@ -5312,32 +5269,9 @@ struct TypeChecker::Impl {
             recordLiteralSlotFills(node, node->data(), position);
             return;
         }
-        if (!node->operands()) {
-            return;
+        if (const gct::node_ptr_t literal = gct::Tree::of(node)->literalScopeOf(node)) {
+            recordLiteralSlotFills(literal, literal->data(), position);
         }
-        const gct::node_ptr_t &literal = node->size() > 0 ? node->at(node->size() - 1) : nullptr;
-        bool literalScope = literal != nullptr && literal->type() == gct::NodeKind::DATA &&
-                            literal->data() != nullptr && literal->data()->type() != nullptr &&
-                            camel::core::type::isComposite(literal->data()->type()->code());
-        for (size_t i = 0; literalScope && i + 1 < node->size(); ++i) {
-            literalScope = node->at(i)->type() == gct::NodeKind::NREF;
-        }
-        if (!literalScope) {
-            return;
-        }
-        const auto savedNames = literalRefNames_;
-        for (size_t i = 0; i + 1 < node->size(); ++i) {
-            const gct::node_ptr_t &child = node->at(i);
-            const gct::node_ptr_t inner  = child->size() > 0 ? child->at(0) : nullptr;
-            if (inner == nullptr || inner->type() != gct::NodeKind::DREF) {
-                continue;
-            }
-            if (literalRefPosition(literal, child->name(), position) != nullptr) {
-                literalRefNames_[child->name()] = inner->name();
-            }
-        }
-        recordLiteralSlotFills(literal, literal->data(), position);
-        literalRefNames_ = savedNames;
     }
 
     /// A literal's own type: the type its data was made with. One whose data still names the
@@ -10674,43 +10608,27 @@ struct TypeChecker::Impl {
             //
             // A composite literal's elements are hoisted operands: a name before a computed
             // element is numbered and stands for the written name, and a computed element is an
-            // operand of its own. A function-typed slot states its function type to its operand,
-            // as the graph builder visits the element at that position; the other slots keep the
-            // literal's position, as the builder leaves them their own types.
-            const gct::node_ptr_t &literal =
-                node->size() > 0 ? node->at(node->size() - 1) : nullptr;
-            bool literalScope = literal != nullptr && literal->type() == gct::NodeKind::DATA &&
-                                literal->data() != nullptr && literal->data()->type() != nullptr &&
-                                camel::core::type::isComposite(literal->data()->type()->code());
-            for (size_t i = 0; literalScope && i + 1 < node->size(); ++i) {
-                literalScope = node->at(i)->type() == gct::NodeKind::NREF;
-            }
-            const auto savedNames = literalRefNames_;
-            if (literalScope) {
-                for (size_t i = 0; i + 1 < node->size(); ++i) {
-                    const gct::node_ptr_t &child = node->at(i);
-                    const gct::node_ptr_t inner  = child->size() > 0 ? child->at(0) : nullptr;
-                    if (inner == nullptr || inner->type() != gct::NodeKind::DREF) {
-                        continue;
-                    }
-                    if (literalRefPosition(literal, child->name(), place.expected) != nullptr) {
-                        literalRefNames_[child->name()] = inner->name();
-                    }
-                }
-            }
+            // operand of its own. The construction tree records the literal a scope wraps and the
+            // slot each hoisted name stands at; a function-typed slot states its function type to
+            // that operand, as the graph builder visits the element at that position, and the
+            // other slots keep the literal's position, as the builder leaves them their own types.
+            const gct::node_ptr_t literal = gct::Tree::of(node)->literalScopeOf(node);
             for (size_t i = 0; i < node->size(); ++i) {
-                Type *childExpected          = place.expected;
                 const gct::node_ptr_t &child = node->at(i);
-                if (literalScope && i + 1 < node->size() && child->type() == gct::NodeKind::NREF &&
-                    child->size() > 0 && child->at(0) != nullptr &&
-                    child->at(0)->type() == gct::NodeKind::DREF) {
-                    if (Type *slot = literalRefPosition(literal, child->name(), place.expected)) {
-                        childExpected = slot;
+                Type *childExpected          = place.expected;
+                if (literal != nullptr) {
+                    if (const auto *hoisted = gct::Tree::of(child)->hoistedLiteralNameOf(child);
+                        hoisted != nullptr) {
+                        if (Type *slot = literalSlotPosition(
+                                place.expected,
+                                literal->data(),
+                                hoisted->slot)) {
+                            childExpected = slot;
+                        }
                     }
                 }
                 walk(child, Place{childExpected, false, nullptr, false});
             }
-            literalRefNames_ = savedNames;
             return;
         }
         const bool valueDropped  = place.dropped;

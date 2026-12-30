@@ -5,6 +5,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -175,23 +176,32 @@ class Builder {
 
     void initInnerTypes();
 
-    std::pair<node_ptr_t, data_ptr_t> makeRefData(const node_ptr_t &expr);
+    std::pair<node_ptr_t, data_ptr_t>
+    makeRefData(const node_ptr_t &expr, std::optional<size_t> slot = std::nullopt);
     // The elements of a literal that are plain names and have not been hoisted: they are read
     // where the literal is built, which is after every element hoisted before it. When a computed
     // element is hoisted after them, they are hoisted first (`pendingNames_`), so the uses of one
     // variable in a literal happen from left to right, like the arguments of a call. Keyed by the
-    // block the literal hoists into, which the entry keeps alive.
+    // block the literal hoists into, which the entry keeps alive; `slot` is the element's place
+    // in the literal's data, which the hoisted name is recorded with.
     struct PendingName {
         std::shared_ptr<camel::core::data::RefData> data;
         node_ptr_t expr;
+        size_t slot = 0;
     };
     std::vector<std::pair<node_ptr_t, std::vector<PendingName>>> pendingNames_;
     // Materializes the plain-name elements recorded on `execNode` before it. True when it made a
     // binding, so the caller's literal belongs after them.
     bool flushPendingNames(const node_ptr_t &execNode);
-    std::pair<data_ptr_t, bool> extractData(const node_ptr_t &node, node_ptr_t &execNode);
-    std::pair<data_ptr_t, bool>
-    extractData(const node_ptr_t &node, node_ptr_t &execNode, bool &dangling);
+    std::pair<data_ptr_t, bool> extractData(
+        const node_ptr_t &node, node_ptr_t &execNode, std::optional<size_t> slot = std::nullopt);
+    std::pair<data_ptr_t, bool> extractData(
+        const node_ptr_t &node, node_ptr_t &execNode, bool &dangling,
+        std::optional<size_t> slot = std::nullopt);
+    // The literal's operand scope: `literal` is the last child of `execNode`, after the elements
+    // hoisted into it. The construction tree keeps the literal beside the scope, so the type
+    // checker reads which literals a scope holds instead of looking for one among the children.
+    node_ptr_t attachLiteralOperands(const node_ptr_t &execNode, const node_ptr_t &literal);
 
     // Type variables and type functions (design principles 7.6; camel/core/type/typevar.h).
     // A generic declaration declares its type parameters at its head (`func first::<T>(...)`);

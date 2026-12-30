@@ -60,10 +60,16 @@ namespace res = camel::core::sem::resource;
 
 Reference defaultImportNamespace(const std::string &path);
 
-pair<node_ptr_t, data_ptr_t> Builder::makeRefData(const node_ptr_t &expr) {
+pair<node_ptr_t, data_ptr_t>
+Builder::makeRefData(const node_ptr_t &expr, std::optional<size_t> slot) {
     const string id    = std::to_string(idIndex_++);
     node_ptr_t refNode = tree_->makeNRef(id);
     *refNode << expr;
+    if (slot.has_value() && expr != nullptr && expr->type() == NodeKind::DREF) {
+        // The name the operand hoists is kept with the slot it was written at, so the type checker
+        // reads the written name and its place from the tree (`Tree::hoistedLiteralNameOf`).
+        tree_->setHoistedLiteralName(refNode, Tree::LiteralName{*slot, expr->name()});
+    }
     data_ptr_t data = make_shared<RefData>(id);
     return make_pair(refNode, data);
 }
@@ -77,7 +83,7 @@ bool Builder::flushPendingNames(const node_ptr_t &execNode) {
         return false;
     }
     for (const PendingName &name : entry->second) {
-        auto [nameNode, nameData] = makeRefData(name.expr);
+        auto [nameNode, nameData] = makeRefData(name.expr, name.slot);
         *execNode << nameNode;
         if (name.data != nullptr) {
             name.data->rename(
@@ -88,7 +94,8 @@ bool Builder::flushPendingNames(const node_ptr_t &execNode) {
     return true;
 }
 
-pair<data_ptr_t, bool> Builder::extractData(const node_ptr_t &node, node_ptr_t &execNode) {
+pair<data_ptr_t, bool>
+Builder::extractData(const node_ptr_t &node, node_ptr_t &execNode, std::optional<size_t> slot) {
     const data_ptr_t data = extractStaticDataFromNode(node);
     // An enclosing literal only fills the names among its own elements (CompositeData::refs),
     // so an inner literal with names of its own is an element computed like any other
@@ -107,7 +114,10 @@ pair<data_ptr_t, bool> Builder::extractData(const node_ptr_t &node, node_ptr_t &
                 entry = std::prev(pendingNames_.end());
             }
             entry->second.push_back(
-                PendingName{std::dynamic_pointer_cast<camel::core::data::RefData>(data), node});
+                PendingName{
+                    std::dynamic_pointer_cast<camel::core::data::RefData>(data),
+                    node,
+                    slot.value_or(0)});
         }
         return make_pair(data, false);
     } else {
@@ -119,13 +129,19 @@ pair<data_ptr_t, bool> Builder::extractData(const node_ptr_t &node, node_ptr_t &
     }
 }
 
-pair<data_ptr_t, bool>
-Builder::extractData(const node_ptr_t &node, node_ptr_t &execNode, bool &dangling) {
-    auto [refData, dang] = extractData(node, execNode);
+pair<data_ptr_t, bool> Builder::extractData(
+    const node_ptr_t &node, node_ptr_t &execNode, bool &dangling, std::optional<size_t> slot) {
+    auto [refData, dang] = extractData(node, execNode, slot);
     if (dang) {
         dangling = true;
     }
     return make_pair(refData, dang);
+}
+
+node_ptr_t Builder::attachLiteralOperands(const node_ptr_t &execNode, const node_ptr_t &literal) {
+    tree_->setLiteralScope(execNode, literal);
+    *execNode << literal;
+    return execNode;
 }
 
 void Builder::initInnerTypes() {
