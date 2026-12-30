@@ -2750,4 +2750,28 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 
 ## 2026-12-31T01:25+08:00 关卡 C-1216-1278（01a99b417e）：1255 新 plan 级 tier 误写 fast（唯一用例 slow）→ fast 层起跑前 FAIL，412a/412b 同因；单行改 slow 落 01a99b417e；验 fast 层 10/10 PASS、slow 选中该例 1/1 PASS；412 重起。
 
-## 2026-12-31T01:28+08:00 关卡 C-1216-1260（7f8f308591）：1177 后 jvp 在 split 前点名拒绝（非回归；liftFill 单修撞 PassInternalError）；期望钉 READING_REFUSAL cause=loop；补说明写明本该算 6.0、拒绝是能力没到；1273 做成后改核 6.0。
+## 2026-12-31T01:28+08:00 关卡 C-1216-1260（7f8f308591）：1177 后 jvp 在 split 前点名拒绝（非回归；liftFill 单修撞 PassInternalError）；期望钉 READING_REFUSAL cause=loop；补说明写明本该算 6.0、拒绝是能力没到；1273 做成后改核 6.0。D-1231-12 更正：说明不写死数值、以中心差分为准（随 1273 改，1273 卡面已改）。
+
+## 2026-12-31T01:43+08:00 协调者重启交接快照（D-1231-14；接 00:32 快照）
+- **现尖** `51208b1b25`（docs：1260 补笔 `7f8f308591`、1278 `01a99b417e`、1273 卡面 6.0/中心差分）；主检出停在 develop、只读。协调者恢复入口 `D:\Temp\lead-handback-notes.md`（全读数/卡/绑定/派工）。
+- **412 测量中**：job `20261230-171922-1605b2d2`；钉 `1605b2d2e2`；基准 `dd254c8e68`（410 表）；`--publish`。01:37 在 gpu-plans 段；快层 FAIL 37（411 的 43 行里 `regions.survive_optimization_body`→1241 与 `library_int_array_state_last.*`→1260 已转绿；`registry.no_env_switches` 仍红=1259 在批 65）。**放行条件（D-1231-13/14）**：① 在 412 钉住安装（`1605b2d2e2`，`out/latest/bin/camel sha256 7ada4d9608b9`）上 `test/cases/consistency/attempt/places.cml std::prl -t 1` 20 次（每次新 `--cache-dir`、`--diag-format short`）：逐次 rc=0、stderr 空、stdout 同 golden `test/plans/feat/consistency/golden/attempt_places.txt`，**原文贴出 20/20**；② 判词只有卡表内红（= `registry.no_env_switches`→1259）、0 新 crash、编过、无表外新红。二者齐 → `node scripts/promote.mjs publish --job 20261230-171922-1605b2d2`，报 develop sha/tag `promotion/412`/record/landing + 1255 的 `-t 8` 200 次 0 坏读数原文；任一不满足 → 不 publish、原文报决策者。**412 不为重启停下**。
+- **重启后先核**：`D:\Temp\camel-gate-state\promotion\20261230-171922-1605b2d2\job.json` 的 phase + worker.log 尾；`git ls-remote origin refs/tags/promotion/412`、`refs/heads/develop`、`refs/heads/integration`、records 枝（已发布则 tag 在、develop 含其 commit、records 落 integration）→ **已发布不重发**；job 仍在 → 照常读；job 断/失败 → 按 promotion 状态与日志续，不重复起。绑定表在会话内存、重启后按下面 id 重绑。
+- **批 65**（merge-seat-2；待 **1249** 交回起批；**1262** 起批前到则加第 7 条；对照用 412 表）：1233 `73b648efcc`、1259 `b266e30b6b`、1251 `ce8d69bd33`、1248 重做 `ffc0a5b876`（取 `-s3-redo`，不取 `-s3-redo-probe` 的 `9d61375d1b`）、1249 `628270d10c`（交回在途；`after` 是 1220 的前置，同批满足）、1220 `8d338ec214`；1262 `c7bd6d4b47`（4 笔 14 文件 +1038/−74，叠在 1233 上，p6 门禁收尾）。批 65 推 integration 不影响钉住的 412；若 412 已发布，批 65 落点后对照用 412 表。
+- **车道 / 卡 / 枝@尖 / 状态**（id 供重启后重绑）：
+  - merge-seat-1 `5d2a1826`: 412 测量 + `-t 1` 20 次原文（钉住安装）；树 `D:\Temp\camel-gate-state\promotion\tree`。
+  - merge-seat-2 `e93d3fee`: 批 65 待命（`D:\Temp\merge-seat-2\lanes-65.json` / `lanes-65-plus-1262.json`）。
+  - moved-witness `83b8e0dd`: 先只读判 **1280/1282** 用例（是否合法程序算不出，D-1231-13），后 1269 `lane/C-1216-1269-nested-capture-tangent` @ `bdcfb01aed`（WIP：jvp lift `BIND(code_dirs over (captures, directions))`）；1260 已关。
+  - graph-fuse `33ca92cd`: 850-② `lane/C-1216-850-execution` @ `d583ecca81`（block 3a 落）；block 3b 编辑中（worktree `prl-584b` 有未提交 `loop_frame.h`）；下一步见 `D:\Temp\518\850-switch-notes.md` §Next block 3b。
+  - p6-audit `2f6bdfe2`: 1262 `lane/C-1216-1262-slot-check-refusals` @ `c7bd6d4b47`（门禁 build + `-Changed -ChangedBase 73b648efcc` + `-Check plan-slots` 收尾）；之后 1263/1218 + hasCond 失败路径行（cond 端口 `loop.slots[k+j]`、filter 拒绝段、check 出口从 pre-test 走）。
+  - fact-layer `a2d94199`: 1265 ① `lane/C-1216-1265-cache-tail` @ `cbe2da3fd5` + 未提交 4 文件（worktree `call-record`；5785 改法、2753 captures.resize、新坏记录用例 readback/pending_rows，在跑 build）；1251 已交回 pin 65。
+  - nvm-residual `e5e5540f`: 1249 `lane/C-1216-1249-header-stage3` @ `628270d10c`（2 笔 `ff8204a26a`+`628270d10c`；plan 阶段；program.h 376→180 目标 179 差 1；context.h 233；`-Changed -ChangedBase 5fd0d10890`）；交回即到。
+  - loop-delivery `8dd95a96`: 1272 gpu.tiles_transfer 失败二分/修（枝 `lane/C-1216-1272-tree-expansion-macro` 现 `c320dec11f`，工作未交）；之后 1274（find→range_stream 等）。
+  - prl-each `68956a43`: 1250 `lane/C-1216-1250-each-batched-byte` @ `4f003e8093`（终跑 `-Changed` 中；worktree `prl-each` 未跟踪 `test/probe_c1250_*` 12 个，交回前删）；pin 65/66；净增 +1325 已受理。
+  - reds-448 `f1f5392e`: 1220 已交回 pin 65；1275 等 1272 落点开枝 `lane/C-1216-1275-stack-guard`（A+B，三条件 D-1231-13）；1276 后。
+  - kernel-tidy `aa676bf0`: 1248 重做 pin 65；新接 1286（S7 `runtime.graph_draft_ledger.never_rises`，18 文件账；从届时尖开 `lane/C-1216-1286-graph-draft-ledger`）。
+  - stream-s3-fuse `1a5d177f`: 1266 已交回 `8ddf768b98` → 换底到 T64 后 `85f8ef7724`，重跑点名/trace/`-Changed` 中；批 66。
+  - rule-engine-b `e679c6d8`: 1270 `lane/C-1216-1270-slow-expectations` @ `f27d8bdad1`；非安静读数（7 quick PASS@51.9 + runner.backend_matrix 超时/通过）在跑；批 66。
+  - frontend-typing `15d7d137`: 1154 `lane/C-1216-1154-read-dependency` @ `87d6c63352` + 未提交 `draft.cpp`（worktree `fn-values-r2`）；断链点收窄到 `pruneBranch`→`handChainPlaceTo(join, armTail, DissolvedIntoIdsBlock)`；按"链位交接"修。
+  - lane-fmt `2d80b60d`: 1279 `lane/C-1216-1279-generic-call-records` @ `23dd769aac`（WIP：binding entry helper 移出 record 分支）；前端去重 A。
+  - exec-unify `af1ded8c`: 1271 `lane/C-1216-1271-checker-cache-dir` @ `668ff8839b`（预演 plan_refs 4/4 PASS、`[TREE] clean`；等 1262 落点换底取 plan-slots 真读数）；批 66。
+- **决策**：D-1231-11/12（1260 说明写"本该算 6.0、拒绝是能力没到；不写死数值、以中心差分为准"；1273 做成后改核数字）；D-1231-13（1255 的 `-t 1` 20/20 是**干净**——我误写"坏"；412 放行须附 `-t 1` 20 次原文；1275 A+B 三条件；28 条 7 卡同意，**1280/1282 先查合法算不出、优先**）；D-1231-8（28 条表 → 7 卡 1280–1286；1241 行留 12-30 卡表）。
