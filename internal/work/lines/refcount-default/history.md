@@ -1036,3 +1036,10 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **1210**：A `32b0c57014`（流配方 `captures_` retain）、B `26b47fb6c4`（零读形参入口 GiveBack 行：计划构造给无位置零读入参出口行，`applyRefIncomingFormals` 之后、借槽跳过、计入 `refIncomingTotal/refGiveBacksTotal`、`refEntries` 同形行；未动 topo/位置/`slot_rows.cpp`/EACH 轮）；旧表慢条目 138 项 `pass 18 fail 0`、`PLAN_REFS` 全 balanced。同意换底 `405276af26`（解 `stream.cpp` 与 1188 冲突），合树 `405276af26+1201+本枝` 量 B 前后；52 落点（含 1201/1188）后在新尖再换底重跑最终读数。
 - 1201/1202 与 1120/1187 同批 52（13:44 起，base `405276af266`，merge-seat-2）。
 - 1211（lane-p6-audit）：枝尖仍为旧底 `52a56cbe13e`（未推新笔、未交回）；merge-seat-1 误读"已是祖先=已落"已纠：等它交回再接。
+
+## 2026-12-30T14:24+08:00 关卡 C-1216-1201（6d9ac10900）：批 52 落 28daeb009a；is-ancestor 6d9ac10900d rc=0；重合并 7aa60d5a4d
+
+## 2026-12-30T14:24+08:00 关卡 C-1216-1202（b0110baf80）：批 52 落 28daeb009a；is-ancestor b0110baf80 rc=0；重合并 ad4f3a290b
+
+## 2026-12-30T14:24+08:00 批 52 落地
+- 批 52 落 `28daeb009a`：1201（重合并 `7aa60d5a4d`）、1202（`ad4f3a290b`）与 1120（`7a1f9ca2fa`）、1187（`29665bd20d`）同批；is-ancestor 原枝尖 `6d9ac10900d`/`b0110baf80` rc=0。卡 1201、1202 关。
