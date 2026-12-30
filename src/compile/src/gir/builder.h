@@ -161,6 +161,14 @@ class Builder : public std::enable_shared_from_this<Builder> {
         const camel::core::module::module_ptr_t &module, GCT::Tree &tree,
         camel::core::error::diagnostics_ptr_t diags);
 
+    /// Whether this builder holds a unit for `module`: the module is declared here, so its
+    /// declarations and its exports are this program's. A module is declared into a program's
+    /// builder once; declaring it here again would declare its names twice, so a reader that
+    /// only wants to know asks this.
+    bool declaresModule(const camel::core::module::module_ptr_t &module) const {
+        return program_ != nullptr && program_->units_.find(module.get()) != program_->units_.end();
+    }
+
     /// The name phase of the module `module`: reads its construction tree into the program's
     /// name table -- its declarations and the one reading of its export list -- before the type
     /// check and before the module is declared. The table is built once for a program; a module
@@ -545,10 +553,12 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// and its scopes, `UnitContext`). An instance of a generic rule of that module is built this
     /// way, long after the module was built, because a body build resolves names as the module
     /// does. Answers false when this builder declared no such module; the state is restored
-    /// whatever `body` does, exception or not.
+    /// whatever `body` does, exception or not. `diags`, when given, is the sink `body`'s reports
+    /// go to instead of the unit's own: a host call's resolution reports into the call's
+    /// diagnostics and leaves the module's own as they were.
     bool inModule(
-        const camel::core::module::module_ptr_t &module,
-        const std::function<void(Builder &)> &body);
+        const camel::core::module::module_ptr_t &module, const std::function<void(Builder &)> &body,
+        const camel::core::error::diagnostics_ptr_t &diags = nullptr);
 
   private:
     struct ModuleUnit;

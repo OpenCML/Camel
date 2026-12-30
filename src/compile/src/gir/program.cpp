@@ -138,14 +138,15 @@ std::vector<std::string> namespacesOf(const std::string &name) { return Referenc
 } // namespace
 
 bool Builder::inModule(
-    const camel::core::module::module_ptr_t &module, const std::function<void(Builder &)> &body) {
+    const camel::core::module::module_ptr_t &module, const std::function<void(Builder &)> &body,
+    const diagnostics_ptr_t &diags) {
     const auto unit = program_->units_.find(module.get());
     if (unit == program_->units_.end()) {
         return false;
     }
     Builder &target = builderFor(*unit->second);
     if (&target != this) {
-        return target.inModule(module, body);
+        return target.inModule(module, body, diags);
     }
     GuardScope guardScope(*this);
     TagScope tagScope(*this);
@@ -154,6 +155,9 @@ bool Builder::inModule(
     // The sides of a rule are functions of the module's top level: no decorator is around them
     // (docs/reference/tags.cn.md 1), as for the declarations built above.
     AttrScope attrs(currentAttrs_, camel::core::attr::kNoAttrs);
+    if (diags != nullptr) {
+        diags_ = diags;
+    }
     body(*this);
     return true;
 }

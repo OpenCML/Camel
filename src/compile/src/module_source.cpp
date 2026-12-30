@@ -152,11 +152,97 @@ void runDeclarationCheck(
     frontEnd.typeChecker->check();
 }
 
-/// The start of a program of its own (`UserDefinedModule::compileAsProgram`) and of a host call's
-/// resolution (`resolveHostCall`): one fresh builder with the module's prelude and imports
-/// declared, then the module itself. The flags on the modules say they are being built as a
-/// program of their own for as long as this object lives: they are cleared when it is destroyed,
-/// so the same module may be built again for another program.
+/// Declares into `builder` the closure of the module `module`: the prelude, the modules it
+/// imports (the imports of each first, in import order) and `module` itself, reading every
+/// construction tree that is not there yet. Each declaration reports into its own module's
+/// diagnostics. A module the builder already holds is left as it is: its declarations and its
+/// exports are that builder's already, and declaring it a second time would declare its names
+/// twice. `imported` receives the modules of the closure the builder did not hold before, in the
+/// order they were declared; null when the caller needs none. False when a module's tree is not
+/// there, an import does not compile, or a declaration has errors.
+bool declareClosure(
+    camel::compile::gir::Builder &builder, UserDefinedModule &module,
+    std::vector<std::shared_ptr<UserDefinedModule>> *imported = nullptr) {
+    // A module written in Camel may import a library written in Camel (item 1): the program's
+    // builder needs those imports declared too. They are gathered here, in import order, and
+    // declared below. Their graphs in this program are separate from the graphs the same module
+    // has in the program that loaded it; the builder keeps them, and the export table of the
+    // imported module is filled by this declaration, as it is whenever a library is compiled.
+    std::vector<std::shared_ptr<UserDefinedModule>> closure;
+    std::unordered_set<const UserDefinedModule *> seen;
+    std::function<bool(const std::shared_ptr<UserDefinedModule> &)> collectImports =
+        [&](const std::shared_ptr<UserDefinedModule> &mod) -> bool {
+        if (mod.get() == &module || !seen.insert(mod.get()).second) {
+            return true;
+        }
+        if (!compileForLoad(mod, CompileStage::GCT)) {
+            return false;
+        }
+        for (const auto &site : mod->importSites()) {
+            if (auto other = std::dynamic_pointer_cast<UserDefinedModule>(site.mod)) {
+                if (!collectImports(other)) {
+                    return false;
+                }
+            }
+        }
+        closure.push_back(mod);
+        return true;
+    };
+    // The prelude is every program's ambient layer (design principles 14.2, layer 5): a body
+    // names what the prelude declares without importing it. It is nobody's import, so it is
+    // gathered first, with its own imports (the prelude names what the `types` module declares),
+    // and declared before this module's imports -- a declaration is known before any body is
+    // built (10.1). Without it a module that walks a range finds neither `Range` nor the `for`
+    // the prelude declares beside it, and fails with LoopSequenceNotIterable.
+    if (auto prelude =
+            std::dynamic_pointer_cast<UserDefinedModule>(module.context()->preludeModule());
+        prelude != nullptr && prelude.get() != &module) {
+        if (!collectImports(prelude)) {
+            return false;
+        }
+    }
+    for (const auto &site : module.importSites()) {
+        if (auto other = std::dynamic_pointer_cast<UserDefinedModule>(site.mod)) {
+            if (!collectImports(other)) {
+                return false;
+            }
+        }
+    }
+    for (const auto &mod : closure) {
+        if (builder.declaresModule(mod)) {
+            continue;
+        }
+        // The module object may already export names for the program that loaded it. Those names
+        // are that program's, and they stay there: this builder has its own export table
+        // (Builder::exports), so declaring the module again records this program's graphs (task).
+        UserDefinedModuleFrontEnd *importedFrontEnd = frontEndOf(*mod);
+        if (importedFrontEnd == nullptr || !importedFrontEnd->tree) {
+            return false;
+        }
+        builder.declareModule(mod, *importedFrontEnd->tree, mod->diagnostics());
+        if (mod->diagnostics()->hasErrors()) {
+            return false;
+        }
+        if (imported != nullptr) {
+            imported->push_back(mod);
+        }
+    }
+    if (builder.declaresModule(asModule(module))) {
+        return true;
+    }
+    UserDefinedModuleFrontEnd *frontEnd = frontEndOf(module);
+    if (frontEnd == nullptr || !frontEnd->tree) {
+        return false;
+    }
+    builder.declareModule(asModule(module), *frontEnd->tree, module.diagnostics());
+    return !module.diagnostics()->hasErrors();
+}
+
+/// The start of a program of its own (`UserDefinedModule::compileAsProgram`): one fresh builder
+/// with the module's prelude and imports declared, then the module itself. The flags on the
+/// modules say they are being built as a program of their own for as long as this object lives:
+/// they are cleared when it is destroyed, so the same module may be built again for another
+/// program.
 struct OwnProgramStart {
     explicit OwnProgramStart(UserDefinedModule &m) : module(m) {
         UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(module, true);
@@ -164,8 +250,8 @@ struct OwnProgramStart {
         // build session. A declaration registers the module's rules in the context's rule table
         // with this builder as their owner (`registerDeclaredRules`), and rule values made and
         // rewritten later resolve them there: a program whose declarations reached that table has
-        // to outlive the build that made them, the resolution a host call makes included. The
-        // builder owns what the module's graphs refer to.
+        // to outlive the build that made them. The builder owns what the module's graphs refer
+        // to.
         module.context()->programBuildSessions().push_back(builder);
     }
     ~OwnProgramStart() {
@@ -177,83 +263,19 @@ struct OwnProgramStart {
     OwnProgramStart(const OwnProgramStart &)            = delete;
     OwnProgramStart &operator=(const OwnProgramStart &) = delete;
 
-    /// Declares the prelude, the imports and the module into `builder`. Each declaration reports
-    /// into `diagsOf` of its module: the module's own diagnostics for a program of its own, and
-    /// the caller's one sink for a host call, whose failure belongs to that call and not to the
-    /// module. False when a module's tree is not there, an import does not compile, or a
-    /// declaration has errors.
-    bool declare(const std::function<diagnostics_ptr_t(UserDefinedModule &)> &diagsOf) {
-        // A module written in Camel may import a library written in Camel (item 1): the pass
-        // module is a program of its own, so its builder needs those imports declared and built
-        // too. They are declared here, in import order, and built by buildFrom before this
-        // module. Their graphs in this program are separate from the graphs the same module has
-        // in the program that loaded it; the builder keeps them, and the export table of the
-        // imported module is filled by this declaration, as it is whenever a library is compiled.
-        std::unordered_set<const UserDefinedModule *> seen;
-        std::function<bool(const std::shared_ptr<UserDefinedModule> &)> collectImports =
-            [&](const std::shared_ptr<UserDefinedModule> &mod) -> bool {
-            if (mod.get() == &module || !seen.insert(mod.get()).second) {
-                return true;
-            }
-            if (!compileForLoad(mod, CompileStage::GCT)) {
-                return false;
-            }
-            for (const auto &site : mod->importSites()) {
-                if (auto other = std::dynamic_pointer_cast<UserDefinedModule>(site.mod)) {
-                    if (!collectImports(other)) {
-                        return false;
-                    }
-                }
-            }
-            imported.push_back(mod);
-            return true;
-        };
-        // The prelude is every program's ambient layer (design principles 14.2, layer 5): a body
-        // names what the prelude declares without importing it, and the table this builder owns
-        // was empty when it was made. The imports gathered below are the module's own, and the
-        // prelude is nobody's import, so it is gathered first, with its own imports (the prelude
-        // names what the `types` module declares), and declared before this module's imports --
-        // a declaration is known before any body is built (10.1). Without it a library that walks
-        // a range finds neither `Range` nor the `for` the prelude declares beside it, and fails
-        // with LoopSequenceNotIterable: the program the context compiled declared the prelude into
-        // the context's table, and this is another program's.
-        if (auto prelude =
-                std::dynamic_pointer_cast<UserDefinedModule>(module.context()->preludeModule());
-            prelude != nullptr && prelude.get() != &module) {
-            if (!collectImports(prelude)) {
-                return false;
-            }
-        }
-        for (const auto &site : module.importSites()) {
-            if (auto other = std::dynamic_pointer_cast<UserDefinedModule>(site.mod)) {
-                if (!collectImports(other)) {
-                    return false;
-                }
-            }
-        }
-        for (const auto &mod : imported) {
-            // The module object may already export names for the program that loaded it. Those
-            // names are that program's, and they stay there: this builder has its own export
-            // table (Builder::exports), so declaring the module again records this program's
-            // graphs (task).
-            UserDefinedModuleFrontEnd *importedFrontEnd = frontEndOf(*mod);
-            if (importedFrontEnd == nullptr || !importedFrontEnd->tree) {
-                return false;
-            }
-            builder->declareModule(mod, *importedFrontEnd->tree, diagsOf(*mod));
-            if (diagsOf(*mod)->hasErrors()) {
-                return false;
-            }
-            // Its graphs belong to this program's builder, not to the program it was loaded as
-            // part of: setProgramGraph must not replace the graph it had there.
-            UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(*mod, true);
-        }
-        UserDefinedModuleFrontEnd *frontEnd = frontEndOf(module);
-        if (frontEnd == nullptr || !frontEnd->tree) {
+    /// Declares the closure into this program's builder (see `declareClosure`), and marks the
+    /// modules it declared there as being built as a program of their own: their graphs in this
+    /// builder are this program's, and `setProgramGraph` must not replace the graph they have in
+    /// the program that loaded them.
+    bool declare() {
+        imported.clear();
+        if (!declareClosure(*builder, module, &imported)) {
             return false;
         }
-        builder->declareModule(asModule(module), *frontEnd->tree, diagsOf(module));
-        return !diagsOf(module)->hasErrors();
+        for (const auto &mod : imported) {
+            UserDefinedModuleAccess::setBuildingAProgramOfItsOwn(*mod, true);
+        }
+        return true;
     }
 
     UserDefinedModule &module;
@@ -542,11 +564,16 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             // Already declared from its record in readSource: the declaration is done.
             return !module.diagnostics()->hasErrors();
         }
+        camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
+        if (builder.declaresModule(asModule(module))) {
+            // Declared into this program's builder already: a host call's resolution declares the
+            // module whose generic it reads, and the module's own compile may come later.
+            return !module.diagnostics()->hasErrors();
+        }
         // No phase of its own: the kernel opens `declare` around this call where the loading of a
         // module measures it, and `library` where a library declares its imports, so the phase
         // report keeps saying what it said before the compiler became a step behind a loader.
-        camel::compile::gir::Builder::of(module.context())
-            .declareModule(asModule(module), *frontEnd->tree, module.diagnostics());
+        builder.declareModule(asModule(module), *frontEnd->tree, module.diagnostics());
         return !module.diagnostics()->hasErrors();
     }
 
@@ -590,7 +617,7 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         using Status = UserDefinedModule::ProgramStatus;
         camel::utils::phase::Scope phaseScope("library", module.name());
         OwnProgramStart start(module);
-        if (!start.declare([](UserDefinedModule &mod) { return mod.diagnostics(); })) {
+        if (!start.declare()) {
             return Status::Failed;
         }
         auto builder = start.builder;
@@ -685,17 +712,20 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                 *diagnostic = heldDiagnostic(module, *sink);
             }
         };
-        OwnProgramStart start(module);
-        if (!start.declare([&](UserDefinedModule &) { return sink; })) {
-            const auto errors = sink->errors();
-            problem = errors.empty() ? std::string("the module does not compile")
-                                     : errors.front()->name + ": " + errors.front()->message;
-            keepDiagnostic();
+        // The module is declared into the program's builder, where a library's declaration goes:
+        // the resolution reads its exports and its templates there, and makes no builder of its
+        // own for the question. The declaration's errors are the module's own; the resolution's
+        // reports go to `sink` (the `inModule` below), so the module's own diagnostics stay as
+        // they were.
+        camel::compile::gir::Builder &builder = camel::compile::gir::Builder::of(module.context());
+        if (!declareClosure(builder, module)) {
+            // The module (or an import it loads) has a declaration error; its own diagnostics
+            // say which, and the caller reports them as the library's failure.
+            problem = "the module does not compile";
             return Status::Failed;
         }
         using Access = camel::core::module::detail::EntityAccess;
-        const auto entity =
-            start.builder->exports().exportedEntity(module, Reference(entryFunction));
+        const auto entity = builder.exports().exportedEntity(module, Reference(entryFunction));
         if (!entity) {
             problem = module.declaresFunction(entryFunction)
                           ? std::format(
@@ -724,9 +754,12 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         }
         camel::compile::gir::Builder::HostCallResolution resolution;
         try {
-            start.builder->inModule(asModule(module), [&](camel::compile::gir::Builder &builder) {
-                resolution = builder.resolveHostEntry(entryFunction, argumentTypes);
-            });
+            builder.inModule(
+                asModule(module),
+                [&](camel::compile::gir::Builder &in) {
+                    resolution = in.resolveHostEntry(entryFunction, argumentTypes);
+                },
+                sink);
         } catch (const BuildAbortException &) {
             // The builder has reported the diagnostic the compile-time call would report; it is
             // in the sink and leaves as the call's cause.

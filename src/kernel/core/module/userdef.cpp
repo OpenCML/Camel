@@ -309,11 +309,7 @@ UserDefinedModule::HostCallStatus UserDefinedModule::resolveHostCall(
         reportWithoutLoader();
         return HostCallStatus::Failed;
     }
-    struct Compiling {
-        bool &flag;
-        explicit Compiling(bool &f) : flag(f) { flag = true; }
-        ~Compiling() { flag = false; }
-    } compiling(compiling_);
+    Compiling compiling(compiling_);
     const UserDefinedModule::ProgramStatus status = loader->resolveHostCall(
         *this,
         entryFunction,
