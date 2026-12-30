@@ -521,3 +521,9 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 
 ## 2026-12-30T14:24+08:00 批 52 落地
 - 批 52 落 `28daeb009a`（第二父 `29665bd20d` = 批合并提交；基 `405276af26`，期间合入 fsh-dev 文档合并 `31e21f805f` 后自动重合并不重编；建 1 次 1173.7 s、总 1630.0 s、推 yes）：1120 重合并 `7a1f9ca2fa`、1201 `7aa60d5a4d`、1202 `ad4f3a290b`、1187 `29665bd20d`。四个原枝尖（`c6049abee0`/`6d9ac10900d`/`b0110baf80`/`e61e1fde9d`）`is-ancestor` rc=0。卡 1120、1187 关。
+
+## 2026-12-30T15:47+08:00 交回 C-1216-1199（4f6d446311f8；基 43d569b269ce；12 文件 +609/−59；树净）
+- 新底 -Changed -Tier fast -Backends all（run 20261230_145007_5900_uuqb，tip 4f6d446311f8，基 43d569b269ce，Release 重编 375.8 s，BUILD_CCACHE hits=32 misses=50）：total 6330 / pass 6311 / fail 5 / skip 12 / not comparable 2 / re-run 6（passed 6）；[NEW] 0 对 404；5 红全在 402/404 表内（transforms ×3、opt.camel_inline_order_edge.camel_inline.fs_copies_order、modules.tiles gpu_scope.placement_without_a_device）；declaration_order PASS、frontend.ast_record_changed PASS。
+- 旧底（d6270572762a）-Check all 27 项 0 失败、3 项既有 report-only 红；ast-hashes 6612 checked, 0 stale；新底 AST 重录 +2 行同笔。
+- 规则 29：无既有期望改（无旧顺序名钉；generic_function_values 仍绿）；规则 30：排序一处（declarationTypeParametersOf+instanceOrderedBindings），旧隐式迭代路退场；fold 显式被拒 + segments/both 显式 2 份 → 归 C-1216-1206。
+- merge-tree 对 43d569 干净、对交回时尖 65c60170dd 干净（18 文件差含 state.cml −1 行 + ast_hashes 2 行）；未在 65c6 重跑。进批 54 候补（到件 15:47）。车道（lane-loop-delivery，tidy-775）转 C-1216-1215（tools）。
