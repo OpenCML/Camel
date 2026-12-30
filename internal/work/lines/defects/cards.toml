@@ -26,11 +26,6 @@ do = "1196 余步 vjp 段：1177+1225 落点后在新尖重验 `jvp_closure_call
 done = "该条四后端按 y=36.0 d=(24.0) 过（或按规格点名拒绝）；known_fail 行摘净；-Changed 对届时表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1228"
-do = "std::cxx:: 带 with 参的 pass 省略 with 参（含默认值）调用失败：fold/dce/algebra 报 NoMatchingFunction，std::cxx::opt 报 InternalDiag（cxx::opt 规则 URI 撞 std:opt）；全写五参正常。查因修或定为限制。"
-done = "现象来源写明（std::cxx:: 别名组 with 口/URI 机制）；按规格修好或定为已知限制并写文档；省略/全写新例各一四后端；-Changed NEW 0；树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1239"
 do = "Range 与 {n:int,m:int} 形参切向槽口径不一（声明 Range、填 ()）：规则用 isTypedZeroSlot：能造零的离散值槽=自身类型填零，不能造的=()；liftSignature 与 7547 入口/callee 端口同问一处；tangentSlotOf 补 isDiscreteScalarAggregate 按字段造零；最小例。"
 done = "Range、{n:int,m:int} 形参直接写 jvp 最小例（base 若不对一并修）；声明与填由 isTypedZeroSlot 一处给出；gradientTypeOf 不变；grad_vmap_f 四后端绿；-Changed NEW 0；树净/底/尖/merge-tree。"

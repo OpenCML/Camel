@@ -71,3 +71,8 @@ id = "C-1216-1234"
 do = "count 模式 view/edit 闭包捕获泄漏（1210 余数）：case_fuse_primitive 余 3 Tuple、case_draft_facts 余 2 Tuple+1 ArraySlots；最小例 edit 块 1 Tuple、view+nodes 1 ArraySlots。修到 leak=0。"
 done = "两例及最小例 count leak=0（Tuple/ArraySlots 归零）；-Changed NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
 after = ["C-1216-1210"]
+
+[[card]]
+id = "C-1216-1253"
+do = "1230 步④之后的内联损失：runNode lambda 流失 902M（callgrind）；查因并收小，不动 1230 已落四步。"
+done = "callgrind 前后（fib/内联例）；fvm/nvm 指令数或形体对照；-Changed 对届时表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
