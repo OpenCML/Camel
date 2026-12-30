@@ -1615,10 +1615,41 @@ void planSlotRows(
             const uint32_t testPos       = loop.testAt;
             const gc_node_ref_t loopNode = plan.topo[loop.position];
             const auto norm              = graph.normInputsOf(loopNode);
+            const auto isStatePort       = [&](gc_node_ref_t node, gc_node_ref_t portNode) {
+                if (node >= nodeCount || portNode >= nodeCount) {
+                    return false;
+                }
+                const gc_node_ref_t behind = valueBehindGates(graph, node);
+                if (behind == portNode) {
+                    return true;
+                }
+                if (behind >= nodeCount || behind >= plan.dataIndexByRef.size() ||
+                    portNode >= plan.dataIndexByRef.size()) {
+                    return false;
+                }
+                const gc_data_idx_t slot = plan.dataIndexByRef[behind];
+                return slot > 0 && slot == plan.dataIndexByRef[portNode];
+            };
+            // The walk may already list a state port's install at an arm result or at the round's
+            // end. Its body reads are still the scan's to find; an entry the walk and the scan
+            // both see is kept once.
+            const auto appendUse = [&](gc_node_ref_t port, const Use &use) {
+                for (const Use &have : usesOf[port]) {
+                    if (have.position == use.position && have.install == use.install &&
+                        have.release == use.release && have.spread == use.spread &&
+                        have.target.kind == use.target.kind &&
+                        have.target.index == use.target.index) {
+                        return;
+                    }
+                }
+                usesOf[port].push_back(use);
+            };
             // The operands a region hands the state port: an operand of the region's fill
             // installs the state into that member, an in-place operand of an operator
             // installs it into the operator, and any other operand is a read. A call or a
-            // `with` argument that takes the state port hands it to someone else.
+            // `with` argument that takes the state port hands it to someone else. A capture
+            // port a nested region reads the state through is not the loop's own port node,
+            // but the plan lays both on the same frame slot; same data slot is the same state.
             const auto scanStatePort = [&](gc_node_ref_t portNode,
                                            uint32_t from,
                                            uint32_t to,
@@ -1635,7 +1666,7 @@ void planSlotRows(
                         // captured values, in the aggregate's own order.
                         uint32_t ordinal   = 0;
                         const auto install = [&](gc_node_ref_t pred) {
-                            if (pred < nodeCount && valueBehindGates(graph, pred) == portNode) {
+                            if (isStatePort(pred, portNode)) {
                                 found.push_back(
                                     Use{.position = pos,
                                         .install  = true,
@@ -1671,7 +1702,7 @@ void planSlotRows(
                         const auto with        = graph.withInputsOf(at);
                         uint32_t ordinal       = 0;
                         const auto noteInstall = [&](gc_node_ref_t arg) {
-                            if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
+                            if (isStatePort(arg, portNode)) {
                                 found.push_back(
                                     Use{.position = pos,
                                         .install  = true,
@@ -1680,7 +1711,7 @@ void planSlotRows(
                             ++ordinal;
                         };
                         const auto noteRead = [&](gc_node_ref_t arg) {
-                            if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
+                            if (isStatePort(arg, portNode)) {
                                 Use use{.position = pos};
                                 found.push_back(use);
                             }
@@ -1698,13 +1729,13 @@ void planSlotRows(
                         continue;
                     }
                     for (const gc_node_ref_t arg : graph.withInputsOf(at)) {
-                        if (arg < nodeCount && valueBehindGates(graph, arg) == portNode) {
+                        if (isStatePort(arg, portNode)) {
                             ok = false;
                         }
                     }
                     if (ok && kind != camel::graph::NodeKind::Oper) {
                         for (const gc_node_ref_t pred : operands) {
-                            if (pred < nodeCount && valueBehindGates(graph, pred) == portNode) {
+                            if (isStatePort(pred, portNode)) {
                                 ok = false;
                             }
                         }
@@ -1722,7 +1753,7 @@ void planSlotRows(
                           plan.storageReuseAt[pos] == camel::runtime::StorageReuse::Copy);
                     for (size_t at1 = 0; at1 < operands.size() && ok; ++at1) {
                         const gc_node_ref_t pred = operands[at1];
-                        if (pred >= nodeCount || valueBehindGates(graph, pred) != portNode) {
+                        if (!isStatePort(pred, portNode)) {
                             continue;
                         }
                         Use use{.position = pos};
@@ -1757,8 +1788,7 @@ void planSlotRows(
                         const auto armResults = graph.view().armResultsOf(branch.pick);
                         for (uint32_t arm = 0; arm < branch.armCount && arm < armResults.size();
                              ++arm) {
-                            if (armResults[arm] < nodeCount &&
-                                valueBehindGates(graph, armResults[arm]) == portNode) {
+                            if (isStatePort(armResults[arm], portNode)) {
                                 found.push_back(
                                     Use{.position = branch.merge,
                                         .install  = true,
@@ -2880,10 +2910,12 @@ void planSlotRows(
                             continue;
                         }
                         // The body's state port: a state port is a region's port, not a value the
-                        // graph makes, so the walk records no uses for it; a state component the
+                        // graph makes, so the walk lists no reads for it -- only, sometimes, an
+                        // install at an arm result or at the round's end. A state component the
                         // body reads is listed here and placed under the round's scope, so a
-                        // branch in the body reads it the way it reads any value.
-                        if (usesOf[bodyPortNode[j]].empty()) {
+                        // branch in the body reads it the way it reads any value; the walk's
+                        // installs stay, and an entry both see is kept once.
+                        {
                             std::vector<Use> bodyUses;
                             bool bodyUsesOk = true;
                             scanStatePort(
@@ -2898,7 +2930,7 @@ void planSlotRows(
                             }
                             scanArmInstalls(bodyPortNode[j], bodyFrom, loop.position, bodyUses);
                             for (const Use &use : bodyUses) {
-                                usesOf[bodyPortNode[j]].push_back(use);
+                                appendUse(bodyPortNode[j], use);
                             }
                         }
                         placePort(
@@ -3143,11 +3175,13 @@ void planSlotRows(
                                 .scope = roundScope});
                     }
                     // The body's state port: a state port is a region's port, not a value the graph
-                    // makes, so the walk records no uses for it; a state the body reads is listed
-                    // here and placed under the round's scope with the branch rules of §4, so a
-                    // branch in the body reads it the way it reads any value, and a port nothing
-                    // reads comes back at the test.
-                    if (usesOf[bodyStatePort].empty()) {
+                    // makes, so the walk lists no reads for it -- only, sometimes, an install at an
+                    // arm result or at the round's end. A state the body reads is listed here and
+                    // placed under the round's scope with the branch rules of §4, so a branch in
+                    // the body reads it the way it reads any value, and a port nothing reads comes
+                    // back at the test. The walk's installs stay, and an entry both see is kept
+                    // once.
+                    {
                         const uint32_t bodyFrom =
                             loop.hasFilter ? loop.condEnd + 1 : loop.testAt + 1;
                         std::vector<Use> bodyUses;
@@ -3159,7 +3193,7 @@ void planSlotRows(
                         }
                         scanArmInstalls(bodyStatePort, bodyFrom, loop.position, bodyUses);
                         for (const Use &use : bodyUses) {
-                            usesOf[bodyStatePort].push_back(use);
+                            appendUse(bodyStatePort, use);
                         }
                     }
                     placePort(
