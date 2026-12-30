@@ -1043,3 +1043,8 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 
 ## 2026-12-30T14:24+08:00 批 52 落地
 - 批 52 落 `28daeb009a`：1201（重合并 `7aa60d5a4d`）、1202（`ad4f3a290b`）与 1120（`7a1f9ca2fa`）、1187（`29665bd20d`）同批；is-ancestor 原枝尖 `6d9ac10900d`/`b0110baf80` rc=0。卡 1201、1202 关。
+
+## 2026-12-30T15:18+08:00 交回 C-1216-1211（e7f6025df2；基 dd97c9ed00；2 文件 tagged.cpp +10/−1、test_allocation.cpp +10/−6）
+- 读数：-Changed run 20261230_143158_21880_gh9s total 2168 / pass 2158 / fail 2 / skip 8，[NEW] 0 对 404（2 条 404 表内已知红：graph_draft_ledger.never_rises、block_identity.a_body_names_its_content）；allocation.count/count_check PASS。
+- 修前五例（p_catch_parse/p_pick_parse/p11_eval/p17_noeval/body_fault）leak=4 → 修后 10/10 RC=0/premature=0/leak=0；四后端最小例 RC=0。规则 29：TaggedSeamsForwardTheCallerSite 旧契约改为只放回工厂返回值、count=1（values-memory §6）；规则 30 无 src/compile；guards/traces 0；merge-tree 对  d1187b5b3 clean；枝净未推。进批 54 候补（到件 15:18）。
+- 车道（lane-p6-audit，tangent-tuple）转卡：先 518 三方测速（D-1230-94；54b0835336 单建一次；1210 双放修复落的尖量第一份，850 换表后同一脚本再量；绑 lane/C-1216-518-gc-speed），然后 850（绑 lane/C-1216-850-slot-table；12-29 半页 + 184 图点名 plan-slots 顺序、不清整扫）。
