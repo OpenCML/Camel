@@ -9,11 +9,6 @@ do = "前端去重 A（1277 #1+#3）：泛型调用 bindings/instanceKey/instanc
 done = "主路径读 Selected/ResolutionRecord/typedExpected（0 处自算 key/绑定）；旧路删；1209 探针 key 异/instanceType 异/期望位 GIR 独有前后对比；点名 + faults + -Changed NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1295"
-do = "1277 #3 改设计（D-1231-27）：检查器在检查第 i 实参那一刻把期望类型（声明形参只代入写明的、已定下的类型变量）记进该实参记录，无期望记「无」；建图器只读这一格、不自己推。1294 修完再做。"
-done = "per-arg 记录期望（或「无」），builder 只读该格；超宽字面量/rest/??/!! 期望正确；-Changed 对 412 表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1301"
 do = "1288 续（定稿删残留）：检查器选定后顺手算声明解析器答案（开秩与 pure），连同调用处结果类型、图上签名记进该调用记录；建图器两个都读记录，不再问解析器；删建图器「按写出类型问一次、拒了再按记录实例问一次」段及上方按记录填类型的循环；builder_operators.cpp、overload_resolver.cpp 去多余 cstdio、cstdlib。"
 done = "图与诊断逐例比快照；同一调用只解析一次（建图器不问解析器，grep 0）；sum_axis_rank 语义不变；-Changed 对 415 表 NEW 0；点名；树净/底/尖/merge-tree；规则 29/30。"
