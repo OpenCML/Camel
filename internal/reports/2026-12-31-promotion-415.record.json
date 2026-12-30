@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 412,
-  "tip": "1605b2d2e29bd021113e972a65e1990520c883e9",
+  "promotion": 415,
+  "tip": "8a3a3ac39b3aeb923004ae3f045dc2b5b6435000",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/stdlib/std/prl/handoff.cpp (prl), src/stdlib/std/prl/handoff.h (prl), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx) and 15 more changed)",
-    "note": "1677 entries of the fast layer declare more than one back end (5686 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1677,
-    "copies": 5686,
+    "why": "all (because src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec), src/stdlib/std/exec/slot_check.cpp (exec), src/stdlib/std/exec/slot_rows.cpp (exec), src/compile/include/camel/compile/gir/encode.h (shared), src/compile/src/gir/builder.h (shared) and 5 more changed)",
+    "note": "1683 entries of the fast layer declare more than one back end (5710 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1683,
+    "copies": 5710,
     "names": [
       "fvm",
       "inline_fvm",
@@ -342,7 +342,6 @@
       "test/plans/feat/modules/json_value.plan.toml",
       "test/plans/feat/modules/math_kernels.plan.toml",
       "test/plans/feat/modules/module_cache_interface_rows.plan.toml",
-      "test/plans/feat/modules/module_cache_numbers.plan.toml",
       "test/plans/feat/modules/module_cache_ownership.plan.toml",
       "test/plans/feat/modules/module_cache_unit_root.plan.toml",
       "test/plans/feat/modules/module_manifest.plan.toml",
@@ -585,16 +584,16 @@
       "test/plans/regress/timed_callback_resources.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 556,
-    "hash": "db79f471c76fd42ab6e7b978c51e6dc4301d3ec9bccc4917264d79d3b7eb92f3"
+    "count": 555,
+    "hash": "67d520d48029bbef5ebe2ba866b38bb7046a0c19ff039a6b4b52034afa4d27ee"
   },
   "jobs": 16,
-  "measured_at": "2026-12-30T17:42:04.772Z",
+  "measured_at": "2026-12-30T20:07:25.497Z",
   "readings": {
-    "total": 10868,
-    "pass": 10743,
-    "fail": 37,
-    "red": 37,
+    "total": 10889,
+    "pass": 10765,
+    "fail": 36,
+    "red": 36,
     "not_run": 0,
     "skip": 60,
     "known": 28,
@@ -631,7 +630,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-30-promotion-410-reds.tsv",
+    "against": "2026-12-31-promotion-412-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -639,7 +638,7 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 2,
+    "vanished_reds": 1,
     "unread_reds": 2,
     "unread_red_names": [
       "feat.tools.cpu_report_termination runner.timeout_records_the_cpu_of_a_busy_case",
@@ -648,70 +647,65 @@
     "unread_note": "baseline read all, this reading read all; 2 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "modules.stdlib_registry registry.no_env_switches",
-        "card": "C-1216-1259"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "modules.stdlib_registry registry.no_env_switches",
-        "card": "C-1216-1259"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-31-promotion-412-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-31-promotion-415-reds.tsv"
   },
   "gpu": {
     "read": true,
-    "reds": [
-      "tree_expansion_autodiff_and_device_update"
-    ],
+    "reds": [],
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 410,
+    "against": 412,
     "new_reds": [],
-    "no_longer_red": []
+    "no_longer_red": [
+      "tree_expansion_autodiff_and_device_update"
+    ]
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 5,
+    "count": 1,
     "run_alone": true,
     "limit_factor": 2,
     "green": [
-      "modules.autodiff_library_reverse/autodiff.grad_after_inline.nvm",
-      "modules.autodiff_library_reverse/autodiff.grad_after_inline.fvm",
-      "modules.autodiff_library_reverse/autodiff.grad_after_inline.jit",
-      "transforms/transforms.split_of_a_call_through_a_value",
-      "transforms/mean_axis_last.through_the_library.nvm"
+      "modules.autodiff/second_order_refused_vjp_func"
     ],
     "still_red_not_timeout": []
   },
+  "declared_removed_cases": [
+    {
+      "case": "modules.module_cache_numbers/order_ab.numbers",
+      "why": "S3 P2a deletes the numbering readout (UnitNumbers) this entry was the reading of: a unit's graphs are in the unit's own top graph and the program is assembled from them, so there is no segment numbering to read"
+    },
+    {
+      "case": "modules.module_cache_numbers/order_ba.numbers",
+      "why": "the same readout as order_ab.numbers: S3 P2a deletes UnitNumbers"
+    },
+    {
+      "case": "modules.module_cache_numbers/order_cross.load_criteria",
+      "why": "the tool test read the same UnitNumbers digest across both import orders; S3 P2a deletes the readout and the tool"
+    }
+  ],
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 234
+    "seconds": 154
   },
-  "red_table": "internal/reports/2026-12-31-promotion-412-reds.tsv",
-  "red_table_rows": 37,
-  "durations_file": "internal/reports/2026-12-31-promotion-412-durations.tsv",
-  "durations_on": "record/promotion-412-1605b2d2e29b",
-  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-412-reds.tsv",
-  "cards_read_at": "1605b2d2e29bd021113e972a65e1990520c883e9",
+  "red_table": "internal/reports/2026-12-31-promotion-415-reds.tsv",
+  "red_table_rows": 36,
+  "durations_file": "internal/reports/2026-12-31-promotion-415-durations.tsv",
+  "durations_on": "record/promotion-415-8a3a3ac39b3a",
+  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-415-reds.tsv",
+  "cards_read_at": "69059d22998297bb83fd1492700789f000a12c81",
   "cards_at_publish": {
-    "read_at": "1605b2d2e29bd021113e972a65e1990520c883e9",
-    "known_by_card": [
-      {
-        "case": "modules.stdlib_registry registry.no_env_switches",
-        "card": "C-1216-1259"
-      }
-    ],
+    "read_at": "69059d22998297bb83fd1492700789f000a12c81",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "7aa359a68bc668df49c42797e8bcdd032039dbeb",
-  "pushed_develop_sha": "1605b2d2e29bd021113e972a65e1990520c883e9",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "1efde434c0f5c830248794b694f32240a6bc7abb",
+  "pushed_develop_sha": "8a3a3ac39b3aeb923004ae3f045dc2b5b6435000",
+  "published_by": "promote.mjs publish, after the measurement"
 }
