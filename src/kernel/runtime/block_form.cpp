@@ -8,6 +8,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/runtime/env_table.h"
 
 #include "fnv.h"
 

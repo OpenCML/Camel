@@ -103,6 +103,7 @@
 #include "camel/runtime/retype.h"
 
 #include "camel/core/operator_names.h"
+#include "camel/runtime/env_table.h"
 #include <algorithm>
 #include <cctype>
 #include <format>

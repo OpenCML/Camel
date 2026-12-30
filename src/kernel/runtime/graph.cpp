@@ -53,6 +53,7 @@
 #include "camel/core/type/intern.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/ops/operator_record.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 

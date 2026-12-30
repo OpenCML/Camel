@@ -48,6 +48,9 @@
 
 #include "camel/compile/gir/reachable.h"
 #include "camel/compile/gir/rule_templates.h"
+#include "camel/core/error/diagnostics/messages/internal.h"
+#include "camel/core/error/diagnostics/messages/runtime.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 
 #include <algorithm>
 #include <cctype>

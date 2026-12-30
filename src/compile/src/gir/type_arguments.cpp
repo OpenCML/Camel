@@ -7,6 +7,7 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 #include "camel/core/data/primary.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/utils/str.h"
 #include <algorithm>
 #include <unordered_set>

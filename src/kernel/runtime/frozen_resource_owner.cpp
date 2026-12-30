@@ -13,6 +13,7 @@
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/draft.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/program.h"
 #include "resource_resolution.h"

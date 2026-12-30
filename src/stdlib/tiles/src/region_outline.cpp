@@ -17,6 +17,7 @@
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph_edit.h"
 #include "camel/runtime/loop.h"

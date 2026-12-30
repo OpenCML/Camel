@@ -5,6 +5,7 @@
 
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/reachable.h"

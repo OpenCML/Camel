@@ -11,6 +11,7 @@
 #include "refusal_readings.h"
 #include "split_internal.h"
 
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/reachable.h"
 
 namespace camel::transforms {

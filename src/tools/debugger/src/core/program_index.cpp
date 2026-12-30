@@ -14,6 +14,7 @@
 #include "camel/core/module/module.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/runtime/env_table.h"
 
 #include <algorithm>
 #include <deque>

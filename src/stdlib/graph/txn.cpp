@@ -48,6 +48,7 @@
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_outline.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"

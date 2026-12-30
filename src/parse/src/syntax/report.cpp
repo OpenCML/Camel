@@ -13,6 +13,8 @@
 
 #include "camel/parse/syntax/report.h"
 
+#include "camel/core/error/diagnostics/messages/lexical.h"
+#include "camel/core/error/diagnostics/messages/syntax.h"
 #include "camel/core/error/diagnostics/render.h"
 
 #include <algorithm>

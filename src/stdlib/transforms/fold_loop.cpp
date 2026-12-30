@@ -10,6 +10,7 @@
 
 #include "fold_loop.h"
 
+#include "camel/runtime/env_table.h"
 #include "split_internal.h"
 
 namespace camel::transforms {

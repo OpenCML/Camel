@@ -3,6 +3,7 @@
 
 #include "compile.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/func.h"
@@ -14,6 +15,7 @@
 #include "camel/graph/graph_placement.h"
 #include "camel/graph/graph_view.h"
 #include "camel/profile/operators.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/reachable.h"

@@ -11,6 +11,7 @@
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/graph/graph_view.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/reachable.h"
 
 #include <algorithm>

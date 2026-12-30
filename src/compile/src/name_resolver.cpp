@@ -26,6 +26,7 @@
 #include "camel/compile/gir/value_entity.h"
 #include "camel/compile/semantic_recorder.h"
 #include "camel/core/context/context.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator.h"
 #include "camel/core/ref.h"

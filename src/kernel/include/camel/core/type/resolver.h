@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
 

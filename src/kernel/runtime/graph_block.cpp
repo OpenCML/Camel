@@ -25,6 +25,7 @@
 #include "camel/core/type/stable.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/node_kind.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/static_constant_table.h"
 #include "runtime/graph_build.h"

@@ -50,6 +50,7 @@
 #include "camel/utils/type.h"
 
 #include "camel/core/operator_names.h"
+#include "camel/runtime/env_table.h"
 #include <algorithm>
 #include <array>
 #include <format>

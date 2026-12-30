@@ -6,6 +6,7 @@
 #include <atomic>
 
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/internal.h"
 
 namespace camel::core::module {
 

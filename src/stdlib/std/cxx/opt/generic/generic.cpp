@@ -19,6 +19,7 @@
 #include "camel/passes/opt/constant_bytes.h"
 #include "camel/passes/opt/static_access.h"
 
+#include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
@@ -44,6 +45,7 @@
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/draft_types.h"
 #include "camel/runtime/draft_writes.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"

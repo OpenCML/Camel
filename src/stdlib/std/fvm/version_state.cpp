@@ -9,6 +9,7 @@
 #include "version_state.h"
 
 #include "camel/core/frame_layout.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 

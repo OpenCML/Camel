@@ -6,6 +6,8 @@
 // access built from it, and the loop.
 
 #include "builder_internal.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
+#include "camel/core/error/diagnostics/messages/syntax.h"
 
 namespace {
 

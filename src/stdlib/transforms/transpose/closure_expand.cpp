@@ -15,6 +15,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/env_table.h"
 
 #include <cstddef>
 #include <cstdint>

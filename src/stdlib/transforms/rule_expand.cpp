@@ -19,6 +19,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/runtime/env_table.h"
 
 #include <algorithm>
 #include <cstring>

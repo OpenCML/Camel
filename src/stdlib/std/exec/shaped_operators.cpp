@@ -26,6 +26,7 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/base.h"
 #include "camel/execute/graph_runtime_support.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
 

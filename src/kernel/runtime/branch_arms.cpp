@@ -30,6 +30,7 @@
 
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/control_regions.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 

@@ -4,6 +4,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
 

@@ -7,8 +7,8 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/debug.h"
 #include "diagnostics/arguments.h"
+#include "diagnostics/base.h"
 #include "diagnostics/builder.h"
-#include "diagnostics/messages/index.h"
 #include "diagnostics/range.h"
 #include "diagnostics/render.h"
 

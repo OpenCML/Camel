@@ -48,6 +48,7 @@
 
 #include "camel/core/error/diagnostics.h"
 
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/utils/log.h"
 #include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"

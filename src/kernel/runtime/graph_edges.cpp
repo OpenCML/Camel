@@ -36,6 +36,7 @@
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/cycle.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/frozen_resource_owner.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_ref_check.h"

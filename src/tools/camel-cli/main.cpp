@@ -7,6 +7,8 @@
 #include "camel/compile/module_source.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/internal.h"
+#include "camel/core/error/diagnostics/messages/runtime.h"
 #include "camel/core/mm.h"
 #include "camel/core/module/introspect.h"
 #include "camel/core/module/userdef.h"

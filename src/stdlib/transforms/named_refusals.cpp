@@ -6,6 +6,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/sequence_use.h"
 #include "camel/facts/facts.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/stream_constructs.h"

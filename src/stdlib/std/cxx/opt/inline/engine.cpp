@@ -34,6 +34,8 @@
 #include "camel/utils/pointer_set.h"
 
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/error/diagnostics/messages/runtime.h"
+#include "camel/runtime/env_table.h"
 #include <algorithm>
 #include <format>
 #include <functional>

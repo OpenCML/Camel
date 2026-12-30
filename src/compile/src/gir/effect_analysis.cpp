@@ -13,6 +13,7 @@
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/composite/array.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
