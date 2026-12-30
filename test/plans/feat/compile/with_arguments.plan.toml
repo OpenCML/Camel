@@ -53,15 +53,6 @@ expect_exit = 1
 expect_stderr_contains = ["NoMatchingFunction"]
 
 [[tests]]
-name = "with_arguments.ordinary_enters"
-desc = "`state::set::<T>(r: T&, v: T)` writes an `int` through a reference to `int?` or `int!`: the ordinary argument enters the `T` the reference's content states, which the checker leaves to the builder."
-case = "../../../cases/compile/with_arguments/ordinary_enters.cml"
-backends = ["nvm", "fvm", "jit", "prl"]
-args = ["${case}", "${backend}"]
-backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_stdout_exact = "5\n5\n5\n5\n"
-
-[[tests]]
 name = "with_arguments.slice_short"
 desc = "The `with`-form of `slice` that writes one, two or three `with` arguments takes the declaration's defaults for the bounds and the step it leaves out (`start`/`end` null, `step` 1), so it builds the same five-word slice node the four-word form builds, for an array and for a string."
 case = "../../../cases/compile/with_arguments/slice_short.cml"

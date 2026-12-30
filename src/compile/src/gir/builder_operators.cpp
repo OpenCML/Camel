@@ -1238,11 +1238,9 @@ namespace {
 
 /// One rule's answer to a call, with the one retry the declaration's form ports need. A `with`
 /// argument whose parameter is written `T?` or `T!` enters the form, as it always did here. An
-/// ordinary argument enters the form its parameter states as well, after the variables the
-/// declaration's parameters name are read from the arguments the call wrote:
-/// `state::set::<T>(r: T&, v: T)` takes `(int?&, int)` that way (the reference binds `T` to
-/// `int?`, and `v`'s `int` enters it); a parameter whose pattern names a variable nothing bound
-/// is not a form a value can enter. A rest pack takes its arguments as they are.
+/// ordinary argument is not entered here: the checker decides whether a rule takes the call, and
+/// a call the checker refused is not asked again by the builder. A rest pack takes its arguments
+/// as they are.
 std::optional<FunctionType *> callRuleWithEntering(
     const type::resolver_ptr_t &active, FunctionType *declared, const type_vec_t &explicitTypes,
     Type *expectedResult, type_vec_t &ruleWith, type_vec_t &ruleNorm,
@@ -1267,31 +1265,6 @@ std::optional<FunctionType *> callRuleWithEntering(
             }
         }
         ruleWith = std::move(entered);
-    }
-    {
-        type_bindings_t bindings;
-        for (size_t j = 0; j < ruleWith.size() && j < declared->withTypesCount(); ++j) {
-            unifyTypeVars(declared->withTypeAt(j), valueTypeOf(ruleWith[j]), bindings);
-        }
-        for (size_t j = 0; j < ruleNorm.size() && j < declared->normTypesCount(); ++j) {
-            unifyTypeVars(declared->normTypeAt(j), valueTypeOf(ruleNorm[j]), bindings);
-        }
-        type_vec_t entered = ruleNorm;
-        for (size_t j = 0; j < entered.size() && j < declared->normTypesCount(); ++j) {
-            if (declared->hasRest() && j + 1 == declared->normTypesCount()) {
-                break;
-            }
-            Type *param = substituteTypeVars(declared->normTypeAt(j), bindings);
-            if (param == nullptr || param == entered[j] || asTagged(param) == nullptr ||
-                asTagged(entered[j]) != nullptr) {
-                continue;
-            }
-            if (entersImplicitly(param, entered[j])) {
-                entered[j] = param;
-                changed    = true;
-            }
-        }
-        ruleNorm = std::move(entered);
     }
     if (!changed) {
         return result;

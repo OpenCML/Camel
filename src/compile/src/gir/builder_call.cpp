@@ -1403,11 +1403,9 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                                   entry.second->graftedSignature() == candidate;
                        });
             };
-            bool carriedByRecord = false;
             if (const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
                 record != nullptr && record->resolution != nullptr &&
                 carriedByRule(record->resolution->selectedSourceSignature)) {
-                carriedByRecord = true;
                 sliceDeclaration =
                     const_cast<FunctionType *>(record->resolution->selectedSourceSignature);
             }
@@ -3798,8 +3796,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // does not carry, `graph::name`), and one on a rule maker (`__rule`/`__rule_when`/
             // `__rule_generic`, `__fact`), whose sides are functions the checker has no type
             // for and whose kernel the builder binds; those still go through the group's own
-            // selection. A NoMatch of a group whose declared rules bind a tagged ordinary
-            // parameter is asked again below, where the builder enters the ordinary argument.
+            // selection.
             const camel::core::ConstructedOperators &makerOperators =
                 camel::core::constructedOperators();
             const bool makerGroup = groupHasOperator(ops, makerOperators.ruleMaker) ||
@@ -3872,50 +3869,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         }
                     }
                 }
-            }
-            // A group rule's ordinary argument can enter the parameter form its declaration
-            // states even though the checker reads a rule's ordinary arguments as written: the
-            // declaration's variables are bound from the arguments the call wrote, and the
-            // parameter becomes the tagged form the argument enters
-            // (`state::set::<T>(r: T&, v: T)` takes `(int?&, int)`). A NoMatch of a group whose
-            // declared rules bind such a form is therefore asked of the builder's own reading
-            // (callRuleWithEntering), which enters the ordinary argument after binding; the
-            // record's refusal stands when that finds no rule, and the conditions a failed retry
-            // collects do not replace the record's report.
-            if (!res.has_value() && groupResolution != nullptr &&
-                groupResolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch &&
-                groupResolution->candidateCount > 0 &&
-                std::any_of(
-                    ops->resolvers().begin(),
-                    ops->resolvers().end(),
-                    [](const auto &entry) {
-                        FunctionType *form =
-                            entry.second != nullptr ? entry.second->declaredSignature() : nullptr;
-                        if (form == nullptr) {
-                            return false;
-                        }
-                        for (size_t i = 0; i < form->normTypesCount(); ++i) {
-                            Type *parameter = form->normTypeAt(i);
-                            if (parameter != nullptr &&
-                                (asTagged(parameter) != nullptr || containsTypeVar(parameter))) {
-                                return true;
-                            }
-                        }
-                        return false;
-                    })) {
-                std::vector<std::pair<std::string, std::string>> enteredUnmet;
-                std::vector<std::string> enteredAmbiguous;
-                res = resolveUnrecordedGroupedCall(
-                    ops,
-                    resolutionInputs.explicitTypes,
-                    expectedResult,
-                    withInputTypes,
-                    normInputTypes,
-                    resolutionInputs.statics,
-                    enteredUnmet,
-                    &enteredAmbiguous,
-                    &withInputs,
-                    gct);
             }
             if (res.has_value()) {
                 // The chosen rule may name ordinary parameters the call left to a default
