@@ -534,3 +534,5 @@ ame + "<"）加 mangle 去全程序里找导出函数的图。编译单位已有
 - **1232 交回（快车道）**（lane-prl-each）：`e506f15e55`、基 `81ea0928d1`、1 文件 `test/plans/feat/modules/graph.plan.toml` +11/−9（四处实例名改声明序 + 注释）；`node_kinds_match_the_graph`、`anyof_callbacks_keep_their_instances` 两例 PASS 原文、`[SUMMARY] total 82/pass 82/fail 0`、ast 6619/0 stale、doc-links 0、guards 0/0；复用批 56 构建（未重编）；规则 29 逐条列（`map::<T,U>` 元素在前、结果在后）；进快车道。
 - **1155 交回**（lane-prl-each，批 57）：`de2a85c5ea`、基 `dd97c9ed00`、22 文件 +779/−73；`-Changed` 9195/9137/30/24（全在 404/402 表、NEW 0）、checks 5/0、slow 32/32、guards 0/0（`check-edge-kind-layer: 4` 改 `predecessors(EdgeKind::Sync)` 修掉）；规则 29 五条；进批 57。
 - **1199、1211 卡关**（`10a1c5b3225`；1199 结果文字记 406 两条 graph 期望漏列 → 1232）。
+
+## 2026-12-30T17:57+08:00 关卡 C-1216-1232（5c4ed8e546）：快车道落 5c4ed8e546（父 297b4541c + 枝尖 e506f15e55）；graph.plan 四处期望按 1199 声明序改，anyof_callbacks_keep_their_instances、node_kinds_match_the_graph 两例 PASS（82/82）；ast 0 stale、doc-links 0、guards 0/0；406 两条新红转绿；卡关。
