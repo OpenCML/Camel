@@ -299,6 +299,48 @@ const std::vector<Tree::LiteralElement> *Tree::literalElementsOf(const data_ptr_
     return it == literalElements_.end() ? nullptr : &it->second;
 }
 
+void Tree::setLiteralNames(const data_ptr_t &data, std::vector<LiteralName> names) {
+    if (data != nullptr && !names.empty()) {
+        literalNames_[data.get()] = std::move(names);
+    }
+}
+
+const std::vector<Tree::LiteralName> *Tree::literalNamesOf(const data_ptr_t &data) const {
+    if (data == nullptr) {
+        return nullptr;
+    }
+    const auto it = literalNames_.find(data.get());
+    return it == literalNames_.end() ? nullptr : &it->second;
+}
+
+void Tree::setLiteralScope(const Node *scope, node_ptr_t literal) {
+    if (scope != nullptr && literal != nullptr) {
+        literalScopes_[scope] = std::move(literal);
+    }
+}
+
+node_ptr_t Tree::literalScopeOf(const Node *scope) const {
+    if (scope == nullptr) {
+        return nullptr;
+    }
+    const auto it = literalScopes_.find(scope);
+    return it == literalScopes_.end() ? nullptr : it->second;
+}
+
+void Tree::setHoistedLiteralName(const Node *operand, LiteralName name) {
+    if (operand != nullptr) {
+        hoistedLiteralNames_[operand] = std::move(name);
+    }
+}
+
+const Tree::LiteralName *Tree::hoistedLiteralNameOf(const Node *operand) const {
+    if (operand == nullptr) {
+        return nullptr;
+    }
+    const auto it = hoistedLiteralNames_.find(operand);
+    return it == hoistedLiteralNames_.end() ? nullptr : &it->second;
+}
+
 void Tree::setSpreadItems(const data_ptr_t &data, std::vector<SpreadItem> items) {
     if (data != nullptr && !items.empty()) {
         spreadItems_[data.get()] = std::move(items);
@@ -938,6 +980,10 @@ Tree::cloneInto(const Node *node, std::unordered_map<const Node *, const Node *>
         if (const auto *elements = Tree::of(node)->literalElementsOf(*node->payload_.data)) {
             literalElements_[copy->payload_.data->get()] = *elements;
         }
+        // The names written at its slots come with it: the copy is the same literal.
+        if (const auto *names = Tree::of(node)->literalNamesOf(*node->payload_.data)) {
+            literalNames_[copy->payload_.data->get()] = *names;
+        }
         break;
     case NodeKind::DECL:
     case NodeKind::FUNC:
@@ -1117,6 +1163,9 @@ Tree::cloneInto(const Node *node, std::unordered_map<const Node *, const Node *>
     if (const auto *key = Tree::of(node)->caseKeyOf(node)) {
         caseKeys_[copy] = cloneInto(key, copiedNodes);
     }
+    if (const auto *hoisted = Tree::of(node)->hoistedLiteralNameOf(node)) {
+        hoistedLiteralNames_[copy] = *hoisted;
+    }
     if (Type *native = Tree::of(node)->nativeValueTypeOf(node)) {
         nativeValues_[copy] = native;
     }
@@ -1125,6 +1174,16 @@ Tree::cloneInto(const Node *node, std::unordered_map<const Node *, const Node *>
     }
     for (const Node *child : *node) {
         append(*copy, cloneInto(child, copiedNodes));
+    }
+    // A composite literal's operand scope comes with its literal: the children are appended in
+    // the same order, so the copy of the literal is the copy at its place in the scope.
+    if (const node_ptr_t literal = Tree::of(node)->literalScopeOf(node)) {
+        for (size_t i = 0; i < node->size(); ++i) {
+            if (node->at(i) == literal) {
+                literalScopes_[copy] = copy->at(i);
+                break;
+            }
+        }
     }
     if (node->kind_ == NodeKind::FUNC) {
         // The function whose body this one is written in comes with the copy: the copy of the

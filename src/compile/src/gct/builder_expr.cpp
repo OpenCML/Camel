@@ -117,19 +117,25 @@ node_ptr_t Builder::visitExitStmt(const AST::node_ptr_t &ast) {
             TupleDataFactory tupleFactory;
             bool dangling       = false;
             node_ptr_t execNode = makeExec(false, true);
+            // The names the returned values are written as, with the slot each one stands at:
+            // a name written at a function-typed slot of the returned tuple is filled from here.
+            std::vector<Tree::LiteralName> literalNames;
 
-            for (const auto &item : *dataNodes) {
-                node_ptr_t dataNode = visitData(item);
-                auto [data, _]      = extractData(dataNode, execNode, dangling);
+            for (size_t i = 0; i < dataNodes->size(); ++i) {
+                node_ptr_t dataNode = visitData(dataNodes->at(i));
+                if (dataNode != nullptr && dataNode->type() == NodeKind::DREF) {
+                    literalNames.push_back(Tree::LiteralName{i, dataNode->name()});
+                }
+                auto [data, _] = extractData(dataNode, execNode, dangling, i);
                 tupleFactory.add(data);
             }
 
             auto tupleData      = tupleFactory.build();
+            tree_->setLiteralNames(tupleData, std::move(literalNames));
             node_ptr_t dataNode = tree_->makeData(tupleData);
 
             if (dangling) {
-                *execNode << dataNode;
-                dataNode = execNode;
+                dataNode = attachLiteralOperands(execNode, dataNode);
             }
 
             *exitNode << dataNode;
