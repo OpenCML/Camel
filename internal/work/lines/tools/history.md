@@ -734,3 +734,6 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - **批 64 待起**（等重启或 00:40）：pin = C-1216-1257 `351970ad53`（lane/C-1216-1257-stdlib-example）、C-1216-1252 `f775dd6835`（lane/C-1216-1252-subscript-element-type）、C-1216-1241 `07ad971f3a`（lane/C-1216-1241-opt-reds）、C-1216-1248-P2a `9149a3bd7a`（lane/C-1216-1248-compile-path-p2a）、C-1216-1214 `bed5985d88`（lane/C-1216-1214-with-args-enter）、C-1216-1249 `772aa04d30`（lane/C-1216-1249-header-stage3，已换底到 `6c83`，待交回确认）、C-1216-1220 `e902bc4612`（lane/C-1216-1220-cache-loaders，待交回）。P3 `c7e7a3d99d` 等 P2a 落点再换底；1154 仍 WIP1 `0f748e1288`（已催继续 iii）。
 - 进行中：1233（p6）、850-② step2（graph-fuse，已催继续、边做边提交）、1250（prl-each）、1251（call-record）、1255（fmt）、1225（stream-s3-fuse）、1249/1220 交回在途。
 - 本地已合 develop 的枝清掉 30 条（merged 9 ≤ 20）；CI run 52782055380 linux-x64、win-x64 两腿红，红名归属待 merge-seat-2 抓。
+
+## 2026-12-31T02:00+08:00 1271 裁 B（不等 1262）；卡面 done 改
+- 1262 未进批 65（1233 交互待修 + 重读）→ 1271 不等它：落点 `429e51cddd` 后换底，取 `-Changed` 对 412 表、plan_refs 4/4 + TREE clean、**`-Check plan-slots` 真读数**（修后 regex 真覆盖 spread 列；旧表债 12 条应现形，不是 1271 缺陷；silent 0；1262 落点后同检查 +62→1263）；交回 pin 批 66。卡面 done 由「0 failed/silent」改为「有真检查、failed 逐类列出、silent 0；既有 12 条→1263 表债」。

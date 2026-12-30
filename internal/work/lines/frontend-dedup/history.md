@@ -1119,3 +1119,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-31T00:54+08:00 关卡 C-1216-1252（5fd0d10890）：落批 64（5fd0d10890）；枝尖 f775dd6835 为落点祖先；下标元素类型收进检查器。
 
 ## 2026-12-31T01:12+08:00 关卡 C-1216-1277（c320dec11f）：只读清点交回：gir/ 仍在推断 18 项 + 资源推断(1235) 按易不一致排序，函数/行号/应读记录/依据齐；全文落 frontend-dedup/gir-inference-list.md；建议 1+3 一卡、2 一卡、4/5/10 一卡。
+
+## 2026-12-31T01:59+08:00 关卡 C-1216-1251（07673033b0）：合进 429e51cddd（批 65）：builder 组规则普通实参进入重试 + slice<0,2> with 默认值两例四后端过；+7 新 case compile.with_arguments 入表（moved 9197→9201）；-Changed NEW 0 对 412 表；规则 29/30。
+
+## 2026-12-31T02:00+08:00 1251 随批 65 落
+- 1251 `07673033b0` 落 `429e51cddd`（批 65；基 `64e2d7002d`）：builder 组规则普通实参进入重试 + `slice<0,2>` with 默认值两例四后端过；+7 `compile.with_arguments` 入表（moved 9197→9201）；卡 1251 关。
