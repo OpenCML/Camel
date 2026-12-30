@@ -100,6 +100,10 @@ struct UserDefinedModuleFrontEnd {
     /// side, everything else from `overloadCandidates` (the graph builder's adapter).
     std::shared_ptr<camel::compile::typecheck::DeclarationCandidates> declarationCandidates;
     std::shared_ptr<camel::compile::typecheck::TypeChecker> typeChecker;
+    /// Checks of modules that import this one and were built while this one was still being
+    /// compiled (an import cycle): their names are not all in the table until this module's own
+    /// names are declared, so their checks wait and run here, before this module's check.
+    std::vector<std::function<void()>> pendingChecks;
 };
 
 namespace {
@@ -286,6 +290,11 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
   public:
     SourceModuleFrontEnd() = default;
 
+    /// The modules whose construction trees are being built, outermost first: the module a
+    /// deferred check waits for is the outermost one, whose name table is the last the cycle
+    /// completes.
+    std::vector<UserDefinedModule *> buildStack;
+
     Attached attach(UserDefinedModule &module, const std::shared_ptr<void> &source) override {
         auto frontEnd = std::make_shared<UserDefinedModuleFrontEnd>();
         Attached attached;
@@ -446,6 +455,16 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         }
         const diagnostics_ptr_t &diagnostics = module.diagnostics();
         auto ast                             = frontEnd->parser->ast();
+        // The modules whose construction trees are in progress: a check a cycle defers waits for
+        // the outermost of them, whose names are the last the cycle declares.
+        struct BuildFrame {
+            std::vector<UserDefinedModule *> &stack;
+            explicit BuildFrame(std::vector<UserDefinedModule *> &s, UserDefinedModule &m)
+                : stack(s) {
+                stack.push_back(&m);
+            }
+            ~BuildFrame() { stack.pop_back(); }
+        } buildFrame(buildStack, module);
         {
             camel::utils::phase::Scope phaseScope("gct", module.name());
             auto gctBuilder    = GCT::Builder(module.context(), asModule(module));
@@ -456,11 +475,48 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                 // is complete for the module when that stage runs.
                 camel::compile::gir::Builder::of(module.context())
                     .declareNames(asModule(module), *frontEnd->tree);
+                // Checks a cycle deferred wait for the last name table it completes, the outermost
+                // module's: its own table is in place now, and so is every module imported while
+                // its construction tree was being built. They run before this module's check, as
+                // an imported module's check ran before its importer's.
+                std::vector<std::function<void()>> pending = std::move(frontEnd->pendingChecks);
+                frontEnd->pendingChecks.clear();
+                if (!diagnostics->hasErrors()) {
+                    for (const std::function<void()> &check : pending) {
+                        check();
+                    }
+                }
             }
             // The type-checking stage reads the construction tree before the graph builder
-            // declares or builds it, and leaves its records in the tree beside the nodes.
+            // declares or builds it, and leaves its records in the tree beside the nodes. A
+            // module importing one whose construction tree is still being built cannot be
+            // checked yet: the imported module's names are not in the table (an import cycle),
+            // and the check waits for the outermost module of the cycle.
             if (frontEnd->tree != nullptr && !diagnostics->hasErrors()) {
-                runDeclarationCheck(module, *frontEnd->tree, *frontEnd, diagnostics);
+                bool deferred = false;
+                for (const auto &site : module.importSites()) {
+                    const auto *imported = dynamic_cast<const UserDefinedModule *>(site.mod.get());
+                    if (imported == nullptr || !imported->compiling()) {
+                        continue;
+                    }
+                    UserDefinedModuleFrontEnd *owner = frontEndOf(*buildStack.front());
+                    if (owner != nullptr) {
+                        owner->pendingChecks.push_back([&module, frontEnd, diagnostics]() {
+                            if (frontEnd->tree != nullptr && !diagnostics->hasErrors()) {
+                                runDeclarationCheck(
+                                    module,
+                                    *frontEnd->tree,
+                                    *frontEnd,
+                                    diagnostics);
+                            }
+                        });
+                        deferred = true;
+                    }
+                    break;
+                }
+                if (!deferred) {
+                    runDeclarationCheck(module, *frontEnd->tree, *frontEnd, diagnostics);
+                }
             }
         }
         if (camel::utils::phase::counting()) {

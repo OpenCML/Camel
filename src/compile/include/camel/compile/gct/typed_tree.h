@@ -78,6 +78,10 @@ class TypedTree {
             Template,
             Operator,
             Rule,
+            /// A call through a value (`f(t, ...)` where `f` is a function-typed binding): the
+            /// selected thing is the function the binding carries, named by `signature`; there is
+            /// no declaration under the written name.
+            CallValue,
         };
         Kind kind               = Kind::None;
         const void *declaration = nullptr;
@@ -128,8 +132,35 @@ class TypedTree {
             Ambiguous,
             UnmetCondition,
             Undecided,
+            /// A candidate's `when` condition is a declaration error (not a bool, an ordinary
+            /// name, a runtime value, ...): the record carries the problem so the builder only
+            /// reports it at the condition and never reads the condition a second time.
+            ConditionError,
         };
         Status status = Status::NoMatch;
+        /// What the checker found wrong with a candidate's condition, when status is
+        /// ConditionError: the outcome the condition report is worded by, the declaration it
+        /// belongs to, the subject and detail the report names, and the condition node the
+        /// report points at.
+        struct ConditionProblem {
+            enum class Kind : uint8_t {
+                None,
+                NeedsWithValue,
+                NotBool,
+                NotEvaluable,
+                TypeNotConcrete,
+                UnknownName,
+                NotImported,
+                NotCompileTime,
+                PredicateAmbiguous,
+            };
+            Kind kind = Kind::None;
+            std::string declaration;
+            std::string subject;
+            std::string detail;
+            const Node *condition = nullptr;
+        };
+        ConditionProblem conditionProblem;
         /// How many candidates the resolver collected for the site. A NoMatch with none is a
         /// site whose candidate source (not its fit) left it unanswered: the body-less native
         /// group rules (`graph::name`, `graph::exit`) are read from the name layer of a declaring
@@ -137,6 +168,16 @@ class TypedTree {
         /// builder answers exactly that row from its gathered group set; a NoMatch with
         /// candidates is the checker's refusal and is not re-answered.
         std::uint32_t candidateCount = 0;
+        /// A native candidate recorded for a call the fit left Undecided: the implementation URI
+        /// all its native candidates agree on and the one signature among them whose `with` count
+        /// matches the call's. The call is not selected here; the body reader reads this
+        /// candidate's operator facts through the same path it reads a selected native
+        /// declaration's, and leaves the call unread when no such candidate is recorded.
+        struct OpenNative {
+            std::string uri;
+            const camel::core::type::FunctionType *signature = nullptr;
+        };
+        std::optional<OpenNative> openNative;
         /// The operator's initial literal adaptation changed the operand types this resolution was
         /// made with.
         bool initialAdapted = false;

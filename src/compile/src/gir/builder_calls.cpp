@@ -376,6 +376,40 @@ Builder::createFuncDataNode(const graph_ptr_t &graph, bool callableAsResult, boo
     return valueNode;
 }
 
+void Builder::recordMadeCallSelection(
+    const GCT::node_ptr_t &call, const GCT::TypedTree::TypedNode *source,
+    const camel::core::type::FunctionType *signature) {
+    if (call == nullptr || tree_ == nullptr) {
+        return;
+    }
+    const GCT::Tree::NodeId id = tree_->idOf(call);
+    if (id == GCT::Tree::kInvalidNodeId) {
+        return;
+    }
+    GCT::TypedTree::TypedNode &record = tree_->typed().entry(id);
+    if (record.resolution != nullptr ||
+        record.selected.kind != GCT::TypedTree::SelectedDecl::Kind::None) {
+        return;
+    }
+    auto resolution            = std::make_shared<GCT::TypedTree::ResolutionRecord>();
+    resolution->status         = GCT::TypedTree::ResolutionRecord::Status::Selected;
+    resolution->candidateCount = 1;
+    record.resolution          = std::move(resolution);
+    record.selected.kind       = GCT::TypedTree::SelectedDecl::Kind::Function;
+    record.selected.signature  = signature;
+    if (source != nullptr && source->resolution != nullptr &&
+        source->selected.kind == GCT::TypedTree::SelectedDecl::Kind::Function) {
+        record.selected.declaration                = source->selected.declaration;
+        record.selected.nativeUri                  = source->selected.nativeUri;
+        record.resolution->selectedNode            = source->resolution->selectedNode;
+        record.resolution->selectedTemplate        = source->resolution->selectedTemplate;
+        record.resolution->selectedSourceSignature = source->resolution->selectedSourceSignature;
+        record.resolution->selectedModule          = source->resolution->selectedModule;
+        record.resolution->selectedDeclarationOrdinal =
+            source->resolution->selectedDeclarationOrdinal;
+    }
+}
+
 node_handle_t Builder::partialApplicationOf(node_handle_t target, const GCT::node_ptr_t &origin) {
     const auto boundIt = boundWithArgs_.find(target);
     if (boundIt == boundWithArgs_.end() || genericDrefs_.contains(target)) {
@@ -711,6 +745,9 @@ node_handle_t Builder::partialApplicationValue(
             *call << nameNode(name);
         }
         // The call is the value of the function, so it runs whenever the function is called.
+        // The binding's own record selected the declaration this forwarder calls; the call is
+        // the compiler's, so its record comes from that selection rather than a second fit.
+        recordMadeCallSelection(call, typedRecordOf(where), calleeType);
         synced_             = true;
         lastSyncedNode_     = {};
         node_handle_t value = visitLinkNode(call);
@@ -1009,7 +1046,9 @@ node_handle_t Builder::ruleBindingValueOf(node_handle_t target, const GCT::node_
     *call << with;
     // The call is the one the binding makes, so the name inside it stays the name: the values
     // bound here are what the parameters take, and the parameters left over are filled from
-    // their defaults by the call itself.
+    // their defaults by the call itself. The binding function is the one the rule's name
+    // stands for; the call is the compiler's and is written with that selection.
+    recordMadeCallSelection(call, typedRecordOf(at), calleeType);
     const bool outerRuleBindingCallee = std::exchange(ruleBindingCallee_, true);
     node_handle_t value               = visitLinkNode(call);
     ruleBindingCallee_                = outerRuleBindingCallee;
