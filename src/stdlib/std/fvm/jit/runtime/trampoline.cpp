@@ -593,8 +593,9 @@ slot_t jitHelperChainJoin(slot_t *slots, void *ctx, size_t pc) {
             bc.result > 0 ? static_cast<uint32_t>(bc.result - 1) : UINT32_MAX;
         // No hook: the chains run in the plan's order and this join has nothing to wait for.
         // A false answer means another thread took the chain; the join's target is where the
-        // activation continues.
-        if (hook.join != nullptr && !hook.join(hook.host, frame, joinedChain)) {
+        // activation continues. The JIT keeps its own fault dispatch, so it asks for no
+        // handback of a fault the taken chain recorded.
+        if (hook.join != nullptr && !hook.join(hook.host, frame, joinedChain, nullptr)) {
             return slot_t{0};
         }
         return slot_t{1};
