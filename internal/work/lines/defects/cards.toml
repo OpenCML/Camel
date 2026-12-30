@@ -69,3 +69,8 @@ done = "该例绿或按规格改名（规则 29 单列）；四后端一致；-C
 id = "C-1216-1282"
 do = "慢层老红 S3：two_states/two_tangent_states 4 条 Index -1（空流 last）。判读=用例错：rounds=0 时 loop 值不含初态、空流 last 按 repetition.cn.md:36 / prelude:1678-1684 应 fault，却期望 1.0。改用例（last_or<初态>/fold 或删 0 轮）+ 复核期望。"
 done = "4 条按规格改用例（期望/说明规则 29 单列）；四后端一致；-Changed NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1287"
+do = "slow 红 limit.raised.isolated（nvm/jit/inline_jit）与语义矛盾：用例要 try 接住 MaxRecursionDepthExceeded 两次后 exit 0，而 isIsolatableFault 对资源极限返 false、errors.cn.md §6 说资源极限不转换、带位置终止；先核是否新慢红/哪笔；期望错改用例、语义错报决策者。"
+done = "定性原文（期望 vs 原则）、归因或对照读数；语义错写清违反的原则行并交决策者；期望过时按规则 29 单列改（引原则行）；-Changed NEW 0；树净/底/尖。"
