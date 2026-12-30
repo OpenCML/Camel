@@ -273,9 +273,10 @@ Builder::templateInterfaceFacts(const ModuleUnit &unit, std::set<std::string> *r
     walk(root, false);
 
     // Which of them the module exports, read from the export surface itself: the entity whose
-    // template payload holds the template.
+    // template payload holds the template. The read builds the program's view of the module when
+    // it is not built yet, so it asks the program's table rather than the const accessor.
     std::unordered_set<const GCT::Node *> exported;
-    exports().forEachExportedEntity(
+    program_->exports_->forEachExportedEntity(
         *unit.module,
         [&](const ::Reference &, const camel::core::module::entity &ent) {
             for (const auto &tmpl : camel::compile::templatesOfEntity(ent)) {

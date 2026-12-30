@@ -164,10 +164,11 @@ unitExportKey(std::string_view module, std::string_view name, std::string_view s
 /// `moduleKey` is the module's key in the program (`Context::moduleIdentity`): the file the module
 /// resolves to, never its name, so two same-named modules have separate entries. It is the key the
 /// body names its unit by, which `decodeUnitBody` and `linkUnitBodyIntoProgram` check each entry
-/// against.
+/// against. `exports` is asked for its export view of the module (which the table builds for this
+/// program on first ask), so it is not const: the view belongs to the program's table.
 bool unitInterfaceFromExports(
     const camel::core::module::Module &module, std::string_view moduleKey,
-    const camel::core::module::ProgramExports &exports,
+    camel::core::module::ProgramExports &exports,
     std::span<const camel::runtime::GraphId> bodyGraphs, UnitInterface &iface, std::string &detail);
 
 /// One exported function's signature as a tool reads it: the module, the qualified name and the
@@ -182,8 +183,9 @@ struct ExportedFunctionSignature {
 
 /// Every exported function graph of `module`, in canonical order (module, name, signature). Generic
 /// functions and values are not function graphs and are left out, as in `unitInterfaceFromExports`.
+/// `exports` is asked for its export view, as there.
 bool exportedFunctionSignatures(
-    const camel::core::module::Module &module, const camel::core::module::ProgramExports &exports,
+    const camel::core::module::Module &module, camel::core::module::ProgramExports &exports,
     std::vector<ExportedFunctionSignature> &out, std::string &detail);
 
 } // namespace camel::compile::cache

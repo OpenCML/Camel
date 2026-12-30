@@ -512,9 +512,8 @@ bool decodeUnitInterface(std::string_view bytes, UnitInterface &iface, std::stri
 }
 
 bool unitInterfaceFromExports(
-    const camel::core::module::Module &module, std::string_view moduleKey,
-    const ProgramExports &exports, std::span<const GraphId> bodyGraphs, UnitInterface &iface,
-    std::string &detail) {
+    const camel::core::module::Module &module, std::string_view moduleKey, ProgramExports &exports,
+    std::span<const GraphId> bodyGraphs, UnitInterface &iface, std::string &detail) {
     iface = UnitInterface{};
     std::vector<CollectedExport> collected;
     bool failed = false;
@@ -611,7 +610,7 @@ bool unitInterfaceFromExports(
 }
 
 bool exportedFunctionSignatures(
-    const camel::core::module::Module &module, const ProgramExports &exports,
+    const camel::core::module::Module &module, ProgramExports &exports,
     std::vector<ExportedFunctionSignature> &out, std::string &detail) {
     out.clear();
     bool failed = false;

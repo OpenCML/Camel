@@ -285,35 +285,6 @@ class Module : public std::enable_shared_from_this<Module> {
     std::map<std::string, std::map<std::string, sem::PermissionMask>> declarationPermissions_;
     std::map<std::pair<std::string, size_t>, camel::core::attr::AttrSetId> fieldTags_;
 
-    /// The names a module brings to a program, in the order an importer reads them
-    /// (`ProgramExports::forEachExportedEntity`): the names the program exports for the module,
-    /// then the module's own (native) names no program name hides. The view holds names, not
-    /// entities -- an exported function's graph belongs to one program (ProgramExports) -- so a
-    /// reader asks that program's table for each name and falls back to the module's own entity.
-    /// It is built once, when the module's declaration interface is finalised
-    /// (`ProgramExports::freezeExportView`), and extended as a name is exported after that; a
-    /// module whose interface is not finalised (a C++ module) has it built by its first reader.
-    struct ExportView {
-        std::vector<Reference> names;
-        /// For each operator group, the names that answer for it -- `group` itself and `group#k`
-        /// (a generic overload) -- as indices into `names`. Operator lookups read only these.
-        std::unordered_map<std::string, std::vector<size_t>> operatorNames;
-        /// The names in `names`: a name exported after the build joins it once.
-        std::unordered_set<Reference> seen;
-    };
-    mutable ExportView exportView_;
-    mutable bool exportViewBuilt_ = false;
-    /// Fills the view with `names`, in that order, and indexes the operator groups.
-    void setExportView(std::vector<Reference> names) const;
-    /// Adds `name`, exported after the view was built, unless the view already has it. Nothing
-    /// happens while the view is not built: the build reads the tables as they are by then.
-    void noteExportedName(const Reference &ref) const;
-    /// Files `names[index]` under the operator groups it answers for: a plain name answers for
-    /// itself and for every prefix up to a `#` (a generic overload `group#k`).
-    void indexExportViewName(size_t index) const;
-    bool hasExportView() const { return exportViewBuilt_; }
-    const ExportView &exportView() const { return exportView_; }
-
     std::vector<ImportedRefBinding>
     importedBindingsForRef(const Reference &ref, ImportLayer layer = ImportLayer::All) const;
 
@@ -647,13 +618,13 @@ class ProgramExports {
     /// of that name, the module's own (native) entity of that name.
     std::optional<entity> exportedEntity(const Module &module, const Reference &ref) const;
 
-    /// Builds the module's export view once, at the point its declaration interface is final:
-    /// every importer reads the same names instead of walking the export table and the module's
-    /// own table again for each lookup (a walk rebuilt per unit and per operator group). A view
-    /// already built -- by this program or an earlier one -- only takes the names this program
-    /// exported since. `forEachExportedEntity` and `exportedOperatorOverloads` answer from the
-    /// view.
-    void freezeExportView(const Module &module) const;
+    /// Builds this program's export view of `module` once, at the point its declaration interface
+    /// is final: every importer reads the same names instead of walking the export table and the
+    /// module's own table again for each lookup (a walk rebuilt per unit and per operator group).
+    /// The view is this table's (`ModuleExports`), so a module another program declared has that
+    /// program's view, not this one's; a view already built only takes the names this program
+    /// exported since. `forEachExportedEntity` and `exportedOperatorOverloads` answer from it.
+    void freezeExportView(const Module &module);
 
     /// Sets the hook a lookup that finds nothing calls before it answers nothing: the one entry
     /// by which a name the compiler has not declared yet -- a row a unit's record left pending --
@@ -706,10 +677,11 @@ class ProgramExports {
     bool exportedDecoratedAnswer(const Module &module, const Reference &ref) const;
 
     /// Calls `visit` for every name `module` brings to this program: the ones this program
-    /// declared, then the module's own (native) names that no program name hides.
+    /// declared, then the module's own (native) names that no program name hides. The order is
+    /// this program's view of the module (`freezeExportView`), the same for every reader of this
+    /// table and independent of what another program declared for the same module.
     void forEachExportedEntity(
-        const Module &module,
-        const std::function<void(const Reference &, const entity &)> &visit) const;
+        const Module &module, const std::function<void(const Reference &, const entity &)> &visit);
 
     /// The entity a name imported into `importer` stands for in this program: its import
     /// bindings (named, ambient or all, design principles 14.2), each module's export read from
@@ -735,9 +707,26 @@ class ProgramExports {
     exportedOperatorOverloads(Module &module, const std::string &group);
 
   private:
-    /// The module's export view, built from this program's exports and the module's own names
-    /// when the module's interface finalisation did not build it.
-    const Module::ExportView &exportViewFor(const Module &module) const;
+    /// The names a module brings to a program, in the order an importer reads them
+    /// (`forEachExportedEntity`): the names this program exports for the module, then the module's
+    /// own (native) names no program name hides. The view holds names, not entities -- an exported
+    /// function's graph belongs to one program (ProgramExports) -- so a reader asks that program's
+    /// table for each name and falls back to the module's own entity. Each program's table keeps
+    /// its own (`ModuleExports::view`): it is built when the module's declaration interface is
+    /// finalised (`freezeExportView`), extended as this program exports a name after that, and
+    /// built on a reader's first ask for a module whose interface was not finalised (a C++ module),
+    /// so what another program declared for the same module never shapes this program's order.
+    struct ExportView {
+        std::vector<Reference> names;
+        /// For each operator group, the names that answer for it -- `group` itself and `group#k`
+        /// (a generic overload) -- as indices into `names`. Operator lookups read only these.
+        std::unordered_map<std::string, std::vector<size_t>> operatorNames;
+        /// The names in `names`: a name exported after the build joins it once.
+        std::unordered_set<Reference> seen;
+    };
+    /// This table's export view of `module`, built from this program's exports and the module's
+    /// own names when the module's interface finalisation did not build it.
+    const ExportView &exportViewFor(const Module &module);
     /// The entity a name stands for in this program: the program's exported entity when this
     /// program declared it, else the module's own. One table at a time, no merge of the two
     /// forms of a name (that merge is `exportedEntity`'s name lookup); `forEachExportedEntity`
@@ -753,7 +742,18 @@ class ProgramExports {
             bool decoratedAnswer = false;
         };
         std::unordered_map<Reference, Graph> graphs;
+        /// The module's export view in this program (see `ExportView`).
+        ExportView view;
+        bool viewBuilt = false;
     };
+    /// Fills `entry`'s view with `names`, in that order, and indexes the operator groups.
+    static void setExportView(ModuleExports &entry, std::vector<Reference> names);
+    /// Adds `name`, exported after the view was built, unless the view already has it. Nothing
+    /// happens while the view is not built: the build reads the tables as they are by then.
+    static void noteExportedName(ModuleExports &entry, const Reference &ref);
+    /// Files `entry.view.names[index]` under the operator groups it answers for: a plain name
+    /// answers for itself and for every prefix up to a `#` (a generic overload `group#k`).
+    static void indexExportViewName(ModuleExports &entry, size_t index);
     struct ImportedEntities {
         std::unordered_map<Reference, entity> merged[3];
     };

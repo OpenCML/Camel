@@ -203,6 +203,10 @@ class Context : public std::enable_shared_from_this<Context> {
     /// export still names, or a builder the sessions release, is unregistered while the registry
     /// still exists.
     std::shared_ptr<void> draftOwners_;
+    /// The container images the programs this context compiles share (see unitCacheImages).
+    /// Opaque here: the compiler's unit cache owns the type. Declared before the exports and the
+    /// builder sessions so that the builders, which refer to the images, are destroyed first.
+    std::shared_ptr<void> unitCacheImages_;
     /// The exported entities of the program this context is building (see programExports).
     /// Declared before the builder session so that the builder, which refers to it, is
     /// destroyed first.
@@ -714,6 +718,14 @@ class Context : public std::enable_shared_from_this<Context> {
      * Opaque here: the compiler's GIR builder owns them.
      */
     std::vector<std::shared_ptr<void>> &programBuildSessions() { return programBuildSessions_; }
+
+    /**
+     * The containers this context has read, one image per source, shared by the graph builders of
+     * every program it compiles (`camel/compile/cache/unit_cache.h`, `UnitCacheImages`): a unit
+     * another program of the same context wrote is read again, and two contexts share nothing.
+     * Opaque here: the unit cache owns the type and creates it on first use.
+     */
+    std::shared_ptr<void> &unitCacheImages() { return unitCacheImages_; }
 
     /**
      * The templates of the generic rules this context has compiled, and the instances made from
