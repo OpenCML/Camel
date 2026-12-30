@@ -21,12 +21,13 @@
 <!-- camel-snippet: fragment: the unfold rule; recursive and tagged are facts -->
 
 ```camel
-rule unfold::<P, R>(x: P, h: (p: P) => R) when !recursive(h) && !tagged::<noinline>(h) && !tagged::<jvp>(h) && !tagged::<vjp>(h)
+rule unfold::<...P, R>(...xs: ...P, h: (...P) => R) when !recursive(h) && !tagged::<noinline>(h) && !tagged::<jvp>(h) && !tagged::<vjp>(h)
         && !tagged::<transpose>(h) && !tagged::<vmap>(h) {
-    h(x) => static h(x)
+    h(...xs) => static h(...xs)
 }
 ```
 
+- 一条规则管所有的调用：实参是一个包（[规则](../graph-editing/rules.cn.md) 第 2 节），所以有几个实参都展开，挑选参数里的 `score`、`charge` 也只写一次。
 - 被调函数已知时，把它的体拼在调用处，实参接到形参上，再把已知的部分算掉；实参全是常量、被调者可自由安排时，结果就是一个常量。
 - 递归的函数不展开：`recursive(h)` 回答"会不会经调用回到自己"。
 - 带规则标签（`#jvp`、`#vjp`、`#transpose`、`#vmap`）的函数不展开：标签给的规则是这个函数的导数或批处理形式，变换要在调用处读到它（原则 12.1），展开就把它读不到的函数体拼进了调用处。
