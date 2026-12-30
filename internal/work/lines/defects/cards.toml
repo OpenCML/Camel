@@ -34,3 +34,8 @@ done = "Range、{n:int,m:int} 形参直接写 jvp 最小例（base 若不对一�
 id = "C-1216-1241"
 do = "1223（std::opt 改名与元数展开）引入 2 条新红（408 表）：opt.generic simplify_growth_budget.table_is_not_an_owner（growth_budget 后 verify 失败）与 opt.regions regions.survive_optimization_body（forward 跨块边）。修好补最小例。"
 done = "2 条对届时表转绿；std::opt 预算/内联与块边不变量恢复；最小例；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1255"
+do = "prl 上 attempt.places.prl 第 15 行偶打 0（golden DivisionByZero at places.cml:39:61、exit 0、stderr 空）：spin(0,1000,0) 尾递归第 501 轮除零有时不传播。底 84e3 坏 7/20，-t 8 时 9/10、-t 1 时 0/10。查链划分/故障传播竞争并修。"
+done = "同命令 -t 4 20/20 且 -t 8 20/20 对 golden；四后端一致；-Changed NEW 0；规则 29/30；树净/底/尖/merge-tree。"
