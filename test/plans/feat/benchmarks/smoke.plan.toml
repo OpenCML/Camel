@@ -58,6 +58,24 @@ args = ["${case}", "std::fvm", "--arg", "steps=1000"]
 expect_stdout_matches = ["^-0\\.169075164$", "^-0\\.169087605$"]
 
 [[tests]]
+name = "benchmarks.rq1.b2_nbody.count"
+desc = "The same check size under `--gc kind=count` on nvm, fvm, jit and prl: the two `energy` calls print the same two lines the default run prints. `offset_momentum` copies the bodies array (the count is above 1 at its update); both `energy` calls read the copy the call hands back, and each call is handed a reference of its own for it."
+case = "../../../../benchmarks/rq1/nbody/model.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc", "kind=count", "${case}", "${backend}", "--arg", "steps=1000"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "-0.169075164\n-0.169087605\n"
+
+[[tests]]
+name = "benchmarks.rq1.b2_nbody.count_no_steps"
+desc = "The same program under `--gc kind=count` with `steps=0`: the second `energy` follows `offset_momentum` directly, with no advance loop in between, and reads the array the call handed back; both lines are the energy after `init_bodies` and its momentum step, and all four back-ends print them."
+case = "../../../../benchmarks/rq1/nbody/model.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc", "kind=count", "${case}", "${backend}", "--arg", "steps=0"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "-0.169075164\n-0.169075164\n"
+
+[[tests]]
 name = "benchmarks.rq1.b3_spectral_norm"
 desc = "rq1 matrix cell b3 (spectral-norm) at its check size: the output the matrix records as expected/b3-check.txt."
 case = "../../../../benchmarks/rq1/spectral-norm/model.cml"

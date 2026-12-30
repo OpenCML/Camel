@@ -72,6 +72,7 @@
 #include "camel/runtime/graph_walk.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/rules.h"
 #include "camel/runtime/writings.h"

@@ -1597,7 +1597,7 @@ void retainBorrowedGraphReturn(camel::runtime::GCGraph *graph, Frame *frame, slo
         return;
     }
     const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*frame->frameLayout());
-    if (plan.refBorrowedAt.empty()) {
+    if (plan.refBorrowedAt.empty() || !plan.tailReturnMayBeBorrowed) {
         return;
     }
     gc_node_ref_t value = resolveRuntimeForwardedValueRef(graph, plan.tailValueRef);

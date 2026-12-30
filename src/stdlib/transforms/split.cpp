@@ -19,6 +19,7 @@
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/runtime/env_table.h"
+#include "camel/runtime/program_hold.h"
 #include <cstdlib>
 #include <format>
 #include <mutex>

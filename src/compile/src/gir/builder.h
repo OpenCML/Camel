@@ -1952,16 +1952,6 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // The cell of each `var` at the top level of a module, and the resource it is (the module and
     // the name, `counter::cnt`): a body that reads or writes the cell through a capture touches
     // that resource (builder_resources.cpp).
-    // The `with` arguments written after the explicit type arguments being applied
-    // (`f::<int><n: 2>`): their count and names choose among generic overloads that differ in their
-    // `with` parameters, exactly as they choose among the others (visitTypeApplication). A type
-    // application that is not the callee of a binding writes none.
-    size_t typeApplicationWithWritten_ = 0;
-    camel::core::type::Type *writtenArgumentType(const GCT::node_ptr_t &argument);
-    std::vector<std::optional<std::string>> typeApplicationWithNames_;
-    // The types of those arguments that are known before the call is chosen (a literal's own type,
-    // the type of a name read); nullptr for one that takes its type from the parameter it enters.
-    std::vector<camel::core::type::Type *> typeApplicationWithTypes_;
     // The value the port of a machine's region stands for: a round takes the sequence it iterates
     // and the states it starts from out of its ports, so the port is that value inside the round,
     // exactly as a capture port is what it captured (design principles 4.1, rule C1). The machine
@@ -2741,6 +2731,26 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // a lambda's parameter types come from the parameter it is passed to, and `fold<f, 0>`
     // binds the element type from the array it reduces).
     bool withArgsOfCall_ = false;
+    // The record of the call or `with` binding whose callee or target applies explicit type
+    // arguments (`f::<T>(...)`, `f::<T><w>`, `f::<T><w>(...)`): the application takes from it the
+    // overload the checker selected. A call's record is the one that counts when one is in hand,
+    // because the arguments made that choice; the `with` member is kept for a value spelling.
+    const GCT::TypedTree::TypedNode *typeApplicationCall_ = nullptr;
+    const GCT::TypedTree::TypedNode *typeApplicationWith_ = nullptr;
+    // The type arguments the callee of a call wrote (`f::<T>`), as written. A call's application
+    // makes no instance itself: the call binds the instance with these types fixed, so the explicit
+    // and the inferred spelling make one instance with one set of bindings
+    // (`instantiateForCallBinding`). The declaration the call reaches names its type parameters, so
+    // the bindings are formed where that declaration is known.
+    struct WrittenTypeArguments {
+        camel::core::type::type_vec_t types;
+        std::vector<std::string> given;
+        GCT::node_ptr_t writtenAt;
+    };
+    std::unordered_map<node_handle_t, WrittenTypeArguments> explicitCallTypeArguments_;
+    /// Whether a callee or a `with` target applies explicit type arguments, directly (`f::<T>`) or
+    /// under the `with` bindings written around them (`f::<T><w>`).
+    static bool writesExplicitTypeArguments(const GCT::node_ptr_t &callee);
     // The type of the position the expression being built stands at: the value the expression
     // produces must be of this type (design principles 7.1). Every syntax position that knows
     // the type passes it down with an ExpectedValueScope or visitInPosition; checkValue applies
@@ -2944,7 +2954,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
         const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
         std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
         camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call,
-        Type *expectedResult = nullptr);
+        Type *expectedResult                                    = nullptr,
+        const camel::core::type::type_bindings_t &explicitTypes = {});
     /// A function with a `var` parameter given where the candidates call their function
     /// argument with values: the report is written at the argument, the same report for a name
     /// that carries one declaration and one that carries several. True when it wrote one, and
@@ -2969,7 +2980,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
         const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
         std::vector<Argument> &normInputs, camel::core::type::type_vec_t &withTypes,
         camel::core::type::type_vec_t &normTypes, const GCT::node_ptr_t &call,
-        Type *expectedResult = nullptr);
+        Type *expectedResult                                    = nullptr,
+        const camel::core::type::type_bindings_t &explicitTypes = {});
     /// Reads the values of the `constas` parameters of `signature` from the arguments of the call
     /// (each written at its parameter's position, in the angle brackets or the parentheses),
     /// removes them from `withInputs` and `normInputs` (and their types, when given), and records
@@ -3185,6 +3197,17 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// The generic functions the name of a generic DREF stands for: the single template, or the
     /// group of several overloads of one name.
     std::vector<generic_template_ptr_t> genericOverloadsOf(node_handle_t node) const;
+    /// The generic declaration of a name's overloads that the checker's record on `typed`
+    /// selected: the one declaration of the name when it has one, else the template the record
+    /// names. nullptr when the record chose no template.
+    generic_template_ptr_t selectedGenericTemplate(
+        node_handle_t callee, const GCT::TypedTree::TypedNode *typed, const GCT::node_ptr_t &where);
+    /// The bindings the type arguments written at `writtenAt` state for `tmpl`: by name each type
+    /// parameter once in any order, or by position. A name or a count that does not fit is reported
+    /// at the application.
+    camel::core::type::type_bindings_t explicitTypeBindingsFor(
+        const generic_template_ptr_t &tmpl, camel::core::type::type_vec_t types,
+        const std::vector<std::string> &given, const GCT::node_ptr_t &writtenAt);
     /// The overloads of a name: the rules of its operator group and the declarations of it with a
     /// body (defined below, beside the resolution that gathers them).
     struct OperatorOverloads;

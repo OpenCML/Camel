@@ -89,8 +89,10 @@ class Frame : public rtdata::Object {
 
     /// Whether this frame's slots hold the producer references the plan's count gives back at each
     /// value's last use (design: value representation, section 1.4). Set by the frame pools of the
-    /// node VM and the macro evaluator and by a counting active-frame store; fvm, JIT and prl
-    /// ordinary frames keep it unset until their own step.
+    /// node VM, fvm and the macro evaluator and by a counting active-frame store. Only a graph with
+    /// a counted slot (`FrameLayout::hasCountedSlots`) gives its frames a count to hold; a frame
+    /// of a graph whose slots are all immediate values leaves this unset, so it pays neither the
+    /// count bookkeeping on acquire and release nor the slot-write settle.
     bool holdsCounts() const noexcept { return holdsCountsInFrame(); }
     void markHoldsCounts() noexcept { markHoldsCountsInFrame(); }
 
@@ -999,7 +1001,9 @@ class FramePool {
             }
             if (holdsCounts_) {
                 lastFrame->clearFrameOwnership();
-                lastFrame->clearUnreturnedCopies();
+                if (layout == nullptr || layout->hasCountedSlots) {
+                    lastFrame->clearUnreturnedCopies();
+                }
             }
             EXEC_WHEN_DEBUG({
                 CAMEL_LOG_INFO_S(
@@ -1036,7 +1040,7 @@ class FramePool {
             clearGcSlots(frame);
         }
         frame->clearFrameOwnership();
-        if (holdsCounts_) {
+        if (holdsCounts_ && layout->hasCountedSlots) {
             frame->markHoldsCounts();
             frame->clearUnreturnedCopies();
         }
@@ -1388,7 +1392,7 @@ class ActiveFrameStore {
             FramePool::clearGcSlots(frame);
         }
         frame->clearFrameOwnership();
-        if (holdsCounts_) {
+        if (holdsCounts_ && layout->hasCountedSlots) {
             frame->markHoldsCounts();
             frame->clearUnreturnedCopies();
         }

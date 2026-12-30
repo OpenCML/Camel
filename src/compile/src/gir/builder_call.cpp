@@ -835,6 +835,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // dropped, and which type an argument is expected to have, is asked of that.
     const bool isAssignment = store == GCT::AssignmentForm::Plain;
     const bool isWritten    = store.has_value() && *store != GCT::AssignmentForm::Rebuilt;
+    // Only the immediate callee of a call, or the target of a `with` binding, reads an explicit
+    // type application (`typeApplicationCall_` / `typeApplicationWith_`); an enclosing
+    // application's context does not reach the arguments of a call or any other node built under
+    // it.
+    typeApplicationCall_ = nullptr;
+    typeApplicationWith_ = nullptr;
     // A call written in an extent of a signature is run by this build (foldExtentCall).
     struct ExtentCallScope {
         camel::core::type::ExtentCallEvaluator previous;
@@ -992,10 +998,18 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             return unwritten != nullptr && !unwritten->empty();
         }();
     const bool outerRuleBindingCallee = std::exchange(ruleBindingCallee_, true);
+    // A callee that writes explicit type arguments (`f::<T>(...)`, `f::<T><w>(...)`) takes the
+    // declaration from this call's record and leaves the instance to this call: the application
+    // hands it its types and the call binds the one instance the arguments and those types name.
+    if (!lambdaCalleeAfterArguments && writesExplicitTypeArguments(gct->at(0))) {
+        typeApplicationCall_ = typedRecordOf(gct);
+    }
     any targetNodeRes;
     if (!lambdaCalleeAfterArguments) {
         targetNodeRes = visit(gct->at(0));
     }
+    typeApplicationCall_  = nullptr;
+    typeApplicationWith_  = nullptr;
     ruleBindingCallee_    = outerRuleBindingCallee;
     withArgsOfCall_       = outerWithArgsOfCall;
     genericCalleeAllowed_ = false;
@@ -2558,44 +2572,19 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         return inlineRestCall(restTemplate, withInputs, normInputs, gct, expectedResult);
     } else if (auto generic = genericDrefs_.find(targetNode); generic != genericDrefs_.end()) {
         // A call of a generic function: the checker selected the overload whose parameters take
-        // these arguments (design principles 6.4); its record is the choice, and this path only
-        // reads that choice and builds the instance. A name with one generic function needs no
-        // choice: the one declaration is used, and its binding reports how the arguments fail.
-        // The builder no longer fits the candidates a second time.
+        // these arguments (design principles 6.4); its record is the choice, and where the
+        // arguments are named and the record leaves placing them to the call's binding, the names
+        // written beside explicit type arguments reach the one declaration that has them
+        // (`selectedGenericTemplate`). A name with one generic function needs no choice: the one
+        // declaration is used, and its binding reports how the arguments fail. The builder does not
+        // fit the candidates a second time.
         const std::vector<generic_template_ptr_t> candidates = genericOverloadsOf(targetNode);
         const GCT::TypedTree::TypedNode *typed               = typedRecordOf(gct);
         const GCT::TypedTree::ResolutionRecord *resolution =
             typed != nullptr ? typed->resolution.get() : nullptr;
-        generic_template_ptr_t chosenTemplate;
-        if (candidates.size() == 1) {
-            chosenTemplate = candidates.front();
-        } else if (
-            resolution != nullptr &&
-            resolution->status == GCT::TypedTree::ResolutionRecord::Status::Selected &&
-            typed != nullptr &&
-            typed->selected.kind == GCT::TypedTree::SelectedDecl::Kind::Template) {
-            for (const generic_template_ptr_t &candidate : candidates) {
-                if (candidate->decl.get() != resolution->selectedTemplate &&
-                    candidate->func != resolution->selectedNode &&
-                    candidate->funcType != resolution->selectedSourceSignature) {
-                    continue;
-                }
-                chosenTemplate = candidate;
-                break;
-            }
-            if (chosenTemplate == nullptr) {
-                reportInternalError(
-                    gct,
-                    std::format(
-                        "the overload record selected template '{}' for arguments {} but it is "
-                        "not among the generic declarations the name carries",
-                        candidates.empty() ? std::string("?") : candidates.front()->name,
-                        strutil::join(normInputTypes, ", ", [](Type *t) {
-                            return t->toString();
-                        })));
-            }
-        } else if (
-            resolution != nullptr &&
+        const generic_template_ptr_t chosenTemplate =
+            selectedGenericTemplate(targetNode, typed, gct);
+        if (chosenTemplate == nullptr && resolution != nullptr &&
             resolution->status == GCT::TypedTree::ResolutionRecord::Status::Ambiguous) {
             std::vector<std::string> also = resolution->ambiguity;
             std::sort(also.begin(), also.end());
@@ -2606,7 +2595,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 also,
                 gct);
         } else if (
-            resolution != nullptr &&
+            chosenTemplate == nullptr && resolution != nullptr &&
             resolution->status == GCT::TypedTree::ResolutionRecord::Status::UnmetCondition) {
             yieldToPipe(gct);
             std::vector<std::string> conditions;
@@ -2623,7 +2612,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     strutil::join(normInputTypes, ", ", [](Type *t) { return t->toString(); }),
                     strutil::join(conditions, "; ", [](const std::string &s) { return s; }));
             throw BuildAbortException();
-        } else {
+        } else if (chosenTemplate == nullptr) {
             // No record, a site the checker could not decide, or no candidate that applies: the
             // generic path does not choose a candidate of its own. It reports the call against the
             // declarations the name carries; the checker's record has already answered whether
@@ -2687,6 +2676,21 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 withInputs,
                 withInputTypes);
         }
+        // The types the callee applied (`f::<T>(...)`): the call's binding fixes them on the
+        // instance, so the explicit spelling and the inferred spelling make one instance with one
+        // set of bindings. The bindings are the chosen declaration's type parameters, by name or by
+        // position as the application wrote them.
+        type_bindings_t explicitTypes;
+        if (auto written = explicitCallTypeArguments_.find(targetNode);
+            written != explicitCallTypeArguments_.end()) {
+            WrittenTypeArguments applied = std::move(written->second);
+            explicitCallTypeArguments_.erase(written);
+            explicitTypes = explicitTypeBindingsFor(
+                chosenTemplate,
+                std::move(applied.types),
+                applied.given,
+                applied.writtenAt);
+        }
         targetGraph = resolveGenericCall(
             chosenTemplate,
             withInputs,
@@ -2694,7 +2698,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             withInputTypes,
             normInputTypes,
             gct,
-            expectedResult);
+            expectedResult,
+            explicitTypes);
         if (targetGraph == nullptr) {
             // The instance does not compile for the types these arguments have, and a scope is
             // open that holds the attempt back (`SpeculativeInstantiation`): the call has no

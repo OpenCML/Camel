@@ -1,0 +1,34 @@
+id = "compile.var_handback_count"
+order = 347
+tier = "fast"
+tags = ["feat", "compile", "var", "count", "gc", "call"]
+desc = "A `var` call's handed-back value read twice in a row, under the count collector, on all four back-ends: count and default print the same four lines. The member read that carries a `var` argument's new value owns the reference it answers: when the callee's update copies the array (the count is above 1 at its update), the two calls that read the copy each take their own reference from the member read, and the caller's place keeps only the call that read it."
+
+[defaults]
+kind = "behavior"
+timeout_ms = 30000
+expect_exit = 0
+expect_output_not_contains = ["error[", "nan", "IndexOutOfRange"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+# The literal place (a constant, which the plan counted at all) and the produced place
+# (`init_bodies`): `nudge` copies the array (count > 1 at its update), and the caller reads the copy
+# the call hands back twice. `0.333333` twice for the literal pair, `1.061905` twice for the produced
+# triplet.
+[[tests]]
+name = "var.handback_count.four_backends"
+desc = "The program under `--gc kind=count` on nvm, fvm, jit and prl prints the four lines, and every back-end prints the same ones."
+case = "../../../cases/compile/var/var_handback_count.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["--gc", "kind=count", "${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "0.333333\n0.333333\n1.061905\n1.061905\n"
+
+[[tests]]
+name = "var.handback_count.default_four_backends"
+desc = "The same program without the count collector prints the same four lines on nvm, fvm, jit and prl: the fix changes the count path only."
+case = "../../../cases/compile/var/var_handback_count.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "0.333333\n0.333333\n1.061905\n1.061905\n"

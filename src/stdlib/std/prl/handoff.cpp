@@ -24,6 +24,7 @@
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program_hold.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/assert.h"
 

@@ -181,9 +181,6 @@ static thread_local size_t s_jit_save_depth = 0;
          * recursive-call benchmarks. */                                                           \
         SYNC_RUNTIME_ORIGIN();                                                                     \
         bc = &base[pc];                                                                            \
-        while (faultSkipAtPc(pc, currFrame, hostImage_)) {                                         \
-        }                                                                                          \
-        bc = &base[pc];                                                                            \
         FVM_EACH_RANGE_STOP_CHECK();                                                               \
         FVM_DISPATCH();                                                                            \
     } while (0)
@@ -192,9 +189,6 @@ static thread_local size_t s_jit_save_depth = 0;
     do {                                                                                           \
         /* Keep branch/call transitions on the same no-per-bytecode-safepoint policy as NEXT(). */ \
         SYNC_RUNTIME_ORIGIN();                                                                     \
-        bc = &base[pc];                                                                            \
-        while (faultSkipAtPc(pc, currFrame, hostImage_)) {                                         \
-        }                                                                                          \
         bc = &base[pc];                                                                            \
         FVM_EACH_RANGE_STOP_CHECK();                                                               \
         FVM_DISPATCH();                                                                            \
@@ -560,6 +554,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // records the fault at the node the instruction belongs to and goes on at the instruction
         // after that node's own bytecodes. Everything the program still computes that does not read
         // the fault runs, in this frame and in the caller frames it later returns to.
+        //
+        // A run whose frame has a fault dispatches through a second table, every entry of which is
+        // the gate below. The gate skips the nodes the fault took before it dispatches the
+        // instruction it lands on, so a faulted run asks that question at every instruction it
+        // executes. A run without a fault never asks it: the per-instruction check is on the gate
+        // path only, and the normal handlers dispatch straight from `opTable`. The table is filled
+        // once per interpreter entry, not per activation or per fault.
+        void *faultTable[256];
+        bool faultTableReady = false;
         for (;;) {
             // Every entry into the dispatch, including the one a caught fault resumes at, skips the
             // nodes whose value a fault took: skipping one node lands on the next, which can itself
@@ -658,12 +661,22 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 // another thread that does not never see each other's switch, and a run that does
                 // not count pays one test here and nothing per bytecode.
                 void *countedTable[256];
-                void *const *opTable = dispatchTable;
+                void *const *runTable = dispatchTable;
                 if (opCounts_ != nullptr) [[unlikely]] {
                     for (size_t i = 0; i < 256; ++i) {
                         countedTable[i] = &&label_COUNT;
                     }
-                    opTable = countedTable;
+                    runTable = countedTable;
+                }
+                void *const *opTable = runTable;
+                if (camel::execute::frameHasFaults(*currFrame)) [[unlikely]] {
+                    if (!faultTableReady) {
+                        for (size_t i = 0; i < 256; ++i) {
+                            faultTable[i] = &&label_FAULT;
+                        }
+                        faultTableReady = true;
+                    }
+                    opTable = faultTable;
                 }
 
                 // A call asks the gate before it is entered (camel/execute/operator_call.h,
@@ -824,6 +837,18 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 ++opCounts_[pc];
                 goto *dispatchTable[static_cast<size_t>(bc->opcode)];
 
+            label_FAULT: {
+                // The gate a faulted run dispatches through. It skips the nodes the fault took and
+                // goes on at the handler of the instruction that is left; it stays the run's table,
+                // so a node that passes the fault on to a node the walk has not reached yet is
+                // answered at the next instruction too.
+                while (faultSkipAtPc(pc, currFrame, hostImage_)) {
+                }
+                bc = &base[pc];
+                FVM_EACH_RANGE_STOP_CHECK();
+                goto *runTable[static_cast<size_t>(bc->opcode)];
+            }
+
             label_RETN: {
                 EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
                     "FastVM",
@@ -831,6 +856,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     opCodeToString(*bc, context_)));
                 const int faultAction = handleFaultedReturn();
                 if (faultAction == 1) {
+                    // The callee's fault is recorded on this caller frame; switch the dispatch to
+                    // the gate here, without a per-instruction check on the way to it.
+                    if (!faultTableReady) {
+                        for (size_t i = 0; i < 256; ++i) {
+                            faultTable[i] = &&label_FAULT;
+                        }
+                        faultTableReady = true;
+                    }
+                    opTable = faultTable;
                     JUMP();
                 }
                 if (faultAction == 2) {
