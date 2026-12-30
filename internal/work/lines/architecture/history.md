@@ -227,3 +227,10 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - **D-1230-73 接口要求（转 1213）**：足迹/交换/已知终止三事实按"一段区域"问（图 + 节点集合或区域），节点查询是其特例、一份实现；同轮新建引用不算两轮共享；vmap 判 LOOP 亦用区域级函数；已写节点级则转调。
 - **1213**：形状裁 (b) 带批 EACH（`Lift<ArrayType<R>> = RowsOf<...>` 批在外；轮/空间不变、汇合按带批值放；空间/条件带批点名拒绝；`library.cn.md` §4 带批条件句不改）；机制已报备（`GCEachRef.reserved1` 标记 + `ExecLoop` + `loop_frame startEachValue/joinEachRound` + prl 顺序轮 + 发射/求导六处拒绝），同意，硬条件：普通 EACH 哈希/canonical GIR/字节码逐字节不变。
 - 1213 五份点名读数 13:44 首趟路径错（已重跑 13:49）。
+
+## 2026-12-30T18:00+08:00 报点（10:00 UTC）
+- **1217 第一段交回**（lane-fact-layer）：`b53d7b3543`（因 `tail_loop.cpp` include 真冲突换底到 `81ea0928d1`，保留双侧三行；净 132 文件 +274/−113，5 头 + 127 .cpp）；`-Changed` 10590/10492/39/55、`[NEW] 0`（3 属 1210 卡）、ast 0、traces 旧债、guards 0/0；量具 TU：diagnostics.h 601→601、messages/index.h 601→**0**、semantic.h 604→**80**、env_table.h 377→**92**；探针按 D-1230-108 叫停（after-sem 338.1 s 596/82、after-both 32.4 s 93/2；before 未跑），重编文件数改离线依赖；进批 58。第二段五步只读清单已出（program.h 体→cpp、graph_manager/program_hold 拆出、context_fwd+executor、program.h 前向声明+源补 include、builder.h；步 4 碰 ~119 文件），等落点起 stage2。
+- **1213**（lane-nvm-residual）：final2 build 1192 s，plan 配置红（负例缺 `${backend}`）已修 `7be23d94cd`；final3（-NoBuild）26/14/6/6；三类红：collect/keep 静态类型（改用例逐行 cast）、三负例被判通用 loop、footprint 用例；探针证正 `collect` LOOP 值为元组 `(f32[], f32[][])` → judge+lift 改 `bbd34c584f`（值类型元组按 access(loop,0) 取数组、体元组 fill 取 slot 0 append、外部效应判在足迹前），用例按 17:33 指示改；第 3 次构建起（-UpdateAstHashes）；交回进批 58。
+- **1222**（lane-moved-witness）：甲0 ledger `--record` total=280/library=267/pass=191、baseline `8901b41010`；甲1 4 新例 16/16 四后端；`-Changed` **7 NEW** 全因 prelude 全局 `import autodiff`（module_cache_readback 3、modules.graph 2=实例名换序、install_diag 空程序加载 1、onnx fate 1）；默认 (B) 不改期望、交回带 7 NEW 待决策者裁；甲2 跨库/甲3 ONNX 不做。
+- **1223**（lane-exec-unify）：run4 `-Changed -Backends all` 7330 例在跑（~18:15–18:25）；1 真新红 `modules.pass_not_found :: the_pass_list_is_one_set_in_one_order`（`std::cxx::opt` 入 pass 表 59→60）→ 改 golden 一行 + 点名 `pass_not_found` 绿（方案 a），并 grep 其余含 pass 词期望点名；`opt` 耗时报告 `D:\Temp\c1223-opt-time\REPORT.md`；AST 已录。
+- **1235 开卡**（资源推断移进检查阶段，frontend-dedup，不派，前置 one-builder S5）。

@@ -1057,3 +1057,8 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-30T13:57+08:00 报点（06:00 UTC）
 - **1209 量完**（6035 .cml，探针 `20261230_125947_16720_85i9`，临时计数未提交）：Selected 泛型调用 43769（全 Template）；记录 bindings 43159、key/type/checked 43128、constas 224、rounds 442；GIR vs 记录：名字同 44797/不同 87/GIR 独有 10396（疑 `$value:`/`$template:`/`$resources:` 隐藏名）/记录独有 0；key 比对 34894 次、同 26736、不同 8158、instanceType 不同 5330；普通实参期望 93109 位：记录有 1422、GIR 有 29841、both 176、记录独有 1246、GIR 独有 29665、都无 62022。方案：Selected+记录非空 → 读记录（bindings/key/type/checkedBody/实参 expected），旧 GIR 选路在同场景删/跳；已同意动手，实现后复跑同探针报数。
 - **1159**：value-call 裁进 1159（新 `CallValue` 形态，见 language）；probe27 FALLBACK 入口 0。
+
+## 2026-12-30T18:00+08:00 报点（10:00 UTC）
+- **1209 停手报告**（lane-kernel-tidy，换底 `fa388681ef`）：`-Changed` 6173/6088/73/12、`[NEW] 68`（404 表内 0；旧底 73 红逐名 0 差异→不是缺 1199）；归属 A 61（Selected 记录下 GIR 末位 fit 复判：记录 T/R/F 与 GIR 自建实参节点类型不一致；K1a 20 调用结果带 `!`、K1b 24 无名 struct vs 命名、K1c 13 stream `int[1]..`、K1d 4 管道剥壳；A2 2 组合/泛型函数值）、B 4（资源注解丢，2 条该报错却 exit 0）、C 1（when 报告短路）；**C 已绿** `abebe1c1ef`（`when.generic_false` 回 `add — when is_numeric::<T>()`）；**B 按 D-1230-111 b2**：写唯一函数补推断资源、读记录类型一律经它取、来源只有 `publishInferredResources`、查不到报内部错误；**A 三处**（①实参类型取记录 ②管道剥壳 ③检查器 expected 不冻成像）先试，两条该报错必须回错；**1235 开卡**（资源推断移进检查阶段，不派，前置 one-builder S5）。
+- **1159**（lane-fmt）交回：`3c1413cf5b`、基 `1ee9c295f3`、17 文件 +945/−88；`-Changed` 6320/6303/5/12、`[NEW] 0`；AST 1 stale→0；in 批 57。
+- **1224**（重载组 `()` 值调用兜底 11 条）未派，候 lane-fmt（1230 后）。

@@ -39,9 +39,3 @@ done = "两例读数与定性（必须算/顺手算）；若涨满按判据修�
 id = "C-1216-1216"
 do = "0.3.0 引擎面（D-1230-68）：体形参 `body e(x: X)`、规则两边能写 loop/each、`when` 里能写 `commute` 等事实；先只读交一页：parser/检查器/匹配/施加各缺什么、分几段、每段多大，fuse/fuse_loops/unorder 三例当验收，写明与「多写法函数、多根与高阶模式」重叠处。"
 done = "只读盘点页先交；随后按段做到：带体形参规则、loop/each 模式、commute 等 when 事实、unorder 声明式规则落地；fuse/fuse_loops/unorder 三例验收；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
-
-[[card]]
-id = "C-1216-1232"
-do = "1199 落进来的实例名声明序与 graph.plan.toml 旧期望（L63/L97/L98/L102 与两处 verify 脚本）不合，anyof_callbacks_keep_their_instances、node_kinds_match_the_graph 成 406 新红。按 1199 名字改期望并复测两例；规则 29 逐条列。"
-done = "两例按 1199 实例名绿（各后端）；-Changed 对届时表 NEW 0；规则 29 列改过的期望（原文/新文/依据）；guards/AST/traces；树净/枝底/尖/merge-tree。"
-after = ["C-1216-1199"]

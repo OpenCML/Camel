@@ -2586,3 +2586,14 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 - guards/AST/traces（run 20261230_154940_39576_7gyo）：gate-static exit 0、ast-hashes exit 0、process-traces exit 1 report-only（1085 条树内既有 comments、0 commit traces）、doc-links 0；4 checks 0 failed、1 report-only red。
 - 规则 29 三条：autodiff_library_forward.plan.toml:autodiff.fold_statement_keeps_the_fold（旧钉拒绝+print 未跑 → 新钉 seen+[-2.0,-2.0,9.0] 精确输出、nvm/fvm、backends_agree；依据 skeleton.cn.md:149/:84，非放宽）；library_fold_fault_order.cml 注释两处；ast_hashes 行 7a4df0d599af04e0→f5e5b40b1e59af9a 重录。规则 30①：把 fold 读作循环从 JVP 两处按名读收到 tail_loop helper inlining 后 liftGraph 的 loop cut 一处；JVP 无按名路；fold_loop.cpp 仅 ONNX 导出保留。
 - 1193 仍暂停、树/读数保留；1200 未重跑。车道（lane-moved-witness，fold-split）转 C-1216-1222（architecture，甲0+甲1）。进批 56+。
+
+## 2026-12-30T17:56+08:00 关卡 C-1216-1196（a42bc80bc7）：落批 56（a42bc80bc7，1196+1203 合批，build 239.8 s/total 946.5 s）；wrap(wrap(sq)) 四后端 y=36.0 d=(24.0)（1225 首 run 复核，wrap_nested_refusal 转正面读数归 1225）；407 发布 no new red；卡关。
+
+## 2026-12-30T17:56+08:00 关卡 C-1216-1203（a42bc80bc7）：落批 56（a42bc80bc7，1196+1203 合批）；split 认用户写的 fold 形（loop→last_or<initial>，myfold 与 prelude::fold 同路）；407 发布 no new red；卡关。
+
+## 2026-12-30T18:00+08:00 报点（10:00 UTC）
+- **批 56 落 `a42bc80bc7`**（17:00:36）：1196 nested closure lift + 1203 split user fold；moved-entries +4（`jvp_closure_call/jvp_closure_call.vjp_wrapped_closure_composition`、`transforms/transforms.jvp_wrapped_closure_captures_and_constants`、`…composition`、`…unruled_callee`）；9105→9109；build 239.8 s、total 946.5 s；**1196、1203 卡关**。
+- **1225/1177**（lane-reds-448，rebased `a42bc80bc7`+5 笔）：首 run 86/43/9/34/1 signal——7 变体仍 XFAIL（摊平未生效：`REINTERP jvp callees=4` 无第二份 lift、split 仍旧布局）、zero_argument 仍 d=1.0；新红 `nested.hessian.prl` SIGABRT（prl 规则模板实例化 `currGraph_==nullptr` 建 Func）；`wrap_nested_refusal` 四后端 exit 0 → 归 1225 改正面读数 `y=36.0 d=(24.0)`（D-1230-52，可改名，规则 29）；**1226 四条 mark 摘**（`vjp_wrapped_closure_composition` 四后端 PASS）；DBG 定位摊平挂点；`confusion_two_captures` nvm/fvm 留 1226。
+- **1228** 派 lane-prl-each（`std::cxx::` 省略 with 参：fold/dce/algebra NoMatchingFunction、`std::cxx::opt` InternalDiag URI 撞 `std:opt`；全写五参正常）。
+- **1204**（lane-rule-engine-b）：分片 A=4023/4002/13/8（2 新红 `rulesets_rule_heads_twice_is_idempotent` 硬钉 rules=642→675，已改、新尖 `cb6000c00d`）、B=2562/2540/17/5（15 在表；2=`modules.graph` 406 新红归 1232，基漂移非本枝）；离线 `[NEW]` 0；A 新尖在跑。
+- **1229** nbody count nan 后置（1210 余部后）。
