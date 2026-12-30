@@ -41,6 +41,10 @@ const TIMEOUT_MS = Number(process.env.PLAN_SLOTS_TIMEOUT_MS || 20000)
 // A directory per case, for the reason check-plan-refs.mjs gives: a case that writes a relative path
 // writes it beside its own process, and two cases write the same file name.
 const RUN_ROOT = tempDir('camel-plan-slots-')
+// The module cache goes under the same scratch, for the reason check-plan-refs.mjs gives: a case
+// that imports a module under `test/cases` would otherwise cache it in `__cmc__/` beside the
+// module's source, in the checkout.
+const CACHE_ROOT = path.join(RUN_ROOT, '__cmc__')
 
 function camelBinary() {
     if (process.env.CAMEL_BIN) return process.env.CAMEL_BIN
@@ -150,7 +154,7 @@ async function main() {
             const file = files[index]
             const cwd = path.join(RUN_ROOT, path.relative(CASES, file).replace(/[\\/]/g, '__'))
             fs.mkdirSync(cwd, { recursive: true })
-            const result = await run(binary, [file, 'test::plan_refs'], cwd)
+            const result = await run(binary, ['--cache-dir', CACHE_ROOT, file, 'test::plan_refs'], cwd)
             dropTree(cwd)
             const { summaries, uncovered, failed } = tablesOf(result.stdout)
             if (summaries.length === 0) {
