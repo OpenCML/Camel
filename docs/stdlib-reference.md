@@ -10549,6 +10549,52 @@ same summary.
 - With effects: uses [g, graph].
 - Example: `effects(func (x: int) => int { x + 1 }).external`
 
+#### `footprint`
+
+```camel
+footprint: (n: Node) => Footprint uses [n, graph]
+```
+
+What the code a node stands for does to the resources it reaches: for a LOOP or an EACH the
+nodes of the regions it owns -- one round -- and for any other node itself. The summary is the
+same footprint `commute` and `terminates` are judged on (`core.footprint`, one reading:
+`footprintOfNode` of `camel/runtime/resources.h`); the region question is that reading over the
+nodes a region holds, and a node is its special case. A draft is refused: the fact is kept at a
+published graph's node.
+
+- With effects: uses [n, graph].
+- Example (a fragment, not compiled): `footprint(loop).writes`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `commute`
+
+```camel
+commute: (a: Node, b: Node) => bool uses [a, b, graph]
+```
+
+Whether two copies of the node's code commute: the rounds of a loop (`commute(e, e)`), the
+accesses of any other node. The two operands name the same node; a question about two different
+nodes is a region question (`footprintsCommute`, `camel/runtime/resources.h`) and is refused
+here with that sentence. A draft is refused: the fact is kept at a published graph's node.
+
+- With effects: uses [a, b, graph].
+- Example (a fragment, not compiled): `commute(n, n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `terminates`
+
+```camel
+terminates: (n: Node) => bool uses [n, graph]
+```
+
+Whether running the node is known to end: a `while` may not, a `for` over a stream may not, a
+call through a value may run for ever, and a loop's rounds are its regions'. It is the one
+answer `core.nodeEffects` states (`mayNotTerminate`), read at the node (`core.terminates`).
+
+- With effects: uses [n, graph].
+- Example (a fragment, not compiled): `terminates(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
 #### `shape_text`
 
 ```camel
