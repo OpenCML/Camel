@@ -1,0 +1,20 @@
+id = "regress.para.handoff"
+order = 1024
+tier = "fast"
+tags = ["regress", "para", "handoff", "faults"]
+desc = "A chain another thread takes records its fault in the activation's frame; the activation that joins it reads that fault before the next node runs, so a tail call after the loop does not replace the faulted frame with the round's ordinary value. Twenty consecutive runs at eight workers with `fanout_all=true` make the lost-fault race deterministic."
+
+[defaults]
+kind = "behavior"
+expect_exit = 0
+timeout_ms = 120000
+
+[[tests]]
+name = "fault_through_join_twenty_runs"
+tier = "slow"
+desc = "Round 501 of a tail-recursive loop divides by zero; the round that follows is a tail call on the chain. Twenty runs at eight workers with `fanout_all=true` each print `DivisionByZero at fault_through_join.cml:2:61` and `end` with exit 0 and no stderr. Before the fix, a join that did not hand the chain's recorded fault back let the tail call replace the faulted activation and printed `0` and `end` with exit 0. `fanout_all` keeps the offered chain with a worker, so the race is the join's and not the scheduler's."
+tool = "node"
+case = "../../../cases/para/handoff/fault_through_join_twenty.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_stdout_contains = ["same fault in 20/20 runs at 8 threads: DivisionByZero at fault_through_join.cml:2:61", "PASS"]
+expect_output_not_contains = ["FAIL"]

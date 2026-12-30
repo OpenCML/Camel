@@ -6,6 +6,7 @@
  */
 
 #include "generic.h"
+#include "camel/facts/chain_place.h"
 #include "camel/graph/graph_view.h"
 
 #include "rewrite.h"
@@ -916,6 +917,14 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
     // after the branch is only ordered after it, by a control edge, and the effects written before
     // the branch stop running with it (a recursion that prints in its own body drops the prints
     // under `std::opt`). The branch is left standing, and the fold it costs is counted.
+    //
+    // Only a branch that stood *in* the block's chain holds such a place. The sync wait an inline
+    // splice writes beside the chain -- the branch of an inlined body waiting on the statement
+    // before the call (evaluation 4) -- is not a link of it: the statement before the call keeps
+    // its chain over the body's place, and dissolving the branch leaves it with a follower. Read
+    // as a chain link, that wait kept the constant branch of every inlined copy standing, and the
+    // copies `std::opt` had to fold and shrink were never folded (the growth budget then went to
+    // the copies' code and the specializations the root still reaches were lost).
     if (armChainHead == kInvalidNodeRef && !branchChainPreds.empty()) {
         bool continues = false;
         for (gc_node_ref_t user : draft.syncUsersOf(join)) {
@@ -924,7 +933,14 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
                 break;
             }
         }
-        if (!continues) {
+        bool onChain = false;
+        for (gc_node_ref_t pred : branchChainPreds) {
+            if (!camel::facts::inlinedBodyWait(draft.view(), pred, pick)) {
+                onChain = true;
+                break;
+            }
+        }
+        if (!continues && onChain) {
             keepBranchForEffects(pick, "its arm brings no chain and nothing waits on its place");
             return false;
         }

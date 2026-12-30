@@ -1,0 +1,22 @@
+/**
+ * Two constant calls of a recursion, written in a `sync` block: std::opt specializes each call
+ * and inlines the copy, whose stop condition is a constant branch. Dissolving that branch is what
+ * unrolls the recursion. The wait the splice writes beside the block's chain (evaluation 4) is
+ * not a link of that chain, so it must not hold the branch standing: read as a link, every
+ * inlined copy kept its constant branch ("fold(s) kept for effects"), the growth budget went to
+ * the copies' code, and the program reached no copy any more.
+ *
+ * fib(6) and fib(8) are printed as 8 and 21, and their sum 29.
+ */
+
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main() sync {
+    let a = fib(6)
+    let b = fib(8)
+    println(a)
+    println(b)
+    println(a + b)
+}

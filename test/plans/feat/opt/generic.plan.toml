@@ -1458,3 +1458,33 @@ verify_script = """
 }
 """
 timeout_ms = 10000
+
+[[tests]]
+name = "inlined_constant_branch_folds.runs"
+desc = "Two constant calls of a recursion in a sync block: std::opt unrolls both (8, 21) and the program prints 8, 21 and their sum 29."
+case = "../../../cases/opt/generic/inlined_constant_branch_folds.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_exact = "8\n21\n29\n"
+timeout_ms = 8000
+
+[[tests]]
+name = "inlined_constant_branch_folds.folds"
+desc = "The wait the splice writes beside the block's chain (evaluation 4) is not a chain link: the constant branch of every inlined copy is dissolved, so std::opt keeps no fold for effects (`kept the constant branch` is absent from the info log), the unrolled program is small and holds no branch, and the output is unchanged. Read as a chain link, the wait kept 16 constant branches standing (two calls) and the growth budget went to their code."
+case = "../../../cases/opt/generic/inlined_constant_branch_folds.cml"
+args = ["-vv", "${case}", "std::opt", "std::stats", "std::nvm"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+    const out = input.normalized.stdout.trim()
+    assert(!input.normalized.stderr.includes('kept the constant branch'),
+        'a constant branch of an inlined copy was kept for effects: ' +
+        input.normalized.stderr.split('\n').filter(line => line.includes('kept the constant branch')).join(' | '))
+    const stats = JSON.parse(out.match(/GRAPH_STATS (\{.*\})/)[1])
+    assert(stats.branches === 0, `the unrolled program still holds ${stats.branches} branch(es)`)
+    assert(stats.nodes < 60, `the unrolled program grew: ${stats.nodes} nodes`)
+    assert(stats.direct_calls === 0, `the unrolled program still holds ${stats.direct_calls} call(s)`)
+    assert(out.endsWith('8\n21\n29'), `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 15000

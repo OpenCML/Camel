@@ -220,6 +220,36 @@ bool sameSyncBlock(const graph::GraphView &view, graph::NodeRef a, graph::NodeRe
     return statementRegionOf(view, a) == statementRegionOf(view, b);
 }
 
+bool inlinedBodyWait(const graph::GraphView &view, graph::NodeRef pred, graph::NodeRef user) {
+    // The inline region a node is code of: the nearest `Inline` region on its path to the root.
+    // A node no splice moved into the block is code of the block itself.
+    const auto inlineRegionOf = [&](graph::NodeRef node) {
+        graph::RegionId region = view.regionOf(node);
+        for (size_t steps = 0;
+             region != graph::kNoRegion && region != 0 && region < view.regionCount();
+             ++steps) {
+            const graph::RegionRecord &record = view.region(region);
+            if (record.kind == graph::RegionKind::Inline) {
+                return region;
+            }
+            region = record.parent;
+        }
+        return graph::RegionId{0};
+    };
+    const graph::RegionId inlineRegion = inlineRegionOf(user);
+    if (inlineRegion == 0) {
+        return false;
+    }
+    for (graph::RegionId region = view.regionOf(pred);
+         region != graph::kNoRegion && region != 0 && region < view.regionCount();) {
+        if (region == inlineRegion) {
+            return false;
+        }
+        region = view.region(region).parent;
+    }
+    return true;
+}
+
 bool hasDirectDataDependency(const graph::GraphView &view, graph::NodeRef lhs, graph::NodeRef rhs) {
     if (lhs == rhs || !view.contains(lhs) || !view.contains(rhs)) {
         return false;

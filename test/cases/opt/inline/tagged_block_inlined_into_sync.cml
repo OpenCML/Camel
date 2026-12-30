@@ -1,0 +1,31 @@
+/**
+ * A call written in a `sync` block whose body writes a block of its own (`#strict`) is inlined
+ * (evaluation 4, "内联同步链上的调用"; model 5.2, 5.3): the body's own-level statements -- its
+ * effects and the GATE that ends the block -- wait on the statement before the call, while the
+ * statements inside the block keep the block's own chain.
+ *
+ * A sync wait is never written into a block from outside it: the block's effects are ordered
+ * after the chain's previous statement by order edges instead, the way the builder orders them
+ * (5.3; `graph_edges.cpp`'s "joins two blocks"). Inlining a body that carries a block used to
+ * write the caller's wait on the block's first effect, which the commit refused as a sync edge
+ * joining two blocks: the block's statements belong to a block of their own.
+ *
+ * The program without the pass is the reference: it prints 0, then the block's 1 and 2, then the
+ * caller's 1.
+ */
+
+func helper(x: int) => int {
+    #strict
+    {
+        println(x)
+        let y = x + 1
+        println(y)
+    }
+    return x
+}
+
+func main() sync {
+    println(0)
+    let a = helper(1)
+    println(a)
+}

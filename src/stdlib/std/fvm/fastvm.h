@@ -83,8 +83,11 @@ struct FastVmChainHook {
     /// the chain was taken and the caller should continue at the instruction's target. `chain` is
     /// the plan's index of the chain this join waits for, and `frame` the activation that reached
     /// it; a join waits for its own fork even when a branch makes the joins reach the thread in
-    /// another order.
-    bool (*join)(void *host, ctx::Frame *frame, uint32_t chain) = nullptr;
+    /// another order. When the chain was taken, `faulted` (if not null) answers whether the frame
+    /// held a fault the chain recorded before it completed, so the caller can read the fault before
+    /// the instruction it continues at runs; a chain this thread runs itself records its fault in
+    /// the caller's own execution.
+    bool (*join)(void *host, ctx::Frame *frame, uint32_t chain, bool *faulted) = nullptr;
     /// An ENDCHAIN reached: true when it ended the chain this call entry started, false when it
     /// ended a chain the activation took back at its own join. `chain` and `frame` name the chain
     /// and activation the ENDCHAIN belongs to; a chain of a nested call ends its own segment, not

@@ -10563,8 +10563,8 @@ nodes a region holds, and a node is its special case. A draft is refused: the fa
 published graph's node.
 
 - With effects: uses [n, graph].
-- Example (a fragment, not compiled): `footprint(loop).writes`
-- Why it is not compiled: n is a node of the surrounding pass
+- Example (a fragment, not compiled): `footprint(loop_node).writes`
+- Why it is not compiled: loop_node is a LOOP node of the surrounding pass
 
 #### `commute`
 

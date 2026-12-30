@@ -1980,11 +1980,13 @@ Fit fitCall(
         }
         if (!StaticFuncTypeResolver(resolved).resolve(withActual, actual).has_value()) {
             // The builder tries the call a second time with the arguments that enter their
-            // parameter by their written form: a literal at the parameter's numeric type, a
-            // composite literal at the stated array, an array at a stream position. The type
-            // relation above sees none of those, so a candidate that only fits after entering
-            // is still a candidate here. Only the written evidence enters (`valueFitsParameter`
-            // alone would admit a variable of another numeric type, which the language refuses).
+            // parameter: a value into a `T?`/`T!` position (the one relation, `entersImplicitly`,
+            // design principles 7.1), a literal at the parameter's numeric type, a composite
+            // literal at the stated array, an array at a stream position. The type relation
+            // above sees none of those, so a candidate that only fits after entering is still a
+            // candidate here. Only the written evidence enters beyond `entersImplicitly`
+            // (`valueFitsParameter` alone would admit a variable of another numeric type, which
+            // the language refuses).
             const auto enters = [&](Type *parameter, Type *written, const ArgView &arg) {
                 if (arg.fromDefault) {
                     return true;
@@ -2058,30 +2060,25 @@ Fit fitCall(
                 }
             }
             if (!entered) {
-                // A subscript read of an open-rank value (`t[0]` in a `T[...]` body) keeps the
-                // builder's answer: the checker reads the element type from the builder's rank,
-                // and leaving the fit undecided would type the read as a plain float inside a
-                // generic body (`dims[i]` in rulesets.vmap, `t[0]` in firstElement). Every other
-                // open-array fit is the builder's shape inference to answer.
-                if (!site.subscriptRead) {
-                    const auto openArray = [&]() {
-                        for (size_t i = 0; i < withCount; ++i) {
-                            if (!orderedWith[i]->fromDefault &&
-                                openArrayArgument(resolved->withTypeAt(i), *orderedWith[i])) {
-                                return true;
-                            }
+                // An array argument with an open rank or an open extent is the builder's
+                // shape-aware fit to answer; the written fit leaves that call undecided.
+                const auto openArray = [&]() {
+                    for (size_t i = 0; i < withCount; ++i) {
+                        if (!orderedWith[i]->fromDefault &&
+                            openArrayArgument(resolved->withTypeAt(i), *orderedWith[i])) {
+                            return true;
                         }
-                        for (size_t i = 0; i < normCount; ++i) {
-                            if (!site.normArgs[i].fromDefault &&
-                                openArrayArgument(resolved->normTypeAt(i), site.normArgs[i])) {
-                                return true;
-                            }
-                        }
-                        return false;
-                    };
-                    if (openArray()) {
-                        fit.state = Fit::State::Undecided;
                     }
+                    for (size_t i = 0; i < normCount; ++i) {
+                        if (!site.normArgs[i].fromDefault &&
+                            openArrayArgument(resolved->normTypeAt(i), site.normArgs[i])) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                if (openArray()) {
+                    fit.state = Fit::State::Undecided;
                 }
                 return fit;
             }
@@ -2410,10 +2407,11 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
                 return std::nullopt;
             }
         }
-        // A written signature that fit after a literal or composite entered its position asks
-        // the rule with that entered type: `append<4.0>(xs: f32[])` is asked as `(f32[], f32)`,
-        // the call the builder's literal retry makes, not as `(f32[], float)`, which the rule
-        // rightly refuses.
+        // A written signature that fit after an argument entered its parameter -- a value into a
+        // `T?`/`T!` position, a literal into the parameter's numeric type, a composite literal
+        // into the stated array -- asks the rule with that entered type: `append<4.0>(xs: f32[])`
+        // is asked as `(f32[], f32)`, the call the builder's literal retry makes, not as
+        // `(f32[], float)`, which the rule rightly refuses.
         FunctionType *writtenResolved = nullptr;
         if (written != nullptr && signatureOf(candidate) != nullptr) {
             writtenResolved = substituteFunctionType(signatureOf(candidate), written->bindings);
@@ -2422,6 +2420,11 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
             if (!enterArguments || parameter == nullptr || arg.type == nullptr ||
                 parameter->assignableFrom(arg.type)) {
                 return arg.type;
+            }
+            // The same entrance the call fit reads (design principles 7.1): a `T?`/`T!` parameter
+            // takes the value it wraps, as an ordinary argument and as a `with` argument alike.
+            if (camel::core::type::entersImplicitly(parameter, arg.type)) {
+                return parameter;
             }
             const gct::EnteringEvidence evidence = enteringEvidenceFor(arg, env);
             if (evidence.literalValue) {
@@ -2516,7 +2519,14 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
             // turn the unmet condition into a plain no-match (`edit d from 5`).
             return bySignature;
         }
-        if (bySignature.state != Fit::State::No) {
+        // A subscript rule writes its receiver as an array of the element; a receiver of open
+        // rank leaves that written form undecided because the shape is the builder's to fit.
+        // The read's element type is not: the rule states it, so let the resolver below ask the
+        // rule and record the result the builder would get for the same call. Every other fit
+        // that is not No keeps its written answer.
+        const bool askRuleForSubscript =
+            bySignature.state == Fit::State::Undecided && site.subscriptRead;
+        if (bySignature.state != Fit::State::No && !askRuleForSubscript) {
             if (bySignature.state == Fit::State::Yes && candidate.genericTemplate) {
                 // The written form binds a generic rule's variables; whether the rule itself
                 // takes these concrete arguments is the rule's answer, and a rule that refuses
