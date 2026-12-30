@@ -278,8 +278,8 @@ node_handle_t Builder::visitTypeApplication(const GCT::node_ptr_t &gct) {
         // arguments it wrote, and the call -- its record, or the names written beside those types
         // where a named argument left the record undecided -- names the declaration and binds the
         // instance with these types fixed, exactly as an inferred call binds it (the `with`
-        // arguments' resources and value bindings included). A rest declaration is expanded where
-        // it is called (`inlineRestCall`) and has no instance to hand the call.
+        // arguments' resources and value bindings included). A rest declaration keeps the value
+        // path it had: a rest call expands an inferred signature, and the instance is made here.
         const bool restDeclaration =
             tmpl != nullptr && (tmpl->funcType->hasRest() || tmpl->funcType->hasWithRest());
         if (callCallee && !restDeclaration) {
@@ -391,8 +391,8 @@ node_handle_t Builder::visitTypeApplication(const GCT::node_ptr_t &gct) {
             }
         }
         node_handle_t value = createFuncDataNode(graph, true, false);
-        // The instance is made here, so a call of `f::<int>(...)` reaches the value, not the
-        // declaration: the declaration's parameter defaults travel with the value.
+        // The instance is made here for a value use and for a rest declaration's call, which
+        // reaches the value, not the declaration: its parameter defaults travel with the value.
         if (const auto found = defaults_.find(graph.get()); found != defaults_.end()) {
             defaultsOfValue_[value] = found->second;
         }
