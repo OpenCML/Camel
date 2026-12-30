@@ -54,7 +54,10 @@
  * the unit table, and compares the loaded graphs with the source graphs in `std::jgir canonical=true`
  * form. The owner, the callee links and the exports are read directly, because the canonical form
  * does not show any of them. A second fixture exports one namespaced function with two signatures
- * and checks that the export surface yields one entry per signature.
+ * and checks that the export surface yields one entry per signature. Two contexts on two threads
+ * compile the same module group, cold and then warm, and both load the same entry program; a
+ * second program of its own, compiled in the context that compiled the entry program, exports the
+ * library in the order the same program compiled alone does.
  *
  * It writes nothing outside its temporary directory and deletes that directory on the way out.
  */
@@ -89,8 +92,15 @@
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 #include "camel/utils/sha256.h"
+// The builder of a program of its own, whose export table the second-program check reads: the
+// context keeps the builders it compiled (`Context::programBuildSessions`) and the table is a
+// member of the compiler's builder (`Builder::exports`), which no public header names. The order a
+// program brings to a module is only kept in that table, so reading it is the one place this tool
+// reaches into the compiler's headers (see `exportsOfLastOwnProgram`).
+#include "src/compile/src/gir/builder.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -106,6 +116,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -1671,6 +1682,331 @@ void checkExportSurface(const std::filesystem::path &root) {
         "the overloaded interface round-trips through its bytes");
 }
 
+/// What one compile of an entry module in a fresh context came to: whether the module loaded, and
+/// whether the context holds the entry program and how many graphs it has.
+struct ContextCompile {
+    bool loaded        = false;
+    bool program       = false;
+    std::size_t graphs = 0;
+    std::string detail;
+};
+
+/// Compiles `entryFile` in a fresh context whose entry directory is `directory`. The context is
+/// handed back through `keep` when the caller needs what it wrote; the caller then keeps it alive
+/// past the check.
+ContextCompile compileEntry(
+    const std::filesystem::path &directory, const std::string &entryFile,
+    std::shared_ptr<camel::core::context::Context> *keep = nullptr) {
+    using camel::core::context::Context;
+    using camel::core::error::Diagnostics;
+    using camel::core::error::DiagsConfig;
+    using camel::core::module::UserDefinedModule;
+    using camel::core::module::compileForLoad;
+    using camel::core::module::CompileStage;
+
+    const std::string entryPath = camel::utils::pathToUtf8(directory / entryFile);
+    const std::string entryDir  = camel::utils::pathToUtf8(directory);
+    auto diagnostics            = std::make_shared<Diagnostics>("camel-unitcache", entryPath);
+    auto parser                 = std::make_shared<camel::parse::CamelParser>(diagnostics);
+    auto context                = Context::create(
+        camel::core::context::EntryConfig{
+            .entryDir    = entryDir,
+            .entryFile   = entryPath,
+            .searchPaths = camel::utils::buildModuleSearchPaths(entryDir),
+        },
+        DiagsConfig{});
+    auto entry = std::make_shared<UserDefinedModule>(
+        camel::utils::moduleNameOfFile(entryPath), entryPath, context, parser);
+    context->setMainModule(entry);
+    std::ifstream sourceFile(directory / entryFile);
+    ContextCompile result;
+    if (!sourceFile) {
+        result.detail = "the source file cannot be opened";
+        return result;
+    }
+    parser->parse(sourceFile);
+    sourceFile.close();
+    compileForLoad(entry, CompileStage::Done);
+    result.loaded = entry->loaded();
+    if (result.loaded && context->entryProgram() != nullptr) {
+        result.program = true;
+        result.graphs  = context->entryProgram()->graphs().size();
+    } else if (!result.loaded) {
+        std::ostringstream text;
+        if (entry->diagnostics() != nullptr) {
+            entry->diagnostics()->dump(text, false);
+        }
+        result.detail = text.str();
+    }
+    if (keep != nullptr) {
+        *keep = context;
+    }
+    return result;
+}
+
+/// Two contexts on two threads compile the same group of modules at the same time: the cold round
+/// in both, then the warm round in both. Each context holds its own images of the containers it
+/// read, so a write of one context neither answers the other's read nor drops the other's image;
+/// both rounds produce the same entry program, and the library's container stands beside its
+/// source for the warm round to read.
+void checkTwoContexts(const std::filesystem::path &root) {
+    std::cout << "== two contexts, two threads, one module group\n";
+    camel::ScopedRuntime runtime;
+    camel::boot();
+    camel_install_compiler_provider();
+
+    const std::filesystem::path dir = root / "two_contexts";
+    std::error_code ignored;
+    std::filesystem::create_directories(dir, ignored);
+    {
+        std::ofstream lib(dir / "two_contexts_lib.cml", std::ios::binary | std::ios::trunc);
+        lib << "export func twice(x: int) => int { return x + x }\n"
+               "export func third(x: int) => int { return x / 3 }\n";
+    }
+    {
+        std::ofstream mainFile(dir / "two_contexts_main.cml", std::ios::binary | std::ios::trunc);
+        mainFile << "import two_contexts_lib\n"
+                    "func main() sync {\n"
+                    "    println(two_contexts_lib::twice(21))\n"
+                    "    println(two_contexts_lib::third(9))\n"
+                    "}\n";
+    }
+    const std::filesystem::path container = camel::utils::pathFromUtf8(
+        camel::compile::cache::unitCachePath(
+            camel::utils::pathToUtf8(dir / "two_contexts_lib.cml")));
+
+    const auto round = [&](const char *name) {
+        std::atomic<int> ready{0};
+        std::atomic<bool> go{false};
+        ContextCompile outcomes[2];
+        std::thread workers[2];
+        for (int i = 0; i < 2; ++i) {
+            workers[i] = std::thread([&, i]() {
+                ready.fetch_add(1, std::memory_order_acq_rel);
+                while (!go.load(std::memory_order_acquire)) {
+                    std::this_thread::yield();
+                }
+                outcomes[i] = compileEntry(dir, "two_contexts_main.cml");
+            });
+        }
+        while (ready.load(std::memory_order_acquire) < 2) {
+            std::this_thread::yield();
+        }
+        go.store(true, std::memory_order_release);
+        for (auto &worker : workers) {
+            worker.join();
+        }
+        std::cout << " " << name << ": loaded=" << outcomes[0].loaded << "/"
+                  << outcomes[1].loaded << " program=" << outcomes[0].program << "/"
+                  << outcomes[1].program << " graphs=" << outcomes[0].graphs << "/"
+                  << outcomes[1].graphs << '\n';
+        if (!outcomes[0].detail.empty()) {
+            std::cout << outcomes[0].detail;
+        }
+        if (!outcomes[1].detail.empty()) {
+            std::cout << outcomes[1].detail;
+        }
+        check(
+            outcomes[0].loaded && outcomes[1].loaded,
+            std::string(name) + ": both contexts load the entry module");
+        check(
+            outcomes[0].program && outcomes[1].program,
+            std::string(name) + ": both contexts hold an entry program");
+        check(
+            outcomes[0].graphs == outcomes[1].graphs && outcomes[0].graphs != 0,
+            std::string(name) + ": both entry programs hold the same graphs");
+    };
+    round("cold");
+    check(
+        std::filesystem::exists(container, ignored),
+        "the library's container stands beside its source after the cold round");
+    round("warm");
+}
+
+/// The export table of the program of its own the context compiled last. The table belongs to the
+/// compiler's builder, which the context keeps in `Context::programBuildSessions` as an opaque
+/// pointer; the compiler's header is included by this file for that access alone. The order a
+/// program brings to a module is only held in that table: the runtime program holds no export list,
+/// the interface a container carries is sorted by module and name, and the semantic model reads the
+/// context's own program. A second program's export order is what the check below is about, so it
+/// reads the second program's table itself.
+camel::core::module::ProgramExports &exportsOfLastOwnProgram(
+    const std::shared_ptr<camel::core::context::Context> &context) {
+    using camel::compile::gir::Builder;
+    std::shared_ptr<void> &session = context->programBuildSessions().back();
+    return static_cast<Builder *>(session.get())->exports();
+}
+
+/// The names a program brings to `module` in the order it visits them: one name per exported
+/// entity, the program's own names in the order they were declared and the module's native names
+/// after them.
+std::vector<std::string> exportedOrderOf(
+    camel::core::module::ProgramExports &exports, const camel::core::module::Module &module) {
+    std::vector<std::string> order;
+    exports.forEachExportedEntity(
+        module,
+        [&](const Reference &ref, const camel::core::module::entity &) {
+            order.push_back(ref.toString());
+        });
+    return order;
+}
+
+std::shared_ptr<camel::core::module::UserDefinedModule> importedModule(
+    const std::shared_ptr<camel::core::module::UserDefinedModule> &module, const std::string &name) {
+    for (const camel::core::module::Module::ImportSite &site : module->importSites()) {
+        if (site.mod != nullptr && site.mod->name() == name) {
+            return std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(site.mod);
+        }
+    }
+    return nullptr;
+}
+
+/// A second program compiled in a context that already compiled the entry program exports a module
+/// in the order the same program compiled alone does. The fixtures declare a type, an operator
+/// overload, a plain function and a generic function, so a program's view of the library holds
+/// program names before the library's native names, and the entry program's body uses a generic
+/// function of the library so that program exports names beyond its declaration; a view the entry
+/// program left behind would put those names into the second program's view.
+void checkSecondProgramExportOrder(const std::filesystem::path &root) {
+    using camel::core::context::Context;
+    using camel::core::error::Diagnostics;
+    using camel::core::error::DiagsConfig;
+    using camel::core::module::CompileStage;
+    using camel::core::module::ProgramExports;
+    using camel::core::module::UserDefinedModule;
+    using camel::core::module::compileForLoad;
+
+    std::cout << "== a second program's export order\n";
+    camel::ScopedRuntime runtime;
+    camel::boot();
+    camel_install_compiler_provider();
+
+    const std::filesystem::path dir = root / "two_programs";
+    std::error_code ignored;
+    std::filesystem::create_directories(dir, ignored);
+    {
+        std::ofstream lib(dir / "two_programs_lib.cml", std::ios::binary | std::ios::trunc);
+        lib << "export type Box = { v: int }\n"
+               "\n"
+               "export func operator +(a: Box, b: Box) => Box {\n"
+               "    return { v: a.v + b.v }\n"
+               "}\n"
+               "\n"
+               "export func mk(n: int) => Box {\n"
+               "    return { v: n }\n"
+               "}\n"
+               "\n"
+               "export func identity::<T>(x: T) => T {\n"
+               "    return x\n"
+               "}\n";
+    }
+    {
+        std::ofstream mainFile(dir / "two_programs_main.cml", std::ios::binary | std::ios::trunc);
+        mainFile << "import two_programs_lib\n"
+                    "\n"
+                    "func main() sync {\n"
+                    "    let box = two_programs_lib::mk(2)\n"
+                    "    println(box.v)\n"
+                    "    println(two_programs_lib::identity(7))\n"
+                    "}\n";
+    }
+    {
+        std::ofstream secondFile(
+            dir / "two_programs_second.cml", std::ios::binary | std::ios::trunc);
+        secondFile << "import two_programs_lib\n"
+                      "\n"
+                      "export func entry() => int {\n"
+                      "    let box = two_programs_lib::mk(2)\n"
+                      "    return box.v + two_programs_lib::identity(7)\n"
+                      "}\n";
+    }
+
+    const std::string dirText = camel::utils::pathToUtf8(dir);
+    const auto makeContext    = [&]() {
+        return Context::create(
+            camel::core::context::EntryConfig{
+                .entryDir    = dirText,
+                .entryFile   = camel::utils::pathToUtf8(dir / "two_programs_main.cml"),
+                .searchPaths = camel::utils::buildModuleSearchPaths(dirText),
+            },
+            DiagsConfig{});
+    };
+    const auto loadModule =
+        [&](const std::shared_ptr<Context> &context, const std::string &file) {
+            const std::string path = camel::utils::pathToUtf8(dir / file);
+            auto diagnostics =
+                std::make_shared<Diagnostics>("camel-unitcache", path);
+            auto parser = std::make_shared<camel::parse::CamelParser>(diagnostics);
+            auto module = std::make_shared<UserDefinedModule>(
+                camel::utils::moduleNameOfFile(path), path, context, parser);
+            std::ifstream sourceFile(dir / file);
+            parser->parse(sourceFile);
+            return module;
+        };
+
+    // The context that compiles the entry program and then the second program: the library is
+    // declared from the source tree the entry program's compile read (no container stands before
+    // the first compile), and the second program's declaration of it reuses that tree.
+    auto withFirst = makeContext();
+    auto first     = loadModule(withFirst, "two_programs_main.cml");
+    withFirst->setMainModule(first);
+    compileForLoad(first, CompileStage::Done);
+    check(first->loaded(), "the first program compiles");
+    auto libInFirst = importedModule(first, "two_programs_lib");
+    auto secondInFirst = loadModule(withFirst, "two_programs_second.cml");
+    std::string problem;
+    std::shared_ptr<void> secondRoot;
+    const auto secondStatus = secondInFirst->compileAsProgram("entry", problem, secondRoot, nullptr);
+    check(
+        secondStatus == UserDefinedModule::ProgramStatus::Built && secondRoot != nullptr,
+        "the second program compiles in the context that compiled the first");
+    if (libInFirst == nullptr || secondStatus != UserDefinedModule::ProgramStatus::Built) {
+        if (!problem.empty()) {
+            std::cout << "     second program said: " << problem << '\n';
+        }
+        return;
+    }
+    ProgramExports &secondExports = exportsOfLastOwnProgram(withFirst);
+    const std::vector<std::string> inFirstContext = exportedOrderOf(secondExports, *libInFirst);
+
+    // The same program compiled alone in a fresh context: its own declaration of the library, and
+    // nothing another program exported for it.
+    auto alone      = makeContext();
+    auto secondAlone = loadModule(alone, "two_programs_second.cml");
+    std::string aloneProblem;
+    std::shared_ptr<void> aloneRoot;
+    const auto aloneStatus = secondAlone->compileAsProgram("entry", aloneProblem, aloneRoot, nullptr);
+    check(
+        aloneStatus == UserDefinedModule::ProgramStatus::Built && aloneRoot != nullptr,
+        "the second program compiles alone");
+    if (aloneStatus != UserDefinedModule::ProgramStatus::Built) {
+        if (!aloneProblem.empty()) {
+            std::cout << "     the alone program said: " << aloneProblem << '\n';
+        }
+        return;
+    }
+    auto libInAlone = importedModule(secondAlone, "two_programs_lib");
+    if (libInAlone == nullptr) {
+        check(false, "the alone program holds the library's module");
+        return;
+    }
+    ProgramExports &aloneExports = exportsOfLastOwnProgram(alone);
+    const std::vector<std::string> aloneOrder = exportedOrderOf(aloneExports, *libInAlone);
+
+    std::cout << " after the first program:";
+    for (const std::string &name : inFirstContext) {
+        std::cout << ' ' << name;
+    }
+    std::cout << "\n alone:";
+    for (const std::string &name : aloneOrder) {
+        std::cout << ' ' << name;
+    }
+    std::cout << '\n';
+    check(
+        inFirstContext == aloneOrder,
+        "the second program exports the library in the order the program compiled alone does");
+}
+
 /// A type a C++ module registered has a stable description even when its declaration is outside a
 /// module: the pair the module registered it under is the identity the description writes, and a
 /// reader resolves the pair in its own process. An enum prototype registered that way round-trips
@@ -2600,6 +2936,8 @@ int checkBody() {
     checkLoadedGraphs(root);
     checkFunctionConstants(root);
     checkExportSurface(root);
+    checkTwoContexts(root);
+    checkSecondProgramExportOrder(root);
     checkStableNativeTypes();
     checkStableTaggedTuples();
 

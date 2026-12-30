@@ -460,46 +460,8 @@ bool Module::exportType(const Reference &ref, Type *type) {
     return exportedTypeNS_->insert(ref, type);
 }
 
-void Module::setExportView(std::vector<Reference> names) const {
-    exportView_.names = std::move(names);
-    exportView_.operatorNames.clear();
-    exportView_.seen.clear();
-    exportView_.seen.reserve(exportView_.names.size());
-    for (size_t index = 0; index < exportView_.names.size(); ++index) {
-        exportView_.seen.insert(exportView_.names[index]);
-        indexExportViewName(index);
-    }
-    exportViewBuilt_ = true;
-}
-
-void Module::indexExportViewName(size_t index) const {
-    const Reference &ref = exportView_.names[index];
-    if (!ref.plain()) {
-        // A qualified name (`Tensor.shape`, `N::t`) is no operator group and no `group#k`:
-        // operator lookups read plain names only, as they always did.
-        return;
-    }
-    const std::string &ident = ref.ident();
-    exportView_.operatorNames[ident].push_back(index);
-    for (size_t hash = ident.find('#'); hash != std::string::npos;
-         hash        = ident.find('#', hash + 1)) {
-        exportView_.operatorNames[ident.substr(0, hash)].push_back(index);
-    }
-}
-
-void Module::noteExportedName(const Reference &ref) const {
-    if (!exportViewBuilt_ || !exportView_.seen.insert(ref).second) {
-        return;
-    }
-    exportView_.names.push_back(ref);
-    indexExportViewName(exportView_.names.size() - 1);
-}
-
 bool Module::exportEntity(const Reference &ref, const entity &ent) {
     const bool inserted = nativeEntityNS_->insert(ref, ent);
-    if (inserted) {
-        noteExportedName(ref);
-    }
     // An operator the compiler emits itself is referred to by the URI it was interned under
     // (oper::EnumMake and the like), not by this entity name: record the way from the id back
     // to the group, once, here at registration.
@@ -539,7 +501,6 @@ bool Module::declarePrivateEntity(const Reference &ref, const entity &ent) {
 
 bool Module::replaceEntity(const Reference &ref, const entity &ent) {
     const bool written = nativeEntityNS_->assign(ref, ent);
-    noteExportedName(ref);
     if (ent.isOperGroup() && ent.operGroup() != nullptr) {
         ent.operGroup()->attachTo(context_);
         auto &table = camel::core::OperatorTable::instance();
@@ -700,13 +661,14 @@ Module::importedSourcesOf(const Reference &ref, ImportLayer layer) const {
 // declares the same names into another program without touching the first.
 
 bool ProgramExports::exportEntity(const Module &module, const Reference &ref, const entity &ent) {
-    if (!exports_[&module].entities->insert(ref, ent)) {
+    ModuleExports &entry = exports_[&module];
+    if (!entry.entities->insert(ref, ent)) {
         return false;
     }
-    // A name exported after the module's interface was finalised (a decorated form added once
-    // its body is built, a row a record left pending read for the first time) joins the module's
-    // export view, which readers then read.
-    module.noteExportedName(ref);
+    // A name exported after this program's view of the module was built (a decorated form added
+    // once its body is built, a row a record left pending read for the first time) joins the
+    // view, which this program's readers then read.
+    noteExportedName(entry, ref);
     // A merged imported name may have been cached before this name existed (a module's exports
     // are written while the program is declared; a decorated form is added after its body is
     // built), so no cached merge survives a write.
@@ -714,40 +676,73 @@ bool ProgramExports::exportEntity(const Module &module, const Reference &ref, co
     return true;
 }
 
-void ProgramExports::freezeExportView(const Module &module) const {
-    if (module.hasExportView()) {
-        // The view is already built (an earlier program, or an earlier freeze of this module):
-        // the names this program exported since the build join it.
-        if (const auto entry = exports_.find(&module); entry != exports_.end()) {
-            std::as_const(*entry->second.entities)
-                .forEach(
-                    [&](const Reference &ref, const entity &) { module.noteExportedName(ref); });
-        }
+void ProgramExports::setExportView(ModuleExports &entry, std::vector<Reference> names) {
+    entry.view.names = std::move(names);
+    entry.view.operatorNames.clear();
+    entry.view.seen.clear();
+    entry.view.seen.reserve(entry.view.names.size());
+    for (size_t index = 0; index < entry.view.names.size(); ++index) {
+        entry.view.seen.insert(entry.view.names[index]);
+        indexExportViewName(entry, index);
+    }
+    entry.viewBuilt = true;
+}
+
+void ProgramExports::indexExportViewName(ModuleExports &entry, size_t index) {
+    const Reference &ref = entry.view.names[index];
+    if (!ref.plain()) {
+        // A qualified name (`Tensor.shape`, `N::t`) is no operator group and no `group#k`:
+        // operator lookups read plain names only, as they always did.
+        return;
+    }
+    const std::string &ident = ref.ident();
+    entry.view.operatorNames[ident].push_back(index);
+    for (size_t hash = ident.find('#'); hash != std::string::npos;
+         hash        = ident.find('#', hash + 1)) {
+        entry.view.operatorNames[ident.substr(0, hash)].push_back(index);
+    }
+}
+
+void ProgramExports::noteExportedName(ModuleExports &entry, const Reference &ref) {
+    if (!entry.viewBuilt || !entry.view.seen.insert(ref).second) {
+        return;
+    }
+    entry.view.names.push_back(ref);
+    indexExportViewName(entry, entry.view.names.size() - 1);
+}
+
+void ProgramExports::freezeExportView(const Module &module) {
+    ModuleExports &entry = exports_[&module];
+    if (entry.viewBuilt) {
+        // This program's view is already built (an earlier freeze of the module): the names this
+        // program exported since join it.
+        std::as_const(*entry.entities).forEach([&](const Reference &ref, const entity &) {
+            noteExportedName(entry, ref);
+        });
         return;
     }
     // The names this program declared, in the table's order, then the module's own names that
     // none of them hides: the names the module brings to the program.
     std::vector<Reference> names;
     std::unordered_set<Reference> programNames;
-    if (const auto entry = exports_.find(&module); entry != exports_.end()) {
-        std::as_const(*entry->second.entities).forEach([&](const Reference &ref, const entity &) {
-            names.push_back(ref);
-            programNames.insert(ref);
-        });
-    }
+    std::as_const(*entry.entities).forEach([&](const Reference &ref, const entity &) {
+        names.push_back(ref);
+        programNames.insert(ref);
+    });
     std::as_const(*module.nativeEntityNS()).forEach([&](const Reference &ref, const entity &) {
         if (!programNames.contains(ref)) {
             names.push_back(ref);
         }
     });
-    module.setExportView(std::move(names));
+    setExportView(entry, std::move(names));
 }
 
-const Module::ExportView &ProgramExports::exportViewFor(const Module &module) const {
-    if (!module.hasExportView()) {
+const ProgramExports::ExportView &ProgramExports::exportViewFor(const Module &module) {
+    ModuleExports &entry = exports_[&module];
+    if (!entry.viewBuilt) {
         freezeExportView(module);
     }
-    return module.exportView();
+    return entry.view;
 }
 
 std::optional<entity>
@@ -862,14 +857,14 @@ bool ProgramExports::exportedDecoratedAnswer(const Module &module, const Referen
 }
 
 void ProgramExports::forEachExportedEntity(
-    const Module &module,
-    const std::function<void(const Reference &, const entity &)> &visit) const {
-    // The module's export view is the list of names the two tables hold, built once when the
-    // module's declaration interface is finalised (or by the first reader of a module that has
-    // no interface to finalise) and extended as a name is exported; each name resolves to this
-    // program's entity first, the module's own after. A reader walks the view, not the two
-    // tables, so the same list serves the per-unit and per-operator-group lookups alike.
-    const Module::ExportView &view = exportViewFor(module);
+    const Module &module, const std::function<void(const Reference &, const entity &)> &visit) {
+    // The module's export view is the list of names this program's tables hold, built once when
+    // the module's declaration interface is finalised (or by this program's first reader of a
+    // module that has no interface to finalise) and extended as this program exports a name; each
+    // name resolves to this program's entity first, the module's own after. A reader walks the
+    // view, not the two tables, so the same list serves the per-unit and per-operator-group
+    // lookups alike, and another program's exports never enter it.
+    const ExportView &view = exportViewFor(module);
     for (size_t index = 0; index < view.names.size(); ++index) {
         const Reference &ref = view.names[index];
         if (const auto ent = entityOfThisProgram(module, ref); ent.has_value()) {
@@ -954,7 +949,7 @@ ProgramExports::exportedOperatorOverloads(Module &module, const std::string &gro
         // The names that answer for the group are the export view's operator index: `group`
         // itself and `group#k` (a generic overload), built with the view once. The lookup reads
         // the index, not every exported name.
-        const Module::ExportView &view = exportViewFor(module);
+        const ExportView &view = exportViewFor(module);
         if (const auto it = view.operatorNames.find(group); it != view.operatorNames.end()) {
             for (const size_t index : it->second) {
                 const Reference &ref = view.names[index];

@@ -2516,7 +2516,7 @@ bool Builder::readCatalogueDeclarations(
     camel::compile::cache::UnitCacheKeys keys = camel::compile::cache::keysForUnit(module->path());
     keys.importsFingerprint.clear();
     const camel::compile::cache::UnitCacheReading reading =
-        camel::compile::cache::readUnitCacheBeforeImports(keys, &unitCacheImages_);
+        camel::compile::cache::readUnitCacheBeforeImports(keys, &unitCacheImages());
     if ((reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit &&
          reading.outcome != camel::compile::cache::UnitCacheOutcome::RecordOnly) ||
         !reading.recordPresent || !reading.bodyPresent) {
@@ -3938,7 +3938,7 @@ bool Builder::declareUnitBeforeParse(
     camel::compile::cache::UnitCacheKeys keys = camel::compile::cache::keysForUnit(module->path());
     keys.importsFingerprint.clear();
     camel::compile::cache::UnitCacheReading reading =
-        camel::compile::cache::readUnitCacheBeforeImports(keys, &unitCacheImages_);
+        camel::compile::cache::readUnitCacheBeforeImports(keys, &unitCacheImages());
     // Without the imports key the answer is a record that agreed on every other key; the read at
     // the unit's build states the imports key and decides the hit itself.
     if ((reading.outcome != camel::compile::cache::UnitCacheOutcome::Hit &&
@@ -5492,7 +5492,7 @@ bool Builder::prepareCatalogueImports(
                 const camel::compile::cache::UnitCacheReading memberReading =
                     camel::compile::cache::readUnitCacheBeforeImports(
                         memberKeys,
-                        &unitCacheImages_);
+                        &unitCacheImages());
                 if (memberReading.outcome != camel::compile::cache::UnitCacheOutcome::Hit) {
                     return false;
                 }
@@ -5663,7 +5663,7 @@ bool Builder::readDeclarationRecord(ModuleUnit &unit) {
     keys.importsFingerprint = imports;
     keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
     camel::compile::cache::UnitCacheReading reading =
-        camel::compile::cache::readUnitCache(keys, &unitCacheImages_);
+        camel::compile::cache::readUnitCache(keys, &unitCacheImages());
     // A record that stands for the unit's declarations alone is answered here, where the unit's
     // declarations are the question: a declaration-only record ('hasBody' false) is no answer
     // for a body, and no read that needs one takes it.
@@ -5958,7 +5958,7 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         camel::compile::cache::keysForUnit(unit.module->path());
     keys.importsFingerprint = imports;
     keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
-    reading                 = camel::compile::cache::readUnitCache(keys, &unitCacheImages_);
+    reading                 = camel::compile::cache::readUnitCache(keys, &unitCacheImages());
     info.keys               = keys;
     bool accepted           = reading.outcome == camel::compile::cache::UnitCacheOutcome::Hit;
     std::string why;
@@ -8243,7 +8243,11 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             record.functionGraphs                    = 0;
             record.hasBody                           = false;
             const camel::compile::cache::UnitCacheWrite written =
-                camel::compile::cache::writeUnitCache(keys, record, encoded.bytes);
+                camel::compile::cache::writeUnitCache(
+                    keys,
+                    record,
+                    encoded.bytes,
+                    &unitCacheImages());
             if (!written.written) {
                 CAMEL_LOG_INFO_S(
                     "Module",
@@ -8757,8 +8761,11 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         camel::compile::cache::UnitRecord record = baseRecord();
         record.functionGraphs                    = static_cast<std::uint32_t>(graphs.size());
         record.hasBody                           = true;
-        const camel::compile::cache::UnitCacheWrite written =
-            camel::compile::cache::writeUnitCache(keys, record, bodyEncoded.bytes);
+        const camel::compile::cache::UnitCacheWrite written = camel::compile::cache::writeUnitCache(
+            keys,
+            record,
+            bodyEncoded.bytes,
+            &unitCacheImages());
         if (!written.written) {
             CAMEL_LOG_INFO_S(
                 "Module",

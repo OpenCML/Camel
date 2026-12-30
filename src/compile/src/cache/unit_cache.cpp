@@ -472,35 +472,6 @@ std::string besideSourceCachePath(const std::string &source) {
 }
 } // namespace
 
-namespace {
-
-/// The epoch a successful write of any container last moved, and the epoch each source last moved
-/// at: a source's entry is absent until this run writes its container, which makes an image made
-/// before that write stale the next time it is asked for. One compile is one thread; no lock is
-/// taken here on purpose.
-std::atomic<std::uint64_t> &writeEpochCounter() {
-    static std::atomic<std::uint64_t> counter{0};
-    return counter;
-}
-
-std::map<std::string, std::uint64_t> &writeEpochs() {
-    static std::map<std::string, std::uint64_t> epochs;
-    return epochs;
-}
-
-std::uint64_t writeEpochOf(const std::string &source) {
-    const auto found = writeEpochs().find(source);
-    return found == writeEpochs().end() ? 0 : found->second;
-}
-
-/// Moves the epoch of `source` after a container for it was written, so that no image made before
-/// the write answers a read of the unit again.
-void noteContainerWritten(const std::string &source) {
-    writeEpochs()[source] = ++writeEpochCounter();
-}
-
-} // namespace
-
 struct UnitCacheImage {
     /// A number field of the header, parsed the first time a read asks for it. `detail` is the
     /// sentence a failed parse answers with.
@@ -512,8 +483,7 @@ struct UnitCacheImage {
     };
 
     std::string cacheRootAtCreation;
-    bool rootOnlyAtCreation       = false;
-    std::uint64_t epochAtCreation = 0;
+    bool rootOnlyAtCreation = false;
 
     /// False when the lookup or the part of the header before the keys stopped the read: the answer
     /// is then `earlyOutcome` and `earlyDetail`, the same for every key.
@@ -564,7 +534,6 @@ void readContainerInto(UnitCacheImage &image, const std::string &source) {
     image                     = UnitCacheImage();
     image.cacheRootAtCreation = cacheRoot();
     image.rootOnlyAtCreation  = rootOnlySwitch().load(std::memory_order_acquire);
-    image.epochAtCreation     = writeEpochOf(source);
 
     std::string path = unitCachePath(source);
     if (path.empty()) {
@@ -743,11 +712,11 @@ bool decodeBodyOf(UnitCacheImage &image) {
     return image.bodyOk;
 }
 
-/// Whether `image` may no longer answer for `source`: the run wrote its container since the image
-/// was made, or the cache root the read looks under moved.
-bool imageIsStale(const UnitCacheImage &image, const std::string &source) {
-    return image.epochAtCreation != writeEpochOf(source) ||
-           image.cacheRootAtCreation != cacheRoot() ||
+/// Whether `image` may no longer answer for `source`: the cache root the read looks under moved,
+/// or the root-only switch did. A container the context wrote dropped the source's image when it
+/// was written (`UnitCacheImages::forget`), so a same-context write needs no test here.
+bool imageIsStale(const UnitCacheImage &image) {
+    return image.cacheRootAtCreation != cacheRoot() ||
            image.rootOnlyAtCreation != rootOnlySwitch().load(std::memory_order_acquire);
 }
 
@@ -761,7 +730,7 @@ UnitCacheImage *imageForSource(UnitCacheImages &images, const std::string &sourc
         readContainerInto(*created, source);
         return kept.emplace(source, std::move(created)).first->second.get();
     }
-    if (imageIsStale(*found->second, source)) {
+    if (imageIsStale(*found->second)) {
         readContainerInto(*found->second, source);
     }
     return found->second.get();
@@ -1433,8 +1402,9 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
     return true;
 }
 
-UnitCacheWrite
-writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::string &body) {
+UnitCacheWrite writeUnitCache(
+    const UnitCacheKeys &keys, const UnitRecord &record, const std::string &body,
+    UnitCacheImages *images) {
     UnitCacheWrite result;
     if (!enabled()) {
         result.detail = "the switch is off";
@@ -1526,8 +1496,8 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
                     (std::istreambuf_iterator<char>(present)),
                     std::istreambuf_iterator<char>());
                 if (existing == container) {
-                    // The file on disk is this unit's container already: it stays, and the source's
-                    // epoch does not move, so an image read earlier is still the file it was.
+                    // The file on disk is this unit's container already: it stays, and the image
+                    // read earlier still answers for the file it was read from.
                     result.written = true;
                     result.detail =
                         "the container on disk already holds these bytes; it was not rewritten";
@@ -1563,9 +1533,11 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
             return result;
         }
         result.written = true;
-        // A container this run wrote is never answered from an image read before it: the source's
-        // epoch moves so the next read of the unit looks at the file again.
-        noteContainerWritten(keys.source);
+        // A container the context wrote is never answered from an image read before it: the
+        // source's image is dropped, so the next read of the unit opens the file again.
+        if (images != nullptr) {
+            images->forget(keys.source);
+        }
         return result;
     } catch (const std::exception &) {
         result.written = false;
