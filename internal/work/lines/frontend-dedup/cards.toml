@@ -10,5 +10,5 @@ done = "主路径读 Selected/ResolutionRecord/typedExpected（0 处自算 key/�
 
 [[card]]
 id = "C-1216-1288"
-do = "builder_call.cpp：普通实参进入 T?/T! 的绑定搬进检查器 overload_resolver，建图器只读记录并删 callRuleWithEntering 的重选（state::set (int?&, int) 留作用例）；删 1406 carriedByRecord 死赋值；答 callableLocalIdentityText 里 origin 是否源码内稳定位置并给依据。"
-done = "两处判定合一、重选已删；state::set (int?&, int) 四后端过；carriedByRecord 删；origin 依据；-Changed NEW 0；树净/底/尖/merge-tree。"
+do = "进入 T?/T! 时类型改成 int? 而随行静态值仍裸 int（谁再读谁崩）：在改类型那一处同时把静态值换成进入后的表示或去掉，只写一份、检查器与建图器共用；补 slice<常量>、T? with 参数带常量各一例。1288 合入前必须带上（删再选/检查器入口已随 1292 落）。"
+done = "改类型处同改/去掉静态值（给行，只写一份、检查器与建图器共用）；两新例过 + 四后端；-Changed 对 412 表 NEW 0；树净/底/尖/merge-tree。"
