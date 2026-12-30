@@ -1956,10 +1956,22 @@ struct JvpLift {
                     valueLeg = copyOf[ref];
                 }
             }
-            if (valueLeg == rt::kInvalidNodeRef || tangentOf[ref] == rt::kInvalidNodeRef) {
+            // A value whose type has no tangent space of its own is at the boundary a pair
+            // with the zero of its own type (`liftTangentOf`: a number, a boolean, a discrete
+            // array). An interior copy that never carried a direction -- a loop state port
+            // passed on unchanged -- still has that zero, written here from the value the
+            // pair holds. A value that does move and has no tangent computed stays absent:
+            // nothing is invented in the place of a derivative nobody computed.
+            gc_node_ref_t tangent = tangentOf[ref];
+            if (tangent == rt::kInvalidNodeRef && valueLeg != rt::kInvalidNodeRef &&
+                !camel::core::tangentSpaceOf(type).hasSpace() &&
+                !camel::core::hasPartialTangent(type)) {
+                tangent = discreteZeroOf(type, valueLeg);
+            }
+            if (valueLeg == rt::kInvalidNodeRef || tangent == rt::kInvalidNodeRef) {
                 return rt::kInvalidNodeRef;
             }
-            return liftedPair(type, valueLeg, tangentOf[ref]);
+            return liftedPair(type, valueLeg, tangent);
         }
         if (type->code() != camel::core::type::TypeCode::Function) {
             // A tuple that lifts by component: the node the walk made for it *is* the lifted
@@ -2079,20 +2091,51 @@ struct JvpLift {
         std::vector<gc_node_ref_t> members;
         members.reserve(tuple->size());
         for (size_t j = 0; j < stateCount; ++j) {
+            const auto filled = membersOfFill.find(exitCopy);
+            const gc_node_ref_t filledMember =
+                copyHasPairs && filled != membersOfFill.end() && j < filled->second.size()
+                    ? filled->second[j]
+                    : rt::kInvalidNodeRef;
             // The member the fill was written with is already the lifted member -- the pair
             // built from the member's value and tangent nodes, or the value itself -- so it is
             // used as it stands: projecting the fill instead would make a member read the other
             // members, and the value half of the cut would read a tangent.
-            if (const auto filled = membersOfFill.find(exitCopy);
-                copyHasPairs && filled != membersOfFill.end() && j < filled->second.size() &&
-                filled->second[j] != rt::kInvalidNodeRef) {
-                members.push_back(filled->second[j]);
+            if (filledMember != rt::kInvalidNodeRef &&
+                interiorPairOf(tuple->typeAt(j)) != nullptr) {
+                members.push_back(filledMember);
                 continue;
             }
             if (interiorPairOf(tuple->typeAt(j)) == nullptr) {
-                const gc_node_ref_t half = transaction.edit().addMemberReadNode(
-                    tuple->typeAt(j),
-                    static_cast<uint32_t>(j));
+                Type *const stateType = tuple->typeAt(j);
+                // A state with no tangent space of its own is carried by the lifted body's
+                // result as the plain value (`liftedLoopValueType`). A fill whose tuple lifts
+                // by component writes each member at its boundary shape, where a state the
+                // law pairs with a typed zero holds the pair `(value, zero)`; the state the
+                // loop carries is that pair's value half.
+                if (filledMember != rt::kInvalidNodeRef) {
+                    const rt::DraftNodeHeader *memberHeader =
+                        transaction.edit().header(filledMember);
+                    Type *memberType = memberHeader != nullptr
+                                           ? const_cast<Type *>(memberHeader->dataType)
+                                           : nullptr;
+                    if (memberType != nullptr &&
+                        memberType->code() == camel::core::type::TypeCode::Tuple &&
+                        static_cast<TupleType *>(memberType)->size() == 2 &&
+                        static_cast<TupleType *>(memberType)->typeAt(0) == stateType) {
+                        const gc_node_ref_t valueHalf = transaction.edit().addMemberReadNode(
+                            stateType,
+                            static_cast<uint32_t>(0));
+                        transaction.edit().setNormInputs(
+                            valueHalf,
+                            std::span<const gc_node_ref_t>(&filledMember, 1));
+                        members.push_back(valueHalf);
+                        continue;
+                    }
+                    members.push_back(filledMember);
+                    continue;
+                }
+                const gc_node_ref_t half =
+                    transaction.edit().addMemberReadNode(stateType, static_cast<uint32_t>(j));
                 transaction.edit().setNormInputs(
                     half,
                     std::span<const gc_node_ref_t>(&exitCopy, 1));
@@ -2532,6 +2575,70 @@ struct JvpLift {
         }
         return std::make_pair(valueNode, tangentNode);
     }
+    /// The value a tuple with no tangent space of its own has at the boundary: its shape is the
+    /// tuple of its members' lifts (`liftedShapeOf`), and a member the law pairs with a typed zero
+    /// holds `(value, zero)` there. `whole` is the same tuple in the interior form -- the members
+    /// as the loop carries them, a member with an interior pair already paired -- and the answer
+    /// is `Lift<T>`: the members read out of it, each at its own boundary lift.
+    std::optional<gc_node_ref_t> liftedBoundaryOfMembers(gc_node_ref_t whole, Type *valueType) {
+        if (whole == rt::kInvalidNodeRef || valueType == nullptr ||
+            (valueType->code() != camel::core::type::TypeCode::Tuple &&
+             valueType->code() != camel::core::type::TypeCode::Struct)) {
+            return std::nullopt;
+        }
+        const LiftedShape shape = liftedShapeOf(valueType);
+        if (shape.pair || shape.type == nullptr ||
+            shape.type->code() != camel::core::type::TypeCode::Tuple) {
+            return std::nullopt;
+        }
+        const auto *boundary = static_cast<const TupleType *>(shape.type);
+        const size_t count   = camel::core::aggregateSize(valueType);
+        if (boundary->size() != count) {
+            return std::nullopt;
+        }
+        const rt::DraftNodeHeader *header = transaction.edit().header(whole);
+        Type *wholeType = header != nullptr ? const_cast<Type *>(header->dataType) : nullptr;
+        if (wholeType == nullptr || wholeType->code() != camel::core::type::TypeCode::Tuple ||
+            static_cast<const TupleType *>(wholeType)->size() != count) {
+            return std::nullopt;
+        }
+        std::vector<gc_node_ref_t> members;
+        members.reserve(count);
+        for (size_t j = 0; j < count; ++j) {
+            Type *const memberType = camel::core::aggregateElement(valueType, j);
+            Type *const heldType   = static_cast<const TupleType *>(wholeType)->typeAt(j);
+            Type *const wantedType = boundary->typeAt(j);
+            if (memberType == nullptr || heldType == nullptr || wantedType == nullptr) {
+                return std::nullopt;
+            }
+            const gc_node_ref_t held =
+                addRead(whole, const_cast<Type *>(heldType), static_cast<uint32_t>(j));
+            if (TupleType *const interiorPair = interiorPairOf(memberType);
+                interiorPair != nullptr) {
+                if (heldType == wantedType || interiorPair->equals(const_cast<Type *>(heldType))) {
+                    members.push_back(held);
+                    continue;
+                }
+                const gc_node_ref_t value =
+                    addRead(held, const_cast<Type *>(interiorPair->typeAt(0)), 0);
+                const gc_node_ref_t tangent =
+                    addRead(held, const_cast<Type *>(interiorPair->typeAt(1)), 1);
+                members.push_back(liftedPair(memberType, value, tangent));
+                continue;
+            }
+            if (heldType == wantedType) {
+                // A member the law carries as it stands: no pair at the boundary either.
+                members.push_back(held);
+                continue;
+            }
+            const gc_node_ref_t zero = discreteZeroOf(memberType, held);
+            if (zero == rt::kInvalidNodeRef) {
+                return std::nullopt;
+            }
+            members.push_back(liftedPair(memberType, held, zero));
+        }
+        return fillTupleOf(const_cast<Type *>(shape.type), members);
+    }
     /// The lifted boundary value (`Lift<T>`) of a source node: the pair for a paired type, the
     /// lifted value for one that lifts by component. A tuple carried member by member is converted
     /// from its tuple of member lifts.
@@ -2775,6 +2882,24 @@ struct JvpLift {
             return std::optional<bool>(fail(refusal));
         }
         gc_node_ref_t answer = *terminalValue;
+        // A state tuple whose lifted value is the tuple of its members' lifts (`(int[], int)`):
+        // the record holds the members as the loop carried them, and the reader's value is the
+        // boundary form, each member at its own lift. The arms a reader branches between carry
+        // that form, so the branch's type and its arms agree.
+        const bool liftsByMember = !shape.pair && shape.type != nullptr &&
+                                   (resultType->code() == camel::core::type::TypeCode::Tuple ||
+                                    resultType->code() == camel::core::type::TypeCode::Struct) &&
+                                   shape.type->code() == camel::core::type::TypeCode::Tuple;
+        if (liftsByMember) {
+            const auto boundary = liftedBoundaryOfMembers(terminal, resultType);
+            if (!boundary.has_value() || *boundary == rt::kInvalidNodeRef) {
+                refusal.stop.construct = "a terminal reader whose state has no lifted boundary";
+                refusal.stop.why =
+                    "the loop's final state has no member-by-member lift the reader can answer";
+                return std::optional<bool>(fail(refusal));
+            }
+            answer = *boundary;
+        }
         if (use == camel::core::SequenceUse::LastOr) {
             const auto withs = function.withInputsOf(ref);
             if (withs.empty()) {
@@ -2783,7 +2908,14 @@ struct JvpLift {
                     "the reader has no default to answer when the loop made no round";
                 return std::optional<bool>(fail(refusal));
             }
-            const auto defaulted = liftedBoundaryValue(withs.front(), resultType);
+            auto defaulted = liftedBoundaryValue(withs.front(), resultType);
+            if (liftsByMember && (!defaulted.has_value() || *defaulted != rt::kInvalidNodeRef) &&
+                copyOf[withs.front()] != rt::kInvalidNodeRef) {
+                // The default is a value of the same tuple shape, held in the interior form:
+                // its boundary lift is the members at their own lifts, as the state's is.
+                const auto boundary = liftedBoundaryOfMembers(copyOf[withs.front()], resultType);
+                defaulted           = boundary;
+            }
             if (!defaulted.has_value() || *defaulted == rt::kInvalidNodeRef) {
                 refusal.stop.construct = "a last_or default that cannot be lifted";
                 refusal.stop.why       = "the default state has no lifted value the arms can carry";
