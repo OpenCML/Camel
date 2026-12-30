@@ -1,0 +1,16 @@
+/**
+ * A closure captures only the names its body uses (design principles 3.5; reference expressions,
+ * "a closure captures only the names its body uses"): the body binds `z = q` and never reads `z`,
+ * so `q` is no capture of `f`. The fault of `100 / zero` is on no path the program runs, and `f()`
+ * answers 1 on every back end.
+ */
+
+func main() {
+    let zero = 0
+    let q = 100 / zero
+    let f = func () => int {
+        let z = q
+        1
+    }
+    println(f())
+}

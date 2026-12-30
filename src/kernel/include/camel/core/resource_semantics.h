@@ -126,9 +126,9 @@ struct ResourceRegion {
 };
 
 /// `AtomicUpdate` is a read and a write made as one indivisible access that takes only values
-/// (`fetch_add`, `set_if_null`, `compare_and_set`). Written one after the other they keep their
-/// order like any two writes; the rounds of an `each` have no order to keep, and there two of them
-/// do not conflict, because each is whole whichever runs first (`roundConflictsWithItself`).
+/// (`fetch_add`, `set_if_null`, `compare_and_set`). Its answer is the state before it: an update
+/// whose answer the program does not read may cross another update on an `unordered` resource,
+/// while one whose answer is read keeps its order like any two conflicting writes (`commute`).
 /// Against a plain read or write of the resource it conflicts like a read-modify-write.
 enum class AccessMode : uint8_t { Read, Write, ReadModifyWrite, AtomicUpdate };
 
@@ -241,7 +241,13 @@ ResourceEqualities equalitiesOf(const ResourceModifiers &modifiers, AccessMode m
 /// Whether two accesses to one resource may be ordered either way: a read commutes with a read; a
 /// write commutes with a write only on an `unordered` resource; a read and a write never commute
 /// (`unordered` lets writes swap, not a read and a write -- a read must see the writes before it).
-bool commute(const ResourceModifiers &modifiers, AccessMode left, AccessMode right);
+/// An atomic update whose answer is read commutes with nothing: its answer is the state before
+/// the update, so a reader can tell which of two updates ran first (evaluation 6.9, 9).
+/// `leftResultUsed` is that answer for the left access; a caller that cannot tell reads the answer
+/// as used.
+bool commute(
+    const ResourceModifiers &modifiers, AccessMode left, AccessMode right,
+    bool leftResultUsed = true);
 
 /// Whether two accesses to one resource must keep the order they were written in: the pair may not
 /// be swapped, which is one side's declaration read with the other side as "the other access"
@@ -254,9 +260,22 @@ bool commute(const ResourceModifiers &modifiers, AccessMode left, AccessMode rig
 /// two effects may be reordered, an EACH asking whether its rounds may go at once -- asks this and
 /// does not ask `commute` twice and combine the answers itself.
 ///
+/// Each side's answer to whether the program reads its answer is the caller's: an atomic update's
+/// answer is the state before it, so an answer that is read conflicts with anything that writes
+/// (evaluation 6.9, 9). The four-argument form takes both answers as used; a caller that knows an
+/// answer is unread (the graph's uses are in front of it) says so.
+///
 /// It answers the resource half alone. That the two accesses meet on one resource is the caller's
 /// (the key it found them under), and whether a *computation* may be moved at all also asks that
 /// it cannot fail and that it terminates (design principles 3.3); neither is part of this answer.
+bool accessesConflict(
+    const ResourceModifiers &left, AccessMode leftMode, bool leftResultUsed,
+    const ResourceModifiers &right, AccessMode rightMode, bool rightResultUsed);
+
+/// The pair read with both answers taken as used: the conservative reading for a caller that has
+/// no answer for them (the builder ordering the accesses of a body by its written order, the
+/// footprint of a function value, which does not say whether an update's answer inside it is
+/// read).
 bool accessesConflict(
     const ResourceModifiers &left, AccessMode leftMode, const ResourceModifiers &right,
     AccessMode rightMode);
