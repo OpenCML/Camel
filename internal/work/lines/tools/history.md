@@ -475,13 +475,13 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-28T13:35+08:00 关 1057（快车道落 d3ee）；宿主 ssh 间歇断致 A 批两趟 EXIT=2；1039 豁免一行入快车道；1060 分工
 - **C-1216-1057 关**（commit d3eeecd952，在尖）：摘 fsh-dev abf89742dc 快车道；工具自测过；D-158 验证 run 20261228_183444_63504_iozi 有 `build slot returned` 行、ast-hashes 6567/0 stale、process-traces report-only；1048 ad 快车道 33cd2f6f0a 带同脚本。
-- **宿主 10.126.62.88:22 间歇断**（19:12–19:19、19:23–19:25:43、19:28–19:29+ 三段，每段 2–7 分钟；主机 up 70 天、load 87–161；19:29:4x 我手测 rc=255）：A 批首趟 build 4 条 exit 0、641.7 s（slot tree 62/11524、build slot returned 行正常），在宿主重生成步 staging 同步超时 → merge-seat-1 exit 2（未推、atomic 未拆）；19:26 重起（batchV，cb67a71190）在起跑 staging 读超时 → exit 2（未进 build）；等恢复起第三趟（batchW），第三趟再撞即停手报决策者。1048 graph_facts（ffc912b51a）两趟被 scp/ls-remote 断；1014 探针、974/1047/1052 读数同样待恢复。我起后台探针每 15 s，恢复后各车道重发；期间 docs 推暂停，恢复前不推。
+- **宿主（构建机）间歇断**（19:12–19:19、19:23–19:25:43、19:28–19:29+ 三段，每段 2–7 分钟；主机 up 70 天、load 87–161；19:29:4x 我手测 rc=255）：A 批首趟 build 4 条 exit 0、641.7 s（slot tree 62/11524、build slot returned 行正常），在宿主重生成步 staging 同步超时 → merge-seat-1 exit 2（未推、atomic 未拆）；19:26 重起（batchV，cb67a71190）在起跑 staging 读超时 → exit 2（未进 build）；等恢复起第三趟（batchW），第三趟再撞即停手报决策者。1048 graph_facts（ffc912b51a）两趟被 scp/ls-remote 断；1014 探针、974/1047/1052 读数同样待恢复。我起后台探针每 15 s，恢复后各车道重发；期间 docs 推暂停，恢复前不推。
 - **1039 交回**（e555d9f7ed，仅 `scripts/vjp-parity-exemptions.tsv` +8；详见 red-tests history）→ seat-2 快车道（scripts 非 build-input）。
 - **1060 分工**：11 断链已修（docs）；缺头文件 `check-std-includes.mjs --fix` 两行 + stdlib declarations 逐条归因由 lane-p6-audit（C 批）；`test-plans.md:600` 与 snippets 等 1052 落后做/重读。
 
 ## 2026-12-28T13:42+08:00 1039 落 53c08095ae0（快车道 exit 8 仅镜像未推进）；断点三测=构建机整机不可达
 - **1039 落** `53c08095ae0`（seat-2 快车道；no compile；`scripts/vjp-parity-exemptions.tsv` +8；is-ancestor `e555d9f7ed` rc=0；第二父=枝尖；`check-vjp-parity` 6/6 PASS（对照 33cd 树 exit 1/3 readings FAIL）；pushed:true）；merge-batch 退出码 8：宿主 staging 镜像未推进（ssh 19:28/19:32/19:36–19:37 连续超时）——批次已在 integration、不算失败，下次 camel-remote run 的 Sync 带前（或 seat-2 在 A 批落点后补推）。**卡关**（commit 53c08095ae0）。
-- **断点三测（D-1228-162，19:33:06 同分钟）**：网关 192.168.66.1 ping=True；**构建机 10.126.62.88 ping=False、port22=False**；github.com:22=True；ssh 88zjwei rc=255（8 s）。→ 断在构建机整机不可达（IP 层），不是工作站全局断网；只测不改网络/网关/防火墙；下次断同分钟三行报决策者。
+- **断点三测（D-1228-162，19:33:06 同分钟）**：网关 ping=True；**构建机 ping=False、port22=False**；github.com:22=True；ssh 88zjwei rc=255（8 s）。→ 断在构建机整机不可达（IP 层），不是工作站全局断网；只测不改网络/网关/防火墙；下次断同分钟三行报决策者。
 - **恢复后次序（D-1228-162）**：先 A 批（1010/1044/1030/1049）build，再 1052、974、1047、1014 的读数。起跑连不上整趟退出是决策者工具将改（开头等链路恢复），我不动工具。
 
 ## 2026-12-28T13:47+08:00 工具改 d5b5bc9732 卡 1061；断段累计；1060 裁定；A 批三趟皆因链路未落
