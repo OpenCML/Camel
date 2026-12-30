@@ -34,6 +34,8 @@ rule unorder::<X, R>(xs: X[], body e(x: X) => R) when commute(e, e) {
 
 标准库里的这一条对迭代空间是泛型的，数组与范围共用它：形参写成 `xs: S`，体的入口类型由 `S` 算出（与 `fold` 的元素类型同一个类型函数），不为范围另写一条。
 
+`commute` 只答资源上的访问。变量不必另问：轮里改外层的 `var`，在图上就是循环的状态，左边写的是没有状态的循环，这样的循环匹配不上。
+
 **生产者与消费者融合**：中间数组消掉。
 
 <!-- camel-snippet: fragment: producer-consumer fusion -->
