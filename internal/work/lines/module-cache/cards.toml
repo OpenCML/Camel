@@ -4,11 +4,6 @@ do = "D-1229-109 补 968 写侧（记录带事实、不改 claim/graft）：①�
 done = "p_opt/p_rules/p_multi 热命中单位词法、语法、检查、建树四段为 0（④按名查的逐个列出）；报关与热 CPU 毫秒与负载；p_multi 7 命中 565 对 565 讲清钱花在哪；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1135"
-do = "缓存体块 declarationFacts 记的是写体进程全局 attr 集编号，命中读回不重建 → warm 读 declaration_tags/rule_of 为空（#vjp 跨单位探针冷 tags=1 热 0）。按 key 身份+值内容序列化、读回重建 attr 集、抬体版本；规则按名与普通标签都覆盖；warm 与冷同。"
-done = "warm 命中后 declaration_tags/rule_of 与冷一致（#vjp 探针 warm tags=1、rule_vjp=true）；旧缓存拒读或重编；guards/AST/traces；树净/枝尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1166"
 do = "①删 unit_cache.cpp 的 writeEpochs/writeEpochCounter 全局表与 imageIsStale 次数支；状态归 Context，写方 forget(source)。②ExportView 从 Module 挪进 ProgramExports 的 ModuleExports，删字段/setExportView/noteExportedName/mutable。"
 done = "①两个上下文两条线程同编一组模块的用例（有则扩、无则加）绿；②同一上下文先后编两程序，第二个导出顺序与单编一致；③五程序热跑毫秒不回退；④-Changed 快层 NEW 0；规则 29/30；guards/AST/traces；树净/merge-tree。"
@@ -18,8 +13,3 @@ id = "C-1216-1169"
 do = "④泛型/重载按组首次查名才解析：单位体的泛型与重载成员首次被查名时才解析，不做整组预解析；读侧按记录事实的引用取。"
 done = "p_opt/p_rules/p_multi 热命中单位词法、语法、检查、建树四段为 0；④按名查的逐个列出（到 0 或列清）；-Changed NEW 0 对届时表；规则 29/30；guards/AST/traces；树净/merge-tree。"
 after = ["C-1216-1128"]
-
-[[card]]
-id = "C-1216-1186"
-do = "图块 3.5 的拒读期望没跟上：test/tools/unitcache/main.cpp 还期望 'reads 3.4'，尖上实得 3.5 → tools.unitcache.body_bytes_survive_a_write_and_a_read 表外红（1040 只升了块格式）。"
-done = "期望与块版本对齐（随 3.6 升版即 'reads 3.6'），该条绿；对 401 表 NEW 0；规则 29 单列原文/新文/依据。"

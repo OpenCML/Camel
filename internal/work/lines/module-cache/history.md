@@ -819,3 +819,7 @@
 ## 2026-12-30T07:30+08:00 卡 C-1216-1186 开：图块 3.5 的 unitcache 拒读期望没跟上；卡表 `2026-12-30-promotion-reds-cards.tsv` 立
 - **表外红（尖上、非任何车道）**：`tools.unitcache.body_bytes_survive_a_write_and_a_read` FAIL——期望 `block version 3.2; this build reads 3.4`，实得 `reads 3.5`（lane-fmt 在 1159 probe5 里点名）。来源：1040（批 43）把图块格式升 3.5、`test/tools/unitcache/main.cpp:1539` 的拒读期望没跟（1040 交回规则 29 五条漏了这一处）；401 层（`3de43bfdd8`）该条绿、401 表无此名 → 402 层会是新红。1135 枝（`58f1291e08`）已把该行改 `reads 3.6`（随 3.6 升版）→ 1135 落点后自然转绿。
 - **开卡 C-1216-1186**（module-cache 线，`lines.mjs add`）：do＝图块 3.5 拒读期望没跟上（main.cpp 期望 3.4 实得 3.5，表外红）；done＝期望与块版本对齐（随 3.6 升版）、该条绿、对 401 表 NEW 0、规则 29 单列。**卡表** `internal/reports/2026-12-30-promotion-reds-cards.tsv` 以 12-29 表为底＋本行（`tools.unitcache\tbody_bytes_survive_a_write_and_a_read\tC-1216-1186`）——402 若先于 1135 落点起，该行认领它。
+
+## 2026-12-30T09:32+08:00 关卡 C-1216-1186（60da1eb448）：落 60da1eb448：unitcache body_bytes 的 3.6 期望随 1135 合入转绿（reads 3.6）；卡关。
+
+## 2026-12-30T09:32+08:00 关卡 C-1216-1135（60da1eb448）：落 60da1eb448（批 46）：热声明事实（图格式 3.6、normalizers、unitcache 3.6 期望）；moved-entries +modules.graph/add_constant_string_is_static。

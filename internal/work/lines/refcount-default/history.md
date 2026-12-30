@@ -994,3 +994,5 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - **402 起**：job `20261229-234317-eb37d71f`，pin `eb37d71f905b`，07:43:15（merge-seat-2；`start --publish`、`test/plans -Tier fast`；seat 工具过期→`checkout --detach origin/integration` 到尖后起）。**D-1230-41 口径**：判词表外新红——被测提交卡表里已有的（unitcache/1186）照认领；其余先逐名归因：只是期望没跟上、行为正确的报 DM 名字与依据、等答了再发；行为变坏或崩溃的修好再发、这趟不发；逐名报、不重跑。
 
 ## 2026-12-30T08:34+08:00 关卡 C-1216-726（4e13f63361）：并入 C-727（D-1225-112），与 727 同关；TSan 60 跑退出类 0、旧树 2 条/最终枝 0/基 0。
+
+## 2026-12-30T09:32+08:00 关卡 C-1216-758（60da1eb448）：落 60da1eb448（批 46）：计数模式 array:elements 借还 retain 等随 758 枝合入；count 产物的 8 条族红由 lane-p6-audit 在落点尖复核。
