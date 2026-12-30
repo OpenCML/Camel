@@ -31,11 +31,6 @@ do = "1225 余步：动捕获 lifted 闭包链结果绑成 BIND(code_dirs over (
 done = "四后端 d=2/逐行一致；新建/改动用例与规则 29（含 1225 交回列出的 28+4 待改）；-Changed 对届时表 NEW 0；规则 30；树净/底/尖/merge-tree。从 fecc22864d 或 T 起。"
 
 [[card]]
-id = "C-1216-1275"
-do = "Windows/Linux python_stack 栈守卫：按真实剩余栈量（线程栈的界与当前 SP）+固定余量判，不调「每层字节」常数；Windows 与 Linux 同一规则。无本机 Windows 复现就用 CI 的 Windows 腿验 one_mib/eight_mib 两例（出 MaxRecursionDepthExceeded 且宿主活）。"
-done = "守卫按线程栈界/SP 真实余量判、固定余量；CI Windows 腿两例绿（或带依据的平台限定结论）；1/8 MiB 用例在内；-Changed NEW 0；树净/底/尖。"
-
-[[card]]
 id = "C-1216-1276"
 do = "macOS-only CI 信号红 4 条：在 CI 的 macOS 腿给被信号杀死的用例加一次取栈重跑（只在出信号时做），据栈归因修；排后、不占现在车道。"
 done = "CI macOS 腿信号用例取栈重跑落地（仅信号时）；4 条有栈/归因；修或按平台限定立卡；-Changed NEW 0；树净/底/尖。"

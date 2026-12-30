@@ -333,3 +333,8 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-31T05:34+08:00 1298/1273 停步 WIP（D-1231-43 会话回收；本地枝、未推、工作树留着）
 - 1298：`lane/C-1216-1298-graphh-split`@`5b24e04e12`（底 `6e279c412a`，3 笔）——待 rebase 到新尖 + 第 4 笔 `graph.h` `reserved1` 注释「保留字节，写 0」+ 四头数字/读者数 + `-Changed` 对 415 表 NEW 0 + 点名 + 单函数体改动重编 1 单元 + 规则 29/30；交回 `D:\Temp\c1298\`。
 - 1273：`lane/C-1216-1273-vmap-grad-collect`@`ffdf17f471`（底 `8a3a3ac39b`）——待 rebase 重取 + 1250 两慢例（`-Tier slow -Entry` `vmap_grad_f`/`grad_vmap_f`）+ D-1231-42 四形状例（元组/数组优先）、`swap_rounds_rows` 按行类型保留后轴、`judgeLoop`/`rewriteLoop` 小函数化。
+
+## 2026-12-31T05:52+08:00 1286 基线与新进账清单（D-1231-48/49）
+- 68c 暂不带 1286：基线 files 76→88、decode 4→5、residents 16→29 属放宽，要负责人点头（D-1231-48）；答复前不合、不拆开绕。
+- 清单 13 条（12 files + 1 decode）逐条见 `D:\Temp\1286-ledger\new-entries.md`：可改走 11（10 files + 1 decode；含 68b 的 `loop_to_each.cpp`）+ 留 2（`src/stdlib/transforms/split_loop_cut.cpp`、`test/passes/test/draft_origin_identity.cpp`）；摘完预计 files 88→78（76+2）、decode 5→4、residents 29→18（16+2）、constructions 1。
+- D-1231-49：不在 `graph.h` 加 `draftCalleeGraphOf`/`draftProgramOf`；改放在 `GraphView` 已有两种适配（`draft_view.h/.cpp`）统一入口、调用方不再分辨；若视图放不进 program 一问则回理由先留。`loop_to_each`/`closure_expand`/`edges`/`loop_collect` 改收 `GraphTransaction&` 同意；两留件由决策者问负责人。1286 枝（lane-nvm-residual，`tools-buildcheck`）第二步在 `f3f5e60c25` 上叠提交做改走（已见 `47797bba6a`），不推不并。

@@ -2833,3 +2833,5 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 
 ## 2026-12-31T05:34+08:00 1269 停步 WIP（本地枝、未推、工作树留着）
 - `lane/C-1216-1269-nested-capture-tangent`@`2269da0915`（底 `0f606bd3c0`）——待 build + `grad_capture_v1` trace + 点名 + `-Changed`。
+
+## 2026-12-31T05:52+08:00 关卡 C-1216-1275（ca0ff209db）：落批 68c（merge ca0ff209db6d）；换底重读对 416 表 NEW 0；fast 118/118；slow 10/11（唯红 limit.largest→1299）；规则 29/30

@@ -9,11 +9,6 @@ do = "前端去重 A（1277 #1+#3）：泛型调用 bindings/instanceKey/instanc
 done = "主路径读 Selected/ResolutionRecord/typedExpected（0 处自算 key/绑定）；旧路删；1209 探针 key 异/instanceType 异/期望位 GIR 独有前后对比；点名 + faults + -Changed NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1288"
-do = "进入 T?/T! 时类型改成 int? 而随行静态值仍裸 int（谁再读谁崩）：在改类型那一处同时把静态值换成进入后的表示或去掉，只写一份、检查器与建图器共用；补 slice<常量>、T? with 参数带常量各一例。1288 合入前必须带上（删再选/检查器入口已随 1292 落）。"
-done = "改类型处同改/去掉静态值（给行，只写一份、检查器与建图器共用）；两新例过 + 四后端；-Changed 对 412 表 NEW 0；树净/底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1295"
 do = "1277 #3 改设计（D-1231-27）：检查器在检查第 i 实参那一刻把期望类型（声明形参只代入写明的、已定下的类型变量）记进该实参记录，无期望记「无」；建图器只读这一格、不自己推。1294 修完再做。"
 done = "per-arg 记录期望（或「无」），builder 只读该格；超宽字面量/rest/??/!! 期望正确；-Changed 对 412 表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"
