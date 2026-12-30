@@ -6770,10 +6770,19 @@ note_tree_leftovers() {
         echo "[camel-remote] `$restored_note"
     fi
 }
+# What a run starts without: files nobody committed, and the module cache earlier runs left beside
+# the test sources. Git ignores that cache, so the first clean passes it by, and a case started with
+# an empty cache of its own still reads the container beside its source: a left one makes it a hit.
+# The caches of the build and of the install are not under test/ and stay.
+clean_checkout_tree() {
+    git clean -qfd -e build -e out || return 1
+    git ls-files -z --others --ignored --exclude-standard -- ':(glob)test/**/__cmc__/**' |
+        xargs -0 -r rm -f -- || return 1
+}
 restore_checkout_tree() {
     note_tree_leftovers "`$R" "`$1" "`${tree_previous_record:-}"
     git reset -q --hard "`$1" || return 1
-    git clean -qfd -e build -e out || return 1
+    clean_checkout_tree || return 1
 }
 cur=`$(git rev-parse HEAD 2>/dev/null || true)
 phase_mark fastpath
@@ -6826,7 +6835,7 @@ else
     # here for good.
     git update-ref -d '$scratchRef' 2>/dev/null || true
     phase_mark checkout
-    git clean -qfd -e build -e out || true
+    clean_checkout_tree || true
     phase_mark clean
     if [ -s '$remoteScratch/changes.patch' ]; then git apply --whitespace=nowarn '$remoteScratch/changes.patch' || { echo '[camel-remote] patch did not apply'; exit 2; }; fi
     # ``-m``: an unpacked file gets this host's time, not the one it had on the sending machine. With

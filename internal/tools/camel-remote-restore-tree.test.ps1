@@ -32,6 +32,7 @@ $src = [System.IO.File]::ReadAllText($tool)
 
 # --- 1. the generated script ------------------------------------------------------------------
 $fnStart = $src.IndexOf('note_tree_leftovers() {')
+$cleanAt = $src.IndexOf('clean_checkout_tree() {')
 $restoreAt = $src.IndexOf('restore_checkout_tree() {')
 Check 'the tool defines note_tree_leftovers and restore_checkout_tree' (($fnStart -ge 0) -and ($restoreAt -gt $fnStart))
 $fragment = ''
@@ -39,6 +40,10 @@ if ($fnStart -ge 0) {
     $fnEnd = $src.IndexOf("`n}", $restoreAt)
     if ($fnEnd -gt $fnStart) { $fragment = $src.Substring($fnStart, $fnEnd - $fnStart + 2) }
 }
+Check 'both ways of updating the checkout clean it with the one function' `
+    (($cleanAt -gt $fnStart) -and ($cleanAt -lt $restoreAt) -and
+     $src.Contains('clean_checkout_tree || return 1') -and $src.Contains('clean_checkout_tree || true') -and
+     ([regex]::Matches($src, '(?m)^\s*git clean -qfd -e build -e out').Count -eq 1)) $fragment
 Check 'the function resets hard to the target and cleans with the checkout path''s excludes' `
     ($fragment.Contains('git reset -q --hard "`$1"') -and $fragment.Contains('git clean -qfd -e build -e out')) $fragment
 Check 'the function reads the list with status --porcelain -unormal before removing anything' `
@@ -68,6 +73,7 @@ if ($bash -and $fragment -ne '') {
         G config user.name 'restore'
         New-Item -ItemType Directory -Path (Join-Path $repo 'src') | Out-Null
         [System.IO.File]::WriteAllText((Join-Path $repo 'src/rules.cml'), "original`n")
+        [System.IO.File]::WriteAllText((Join-Path $repo '.gitignore'), "__cmc__/`nnotes/`n")
         G add -A
         G commit --quiet -m 'base'
         $sha = (& git -C $repo rev-parse HEAD).Trim()
@@ -102,7 +108,18 @@ if ($bash -and $fragment -ne '') {
         New-Item -ItemType Directory -Path (Join-Path $repo 'out') | Out-Null
         [System.IO.File]::WriteAllText((Join-Path $repo 'out/keep.txt'), "kept`n")
 
+        # what git ignores: the module cache a case left beside its source, and an ignored file that is no cache
+        foreach ($ignored in 'test/cases/lib/__cmc__', 'test/__cmc__', 'src/__cmc__', 'test/notes') {
+            New-Item -ItemType Directory -Path (Join-Path $repo $ignored) -Force | Out-Null
+            [System.IO.File]::WriteAllText((Join-Path $repo "$ignored/one.cmc"), "left`n")
+        }
+
         $first = Run-Restore 'first'
+        Check 'a module cache left beside a test source is removed, at any depth' `
+            ((-not (Test-Path (Join-Path $repo 'test/cases/lib/__cmc__/one.cmc'))) -and
+             (-not (Test-Path (Join-Path $repo 'test/__cmc__/one.cmc')))) $first.Out
+        Check 'other ignored files, and a cache outside test/, are kept' `
+            ((Test-Path (Join-Path $repo 'src/__cmc__/one.cmc')) -and (Test-Path (Join-Path $repo 'test/notes/one.cmc'))) $first.Out
         Check 'the extracted function passes bash -n' ($first.Syntax -eq 0) $first.Out
         Check 'it ends with rc 0' ($first.Out -match '(?m)^RC=0$') $first.Out
         Check 'a modified tracked file is put back' `
