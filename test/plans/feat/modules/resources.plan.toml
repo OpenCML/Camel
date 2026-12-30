@@ -69,8 +69,10 @@ for (const l of [
   // outside itself, so `bump` and `countdown` have no resource of their own and a call of one lists
   // no access.
   'RESOURCES footprint bump result fresh',
-  'RESOURCES footprint countdown none',
-  'RESOURCES footprint main rmw ambient rng; write ambient console; read ambient fs; external',
+  'RESOURCES footprint countdown result fresh',
+  // `main`'s body also answers a whole number (it ends in `0`), so its footprint says `result
+  // fresh` too: the result is settled by the return type, and a whole number carries no identity.
+  'RESOURCES footprint main rmw ambient rng; write ambient console; read ambient fs; result fresh; external',
   // `main` carries no `:var/take`, no `array:sort_l_in_place` and no `rmw object (any)`: `var xs =
   // [3, 1, 2]` is a same-region local `var`, which is a name for the value it was given (design
   // principles 3.5) and not a cell, so nothing takes an array out of a cell here and
@@ -90,10 +92,11 @@ for (const l of [
 // A call's access comes from the callee's signature, and where its result comes from and what it
 // allocates come from the callee graph's footprint summary. Neither `bump` nor `countdown` wrote a
 // resource clause: each type carries the set its body was measured to reach, so each call answers
-// `rmw variable` of the cell it was handed. `bump`'s graph summary says its result is fresh (it
-// hands back the value it computed), so its call prints no result part; `countdown`'s summary
-// leaves the result unknown, so its call says `result unknown`. The `CALL` node of `main` records
-// no access of its own.
+// `rmw variable` of the cell it was handed. `bump` and `countdown` answer a whole number, which
+// carries no identity: the body's result is settled as `fresh` by its return type, so each
+// footprint says `result fresh` and each call prints no result part. A body that answers a handle
+// still names where its result comes from (`result_alias_summary_through_a_known_call` reads one).
+// The `CALL` node of `main` records no access of its own.
 // The node a `var` argument's access is named by is the version the variable's nearest write made,
 // not the cell's first value: a read takes that version as a data edge (design principles 3.5;
 // docs/design/evaluation/state.cn.md 1), so `bump` is handed node 9, the `:op/assn_l` that wrote the

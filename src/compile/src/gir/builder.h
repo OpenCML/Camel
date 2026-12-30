@@ -4406,6 +4406,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     // call's target, the body under construction's live reach and the captures' cells, and the
     // program's footprint cache keyed by the revision of the closure read.
     runtime::ResourceOwner resourceOwner();
+    // The one judgment of "does this graph have a body", read by the owner's `bodyFacts` hook,
+    // `Resolver::callBodyFacts` and the atomic-reach walk alike (runtime::GraphBodyPlace): the
+    // hit's placeholder reads its record; a body-less declaration -- a native function's
+    // declaration or a rule's binding graph -- has no body anywhere and answers unknown; every
+    // other graph is here and is read by walking it. Never by counting nodes: a declaration graph
+    // carries a port node for every parameter, and a graph built from source is not a placeholder.
+    runtime::GraphBodyPlace graphBodyPlace(const DraftGraphBuilder *graph) const;
     // The same owner for a reading that compares a body with a written clause: an ambient name the
     // signature or record publishes bare is read as the module whose clause is being checked names
     // it, so both sides state the resource they mean. Inferred signatures and runtime readings keep

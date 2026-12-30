@@ -54,7 +54,9 @@ const pair = (label, found) => {
   assert(ordered(found[0][1], found[1][1]), `${label}: the two calls are not ordered by control: ${found.map((m) => m[0]).join(' | ')}; orders: ${orders.map((m) => m[0]).join(' | ')}`)
 }
 
-const handles = nodes(/^RESOURCES node \S+ (\d+) FUNC consume: write handle \S+::Stream \(node (\d+)\); result unknown$/)
+// `consume` answers a whole number, so its body's result is `fresh`; a node's fresh result is not
+// printed, so the handle call's line ends at the binding and no `result` part follows.
+const handles = nodes(/^RESOURCES node \S+ (\d+) FUNC consume: write handle \S+::Stream \(node (\d+)\)$/)
 pair('consume', handles)
 assert(handles[0][2] === handles[1][2], `consume: the two calls name different values: ${handles[0][0]} | ${handles[1][0]}`)
 

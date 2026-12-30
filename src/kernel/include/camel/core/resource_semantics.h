@@ -316,6 +316,16 @@ struct ResultAlias {
     bool operator==(const ResultAlias &) const = default;
 };
 
+/// The result alias a body with return type `returnType` publishes: `ResultAlias::Fresh` when the
+/// type carries no identity -- a scalar, a bool, a string, or a tuple/struct made of those alone:
+/// where such a value came from is not a fact a caller's write can depend on, and `Fresh` is the
+/// reading for "a value without identity". A reference (`T&`), a handle, an object (an array, a
+/// graph, a stream, a foreign value) or a tuple/struct holding one keeps `measured` -- there the
+/// alias says what the caller's write through the result may reach. Settled where a body's facts
+/// are produced (`runtime::footprintOf`), so a body walked from source and a record read back
+/// (written from those facts) answer the same.
+ResultAlias resultAliasOfBody(const type::Type *returnType, ResultAlias measured);
+
 std::string_view resultAliasName(ResultAlias::Kind kind);
 
 /**
