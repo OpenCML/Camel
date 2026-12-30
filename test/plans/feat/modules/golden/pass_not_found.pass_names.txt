@@ -52,6 +52,7 @@ std::cxx::saturate
 std::cxx::cse
 std::cxx::dce
 std::cxx::order
+std::cxx::opt
 std::run
 test::declared
 test::fork_mirror
