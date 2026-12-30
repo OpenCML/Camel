@@ -2227,9 +2227,10 @@ std::string effectContainmentText(
 /// held and the graphs its own edits made -- and nothing else: `graphs(produced) ⊆ graphs(given) ∪
 /// made`. So a graph in the produced table that is neither one the given program held nor one the
 /// commit recorded as made (`GCGraph::madeByPass`) is one the pass *introduced*, and a program can
-/// only gain a graph it did not make by adopting another program's table (the draft session's
-/// adoption, `RuntimeGraphDraftSession::adoptProgram`, when a reference names a graph only the
-/// program the pass runs in holds).
+/// only gain a graph it did not make by adopting the closure of a function value (the draft
+/// session's adoption, `RuntimeGraphDraftSession::adoptFunction` and its `adoptClosure` for a
+/// caller that holds the graph and the table, when a reference names a graph only the program the
+/// pass runs in holds).
 ///
 /// `made` is the graph's own record (`GCGraph::madeByPass`, set by `Program::bindOwn`,
 /// `Program::bindTaken(..., made)` and a session's note for a graph it encoded itself), and the
@@ -2858,6 +2859,8 @@ class FactsVisibleProgram {
 
   private:
     context_ptr_t context_;
+    // program-holder-exempt: kept-by-another-root -- the scope only marks the pass's program
+    // readable to the facts store for the length of the pass; the pipeline roots that program.
     const camel::runtime::Program *program_ = nullptr;
 };
 

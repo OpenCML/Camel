@@ -147,6 +147,8 @@ struct ClosureCallSite {
     /// The expanded graph (`expandedClosureCode` or `expandedCalleeOverBind`).
     camel::runtime::GCGraph *code = nullptr;
     /// The program that holds `code`; the walk reads the code's names there.
+    // program-holder-exempt: kept-by-another-root -- the program of the cached ClosureExpansion
+    // that holds `code`; the transpose state keeps the expansion for its life.
     const camel::runtime::Program *program = nullptr;
     /// How many leading parameters of `code` are captures.
     size_t captures = 0;

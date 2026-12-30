@@ -117,6 +117,9 @@ class FastVMHostImage {
     // needed and the whole set goes with the image.
     camel::source::code_image_id_t pcOriginsImage_ = camel::source::kInvalidCodeImageId;
     std::weak_ptr<camel::source::SourceContext> pcOriginsSource_;
+    // program-holder-exempt: kept-by-another-root -- the image lives for one run, which roots the
+    // program it was built for (RunPrograms::beginAt) and holds the values whose programs are
+    // appended to it.
     const camel::runtime::Program *program_ = nullptr;
     bool appendAllowed_                     = false;
     // Whether the graphs in this image carry OPER's kArrivesLater flag. Only the single-threaded
@@ -129,9 +132,14 @@ class FastVMHostImage {
     // Every program's entries, including the ones appended for a function value's program. A graph
     // version can be held by several programs and each has its own bytecode, keyed by the program
     // whose table its by-name callees are read in.
+    // program-holder-exempt: kept-by-another-root -- keyed by the program whose table the bytecode
+    // reads: the image's run roots its program and holds the function values whose programs are
+    // appended.
     std::unordered_map<
         const camel::runtime::Program *, std::unordered_map<camel::runtime::GCGraph *, size_t>>
         programEntries_;
+    // program-holder-exempt: kept-by-another-root -- the loop places of the bytecode entries,
+    // keyed like `programEntries_`; the image's run keeps the programs alive as those entries do.
     std::unordered_map<
         const camel::runtime::Program *,
         std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>>>
@@ -146,7 +154,9 @@ class FastVMHostImage {
     /// compiler wrote them, each starting where the previous one ends, so the range is found by
     /// its start, and the start names the program. Caller holds `tableMutex_`.
     struct PcProgram {
-        size_t start                           = 0;
+        size_t start = 0;
+        // program-holder-exempt: borrow-or-foreign-type -- a transient view of the image's
+        // program entries; the image and its run hold the program.
         const camel::runtime::Program *program = nullptr;
     };
     std::optional<PcProgram> programAtPc(const camel::runtime::GCGraph *graph, size_t pc) const;

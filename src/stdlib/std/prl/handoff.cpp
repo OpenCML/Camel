@@ -126,6 +126,8 @@ struct EachInheritedProgram {
     }
     ~EachInheritedProgram() { thread_.program = saved_; }
     GcGate::ThreadState &thread_;
+    // program-holder-exempt: borrow-or-foreign-type -- the thread's previous program, put back
+    // when the scope ends; the run or activation that installed it holds it for the scope.
     const camel::runtime::Program *saved_;
 };
 
@@ -597,6 +599,8 @@ struct BytecodeHandoff::EachRun {
     bool arrived                                 = false;
     uint32_t parentDepth                         = 0;
     FaultDomain *parentDomain                    = nullptr;
+    // program-holder-exempt: kept-by-another-root -- the program the parent run's thread runs
+    // in, captured for the handoff; the parent run roots it (RunPrograms::beginAt).
     const camel::runtime::Program *parentProgram = nullptr;
     std::vector<camel::runtime::gc_data_idx_t> carriedSlots;
     std::atomic<size_t> faultRound{std::numeric_limits<size_t>::max()};

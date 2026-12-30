@@ -1694,6 +1694,8 @@ class Builder : public std::enable_shared_from_this<Builder> {
     DraftOwnersScope draftOwnersScope_;
     /// The context's reserved program this builder tries a cached body in before accepting a hit
     /// (see trialLoadCachedBody); made on first use and kept for the builder's life.
+    // program-holder-exempt: kept-by-another-root -- the context reserves it and keeps it for
+    // this builder's trials (Context::reserveProgram, trialLoadCachedBody).
     camel::runtime::Program *trialProgram_ = nullptr;
     /// The program-level state this builder reads and writes: the one it made, for a builder of a
     /// program, or the program's, for a builder of one of its units. Its definition is at the end
@@ -6529,6 +6531,9 @@ class Builder : public std::enable_shared_from_this<Builder> {
         // reference rows when `loadCachedUnitBodies` fills a unit again after the link (an
         // instance the build had not made). It is not a cache-body input: the rows read its
         // graphs and are thrown away; no manifest row is encoded.
+        // program-holder-exempt: borrow-or-foreign-type -- names the runtime program the build in
+        // progress is loading bodies into; the build owns it and clears the pointer when the load
+        // ends.
         const camel::runtime::Program *runtimeProgram_ = nullptr;
         // The module cache belongs to the entry program's build: a library build or a program of
         // its own numbers its graphs afresh and is encoded without the entry program's numbers, so

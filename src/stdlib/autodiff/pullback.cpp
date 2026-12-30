@@ -1792,14 +1792,14 @@ class Engine {
     /// The graph of a function value, which may have been made in another program (the
     /// gradient a nested grad built): the graphs it calls are read from now on.
     GCGraph *graphOf(const ::Function *function) {
-        inlining_.adoptProgram(*function);
+        inlining_.adoptFunction(*function);
         return function->graph();
     }
     /// The graphs a value over `graph` reaches named by a bind: the graph and the table its names
     /// resolve in, taken in as `graphOf` takes a function value's graphs. No function value stands
-    /// for the bind; the pair names the program the adoption reads the closure from.
+    /// for the bind; the pair names the closure the adoption reads.
     void adoptGraph(GCGraph *graph, const camel::runtime::EnvTable *table) {
-        inlining_.adoptProgram(graph, table);
+        inlining_.adoptClosure(graph, table);
     }
     /// Whether one more call may be brought into a graph to follow a function value. The bound
     /// is on the whole transformation, so following ends for a recursion that passes on

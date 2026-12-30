@@ -72,6 +72,9 @@ struct ProgramRuleStore {
 /// the unexecuted program a check asks for.
 struct RuleRegistry {
     Table entries;
+    // program-holder-exempt: long-lived-cache -- the registry lives for the context's lifetime; a
+    // program is only named (by its address and root id) and the stores pin nothing, so a pin
+    // here would keep every program that ever ran a rule alive.
     std::map<std::pair<const camel::runtime::Program *, uint32_t>, ProgramRuleStore> programs;
 };
 

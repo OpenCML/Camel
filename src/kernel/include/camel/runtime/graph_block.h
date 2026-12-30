@@ -232,6 +232,8 @@ struct GraphNameTarget {
 /// hit -- sets `preflightOnly`: the block is decoded and checked by the same reader as a load, and
 /// the answer names no graph because nothing is bound or created.
 struct GraphBlockLoadContext {
+    // program-holder-exempt: borrow-or-foreign-type -- the target program of the load; the caller
+    // holds it for the whole load and the context does not outlive the call.
     Program *program = nullptr;
     GraphId id       = kInvalidGraphId;
     std::span<const GraphId> refs;

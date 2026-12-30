@@ -143,14 +143,14 @@ Ref stagePullback(
     }
     {
         // The transpose is a graph the transform made for this call: its graph and the table the
-        // function it was made for resolves its names in reach the whole program taken in, so the
+        // function it was made for resolves its names in reach the whole closure taken in, so the
         // drafts can name the graphs the transpose calls.
         camel::core::mm::NoCollectionScope noCollection;
         const camel::runtime::EnvTable *table = camel::runtime::holderTableOf(*source, linear);
         if (table == nullptr) {
             table = camel::runtime::holderTableOf(*transposed.program, transposed.graph);
         }
-        session.adoptProgram(transposed.graph, table);
+        session.adoptClosure(transposed.graph, table);
     }
     auto &reverse          = session.edit(transposed.graph).edit();
     const auto transposeOp = transposeOperator();
@@ -235,7 +235,7 @@ rt::ProgramHold stageSplitPullback(Context &ctx, const SplitGraph &built) {
         linearGroup->encode();
         {
             // The linear half is a graph the pass made for this call: its graph and the table the
-            // forward half's names resolve in reach the whole program taken in.
+            // forward half's names resolve in reach the whole closure taken in.
             camel::core::mm::NoCollectionScope noCollection;
             const camel::runtime::EnvTable *table =
                 camel::runtime::holderTableOf(*built.program, built.forward);
@@ -244,7 +244,7 @@ rt::ProgramHold stageSplitPullback(Context &ctx, const SplitGraph &built) {
                     *linearGroup->program(),
                     linearGroup->encoded(linear));
             }
-            session.adoptProgram(linearGroup->encoded(linear), table);
+            session.adoptClosure(linearGroup->encoded(linear), table);
         }
         for (const Ref call : selfCalls) {
             draft.setCalleeGraph(call, linear);

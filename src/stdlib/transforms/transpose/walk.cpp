@@ -192,6 +192,8 @@ struct TransposeShared {
     };
     std::map<std::pair<MemberGraphKey, std::vector<bool>>, Requirements> needs;
     std::map<MemberGraphKey, std::pair<SplitGraph, std::string>> splits; // cut and the log it wrote
+    // program-holder-exempt: kept-by-another-root -- each pair holds its program in a ProgramHold
+    // beside the pointer, which pins it for the shared transpose state.
     std::vector<std::pair<const camel::runtime::Program *, camel::runtime::ProgramHold>> programs;
     std::uint64_t readWhileComputing = 0; // a probe read an entry it was in the middle of finding
 };

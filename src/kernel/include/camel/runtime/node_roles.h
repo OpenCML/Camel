@@ -57,7 +57,9 @@ struct NodeRoleSpec {
 /// than working the answer out a second time.
 struct NodeRoleSite {
     const camel::graph::GraphView &view;
-    const camel::runtime::GCGraph *graph   = nullptr;
+    const camel::runtime::GCGraph *graph = nullptr;
+    // program-holder-exempt: borrow-or-foreign-type -- the program whose nodes the site names; its
+    // caller holds it while the site is read.
     const camel::runtime::Program *program = nullptr;
     camel::facts::Store *facts             = nullptr;
 };

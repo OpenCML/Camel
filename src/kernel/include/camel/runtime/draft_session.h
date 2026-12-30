@@ -164,19 +164,20 @@ class RuntimeGraphDraftSession {
     /// and what the session added to it (the graphs of function values of other programs it
     /// met, the specializations it made). Not a published program.
     const Program &work() const { return *work_; }
-    /// Makes every graph the function value reaches through its graph and environment table
-    /// visible to the drafts when `work()` lacks it: the graph itself, the graphs the tables'
-    /// entries and imports name, and every graph the references and by-name calls of those graphs
-    /// reach. A graph the value's program made carries that record on itself
+    /// Makes every graph the closure of a function value reaches visible to the drafts when
+    /// `work()` lacks it: the graph the value names, the graphs the tables its names resolve in
+    /// reach, and every graph the references and by-name calls of those graphs reach. The program
+    /// the closure names is asked from the closure (`programOfRuntimeGraphForFacts`), not taken
+    /// from the value. A graph the value's program made carries that record on itself
     /// (`GCGraph::madeByPass`), so it stays the pass's own edit here; an inherited graph brings
     /// none.
-    void adoptProgram(const Function &function) const;
-    /// The same walk for a caller that holds the graph and the table a value carries and makes no
-    /// function value to carry them: the program the pair names is the value's program
-    /// (`programOfRuntimeGraphForFacts`), and the walk takes in the graphs the pair reaches. A
-    /// carrier value would be a heap value outside the pools after the adoption, which the
-    /// graph-space root rule reads as a holder of the program.
-    void adoptProgram(GCGraph *graph, const EnvTable *table) const;
+    void adoptFunction(const Function &function) const;
+    /// The same walk for a caller that holds a closure -- the graph and the table a value carries
+    /// -- and makes no function value to carry them: the program the pair names is the value's
+    /// program (`programOfRuntimeGraphForFacts`), and the walk takes in the graphs the pair
+    /// reaches. A carrier value would be a heap value outside the pools after the adoption, which
+    /// the graph-space root rule reads as a holder of the program.
+    void adoptClosure(GCGraph *graph, const EnvTable *table) const;
     /// Takes `graph`, made by this session, into the work table. A specialization or lifted
     /// version names `base` (the graph it was made from) and reads its names in `base`'s recorded
     /// table; a graph made with no base reads its names in the table of the session's root.

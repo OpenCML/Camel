@@ -107,7 +107,7 @@ bool applyMacroRewrite(
         // The answer is a graph of a program of its own (the transform reserves one), and the
         // graphs it calls live there too: the session takes all of them in, so the bind names a
         // graph the commit encodes with everything it reaches.
-        session.adoptProgram(*answer);
+        session.adoptFunction(*answer);
         answer = answerOf();
         if (answer == nullptr || answer->graph() == nullptr) {
             return false;

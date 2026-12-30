@@ -1559,11 +1559,11 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
 // satellite of the source's, which is every case reachable today. Two live programs holding one
 // GraphId at two versions would tell them apart; when autodiff's retarget makes that shape
 // reachable, the reading that separates the two rules belongs here, beside this line.
-void RuntimeGraphDraftSession::adoptProgram(const Function &function) const {
-    adoptProgram(function.graph(), function.envTable());
+void RuntimeGraphDraftSession::adoptFunction(const Function &function) const {
+    adoptClosure(function.graph(), function.envTable());
 }
 
-void RuntimeGraphDraftSession::adoptProgram(GCGraph *graph, const EnvTable *table) const {
+void RuntimeGraphDraftSession::adoptClosure(GCGraph *graph, const EnvTable *table) const {
     // The whole program a function value names is the closure its graph and its environment table
     // reach; the pair is the base the adoption takes in from, and the program is asked for that
     // closure through the graph and table a value carries. A graph another program's pass made
@@ -1608,8 +1608,8 @@ void RuntimeGraphDraftSession::adoptGraph(GCGraph *graph, const GCGraph *base) c
     (void)base;
     // The session encoded this graph itself, so it is a graph the pass that runs this session
     // made: the record is set on the graph value, and the commit's encoded copy carries it. A graph
-    // taken from another program is not a graph this line marks -- `adoptProgram` takes it in, and
-    // the record it has is the one the program that made it set.
+    // taken from another program is not a graph this line marks -- `adoptFunction` / `adoptClosure`
+    // take it in, and the record it has is the one the program that made it set.
     graph->recordMadeByPass();
 }
 
@@ -2115,7 +2115,7 @@ RuntimeGraphDraftSession::draftRefs(GCGraph *graph) const {
             [&](GraphId ref, const Function *home) {
                 GCGraph *found = work_->graph(ref);
                 if (found == nullptr && home != nullptr) {
-                    adoptProgram(*home);
+                    adoptFunction(*home);
                     found = work_->graph(ref);
                 }
                 refs.graphs.emplace_back(ref, found);

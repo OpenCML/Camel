@@ -576,7 +576,7 @@ DraftStaticValue carriedClosureValueOf(
 GCGraph *functionGraph(RuntimeGraphDraftSession &session, const ::Function *function) {
     auto *graph = function ? function->graph() : nullptr;
     if (graph != nullptr) {
-        session.adoptProgram(*function);
+        session.adoptFunction(*function);
     }
     return graph;
 }

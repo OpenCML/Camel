@@ -1546,7 +1546,7 @@ rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime
             if (function == nullptr || function->graph() == nullptr) {
                 continue;
             }
-            session.adoptProgram(*function);
+            session.adoptFunction(*function);
             push(session.work().graph(function->graph()->id()));
         }
         for (const auto id : draft.subGraphs()) {
