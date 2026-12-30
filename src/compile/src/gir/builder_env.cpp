@@ -117,7 +117,7 @@ Builder::functionEntryKey(std::string_view moduleKey, const FunctionRowIdentity 
 }
 
 std::vector<std::pair<std::string, DraftGraphBuilder *>>
-Builder::environmentRows(bool tableEntriesOnly, bool allUnits) {
+Builder::environmentRows(bool tableEntriesOnly) {
     std::vector<std::pair<std::string, DraftGraphBuilder *>> rows;
     if (program_ == nullptr) {
         return rows;
@@ -127,7 +127,7 @@ Builder::environmentRows(bool tableEntriesOnly, bool allUnits) {
     // keeps the graph id it was built with.
     ProgramManifest manifest;
     if (tableEntriesOnly) {
-        manifest = programManifest(allUnits);
+        manifest = programManifest();
     }
     const auto identityOf = [&](const camel::core::module::Module *module,
                                 std::string_view fallback) -> std::string {
@@ -183,9 +183,8 @@ Builder::environmentFunctionNumbers() {
     }
     // The rows the tables are built from (buildEnvTables): a plain function row of a module
     // table, or a merged instance row. The row's graph number is the program number the table
-    // entry names; a row that names no graph of the program resolves to nothing. Every unit the
-    // builder declared is read, so a program of its own finds the keys its bodies name.
-    const ProgramManifest manifest = programManifest(true);
+    // entry names; a row that names no graph of the program resolves to nothing.
+    const ProgramManifest manifest = programManifest();
     for (const auto &[moduleKey, table] : manifest.moduleTables) {
         for (const UnitManifest::TableRow &row : table.functions) {
             if (!row.module.empty() && row.module != moduleKey) {
@@ -209,18 +208,17 @@ Builder::environmentFunctionNumbers() {
 }
 
 std::unordered_map<std::string, DraftGraphBuilder *>
-Builder::environmentGraphsByKey(bool tableEntriesOnly, bool allUnits) {
+Builder::environmentGraphsByKey(bool tableEntriesOnly) {
     std::unordered_map<std::string, DraftGraphBuilder *> graphs;
-    for (const auto &[encoded, graph] : environmentRows(tableEntriesOnly, allUnits)) {
+    for (const auto &[encoded, graph] : environmentRows(tableEntriesOnly)) {
         graphs.try_emplace(encoded, graph);
     }
     return graphs;
 }
 
-std::unordered_map<camel::runtime::GraphId, std::string>
-Builder::environmentKeysByGraph(bool allUnits) {
+std::unordered_map<camel::runtime::GraphId, std::string> Builder::environmentKeysByGraph() {
     std::unordered_map<camel::runtime::GraphId, std::string> keys;
-    for (const auto &[encoded, graph] : environmentGraphsByKey(true, allUnits)) {
+    for (const auto &[encoded, graph] : environmentGraphsByKey(true)) {
         if (graph != nullptr) {
             keys.try_emplace(graph->graphId(), encoded);
         }
@@ -228,8 +226,8 @@ Builder::environmentKeysByGraph(bool allUnits) {
     return keys;
 }
 
-void Builder::buildEnvTables(camel::runtime::Program &program, bool allUnits) {
-    const ProgramManifest manifest = programManifest(allUnits);
+void Builder::buildEnvTables(camel::runtime::Program &program) {
+    const ProgramManifest manifest = programManifest();
     camel::runtime::EnvTableSetBuilder builder;
 
     for (const auto &[moduleKey, table] : manifest.moduleTables) {
