@@ -423,9 +423,14 @@ ResourceConflict resourceConflict(
 /// could order the two. This is the one answer to that question -- the commit's refusal of a write
 /// in an EACH body and the lowering that gives a comprehension a LOOP instead both read it. It
 /// reads the resource's modifiers: a write to an `unordered` resource commutes with itself, so the
-/// rounds that make it may overlap, and a write that does not commute is the conflict.
+/// rounds that make it may overlap, and a write that does not commute is the conflict. An atomic
+/// update whose answer the program reads conflicts with itself even on an `unordered` resource:
+/// the answer is the state before the update, so a reader can tell which round ran first
+/// (evaluation 9). `resultUsed` is the caller's answer to whether the answer is read; a caller
+/// that cannot tell -- a footprint does not say -- reads it as used.
 bool roundConflictsWithItself(
-    const camel::core::sem::ResourceModifiers &modifiers, camel::core::sem::AccessMode mode);
+    const camel::core::sem::ResourceModifiers &modifiers, camel::core::sem::AccessMode mode,
+    bool resultUsed);
 
 /// Whether the rounds of the repetition `owner` runs in `graph` may conflict: any access of the
 /// regions it owns (its body and its condition) that conflicts with itself in another round.

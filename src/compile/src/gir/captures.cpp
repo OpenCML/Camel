@@ -23,10 +23,13 @@
 #include "builder_support.h"
 
 #include "camel/compile/gct/stream_read.h"
+#include "camel/facts/arrangeable.h"
 #include "camel/utils/assert.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <format>
+#include <unordered_set>
 
 using namespace camel::core::error;
 using camel::compile::typecheck::CaptureCoverage;
@@ -436,6 +439,139 @@ void Builder::linkCaptureSites() {
         moveValueOrigins(oldNode, dataNode);
         site.node     = dataNode;
         site.constant = true;
+    }
+}
+
+void Builder::pruneUnusedCaptures(const compile_graph_ptr_t &graph) {
+    if (graph == nullptr) {
+        return;
+    }
+    const auto known = capturedValues_.find(graph.get());
+    if (known == capturedValues_.end() || known->second.empty()) {
+        return;
+    }
+    const std::vector<CapturedValue> captured = known->second;
+    // The capture is a name the body uses when a node that runs reads it, by a value input or as a
+    // context (`with`) input. The live walk itself cannot answer: it roots every capture port (the
+    // closure the graph carries is part of the graph), so every port is live whether anybody reads
+    // it or not. A name bound to an expression nobody reads is no use of the name (`let z = q` that
+    // nobody reads), and the port is not the closure's to carry. A node that runs is one the live
+    // walk reaches, or one that runs for its effect or because it may fault, i.e. a node the model
+    // does not arrange freely (design principles 3.4), and a GATE, which is where a block hands its
+    // value on. A body that is no `sync` block has no chain of its own: its writes are carried by
+    // the GATE the region's writes are hung on (`layRegionWriteEdges`, laid once the bodies are
+    // built), so at this reading they are reached by no edge yet and they still run -- and the
+    // name they read is one the body uses, as is a name the value they read was read from.
+    const camel::runtime::GraphDraft &draftView    = graph->view();
+    const std::vector<runtime::gc_node_ref_t> live = camel::runtime::liveNodesOf(draftView);
+    std::unordered_set<runtime::gc_node_ref_t> used(live.begin(), live.end());
+    std::vector<runtime::gc_node_ref_t> work;
+    for (runtime::gc_node_ref_t id = 0; id < draftView.nodeSlotCount(); ++id) {
+        if (draftView.alive(id) && !camel::facts::nodeIsFreelyArrangeable(draftView, id) &&
+            used.insert(id).second) {
+            work.push_back(id);
+        }
+    }
+    while (!work.empty()) {
+        const runtime::gc_node_ref_t at = work.back();
+        work.pop_back();
+        const auto follow = [&used, &work, &draftView](runtime::gc_node_ref_t input) {
+            if (input != runtime::kInvalidNodeRef && draftView.alive(input) &&
+                used.insert(input).second) {
+                work.push_back(input);
+            }
+        };
+        for (runtime::gc_node_ref_t input : draftView.normInputsOf(at)) {
+            follow(input);
+        }
+        for (runtime::gc_node_ref_t input : draftView.withInputsOf(at)) {
+            follow(input);
+        }
+        for (runtime::gc_node_ref_t input : draftView.syncInputsOf(at)) {
+            follow(input);
+        }
+    }
+    const auto reads = [&used](const auto &users) {
+        return std::any_of(users.begin(), users.end(), [&](runtime::gc_node_ref_t user) {
+            return used.contains(user);
+        });
+    };
+    // A port the graph itself names as an end of the graph is used by standing there: the return
+    // node is the value the body gives back (`func () => int { acc }` returns the port itself), and
+    // a region names its result and its ports by the node that is them. The closure's own list of
+    // ports is not such a use: the live walk roots every capture port through it, so a port only
+    // there cannot be told from one the graph gives back.
+    const auto namedByGraph = [&draftView](runtime::gc_node_ref_t port) {
+        if (port == draftView.entryNode() || port == draftView.exitNode() ||
+            port == draftView.outputNode() || port == draftView.returnNode()) {
+            return true;
+        }
+        for (uint32_t region = 1; region < draftView.regionCount(); ++region) {
+            if (draftView.region(region).result == port) {
+                return true;
+            }
+            for (runtime::gc_node_ref_t regionPort : draftView.regionPortsOf(region)) {
+                if (regionPort == port) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    std::vector<uint8_t> kept(captured.size(), 1);
+    for (size_t i = 0; i < captured.size(); ++i) {
+        if (captured[i].port == nullptr) {
+            continue; // a capture the unit cache restored: the loaded body names it
+        }
+        const runtime::gc_node_ref_t port = nodeIdOf(captured[i].port);
+        if (!namedByGraph(port) && !reads(draftView.normUsersOf(port)) &&
+            !reads(draftView.withUsersOf(port))) {
+            kept[i] = 0;
+        }
+    }
+    if (std::all_of(kept.begin(), kept.end(), [](uint8_t keep) { return keep != 0; })) {
+        return;
+    }
+    // The ports go (their dead readers lose the input the port was, and nothing the live walk
+    // reaches did read them); the closure's names and its list of captures keep the same order.
+    std::vector<CapturedValue> remaining;
+    std::vector<camel::core::SymId> names;
+    const std::span<const camel::core::SymId> oldNames = graph->view().captureNames();
+    for (size_t i = 0; i < captured.size(); ++i) {
+        if (kept[i] != 0) {
+            remaining.push_back(captured[i]);
+            if (i < oldNames.size()) {
+                names.push_back(oldNames[i]);
+            }
+            continue;
+        }
+        const node_handle_t port = captured[i].port;
+        captureOriginOf_.erase(port);
+        program_->captureCheckerOrigins_.erase(port);
+        graph->edit().removeClosureNode(nodeIdOf(port));
+        graph->edit().eraseNode(nodeIdOf(port));
+    }
+    graph->edit().setCaptureNames(names);
+    capturedValues_[graph.get()] = std::move(remaining);
+    // A call or a value of this graph made while its body was still being built (`CaptureSite`,
+    // `ValueSite`) was handed the captures the graph had then, as the first ones of the list: the
+    // ones that went took their inputs with them above. Count only the captures that remain, so
+    // the link step hands over the rest of the list behind them.
+    const auto remainingBefore = [&kept](size_t linked) {
+        return static_cast<size_t>(std::count(
+            kept.begin(),
+            kept.begin() + static_cast<std::ptrdiff_t>(std::min(linked, kept.size())),
+            uint8_t{1}));
+    };
+    for (CaptureSite &site : captureSites_) {
+        if (site.callee.get() == graph.get() && site.linked != 0) {
+            site.linked = remainingBefore(site.linked);
+        }
+    }
+    for (ValueSite &site : valueSites_) {
+        if (site.target.get() == graph.get() && site.linked != 0) {
+            site.linked = remainingBefore(site.linked);
+        }
     }
 }
 

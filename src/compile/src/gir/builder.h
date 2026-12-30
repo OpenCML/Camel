@@ -2083,6 +2083,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
     /// declared `with` arguments (the callee's with-ports in order), then passes every direct call
     /// the captures its callee made after the call was built, until nothing changes.
     void linkCaptureSites();
+    /// Drops the captures of `graph` that no live node reads: a closure carries the names its body
+    /// uses and no others (design principles 3.5; reference expressions, "a closure captures only
+    /// the names its body uses"). `liveNodesOf` roots every capture port, so it cannot say whether
+    /// a name is used; its readers do. Called once the body is built, while the graph's captures
+    /// are the ones its body made; the calls and values the body made of itself (`CaptureSite`,
+    /// `ValueSite`) lose the captures they were handed too.
+    void pruneUnusedCaptures(const compile_graph_ptr_t &graph);
     // The decorated form of each function declared with decorators, by its own graph.
     // The functions that stand for library operators named as values (operatorValueGraphOf),
     // by operator URI and signature.

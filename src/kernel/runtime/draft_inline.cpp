@@ -2223,32 +2223,72 @@ gc_node_ref_t spliceChainAnchor(
 /// statements of the caller's block -- which is why the splice needs it for a body that carries no
 /// chain of its own, and keeps it for one that does.
 ///
-/// Only the body's nodes in the block the call itself is a statement of are ordered: what the body
-/// does inside a region of its own (the parts of a loop, the arms of a branch) is laid out by that
-/// region's rules (5.2 and the Pick/Loop layout), and an ordering never leaves the region that
-/// holds it (4.6). A PICK or LOOP takes the incoming wait itself; no edge reaches into an arm or
-/// part from outside.
+/// The statement the call waited on is more than ordered: the body's effects wait on it
+/// (evaluation 4). Walking back along sync edges from each effect, may-fault node and
+/// region-owning node of the body's own level must reach the statement before the call; only a
+/// node whose walk reaches nothing is waited on directly. `addSpliceChainReach` writes that wait,
+/// once the chain the body brought stands in the block: the chain carries its statements at its
+/// head, a read through the write it waits on, and a chain-place GATE -- where a named value
+/// stands in the block's chain -- takes the wait when nothing waits for it. What is inside an arm
+/// or a loop part is left to that region's rules: the PICK or LOOP takes the incoming wait
+/// itself, and no edge reaches into an arm or part from outside (5.2 and the Pick/Loop layout);
+/// an ordering never leaves the region that holds it (4.6).
 void addSpliceOrderEdges(
     GraphTransaction &transaction, size_t slotsBefore, uint32_t blockRegion,
-    const std::vector<gc_node_ref_t> &before, const std::vector<gc_node_ref_t> &after) {
+    const std::vector<gc_node_ref_t> &waitedOn, const std::vector<gc_node_ref_t> &before,
+    const std::vector<gc_node_ref_t> &after) {
     auto &draft = transaction.edit();
     if (before.empty() && after.empty()) {
         return;
     }
+    const auto isBodyLevel = [&](gc_node_ref_t id) {
+        return id >= static_cast<gc_node_ref_t>(slotsBefore) && draft.alive(id) &&
+               controlRegionOf(draft, id) == blockRegion;
+    };
+    // The nodes of the body's own level whose sync waits have to reach the statement the call
+    // waited on: the effects, the may-fault nodes and the region-owning nodes (a PICK or LOOP
+    // takes the incoming wait itself), and a chain-place GATE, which is where a named value stands
+    // in the block's chain. A node of an arm or a loop part is not one of them: its region's rules
+    // place it.
+    std::vector<gc_node_ref_t> waiting;
     for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
          ++id) {
         const DraftNodeHeader *header = draft.header(id);
-        // The same question `ownsControlRegions` answers, asked of a live node: one list, so that a
-        // kind that gains a region (EACH did) cannot be in one copy and missing from the other.
-        const bool ownsRegion = header != nullptr && ownsControlRegions(header->kind);
-        if (!draft.alive(id) || (!ownsRegion && !splicedBodyNeedsOrder(transaction, id)) ||
-            controlRegionOf(draft, id) != blockRegion) {
+        if (header == nullptr || !isBodyLevel(id)) {
             continue;
         }
+        // The same question `ownsControlRegions` answers, asked of a live node: one list, so that a
+        // kind that gains a region (EACH did) cannot be in one copy and missing from the other.
+        if (ownsControlRegions(header->kind) || splicedBodyNeedsOrder(transaction, id) ||
+            (header->kind == GCNodeKind::Gate && occupiesChainPlace(draft, id))) {
+            waiting.push_back(id);
+        }
+    }
+    // The statement the call waited on in its `sync` block: the chain's previous statement. A call
+    // is a statement, so it waits on one other statement at most; the first of the frontier that
+    // stands in the call's own block is that one. The wait itself is written by
+    // `addSpliceChainReach` once the chain the body brought stands in the block; here the statement
+    // is only left out of the order edges below, which the wait makes beside it.
+    gc_node_ref_t chainPred = kInvalidNodeRef;
+    for (gc_node_ref_t pred : waitedOn) {
+        if (pred != kInvalidNodeRef && draft.alive(pred) &&
+            controlRegionOf(draft, pred) == blockRegion) {
+            chainPred = pred;
+            break;
+        }
+    }
+    for (gc_node_ref_t id : waiting) {
+        const DraftNodeHeader *header = draft.header(id);
+        const bool ownsRegion         = ownsControlRegions(header->kind);
+        if (!ownsRegion && !splicedBodyNeedsOrder(transaction, id)) {
+            continue; // a chain-place GATE stands where its value is named, and nowhere else
+        }
         for (gc_node_ref_t pred : before) {
-            if (pred != id && draft.alive(pred) && controlRegionOf(draft, pred) == blockRegion) {
-                draft.appendOrderDependency(id, pred);
+            if (pred == id || pred == chainPred || !draft.alive(pred) ||
+                controlRegionOf(draft, pred) != blockRegion) {
+                continue;
             }
+            draft.appendOrderDependency(id, pred);
         }
         for (gc_node_ref_t user : after) {
             const gc_node_ref_t exit = id;
@@ -2257,6 +2297,106 @@ void addSpliceOrderEdges(
                 controlRegionOf(draft, user) == blockRegion) {
                 draft.appendOrderDependency(user, exit);
             }
+        }
+    }
+}
+
+/// The wait the splice owes the body's own level (evaluation 4, the sentence above): every
+/// effect, may-fault node and region-owning node of that level, and a chain-place GATE, reaches
+/// the statement before the call walking back along sync edges; one that does not is waited on
+/// directly. Asked once the chain the body brought stands in the block (`appendChainStatement`
+/// over the body's head, or the chain anchor taking the call's place), because that chain is what
+/// carries the body's statements to the statement before the call: asked any earlier, a statement
+/// of the chain would look reached by nothing and one with a predecessor of its own could take no
+/// wait at all (docs/design/graph-model/model.cn.md 5.3, a statement waits on one other). A node
+/// that already waits on something and still does not reach the chain takes no second wait: it
+/// keeps the wait it has, and an order edge beside the chain says what it no longer waits for.
+void addSpliceChainReach(
+    GraphTransaction &transaction, size_t slotsBefore, uint32_t blockRegion,
+    const std::vector<gc_node_ref_t> &waitedOn) {
+    auto &draft             = transaction.edit();
+    gc_node_ref_t chainPred = kInvalidNodeRef;
+    for (gc_node_ref_t pred : waitedOn) {
+        if (pred != kInvalidNodeRef && draft.alive(pred) &&
+            controlRegionOf(draft, pred) == blockRegion) {
+            chainPred = pred;
+            break;
+        }
+    }
+    if (chainPred == kInvalidNodeRef) {
+        return;
+    }
+    std::vector<gc_node_ref_t> waiting;
+    for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
+         ++id) {
+        const DraftNodeHeader *header = draft.header(id);
+        if (header == nullptr || !draft.alive(id) || controlRegionOf(draft, id) != blockRegion) {
+            continue;
+        }
+        if (ownsControlRegions(header->kind) || splicedBodyNeedsOrder(transaction, id) ||
+            (header->kind == GCNodeKind::Gate && occupiesChainPlace(draft, id))) {
+            waiting.push_back(id);
+        }
+    }
+    std::unordered_set<gc_node_ref_t> reached{chainPred};
+    const auto reachesChain = [&](gc_node_ref_t id) {
+        const std::vector<gc_node_ref_t> row =
+            draft.view().predecessors(id, camel::graph::EdgeKind::Sync);
+        std::vector<gc_node_ref_t> work(row.begin(), row.end());
+        std::unordered_set<gc_node_ref_t> seen;
+        while (!work.empty()) {
+            const gc_node_ref_t at = work.back();
+            work.pop_back();
+            if (reached.contains(at)) {
+                return true;
+            }
+            if (!draft.alive(at) || !seen.insert(at).second) {
+                continue;
+            }
+            for (gc_node_ref_t pred : draft.view().predecessors(at, camel::graph::EdgeKind::Sync)) {
+                work.push_back(pred);
+            }
+        }
+        return false;
+    };
+    // A walk may end on a node of `waiting` that waits on nothing yet and is waited on below; a
+    // round that resolved it makes the walk of what waits on it reach too, so the rounds repeat
+    // until none is gained. A node this round connects is done: the wait it took is its reach.
+    bool grew = true;
+    while (grew) {
+        grew = false;
+        for (gc_node_ref_t id : waiting) {
+            if (reached.contains(id) || reachesChain(id)) {
+                if (reached.insert(id).second) {
+                    grew = true;
+                }
+                continue;
+            }
+            const DraftNodeHeader *header = draft.header(id);
+            if (header == nullptr || !draft.alive(id)) {
+                continue;
+            }
+            if (header->kind == GCNodeKind::Gate) {
+                draft.appendInput(DraftEdgeKind::Sync, id, chainPred);
+                reached.insert(id);
+                grew = true;
+            } else if (draft.view().predecessors(id, camel::graph::EdgeKind::Sync).empty()) {
+                draft.appendInput(DraftEdgeKind::Sync, id, chainPred);
+                reached.insert(id);
+                grew = true;
+            }
+        }
+    }
+    // What is left waits on something else and could take no second wait: the wait it has stays,
+    // and the order edge says it stands after the statement before the call as well. A GATE waits
+    // through sync edges only, so it is not ordered.
+    for (gc_node_ref_t id : waiting) {
+        if (reached.contains(id) || reachesChain(id)) {
+            continue;
+        }
+        const DraftNodeHeader *header = draft.header(id);
+        if (header != nullptr && draft.alive(id) && header->kind != GCNodeKind::Gate) {
+            draft.appendOrderDependency(id, chainPred);
         }
     }
 }
@@ -2373,6 +2513,41 @@ bool devirtualizeStaticCallInDraft(
     return true;
 }
 
+/// Whether the sync edge `pred -> user` is an effect, may-fault node or chain-place GATE of an
+/// inlined body waiting on the statement written before the call
+/// (docs/design/evaluation/evaluation.cn.md 4; model 5.2): the user is code an inline splice moved
+/// into the block (its own region is an `Inline` region) and the pred is code of the block around
+/// it. The splice writes that wait for every node the body's own sync waits do not carry to the
+/// statement before the call (`addSpliceOrderEdges`), so a fault in that statement still stops the
+/// body's effects; it is not a link of the block's chain -- the body's other effects follow the
+/// body's own chain -- and the read waits are beside the chain the same way.
+bool inlinedEffectWait(const GraphDraft &draft, gc_node_ref_t pred, gc_node_ref_t user) {
+    const auto inlineRegionOf = [&](gc_node_ref_t node) -> uint32_t {
+        uint32_t region = draft.nodeRegion(node);
+        for (uint32_t steps = 0; region != 0 && steps <= draft.regionCount(); ++steps) {
+            const GCRegion &record = draft.region(region);
+            if (record.kind == GCRegionKind::Inline) {
+                return region;
+            }
+            region = record.parent;
+        }
+        return 0;
+    };
+    const uint32_t inlineRegion = inlineRegionOf(user);
+    if (inlineRegion == 0) {
+        return false;
+    }
+    for (uint32_t region = draft.nodeRegion(pred), steps = 0;
+         region != 0 && steps <= draft.regionCount();
+         ++steps) {
+        if (region == inlineRegion) {
+            return false;
+        }
+        region = draft.region(region).parent;
+    }
+    return true;
+}
+
 /// A statement of a block follows one other statement of it at most, and is followed by one: a
 /// block's statements are one chain (docs/design/graph-model/model.cn.md 5.3). A chain that forks
 /// is therefore not a chain, yet a splice can leave one: it reads the end of the body's chain while
@@ -2420,7 +2595,8 @@ void resolvePlaceForks(GraphDraft &draft) {
             draft.view().predecessors(gate, camel::graph::EdgeKind::Sync).front();
         std::vector<gc_node_ref_t> statements;
         for (gc_node_ref_t user : draft.syncUsersOf(pred)) {
-            if (user != gate && isStatement(user) && inBlock(user, pred)) {
+            if (user != gate && isStatement(user) && inBlock(user, pred) &&
+                !inlinedEffectWait(draft, pred, user)) {
                 statements.push_back(user);
             }
         }
@@ -2464,7 +2640,8 @@ void resolvePlaceForks(GraphDraft &draft) {
         }
         size_t followers = 0;
         for (gc_node_ref_t user : draft.syncUsersOf(pred)) {
-            if (user != n && isFollower(user) && inBlock(user, pred)) {
+            if (user != n && isFollower(user) && inBlock(user, pred) &&
+                !inlinedEffectWait(draft, pred, user)) {
                 ++followers;
             }
         }
@@ -2489,7 +2666,8 @@ void resolvePlaceForks(GraphDraft &draft) {
             gc_node_ref_t next = kInvalidNodeRef;
             size_t count       = 0;
             for (gc_node_ref_t user : draft.syncUsersOf(tail)) {
-                if (user == n || !isFollower(user) || !inBlock(user, pred)) {
+                if (user == n || !isFollower(user) || !inBlock(user, pred) ||
+                    inlinedEffectWait(draft, tail, user)) {
                     continue;
                 }
                 ++count;
@@ -3402,7 +3580,13 @@ DraftInlineResult inlineCallableInDraft(
             orderFollowers.push_back(user);
         }
     }
-    addSpliceOrderEdges(transaction, slotsBefore, callBlockRegion, orderPreds, orderFollowers);
+    addSpliceOrderEdges(
+        transaction,
+        slotsBefore,
+        callBlockRegion,
+        ctrlPreds,
+        orderPreds,
+        orderFollowers);
     // 5.7: the chain the body brought with it stands where the call stood. Written here, after the
     // body's statements are laid out and the data edges of the reads it holds are final: a read of
     // a captured `var` keeps the place its nearest write gave it, and the chain is joined around it
@@ -3537,6 +3721,9 @@ DraftInlineResult inlineCallableInDraft(
             }
         }
     }
+    // The body's chain stands where the call stood; now the wait the statement before the call
+    // owes the body's effects is written (evaluation 4, `addSpliceChainReach`).
+    addSpliceChainReach(transaction, slotsBefore, callBlockRegion, ctrlPreds);
 
     draft.eraseNode(funcNodeId);
     resolvePlaceForks(draft);

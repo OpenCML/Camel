@@ -1,8 +1,8 @@
 id = "compile.resource_rules"
 order = 1022
 tier = "fast"
-tags = ["feat", "compile", "effects", "resources"]
-desc = "Resource rules decided at one place each (reference evaluation 10.2, 6.9, design principles 3.3): `input`, `now` and the random stream's next key both read and write, `until` reads the clock; a read promise over the wait and a `uses [X, var X]` promise over the read-and-write calls keep their word, and the three constants hold on every back end."
+tags = ["feat", "compile", "effects", "resources", "sync"]
+desc = "Resource rules decided at one place each (reference evaluation 4, 6.9, 9, 10.2; design principles 3.3): a call written in a `sync` block whose body is inlined keeps its chain's fault; `input`, `now` and the random stream's next key both read and write, `until` reads the clock; an atomic update whose answer depends on the previous state of the resource is ordered by conflicts even when declared `unordered`; a closure captures only the names its body uses. Each case that runs a program runs on the four back ends."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -18,3 +18,84 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_stdout_exact = "true\ntrue\ntrue\n"
+
+[[tests]]
+name = "resource_rules.inline_into_sync_block_keeps_fault.reference"
+desc = "The program without the pass: `q;` names the faulting value at its place on the chain of the `sync` block, so `serve()` and the `println` after it are not reached and nothing is printed."
+case = "../../../cases/effects/sync_block_inline_fault.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "resource_rules.inline_into_sync_block_keeps_fault"
+desc = "A call written in a `sync` block whose body is inlined (evaluation 4, internal inline chain): every effect of the body waits on the chain's previous statement -- walking back along sync edges from each reaches it -- so the fault of `q;` keeps `serve` from printing and the statement after the call waits on the body's exit value. Every back end prints nothing and faults at the division, as the program without the pass does."
+case = "../../../cases/effects/sync_block_inline_fault.cml"
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "resource_rules.inline_named_value_keeps_fault.reference"
+desc = "The program without the pass: `bad;` names the faulting value at its place on the chain of the `sync` block, so `inner(1)` and the `println` after it are not reached and nothing is printed."
+case = "../../../cases/effects/sync_block_inline_named_value.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "resource_rules.inline_named_value_keeps_fault"
+desc = "A call written in a `sync` block whose body is inlined and whose chain begins with a named pure value (evaluation 4, internal inline chain): the chain-place GATE that names the value waits on the chain's previous statement and the body's print reaches that statement through the GATE, so the fault of `bad;` keeps the body from printing. Every back end prints nothing and faults at the division, as the program without the pass does."
+case = "../../../cases/effects/sync_block_inline_named_value.cml"
+args = ["${case}", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "resource_rules.atomic_update_result_used_conflicts"
+desc = "A `fetch_add` whose answer is used (evaluation 6.9, 9): the `each` whose round value is the answer asks the one pair rule whether the update commutes with itself and reports `overlap=no` and `conflict=yes`, because the answer is the content before the add and shows which round ran first."
+case = "../../../cases/effects/atomic_update_result_used.cml"
+args = ["${case}", "test::region_effects", "std::nop"]
+expect_stdout_contains = ["REGION-FX kg=EACH", "overlap=no", "conflict=yes", "REGION-FX done"]
+
+[[tests]]
+name = "resource_rules.atomic_update_result_unused_overlaps"
+desc = "A `fetch_add` whose answer nobody uses (evaluation 6.9, 9): nothing reads which round ran first, so the update commutes with itself on its `unordered` resource and the `each` reports `overlap=yes` and `conflict=no`."
+case = "../../../cases/effects/atomic_update_result_unused.cml"
+args = ["${case}", "test::region_effects", "std::nop"]
+expect_stdout_contains = ["REGION-FX kg=EACH", "overlap=yes", "conflict=no", "REGION-FX done"]
+
+[[tests]]
+name = "resource_rules.atomic_update_each_counts_used"
+desc = "The `each` whose round value is the answer of `fetch_add` runs on every back end: every round's addition is counted once and the answers collected are as many as the rounds, whichever order the rounds took."
+case = "../../../cases/effects/atomic_update_result_used.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "10\n4\n"
+
+[[tests]]
+name = "resource_rules.atomic_update_each_counts_unused"
+desc = "The `each` whose round value is not the answer of `fetch_add` runs on every back end: the block's value is the `0`, and every round's addition is counted once."
+case = "../../../cases/effects/atomic_update_result_unused.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "10\n"
+
+[[tests]]
+name = "resource_rules.closure_captures_only_used_names"
+desc = "A closure captures only the names its body uses (design principles 3.5; reference expressions): `let z = q` binds `q` in the body and never reads `z`, so `q` is no capture, the fault of `100 / zero` is on no path the program runs, and `f()` answers 1 on every back end."
+case = "../../../cases/effects/closure_captures_only_used_names.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_exact = "1\n"

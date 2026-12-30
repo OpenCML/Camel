@@ -3697,12 +3697,15 @@ afd673f675b1aa3f ok test/cases/effects/atomic_literal_entry.cml
 0c9714280234eadd ok test/cases/effects/atomic_nested_function_value.cml
 11fc592f1b67a055 ok test/cases/effects/atomic_normal_resource.cml
 e41fda8d106c27b4 ok test/cases/effects/atomic_resource_list_narrows.cml
+b1ec5ba42d9ae748 ok test/cases/effects/atomic_update_result_unused.cml
+c9cfd6e27392bcd1 ok test/cases/effects/atomic_update_result_used.cml
 6a569ba96a998f01 ok test/cases/effects/callback_captured_handle_opt.cml
 d18f4e95304d35a4 ok test/cases/effects/callback_resource_checks_pass.cml
 f017cba98ab57416 ok test/cases/effects/callback_write_through_parameter.cml
 5adaed1396bf3939 ok test/cases/effects/clock_clause_is_a_write.cml
 c49083cc41e66045 ok test/cases/effects/clock_clause_read_is_refused.cml
 6ad4b34ec2e04c4b ok test/cases/effects/clock_clause_write_only_is_refused.cml
+b831954ad1359f9a ok test/cases/effects/closure_captures_only_used_names.cml
 af1cabcc20a1b7e6 ok test/cases/effects/declared.cml
 3cf810faf3e1be9a ok test/cases/effects/each_collects_a_handle_read.cml
 5c68964560a03d2f ok test/cases/effects/each_reads_a_parameter_ref.cml
@@ -3788,6 +3791,8 @@ b8f65c2e04cc17f4 ok test/cases/effects/read_write_entries.cml
 fad168d50123b401 ok test/cases/effects/sleep_call_is_not_an_unused_wait.cml
 fa6fc7ef7a8bff68 ok test/cases/effects/sleep_is_held_not_spun.cml
 1a45b5c0a02a8438 ok test/cases/effects/sleep_waits_in_order.cml
+28626c07a6de5a60 ok test/cases/effects/sync_block_inline_fault.cml
+b803ab3dea89ce82 ok test/cases/effects/sync_block_inline_named_value.cml
 4229ec3b9f0c21d1 ok test/cases/effects/time_clauses_read_and_write.cml
 7487ff4a210d5657 ok test/cases/effects/two_calls_through_values_keep_both_writes.cml
 40b1739151a76efc ok test/cases/effects/two_references_write_one_object.cml
@@ -5998,7 +6003,7 @@ e53e911a30240b42 ok test/cases/opt/inline/arm_answer_from_repetition.cml
 6496a4ef32257e27 ok test/cases/opt/inline/arm_call_then_effect.cml
 690c98c6a765a583 ok test/cases/opt/inline/arm_entry_after_inline.cml
 30c73a4352116c5d ok test/cases/opt/inline/arm_entry_after_inline_macro.cml
-dc25f6f17b51f34f ok test/cases/opt/inline/body_chain_verbatim.cml
+bb31958c4efb885c ok test/cases/opt/inline/body_chain_verbatim.cml
 efae2293f15543d8 ok test/cases/opt/inline/branch_arm_behavior.cml
 76596a77c2a788be ok test/cases/opt/inline/compute_node_size_at_limit.cml
 ad97fc6a6fdd6440 ok test/cases/opt/inline/compute_node_size_over_limit.cml

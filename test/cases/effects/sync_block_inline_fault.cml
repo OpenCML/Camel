@@ -1,0 +1,26 @@
+/**
+ * A call written in a `sync` block whose body is inlined (evaluation 4, "内联同步链上的调用";
+ * model 5.2): every effect and may-fault node of the body waits on the chain's previous statement
+ * -- walking back along sync edges from each reaches it -- so a fault in that statement keeps all
+ * of them from running, while the statement after the call waits on the body's exit value.
+ *
+ * `serve` has two effects and no chain of its own, so neither reaches the previous statement
+ * through a wait the body has: each waits on it itself. A wait written only on the last effect
+ * would let the first run after a fault.
+ *
+ * The program without the pass is the reference: `q;` names the faulting value at its own place
+ * on the chain, so `serve()` and the `println` after it are not reached and nothing is printed.
+ */
+
+func serve() => void {
+    println('one')
+    println('two')
+}
+
+func main() sync {
+    let zero = 0
+    let q = 100 / zero
+    q;
+    serve()
+    println('after')
+}
