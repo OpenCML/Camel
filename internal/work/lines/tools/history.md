@@ -740,3 +740,5 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 ## 2026-12-31T03:34+08:00 关卡 C-1216-1271（5cb76974b5）：批 66 落（merge 5cb76974b5）：checker-cache-dir；0 new 对 412；check-plan-slots 适配 plan_refs spread 列。
 
 ## 2026-12-31T03:36+08:00 关卡 C-1216-1270（8a3a3ac39b）：单条小车落（merge 8a3a3ac39b，基 c30d5bf817）：slow/milestone 期望与 runner pin、verifyOps 计数、规则 29 单列；-Changed 对 412 表 0 new；merge-tree 无冲突；builds 0（只改 test，5 文件 +40/−31）。
+
+## 2026-12-31T04:02+08:00 不做 C-1216-1264：复核已于 01:00 交回：12-30 daily-all 8 条新慢红逐条点名复跑并分清，开 1270、1272 两卡且均已合入；卡未删，现关卡（不需要代码落点）。
