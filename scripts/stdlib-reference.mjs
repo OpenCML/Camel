@@ -4019,6 +4019,13 @@ function verifyOps() {
     const namesUnchecked = []
     for (const module of MODULES.filter((m) => m.kind === 'cpp' || m.native)) {
         const registeredName = module.registered || module.name
+        // A module that borrows another module's registered operators (the explicit
+        // `std.cxx.autodiff` names the `autodiff` engine) has the same computed declarations.
+        // Verifying the same registered overloads under both names would count every one of
+        // them twice and break "each overload is counted once"; the owning module's pass covers
+        // the declarations.
+        if (module.registered && module.registered !== module.name &&
+            MODULES.some((other) => other.name === module.registered)) continue
         const file = path.relative(REPO_ROOT, sourceOf(module)).replace(/\\/g, '/')
         // Every operator the module registers and a declaration may name. A type-qualified alias
         // (`Tensor.shape`) is the same operator under a type namespace, so it is not a name a
