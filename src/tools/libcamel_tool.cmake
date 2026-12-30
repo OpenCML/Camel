@@ -21,13 +21,21 @@ function(camel_add_tool_objects target)
   )
   target_libcamel_tool_options(${target})
   target_link_libraries(${target} PRIVATE camel_options)
+  # The profile configuration is the Release optimization with symbols (see the top-level
+  # CMakeLists.txt): the same -O3, and no -fno-PIE -- a shared object cannot be linked from
+  # non-PIC objects, and the python extension links this target's objects into a .so. The profile
+  # compile check is -O0 with no debug information and no -g3 here: the check must compile every
+  # target, tools included, with the same flags as the blocks.
+  if(_camel_compile_check)
+    set(_camel_tool_profile_flags $<$<CONFIG:RelWithDebInfo>:-O0>)
+  else()
+    set(_camel_tool_profile_flags
+      $<$<CONFIG:RelWithDebInfo>:-O3>
+      $<$<CONFIG:RelWithDebInfo>:-g3>)
+  endif()
   target_compile_options(${target} PRIVATE
     $<$<CONFIG:Release>:-O3>
-    # The profile configuration is the Release optimization with symbols (see the top-level
-    # CMakeLists.txt): the same -O3, and no -fno-PIE -- a shared object cannot be linked from
-    # non-PIC objects, and the python extension links this target's objects into a .so.
-    $<$<CONFIG:RelWithDebInfo>:-O3>
-    $<$<CONFIG:RelWithDebInfo>:-g3>
+    ${_camel_tool_profile_flags}
     $<$<CONFIG:Debug>:-O0>
     $<$<CONFIG:Debug>:-g3>
   )

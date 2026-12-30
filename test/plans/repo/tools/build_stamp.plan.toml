@@ -18,7 +18,7 @@ desc = "`out/<tag>/build-info.json` records the build options beside the source 
 
 [[tests]]
 name = "build_stamp.options_change"
-desc = "A stamp taken with the default options passes its own check silently; flipping one option in `.camel-opts.json` makes the check exit 4 and name the option and both values while saying the sources are the same bytes; flipping it back passes again; `-AllowStale` prints the same refusal and continues; a stamp with `buildOptions` deleted, and a schema-2 stamp, are both refused as untrustworthy; and a rebuild with the other option set is reusable again."
+desc = "A stamp taken with the default options passes its own check silently; flipping one option in `.camel-opts.json` makes the check exit 4 and name the option and both values while saying the sources are the same bytes; flipping it back passes again; `-AllowStale` prints the same refusal and continues; a stamp with `buildOptions` deleted, and a schema-2 stamp, are both refused as untrustworthy; a rebuild with the other option set is reusable again; `CAMEL_SANITIZE=thread` and `CAMEL_COMPILE_CHECK_ONLY=1` each hash to a different build than the ordinary one, are refused from the ordinary environment and accepted from their own."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/repo/tools/build_stamp/options_change.mjs"

@@ -641,6 +641,12 @@ param(
     # PowerShell automatic variable, set to the trace of the last error, which turns a test of the
     # switch true in a run that never gave it.
     [Alias("StackTrace")][switch]$DiagnosticStackTrace,
+    # Compile check: build the profile configuration to answer only whether the commit compiles and
+    # links, then discard it. CAMEL_PROFILE_BUILD=1 and every target stay; the RelWithDebInfo flags
+    # become -O0 with no debug information (`--compile-check` of the build script, which also stamps
+    # the build). It is a build-only mode: no plan, checker, recording or -NoBuild, and the
+    # configuration must be the profile one. Off by default; a normal profile build is unchanged.
+    [switch]$CompileCheck,
     # A passing case keeps what it printed, as a failing one does (`--keep-output` of the runner). For a
     # reading that counts how often a case fails: the failing runs alone are a numerator without a
     # denominator. Off by default; it changes what is written, not what is run or judged.
@@ -1150,6 +1156,7 @@ if ($Changed) { $switchWords += 'Changed=' }
 else { $switchWords += "Plan=$(@($Plan) -join ',')" }
 if ($Sanitize) { $switchWords += "Sanitize=$Sanitize" }
 if ($DiagnosticStackTrace) { $switchWords += 'StackTrace=' }
+if ($CompileCheck) { $switchWords += 'CompileCheck=' }
 if ($NoBuild) { $switchWords += 'NoBuild=' }
 if ($AllowStale) { $switchWords += 'AllowStale=' }
 if ($AllowParallel) { $switchWords += 'AllowParallel=' }
@@ -1270,6 +1277,35 @@ if (-not $planRunNamed) {
     }
     if ($Env.Count -gt 0 -and $RunCamel -eq '') {
         Write-Host '[camel-remote] -Env sets the environment of the test run or of the -RunCamel invocation; with no -Plan, -Changed or -RunCamel this run starts neither. Give one, or drop -Env.'
+        exit 2
+    }
+}
+# `-CompileCheck` is the build only, and only the profile build's compile check: anything that reads
+# an install or records something would read a -O0 tree with no debug information and take it for
+# the measured one. Refuse those combinations before anything leaves this machine.
+if ($CompileCheck) {
+    if ($NoBuild) {
+        Write-Host '[camel-remote] -CompileCheck runs the build and nothing else; it cannot be given beside -NoBuild, which would read an existing install. Give one, or drop -CompileCheck. Nothing was pushed or built.'
+        exit 2
+    }
+    if ($Config -ne 'RelWithDebInfo') {
+        Write-Host ("[camel-remote] -CompileCheck is the profile build's compile check, but this run names configuration '{0}'. Use -Build profile (or drop -CompileCheck). Nothing was pushed or built." -f $Config)
+        exit 2
+    }
+    $compileCheckOthers = @()
+    if (@($Plan | Where-Object { $_ -and "$_".Trim() -ne '' }).Count -gt 0) { $compileCheckOthers += '-Plan' }
+    if ($Changed) { $compileCheckOthers += '-Changed' }
+    if ($RunCamel -ne '') { $compileCheckOthers += '-RunCamel' }
+    if ($Check.Count -gt 0) { $compileCheckOthers += '-Check' }
+    if ($Generate) { $compileCheckOthers += '-Generate' }
+    if ($UpdateGolden) { $compileCheckOthers += '-UpdateGolden' }
+    if ($UpdateAstHashes) { $compileCheckOthers += '-UpdateAstHashes' }
+    if ($GcMode) { $compileCheckOthers += '-GcMode' }
+    if ($KeepOutput) { $compileCheckOthers += '-KeepOutput' }
+    if ($Clean) { $compileCheckOthers += '-Clean' }
+    if ($Cancel) { $compileCheckOthers += '-Cancel' }
+    if (@($compileCheckOthers).Count -gt 0) {
+        Write-Host ("[camel-remote] -CompileCheck is the build and nothing else, so it cannot be given beside {0}. Give one, or drop -CompileCheck. Nothing was pushed or built." -f (@($compileCheckOthers) -join ', '))
         exit 2
     }
 }
@@ -4479,20 +4515,25 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     if ($planArgs -and -not $planBaseSha) {
         Write-Host '[camel-remote] no base for change-scoped checks; they read HEAD~1'
     }
-    # `-StackTrace` and `-Sanitize` are the two entry points of a build that is not the ordinary
-    # one, and each reaches the build script as its own word: `--stack-trace`, which records
-    # `CAMEL_STACK_TRACE=1` in the build's environment and in its stamp (nothing in `scripts/` read
-    # the flag before this, so a run that named it looked exactly like an ordinary one), and
-    # `--sanitize <value>`, which builds an instrumented tree into `out/sanitize-<value>`. Leave
-    # both off for any reading that decides green or red: a diagnostic or instrumented build is a
-    # different build.
+    # `-StackTrace`, `-Sanitize` and `-CompileCheck` are the entry points of a build that is not
+    # the ordinary one, and each reaches the build script as its own word: `--stack-trace`, which
+    # records `CAMEL_STACK_TRACE=1` in the build's environment and in its stamp (nothing in
+    # `scripts/` read the flag before this, so a run that named it looked exactly like an ordinary
+    # one), `--sanitize <value>`, which builds an instrumented tree into `out/sanitize-<value>`, and
+    # `--compile-check`, which builds the profile configuration at -O0 with no debug information
+    # for a compile/link answer alone. Leave all three off for any reading that decides green or
+    # red: each is a different build.
     $buildWords = ''
     if ($DiagnosticStackTrace) { $buildWords += ' --stack-trace' }
     # Unquoted on purpose: the build command is placed inside the single-quoted `bash -c '...'` of the
     # host script, where a quote of its own would end that string. The value is one of the words
     # `-Sanitize` accepts (`thread`, `address`), so it needs none.
     if ($Sanitize) { $buildWords += " --sanitize $Sanitize" }
+    # `-CompileCheck` is the profile build at -O0 with no debug information, with the same macro and
+    # targets; the build script sets CAMEL_COMPILE_CHECK_ONLY from this word and stamps it.
+    if ($CompileCheck) { $buildWords += ' --compile-check' }
     $stackTraceFlag = if ($DiagnosticStackTrace) { '1' } else { '0' }
+    $compileCheckFlag = if ($CompileCheck) { '1' } else { '0' }
     # The host runs the build script directly instead of through `npm run`: npm starts the script as
     # a grandchild, and the install lock descriptor the run holds does not reach a grandchild. The
     # scripts are the ones package.json names (`node ./scripts/build.js`, `debug.js`, `profile.js`),
@@ -6868,14 +6909,16 @@ echo "[camel-remote] libstdc++: a current build carries libs/libstdc++.so.6 and 
 # only known after the pool has handed it out: a flat 24 for every run is how two lawful builds filled
 # 48 compile jobs on a 32-core host (load 88).
 export CAMEL_HOME="`$R/out/$homeTag"
-# The build's own two names, exported for every run of this script rather than left to the login
-# shell: the build script reads ``CAMEL_SANITIZE`` (the tag it collects into and the stamp it writes)
-# and ``CAMEL_STACK_TRACE`` (a diagnostic build is a different build), and the -NoBuild guard reads
-# the same two when it compares an install's stamp with the tree -- a guard whose environment differed
-# from the build's would refuse an install that is in fact this tree's. ``off``/``0`` is the ordinary
-# build to ``scripts/common.js`` and nothing at all to ``CMakeLists.txt``.
+# The build's own three names, exported for every run of this script rather than left to the login
+# shell: the build script reads ``CAMEL_SANITIZE`` (the tag it collects into and the stamp it writes),
+# ``CAMEL_STACK_TRACE`` (a diagnostic build is a different build) and ``CAMEL_COMPILE_CHECK_ONLY``
+# (the profile compile check: -O0, no debug information, same macro and targets), and the -NoBuild
+# guard reads the same three when it compares an install's stamp with the tree -- a guard whose
+# environment differed from the build's would refuse an install that is in fact this tree's.
+# ``off``/``0`` is the ordinary build to ``scripts/common.js`` and nothing at all to ``CMakeLists.txt``.
 export CAMEL_SANITIZE='$Sanitize'
 export CAMEL_STACK_TRACE='$stackTraceFlag'
+export CAMEL_COMPILE_CHECK_ONLY='$compileCheckFlag'
 # The plan is pointed at the instrumented install below, once the slot's tree has a name: an install
 # under out/sanitize-<value> is not the tag the runner names by default, and the name depends on the
 # tree the build wrote into, not on the checkout this script started from.

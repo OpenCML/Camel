@@ -5,9 +5,12 @@ import { runCmakeBuild, copyBuildArtifacts, logDone, logFail, applyBuildWords, c
 import { getCmakeOptionFlags } from './cmake-opts.js'
 
 export default function main() {
-    // `--sanitize <OFF|thread|address>` and `--stack-trace`: the script's own words, applied to this
-    // build's environment and never to `.camel-opts.json`, so `npm run profile -- --sanitize address`
-    // builds an instrumented tree into out/sanitize-address and leaves the tree's settings alone.
+    // `--sanitize <OFF|thread|address>`, `--stack-trace` and `--compile-check`: the script's own
+    // words, applied to this build's environment and never to `.camel-opts.json`, so
+    // `npm run profile -- --sanitize address` builds an instrumented tree into
+    // out/sanitize-address and leaves the tree's settings alone. `--compile-check` keeps the profile
+    // macro and targets but compiles at -O0 with no debug information, for a compile/link answer
+    // whose tree is discarded.
     try {
         applyBuildWords()
     } catch (err) {
