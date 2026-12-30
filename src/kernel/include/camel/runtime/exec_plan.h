@@ -1052,7 +1052,8 @@ class ExecPlan {
     std::vector<uint32_t> refHoldsAt;
     /// By topo index: how many references come back when this node has run. The same schedule as
     /// `refGiveBacks`, keyed the way an instruction is: a back end that emits a count at a position
-    /// reads this, and the sum over the plan is `refGiveBacksTotal()`.
+    /// reads this; `refGiveBacksTotal()` is the plan's whole sum, these rows plus the entry
+    /// give-backs of the formals no position names (`refEntryFormalGiveBacks`).
     std::vector<uint32_t> refGiveBackAt;
     /// By topo index: the node's producing reference does not come back inside this graph because
     /// the caller keeps the value -- it is the graph's result. The graph is still one of the
@@ -1070,8 +1071,10 @@ class ExecPlan {
     /// -- the prefetched copies and a zero-use give-back -- run when the callee enters
     /// (`applyRefIncomingFormals`), before the first node of the body. A graph has a few formal
     /// ports, so the call-boundary walk reads these positions instead of a column as long as the
-    /// node table; an empty list is a graph with no incoming reference formal. The positions are
-    /// appended in topo order, so the list is sorted.
+    /// node table; an empty list is a graph with no incoming reference formal the walk names. The
+    /// positions are appended in topo order, so the list is sorted. A formal nothing reads is not
+    /// an input of any node the order reaches, so the walk has no position for its port; its entry
+    /// give-back is `refEntryFormalGiveBacks` instead.
     std::vector<uint32_t> refIncomingPositions;
     /// Whether the port at `position` is one of those formal ports.
     bool isIncomingRefFormalAt(size_t position) const noexcept {
@@ -1154,7 +1157,9 @@ class ExecPlan {
     // a reference coming back once that position has run; a `Handoff` moves a reference at a call,
     // from the caller's value or slot to the callee's formal, without changing the count (design
     // `values-and-memory` 3). Handoffs and the Retains that take a copy for a call run before the
-    // call; give-backs at the same position run after it.
+    // call; give-backs at the same position run after it. The entry give-backs of the formals the
+    // walk has no position for (`refEntryFormalGiveBacks`) are the rows appended after the position
+    // ranges: they run at the call entry and no position names them.
     enum class RefEntryKind : uint8_t {
         Retain   = 0,
         GiveBack = 1,
@@ -1210,6 +1215,17 @@ class ExecPlan {
     std::vector<uint32_t> refActionOffsets;
     std::vector<RefAction> refActions;
     std::span<const RefAction> refActionsAt(size_t topoIndex) const;
+    /// The entry give-back of an incoming formal the plan has no position for: a formal port
+    /// nothing reads, so the execution order never names it and `refIncomingPositions` does not
+    /// list its port. Its base still arrives with the call and is this graph's, the same reference
+    /// a zero-use formal whose port the walk names arrives owning, so the entry gives it back at
+    /// once (`applyRefIncomingFormals`), where that formal's zero-use row sits. A call whose
+    /// arguments are borrowed (a marked operator's) takes the base first
+    /// (`applyBorrowedIncomingFormals`), as it does for the formals the walk names. A borrowed
+    /// formal -- a region recipe's parameter -- is left to its owner by the same borrowed test
+    /// every base row meets. Rows keep the ports' declared order: the normal formals, then the
+    /// declared `with` ones.
+    std::vector<RefAction> refEntryFormalGiveBacks;
     /// What an arm hands back when it is the arm taken: one list per branch and per chosen arm
     /// (`branch.armBegin + chosen`), in the same arm order as the entries and tails. The rows name
     /// values the plan lays down before the branch, and the arm that was not chosen would have

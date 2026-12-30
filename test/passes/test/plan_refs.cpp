@@ -23,8 +23,11 @@
  *   PLAN_REF_ENTRIES <graph> at <position> retain <ref> x<n>
  *   PLAN_REF_ENTRIES <graph> at <position> give <ref> x<n>
  *   PLAN_REF_ENTRIES <graph> at <position> handoff <ref> x<n>
+ *   PLAN_REF_ENTRIES <graph> entry give <ref> x<n>
  *   PLAN_REF_ENTRIES <graph> retains <n> give-backs <n> handoffs <n> incoming <n> kept <n>
  *     ... balanced yes|no
+ * `entry give` is the give-back of a formal nothing reads: its port has no position in the walk, so
+ * the row runs at the call entry and is printed at the entry rather than at a position.
  * `last-use none` is an answer and not a gap: nothing reads that value, so its producing reference
  * comes back at its own position. The entries are the schedule one row per thing to do -- the holds
  * a producing node's output takes (`retain`), the references that come back (`give`) and the
@@ -189,6 +192,12 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
                 os << "PLAN_REF_ENTRIES " << name << " at " << i << " " << kind << " value "
                    << entry.value << " x" << entry.count << "\n";
             }
+        }
+        // The entry rows of the formals no position names: the walk reaches no port for them, so
+        // the row runs at the call entry and names no position.
+        for (const ExecPlan::RefAction &action : plan.refEntryFormalGiveBacks) {
+            os << "PLAN_REF_ENTRIES " << name << " entry give value " << action.value << " x"
+               << action.count << "\n";
         }
         os << "PLAN_REF_ENTRIES " << name << " retains "
            << plan.refEntriesOfKind(ExecPlan::RefEntryKind::Retain) << " give-backs "
