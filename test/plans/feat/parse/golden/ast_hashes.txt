@@ -3090,8 +3090,10 @@ a84f5543314b3d86 ok test/cases/compile/transforms/vmap_refuse_loop_effect.cml
 1ea8313ab6e1822d ok test/cases/compile/transforms/vmap_refuse_loop_space.cml
 dd4d79aee3279cc4 ok test/cases/compile/transforms/vmap_refuse_round_array.cml
 20d2df097c81d14f ok test/cases/compile/transforms/vmap_refuse_round_array_keep.cml
+dc4007983d90edd0 ok test/cases/compile/transforms/vmap_refuse_round_function.cml
 da235821f0cb1f79 ok test/cases/compile/transforms/vmap_refuse_round_struct.cml
 e976845b3575259b ok test/cases/compile/transforms/vmap_refuse_round_struct_keep.cml
+7ba9027cf03ee2cf ok test/cases/compile/transforms/vmap_refuse_round_tuple.cml
 27b8283ca9dc5a75 ok test/cases/compile/transforms/vmap_rewritten_order.cml
 2e27f460b27889d2 ok test/cases/compile/transforms/vmap_row_reductions.cml
 b2a472d34d305600 ok test/cases/compile/transforms/vmap_rule_outer_variable.cml
@@ -4397,7 +4399,7 @@ c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion
 7afe45850e519319 ok test/cases/modules/autodiff/library_grad_after_inline.cml
 6e0b73912752ed4b ok test/cases/modules/autodiff/library_grad_after_inline_bytecode.cml
 7d7fc0120272354f ok test/cases/modules/autodiff/library_helper_call_in_recursion.cml
-32ad9ca04e4e2c6c ok test/cases/modules/autodiff/library_int_array_state_last.cml
+5555c66d07e625c2 ok test/cases/modules/autodiff/library_int_array_state_last.cml
 87e81a9ae9ce1f5e ok test/cases/modules/autodiff/library_layer_norm_both_legs.cml
 b6e62b4c3bdbce04 ok test/cases/modules/autodiff/library_literal_both_legs.cml
 4ebbce5df426c20d ok test/cases/modules/autodiff/library_local_tensor_start.cml
