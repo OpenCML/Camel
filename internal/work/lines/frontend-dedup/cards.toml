@@ -7,3 +7,8 @@ done = "检查阶段推出全部函数类型资源（含闭包/组合），记�
 id = "C-1216-1279"
 do = "前端去重 A（1277 #1+#3）：泛型调用 bindings/instanceKey/instanceType/checkedBody 与每实参 expected 改读检查器记录（resolveGenericCall/instantiateForCallBinding 等 4 处）；记录空/未 checked 才回旧绑定；同枝删旧路。"
 done = "主路径读 Selected/ResolutionRecord/typedExpected（0 处自算 key/绑定）；旧路删；1209 探针 key 异/instanceType 异/期望位 GIR 独有前后对比；点名 + faults + -Changed NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1288"
+do = "builder_call.cpp：普通实参进入 T?/T! 的绑定搬进检查器 overload_resolver，建图器只读记录并删 callRuleWithEntering 的重选（state::set (int?&, int) 留作用例）；删 1406 carriedByRecord 死赋值；答 callableLocalIdentityText 里 origin 是否源码内稳定位置并给依据。"
+done = "两处判定合一、重选已删；state::set (int?&, int) 四后端过；carriedByRecord 删；origin 依据；-Changed NEW 0；树净/底/尖/merge-tree。"

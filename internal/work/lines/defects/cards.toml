@@ -72,5 +72,5 @@ done = "4 条按规格改用例（期望/说明规则 29 单列）；四后端�
 
 [[card]]
 id = "C-1216-1287"
-do = "slow 红 limit.raised.isolated（nvm/jit/inline_jit）与语义矛盾：用例要 try 接住 MaxRecursionDepthExceeded 两次后 exit 0，而 isIsolatableFault 对资源极限返 false、errors.cn.md §6 说资源极限不转换、带位置终止；先核是否新慢红/哪笔；期望错改用例、语义错报决策者。"
-done = "定性原文（期望 vs 原则）、归因或对照读数；语义错写清违反的原则行并交决策者；期望过时按规则 29 单列改（引原则行）；-Changed NEW 0；树净/底/尖。"
+do = "slow 红 limit.raised.isolated（nvm/jit/inline_jit）按 errors.cn.md §6 裁定：资源极限不转成可接住的故障；核是否 C-1210-825 旧慢红/哪笔改的；改用例期望（try 不得接住，带位置终止、诊断原文），不动语义；1275 的 attempt 用例按同条写。"
+done = "用例期望按 §6 改并规则 29 单列（各条 原文→新文＋§6 行）；nvm/jit/inline_jit 读数原文；1275 attempt 用例核对/改正；-Changed NEW 0；树净/底/尖。"
