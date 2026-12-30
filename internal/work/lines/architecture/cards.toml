@@ -10,6 +10,7 @@ done = "两文件单元数前后对照（量具与 --build-dir 报出）；改 `
 
 [[card]]
 id = "C-1216-1220"
+after = ["C-1216-1249"]
 do = "合并重复的编译路径 S1（one-builder.cn.md）：loadHitUnitBodiesForProgram 与 loadCachedUnitBodies 合成一个（参数为图号怎么给），删旧函数；builder_cache.cpp 与 1128 撞先问清。"
 done = "module_cache_readback/nested_graphs/rule_instances/definition_expansion/output_closure 与 tools/unitcache 全过；旧函数为 0；净行数为负；-Changed NEW 0；树净/枝底/尖。"
 
@@ -33,3 +34,8 @@ done = "旧入口 0 命中、无 buildProgramOfItsOwn/OwnProgramStart；工具�
 id = "C-1216-1248"
 do = "S3（one-builder.cn.md）：每个单位（含入口、被当作入口的库）有自己的顶层图；新增唯一 `assembleProgram(entryUnit, entryFunction)` 按单位次序拼顶层段、接捕获、建出口调用、返回新根图；程序里有哪些图改为按入口单位闭包选取，替代 freeze/prune。"
 done = "freezeProgram/pruneToTheProgram/enterUnitTopLevel 的 unit.entry 特判已无；10 个验收 plan 全绿；金样异动逐条归因（规范形相等、四后端输出不变）且单独一笔；`-Changed` 对届时表 NEW 0；规则 29/30、树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1249"
+do = "拆影响最广的头文件第三段（header-split.cn.md 步 3–5）：`context_fwd.h`＋`executor.h` 两处处理＋生成器、`program.h` 换前向声明并补 include、`RunPrograms::of` 回头、`builder.h` 拆 `effect_analysis.h`/`unit_manifest.h` 与单文件嵌套类型下放。"
+done = "量具 header-coupling.mjs：`context.h` 471→195、`program.h` 377→179、`builder.h` 44→41（`graph.h` 408 不降，按设计写明）；各步单独一笔；`-Changed` 对届时表 NEW 0；规则 29/30、树净/底/尖/merge-tree。"
