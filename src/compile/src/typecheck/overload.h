@@ -294,6 +294,13 @@ struct Resolution {
     /// variables already bound. The graph builder reads a call's `with` parameter types from it;
     /// null when nothing is selected.
     const camel::core::type::FunctionType *selectedSignature = nullptr;
+    /// For each argument the call's declaration states a position for, the expectation its
+    /// declaration gives at the moment that argument is checked: the declared parameter type,
+    /// with only the type variables written at the call or bound before this argument
+    /// substituted. A null value is an expectation stated as none; a missing key is an argument
+    /// the fit did not read. The checker copies each present value into the argument's own
+    /// record, which is the only position an enclosing call's argument is built at.
+    std::map<gct::Node *, camel::core::type::Type *> argumentExpectations;
     /// The signature a candidate's arguments stand at for this use, with the fit's type bindings
     /// applied: the selected candidate's instantiated signature (`selectedSignature`), a
     /// candidate the choice still waits on with the signature the fit settled for it

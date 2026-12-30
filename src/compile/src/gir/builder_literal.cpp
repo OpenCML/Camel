@@ -780,6 +780,21 @@ Type *Builder::typedExpectedOf(const GCT::node_ptr_t &gct) const {
     return record == nullptr ? nullptr : record->expected;
 }
 
+Type *Builder::typedArgumentExpectedOf(const GCT::node_ptr_t &gct) const {
+    const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+    if (record == nullptr ||
+        record->argumentExpected != GCT::TypedTree::TypedNode::ArgumentExpected::Stated) {
+        return nullptr;
+    }
+    return record->expected;
+}
+
+bool Builder::typedArgumentExpectationRecorded(const GCT::node_ptr_t &gct) const {
+    const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+    return record != nullptr &&
+           record->argumentExpected != GCT::TypedTree::TypedNode::ArgumentExpected::Absent;
+}
+
 GCT::node_ptr_t Builder::cloneWithRecords(const GCT::node_ptr_t &gct) {
     if (gct == nullptr || tree_ == nullptr) {
         return nullptr;

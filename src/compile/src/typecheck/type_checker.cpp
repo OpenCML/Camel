@@ -1207,7 +1207,29 @@ struct TypeChecker::Impl {
         if (record == nullptr) {
             return;
         }
+        if (record->argumentExpected == gct::TypedTree::TypedNode::ArgumentExpected::Stated) {
+            // The call's own record states this argument's position; an older reader of the
+            // selected signature must not put a variable bound from the argument into it.
+            return;
+        }
         record->expected = expected;
+    }
+
+    /// Write the position a call records for one of its arguments: the declaration's position
+    /// when it states one, and an explicit none when it does not, so a later reader never takes
+    /// an older position for this argument's own. The general position `expected` is left as it
+    /// was for a none record; only the call-argument cell says none.
+    void recordArgumentExpectation(const gct::node_ptr_t &node, Type *expected) {
+        gct::TypedTree::TypedNode *record = writableRecord(node);
+        if (record == nullptr) {
+            return;
+        }
+        if (expected == nullptr) {
+            record->argumentExpected = gct::TypedTree::TypedNode::ArgumentExpected::None;
+            return;
+        }
+        record->expected         = expected;
+        record->argumentExpected = gct::TypedTree::TypedNode::ArgumentExpected::Stated;
     }
 
     Type *recordedTypeOf(const gct::node_ptr_t &node) const {
@@ -7303,6 +7325,42 @@ struct TypeChecker::Impl {
         const Resolution &resolution) {
         if (call == nullptr) {
             return;
+        }
+        // The position a call records for each written argument is the fit's own record. It is
+        // written before the older position readers below so they cannot put a selected
+        // signature's instantiated parameter in its place; an argument the fit did not read is
+        // still a call argument and records none rather than leaving an older position in force.
+        // A default the call completed is recorded too, at none, because its declaration leaves
+        // it to the call rather than to a written position.
+        const bool recordedByFit =
+            !resolution.candidates.empty() && !resolution.argumentExpectations.empty();
+        const auto recordCell = [&](const gct::node_ptr_t &argument) {
+            if (argument == nullptr) {
+                return;
+            }
+            const auto found = resolution.argumentExpectations.find(argument);
+            recordArgumentExpectation(
+                argument,
+                found == resolution.argumentExpectations.end() ? nullptr : found->second);
+        };
+        const auto recordCells = [&](const gct::node_ptr_t &owner) {
+            if (owner == nullptr) {
+                return;
+            }
+            for (size_t i = 1; i < owner->size(); ++i) {
+                recordCell(owner->at(i));
+            }
+        };
+        if (recordedByFit) {
+            if (withNode != nullptr && *withNode != nullptr) {
+                recordCells(*withNode);
+            }
+            recordCells(call);
+            for (const auto &[node, expected] : resolution.argumentExpectations) {
+                if (node != nullptr) {
+                    recordArgumentExpectation(node, expected);
+                }
+            }
         }
         // The candidates the position must hold for: the one chosen, the one declaration a
         // refused call fills its positions from, or every candidate the choice still waits on

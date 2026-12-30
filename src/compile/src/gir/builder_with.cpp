@@ -193,6 +193,13 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
         Type *wanted      = argumentSignature && slot < argumentSignature->withTypesCount()
                                 ? argumentSignature->withTypeAt(slot)
                                 : nullptr;
+        // A call's checker records the position each of its `with` arguments stands at; that
+        // record is the argument's position, not the selected signature the builder fitted the
+        // call by. A binding used as a value has no call and keeps the signature its own use
+        // states.
+        if (typedArgumentExpectationRecorded(gct->at(i))) {
+            wanted = typedArgumentExpectedOf(gct->at(i));
+        }
         ExpectedValueScope argumentScope(
             expectedValueType_,
             wanted && !containsTypeVar(wanted) ? wanted : nullptr);
