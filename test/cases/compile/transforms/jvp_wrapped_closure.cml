@@ -1,0 +1,18 @@
+// Ordinary closure composition: `wrap(f)` answers the closure `x => f(x) + f(x)`, so
+// `wrap(wrap(sq))` is `4x^2` and its derivative is `8x`: at x = 3, y = 36.0 and d = 24.0.
+import rulesets.jvp
+import { jvp } from transforms
+
+func sq(x: float) => float {
+    return x * x
+}
+
+func wrap(f: (x: float) => float) => (x: float) => float {
+    return func (x: float) { f(x) + f(x) }
+}
+
+func main() sync {
+    let h = wrap(wrap(sq))
+    let (y, d) = jvp(h)(3.0, 1.0)
+    'y={} d={}'->format<y, d>->println
+}

@@ -2864,6 +2864,11 @@ struct JvpLift {
     /// says it: a source value whose type is already a lift is a value the source holds, and the
     /// walk lifts it once more.
     std::unordered_set<gc_node_ref_t> liftedSelves;
+    /// The captured function values this lift is reading the captures of, outermost first: the
+    /// chain of closures a captured function value is lifted along. A value that appears on the
+    /// chain again closes a cycle the lifted graph has no finite value to write for, and the lift
+    /// refuses it by name (`liftedCapturedFunction`).
+    std::vector<const ::Function *> liftedCapturedChain;
     /// The lifted self of a source value the walk's record knows, or the invalid ref.
     gc_node_ref_t liftedSelfOf(gc_node_ref_t node) const {
         return node != rt::kInvalidNodeRef && liftedSelves.contains(node) ? node
@@ -3273,11 +3278,15 @@ struct JvpLift {
     const ::Function *knownFunctionValueOf(gc_node_ref_t ref) const;
     /// The lifted value for a captured function value: the lift of its code graph (a member of
     /// this build, keyed by the code and the function members it carries), bound over the captures
-    /// that code closes over and their directions. A capture whose value is not one this lift can
-    /// name -- not among the values the lifted graph closes over -- has no node to bind, and the
-    /// answer is empty (the caller refuses by name: skeleton section 7). `withMoving` names the
-    /// `with` positions the call hands a direction to, the same bits `liftSignature` reads
-    /// (`liftedCapturedFunction` lifts the code with those parameters moving as well).
+    /// that code closes over and their directions. A capture whose value the enclosing closure
+    /// carries is bound to the enclosing closure's lifted port; a capture it does not carry is
+    /// written as a value of the lifted graph -- a function value lifted as its code (the same
+    /// function, recursively), any other value a constant node (`materializeBorrowedStaticValue`)
+    /// -- with the zero the parameter law gives its type as its direction. A value this cannot
+    /// write has no node to bind, and the answer is empty (the caller refuses by name: skeleton
+    /// section 7). `withMoving` names the `with` positions the call hands a direction to, the same
+    /// bits `liftSignature` reads (`liftedCapturedFunction` lifts the code with those parameters
+    /// moving as well).
     std::optional<gc_node_ref_t>
     liftedCapturedFunction(const ::Function *member, Type *type, uint32_t withMoving = 0U);
     /// The lifted closure a `Bind` node of function type stands for: the bind's code lifted with
@@ -4919,6 +4928,20 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     if (codeProgram == nullptr) {
         return std::nullopt;
     }
+    // A function value that appears on the chain of captures again -- a closure that carries
+    // itself, directly or through other closures -- has no finite value the lifted graph can write:
+    // the chain is cut here and the caller refuses by name.
+    if (std::find(liftedCapturedChain.begin(), liftedCapturedChain.end(), member) !=
+        liftedCapturedChain.end()) {
+        return std::nullopt;
+    }
+    struct CaptureChainGuard {
+        std::vector<const ::Function *> &chain;
+        explicit CaptureChainGuard(std::vector<const ::Function *> &at) : chain(at) {}
+        ~CaptureChainGuard() { chain.pop_back(); }
+    };
+    liftedCapturedChain.push_back(member);
+    const CaptureChainGuard chainGuard(liftedCapturedChain);
     // The lifted code closes over its captures and, after them, the direction of **every** capture
     // (`liftedCaptureLayoutOf`): the closure the lifted value carries is `(captures, directions)`
     // by position. The captures this lift received from outside take the direction the enclosing
@@ -4963,6 +4986,9 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
         return std::nullopt;
     }
     const auto captureRefOfClosureValue = [&](size_t index) -> gc_node_ref_t {
+        if (closureSlots == nullptr) {
+            return rt::kInvalidNodeRef;
+        }
         const slot_t value = slots->slotAt(index);
         for (size_t at = 0; at < captureRefs.size() && at < closureSlots->size(); ++at) {
             if (closureSlots->slotAt(at) == value) {
@@ -4983,24 +5009,58 @@ JvpLift::liftedCapturedFunction(const ::Function *member, Type *type, uint32_t w
     if (types != nullptr) {
         values.reserve(types->size());
         for (size_t i = 0; i < types->size(); ++i) {
-            const gc_node_ref_t node = nodeOfClosureValue(i);
-            if (node == rt::kInvalidNodeRef) {
+            if (const gc_node_ref_t node = nodeOfClosureValue(i); node != rt::kInvalidNodeRef) {
+                values.push_back(node);
+                continue;
+            }
+            // The value the inner closure was made over is not one the enclosing closure carries:
+            // the lift writes it into the lifted graph as a value of its own. A function value is
+            // lifted as its code (`liftedCapturedFunction`) and bound over the captures it
+            // carries; any other value is the constant the inner closure's table holds, as a
+            // DATA node of the lifted graph. That constant is the table's value, not one this
+            // graph made, so the draft takes a count of its own for it instead of sharing the
+            // one it was read with. A value this cannot write is a capture the lift cannot name,
+            // and the answer is empty.
+            Type *const captureType = const_cast<Type *>(types->typeAt(i));
+            if (captureType == nullptr) {
                 return std::nullopt;
             }
-            values.push_back(node);
+            if (captureType->code() == TypeCode::Function) {
+                const ::Function *const captured = slots->get<::Function *>(i);
+                if (captured == nullptr || captured->graph() == nullptr) {
+                    return std::nullopt;
+                }
+                const std::optional<gc_node_ref_t> lifted =
+                    liftedCapturedFunction(captured, liftedCaptureTypeOf(captureType));
+                if (!lifted.has_value()) {
+                    return std::nullopt;
+                }
+                values.push_back(*lifted);
+                continue;
+            }
+            const gc_node_ref_t made =
+                transaction.edit().materializeBorrowedStaticValue(slots->slotAt(i), captureType, 0);
+            if (made == rt::kInvalidNodeRef) {
+                return std::nullopt;
+            }
+            values.push_back(made);
         }
     }
     const auto directionOf = [&](size_t at) -> gc_node_ref_t {
         const gc_node_ref_t source    = captureRefOfClosureValue(at);
         const Type *const captureType = types != nullptr ? types->typeAt(at) : nullptr;
-        if (source == rt::kInvalidNodeRef || captureType == nullptr) {
+        if (captureType == nullptr) {
             return rt::kInvalidNodeRef;
         }
         // The direction the enclosing closure hands for this capture: its own port where the
-        // enclosing closure moves, and the zero of the parameter-law slot where it does not.
-        if (const auto moving = captureTangentPortOf.find(source);
-            moving != captureTangentPortOf.end()) {
-            return moving->second;
+        // enclosing closure moves, and the zero of the parameter-law slot where it does not. A
+        // value this lift wrote itself -- a named function's lifted closure or a constant -- has
+        // no port in the enclosing closure, and its direction is that same zero.
+        if (source != rt::kInvalidNodeRef) {
+            if (const auto moving = captureTangentPortOf.find(source);
+                moving != captureTangentPortOf.end()) {
+                return moving->second;
+            }
         }
         return zeroDirectionOf(const_cast<Type *>(captureType), values[at]);
     };
@@ -5830,9 +5890,21 @@ std::optional<bool> JvpLift::liftCall(
             // lift of its call (`liftCall`); a source-typed bind would ask for the first lift of
             // a closure that is already lifted -- the lift of the lift, which is one level short
             // of the arguments the call hands it.
+            const bool hadRefusal = !refusal.stop.uri.empty() || !refusal.stop.why.empty() ||
+                                    !refusal.stop.sentence.empty();
             const std::optional<gc_node_ref_t> bound =
                 liftedCapturedFunction(captured, const_cast<FunctionType *>(liftedType));
             if (!bound.has_value()) {
+                // The nested lift may have stopped at a primitive it has no rule for and named it
+                // (its operator and the reason); that refusal stands where the primitive was
+                // written and is the one the reader needs. The call site's sentence is for a
+                // capture the lift simply cannot write a value for, and only when nothing inside
+                // said why.
+                if (!hadRefusal && (!refusal.stop.uri.empty() || !refusal.stop.why.empty() ||
+                                    !refusal.stop.sentence.empty())) {
+                    discardBranches();
+                    return std::optional<bool>(fail(refusal));
+                }
                 const auto origin =
                     static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
                 refusal.stop.origin    = origin;
