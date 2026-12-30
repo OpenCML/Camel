@@ -269,6 +269,41 @@ inline DeferredPosition deferredArgumentPosition(const Resolution &resolution) {
     return out;
 }
 
+/// Where each written `with` argument of the call is bound in the declaration: by the name
+/// it writes, or the next free parameter when it writes none.
+inline std::vector<int> withArgumentPositions(const UseSite &site, const FunctionType *declared) {
+    std::vector<int> positions(site.withArgs.size(), -1);
+    if (declared == nullptr) {
+        return positions;
+    }
+    const std::size_t declaredWith = declared->withTypesCount();
+    std::vector<bool> filled(declaredWith, false);
+    std::size_t next = 0;
+    for (std::size_t k = 0; k < site.withArgs.size(); ++k) {
+        int at = -1;
+        if (site.withArgs[k].name.has_value()) {
+            for (std::size_t j = 0; j < declaredWith; ++j) {
+                if (declared->argNameAt(j) == *site.withArgs[k].name) {
+                    at = static_cast<int>(j);
+                    break;
+                }
+            }
+        } else {
+            while (next < declaredWith && filled[next]) {
+                ++next;
+            }
+            if (next < declaredWith) {
+                at = static_cast<int>(next);
+            }
+        }
+        if (at >= 0 && static_cast<std::size_t>(at) < declaredWith && !filled[at]) {
+            filled[at]   = true;
+            positions[k] = at;
+        }
+    }
+    return positions;
+}
+
 /// Whether the signature declares any `var` parameter (ordinary or `with`).
 inline bool hasVarParameter(const FunctionType &signature) {
     for (std::size_t i = 0; i < signature.withTypesCount(); ++i) {

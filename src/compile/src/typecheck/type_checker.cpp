@@ -92,6 +92,7 @@
 #include "field_tags.h"
 #include "generic_function_value.h"
 #include "generics.h"
+#include "instance_request.h"
 #include "instantiation.h"
 #include "loop_types.h"
 #include "name_lookup.h"
@@ -2150,120 +2151,6 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// The two extra identity fields of a template written inside a body: the identity of its
-    /// declaration node, and the key of the instance whose body it is written in (empty when that
-    /// body is not an instance). A module's top-level template has neither.
-    void instanceIdentityFields(
-        const camel::compile::Template *tmpl, std::string &declarationIdentity,
-        std::string &enclosingInstance) {
-        if (tmpl == nullptr) {
-            return;
-        }
-        // The instance is the one whose copy is that body: the record of the copy the walk is in,
-        // when the declaration's enclosing body is a copy, or the record of the copy of a body the
-        // declaration tree names, when the walk is in it.
-        const gct::Tree *funcTree = tmpl->func != nullptr ? gct::Tree::of(tmpl->func) : nullptr;
-        if (funcTree == nullptr) {
-            return;
-        }
-        const gct::Node *declaringBody = funcTree->enclosingFunctionOf(tmpl->func);
-        if (declaringBody == nullptr) {
-            return;
-        }
-        declarationIdentity = std::to_string(funcTree->idOf(tmpl->func));
-        const InstanceRecord *ownBody =
-            generics->table.findByBody(funcTree, funcTree->idOf(declaringBody));
-        if (ownBody != nullptr && ownBody->body == declaringBody) {
-            enclosingInstance = ownBody->key.text;
-            return;
-        }
-        for (auto frame = constasFrames_.rbegin(); frame != constasFrames_.rend(); ++frame) {
-            if (frame->function == nullptr) {
-                continue;
-            }
-            const gct::Tree *frameTree = gct::Tree::of(frame->function);
-            if (frameTree == nullptr) {
-                continue;
-            }
-            const InstanceRecord *enclosing =
-                generics->table.findByBody(frameTree, frameTree->idOf(frame->function));
-            if (enclosing != nullptr && enclosing->body == frame->function &&
-                enclosing->tmpl != nullptr && enclosing->tmpl->func == declaringBody) {
-                enclosingInstance = enclosing->key.text;
-                return;
-            }
-        }
-    }
-
-    /// The identity text of the module that declares `tmpl`: the instance key and the rest guard
-    /// name the declaration by it, not by the module's short name.
-    static std::string declaringModuleIdentityOf(const camel::compile::Template *tmpl) {
-        return tmpl->module->context() != nullptr
-                   ? tmpl->module->context()->moduleIdentity(*tmpl->module)
-                   : tmpl->module->name();
-    }
-
-    /// One `constas` parameter of an instance: the compile-time value the call fixes and the
-    /// integer extent an extent-valued parameter reads from it, recorded the same way for an
-    /// ordinary call and a rest expansion.
-    static void noteConstasValue(
-        const std::string &name, const camel::core::data::data_ptr_t &value,
-        std::map<std::string, camel::core::data::data_ptr_t> &constas,
-        camel::core::type::ExtentValues &extents) {
-        if (auto integer =
-                std::dynamic_pointer_cast<camel::core::data::PrimaryData<int64_t>>(value)) {
-            extents[name] = integer->data();
-        } else if (
-            auto integer =
-                std::dynamic_pointer_cast<camel::core::data::PrimaryData<int32_t>>(value)) {
-            extents[name] = static_cast<int64_t>(integer->data());
-        }
-        constas.emplace(name, value);
-    }
-
-    /// The instance key one use asks for: the declaring module's identity, the template's
-    /// qualified name, signature, overload and outer bindings, the call's bindings and constas,
-    /// and the declaration and enclosing instance of a template written in a body; a rest
-    /// expansion adds the expanded argument type table (`expandedArgs`).
-    InstanceKey instanceKeyAtUse(
-        const std::string &declaringModule, const camel::compile::Template *tmpl,
-        const camel::core::type::type_bindings_t &fullBindings,
-        const std::map<std::string, camel::core::data::data_ptr_t> &constas,
-        const std::vector<std::string> *expandedArgs = nullptr) {
-        std::string declarationIdentity;
-        std::string enclosingInstance;
-        instanceIdentityFields(tmpl, declarationIdentity, enclosingInstance);
-        return camel::compile::typecheck::instanceKeyOf(
-            declaringModule,
-            tmpl->qualifiedName,
-            tmpl->funcType,
-            tmpl->overload,
-            tmpl->outerBindings,
-            fullBindings,
-            &constas,
-            declarationIdentity,
-            enclosingInstance,
-            expandedArgs);
-    }
-
-    /// Ask the candidate source for the checked copy of one instance, under the checker's walk
-    /// scope, request origin and catch. The ordinary instance (built from the declaration's
-    /// signature and the call's bindings) and the rest expansion (built from the open call
-    /// signature) differ only in `request`; a throw answers no copy, and the caller decides what
-    /// that leaves unrecorded.
-    template <typename Request>
-    gct::node_ptr_t requestCheckedInstance(
-        const camel::compile::Template *tmpl, const std::string &guardKey,
-        gct::TypedBodySource *source, Request &&request) {
-        try {
-            InstanceRequestScope requestScope(InstanceRequestOrigin::Checker);
-            InstanceWalkScope walkScope(guardKey, tmpl);
-            return request(source);
-        } catch (...) {
-            return nullptr;
-        }
-    }
-
     /// A rest/with-rest call selected by the resolver: one call expansion is one instance -- the
     /// declaration body under the concrete argument types -- so the checker asks the instance
     /// table for its checked copy, the same copy the builder builds inline at the call; the key
@@ -2277,73 +2164,24 @@ struct TypeChecker::Impl {
         const camel::compile::Template *tmpl,
         const camel::core::type::type_bindings_t &resolvedBindings,
         const std::vector<std::pair<std::string, camel::core::type::Type *>> &genericOverrides) {
-        if ((candidate.form != Candidate::Form::CamelGeneric &&
-             candidate.form != Candidate::Form::CamelFunction) ||
-            candidate.native || candidate.decorated) {
+        if (!restRequestEligible(site, resolution, candidate, tmpl, tree)) {
             return;
         }
-        if (site.node == nullptr || tree.isPipe(site.node) || site.whenOwner != nullptr) {
-            return;
-        }
-        if (resolution.stage != 0 || resolution.initialAdapted) {
-            return;
-        }
-        if (!tmpl->outerBindings.empty()) {
-            return;
-        }
-        if (tmpl->func == nullptr || tmpl->funcType == nullptr || tmpl->module == nullptr ||
-            candidate.signature == nullptr) {
-            return;
-        }
-        const camel::core::type::FunctionType *signature    = tmpl->funcType;
-        const camel::core::type::FunctionType *fitSignature = candidate.signature;
-        const bool signatureRest = signature->hasRest() || signature->hasWithRest();
-        const bool fitRest       = fitSignature->hasRest() || fitSignature->hasWithRest();
-        if (!signatureRest || !fitRest || (signature->hasRest() && signature->hasWithRest())) {
-            return;
-        }
-        if (signature->withConstasCount() != 0 || fitSignature->withConstasCount() != 0) {
-            return;
-        }
-        for (const auto &[name, bound] : resolution.instanceBindings) {
-            (void)bound;
-            if (name.starts_with("$resources:")) {
-                return;
-            }
-        }
+        const camel::core::type::FunctionType *signature = tmpl->funcType;
         const BindingPlan plan = planBinding(site, resolution.candidates);
         BoundArguments bound;
         if (!completeForCandidate(plan, site, candidate, bound, false)) {
             return;
         }
-        const size_t withCount = signature->withTypesCount();
-        const size_t normCount = signature->normTypesCount();
-        const bool withPack    = signature->hasWithRest();
-        const bool hasRest     = signature->hasRest();
-        const size_t fixedWith = withPack ? (withCount > 0 ? withCount - 1 : 0) : withCount;
-        const size_t fixedOrdinary =
-            withPack ? normCount : (hasRest && normCount > 0 ? normCount - 1 : normCount);
-        if (bound.withArgs.size() < fixedWith || bound.normArgs.size() < fixedOrdinary) {
+        const RestPacks packs = restPacksOf(signature, bound.withArgs, bound.normArgs);
+        if (bound.withArgs.size() < packs.fixedWith ||
+            bound.normArgs.size() < packs.fixedOrdinary) {
             return;
         }
         std::map<std::string, camel::core::data::data_ptr_t> constas;
         camel::core::type::ExtentValues extents;
-        for (const uint16_t index : signature->constasIndices()) {
-            const std::string name(signature->argNameAt(index));
-            if (index < withCount) {
-                return;
-            }
-            const size_t position = index - withCount;
-            if (name.empty() || position >= bound.normArgs.size()) {
-                return;
-            }
-            const ArgView &argument = bound.normArgs[position];
-            // A `constas` argument is a literal the call wrote or a value the walk holds for a
-            // `constas` parameter the body passes on by name.
-            if (!argument.value.known || argument.value.value == nullptr) {
-                return;
-            }
-            noteConstasValue(name, argument.value.value, constas, extents);
+        if (!restConstasValues(signature, bound.normArgs, constas, extents)) {
+            return;
         }
         const camel::core::type::type_bindings_t fullBindings = resolvedBindings;
         camel::core::type::FunctionType *instanceType =
@@ -2351,51 +2189,27 @@ struct TypeChecker::Impl {
         if (instanceType == nullptr) {
             return;
         }
-        instanceType   = withConcreteGenericValueParameters(instanceType, genericOverrides);
-        Type *exitType = resolution.resultType;
-        if (exitType == nullptr || !isConcrete(exitType)) {
-            exitType = instanceType->hasExitType() && isConcrete(instanceType->exitType())
-                           ? instanceType->exitType()
-                           : nullptr;
-        }
+        instanceType = withConcreteGenericValueParameters(instanceType, genericOverrides);
         // A declaration that writes no result type (`tree_map`'s match over its shape) states it
         // by its body at the call: the walk below reads it from the body the call expands, and
         // the result is recorded on the call once the walk is done. A result the declaration
         // does write but the instance still leaves open is not guessed here.
-        const bool exitFromBody = exitType == nullptr && !signature->hasExitType();
-        if (exitType == nullptr && !exitFromBody) {
+        const RestExit exit = restExitOf(resolution.resultType, instanceType, signature);
+        if (exit.type == nullptr && !exit.fromBody) {
             return;
-        }
-        // The arguments the pack takes, in argument order: the expanded argument type table of
-        // the instance. A pack's members are the arguments from its position on; the other
-        // parameter list has no pack and none are taken from it.
-        std::vector<Type *> withPackTypes;
-        std::vector<Type *> restPackTypes;
-        if (withPack) {
-            for (size_t k = fixedWith; k < bound.withArgs.size(); ++k) {
-                withPackTypes.push_back(bound.withArgs[k].type);
-            }
-        }
-        if (hasRest) {
-            for (size_t k = fixedOrdinary; k < bound.normArgs.size(); ++k) {
-                restPackTypes.push_back(bound.normArgs[k].type);
-            }
         }
         camel::core::type::OpenFunctionType *synthetic = restCallSignature(
             signature,
             fullBindings,
             extents,
-            withPackTypes,
-            restPackTypes,
+            packs.withTypes,
+            packs.restTypes,
             constas,
-            exitType);
+            exit.type);
         if (synthetic == nullptr) {
             return;
         }
-        std::vector<std::string> expandedArgs;
-        for (Type *type : withPack ? withPackTypes : restPackTypes) {
-            expandedArgs.push_back(camel::core::type::typeIdentityText(type));
-        }
+        const std::vector<std::string> expandedArgs = expandedArgumentTypes(packs.expanded());
         gct::Tree *owner             = gct::Tree::of(tmpl->func);
         gct::TypedBodySource *source = owner != nullptr ? owner->typedBodySource() : nullptr;
         if (source == nullptr) {
@@ -2404,14 +2218,18 @@ struct TypeChecker::Impl {
         const std::string declaringModule = declaringModuleIdentityOf(tmpl);
         // The expansion is the instance the builder builds: the same key, the expanded argument
         // type table included, so both sides find the one checked copy.
-        const InstanceKey instanceKey =
-            instanceKeyAtUse(declaringModule, tmpl, fullBindings, constas, &expandedArgs);
+        const InstanceKey instanceKey = instanceKeyAtUse(
+            declaringModule,
+            tmpl,
+            fullBindings,
+            constas,
+            generics != nullptr ? &generics->table : nullptr,
+            constasFrames_,
+            &expandedArgs);
         // The guard names the declaration, its overload and the call's expanded signature: the
         // signature is the call's concrete type, so it is the identity text, where two modules'
         // same-named types are two signatures.
-        const std::string guardKey = "rest:" + declaringModule + ":" + tmpl->qualifiedName + "#" +
-                                     tmpl->overload + ":" +
-                                     camel::core::type::typeIdentityText(signature);
+        const std::string guardKey = restGuardKeyOf(declaringModule, tmpl, signature);
         if (!canWalkInstance(guardKey, tmpl)) {
             return;
         }
@@ -2432,80 +2250,11 @@ struct TypeChecker::Impl {
         // expansion was checked into carries it, and the call records it here.
         const InstanceRecord *record =
             generics != nullptr ? generics->table.find(instanceKey.text) : nullptr;
-        Type *inferredExit = exitFromBody && record != nullptr ? record->resultType : nullptr;
+        Type *inferredExit = exit.fromBody && record != nullptr ? record->resultType : nullptr;
         if (inferredExit != nullptr) {
             recordType(site.node, inferredExit);
             recordPending(site.node, false);
         }
-    }
-
-    /// The checker's side of an instance: for a selected, fully bound generic function call,
-    /// compute the same key the builder will use and check the instance body here. Anything
-    /// outside the narrow coverage -- `with` or rest parameters, a non-literal `constas`, a
-    /// `when` guard, a template declared inside another instance, a nested or repeated instance
-    /// walk, a static expansion, a condition or a rule's trial body -- is left for the builder,
-    /// and the skip counts why. Those forms are not guessed here: the builder requests the
-    /// instance once it decides the instance exists, and that request carries the checker's
-    /// capture walk.
-    /// A stream parameter is covered: the instance's concrete argument type states it, and the
-    /// capture rule reads that stream type like any other.
-    /// The secondary location a diagnostic raised in an instance body carries: the instance's
-    /// name and arguments, at the call that asked for it. The builder writes this beside errors
-    /// its own instance walk reports; the checker writes it when its selection walk is the one
-    /// that reports a capture error in the body, so the error keeps the same location.
-    std::string instanceDiagnosticLabel(
-        const camel::compile::Template *tmpl, const InstanceKey &key,
-        const type_bindings_t &bindings,
-        const std::map<std::string, camel::core::data::data_ptr_t> &constas) const {
-        const auto joined = [](const std::vector<std::string> &parts) {
-            std::string text;
-            for (const std::string &part : parts) {
-                text += (text.empty() ? "" : ", ") + part;
-            }
-            return text;
-        };
-        // The instance's name in the report is the printed spelling of its arguments, not the
-        // identity texts its key is made from: a reader is shown `show<P>`, not the key's
-        // `show<@entry/left.cml::P>`.
-        std::vector<std::string> types;
-        camel::compile::typecheck::instanceDisplayArgumentsOf(tmpl->outerBindings, bindings, types);
-        types.insert(types.end(), key.constArgs.begin(), key.constArgs.end());
-        const std::string instanceName = tmpl->name + "<" + joined(types) + ">";
-        std::string bindingsText;
-        for (const auto &[name, bound] : bindings) {
-            if (bound == nullptr ||
-                camel::core::type::findTypeBinding(tmpl->outerBindings, name) != nullptr ||
-                name.rfind("$value:", 0) == 0 || name.rfind("$valuekey:", 0) == 0) {
-                continue;
-            }
-            bindingsText += (bindingsText.empty() ? "" : ", ") + name + " = " + bound->toString();
-        }
-        std::string constasText;
-        if (tmpl->funcType != nullptr) {
-            const size_t withParams = tmpl->funcType->withTypesCount();
-            for (size_t i = 0; i < withParams + tmpl->funcType->normTypesCount(); ++i) {
-                if (i < withParams ? !tmpl->funcType->withIsConstasAt(i)
-                                   : !tmpl->funcType->normIsConstasAt(i - withParams)) {
-                    continue;
-                }
-                const std::string name(tmpl->funcType->argNameAt(i));
-                const auto found = constas.find(name);
-                if (found == constas.end()) {
-                    continue;
-                }
-                constasText += (constasText.empty() ? "" : ", ") + name + " = " +
-                               camel::compile::typecheck::constasTextOf(found->second);
-            }
-        }
-        const std::string instanceArguments = bindingsText.empty() ? constasText
-                                              : constasText.empty()
-                                                  ? bindingsText
-                                                  : bindingsText + ", " + constasText;
-        return std::format(
-            "in the instance '{}' of the generic function '{}' with {}, instantiated by the call",
-            instanceName,
-            tmpl->name,
-            instanceArguments);
     }
 
     /// The compile-time callable a `with` parameter of a call receives: a generic template (or a
@@ -2517,42 +2266,6 @@ struct TypeChecker::Impl {
         std::string identity;
         std::vector<camel::core::type::Type *> boundTypes;
     };
-
-    /// Where each written `with` argument of the call is bound in the declaration: by the name
-    /// it writes, or the next free parameter when it writes none.
-    std::vector<int> withArgumentPositions(
-        const UseSite &site, const camel::core::type::FunctionType *declared) const {
-        std::vector<int> positions(site.withArgs.size(), -1);
-        if (declared == nullptr) {
-            return positions;
-        }
-        const size_t declaredWith = declared->withTypesCount();
-        std::vector<bool> filled(declaredWith, false);
-        size_t next = 0;
-        for (size_t k = 0; k < site.withArgs.size(); ++k) {
-            int at = -1;
-            if (site.withArgs[k].name.has_value()) {
-                for (size_t j = 0; j < declaredWith; ++j) {
-                    if (declared->argNameAt(j) == *site.withArgs[k].name) {
-                        at = static_cast<int>(j);
-                        break;
-                    }
-                }
-            } else {
-                while (next < declaredWith && filled[next]) {
-                    ++next;
-                }
-                if (next < declaredWith) {
-                    at = static_cast<int>(next);
-                }
-            }
-            if (at >= 0 && static_cast<size_t>(at) < declaredWith && !filled[at]) {
-                filled[at]   = true;
-                positions[k] = at;
-            }
-        }
-        return positions;
-    }
 
     /// The declaration identity a callable `with` argument names: a generic template's module
     /// identity and qualified name, or an overload group's module identity and group name, the
@@ -2664,58 +2377,17 @@ struct TypeChecker::Impl {
         return false;
     }
 
-    /// The type variables a template declares, in the order the resolver's type bindings follow:
-    /// the head parameters, then the variables its signature writes.
-    std::vector<std::string> templateTypeVariableNames(
-        const Candidate &candidate, const camel::compile::Template *tmpl) const {
-        std::vector<std::string> names = candidate.headParams;
-        if (tmpl != nullptr && tmpl->funcType != nullptr) {
-            std::vector<std::string> fromSignature;
-            camel::compile::gct::collectTypeVarsWithoutPlaceholders(tmpl->funcType, fromSignature);
-            for (const std::string &name : fromSignature) {
-                if (std::find(names.begin(), names.end(), name) == names.end()) {
-                    names.push_back(name);
-                }
-            }
-        }
-        return names;
-    }
-
-    /// Inserts a type binding where the graph builder binds it while it walks the parameters (the
-    /// `with` parameters, then the ordinary ones; a pattern's variables in the order the pattern
-    /// writes them): the instance key reads the bindings in that order, so the checker's key and
-    /// the builder's key carry the same argument list.
-    void insertTypeBindingInDeclarationOrder(
-        camel::core::type::type_bindings_t &bindings, camel::core::type::FunctionType *signature,
-        const std::string &name, camel::core::type::Type *type) const {
-        std::vector<std::string> order;
-        const size_t withCount = signature->withTypesCount();
-        for (size_t i = 0; i < withCount + signature->normTypesCount(); ++i) {
-            camel::core::type::Type *pattern =
-                i < withCount ? signature->withTypeAt(i) : signature->normTypeAt(i - withCount);
-            std::vector<std::string> vars;
-            camel::compile::gct::collectTypeVarsWithoutPlaceholders(pattern, vars);
-            for (const std::string &var : vars) {
-                if (std::find(order.begin(), order.end(), var) == order.end()) {
-                    order.push_back(var);
-                }
-            }
-        }
-        const auto at = std::find(order.begin(), order.end(), name);
-        if (at == order.end()) {
-            bindings.emplace_back(name, type);
-            return;
-        }
-        for (auto it = bindings.begin(); it != bindings.end(); ++it) {
-            const auto other = std::find(order.begin(), order.end(), it->first);
-            if (other != order.end() && other > at) {
-                bindings.insert(it, std::make_pair(name, type));
-                return;
-            }
-        }
-        bindings.emplace_back(name, type);
-    }
-
+    /// The checker's side of an instance: for a selected, fully bound generic function call,
+    /// compute the same key the builder will use and check the instance body here. Anything
+    /// outside the narrow coverage -- `with` or rest parameters, a non-literal `constas`, a
+    /// `when` guard, a template declared inside another instance, a nested or repeated instance
+    /// walk, a static expansion, a condition or a rule's trial body -- is left for the builder,
+    /// and the skip counts why. Those forms are not guessed here: the builder requests the
+    /// instance once it decides the instance exists, and that request carries the checker's
+    /// capture walk.
+    /// A stream parameter is covered: the instance's concrete argument type states it, and the
+    /// capture rule reads that stream type like any other.
+    ///
     void requestInstanceAtUse(const UseSite &site, const Resolution &resolution) {
         if (site.kind != UseSiteKind::Call && site.kind != UseSiteKind::Value &&
             site.kind != UseSiteKind::ExplicitTypeApplication &&
@@ -2736,9 +2408,8 @@ struct TypeChecker::Impl {
             // type-checked instance.
             return;
         }
-        const bool restCall = candidate->restParams || candidate->withRest ||
-                              (tmpl->funcType != nullptr &&
-                               (tmpl->funcType->hasRest() || tmpl->funcType->hasWithRest()));
+        const bool restCall =
+            candidate->restParams || candidate->withRest || hasRestShape(tmpl->funcType);
         camel::core::type::type_bindings_t fullBindings = resolution.instanceBindings;
         // Where each written `with` argument of the call is bound in the declaration.
         std::vector<int> withPosition;
@@ -3038,26 +2709,13 @@ struct TypeChecker::Impl {
         if (site.node == nullptr) {
             return;
         }
-        if ((candidate->form != Candidate::Form::CamelGeneric &&
-             candidate->form != Candidate::Form::CamelFunction) ||
-            candidate->native || candidate->decorated) {
+        if (!instanceCandidateCheckable(*candidate, tmpl)) {
             return;
         }
-        if (tmpl->func == nullptr || tmpl->funcType == nullptr || tmpl->module == nullptr ||
-            candidate->signature == nullptr) {
+        const camel::core::type::FunctionType *signature = tmpl->funcType;
+        if (hasRestShape(signature) || hasRestShape(candidate->signature) ||
+            bindsInstanceResources(resolution.instanceBindings)) {
             return;
-        }
-        const camel::core::type::FunctionType *signature    = tmpl->funcType;
-        const camel::core::type::FunctionType *fitSignature = candidate->signature;
-        if (signature->hasWithRest() || signature->hasRest() || fitSignature->hasWithRest() ||
-            fitSignature->hasRest()) {
-            return;
-        }
-        for (const auto &[name, bound] : resolution.instanceBindings) {
-            (void)bound;
-            if (name.starts_with("$resources:")) {
-                return;
-            }
         }
         std::map<std::string, camel::core::data::data_ptr_t> constas;
         camel::core::type::ExtentValues extents;
@@ -3077,26 +2735,7 @@ struct TypeChecker::Impl {
         // builder calls the same helper on the same declared signature, so the checked copy and
         // the graph see one signature for one instance.
         instanceType = withConcreteGenericValueParameters(instanceType, genericParameterOverrides);
-        // The parameters must be concrete before the body can be checked; the result type may
-        // still be a `typeof` placeholder, a `match type` waiting for a value, or a result the
-        // body is the one to settle. `instanceFunction` computes it from the checked copy.
-        const auto parametersConcrete = [](camel::core::type::FunctionType *type) {
-            if (type == nullptr) {
-                return false;
-            }
-            for (size_t i = 0; i < type->withTypesCount(); ++i) {
-                if (!isConcrete(type->withTypeAt(i))) {
-                    return false;
-                }
-            }
-            for (size_t i = 0; i < type->normTypesCount(); ++i) {
-                if (!isConcrete(type->normTypeAt(i))) {
-                    return false;
-                }
-            }
-            return true;
-        };
-        if (!parametersConcrete(instanceType)) {
+        if (!parametersAreConcrete(instanceType)) {
             return;
         }
         if (generics == nullptr) {
@@ -3106,7 +2745,13 @@ struct TypeChecker::Impl {
         // A template written inside a body is told apart by its declaration node and by the
         // instance whose body it is written in. A module's top-level template carries neither
         // field.
-        const InstanceKey key = instanceKeyAtUse(declaringModule, tmpl, fullBindings, constas);
+        const InstanceKey key = instanceKeyAtUse(
+            declaringModule,
+            tmpl,
+            fullBindings,
+            constas,
+            generics != nullptr ? &generics->table : nullptr,
+            constasFrames_);
         if (key.text.empty()) {
             return;
         }
