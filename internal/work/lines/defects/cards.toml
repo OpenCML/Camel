@@ -49,3 +49,8 @@ done = "两条转绿（修复），或按依据更新期望并规则 29 列原�
 id = "C-1216-1261"
 do = "T 上 4 页文档片段（map/filter/fold/take/find；expressions.cn.md:150、06_repetition.cn.md:30、09_streams.cn.md:75/84）编译抛 Camel Invariant Violation: 无诊断；5e575 绿、T 红。定位批 63 来源并修。"
 done = "4 页片段回绿、gate-static document snippets 0 红；不混 1259/1260；规则 29/30 若有；交回带读数。"
+
+[[card]]
+id = "C-1216-1266"
+do = "defects：jvp.cpp 两处（3009、5160 附近）用截断哈希（29/30 位）当提升图键、相同即复用不再比对 → 改完整内容键（父图、captureRebuilt、slotValues、dag 逐项；闭包用指纹全文），比较相等才复用；liftedCalleeOnce 键类型随之改。并掉两处方向相反的 URI 对照表成一张。"
+done = "无截断哈希当键；URI 对照表剩一张；transforms 各组点名计划全绿、图不变；规则 29/30；读数交回。"
