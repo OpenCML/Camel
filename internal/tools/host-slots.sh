@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fixed build and test slots on one host.
 #
-# A build takes one of four slots, a plan run one of three, and keeps it until it
+# A build takes one of four slots, a plan run one of five, and keeps it until it
 # ends. The slots are plain files under a directory, each held with `flock`: the
 # kernel releases a held lock when the last process that holds the descriptor dies,
 # so a killed run gives its slot back with no lease, no expiry and no reaper. That
@@ -66,12 +66,19 @@ kind_slots() {
 
 path_of() { echo "$slot_dir/$1-$2.lock"; }
 
+# The last slot index of a kind; camel-remote.ps1 ($buildSlotLast, $testSlotLast) hands out the same ones.
+last_slot_of() {
+    case "$1" in
+        test) echo 4 ;;
+        *) echo 3 ;;
+    esac
+}
+
 # Which slots of this kind are held now, one per line: "<index> <pid> <command>".
 held() {
     need_flock
     local k="$1" i f holder
-    for i in 0 1 2 3; do
-        [ "$k" = test ] && [ "$i" = 3 ] && continue
+    for i in $(seq 0 "$(last_slot_of "$k")"); do
         f=$(path_of "$k" "$i")
         [ -f "$f" ] || continue
         holder=$(flock -n "$f" -c 'echo free' 2>/dev/null || true)
@@ -182,19 +189,24 @@ install_writer_process() {
 # descriptor open (its shell, collect-out and the children this line is written from); that tree is
 # left out, so only the readings are named.
 install_reader_owners() {
-    local f="$1" entry target p cmd runner='' root='' runs='' others='' owners='' age
-    root=$(install_run_shell $$ 2>/dev/null) || root=''
-    if [ -z "$root" ]; then
+    local f="$1" entry target p cmd runner='' own='' root='' runs='' others='' owners='' age
+    # A process belongs to the run whose shell is the nearest above it. A run started below another run
+    # (this file's self-test, when a run carries it) is a run of its own, not part of the outer one.
+    own=$(install_run_shell $$ 2>/dev/null) || own=''
+    if [ -z "$own" ]; then
         root=$(install_ppid $$ 2>/dev/null) || root=''
     fi
     for entry in /proc/[0-9]*/fd/5; do
         target=$(readlink -- "$entry" 2>/dev/null) || continue
         [ "$target" = "$f" ] || continue
         p=${entry#/proc/}; p=${p%%/*}
+        runner=$(install_run_shell "$p") || runner=''
+        if [ -n "$own" ] && [ "$runner" = "$own" ]; then
+            continue
+        fi
         if [ -n "$root" ] && install_writer_process "$p" "$root"; then
             continue
         fi
-        runner=$(install_run_shell "$p") || runner=''
         if [ -n "$runner" ]; then
             case " $runs " in *" $runner "*) ;; *) runs="$runs $runner" ;; esac
         else
@@ -877,19 +889,27 @@ export CAMEL_PLAN_TARGET='test/plans/feat/probe.plan.toml'
 exec 5>>'$f'
 CAMEL_SLOT_DIR='$st_dir' bash '$0' install-lock shared 5 '$dir'
 : > '$st_dir/ready-e'
-sleep 5 5>&-
+sleep 40 5>&-
 EOF
     rm -f "$st_dir/ready-e"
     bash "$run_dir/run.sh" >/dev/null 2>&1 &
     reader=$!
-    while [ ! -e "$st_dir/ready-e" ] && [ "$waited" -lt 50 ]; do sleep 0.1; waited=$((waited + 1)); done
+    while [ ! -e "$st_dir/ready-e" ] && [ "$waited" -lt 300 ]; do sleep 0.1; waited=$((waited + 1)); done
     ( exec 5>>"$f"
       CAMEL_SLOT_DIR="$st_dir" bash "$0" install-lock exclusive 5 "$dir" 2>"$st_dir/writer-e.err"
       sleep 2 5>&- ) >/dev/null 2>&1 &
     writer=$!
-    sleep 2
-    grep -q "waiting for 1 reading(s) of $dir to finish: run 4242-00000000000000, plan test/plans/feat/probe.plan.toml, up [0-9]*s" "$st_dir/writer-e.err"
-    local rc=$?
+    # Read until the line is there: on a loaded host the writer may take seconds to say it, and the
+    # reader outlives the whole wait.
+    local rc=1
+    waited=0
+    while [ "$rc" != 0 ] && [ "$waited" -lt 300 ]; do
+        grep -qs "waiting for 1 reading(s) of $dir to finish: run 4242-00000000000000, plan test/plans/feat/probe.plan.toml, up [0-9]*s" "$st_dir/writer-e.err"
+        rc=$?
+        [ "$rc" = 0 ] || sleep 0.1
+        waited=$((waited + 1))
+    done
+    [ "$rc" = 0 ] || sed 's/^/  the writer said: /' "$st_dir/writer-e.err"
     kill "$reader" "$writer" 2>/dev/null
     [ "$rc" = 0 ]
 }

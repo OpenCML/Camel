@@ -247,7 +247,7 @@ descriptor inherited by a child appears under the child's pid; a process that ha
 can still have the file open. So a `fuser` listing answers "who could be holding this" and nothing
 else -- the authority is `/proc/locks`, and the slots print what a run holds on its own lines
 (`HOST_SLOTS_HELD=`, `HOST_BUILD_JOBS=`, `host-slots.sh status`). The host has one admission of each
-kind, the slots below: three build slots and three test slots, slot 0 of each kept for the merge seat.
+kind, the slots below: four build slots and five test slots, slot 0 of each kept for the merge seat.
 There is no per-case admission and no plan lock of its own.
 
 The gpu plans are in no other gate: the fast layer is `test/plans/smoke` plus `test/plans/feat`, and
@@ -374,18 +374,17 @@ every checkout and says so, rather than reading "I could not look" as "nothing i
 keeps a run that entered a checkout after the snapshot is not the reading but the per-checkout lock,
 which the removal takes again.
 
-## The host's slots: build and test, three of each
+## The host's slots: four for builds, five for tests
 
 `camel-remote.ps1` takes the slots, and `internal/tools/host-slots.sh status` says who holds them. A
-build or a plan run takes one of three slots
-of its kind and keeps it until it ends; a slot is a plain file under `$CAMEL_SLOT_DIR`
+build takes one of four slots and a plan run one of five and keeps it until it ends; a slot is a plain file under `$CAMEL_SLOT_DIR`
 (`$HOME/camel-slots`) held with `flock`, so the kernel releases it when the last process holding the
 descriptor dies -- a killed run gives its slot back with no lease, no expiry and no reaper. There is no
 daemon, and nothing to recover after a crash.
 
 Slot 0 of each kind is kept for the work that must not wait behind a lane: the merge seat, a
 promotion, a bisect step, a revert. Those ask for it with `-Reserved`;
-a lane asks without and is offered slots 1 and 2 only, so a lane run can never sit in front of the
+a lane asks without and is offered the other slots only, so a lane run can never sit in front of the
 work everyone else waits on. When every slot a caller may take is held, the caller waits, first come
 first served, and is served when one is let go.
 

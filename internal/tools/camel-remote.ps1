@@ -1352,6 +1352,11 @@ $readingKind = if ($Kind) { $Kind } else { 'lane' }
 $runName = New-CamelRunName
 # 1 for a run the caller declared may not queue behind a lane (see -Reserved).
 $reservedFlag = if ($Reserved) { 1 } else { 0 }
+# The last slot index of each kind (0 is the reserved one): four build slots, five test slots. A plan
+# run spends most of its time on a few long cases and uses about five cores on average, so four plan
+# runs of the lanes fit on the host at once. `host-slots.sh` (last_slot_of) reads the same numbers.
+$buildSlotLast = 3
+$testSlotLast = 4
 $leaveReservedFlag = if ($LeaveReservedSlot) { 1 } else { 0 }
 # The plan width limit for this run: sixteen for a promotion and for a run that carries an approval
 # (the daily slow layer, which has to fit the time cap), eight for every other run (a merge seat in
@@ -4615,7 +4620,7 @@ while :; do
     slot_taken=0
     if slot_may_take; then
         slot_try=`$slot_first
-        while [ "`$slot_try" -le 2 ]; do
+        while [ "`$slot_try" -le $testSlotLast ]; do
             exec 9>"`$slot_dir/test-`$slot_try.lock"
             if flock -n 9; then
                 [ -n "`${wait_notice_pid:-}" ] && wait_notice_end
@@ -7138,9 +7143,9 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
     slot_kind=`$1
     slot_fd=`$2
     first=`$(slot_first "`$slot_kind")
-    # Four build slots, three test slots; ``host-slots.sh status`` reads the same numbers.
-    last=2
-    [ "`$slot_kind" = build ] && last=3
+    # The last index of each kind; ``host-slots.sh`` (last_slot_of) reads the same numbers.
+    last=$testSlotLast
+    [ "`$slot_kind" = build ] && last=$buildSlotLast
     # The mark is placed BEFORE the first poll, so a reading that arrives after this line sees
     # a merger waiting; one that was already waiting sees it on its next round. It says "I am
     # waiting for one of these", and comes off the moment this run has one (``slot_priority_clear``
@@ -8077,7 +8082,7 @@ build_started_s=`$(date +%s)
     # The build scripts carry this descriptor into collect-out's stdio (CAMEL_INSTALL_LOCK_FD,
     # scripts/common.js#installLockStdio): collect-out locks it exclusive before replacing the install,
     # so the wait is for every reading the search above took shared. A compile check collects no
-    # install (`-CompileCheck`: its answer is the build), so it takes no lock on one and holds no
+    # install (``-CompileCheck``: its answer is the build), so it takes no lock on one and holds no
     # reader up while it compiles.
     if [ '$CompileCheck' != 'True' ]; then
         if build_install_lock=`$(bash "`$install_lock_tool" install-lock-path "`$build_install_dir" 2>/dev/null) && exec 5>>"`$build_install_lock"; then
