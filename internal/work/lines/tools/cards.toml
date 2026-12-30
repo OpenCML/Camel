@@ -1,0 +1,4 @@
+[[card]]
+id = "C-1216-1258"
+do = "411 前补今日慢层记录：干净树停 84e3abcefc，复制 20261230_223609_30912_6e17 目录到 test/results/fetched/；用 fsh-dev 9992b2ae49 的 daily-all --slow-run 该 run --slow-reds-script 其 slow-reds.mjs --no-profile，先 --no-land 再落。"
+done = "记录落 integration（或按决策者/合并位落）；红表行数与 reds.txt 58 行对上；与 12-29 记录比新增几条报清；原件未动；树净。"
