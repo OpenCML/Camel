@@ -730,7 +730,9 @@ const char *slotRowsRefusalOf(
 ///     installed their results there; a part of a packed call's value is a member read of it, its
 ///     own value at its own position; a join's terminal gate is full at the end of the segment
 ///     that hands the terminal out;
-///   * every slot the node at a position reads is a `Read` row (the check asks it is full);
+///   * every slot the node at a position reads is a `Read` row (the check asks it is full, and
+///     asks a read is answered for the values the rows place: a slot a row makes or moves a value
+///     into; a port, a repetition's state or item and a join's gate arrive from their construct);
 ///   * an install -- a call's formal argument, a branch arm's result, a closure's capture (a `Bind`
 ///     node's input), a member of a construction, the operand an in-place update takes -- is a
 ///     `Move` at the value's last use and a `Copy` before it; a constant argument is the one `Copy`
@@ -6458,13 +6460,24 @@ void planSlotRows(
                 same = sameRows(rows, other);
             }
             if (!same) {
-                // One segment holds the rows every path to a (position, scope) runs. Two paths
-                // that reach it with different rows would have one path's rows dropped, and the
-                // rows the other path does not run would stand in for it: the walk decides this
-                // position, and the table has no rows it can answer with.
-                plan.slotRowRefusal = "rows-path-disagree";
-                plan.slotRows.clear();
-                return;
+                // Every path runs a row whose scope is zero or the segment's own; a scope every
+                // path shares runs as well. What is left over is a row of a structure the paths
+                // disagree on, which no one segment can hold.
+                std::vector<uint32_t> common = contexts.front().chain;
+                for (size_t k = 1; k < contexts.size(); ++k) {
+                    const std::vector<uint32_t> &other = contexts[k].chain;
+                    common.erase(
+                        std::remove_if(
+                            common.begin(),
+                            common.end(),
+                            [&](uint32_t id) {
+                                return std::find(other.begin(), other.end(), id) == other.end();
+                            }),
+                        common.end());
+                }
+                Ctx shared{.chain = std::move(common), .only = false};
+                rows.clear();
+                rowsFor(position, shared, rows);
             }
             segments.emplace_back(scopes[i], std::move(rows));
         }

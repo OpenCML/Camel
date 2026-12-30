@@ -73,9 +73,10 @@ bool forkRecordAnsweredByItsArm(
 
 /// The static check of slot-ownership.cn.md §9: every source full, every target empty, the frame
 /// left with only the result, nothing asked for twice along any path the order takes, every read
-/// the graph's node makes answered by a row at its position, and the graph's result handed to the
-/// return site at its end. A straight range walks its positions in turn; a branch walks its head,
-/// each arm on its own copy of the state, and its merge, and the arms' states must agree there. A
+/// a node makes of a value whose slot the table places answered by a row at its position, and the
+/// graph's result handed to the return site at its end. A straight range walks its positions in
+/// turn; a branch walks its head, each arm on its own copy of the state, and its merge, and the
+/// arms' states must agree there. A
 /// row that belongs to one arm runs on that arm's path alone. A repetition stands wherever its
 /// first position falls: its round path is walked the same way from the round entry (a branch or
 /// a repetition in the round is read as the round reads it), the round must come back to the
@@ -567,6 +568,16 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
     // left a read out is asked here against the graph that reads it. Structural nodes write their
     // own rows (a repetition's node, a branch's pick, a port, a gate), and a value a repetition's
     // rows hand on or a construction the plan elided is not the node's to read at its position.
+    // The asks are about the values the table itself places: a slot some row fills (a Make, or a
+    // Move or Copy into it) is the table's to hand to the reader. A port arrives full from the
+    // frame, a repetition's state or item and a join's gate are placed by the construct that owns
+    // them; when no row fills their slot the table has put nothing there for a reader to miss.
+    std::vector<uint8_t> placed(static_cast<size_t>(widest) + 1, 0);
+    for (const SlotRow &row : rows) {
+        if (row.to.kind == SlotHolderKind::FrameSlot && row.to.index < placed.size()) {
+            placed[row.to.index] = 1;
+        }
+    }
     for (size_t position = 0; position < topo.size(); ++position) {
         if (position >= step.size() || step[position] != ExecStep::Node ||
             (position < elidedAt.size() && elidedAt[position] != 0)) {
@@ -597,7 +608,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                 continue;
             }
             const gc_data_idx_t slot = value < dataIndexByRef.size() ? dataIndexByRef[value] : 0;
-            if (slot <= 0) {
+            if (slot <= 0 || static_cast<size_t>(slot) >= placed.size() || placed[slot] == 0) {
                 continue;
             }
             bool found = false;
@@ -606,11 +617,18 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
                     continue;
                 }
                 for (uint32_t r = segment.begin; r < segment.end; ++r) {
-                    if (rows[r].from.kind == SlotHolderKind::FrameSlot &&
-                        rows[r].from.index == slot) {
-                        found = true;
-                        break;
+                    const SlotRow &row = rows[r];
+                    if (row.from.kind != SlotHolderKind::FrameSlot || row.from.index != slot) {
+                        continue;
                     }
+                    // A Drop after the node and a Make's source are not the row the node reads:
+                    // a Drop releases the slot and a Make builds from a scratch slot, so a table
+                    // that left the read out and kept its Drop has given the reader nothing.
+                    if (row.kind == SlotRowKind::Drop || row.kind == SlotRowKind::Make) {
+                        continue;
+                    }
+                    found = true;
+                    break;
                 }
                 if (found) {
                     break;
