@@ -365,3 +365,10 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-31T06:58+08:00 C-1216-1298 落地：批 68g 单条，落点 `b73b37c168`（合并树 `b2d3c2bd82bf`）
 - 1298 卡关；graph.h 收工（D-1231-54）。architecture 空位等堆回落先补 1254（1254 自 1298 落地后仍未做；当前堆 26.5/31.4=84%）。
+
+## 2026-12-31T07:05+08:00 1286 第 4 步（D-1231-54）：fact.cpp 删死支，退出名单；台账 78/4/1/18
+- 新尖 `ba6bc465d7`（一笔 `Give the fact store no value for a draft anchor`），树净、未推、未换底；仍等业主两文件。
+- 改：`fact.cpp#factKindOf` 的 `user.fact.*` compute 删 `dynamic_cast<const GraphDraft *>` 支，只问 `context->programOfRuntimeGraphForFacts(*anchors[0].graph)`，答空 `return std::nullopt`；草稿锚点在事实库=无值，事务路径（`fromDraft`→`localOnly`→本地 `evaluateQuery`）未动；注释（英文）：“A draft's facts are computed inside its transaction and never through the fact store, so a draft anchor has no value here: `programOf` answers null for it, a draft being held by no program.”；`git grep GraphDraft -- src/stdlib/rewrite/fact.cpp` = 0。
+- **台账**：files **78** / decode 4 / constructions 1 / residents **18**；新松弛 **2 files / 0 decode / +2 residents**（留 `split_loop_cut.cpp`、`draft_origin_identity.cpp` 等业主）；baseline 只删 fact.cpp 两条；`check.mjs` 原文 `files 78 member(s), constructions 1, decode 4` / `zero files ok: … lib/rewrite/fact.cpp …` / `ok: every member is on the list…`。
+- **读数**（run 065239_39192，`-Tier all`，Release，`-AllowStaleTool`）：10 份用户事实相关计划 468 例 pass 314 / fail 4 / skip 150；4 红全既有（`graph_read_facts.pure_function_reads_graph`、`program_facts.known_targets` 在 416 表；`graph_facts/rewrite_opt`、`rewrite_macro_simplify` slow 在 12-30 daily-all 表）；**在基 `f3f5e60c25` 上点名同 4 条同样全红、原文逐字相同** → 没有用例变红、无“其实有路径”证据、未恢复；台账两项 PASS、checks 4 项全 0。
+- 覆盖：树里 26 个含 fact 声明的 case 全被这 10 份计划走到；未跑（纯 parse/kernel facts/GPU）已列。merge-tree 对 `26fbbc7dd7` rc=0 树 `55e5d70d8414`。
