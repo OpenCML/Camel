@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 417,
-  "tip": "8e4fa65706a473cc8276833fd95ef848697ebe22",
+  "promotion": 419,
+  "tip": "5da094b7a64292feaff7d094c6c94dfdd1f83fc0",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/hosted.cpp (fvm) and 7 more changed)",
-    "note": "1688 entries of the fast layer declare more than one back end (5730 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1688,
-    "copies": 5730,
+    "why": "all (because src/compile/include/camel/compile/gct/typed_tree.h (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_rest.cpp (shared), src/compile/src/typecheck/generic_function_value.h (shared), src/compile/src/typecheck/type_checker.cpp (shared) changed)",
+    "note": "1690 entries of the fast layer declare more than one back end (5734 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1690,
+    "copies": 5734,
     "names": [
       "fvm",
       "inline_fvm",
@@ -586,15 +586,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 556,
-    "hash": "f47d89093908924b406c3b8d5d69263b9c2df261b78997beeda7bf5e91c7eab0"
+    "hash": "558fa8cf174d39bd2a4d70f0b0e1f50804a442af6a51daeb29fc08f4ebbb947f"
   },
   "jobs": 16,
-  "measured_at": "2026-12-30T22:25:09.046Z",
+  "measured_at": "2026-12-30T23:05:22.977Z",
   "readings": {
-    "total": 10915,
-    "pass": 10791,
-    "fail": 36,
-    "red": 36,
+    "total": 10923,
+    "pass": 10798,
+    "fail": 37,
+    "red": 37,
     "not_run": 0,
     "skip": 60,
     "known": 28,
@@ -631,7 +631,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-31-promotion-416-reds.tsv",
+    "against": "2026-12-31-promotion-418-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -650,7 +650,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-31-promotion-417-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-31-promotion-419-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -658,7 +658,7 @@
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 416,
+    "against": 418,
     "new_reds": [],
     "no_longer_red": []
   },
@@ -674,21 +674,21 @@
   "compile": {
     "config": "Release",
     "exit": 0,
-    "seconds": 310
+    "seconds": 349
   },
-  "red_table": "internal/reports/2026-12-31-promotion-417-reds.tsv",
-  "red_table_rows": 36,
-  "durations_file": "internal/reports/2026-12-31-promotion-417-durations.tsv",
-  "durations_on": "record/promotion-417-8e4fa65706a4",
-  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-417-reds.tsv",
-  "cards_read_at": "8e4fa65706a473cc8276833fd95ef848697ebe22",
+  "red_table": "internal/reports/2026-12-31-promotion-419-reds.tsv",
+  "red_table_rows": 37,
+  "durations_file": "internal/reports/2026-12-31-promotion-419-durations.tsv",
+  "durations_on": "record/promotion-419-5da094b7a642",
+  "next_promotion_compares_against": "internal/reports/2026-12-31-promotion-419-reds.tsv",
+  "cards_read_at": "5da094b7a64292feaff7d094c6c94dfdd1f83fc0",
   "cards_at_publish": {
-    "read_at": "8e4fa65706a473cc8276833fd95ef848697ebe22",
+    "read_at": "5da094b7a64292feaff7d094c6c94dfdd1f83fc0",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "9bd62b2204679b612b4c78f20c051be445a61a41",
-  "pushed_develop_sha": "8e4fa65706a473cc8276833fd95ef848697ebe22",
+  "develop_before": "35d9b1b88fc16ff6366622d77ffec0aeda9cd199",
+  "pushed_develop_sha": "5da094b7a64292feaff7d094c6c94dfdd1f83fc0",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
