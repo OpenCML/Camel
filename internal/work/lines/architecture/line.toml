@@ -3,5 +3,5 @@ kind  = "standing"
 seats = 4
 rank  = 4
 done  = ["每个概念只有一份实现", "依赖只从上层指向下层"]
-next  = "四席并行：① 拆影响最广的头文件（header-split.cn.md）；② 区域级足迹、交换、已知终止，再做规则里写循环；③ 一个单位一个建图器；④ 求导入口切库版本与 std::opt 换 Camel 写的版本。③④ 的零构建清单到了再开工"
+next  = "四席：① 拆头文件（header-split.cn.md）② 区域级足迹与规则里写循环 ③ 一个单位一个建图器 ④ 求导与 std::opt 切到 Camel 写的版本；③④ 等清单"
 pause = ""
