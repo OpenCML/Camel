@@ -69,3 +69,8 @@ done = "逐条归因分档（平台差异或真回归、4 条信号先查）；�
 id = "C-1216-1269"
 do = "1225 余步：动捕获 lifted 闭包链结果绑成 BIND(code_dirs over (captures,directions))（jvp lift，1177 路，1196 同处）+ split 源闭包按 (values,directions) 对半；四后端 d=2、快层 NEW 0。"
 done = "四后端 d=2/逐行一致；新建/改动用例与规则 29（含 1225 交回列出的 28+4 待改）；-Changed 对届时表 NEW 0；规则 30；树净/底/尖/merge-tree。从 fecc22864d 或 T 起。"
+
+[[card]]
+id = "C-1216-1272"
+do = "gpu.tiles_transfer/tree_expansion_autodiff_and_device_update 红：grad(loss) 宏求值 MacroEvaluationFailed，GATE 80 无等待；12-29 绿、84e3 已红，候选 c76031154f/b4ceb2497d/3c356c81a9；先二分再按回归修（或按 1177 类写预期）。"
+done = "定位引入提交并修（或给出预期变化依据、规则 29）；点名 gpu.tiles_transfer 绿；-Changed NEW 0；树净/底/尖/merge-tree。"
