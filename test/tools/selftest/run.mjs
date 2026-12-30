@@ -1906,7 +1906,7 @@ if (!rerunRunName || !twiceRunName) {
             problems.push('re-run: a case that timed out at both bounds is not recorded as one')
         }
         const rerunSummary = summaryOf(rerunRunName)
-        if (rerunSummary.rerun !== 2 || rerunSummary.rerunPassed !== 2) {
+        if (rerunSummary.rerun !== 3 || rerunSummary.rerunPassed !== 3) {
             problems.push(
                 `re-run: summary.json records ${rerunSummary.rerun} re-run(s), ${rerunSummary.rerunPassed} passed`
             )
