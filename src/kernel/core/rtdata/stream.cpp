@@ -55,6 +55,11 @@ Stream *Stream::createRegionAt(
             stream->construct_   = construct;
             stream->captures_    = captures;
             stream->captureType_ = captureType;
+            // The recipe holds its own reference to the captures it runs with, as it does to a
+            // sequence's source and a try's child: the maker keeps its base, and
+            // `releaseReferences` gives this one back when the recipe is gone. A recipe copied with
+            // `clone` takes its own reference the same way.
+            stream->retainChild(captures, captureType);
             // The recipe names the program it runs in: the stream is an explicit root of it while
             // the recipe is a value, and lets go in `finalize`.
             rtdata::pinHeldProgram(program);
@@ -85,6 +90,9 @@ Stream *Stream::createJoinAt(
             stream->construct_   = construct;
             stream->captures_    = captures;
             stream->captureType_ = captureType;
+            // The recipe holds its own reference to the captures it runs with; see
+            // `createRegionAt`.
+            stream->retainChild(captures, captureType);
             // The recipe names the program it runs in: the stream is an explicit root of it while
             // the recipe is a value, and lets go in `finalize`.
             rtdata::pinHeldProgram(program);
@@ -250,11 +258,15 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
         copy->markRegionObject();
         allocator.noteRegionObject(copy, sizeof(Stream));
     }
-    // A copy of a recipe holds the same program, sequence or child; it takes its own root of the
-    // program and its own reference to the values.
+    // A copy of a recipe holds the same program, sequence, captures or child; it takes its own root
+    // of the program and its own reference to each value, as the recipe itself does: the copy must
+    // give back a reference of its own when it is released.
     rtdata::pinHeldProgram(program_);
     if (sequence_ != nullptr) {
         copy->retainChild(sequence_, sequenceType_);
+    }
+    if (captures_ != nullptr) {
+        copy->retainChild(captures_, captureType_);
     }
     if (child_ != nullptr) {
         copy->retainChild(child_);
@@ -273,6 +285,11 @@ void Stream::finalize() noexcept {
 void Stream::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
     if (sequence_ != nullptr) {
         rtdata::dropCountedReference(sequence_, queue);
+    }
+    // A region's or join's recipe holds the values the construct read from outside it, and the
+    // factory took its own reference to the tuple: the recipe gives that reference back here.
+    if (captures_ != nullptr) {
+        rtdata::dropCountedReference(captures_, queue);
     }
     if (child_ != nullptr) {
         rtdata::dropCountedReference(child_, queue);

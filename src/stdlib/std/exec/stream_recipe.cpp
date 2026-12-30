@@ -291,6 +291,12 @@ void writeRegionRecipe(
                 captures,
                 captureType,
                 camel::core::mm::autoSpace())));
+    // The recipe holds its own reference to the captures; the maker's own count on the tuple is
+    // given back here, as a container's write gives back the maker's count on what it stores. What
+    // is left after this is the recipe's reference, the one its release gives back.
+    if (captures != nullptr) {
+        captures->releaseCount();
+    }
     // The rows laid at the construct's position give back what a round held a value for. They are
     // about this value -- the recipe just written into the slot -- so they run here, where it
     // exists, and not where the construct leaves (`applyRefEntriesForLoopExit` skips a delivering
@@ -403,6 +409,11 @@ void writeJoinRecipe(
                 captures,
                 captureType,
                 camel::core::mm::autoSpace())));
+    // The maker's count on the captures goes back here; the recipe's own reference is the one the
+    // join's release gives back. See `writeRegionRecipe`.
+    if (captures != nullptr) {
+        captures->releaseCount();
+    }
 
     camel::runtime::applyRefEntriesForDeliveredValue(
         plan,

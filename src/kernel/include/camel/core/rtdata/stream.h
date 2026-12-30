@@ -122,8 +122,10 @@ class Stream : public rtdata::Object {
 
     /// A recipe for the producer `construct` of the graph `graph` in its version `program`, holding
     /// the values captured out of the construct's body as the tuple `captures` of the layout
-    /// `captureType`. The values were already computed; nothing here executes `graph`. The factory
-    /// entry with the caller's site.
+    /// `captureType`. The values were already computed; nothing here executes `graph`. The recipe
+    /// holds its own reference to `captures` (as it does to a sequence's source), so the caller
+    /// keeps the maker's own count and gives it back; the recipe gives its reference back when it
+    /// is released. The factory entry with the caller's site.
     static Stream *createRegionAt(
         const std::source_location &site, const camel::runtime::Program *program,
         camel::runtime::GraphId graph, uint32_t construct, Tuple *captures,
@@ -134,8 +136,9 @@ class Stream : public rtdata::Object {
         const std::source_location &site = std::source_location::current());
 
     /// A recipe for the join `construct` of the graph `graph` in its version `program`; the
-    /// values captured out of its segments are the tuple `captures` of `captureType`. The factory
-    /// entry with the caller's site.
+    /// values captured out of its segments are the tuple `captures` of `captureType`. The recipe
+    /// holds its own reference to `captures`, as `createRegion` does; the factory entry with the
+    /// caller's site.
     static Stream *createJoinAt(
         const std::source_location &site, const camel::runtime::Program *program,
         camel::runtime::GraphId graph, uint32_t construct, Tuple *captures,
