@@ -1149,9 +1149,13 @@ void Builder::functionInterfaceFacts(
         }
         const camel::compile::cache::UnitGraphEffect &effect = effects[index];
         const std::string resourceHex                        = hexOfBytes(effect.resources);
-        std::string line = "fn " + key +
-                           " resources=" + (resourceHex.empty() ? std::string("-") : resourceHex) +
-                           " arrange=" + (effect.freelyArranged ? "1" : "0");
+        std::string line =
+            "fn " + key + " resources=" + (resourceHex.empty() ? std::string("-") : resourceHex) +
+            " arrange=" + (effect.freelyArranged ? "1" : "0") +
+            " alias=" + (effect.result.empty() ? std::string("-") : hexOfBytes(effect.result)) +
+            " allocates=" +
+            (effect.allocates.empty() ? std::string("-") : hexOfBytes(effect.allocates)) +
+            " atomic=" + (effect.reachesAtomic ? "1" : "0");
         const camel::core::type::FunctionType *type = declaration->graph->funcType();
         if (type != nullptr && declaredExitMangles[index].empty() && type->hasExitType() &&
             type->exitType() != nullptr) {

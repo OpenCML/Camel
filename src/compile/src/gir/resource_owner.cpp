@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <format>
 #include <functional>
 #include <optional>
 #include <unordered_map>
@@ -199,6 +200,41 @@ runtime::ResourceOwner Builder::resourceOwner() {
         }
         const auto state = bodyStates_.find(builder);
         return state != bodyStates_.end() && state->second == BodyState::Open;
+    };
+
+    // A graph whose body a cache hit left unbuilt answers where its result comes from, what it
+    // allocates and whether it reaches an atomic region from the record, before its body is
+    // loaded: a caller reading it as fresh would drop a write through the result. A graph whose
+    // body is here (or being built) is read by walking it, never from the record of a body it no
+    // longer is. A hit's placeholder without recorded facts is the compiler's own defect: the
+    // record names every fact for every declared graph, and a record that does not is not a hit.
+    owner.bodyFacts =
+        [this, builderOf](const graph::Graph &graph) -> std::optional<runtime::GraphBodyFacts> {
+        DraftGraphBuilder *builder = builderOf(graph);
+        if (builder == nullptr) {
+            return std::nullopt;
+        }
+        // The record answers only for a graph whose body is not here: a graph the program built
+        // (or is building) from source is read by walking it, never from a record of what its
+        // body was in another run.
+        if (graph.view().nodes().begin() != graph.view().nodes().end()) {
+            return std::nullopt;
+        }
+        const auto &facts = effects().bodyFactsGraphs_;
+        if (const auto found = facts.find(builder); found != facts.end()) {
+            return found->second;
+        }
+        if (builder->isCachedPlaceholder()) {
+            reportInternalError(
+                nullptr,
+                std::format(
+                    "The cached graph '{}' of unit '{}' has no body and no recorded facts: a "
+                    "record that does not name a graph's result, allocation and atomic reach is "
+                    "not a hit.",
+                    builder->name(),
+                    builder->cachedPlaceholderUnit()));
+        }
+        return std::nullopt;
     };
 
     owner.moduleVariable = [this, builderOf](

@@ -169,10 +169,11 @@ std::string_view sourceWhyOf(camel::compile::cache::UnitCacheOutcome outcome) {
     }
 }
 
-/// The body-derived fact an importer's key carries for a unit it calls: whether each declared
-/// function graph can be arranged freely. The effects record carries that fact after a hit has
-/// restored the body's signatures; the imports fingerprint includes it so a caller whose graph
-/// depends on the answer cannot take a key built under another answer.
+/// The body-derived facts an importer's key carries for a unit it calls: whether each declared
+/// function graph can be arranged freely, where its result comes from, what it allocates and
+/// whether it reaches an atomic region. The effects record carries those facts after a hit has
+/// restored the body's signatures; the imports fingerprint includes them so a caller whose graph
+/// depends on an answer cannot take a key built under another answer.
 std::string
 arrangementFingerprintOf(const std::vector<camel::compile::cache::UnitGraphEffect> &effects) {
     std::vector<const camel::compile::cache::UnitGraphEffect *> ordered;
@@ -190,6 +191,16 @@ arrangementFingerprintOf(const std::vector<camel::compile::cache::UnitGraphEffec
         text += std::to_string(effect->localId);
         text += ':';
         text += effect->freelyArranged ? '1' : '0';
+        text += ':';
+        text += std::to_string(effect->result.size());
+        text += ':';
+        text += effect->result;
+        text += ':';
+        text += std::to_string(effect->allocates.size());
+        text += ':';
+        text += effect->allocates;
+        text += ':';
+        text += effect->reachesAtomic ? '1' : '0';
         text += ';';
     }
     return "arrange:sha256:" + camel::utils::sha256Hex(text);
@@ -399,6 +410,11 @@ struct PreparedGraphEffect {
     bool setExit                      = false;
     bool freelyArranged               = false;
     camel::core::type::Type *exitType = nullptr;
+    /// Where the graph's result comes from, what it allocates and whether it reaches an atomic
+    /// region, read from the record: the body facts a caller reads before the hit's body is
+    /// loaded. Every one of them must be there: a record that does not name them is not a hit, so
+    /// the unit compiles from its source instead of a caller guessing the facts.
+    runtime::GraphBodyFacts bodyFacts;
 };
 
 /// Checks the record's per-graph effects against the declarations a hit has now, and prepares what
@@ -451,6 +467,46 @@ bool prepareCachedGraphEffects(
         }
         const camel::core::type::FunctionType *base = graphs[i]->funcType();
         camel::core::type::FunctionType *candidate  = base->withResources(entry.resources);
+        // Where the graph's return value comes from and what it allocates (docs/design/evaluation/
+        // resources.cn.md 6), recorded by the body's build. A body graph has only two legitimate
+        // states without a body here: a hit, whose record names every fact below, and a native
+        // function, which a record never stands for. A record that does not name where the
+        // result comes from is not a hit: the body is compiled from its source, where the graph
+        // has one, rather than a caller reading the absence as fresh.
+        if (effect->result.empty()) {
+            why =
+                "the record does not say where graph " + std::to_string(i) + "'s result comes from";
+            return false;
+        }
+        if (!camel::compile::cache::decodeUnitGraphResult(
+                effect->result,
+                entry.bodyFacts.result,
+                detail)) {
+            why = "the result of graph " + std::to_string(i) + " cannot be read: " + detail;
+            return false;
+        }
+        if ((entry.bodyFacts.result.kind == camel::core::sem::ResultAlias::Kind::Same ||
+             entry.bodyFacts.result.kind == camel::core::sem::ResultAlias::Kind::View) &&
+            entry.bodyFacts.result.operand >= base->normTypesCount()) {
+            why = "the result of graph " + std::to_string(i) + " names norm operand " +
+                  std::to_string(entry.bodyFacts.result.operand) + ", which it does not have";
+            return false;
+        }
+        if (effect->allocates.empty()) {
+            why = "the record does not say what graph " + std::to_string(i) + " allocates";
+            return false;
+        }
+        if (!camel::compile::cache::decodeUnitGraphAllocates(
+                effect->allocates,
+                entry.bodyFacts.allocates,
+                detail)) {
+            why = "the allocation of graph " + std::to_string(i) + " cannot be read: " + detail;
+            return false;
+        }
+        // Whether the graph, or a function a direct call of it names, holds an atomic region: the
+        // `do atomic` block of a caller refuses the nested call by this fact, and a hit has to
+        // refuse it where the cold compile does.
+        entry.bodyFacts.reachesAtomic = effect->reachesAtomic;
         if (effect->exitTypeChanged) {
             if (effect->exitType.empty()) {
                 why = "the effect of graph " + std::to_string(i) + " removes an exit type";
@@ -4537,6 +4593,30 @@ bool Builder::declareUnitFromCatalogueFacts(
                 " effect summary(ies) for " + std::to_string(functionRows) + " function row(s)",
             "effects-count");
     }
+    // A body graph has two legitimate states without a body here: a hit, whose record names where
+    // its result comes from and what it allocates (resources.cn.md 6), and a native function,
+    // which a record never stands for. A record that leaves either fact out is not a hit of the
+    // unit's body. Its declarations are read from facts without its source, and a body read that
+    // refused the record would leave the unit no declaration text to build its bodies from, so a
+    // record that leaves a body fact out is not used for the declarations either: the unit is
+    // declared from its source and its body read declines the record on the same ground.
+    for (std::size_t i = 0; i < record.effects.size(); ++i) {
+        const UnitGraphEffect &effect = record.effects[i];
+        std::string detail;
+        camel::core::sem::ResultAlias result;
+        std::optional<camel::core::sem::Resource> allocates;
+        if (effect.result.empty() || !decodeUnitGraphResult(effect.result, result, detail)) {
+            return decline(
+                "the record does not say where graph " + std::to_string(i) + "'s result comes from",
+                "effect-result");
+        }
+        if (effect.allocates.empty() ||
+            !decodeUnitGraphAllocates(effect.allocates, allocates, detail)) {
+            return decline(
+                "the record does not say what graph " + std::to_string(i) + " allocates",
+                "effect-allocates");
+        }
+    }
     if (reading.body.graphs.size() != functionRows) {
         return decline(
             "the record's body carries " + std::to_string(reading.body.graphs.size()) +
@@ -6171,6 +6251,10 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                         // caller's question about a freely arranged callee is answered from the
                         // record before any caller body is built.
                         effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
+                        // Likewise where the callee's result comes from and what it allocates:
+                        // its body is not here yet, and a caller reading its result as fresh
+                        // would drop a write through it.
+                        effects().bodyFactsGraphs_[effect.graph] = effect.bodyFacts;
                     }
                 }
             }
@@ -6426,6 +6510,18 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
         }
         return;
     }
+    // Which declared graphs this program built a body for: a declaration-only record (the unit was
+    // declared and never built here) stands for graphs without bodies, and its facts state unknown
+    // rather than claim the facts of a body another program would build. Such a record is read for
+    // the declarations it carries and is not a hit whose functions are taken as bodies.
+    std::unordered_set<std::uint32_t> builtDeclaredNumbers;
+    for (const auto &declaration : unit.declarations) {
+        if (declaration != nullptr && declaration->graph != nullptr &&
+            declaration->state == BuildState::Built &&
+            camel::runtime::isValid(declaration->graph->graphId())) {
+            builtDeclaredNumbers.insert(graphNumber(declaration->graph->graphId()));
+        }
+    }
     std::vector<camel::compile::cache::UnitGraphEffect> effects;
     effects.reserve(declared.size());
     for (std::size_t i = 0; i < declared.size(); ++i) {
@@ -6461,6 +6557,43 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
         effect.signature = type->closed()->toString();
         effect.freelyArranged =
             this->effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(bodyGraph));
+        // The facts of the body a declaration does not carry: where its return value comes from
+        // and what it allocates (docs/design/evaluation/resources.cn.md 6), and whether it reaches
+        // an atomic region. The body's footprint and the one reach walk are their source; a caller
+        // that reaches this graph while a hit leaves the body unbuilt reads them from the record.
+        // A declared graph this program never built has no body to measure -- a declaration-only
+        // record -- and states unknown, never fresh: the facts of the body another program would
+        // build are not this program's to claim. A record whose bodies are carried must name every
+        // one of them: the hit refuses a record that does not (`prepareCachedGraphEffects`), so a
+        // body-less graph a caller meets is either a hit's recorded fact or a native function.
+        std::string factDetail;
+        runtime::GraphFootprint bodyFootprint;
+        const bool bodyBuilt = builtDeclaredNumbers.contains(graphNumber(bodyGraph->graphId()));
+        if (bodyBuilt) {
+            bodyFootprint = runtime::footprintOf(this->resourceOwner(), bodyGraph->view());
+        } else {
+            bodyFootprint.result =
+                camel::core::sem::ResultAlias{.kind = camel::core::sem::ResultAlias::Kind::Unknown};
+            bodyFootprint.allocates =
+                camel::core::sem::Resource{.cls = camel::core::sem::ResourceClass::Unknown};
+        }
+        effect.reachesAtomic = this->effects().graphReachesAtomic(declaredGraphs[i]);
+        if (!camel::compile::cache::encodeUnitGraphResult(
+                bodyFootprint.result,
+                effect.result,
+                factDetail)) {
+            info.effectsDetail = "graph " + std::to_string(i) +
+                                 " has a result that cannot be recorded: " + factDetail;
+            return;
+        }
+        if (!camel::compile::cache::encodeUnitGraphAllocates(
+                bodyFootprint.allocates,
+                effect.allocates,
+                factDetail)) {
+            info.effectsDetail = "graph " + std::to_string(i) +
+                                 " allocates a resource that cannot be recorded: " + factDetail;
+            return;
+        }
         effects.push_back(std::move(effect));
     }
     for (const camel::compile::cache::UnitInterfaceEntry &entry : iface.entries) {
@@ -6479,6 +6612,12 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     info.effects      = std::move(effects);
     info.effectsReady = true;
     info.effectsDetail.clear();
+    // The arrangement fingerprint is taken over the facts the record carries, which include where
+    // each result comes from and what it allocates: the reader derives it from the record's
+    // effects (`arrangementFingerprintOf(record.effects)`), so the writer derives it from the same
+    // facts. The declaration-only `arrangementFacts` above answers a unit whose effects cannot be
+    // taken, which is a unit no record is written for.
+    info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
     // The facts the bodies settled to are part of the interface now that the effect summary is
     // known; the interface bytes and the fingerprint are taken again over them.
     if (info.interfaceReady && declaredGraphs.size() == info.effects.size()) {

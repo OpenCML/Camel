@@ -1536,18 +1536,38 @@ struct CompilerChainReader {
     std::function<bool(Body)> isBuilt;
 
     Body calleeOf(Body body, Node node) const { return body->funcTarget(node).get(); }
-    bool calleeIsReady(Body callee) const { return isBuilt(callee); }
+    bool calleeIsReady(Body callee) const {
+        const bool ready = isBuilt(callee);
+        CAMEL_LOG_INFO_S("Chain", "calleeIsReady '{}': {}", callee->name(), ready);
+        return ready;
+    }
     bool calleeDeclaresEffect(Body callee) const {
-        if (effectful->contains(callee)) {
+        const bool effectfulKnown = effectful->contains(callee);
+        const FunctionType *type  = callee->funcType();
+        const bool concreteNonPure =
+            type != nullptr && type->resources().mode == sem::ResourceSignature::Mode::Concrete &&
+            !type->resources().pure();
+        CAMEL_LOG_INFO_S(
+            "Chain",
+            "calleeDeclaresEffect '{}': inEffectful={}, mode={}, pure={}, params={}, answer={}",
+            callee->name(),
+            effectfulKnown,
+            type == nullptr ? -1 : static_cast<int>(type->resources().mode),
+            type == nullptr ? true : type->resources().pure(),
+            type == nullptr ? 0 : type->resources().params.size(),
+            effectfulKnown || concreteNonPure);
+        if (effectfulKnown) {
             return true;
         }
-        const FunctionType *type = callee->funcType();
-        return type != nullptr &&
-               type->resources().mode == sem::ResourceSignature::Mode::Concrete &&
-               !type->resources().pure();
+        return concreteNonPure;
     }
     std::optional<bool> freelyArrangedOf(Body callee) const {
         const auto known = freelyArranged->find(callee);
+        CAMEL_LOG_INFO_S(
+            "Chain",
+            "freelyArrangedOf '{}': {}",
+            callee->name(),
+            known != freelyArranged->end() ? (known->second ? "true" : "false") : "unknown");
         return known != freelyArranged->end() ? std::optional<bool>(known->second) : std::nullopt;
     }
     void setFreelyArranged(Body callee, bool free) const { (*freelyArranged)[callee] = free; }
@@ -1566,7 +1586,15 @@ struct CompilerChainReader {
     }
     runtime::GCNodeKind kindOf(Body, Node node) const { return nodeKindOf(node); }
     bool operatorIsChain(Body body, Node node) const {
-        return runtime::isChainStatement(body->transaction().graph(), nodeIdOf(node));
+        const bool chain = runtime::isChainStatement(body->transaction().graph(), nodeIdOf(node));
+        CAMEL_LOG_INFO_S(
+            "Chain",
+            "operatorIsChain in '{}': kind={}, oper={}, answer={}",
+            body->name(),
+            static_cast<int>(nodeKindOf(node)),
+            static_cast<int>(operIdOf(node)),
+            chain);
+        return chain;
     }
 };
 
@@ -1598,7 +1626,16 @@ bool Builder::EffectAnalysis::callIsChainStatement(
         return state != host_->bodyStates_.end() && state->second == BodyState::Built;
     };
     runtime::ChainStatementWalk<CompilerChainReader> walk(reader);
-    return walk.directCallCarriesChain(currentGraph, node);
+    const bool carries = walk.directCallCarriesChain(currentGraph, node);
+    if (const DraftGraphBuilder *callee = currentGraph->funcTarget(node).get(); callee != nullptr) {
+        CAMEL_LOG_INFO_S(
+            "Chain",
+            "callIsChainStatement in '{}' -> '{}': {}",
+            currentGraph->name(),
+            callee->name(),
+            carries);
+    }
+    return carries;
 }
 
 bool Builder::EffectAnalysis::calleeIsFreelyArranged(DraftGraphBuilder *callee) {
@@ -1698,6 +1735,65 @@ bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_h
     }
 }
 
+bool Builder::EffectAnalysis::graphReachesAtomic(const compile_graph_ptr_t &graph) const {
+    std::unordered_set<const DraftGraphBuilder *> visited;
+    std::function<bool(const compile_graph_ptr_t &)> walk;
+    walk = [&](const compile_graph_ptr_t &callee) {
+        if (callee == nullptr || !visited.insert(callee.get()).second) {
+            return false;
+        }
+        const auto &calleeDraft = callee->transaction().graph();
+        for (uint32_t region = 1; region < calleeDraft.regionCount(); ++region) {
+            if (calleeDraft.region(region).kind == runtime::GCRegionKind::Atomic) {
+                return true;
+            }
+        }
+        // "No body here" is no live node, not an empty slot range: a declaration graph keeps the
+        // slots its ports were made in after the transaction that made them lets them go, so the
+        // slot count alone would take a hit's placeholder for a body.
+        bool hasBody = false;
+        for (draft_node_ref_t id = 0; id < calleeDraft.nodeSlotCount(); ++id) {
+            if (calleeDraft.alive(id)) {
+                hasBody = true;
+                break;
+            }
+        }
+        if (!hasBody) {
+            // No body. A graph a hit left as a placeholder answers from the facts its record
+            // carried; a record that does not name the fact is not a hit, so the placeholder
+            // without one is the compiler's own defect. Any other body-less graph is a native
+            // function whose declaration answers: it has no atomic region of its own, and the
+            // calls it makes are its implementation's, not a graph's.
+            const auto facts = bodyFactsGraphs_.find(callee.get());
+            if (facts != bodyFactsGraphs_.end()) {
+                return facts->second.reachesAtomic;
+            }
+            if (callee->isCachedPlaceholder()) {
+                host_->reportInternalError(
+                    nullptr,
+                    std::format(
+                        "The cached graph '{}' of unit '{}' has no body and no recorded atomic "
+                        "fact: a record that does not name the fact is not a hit.",
+                        callee->name(),
+                        callee->cachedPlaceholderUnit()));
+            }
+            return false;
+        }
+        for (draft_node_ref_t id = 0; id < calleeDraft.nodeSlotCount(); ++id) {
+            if (!calleeDraft.alive(id) ||
+                runtime::kindFactsOf(nodeKindOf(calleeDraft.ref(id))).effect !=
+                    runtime::EffectContribution::Callee) {
+                continue;
+            }
+            if (walk(callee->funcTarget(calleeDraft.ref(id)))) {
+                return true;
+            }
+        }
+        return false;
+    };
+    return walk(graph);
+}
+
 void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
     DraftGraphBuilder *graph = block.graph.get();
     FunctionType *type       = graph->funcType();
@@ -1723,31 +1819,9 @@ void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
     // a direct call inside the callee reaches the same kind of region, so the reading follows the
     // calls whose target is known (a call through a function value has no target and stops the
     // reading). That other half is the runtime guard's: what a function value reaches is not known
-    // until it runs, and the block's guard refuses the nested entry at run time.
-    std::unordered_set<const DraftGraphBuilder *> visited;
-    std::function<bool(const compile_graph_ptr_t &)> reachesAtomic;
-    reachesAtomic = [&](const compile_graph_ptr_t &callee) {
-        if (callee == nullptr || !visited.insert(callee.get()).second) {
-            return false;
-        }
-        const auto &calleeDraft = callee->transaction().graph();
-        for (uint32_t region = 1; region < calleeDraft.regionCount(); ++region) {
-            if (calleeDraft.region(region).kind == runtime::GCRegionKind::Atomic) {
-                return true;
-            }
-        }
-        for (draft_node_ref_t id = 0; id < calleeDraft.nodeSlotCount(); ++id) {
-            if (!calleeDraft.alive(id) ||
-                runtime::kindFactsOf(nodeKindOf(calleeDraft.ref(id))).effect !=
-                    runtime::EffectContribution::Callee) {
-                continue;
-            }
-            if (reachesAtomic(callee->funcTarget(calleeDraft.ref(id)))) {
-                return true;
-            }
-        }
-        return false;
-    };
+    // until it runs, and the block's guard refuses the nested entry at run time. The reading is
+    // `graphReachesAtomic`: a callee a hit left without a body answers from the facts its record
+    // carried, so a cache hit refuses the same nested call the cold compile does.
 
     BodyReach walk;
     walk.reach.mode = sem::ResourceSignature::Mode::Concrete;
@@ -1772,7 +1846,7 @@ void Builder::EffectAnalysis::settleAtomicBlock(AtomicBlock &block) {
             walk.unplaceable = false;
         }
         if (placed && effect == runtime::EffectContribution::Callee &&
-            reachesAtomic(graph->funcTarget(draft.ref(id)))) {
+            graphReachesAtomic(graph->funcTarget(draft.ref(id)))) {
             host_->diags_->of(SemanticDiag::AtomicNested).atOrigin(originOf(id)).commit();
             return;
         }

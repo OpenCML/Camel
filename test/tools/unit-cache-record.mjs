@@ -13,11 +13,120 @@
  *
  * `readContainer` takes the file's bytes as a Buffer or as the one-character-per-byte latin1 string
  * the cache tests already read files with; every field it returns is a view of those bytes, so a
- * test that patches a container in place can write into its Buffer.
+ * test that patches a container in place can write into its Buffer. `renderRecord` writes the
+ * record back from the fields `parseRecord` returned, and `replaceRecord` puts it back in its
+ * container, so a test can hand a later run a record that differs in exactly one field.
  */
 
 export const RECORD_MAGIC = 'CAMELCMR'
-export const RECORD_VERSION = 1
+/// Version 2 added each declared graph's result alias and allocation to its effect
+/// (`UnitGraphEffect::result` and `allocates`): two opaque byte fields after the freely arranged
+/// flag. A version-1 record carries neither.
+export const RECORD_VERSION = 2
+
+/**
+ * The record's bytes, the way `renderUnitRecord` writes them: the inverse of `parseRecord` for
+ * every field it returns. A test that wants a record one compile wrote to be read another way --
+ * a field removed, a flag moved -- renders the parsed record and puts it back in its container.
+ */
+export function renderRecord(record) {
+    const parts = []
+    const u32 = (value) => {
+        const bytes = Buffer.alloc(4)
+        bytes.writeUInt32LE(value >>> 0, 0)
+        parts.push(bytes)
+    }
+    const u8 = (value) => parts.push(Buffer.from([value & 0xff]))
+    const flag = (value) => u8(value ? 1 : 0)
+    const bytesOf = (value) => (Buffer.isBuffer(value) ? value : Buffer.from(String(value), 'utf8'))
+    const text = (value) => {
+        const bytes = bytesOf(value)
+        u32(bytes.length)
+        parts.push(bytes)
+    }
+    parts.push(Buffer.from(RECORD_MAGIC, 'latin1'))
+    u32(RECORD_VERSION)
+    text(record.unit)
+    text(record.interfaceFingerprint)
+    text(record.declaredInterfaceFingerprint)
+    u32(record.effects.length)
+    for (const effect of record.effects) {
+        u32(effect.localId)
+        flag(effect.exitTypeChanged)
+        text(effect.signature)
+        text(effect.exitType)
+        text(effect.resources)
+        flag(effect.freelyArranged)
+        text(effect.result)
+        text(effect.allocates)
+        flag(effect.reachesAtomic)
+    }
+    u32(record.topLevelSegments)
+    u32(record.functionGraphs)
+    flag(record.hasBody)
+    u32(record.tags.length)
+    for (const tag of record.tags) {
+        text(tag.ident)
+        u8(tag.on)
+        flag(tag.exported)
+        u32(tag.typeParams.length)
+        for (const name of tag.typeParams) text(name)
+        u32(tag.functionTypeParams.length)
+        for (const name of tag.functionTypeParams) text(name)
+        text(tag.when)
+        u32(tag.aliases.length)
+        for (const alias of tag.aliases) text(alias)
+        u32(tag.params.length)
+        for (const param of tag.params) {
+            text(param.name)
+            text(param.type)
+            u8(param.kind)
+            text(param.valueType)
+        }
+    }
+    u32(record.rules.length)
+    for (const rule of record.rules) {
+        text(rule.module)
+        text(rule.name)
+        text(rule.head)
+        flag(rule.operatorHead)
+        u32(rule.arity)
+        u32(rule.operatorUris.length)
+        for (const uri of rule.operatorUris) text(uri)
+    }
+    u32(record.genericInstances.length)
+    for (const instance of record.genericInstances) text(instance)
+    u32(record.warnings.length)
+    for (const warning of record.warnings) text(warning)
+    u32(record.imports.length)
+    for (const imported of record.imports) text(imported)
+    u32(record.importUnits.length)
+    for (const unit of record.importUnits) text(unit)
+    text(record.declaredInterface)
+    return Buffer.concat(parts)
+}
+
+/**
+ * A copy of the container with its record replaced by `record`: the header's `record` count is
+ * rewritten to the new length, the payload count and the body are kept as they are.
+ */
+export function replaceRecord(input, record) {
+    const bytes = asBytes(input)
+    const container = readContainer(bytes)
+    const headerEnd = bytes.indexOf(Buffer.from('\n\n', 'latin1'))
+    const recordBytes = renderRecord(record)
+    const header = bytes
+        .subarray(0, headerEnd)
+        .toString('latin1')
+        .split('\n')
+        .map((line) => (line.startsWith('record ') ? `record ${recordBytes.length}` : line))
+        .join('\n')
+    return Buffer.concat([
+        Buffer.from(`${header}\n\n`, 'latin1'),
+        recordBytes,
+        bytes.subarray(container.bodyStart, container.bodyStart + container.body.length),
+    ])
+}
 
 function asBytes(input) {
     if (Buffer.isBuffer(input)) return input
@@ -126,6 +235,11 @@ export function parseRecord(input) {
         exitType: bytesField(),
         resources: bytesField(),
         freelyArranged: flag(),
+        // Where the body's result comes from and what it allocates: two bytes and a flag with
+        // the resource's class and name, or empty when the writer recorded neither.
+        result: bytesField(),
+        allocates: bytesField(),
+        reachesAtomic: flag(),
     }))
     record.topLevelSegments = u32()
     record.functionGraphs = u32()

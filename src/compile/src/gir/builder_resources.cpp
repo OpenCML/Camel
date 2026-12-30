@@ -25,6 +25,7 @@
 #include "camel/core/type/other.h"
 #include "camel/core/type/text.h"
 #include "camel/runtime/resources.h"
+#include "camel/utils/log.h"
 #include "camel/utils/type.h"
 
 #include <algorithm>
@@ -455,6 +456,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         // signature is the summary of its body, so the access the body makes through the parameter
         // is the access the call makes through the argument.
         bool callTakesHandleByType = false;
+        std::vector<std::string> callKeys;
         const bool callReachesAHandle = [&] {
             if (nodeKindOf(node) != runtime::GCNodeKind::Func) {
                 return false;
@@ -470,13 +472,12 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             if (callTakesHandleByType) {
                 return true;
             }
-            std::vector<std::string> keys;
-            const auto reach = nodeReachOf(graph, id, &keys);
+            const auto reach = nodeReachOf(graph, id, &callKeys);
             if (!reach.has_value()) {
                 return false;
             }
             return std::ranges::any_of(
-                       keys,
+                       callKeys,
                        [](const std::string &key) { return key.starts_with("H"); }) ||
                    std::ranges::find(reach->anyOf, sem::ResourceClass::Handle) !=
                        reach->anyOf.end();
@@ -488,6 +489,21 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
              camel::core::OperatorTable::instance().declaresAccesses(operIdOf(node)));
         if (callReachesAHandle) {
             handleCalls.insert(node);
+        }
+        if (nodeKindOf(node) == runtime::GCNodeKind::Func) {
+            const compile_graph_ptr_t callee = graph->funcTarget(node);
+            CAMEL_LOG_INFO_S(
+                "Order",
+                "order '{}' node {} -> '{}': effectNode={}, handle={}, takesOrder={}, keys={}, "
+                "unnamed={}",
+                graph->name(),
+                id,
+                callee != nullptr ? callee->name() : std::string("<none>"),
+                isEffectNode(graph, node),
+                callReachesAHandle,
+                takesAnOrder(node),
+                callKeys.size(),
+                callTakesHandleByType);
         }
         if ((!isEffectNode(graph, node) && !declaresAccesses) || !takesAnOrder(node)) {
             continue;

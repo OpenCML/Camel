@@ -422,6 +422,107 @@ bool decodeUnitResources(
     return camel::core::type::decodeStableResources(bytes, resources, detail);
 }
 
+namespace {
+bool resourceClassOfByte(std::uint8_t raw, camel::core::sem::ResourceClass &cls) {
+    if (raw > static_cast<std::uint8_t>(camel::core::sem::ResourceClass::Handle)) {
+        return false;
+    }
+    cls = static_cast<camel::core::sem::ResourceClass>(raw);
+    return true;
+}
+} // namespace
+
+bool encodeUnitGraphResult(
+    const camel::core::sem::ResultAlias &result, std::string &bytes, std::string &detail) {
+    using Kind = camel::core::sem::ResultAlias::Kind;
+    bytes.clear();
+    if (static_cast<std::uint8_t>(result.kind) > static_cast<std::uint8_t>(Kind::Unknown)) {
+        detail = "a result alias kind this build does not write";
+        return false;
+    }
+    if ((result.kind == Kind::Same || result.kind == Kind::View) && result.operand == 0xFF) {
+        detail = "a result alias that names an operand carries none";
+        return false;
+    }
+    bytes.push_back(static_cast<char>(static_cast<std::uint8_t>(result.kind)));
+    bytes.push_back(static_cast<char>(result.operand));
+    return true;
+}
+
+bool decodeUnitGraphResult(
+    std::string_view bytes, camel::core::sem::ResultAlias &result, std::string &detail) {
+    using Kind = camel::core::sem::ResultAlias::Kind;
+    if (bytes.size() != 2) {
+        detail = "a result alias is not two bytes";
+        return false;
+    }
+    const std::uint8_t kind = static_cast<std::uint8_t>(bytes[0]);
+    if (kind > static_cast<std::uint8_t>(Kind::Unknown)) {
+        detail = "a result alias kind this build does not know";
+        return false;
+    }
+    result.kind    = static_cast<Kind>(kind);
+    result.operand = static_cast<std::uint8_t>(bytes[1]);
+    if ((result.kind == Kind::Same || result.kind == Kind::View) && result.operand == 0xFF) {
+        detail = "a result alias that names an operand carries none";
+        return false;
+    }
+    return true;
+}
+
+bool encodeUnitGraphAllocates(
+    const std::optional<camel::core::sem::Resource> &allocates, std::string &bytes,
+    std::string &detail) {
+    bytes.clear();
+    bytes.push_back(allocates.has_value() ? 1 : 0);
+    if (!allocates.has_value()) {
+        return true;
+    }
+    if (static_cast<std::uint8_t>(allocates->cls) >
+        static_cast<std::uint8_t>(camel::core::sem::ResourceClass::Handle)) {
+        detail = "an allocation names a resource class this build does not write";
+        return false;
+    }
+    bytes.push_back(static_cast<char>(static_cast<std::uint8_t>(allocates->cls)));
+    putString(bytes, allocates->name);
+    return true;
+}
+
+bool decodeUnitGraphAllocates(
+    std::string_view bytes, std::optional<camel::core::sem::Resource> &allocates,
+    std::string &detail) {
+    allocates.reset();
+    RecordCursor cursor(bytes);
+    std::uint8_t flag = 0;
+    if (!cursor.u8(flag) || flag > 1) {
+        detail = "an allocation flag is not one this record writes";
+        return false;
+    }
+    if (flag == 0) {
+        if (!cursor.atEnd()) {
+            detail = "the allocation of nothing carries bytes after its flag";
+            return false;
+        }
+        return true;
+    }
+    std::uint8_t raw = 0;
+    if (!cursor.u8(raw)) {
+        detail = "an allocation names no resource";
+        return false;
+    }
+    camel::core::sem::Resource resource;
+    if (!resourceClassOfByte(raw, resource.cls)) {
+        detail = "an allocation names a resource class this build does not know";
+        return false;
+    }
+    if (!cursor.text(resource.name) || !cursor.atEnd()) {
+        detail = "an allocation's resource name does not fit the record";
+        return false;
+    }
+    allocates = std::move(resource);
+    return true;
+}
+
 std::string_view outcomeName(UnitCacheOutcome outcome) {
     switch (outcome) {
     case UnitCacheOutcome::Hit:
@@ -1080,7 +1181,9 @@ std::string describeUnitRecord(const UnitRecord &record) {
         };
         text << "effect " << effect.localId << ' ' << (effect.exitTypeChanged ? 1 : 0) << ' '
              << field(effect.signature) << ' ' << field(effect.exitType) << ' '
-             << field(effect.resources) << ' ' << (effect.freelyArranged ? 1 : 0) << '\n';
+             << field(effect.resources) << ' ' << (effect.freelyArranged ? 1 : 0) << ' '
+             << field(effect.result) << ' ' << field(effect.allocates) << ' '
+             << (effect.reachesAtomic ? 1 : 0) << '\n';
     }
     for (const std::string &instance : sortedInstancesOf(record)) {
         text << "instance " << escapeField(instance) << '\n';
@@ -1158,6 +1261,9 @@ std::string renderUnitRecord(const UnitRecord &record) {
         putString(bytes, effect.exitType);
         putString(bytes, effect.resources);
         bytes.push_back(effect.freelyArranged ? 1 : 0);
+        putString(bytes, effect.result);
+        putString(bytes, effect.allocates);
+        bytes.push_back(effect.reachesAtomic ? 1 : 0);
     }
     putU32(bytes, record.topLevelSegments);
     putU32(bytes, record.functionGraphs);
@@ -1255,9 +1361,15 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
         UnitGraphEffect effect;
         if (!cursor.u32(effect.localId) || !cursor.flag(effect.exitTypeChanged) ||
             !cursor.text(effect.signature) || !cursor.text(effect.exitType) ||
-            !cursor.text(effect.resources) || !cursor.flag(effect.freelyArranged)) {
+            !cursor.text(effect.resources) || !cursor.flag(effect.freelyArranged) ||
+            !cursor.text(effect.result) || !cursor.text(effect.allocates) ||
+            !cursor.flag(effect.reachesAtomic)) {
             return false;
         }
+        // The facts are kept as written: an empty one is a fact the writer did not record, and
+        // the writer records every fact for every declared graph, so a hit refuses a record that
+        // does not name one. A value that is there is checked where it is decoded against the
+        // graph it belongs to.
         parsed.effects.push_back(std::move(effect));
     }
     if (!cursor.u32(parsed.topLevelSegments) || !cursor.u32(parsed.functionGraphs) ||

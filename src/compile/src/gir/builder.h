@@ -6180,6 +6180,13 @@ class Builder : public std::enable_shared_from_this<Builder> {
         std::unordered_set<DraftGraphBuilder *> effectfulGraphs_;
         std::unordered_map<runtime::gc_node_ref_t, bool> regionWrites_;
         std::unordered_map<DraftGraphBuilder *, bool> freelyArrangedGraphs_;
+        // Where the result of a graph a cache hit left without a body comes from, what it
+        // allocates and whether it reaches an atomic region, as its record carries them: the body
+        // facts a caller reads before the body is loaded. A hit installs an entry for every
+        // declared graph its record named; a placeholder without one is the compiler's own
+        // defect, reported where the facts are read. A graph with no body and no entry is a
+        // native function's declaration, which answers unknown (never fresh).
+        std::unordered_map<DraftGraphBuilder *, runtime::GraphBodyFacts> bodyFactsGraphs_;
         std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
         std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
         bool measuredThroughOpenCallee_ = false;
@@ -6356,6 +6363,14 @@ class Builder : public std::enable_shared_from_this<Builder> {
         /// Settles one atomic block of the unit being reported: the walk, its diagnostics and the
         /// lock set written into the block's region.
         void settleAtomicBlock(AtomicBlock &block);
+        /// Whether a graph holds an atomic region, or a direct call of it names a function whose
+        /// graph does (transitively). A hit leaves the callee's body unbuilt, so the fact its
+        /// record carried answers for it (`bodyFactsGraphs_`); a placeholder without one is the
+        /// compiler's own defect. A graph with no body and no record is a native function's
+        /// declaration, which holds no atomic region of its own: the reading a cold compile gives
+        /// a graph whose body does not exist when the caller is built. `settleAtomicBlock` and the
+        /// record writer both ask this one question, so the diagnostic and the recorded fact agree.
+        bool graphReachesAtomic(const compile_graph_ptr_t &graph) const;
         // Once a unit's bodies are built: reads each body's reach through the runtime's one walk
         // (`runtime::footprintOf`, over the bodies of this unit and the callees built before it)
         // and publishes it on the signature of a function that wrote no clause, so that the

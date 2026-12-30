@@ -235,6 +235,20 @@ struct GraphFootprint {
     bool operator==(const GraphFootprint &) const = default;
 };
 
+/// Facts of a body that its function type does not carry: where its return value comes from and
+/// what it allocates (docs/design/evaluation/resources.cn.md 6), and whether it -- or a function a
+/// direct call of it names, followed transitively -- holds an atomic region, which a `do atomic`
+/// block that calls it would nest inside its own (`settleAtomicBlock`). A record kept outside the
+/// body -- the module cache's per-graph facts -- answers them for a declaration whose body the
+/// caller does not hold.
+struct GraphBodyFacts {
+    sem::ResultAlias result;
+    std::optional<sem::Resource> allocates;
+    bool reachesAtomic = false;
+
+    bool operator==(const GraphBodyFacts &) const = default;
+};
+
 /// A node named together with the graph it belongs to: a value a capture came from may be a node
 /// of another graph, and its number alone would not say which graph to read.
 struct GraphNodeRef {
@@ -265,6 +279,13 @@ struct ResourceOwner {
     /// The reach of a body that is being built or has an inferred signature, when that reach is
     /// not the one its function type writes. Empty answers through the function type.
     std::function<std::optional<sem::ResourceSignature>(const camel::graph::Graph &)> liveSignature;
+    /// Where a body's result comes from, what it allocates and whether it reaches an atomic
+    /// region, for a graph whose body the owner does not hold (a declaration a module-cache hit
+    /// left unbuilt) and keeps a record of instead. A record names every fact for every body it
+    /// carries; a record that does not is not a hit. A body-less graph the owner has no record
+    /// of is a native function's declaration: it answers unknown, never fresh, so a write through
+    /// the result is kept and ordered rather than dropped as local to the callee.
+    std::function<std::optional<GraphBodyFacts>(const camel::graph::Graph &)> bodyFacts;
     /// An ambient resource name as the module reading the graph names it. A published signature
     /// or operator record names its own module's resource bare; the reader of another module
     /// binds that resource through an import, so the reading resolves the name before comparing

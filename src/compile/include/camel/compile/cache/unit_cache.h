@@ -74,7 +74,12 @@ inline constexpr std::uint32_t kFormatVersion = 6;
 /// bytes. It is the container's version that decides whether a file is asked about at all; this
 /// one says what the bytes inside it are.
 inline constexpr std::string_view kRecordMagic = "CAMELCMR";
-inline constexpr std::uint32_t kRecordVersion  = 1;
+/// Version 2 adds each declared graph's result alias and allocation to its effect: the two facts
+/// of a body's footprint a function type does not carry, which a caller reads when a hit left the
+/// body unbuilt -- and whether the graph reaches an atomic region, which the caller's `do atomic`
+/// block reads the same way. A version-1 record carries none of them and is a miss, because a hit
+/// that answered "fresh" for a result it never recorded dropped writes through it.
+inline constexpr std::uint32_t kRecordVersion = 2;
 
 /// The line `payload <bytes>` counts: a container with nothing after the header carries no unit.
 inline constexpr std::uint64_t kNoPayload = 0;
@@ -138,6 +143,17 @@ struct UnitCacheKeys {
 /// on: the body holds no chain statement and reaches only bodies that hold none either. A caller
 /// asks this before the hit's body can be built, so the record carries the answer with the effects
 /// instead of leaving a caller to read an unbuilt body as not freely arranged.
+///
+/// `result` and `allocates` are the other two facts a body carries and a declaration does not
+/// (docs/design/evaluation/resources.cn.md 6): where the graph's return value comes from and what
+/// it allocates. A caller that reaches the callee while its body is still unbuilt reads them from
+/// here; without them the call's result would read as newly made, and a write through it would be
+/// dropped from the caller's reach (the hot compile of a cross-module `pick` that returns an
+/// argument lost its write). They are `encodeUnitGraphResult`'s and `encodeUnitGraphAllocates`'
+/// bytes; every body record writes every fact for every declared graph, and a record that does
+/// not name one is not a hit (the unit compiles from its source). Both enter the record's
+/// interface facts and the arrangement fingerprint an importer keys on, as the freely arranged
+/// flag does.
 struct UnitGraphEffect {
     /// The graph's id inside the unit's body, as the interface names it.
     std::uint32_t localId = 0;
@@ -146,6 +162,14 @@ struct UnitGraphEffect {
     std::string signature;
     std::string exitType;
     std::string resources;
+    /// Where the body's return value comes from (`ResultAlias`), as bytes.
+    std::string result;
+    /// What the body allocates, if anything (`Resource`), as bytes.
+    std::string allocates;
+    /// Whether the body, or a function one of its direct calls names followed transitively, holds
+    /// an atomic region. `settleAtomicBlock` asks this of a callee whose body the hit left unbuilt;
+    /// without the bit, a cache hit lost the nested `do atomic` diagnostic the cold compile makes.
+    bool reachesAtomic = false;
 };
 
 /// The resource signature as bytes, one canonical encoding that only this file reads. It is a
@@ -155,6 +179,24 @@ bool encodeUnitResources(
     const camel::core::sem::ResourceSignature &resources, std::string &bytes, std::string &detail);
 bool decodeUnitResources(
     std::string_view bytes, camel::core::sem::ResourceSignature &resources, std::string &detail);
+
+/// Where a graph's return value comes from, as `UnitGraphEffect::result` carries it: the alias kind
+/// and its operand, two bytes, with the operand `0xFF` when the kind names none. A value that does
+/// not name an operand for a kind that names one, or is not two bytes, is refused by the decoder.
+bool encodeUnitGraphResult(
+    const camel::core::sem::ResultAlias &result, std::string &bytes, std::string &detail);
+bool decodeUnitGraphResult(
+    std::string_view bytes, camel::core::sem::ResultAlias &result, std::string &detail);
+/// What a graph allocates, as `UnitGraphEffect::allocates` carries it: one flag byte and, when it
+/// allocates, the resource's class and name. Empty bytes name nothing: a record that does not
+/// carry the fact is not a hit; a value that does not start with a 0 or 1 flag, or names a class
+/// this build does not know, is refused.
+bool encodeUnitGraphAllocates(
+    const std::optional<camel::core::sem::Resource> &allocates, std::string &bytes,
+    std::string &detail);
+bool decodeUnitGraphAllocates(
+    std::string_view bytes, std::optional<camel::core::sem::Resource> &allocates,
+    std::string &detail);
 
 struct UnitRecord {
     /// The unit's name: the file's stem, which is the module's name -- the only source of it.

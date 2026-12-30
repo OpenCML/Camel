@@ -1,0 +1,35 @@
+id = "compile.module_cache_result_alias"
+tier = "fast"
+tags = ["feat", "compile", "module-cache"]
+desc = "A caller writes through the handle an imported pure function hands back (pick(a, b) returns b); the cache-off, cold and warm runs print 1 7 on all four back ends, with the same test::resources reading and canonical jgir. A record that does not name its result is not a hit: the unit compiles from its source and the write is still kept, and a hit on a unit whose function holds an atomic block refuses the nested call as the cold compile does."
+build = ["release"]
+
+# The case is `test/tools/module-cache-result-alias.test.mjs`; its two-module fixture (`pick.cml`
+# and `main.cml`) is written in a scratch directory by the tool. A cache hit on the imported unit
+# `pick` leaves its declaration graph without a body while the caller `poke` is built. The body is
+# what says `pick`'s result is its second norm operand; a hit that read the body-less graph as
+# "result fresh" dropped the write through `c` (the call was inferred pure and the write reached
+# nothing the caller named), so warm printed `1 2` where cold and cache-off printed `1 7`. The
+# record now carries each declared graph's result alias, allocation and atomic reach; the hit
+# installs them before the body loads, and all three enter the interface and arrangement
+# fingerprints. A record that does not name them is not a hit: the unit compiles from its source.
+# The case checks the three modes by the program's print (each of `std::nvm`, `std::fvm`,
+# `std::jit`, `std::prl`), by the `test::resources` reading (signatures, footprints, order edges)
+# and by the canonical `std::jgir` form, and checks the record's new fields. A final warm run takes
+# the same container with `result` removed from `pick`'s effect and requires the unit not to be
+# taken as a hit and the write to survive (`1 7`, rebuilt from source). The last section pins the
+# atomic reach: an `atomic` block in `main` that directly calls another unit's atomic function is
+# refused with `AtomicNested` cache-off, cold, and warm on a hit. The record version moved with
+# the fields (kRecordVersion 1 -> 2), so an older container is a miss that is rebuilt from source.
+
+[[tests]]
+name = "result_alias.cold_and_warm"
+desc = "the imported pure function's result alias is read from the record on a cache hit: cache-off, cold and warm print 1 7 on nvm, fvm, jit and prl, agree in test::resources and canonical jgir, a record with its result field removed is not a hit and keeps the write, and an atomic callee's recorded reach refuses a nested call"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-cache-result-alias.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed", "module-cache-result-alias: ok"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 600000
