@@ -186,7 +186,7 @@ check(
 // keep the two apart, and the text names the declaration each group is written in and which of
 // that declaration's same-named groups it is (`lib::bump#first.3`, `lib::bump#second.3`), not a
 // source position, so it is the same text in every process and compile.
-const coldRecord = parseRecord(readContainer(containerOf(libCache, 'lib')))
+const coldRecord = parseRecord(readContainer(containerOf(libCache, 'lib')).record)
 const bumpKeys = coldRecord.genericInstances.filter((key) => key.includes('::bump#'))
 check(
     'cold record: the two `bump` identities are recorded as two distinct instance keys',
@@ -230,7 +230,7 @@ check(
         cacheNames(movedLib.stderr, 'lib').every((name) => name === 'cache.miss'),
     `rows ${JSON.stringify(cacheNames(movedLib.stderr, 'lib'))}`
 )
-const movedRecord = parseRecord(readContainer(containerOf(libCache, 'lib')))
+const movedRecord = parseRecord(readContainer(containerOf(libCache, 'lib')).record)
 const movedBumpKeys = movedRecord.genericInstances.filter((key) => key.includes('::bump#'))
 check(
     'moved record: the two `bump` identities keep the two keys they had before the move',
