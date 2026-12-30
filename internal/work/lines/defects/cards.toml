@@ -20,3 +20,8 @@ id = "C-1216-1189"
 do = "1176 余步：1123 落点后换底 1176 枝，摘 pair 新例四后端 known_fail（owner lane-moved-witness）行，复测 pair 按规格绿（4.0/6.0）。"
 done = "known_fail 行删净；pair 四后端按规格绿；-Changed 快层对届时表 NEW 0；规则 29/30、guards/AST/traces、树净/枝尖/底/merge-tree。"
 after = ["C-1216-1123"]
+
+[[card]]
+id = "C-1216-1196"
+do = "普通闭包组合 `wrap(wrap(sq))` 现按名拒绝（内层闭包 cap 不在外层 tuple）；扩 `liftedCapturedFunction` capture 映射，可 lift 具名函数/常量随图出值：x=3 得 y=36.0、d=(24.0) 四后端、不崩不串；`sin` 仍受规则缺口挡。"
+done = "`wrap(wrap(sq))` 四后端 y=36.0、d=(24.0)（手算 4x²/8x）；不崩、不串 capture；`wrap(wrap(sin))` 仍因 `math:sin_d` 无前向规则按名拒绝；-Changed 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
