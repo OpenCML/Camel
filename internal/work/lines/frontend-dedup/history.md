@@ -1049,3 +1049,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - 1209 开卡（下一张）：泛型调用的类型求解读检查器记录（`bindings`/`instanceKey`/`checkedBody`/`expected`），空记录才走旧绑定；先量 Selected 调用数、key 不一致数。
 
 ## 2026-12-30T12:48+08:00 关卡 C-1216-1207（85be08bb86）：gir 推断清单落盘 C-1216-1207-gir-inference-inventory.cn.md（12 项排序、Top 3、已读 13 处、诊断归属）；下一张 1209 已开
+
+## 2026-12-30T13:12+08:00 D-1230-66（#68 改实现不改文档）→ 开 1214（frontend-dedup）
+- 决策者裁：`xs->append<5>` 被拒是缺陷（原则 15 节「值进入 T?/T! 位置自动装入」不分普通/with 实参、不分原生/Camel）；修 `overload_resolver.cpp`：with 与普通实参同一「能否进入」判断（含 `entersImplicitly`），不给 with 单加分支，装入节点仍由 `coerceTo` 一处写；用例一张表（普通/with × 原生/Camel × T?/T!）＋反方向仍拒绝一条。
+- 1214 开卡交 lane-kernel-tidy **紧跟 1209**（同一文件；不打断 1209）；1206 仍无车道待空位。特性表 #68 承接写这件事（1212）。
