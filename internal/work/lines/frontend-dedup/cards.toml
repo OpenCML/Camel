@@ -14,11 +14,6 @@ do = "进入 T?/T! 时类型改成 int? 而随行静态值仍裸 int（谁再读
 done = "改类型处同改/去掉静态值（给行，只写一份、检查器与建图器共用）；两新例过 + 四后端；-Changed 对 412 表 NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1294"
-do = "检查器对 open-result 泛型调用（match-type/静态 for）记录的类型取了形参绑定后的具体类型（如 P=Model），外层 fit 据此绑错（tree_unzip R=Model、实参三层 tree；optim 24 + tagged 3，1279 暴露、非 1279 引入）。记录/签名应为 open/Undecided。"
-done = "open-result 调用记录签名标 open/未定、外层 fit 不据假具体类型绑定；27 条转绿；-Changed 对 412 表 NEW 0；树净/底/尖。"
-
-[[card]]
 id = "C-1216-1295"
 do = "1277 #3 改设计（D-1231-27）：检查器在检查第 i 实参那一刻把期望类型（声明形参只代入写明的、已定下的类型变量）记进该实参记录，无期望记「无」；建图器只读这一格、不自己推。1294 修完再做。"
 done = "per-arg 记录期望（或「无」），builder 只读该格；超宽字面量/rest/??/!! 期望正确；-Changed 对 412 表 NEW 0；规则 29/30；树净/底/尖/merge-tree。"

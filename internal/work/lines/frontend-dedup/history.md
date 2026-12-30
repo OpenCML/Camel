@@ -1124,3 +1124,4 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 
 ## 2026-12-31T02:00+08:00 1251 随批 65 落
 - 1251 `07673033b0` 落 `429e51cddd`（批 65；基 `64e2d7002d`）：builder 组规则普通实参进入重试 + `slice<0,2>` with 默认值两例四后端过；+7 `compile.with_arguments` 入表（moved 9197→9201）；卡 1251 关。
+## 2026-12-31T04:48+08:00 关卡 C-1216-1294（4585f0588d）：落批 68a（merge 4585f0588d5c，批尖 8c22e3b83b）；-Changed 对 415 表 NEW 0；plan-slots 74=base 名单归因；改名条目已入表
