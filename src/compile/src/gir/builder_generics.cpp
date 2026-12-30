@@ -5392,8 +5392,11 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         }
         const auto graphId          = context_->graphIds().allocate();
         const bool topLevelInstance = !checkOnly && atTopLevel();
-        const compile_graph_ptr_t instanceOuter =
-            checkOnly ? nullptr : (topLevelInstance ? program_->rootGraph_ : currGraph_);
+        // An instance of a top-level generic function is nested in the graph the top-level value is
+        // built in (the unit's top graph), not the program root: leaving the instance's scope comes
+        // back to that graph, and the splice rehomes the instance's graph to the root with the rest
+        // of the unit's top subgraphs.
+        const compile_graph_ptr_t instanceOuter = checkOnly ? nullptr : currGraph_;
         const auto instancePortOrigins = parameterPortOrigins(context_, tmpl->func);
         graph                          = tmpl->name.empty() ? createCompileGraph(
                                                                   draftOwners(),

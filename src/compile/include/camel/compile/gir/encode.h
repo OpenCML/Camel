@@ -99,7 +99,7 @@ class DeferredFunctionValues {
         const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys,
         const std::vector<graph_ptr_t> &extraRoots,
         std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers,
-        const std::string *rootModule);
+        const std::string *rootModule, const std::vector<graph_ptr_t> *rootSubGraphs);
     friend std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionValues(
         const std::vector<graph_ptr_t> &roots, camel::runtime::Program &program,
         camel::runtime::GraphIdAllocator *freshIds,
@@ -113,12 +113,16 @@ class DeferredFunctionValues {
     std::unique_ptr<Impl> impl_;
 };
 
+/// `rootSubGraphs` is the root's own subgraph list when the root is shared with other programs:
+/// only those subgraphs are reached, so a declaration another program laid on the root is not
+/// encoded into this one. Null reads the root's own list.
 std::unique_ptr<DeferredFunctionValues> encodeToRuntimeProgramDeferringFunctionValues(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
     const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys = nullptr,
     const std::vector<graph_ptr_t> &extraRoots                                       = {},
     std::unordered_map<std::uint32_t, std::uint32_t> *encodedNumbers                 = nullptr,
-    const std::string *rootModule                                                    = nullptr);
+    const std::string *rootModule                                                    = nullptr,
+    const std::vector<graph_ptr_t> *rootSubGraphs                                    = nullptr);
 
 /// The same deferred encode for a program of its own with its own graph numbers: each root is
 /// encoded as `encodeToRuntimeProgram` would encode it, with `preloaded` bodies and the tables

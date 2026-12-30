@@ -92,14 +92,6 @@ bool Builder::isTopLevelGraph(const DraftGraphBuilder *graph) const {
 bool Builder::atTopLevel() const { return isTopLevelGraph(currGraph_.get()); }
 
 compile_graph_ptr_t Builder::ensureUnitTopGraph(ModuleUnit &unit) {
-    if (unit.entry) {
-        unit.topGraph = program_->rootGraph_;
-        if (unit.topGraph) {
-            unit.topGraphInfo.present    = true;
-            unit.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
-        }
-        return unit.topGraph;
-    }
     if (unit.topGraph) {
         return unit.topGraph;
     }
@@ -381,7 +373,10 @@ compile_graph_ptr_t Builder::enterScope(
     staticAccessCache_.clear();
     std::string scopeName = name;
     const bool topLevel             = atTopLevel();
-    const compile_graph_ptr_t outer = topLevel ? program_->rootGraph_ : currGraph_;
+    // The graph a scope is nested in is the one being built: the program root when the top level
+    // is the root, the unit's top graph when the top level is a unit top graph. The splice
+    // (`spliceUnitTopGraphs`) rehomes the top graph's subgraphs to the root.
+    const compile_graph_ptr_t outer = currGraph_;
     if (name.empty()) {
         currGraph_ = createCompileGraph(
             draftOwners(),
