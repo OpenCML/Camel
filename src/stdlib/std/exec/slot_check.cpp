@@ -6,10 +6,12 @@
  */
 
 #include "camel/runtime/exec_plan.h"
+#include "slot_rows_internal.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <format>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -69,16 +71,24 @@ bool forkRecordAnsweredByItsArm(
 
 } // namespace
 
-/// The static check of slot-ownership.cn.md §9, over the table alone: every source full, every
-/// target empty, the frame left with only the result, nothing asked for twice along any path the
-/// order takes. A straight range walks its positions in turn; a branch walks its head, each arm
-/// on its own copy of the state, and its merge, and the arms' states must agree there. A row that
-/// belongs to one arm runs on that arm's path alone. A repetition stands wherever its first
-/// position falls: its round path is walked the same way from the round entry (a branch or a
-/// repetition in the round is read as the round reads it), the round must come back to the state
-/// it started from, and the exit path walks its own positions from that same entry. A graph the
-/// table refused reports the refusal and is not checked.
-ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
+/// The static check of slot-ownership.cn.md §9: every source full, every target empty, the frame
+/// left with only the result, nothing asked for twice along any path the order takes, every read
+/// a node makes of a value whose slot the table places answered by a row at its position, and the
+/// graph's result handed to the return site at its end. A straight range walks its positions in
+/// turn; a branch walks its head, each arm on its own copy of the state, and its merge, and the
+/// arms' states must agree there. A
+/// row that belongs to one arm runs on that arm's path alone. A repetition stands wherever its
+/// first position falls: its round path is walked the same way from the round entry (a branch or
+/// a repetition in the round is read as the round reads it), the round must come back to the
+/// state it started from, and the exit path walks its own positions from that same entry. A graph
+/// the table refused reports the refusal and is not checked.
+ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(const GCGraph &graph) const {
+    return checkSlotOwnership(graph, slotRows, slotRowSegments);
+}
+
+ExecPlan::SlotCheck ExecPlan::checkSlotOwnership(
+    const GCGraph &graph, std::span<const SlotRow> rows,
+    std::span<const SlotRowSegment> segments) const {
     SlotCheck answer;
     if (!slotRowRefusal.empty()) {
         answer.checked = false;
@@ -87,8 +97,28 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
         return answer;
     }
     answer.checked       = true;
+    // One segment of the table handed in, the way the plan's own lookup reads its segments: the
+    // path's scope, falling back to the position's scope-zero segment.
+    const auto rowSegment = [&](size_t position, uint32_t scope) -> std::span<const SlotRow> {
+        const SlotRowSegment *common = nullptr;
+        for (const SlotRowSegment &segment : segments) {
+            if (segment.position != position) {
+                continue;
+            }
+            if (segment.scope == scope) {
+                return {rows.data() + segment.begin, segment.end - segment.begin};
+            }
+            if (segment.scope == 0) {
+                common = &segment;
+            }
+        }
+        if (common != nullptr) {
+            return {rows.data() + common->begin, common->end - common->begin};
+        }
+        return {};
+    };
     gc_data_idx_t widest = 0;
-    for (const SlotRow &row : slotRows) {
+    for (const SlotRow &row : rows) {
         if (row.from.kind == SlotHolderKind::FrameSlot) {
             widest = std::max(widest, static_cast<gc_data_idx_t>(row.from.index));
         }
@@ -218,7 +248,7 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
     // one that moment belongs to, and its segment holds that moment's rows alone.
     const auto runRows = [&](size_t position, std::vector<uint8_t> &state, int mode) {
         const uint32_t scope = (mode == 2 || !armPath.empty()) ? armPath.back() : 0u;
-        for (const SlotRow &row : slotRowSegment(position, scope)) {
+        for (const SlotRow &row : rowSegment(position, scope)) {
             if (!applyRow(row, state, position)) {
                 return false;
             }
@@ -465,12 +495,12 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
             }
             const uint32_t last =
                 std::min<uint32_t>(regionChainAfterPlaces[chain], static_cast<uint32_t>(end));
-            for (const SlotRowSegment &segment : slotRowSegments) {
+            for (const SlotRowSegment &segment : segments) {
                 if (segment.position < regionChainHeadPlaces[chain] || segment.position >= last) {
                     continue;
                 }
                 for (uint32_t r = segment.begin; r < segment.end; ++r) {
-                    const SlotRow &row = slotRows[r];
+                    const SlotRow &row = rows[r];
                     if ((row.kind == SlotRowKind::Move || row.kind == SlotRowKind::Drop) &&
                         row.from.kind == SlotHolderKind::FrameSlot && row.from.index == slot) {
                         answer.passed = false;
@@ -492,6 +522,124 @@ ExecPlan::SlotCheck ExecPlan::checkSlotOwnership() const {
             if (full[slot] != 0) {
                 answer.passed = false;
                 answer.reason = std::format("slot {} still full at the graph's end", slot);
+                return answer;
+            }
+        }
+        // The caller takes the graph's result, and the graph's end is where it is handed over:
+        // a result held in a frame slot leaves with a Move into the return holder, a counted
+        // constant is copied out of the constant pool. The frame being empty at the end says
+        // nothing about this -- a result the table dropped from its slot with a Drop, or a
+        // constant it never copied, leaves the return site unwritten and the frame just as empty.
+        if (tailValueRef != kInvalidNodeRef && tailValueRef < graph.nodeCount() &&
+            valueIsCounted(graph.view(), tailValueRef)) {
+            const gc_node_ref_t tail = tailValueRef;
+            const gc_data_idx_t slot = tail < dataIndexByRef.size() ? dataIndexByRef[tail] : 0;
+            const bool constant      = graph.view().kindOf(tail) == camel::graph::NodeKind::Data;
+            bool handed              = false;
+            for (const SlotRow &row : rowSegment(topo.size(), 0)) {
+                if (row.to.kind != SlotHolderKind::Return || row.to.index != 0) {
+                    continue;
+                }
+                if (constant) {
+                    handed = row.kind == SlotRowKind::Copy &&
+                             row.from.kind == SlotHolderKind::Constant && row.from.index == tail;
+                } else if (slot > 0) {
+                    handed = row.kind == SlotRowKind::Move &&
+                             row.from.kind == SlotHolderKind::FrameSlot && row.from.index == slot;
+                } else {
+                    handed = row.kind == SlotRowKind::Move || row.kind == SlotRowKind::Copy;
+                }
+                if (handed) {
+                    break;
+                }
+            }
+            if (!handed) {
+                answer.passed = false;
+                answer.reason = std::format(
+                    "at {}: the graph's result is not handed to the return site",
+                    topo.size());
+                return answer;
+            }
+        }
+    }
+    // The uses the table has to answer for are the graph's: the value a node reads is one of its
+    // data predecessors, and the slot that value lives in has to be the source of a row at the
+    // node's position. The table's own Make and Read rows are not the word on this: a table that
+    // left a read out is asked here against the graph that reads it. Structural nodes write their
+    // own rows (a repetition's node, a branch's pick, a port, a gate), and a value a repetition's
+    // rows hand on or a construction the plan elided is not the node's to read at its position.
+    // The asks are about the values the table itself places: a slot some row fills (a Make, or a
+    // Move or Copy into it) is the table's to hand to the reader. A port arrives full from the
+    // frame, a repetition's state or item and a join's gate are placed by the construct that owns
+    // them; when no row fills their slot the table has put nothing there for a reader to miss.
+    std::vector<uint8_t> placed(static_cast<size_t>(widest) + 1, 0);
+    for (const SlotRow &row : rows) {
+        if (row.to.kind == SlotHolderKind::FrameSlot && row.to.index < placed.size()) {
+            placed[row.to.index] = 1;
+        }
+    }
+    for (size_t position = 0; position < topo.size(); ++position) {
+        if (position >= step.size() || step[position] != ExecStep::Node ||
+            (position < elidedAt.size() && elidedAt[position] != 0)) {
+            continue;
+        }
+        const gc_node_ref_t node = topo[position];
+        if (node >= graph.nodeCount()) {
+            continue;
+        }
+        const camel::graph::NodeKind kind = graph.view().kindOf(node);
+        if (kind != camel::graph::NodeKind::Oper && kind != camel::graph::NodeKind::Call &&
+            kind != camel::graph::NodeKind::Bind) {
+            continue;
+        }
+        bool loopHanded = false;
+        for (const ExecLoop &loop : loops) {
+            if ((loop.position < topo.size() && topo[loop.position] == node) ||
+                loop.bodyResultNode == node || loop.elidedFillNode == node) {
+                loopHanded = true;
+                break;
+            }
+        }
+        if (loopHanded) {
+            continue;
+        }
+        for (const gc_node_ref_t value : dataPredecessorsReadAsValues(graph, node)) {
+            if (value >= graph.nodeCount() || !valueIsCounted(graph.view(), value)) {
+                continue;
+            }
+            const gc_data_idx_t slot = value < dataIndexByRef.size() ? dataIndexByRef[value] : 0;
+            if (slot <= 0 || static_cast<size_t>(slot) >= placed.size() || placed[slot] == 0) {
+                continue;
+            }
+            bool found = false;
+            for (const SlotRowSegment &segment : segments) {
+                if (segment.position != position) {
+                    continue;
+                }
+                for (uint32_t r = segment.begin; r < segment.end; ++r) {
+                    const SlotRow &row = rows[r];
+                    if (row.from.kind != SlotHolderKind::FrameSlot || row.from.index != slot) {
+                        continue;
+                    }
+                    // A Drop after the node and a Make's source are not the row the node reads:
+                    // a Drop releases the slot and a Make builds from a scratch slot, so a table
+                    // that left the read out and kept its Drop has given the reader nothing.
+                    if (row.kind == SlotRowKind::Drop || row.kind == SlotRowKind::Make) {
+                        continue;
+                    }
+                    found = true;
+                    break;
+                }
+                if (found) {
+                    break;
+                }
+            }
+            if (!found) {
+                answer.passed = false;
+                answer.reason = std::format(
+                    "at {}: the node reads slot {} and the table has no row for it",
+                    position,
+                    slot);
                 return answer;
             }
         }

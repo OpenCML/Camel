@@ -241,7 +241,7 @@ const Function *PlanRefsTestPass::apply(const camel::runtime::Program *program, 
         // why (`reason`), so the all-cases reading can group the graphs by the construct that
         // stopped it; a table that fails the check prints its rows under PLAN_SLOTS_ROW.
         {
-            const ExecPlan::SlotCheck check = plan.checkSlotOwnership();
+            const ExecPlan::SlotCheck check = plan.checkSlotOwnership(*graph);
             size_t copies = 0, moves = 0, drops = 0, makes = 0, reads = 0, unpacks = 0, spreads = 0;
             for (const ExecPlan::SlotRow &row : plan.slotRows) {
                 switch (row.kind) {
