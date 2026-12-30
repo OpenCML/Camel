@@ -111,6 +111,10 @@ slot_t makeErrorInfoAt(
     const auto put = [&](std::string_view field, std::string_view text) {
         ::String *str = ::String::fromAt(site, text, camel::rt::detail::valueAllocator());
         info->set<::String *>(type::errorFieldIndex(field), str, errorType);
+        // The structure adds its own hold on the string, so the hold the making of it left is
+        // given back here: the string is counted by its structure alone (values-memory: a
+        // container's write adds one, the maker's one is handed back).
+        str->releaseCount();
     };
     put("kind", kind);
     put("message", message);
@@ -127,7 +131,12 @@ slot_t makeError(
 slot_t makeErrorAt(
     const std::source_location &site, std::string_view kind, std::string_view message,
     std::string_view location) {
-    return makeFailedAt(site, makeErrorInfoAt(site, kind, message, location));
+    const slot_t error  = makeErrorInfoAt(site, kind, message, location);
+    const slot_t failed = makeFailedAt(site, error);
+    // The fallible box holds the error structure now, so the hold the making of the structure
+    // left is given back here: the structure is counted by its box alone.
+    fromSlot<::Struct *>(error)->releaseCount();
+    return failed;
 }
 
 void printTaggedSlots(std::ostream &os, const slot_t *slots, const type::TupleType *type) {

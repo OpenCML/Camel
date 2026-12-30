@@ -528,35 +528,39 @@ TEST(ValueAllocation, TaggedSeamsForwardTheCallerSite) {
     expectCallerSite("makeSome default site", oldSome);
     releaseValue(oldSome);
 
-    // makeErrorInfoAt creates the Error struct and its strings with the caller's site. The
-    // factories leave the caller's reference in place (the store adds its own count), so the test
-    // drops that reference and then the owner, as a caller that made the value does.
+    // makeErrorInfoAt creates the Error struct and its strings with the caller's site. The maker
+    // gives its count back after each write, so the caller holds the struct alone and the struct
+    // holds its strings: releasing the struct releases them too.
     Struct *info =
         rtdata::fromSlot<Struct *>(rtdata::makeErrorInfoAt(site, "kind", "message", "location"));
     ASSERT_NE(info, nullptr);
     expectSite("tagged error info struct", info, site);
+    EXPECT_EQ(info->count(), 1);
     for (std::string_view field : {"kind", "message", "location"}) {
         String *text = info->get<String *>(type::errorFieldIndex(field));
         ASSERT_NE(text, nullptr);
         expectSite("tagged error info string", text, site);
-        releaseValue(text);
+        EXPECT_EQ(text->count(), 1);
     }
     releaseValue(info);
 
+    // makeErrorAt's fallible box holds the error struct and the struct holds its strings, so the
+    // caller holds the box alone and releasing it releases the error with it.
     Tuple *failed =
         rtdata::fromSlot<Tuple *>(rtdata::makeErrorAt(site, "kind", "message", "location"));
     ASSERT_NE(failed, nullptr);
     expectSite("tagged error tuple", failed, site);
+    EXPECT_EQ(failed->count(), 1);
     Struct *errorInfo = failed->get<Struct *>(1);
     ASSERT_NE(errorInfo, nullptr);
     expectSite("tagged error struct", errorInfo, site);
+    EXPECT_EQ(errorInfo->count(), 1);
     for (std::string_view field : {"kind", "message", "location"}) {
         String *text = errorInfo->get<String *>(type::errorFieldIndex(field));
         ASSERT_NE(text, nullptr);
         expectSite("tagged error string", text, site);
-        releaseValue(text);
+        EXPECT_EQ(text->count(), 1);
     }
-    releaseValue(errorInfo);
     releaseValue(failed);
 }
 
