@@ -791,3 +791,12 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 - 未删清单：1289（已合树空但卡开）；1263/1288/1306/1308（有 worktree）；develop/docs-local/docsmerge/seat/merge-2/wip 15 条/其余未合旧枝；header-stage3（4.1h<6h）、tidy-775（1.9h）；merge-seat-1/2、fast-lane/publish；14 棵 busy/leased。tmp-1300-before/after 06:08→06:29 被别人收走（非本卡）。
 - 点名脚本 `scripts/host-cleanup-list.sh` 未调用（四项都不在 /tmp、camel-work/tmp 根下）；异常记着未动：`.keep`/`.tar.gz` 785 遗留（349+91 MB）、06:02 并发 cap 重复 rm 账。
 - 剩项：1289 卡关后可删；header-stage3 约 08:07、tidy-775 约 10:19 到龄可还位；还位 8 棵≈6 GB 仍在盘上（真删要 free>16 或你/负责人点头）；ccache 更多用 `-C`/`-M`；readings 回不到 20 GiB（地板≈24.5 GB）。**接着做 1318（readings 压缩试压/实现）**。
+
+## 2026-12-31T07:11+08:00 C-1216-1318 第 2 步交回（枝 `lane/C-1216-1318-readings-compress` @ `e6d36ecda8`，底 `11eec5cd2d`；1 笔 6 文件 +649/−44，树净；**等决策者看 diff 后合**）
+- 改：`camel-remote.ps1`（cap 打包/侧车/reclaim/usage/读包）、`camel-remote-fetch.ps1`（同名 run 拒绝、读包、清理）、`host-slots.sh`（usage 计包）、`clean-readings.mjs` 未改（注明）；自检三份 `camel-remote-cleanup.test.ps1`（181 checks 0 failed，原 143）、`-fetch`（81 PASS，原 66）、`clean-readings`（43 PASS，原 34）、`host-slots.sh` self-test 21/0（原 20）。
+- 规则：先原清理仍超限才打包；只打「被引用+非成功+最后写入>1天」整目录；按 `.size` 大→小、一个一打到 ≤cap 停；`tar -czf <root>/<run>.tar.gz -C <root> <run>`；校验条目/文件数/字节和/链接对 `tar -tzf(v)` 不等/失败 ⇒ 删包、原件不删、打印一行；同名包已存在不动；包写 `<run>.tar.gz.size`=`<du -k>\\t<原目录 newest>`（cap/usage 按侧车计，旧包首次量一次并写侧车）；移除清单先写再 rm；日志 kind=readings-cap-pack；汇总加 `packed N`。
+- 读处：`-FetchFile` 先 `<run>/{plan,late,root}` 再 `<run>.tar.gz`（解到 `<workroot>/.tmp/camel-reading-fetch/<run>/`，调用方 scp 后清）；红字先目录、无则只解 `<run>/plan` 到临时选红字再清；`host-slots.sh usage` 加扫顶层 `*.tar.gz`；`reclaim_readings` 只删「未引用+过 2 天」的包、被引用包永不删、`*.keep` 显式跳过；trim 只对目录。
+- 同名 run 再出现：**拒绝保存 + exit 2**（不覆盖）；`-Clean` 先扫包、checkout 有同名目录报 `refusing to save the checkout as well` exit 2；普通 run 查 `READINGS/<run>.tar.gz` 再目录（含 post-stage）命中 exit 2、不 mkdir。
+- 旧 86 包/`.keep`：旧包同形可直接读、首次量一次计 cap/usage；cap 不再打包/不删包；reclaim 下 65 被引用保留、21 已过 2 天未引用可删；`.keep` 原样（按原 `.size` 计）；旧目录读法不变。
+- 交回材料：`D:\Temp\lane-tools-clean\packing-report.md` + 逐文件 diff（`packing-diff-*.diff`）；探针临时目录 `/home/zjwei/camel-work/.tmp/C-1216-1318/`（5 文件 26 MB）卡关时删。
+- **合并要求（提醒合并位）**：① `camel-remote.ps1` 有改 → 并入前经 `camel-remote` 在宿主跑一次 `-NoBuild` 最小无 plan run；② `host-slots.sh` 需 `camel-run.sh install` 部署（装上前宿主 usage 不计包、oversight 哈希可能报不一致，预期）。
