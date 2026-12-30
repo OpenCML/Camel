@@ -2928,15 +2928,11 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // A refusal the checker made against the candidates it saw is the call's answer. Only a
             // refusal with no candidate at all can be the checker's candidate source missing a
             // layer the builder gathers (a module's own body-less native group), and that one
-            // still needs the builder's fit. A subscript read of an open-rank value is the other
-            // refusal the builder still reads: the checker's operator fit cannot state the element
-            // type before the builder reads the rank (`t[0]` in a `T[...]` body, `dims[i]` in
-            // rulesets.vmap), so its refusal is not a type the call can answer with.
-            const bool subscriptRead = gct->at(0) != nullptr && isSubscriptOperatorNode(gct->at(0));
+            // still needs the builder's fit.
             const bool recordNoMatch =
                 resolution != nullptr &&
                 resolution->status == GCT::TypedTree::ResolutionRecord::Status::NoMatch &&
-                resolution->candidateCount > 0 && !subscriptRead;
+                resolution->candidateCount > 0;
             bool recordDecided = false;
             if (recordAnswered) {
                 // The reading of the record has a frame of its own: this function is the one

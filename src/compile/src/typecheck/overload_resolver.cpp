@@ -2058,30 +2058,25 @@ Fit fitCall(
                 }
             }
             if (!entered) {
-                // A subscript read of an open-rank value (`t[0]` in a `T[...]` body) keeps the
-                // builder's answer: the checker reads the element type from the builder's rank,
-                // and leaving the fit undecided would type the read as a plain float inside a
-                // generic body (`dims[i]` in rulesets.vmap, `t[0]` in firstElement). Every other
-                // open-array fit is the builder's shape inference to answer.
-                if (!site.subscriptRead) {
-                    const auto openArray = [&]() {
-                        for (size_t i = 0; i < withCount; ++i) {
-                            if (!orderedWith[i]->fromDefault &&
-                                openArrayArgument(resolved->withTypeAt(i), *orderedWith[i])) {
-                                return true;
-                            }
+                // An array argument with an open rank or an open extent is the builder's
+                // shape-aware fit to answer; the written fit leaves that call undecided.
+                const auto openArray = [&]() {
+                    for (size_t i = 0; i < withCount; ++i) {
+                        if (!orderedWith[i]->fromDefault &&
+                            openArrayArgument(resolved->withTypeAt(i), *orderedWith[i])) {
+                            return true;
                         }
-                        for (size_t i = 0; i < normCount; ++i) {
-                            if (!site.normArgs[i].fromDefault &&
-                                openArrayArgument(resolved->normTypeAt(i), site.normArgs[i])) {
-                                return true;
-                            }
-                        }
-                        return false;
-                    };
-                    if (openArray()) {
-                        fit.state = Fit::State::Undecided;
                     }
+                    for (size_t i = 0; i < normCount; ++i) {
+                        if (!site.normArgs[i].fromDefault &&
+                            openArrayArgument(resolved->normTypeAt(i), site.normArgs[i])) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                if (openArray()) {
+                    fit.state = Fit::State::Undecided;
                 }
                 return fit;
             }
@@ -2516,7 +2511,14 @@ Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEn
             // turn the unmet condition into a plain no-match (`edit d from 5`).
             return bySignature;
         }
-        if (bySignature.state != Fit::State::No) {
+        // A subscript rule writes its receiver as an array of the element; a receiver of open
+        // rank leaves that written form undecided because the shape is the builder's to fit.
+        // The read's element type is not: the rule states it, so let the resolver below ask the
+        // rule and record the result the builder would get for the same call. Every other fit
+        // that is not No keeps its written answer.
+        const bool askRuleForSubscript =
+            bySignature.state == Fit::State::Undecided && site.subscriptRead;
+        if (bySignature.state != Fit::State::No && !askRuleForSubscript) {
             if (bySignature.state == Fit::State::Yes && candidate.genericTemplate) {
                 // The written form binds a generic rule's variables; whether the rule itself
                 // takes these concrete arguments is the rule's answer, and a rule that refuses
