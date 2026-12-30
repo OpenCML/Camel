@@ -2074,6 +2074,24 @@ struct TypeChecker::Impl {
             return arg;
         }
         arg.type = recordedTypeOf(child);
+        if (arg.type != nullptr) {
+            // A call whose declaration leaves its exit open states no result type of its own:
+            // the concrete type recorded on it is the one its checked body's direct return
+            // states, which for a `match type`/`static for` body can read a parameter binding
+            // (`P = Model`) while the value is the tree that match built. Fitting the enclosing
+            // call from that type binds its variables from a false concrete type (`tree_unzip`
+            // gets `R = Model` for a tree of triples). The argument is open to the fit.
+            const gct::TypedTree::TypedNode *record = findRecord(child);
+            const gct::TypedTree::ResolutionRecord *resolution =
+                record != nullptr ? record->resolution.get() : nullptr;
+            const camel::core::type::FunctionType *signature =
+                record != nullptr ? record->selected.signature : nullptr;
+            if (resolution != nullptr && signature != nullptr && !signature->hasExitType() &&
+                (resolution->status == gct::TypedTree::ResolutionRecord::Status::Selected ||
+                 resolution->status == gct::TypedTree::ResolutionRecord::Status::Undecided)) {
+                arg.type = nullptr;
+            }
+        }
         if (arg.type != nullptr && !isConcrete(arg.type) && !typeBindings_.empty()) {
             // A use inside an instance reads the type the template walk recorded under the
             // instance's bindings: the argument is the concrete type the call is made at.
