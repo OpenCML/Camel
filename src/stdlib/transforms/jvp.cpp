@@ -17,7 +17,6 @@
 #include "node_order.h"
 #include "operand_direction.h"
 
-#include "fold_loop.h"
 #include "law_readings.h"
 #include "named_refusals.h"
 #include "refusal_readings.h"
@@ -8891,31 +8890,6 @@ bool liftGraph(
     } else if (!loopForm.why.empty() && function.regionCount() > 1) {
         os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
     }
-    // A call of the library's left fold is lifted as the loop it is (`fold_loop.h`): the loop form
-    // computes the same value, and an array of elements that carry a tangent is what the loop lift
-    // walks. A fold whose function is not written where the fold is keeps the refusal of a call the
-    // lift has no rule for.
-    if (FoldLoop foldForm = foldLoopOf(state.context, ownProgram, function);
-        foldForm.graph != nullptr) {
-        os << "REINTERP jvp function=" << name << " fold=loop\n";
-        const camel::runtime::GCGraph &loop = *foldForm.graph;
-        state.loopForms.push_back(std::move(foldForm.program));
-        return liftGraph(
-            state,
-            loop,
-            name,
-            source,
-            member,
-            os,
-            refusal,
-            movingWith,
-            false,
-            closure,
-            codeValue,
-            answersInlined);
-    } else if (!foldForm.why.empty()) {
-        os << "REINTERP jvp function=" << name << " fold=no why=" << foldForm.why << '\n';
-    }
     // A function that calls itself more than once in one call is a tree recursion (design
     // principles, "tree recursion"): its tangent is a tree of the same size as its calls, and a
     // tail loop cannot be made of it. It is refused by that name, so the reason is not read off
@@ -9121,44 +9095,6 @@ std::optional<JvpGraph> specializeKnownFunctionCallsBeforeLift(
     const camel::core::context::context_ptr_t &context, const ::Function *function,
     std::ostream &os, const camel::core::RuleFamily &family, bool movingCaptures,
     uint32_t movingWith, const std::function<JvpGraph(const ::Function *)> &liftPrepared) {
-    // The library's left fold is rewritten before any known function value in the same body is
-    // specialized. Specializing the function value a fold is handed bakes it into a fold instance,
-    // so the call no longer carries the function value `foldLoopOf` reads, while the loop form is
-    // what the cut and transposition know how to walk. Rewrite the fold first, then specialize
-    // what the rewritten body still calls.
-    if (const camel::runtime::Program *const program =
-            context->programOfRuntimeGraphForFacts(*function->graph(), function->envTable());
-        program != nullptr) {
-        if (FoldLoop fold = foldLoopOf(context, program, *function->graph());
-            fold.graph != nullptr) {
-            ::Function *const folded = ::Function::createOver(
-                *function,
-                fold.graph,
-                camel::core::mm::autoSpace(),
-                camel::runtime::holderTableOf(*fold.program, fold.graph));
-            camel::core::mm::RootHandle root(
-                camel::core::mm::autoSpace(),
-                folded,
-                folded->graph()->funcType(),
-                "transforms.jvp.folded_function");
-            if (std::optional<JvpGraph> specialized = specializeKnownFunctionCallsBeforeLift(
-                    context,
-                    folded,
-                    os,
-                    family,
-                    movingCaptures,
-                    movingWith,
-                    liftPrepared);
-                specialized.has_value()) {
-                root.getAs<::Function>()->releaseCount();
-                return std::move(*specialized);
-            }
-            root.getAs<::Function>()->releaseCount();
-            // Nothing else in the body needs specializing: the caller's ordinary lift reads the
-            // original function and rewrites its fold before lifting the loop.
-            return std::nullopt;
-        }
-    }
     camel::runtime::RuntimeGraphDraftSession session(context, *function);
     camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
     camel::runtime::GraphTransaction &transaction = session.rootDraft();

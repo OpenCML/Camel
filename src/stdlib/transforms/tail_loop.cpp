@@ -315,10 +315,11 @@ TailLoop tailLoopOf(
 }
 
 /// A copy of `function` with its helper calls inlined, for a body that holds a loop: the loop and
-/// its regions are copied whole (`cloneRuntimeGraphWhole`) and each direct helper call is replaced
-/// by the helper's copied body in the call's own region (`Half::inlineCall`). Unlike a branch arm,
-/// a loop round is a region of its own whose graph cannot carry a call into the cut, so the call
-/// has to be gone from the round before the lift reads it.
+/// its regions are copied whole (`cloneRuntimeGraphWhole`) and each call whose callee is a plain
+/// function -- direct, or through a written function value -- is replaced by the helper's copied
+/// body in the call's own region (`Half::inlineCall`). Unlike a branch arm, a loop round is a
+/// region of its own whose graph cannot carry a call into the cut, so the call has to be gone from
+/// the round before the lift reads it.
 TailLoop inlinedLoopHelpersOf(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
     const rt::GCGraph &function) {
