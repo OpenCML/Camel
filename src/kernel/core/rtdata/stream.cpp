@@ -5,7 +5,7 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/rt/make.h"
-#include "camel/runtime/program.h"
+#include "camel/core/rtdata/held_program.h"
 
 #include <ostream>
 
@@ -57,9 +57,7 @@ Stream *Stream::createRegionAt(
             stream->captureType_ = captureType;
             // The recipe names the program it runs in: the stream is an explicit root of it while
             // the recipe is a value, and lets go in `finalize`.
-            if (program != nullptr) {
-                program->pinHolder();
-            }
+            rtdata::pinHeldProgram(program);
             return stream;
         },
         allocator);
@@ -89,9 +87,7 @@ Stream *Stream::createJoinAt(
             stream->captureType_ = captureType;
             // The recipe names the program it runs in: the stream is an explicit root of it while
             // the recipe is a value, and lets go in `finalize`.
-            if (program != nullptr) {
-                program->pinHolder();
-            }
+            rtdata::pinHeldProgram(program);
             return stream;
         },
         allocator);
@@ -256,9 +252,7 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
     }
     // A copy of a recipe holds the same program, sequence or child; it takes its own root of the
     // program and its own reference to the values.
-    if (program_ != nullptr) {
-        program_->pinHolder();
-    }
+    rtdata::pinHeldProgram(program_);
     if (sequence_ != nullptr) {
         copy->retainChild(sequence_, sequenceType_);
     }
@@ -273,9 +267,7 @@ void Stream::finalize() noexcept {
     // count mode this is what lets the program go once no other value names it, and under the
     // collector the program was reached through the stream too, so the root ends with the same
     // reach.
-    if (program_ != nullptr) {
-        program_->unpinHolder();
-    }
+    rtdata::unpinHeldProgram(program_);
 }
 
 void Stream::releaseReferences(rtdata::ReleaseQueue *queue) noexcept {
@@ -373,7 +365,7 @@ void Stream::updateRefs(const rtdata::Object::RefRelocator &relocate, const type
     // The program a region recipe names is a graph-space object like the graphs: the collector
     // marks it through this slot, follows it where the graph space moves it, and the slot is
     // written back here.
-    program_ = camel::runtime::traceHeldProgram(
+    program_ = rtdata::traceHeldProgram(
         program_,
         relocate,
         rtdata::RefTraceInfo{
@@ -382,6 +374,5 @@ void Stream::updateRefs(const rtdata::Object::RefRelocator &relocate, const type
             .slotType  = nullptr,
             .ownerKind = "Stream",
             .slotName  = "program",
-            .slotIndex = rtdata::RefTraceInfo::npos,
         });
 }
