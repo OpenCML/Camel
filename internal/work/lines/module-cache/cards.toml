@@ -18,3 +18,8 @@ done = "跨模块 pick 一例（交回 b 而非 a）比冷编、热编、关缓�
 id = "C-1216-1231"
 do = "编译时间变慢归因：std::nop 编译 base→尖涨（fib 45→105、alloc_small 40→112、spectral_norm 50→210~270 ms）。分冷/热编与阶段（module cache、build、plan 等）看多出的在哪，两版分阶段读数各列，给归因结论。"
 done = "冷/热与分阶段读数两版各列；多出阶段写明并归因；属缺陷则开卡/属已定项则写依据；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1237"
+do = "热编诊断不等：命中被调方无体时 effectOfGraph 回退到调用节点，EffectInRuleCondition 的 subject/位置与冷编不同（modules.cn.md §6：是否缓存输出与诊断完全一样）。做法：要报该错时把被调方体从容器装进来找位置；装不进来按未命中从源码编；不往记录写位置。"
+done = "冷/热编同一 EffectInRuleCondition 用例 subject/位置逐字相同；装不进来按未命中从源码编（有自测）；记录不新增字段；-Changed NEW 0；树净/枝底/尖/merge-tree。"

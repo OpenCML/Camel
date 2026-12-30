@@ -1,9 +1,4 @@
 [[card]]
-id = "C-1216-1159"
-do = "D-161 重开 1100（编号不复用，故此新号）：先让检查器对每处函数调用给出选定或明确的错（无记录/记录留空/NoMatch——循环导入时声明未建好）；再删 builder_call.cpp visitLinkNode 的兜底三段选择。删前先在兜底入口数：全层读数里还有哪些调用走到它、各是哪一类，到零才删。"
-done = "兜底入口计数到零（附全层读数与分类）；记录补齐或明确错覆盖每处调用；三段选择与辅助函数删净（同一件事只在做一处）；规则 29/30；guards/AST/traces；读数对届时表；树净/枝尖/底/merge-tree。"
-
-[[card]]
 id = "C-1216-1209"
 do = "泛型调用的类型求解改读检查器记录：`instantiateForCallBinding`/`resolveGenericCall` 对 Selected 调用先读 `bindings`/`instanceKey`/`checkedBody`，空记录才走旧绑定；实参期望取 `expected`；收缩 GIR 绑定与 3231/3215 报告。先量：Selected 调用数、key 不一致数。"
 done = "Selected 泛型调用的 GIR key/bindings/实参期望与记录逐条相同（先量再改）；不一致入口计数到 0 或明确列为「检查器不做 copy 的形态」；记录空回退保留且不新增歧义；`-Changed` 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"

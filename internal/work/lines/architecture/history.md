@@ -234,3 +234,5 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - **1222**（lane-moved-witness）：甲0 ledger `--record` total=280/library=267/pass=191、baseline `8901b41010`；甲1 4 新例 16/16 四后端；`-Changed` **7 NEW** 全因 prelude 全局 `import autodiff`（module_cache_readback 3、modules.graph 2=实例名换序、install_diag 空程序加载 1、onnx fate 1）；默认 (B) 不改期望、交回带 7 NEW 待决策者裁；甲2 跨库/甲3 ONNX 不做。
 - **1223**（lane-exec-unify）：run4 `-Changed -Backends all` 7330 例在跑（~18:15–18:25）；1 真新红 `modules.pass_not_found :: the_pass_list_is_one_set_in_one_order`（`std::cxx::opt` 入 pass 表 59→60）→ 改 golden 一行 + 点名 `pass_not_found` 绿（方案 a），并 grep 其余含 pass 词期望点名；`opt` 耗时报告 `D:\Temp\c1223-opt-time\REPORT.md`；AST 已录。
 - **1235 开卡**（资源推断移进检查阶段，frontend-dedup，不派，前置 one-builder S5）。
+
+## 2026-12-30T18:52+08:00 关卡 C-1216-1223（b7ae2cd2b2）：批 58 落点 b7ae2cd2b2（合并树 ce74cba9b3e6；pin 26d21b37ae）；is-ancestor rc=0
