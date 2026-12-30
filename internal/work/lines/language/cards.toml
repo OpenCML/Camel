@@ -47,5 +47,5 @@ done = "只读盘点页先交；随后按段做到：带体形参规则、loop/e
 
 [[card]]
 id = "C-1216-1224"
-do = "重载组函数值绑定 ()：f 是重载组占位时按值调用选择（() → 值调用选择）走通，删掉 1159 保留的兜底（tree.cml:62 的 bump/shift 等 fast 兜底 6 条）；() 占位与具体 Function 两情形都核。"
-done = "重载组占位的正例四后端过（或按规格点名拒绝）；兜底删除；ckpt 的 6 条 fast fallback 归 0；-Changed NEW 0；树净/枝底/尖。"
+do = "重载组函数值绑定 ()：f 是重载组占位时按值调用选择（() → 值调用选择）走通，删掉 1159 保留的兜底（tree.cml:62:19 的 bump/shift 等 fast 兜底 11 条 = tree_callable_names 6 条 + tree_operations tree_map 5 条）；() 占位与具体 Function 两情形都核。"
+done = "重载组占位的正例四后端过（或按规格点名拒绝）；兜底删除；ckpt 全量 fast 兜底 11 条归 0（8 bump + 3 shift，tree.cml:62:19）；-Changed NEW 0；树净/枝底/尖。"
