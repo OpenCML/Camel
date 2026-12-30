@@ -113,6 +113,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -639,6 +640,10 @@ struct TypeChecker::Impl {
         /// order. The resolver reads these as the local row's candidates; the lookups above keep
         /// their own single-type answers.
         std::unordered_map<std::string, std::vector<const gct::Node *>> overloads;
+        /// The declaration identity text of each local function or function group this scope
+        /// declares, by name: the same-named declarations of one scope are one group and carry one
+        /// text.
+        std::unordered_map<std::string, std::string> localIdentities;
         /// Names a null test narrowed in this scope, so a `match` on the name sees the reopened
         /// `T?` the builder rebuilds. This is the checker's own scope state, not a record.
         std::unordered_set<std::string> narrowed;
@@ -663,6 +668,28 @@ struct TypeChecker::Impl {
     /// The FUNC nodes of a top-level expression block's functions, which the name table holds no
     /// declaration for; the resolver's module-row candidates.
     std::unordered_map<std::string, std::vector<const gct::Node *>> moduleShadowOverloads_;
+    /// The identity text of every local function or function group, keyed by each FUNC node of
+    /// the group: the module and the group's name, the chain of the named functions the
+    /// declaration is written in, and which same-named local group of the innermost body it is.
+    /// Computed when the declaration is registered, from the scope chain there; every use reads
+    /// the text from the declaration's node and computes nothing.
+    std::unordered_map<const gct::Node *, std::string> localDeclarationIdentities_;
+    /// The identity text of each module shadow group (a function written in a top-level
+    /// expression block), by name: all same-named shadows are one root-scope group.
+    std::unordered_map<std::string, std::string> shadowDeclarationIdentities_;
+    /// The `name[ordinal]` place each named function carries in the identity of the declarations
+    /// written in its body, by its node: which same-named named function of its enclosing
+    /// declaration it is.
+    std::unordered_map<const gct::Node *, std::string> namedFunctionPlaces_;
+    /// How many same-named named functions of one enclosing declaration one tree has given a place
+    /// so far: (tree, enclosing named function or null, name) -> count. Per tree, so a checked
+    /// copy of a body gives its declarations the places the declaration has.
+    std::map<std::tuple<const gct::Tree *, const gct::Node *, std::string>, std::size_t>
+        namedFunctionCounts_;
+    /// How many same-named local declaration groups one body has registered: (tree, enclosing
+    /// named function or null, name) -> count.
+    std::map<std::tuple<const gct::Tree *, const gct::Node *, std::string>, std::size_t>
+        localGroupCounts_;
     /// The declaration whose `when` condition is being walked, or null outside one. A condition is
     /// checked in the private overlay; its predicate calls keep their selections and result types
     /// there, and only the selections are published.
@@ -2734,18 +2761,196 @@ struct TypeChecker::Impl {
         std::vector<camel::core::type::Type *> boundTypes;
     };
 
+    /// The module identity text a declaration's name is written in.
+    std::string declarationModuleIdentity() const {
+        return module.context() != nullptr ? module.context()->moduleIdentity(module)
+                                           : module.name();
+    }
+
+    /// The nearest named function `node` is written in. A lambda carries no name and claims
+    /// nothing, so the walk goes out through it; null outside every named function (the module's
+    /// top level). Read from the tree's own map, never by scanning nodes.
+    const gct::Node *enclosingNamedFunctionOf(const gct::Node *node) const {
+        const gct::Tree *owner = node != nullptr ? gct::Tree::of(node) : nullptr;
+        if (owner == nullptr) {
+            return nullptr;
+        }
+        for (const gct::Node *func = owner->enclosingFunctionOf(node); func != nullptr;
+             func                  = owner->enclosingFunctionOf(func)) {
+            if (!func->name().empty()) {
+                return func;
+            }
+        }
+        return nullptr;
+    }
+
+    /// The place a named function carries in the identity of every declaration written in its
+    /// body: its name and which same-named named function its enclosing declaration holds it is
+    /// (`helper[2]`), in registration order. Read once from the node and kept, so every use, and
+    /// every later walk of the same node, reads the same place.
+    std::string namedFunctionPlaceOf(const gct::Node *func) {
+        if (func == nullptr) {
+            return {};
+        }
+        if (const auto known = namedFunctionPlaces_.find(func);
+            known != namedFunctionPlaces_.end()) {
+            return known->second;
+        }
+        const gct::Tree *owner    = gct::Tree::of(func);
+        const gct::Node *parent   = enclosingNamedFunctionOf(func);
+        const std::string &name   = func->name();
+        const std::size_t ordinal = ++namedFunctionCounts_[{owner, parent, name}];
+        const std::string place   = name + "[" + std::to_string(ordinal) + "]";
+        namedFunctionPlaces_.emplace(func, place);
+        return place;
+    }
+
+    /// The chain of the named functions a declaration is written in, each its `name[ordinal]`
+    /// place, outermost first (`first[1].inner[2]`); `@` outside every named function (a module
+    /// top level).
+    std::string enclosingDeclarationChain(const gct::Node *declaration) {
+        std::string chain;
+        const gct::Tree *owner = declaration != nullptr ? gct::Tree::of(declaration) : nullptr;
+        for (const gct::Node *func = owner != nullptr ? owner->enclosingFunctionOf(declaration)
+                                                      : nullptr;
+             func != nullptr;
+             func = owner->enclosingFunctionOf(func)) {
+            if (func->name().empty()) {
+                continue; // a lambda carries no name and claims nothing
+            }
+            const std::string one = namedFunctionPlaceOf(func);
+            chain                 = chain.empty() ? one : one + "." + chain;
+        }
+        return chain.empty() ? "@" : chain;
+    }
+
+    /// The identity text a local function or function group declaration carries: the module's and
+    /// the group's name (`module::bump`) and the declaration's own place -- the chain of the named
+    /// functions it is written in and which same-named local group of the innermost body it is, in
+    /// declaration order. Two groups of one name in one body are two declarations, whatever block
+    /// of the body each is written in; a group's place moves with neither the process nor the
+    /// source's earlier lines.
+    std::string computeDeclarationIdentity(const gct::Node *declaration) {
+        const std::string &name   = declaration->name();
+        const gct::Node *body     = enclosingNamedFunctionOf(declaration);
+        const std::size_t ordinal = ++localGroupCounts_[{gct::Tree::of(declaration), body, name}];
+        return camel::compile::callableIdentityText(declarationModuleIdentity(), name) + "#" +
+               enclosingDeclarationChain(declaration) + "." + std::to_string(ordinal);
+    }
+
+    /// Registers a local function or function group declaration in the scope that declares it and
+    /// returns the identity text its uses carry. `scope` is the scope the name is declared in, or
+    /// null for a module shadow (a function written in a top-level expression block, which the
+    /// builder holds in its root scope: all same-named shadows are one group). The first
+    /// declaration of a group computes the text from the scope chain it is written in; the other
+    /// nodes of the group, and every later walk of the same node, read it from the declaration.
+    const std::string &registerLocalDeclaration(const gct::Node *declaration, Scope *scope) {
+        if (declaration == nullptr || declaration->name().empty()) {
+            static const std::string none;
+            return none;
+        }
+        if (const auto known = localDeclarationIdentities_.find(declaration);
+            known != localDeclarationIdentities_.end()) {
+            return known->second;
+        }
+        const std::string &name = declaration->name();
+        std::string identity;
+        if (scope != nullptr) {
+            if (const auto group = scope->localIdentities.find(name);
+                group != scope->localIdentities.end()) {
+                identity = group->second;
+            }
+        } else if (
+            const auto shadow = shadowDeclarationIdentities_.find(name);
+            shadow != shadowDeclarationIdentities_.end()) {
+            identity = shadow->second;
+        }
+        if (identity.empty()) {
+            identity = computeDeclarationIdentity(declaration);
+        }
+        if (scope != nullptr) {
+            scope->localIdentities.emplace(name, identity);
+        } else {
+            shadowDeclarationIdentities_.emplace(name, identity);
+        }
+        return localDeclarationIdentities_.emplace(declaration, std::move(identity)).first->second;
+    }
+
+    /// The identity text of the local function or function group a name lookup resolved: the text
+    /// its declaration was registered with, read from the declaration's node. A node no walk
+    /// registered in this tree (a declaration the checker reads without its walk having run) is
+    /// given its text here, once.
+    const std::string &localGroupIdentityOf(const std::vector<const gct::Node *> &local) {
+        for (const gct::Node *one : local) {
+            if (one == nullptr) {
+                continue;
+            }
+            if (const auto known = localDeclarationIdentities_.find(one);
+                known != localDeclarationIdentities_.end()) {
+                return known->second;
+            }
+        }
+        const gct::Node *declaration = local.empty() ? nullptr : local.back();
+        if (declaration == nullptr) {
+            static const std::string none;
+            return none;
+        }
+        const std::string identity = computeDeclarationIdentity(declaration);
+        return localDeclarationIdentities_.emplace(declaration, identity).first->second;
+    }
+
+    /// Writes the declaration identity a compile-time callable `with` argument names on the
+    /// argument's record: the text the graph builder reads for the expansion's key and hidden
+    /// binding instead of computing an identity of its own. A private walk (a static form's arm,
+    /// a condition, an instance copy) keeps its records in the private overlay or a unit record,
+    /// while the builder reads the tree's record for a node it builds there; the text is
+    /// published on the tree as the other answers the builder reads from such a walk are.
+    void recordCallableIdentity(const gct::node_ptr_t &argument, const std::string &identity) {
+        if (argument == nullptr || identity.empty()) {
+            return;
+        }
+        if (gct::TypedTree::TypedNode *record = writableRecord(argument)) {
+            record->callableIdentity = identity;
+        }
+        gct::Tree *owner = gct::Tree::of(argument);
+        if (overlayDepth_ > 0 && (captureIdentitiesToTree_ || publishConditionRecords_) &&
+            owner != nullptr && (owner == &tree || publishConditionRecords_)) {
+            const gct::Tree::NodeId id = owner->idOf(argument);
+            if (id != gct::Tree::kInvalidNodeId) {
+                gct::TypedTree &target            = owner == &tree ? *typed : owner->typed();
+                target.entry(id).callableIdentity = identity;
+            }
+        }
+    }
+
+    /// Records the callable-name identity of a receiver-typed argument the receiver block cannot
+    /// read as a generic function value: a generic template's or an overload group's text, or a
+    /// local group's own declaration text. An ordinary value records nothing.
+    void recordCallableNameText(const gct::node_ptr_t &argument) {
+        if (argument == nullptr) {
+            return;
+        }
+        std::string identity;
+        std::vector<camel::core::type::Type *> boundTypes;
+        if (callableWithArgument(argument, identity, boundTypes)) {
+            recordCallableIdentity(argument, identity);
+        }
+    }
+
     /// The declaration identity a callable `with` argument names: a generic template's module
-    /// identity and qualified name, or an overload group's module identity and group name, the
-    /// shape `typeIdentityText` gives a named type. A parameter of the body being checked whose
+    /// identity and qualified name, an overload group's module identity and group name, or a local
+    /// function or function group's own declaration identity (the text its declaration was
+    /// registered with, read from the declaration). A parameter of the body being checked whose
     /// declaration identity the enclosing call bound (`$template:f`) names the same declaration,
     /// and its identity is the binding's text (so a callable name passed down through instances
-    /// keeps one identity at every call). Returns false for an ordinary value: a function value's
-    /// type binds the parameter like any other argument.
+    /// keeps one identity at every call). The text is written on the argument's record for the
+    /// graph builder. Returns false for an ordinary value: a function value's type binds the
+    /// parameter like any other argument.
     bool callableWithArgument(
         const gct::node_ptr_t &argument, std::string &identity,
         std::vector<camel::core::type::Type *> &boundTypes,
         std::vector<const name::Declaration *> *groupDeclarations = nullptr,
-        std::vector<const gct::Node *> *localGroup                = nullptr) const {
+        std::vector<const gct::Node *> *localGroup                = nullptr) {
         gct::node_ptr_t base = argument;
         std::vector<gct::node_ptr_t> boundArgs;
         for (int depth = 0; depth < 8 && base != nullptr; ++depth) {
@@ -2773,19 +2978,21 @@ struct TypeChecker::Impl {
                     boundTypes.push_back(tuple->typeAt(i));
                 }
             }
+            recordCallableIdentity(argument, identity);
             return true;
         }
         if (!boundArgs.empty()) {
             return false; // a value bound to `with` arguments is a function value
         }
-        if (conditionModule_ != nullptr) {
-            return false; // a condition's names are read in its own module; the builder expands it
-        }
-        if (localValueBinding(written) != nullptr) {
+        if (conditionModule_ == nullptr && localValueBinding(written) != nullptr) {
             return false; // a parameter or value of the body shadows the name
         }
-        const std::string currentModuleIdentity =
-            module.context() != nullptr ? module.context()->moduleIdentity(module) : module.name();
+        const camel::core::module::Module *lookupModule =
+            conditionModule_ != nullptr ? conditionModule_ : &module;
+        const std::string lookupModuleIdentity =
+            lookupModule->context() != nullptr
+                ? lookupModule->context()->moduleIdentity(*lookupModule)
+                : lookupModule->name();
         std::vector<const gct::Node *> local;
         const RowView row = rowForName(written, local);
         if (!row.held) {
@@ -2802,18 +3009,16 @@ struct TypeChecker::Impl {
                     return false; // one ordinary function: a function value
                 }
             }
-            // A group written inside a body is that body's declaration, not the module's: the
-            // identity text carries the name's stable place -- the chain of named declarations the
-            // call is written in, each with which same-named declaration it is, and which
-            // same-named name written in the innermost one this is -- so two bodies' groups of one
-            // name are two declarations, and the place moves with neither the process nor the
-            // source's earlier lines. The builder computes the same text from the same node.
-            identity = camel::compile::callableLocalIdentityText(
-                currentModuleIdentity,
-                written,
-                gct::Tree::of(base),
-                base,
-                module.context() != nullptr ? module.context()->sourceContext().get() : nullptr);
+            // A group written inside a body is that body's declaration, not the module's: its
+            // identity is the text the declaration was registered with when the body declared it,
+            // read from the declaration's node (two bodies' groups of one name are two
+            // declarations, two uses of one group are one). The builder reads the same text from
+            // this argument's record.
+            identity = localGroupIdentityOf(local);
+            recordCallableIdentity(argument, identity);
+            if (conditionModule_ != nullptr) {
+                return false; // a condition's call is left for the builder; its text is recorded
+            }
             if (localGroup != nullptr) {
                 *localGroup = local;
             }
@@ -2841,7 +3046,7 @@ struct TypeChecker::Impl {
                                    ? declaration->module->context()->moduleIdentity(
                                          *declaration->module)
                                    : declaration->module->name())
-                            : currentModuleIdentity;
+                            : lookupModuleIdentity;
                 }
             } else if (declaration->kind == NameKind::Function) {
                 ++ordinary;
@@ -2851,10 +3056,15 @@ struct TypeChecker::Impl {
         }
         if (generic != 0 && ordinary == 0 && other == 0) {
             identity = camel::compile::callableIdentityText(genericModuleIdentity, genericName);
-            return true;
+            recordCallableIdentity(argument, identity);
+            return conditionModule_ == nullptr;
         }
         if (generic == 0 && other == 0 && ordinary > 1) {
-            identity = camel::compile::callableIdentityText(currentModuleIdentity, written);
+            identity = camel::compile::callableIdentityText(lookupModuleIdentity, written);
+            recordCallableIdentity(argument, identity);
+            if (conditionModule_ != nullptr) {
+                return false; // a condition's call is left for the builder; its text is recorded
+            }
             if (groupDeclarations != nullptr) {
                 *groupDeclarations = row.declarations;
             }
@@ -3047,6 +3257,13 @@ struct TypeChecker::Impl {
                     !site.normArgs[i - declaredWith].missing) {
                     argument = &site.normArgs[i - declaredWith].node;
                 }
+                if (argument != nullptr) {
+                    // A name this block cannot read as a generic function value (an overload group,
+                    // or a value the builder builds) still names the declaration the builder's
+                    // expansion reads; record its callable-name identity now, and overwrite it
+                    // with the generic function value's text when the block below resolves one.
+                    recordCallableNameText(*argument);
+                }
                 // Unwrap the value: the template name, and the `with` arguments bound to it.
                 gct::node_ptr_t base = argument != nullptr ? *argument : nullptr;
                 std::vector<std::pair<std::optional<std::string>, gct::node_ptr_t>> bound;
@@ -3145,9 +3362,15 @@ struct TypeChecker::Impl {
                     passedTemplate->qualifiedName,
                     boundNames);
                 const std::string hiddenName = passedTemplateBindingName(name);
-                if (camel::core::type::findTypeBinding(fullBindings, hiddenName) == nullptr) {
+                std::string boundIdentity    = identityText;
+                if (const Type *existing =
+                        camel::core::type::findTypeBinding(fullBindings, hiddenName);
+                    existing != nullptr) {
+                    boundIdentity = existing->toString();
+                } else {
                     fullBindings.emplace_back(hiddenName, passedTemplateIdentityType(identityText));
                 }
+                recordCallableIdentity(*argument, boundIdentity);
                 camel::core::type::Type *tupleType = passedTemplateParameterType(boundTypes);
                 genericParameterOverrides.emplace_back(name, tupleType);
             }
@@ -4618,6 +4841,7 @@ struct TypeChecker::Impl {
                 moduleShadows_.insert(name);
                 if (!node->nativeDeclaration() && !node->ruleBinding()) {
                     addOverloadNode(moduleShadowOverloads_[name], node);
+                    registerLocalDeclaration(node, nullptr);
                 }
             }
             return;
@@ -4634,6 +4858,9 @@ struct TypeChecker::Impl {
         scopes_.back().functions[name] = shadow ? nullptr : declared;
         if (!node->nativeDeclaration() && !node->ruleBinding()) {
             addOverloadNode(scopes_.back().overloads[name], node);
+            // The declaration's identity text is fixed here, where the body declares it, from
+            // the scope chain of the declaration; uses read it from the node.
+            registerLocalDeclaration(node, &scopes_.back());
         }
     }
 
@@ -10123,6 +10350,7 @@ struct TypeChecker::Impl {
                 moduleShadows_.insert(name);
                 if (!child->ruleBinding()) {
                     addOverloadNode(moduleShadowOverloads_[name], child);
+                    registerLocalDeclaration(child, nullptr);
                 }
                 continue;
             }
@@ -10136,6 +10364,7 @@ struct TypeChecker::Impl {
             if (generic) {
                 scopes_.back().templates.insert(name);
                 addOverloadNode(scopes_.back().overloads[name], child);
+                registerLocalDeclaration(child, &scopes_.back());
             }
         }
     }

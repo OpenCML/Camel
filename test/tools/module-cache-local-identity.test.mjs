@@ -2,21 +2,29 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * A callable `with` argument that names a local function declares its own identity: the module,
- * the written name and the stable place the call writes it (`module::name#<declaration>.<ordinal>`:
- * the chain of named declarations around the call, each with which same-named declaration of its
- * enclosing declaration it is, then which same-named name written in the innermost one this is).
- * Two function bodies of one module each declare a local `bump` group with the same signatures and
- * different bodies, and pass it to `tree_map`; the two calls must get their own instance of
- * `tree_map` and print their own results -- cold, on a warm reload, after the source's first lines
- * moved, and with the cache off.
+ * A callable `with` argument that names a local function declares its own identity: the module
+ * and the group's name (`module::name`) and the declaration's own place
+ * (`#<chain>.<ordinal>`: the chain of named functions the declaration is written in, each with
+ * which same-named function of its enclosing declaration it is, then which same-named local group
+ * of the innermost body it is). The checker fixes the text when the body declares the group, from
+ * the declaration's scope chain, and writes it on the argument's record where a call names it; the
+ * builder reads the record. Two function bodies of one module each declare a local `bump` group
+ * with the same signatures and different bodies, and pass it to `tree_map`; the two calls must get
+ * their own instance of `tree_map` and print their own results -- cold, on a warm reload, after
+ * the source's first lines moved, and with the cache off.
  *
- * The identity text is part of the instance key the checker and the builder both compute from the
- * call's node; a rest call's expansion is inline in the calling body's graph, so the module's
- * record holds the expanded graphs and none of the text (the container below carries no `bump#`
- * byte, and the record never needs the text again: a reload reads the expanded graph). The results
- * still have to hold on every load, which is what the runs check; a record that carried the text
- * would be the thing to look at if the container check ever fails.
+ * One declaration is one identity, however it is written at a call: the same local group passed
+ * twice in one body names one declaration, so both calls key one instance -- the second call is a
+ * cache hit and checks no instance (the `typecheck.instance.checked` counter of a two-call program
+ * equals that of a one-call program, while `cache_hit` grows). A text that counted where the name
+ * was written would give the second call its own identity and check its own instance.
+ *
+ * The identity text is part of the instance key; a rest call's expansion is inline in the calling
+ * body's graph, so the module's record holds the expanded graphs and none of the text (the
+ * container below carries no `bump#` byte, and the record never needs the text again: a reload
+ * reads the expanded graph). The results still have to hold on every load, which is what the runs
+ * check; a record that carried the text would be the thing to look at if the container check ever
+ * fails.
  *
  * The entry program's own two bodies do the same against the library's `tree_map`: the entry
  * module's record is never written, and the results stay right when its first lines move.
@@ -105,6 +113,12 @@ function cacheNames(stderr, unit) {
     return rowsOf(stderr, unit)
         .filter((row) => row.name === 'cache.hit' || row.name === 'cache.miss')
         .map((row) => row.name)
+}
+
+/** One `typecheck.instance.*` counter of a run: the process's total. */
+function instanceCounter(stderr, name) {
+    const found = new RegExp(`"typecheck\\.instance\\.${name}":(\\d+)`).exec(stderr)
+    return found === null ? 0 : Number(found[1])
 }
 
 // Two bodies of one module, each declaring a local `bump` group of the same `string`/`bool`
@@ -289,6 +303,66 @@ check(
     `exit ${entryMoved.status}, stdout ${JSON.stringify(entryMoved.stdout)}, stderr tail ${JSON.stringify(
         entryMoved.stderr.split('\n').filter((line) => line.trim() !== '').slice(-3)
     )}`
+)
+
+// ---- One local group passed twice in one body: one declaration, one instance.
+// The two programs differ only in the second `tree_map<bump>` call of `main`, which passes the
+// same local group with the same argument types as the first. One declaration is one identity, so
+// the second call names the first call's instance: it checks no instance and the instance counters
+// of the two-call program equal the one-call program's `checked` count while `cache_hit` grows.
+const ONE = `import { tree_map } from tree
+
+func main() sync {
+    func bump(x: string) => int { return len(x) }
+    func bump(x: bool) => int { return if x then 1 else 0 }
+    println(tree_map<bump>(("ab", true)))
+}
+`
+
+const TWO = `import { tree_map } from tree
+
+func main() sync {
+    func bump(x: string) => int { return len(x) }
+    func bump(x: bool) => int { return if x then 1 else 0 }
+    let a = tree_map<bump>(("ab", true))
+    let b = tree_map<bump>(("cd", false))
+    println(a)
+    println(b)
+}
+`
+
+const oneDir = path.join(work, 'one')
+const oneCache = path.join(work, 'cache-one')
+writeFiles(oneDir, { main: ONE })
+const oneRun = run(oneDir, oneCache, ['--time-phases'])
+check(
+    'one call: the local group prints its results',
+    oneRun.status === 0 && oneRun.stdout === '(2, 1)',
+    `exit ${oneRun.status}, stdout ${JSON.stringify(oneRun.stdout)}, stderr tail ${JSON.stringify(
+        oneRun.stderr.split('\n').filter((line) => line.trim() !== '').slice(-3)
+    )}`
+)
+
+const twoDir = path.join(work, 'two')
+const twoCache = path.join(work, 'cache-two')
+writeFiles(twoDir, { main: TWO })
+const twoRun = run(twoDir, twoCache, ['--time-phases'])
+check(
+    'two calls: the same local group prints both results',
+    twoRun.status === 0 && twoRun.stdout === ['(2, 1)', '(2, 0)'].join('\n'),
+    `exit ${twoRun.status}, stdout ${JSON.stringify(twoRun.stdout)}, stderr tail ${JSON.stringify(
+        twoRun.stderr.split('\n').filter((line) => line.trim() !== '').slice(-3)
+    )}`
+)
+
+const oneChecked = instanceCounter(oneRun.stderr, 'checked')
+const twoChecked = instanceCounter(twoRun.stderr, 'checked')
+const oneHits = instanceCounter(oneRun.stderr, 'cache_hit')
+const twoHits = instanceCounter(twoRun.stderr, 'cache_hit')
+check(
+    'two calls: the same local group keys one instance (the second call checks none and hits the instance)',
+    oneChecked > 0 && twoChecked === oneChecked && twoHits > oneHits,
+    `checked one ${oneChecked} two ${twoChecked}; cache_hit one ${oneHits} two ${twoHits}`
 )
 
 fs.rmSync(work, { recursive: true, force: true })

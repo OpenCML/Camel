@@ -1,22 +1,24 @@
 id = "compile.module_cache_local_identity"
 tier = "fast"
 tags = ["feat", "compile", "module-cache"]
-desc = "Two bodies of one module each declare a local `bump` group of the same signatures with different bodies and pass it to `tree_map`. The group a body declares is that body's declaration: its identity text names the stable place the call writes the name (the chain of named declarations around it and which same-named written name it is), never a source position or a process. Each body gets its own results when the module is read from the cache by a second process, when the file's first lines move and it is compiled again, when the entry's first lines move and the module reloads, and with the cache off; after the move the record is refused and rebuilt rather than read as a stale hit, and a record holds the expanded inline graph with no local identity text. The entry program's own two bodies do the same against the library's `tree_map`, whose module is read from the cache."
+desc = "Two bodies of one module each declare a local `bump` group of the same signatures with different bodies and pass it to `tree_map`. The group a body declares is that body's declaration: the checker fixes its identity text when the body declares the group, from the declaration's scope chain (the chain of named functions it is written in and which same-named local group of the innermost body it is), writes it on the argument's record where a call names the group, and the builder reads the record. Each body gets its own results when the module is read from the cache by a second process, when the file's first lines move and it is compiled again, when the entry's first lines move and the module reloads, and with the cache off; after the move the record is refused and rebuilt rather than read as a stale hit, and a record holds the expanded inline graph with no local identity text. One group passed twice in one body names one declaration: both calls key one instance, so the second call checks no instance and hits the first call's instance. The entry program's own two bodies do the same against the library's `tree_map`, whose module is read from the cache."
 
 build = ["release"]
 
 # The case is `test/tools/module-cache-local-identity.test.mjs`. A rest call's expansion is inline
 # in the calling body's graph, so the module's record holds the expanded graph and none of the
-# local identity text; the identity is part of the instance key the checker and the builder both
-# compute from the call's node. A text that named a source position (the origin of the written
-# name) would change when a file's earlier lines moved; the stable place -- the chain of named
-# declarations around the call, each with which same-named declaration it is, and which same-named
-# name written in the innermost one this is -- is the same text in every process and after any
-# earlier line moves.
+# local identity text; the identity is part of the instance key the checker computes where it
+# resolves the callable argument and writes on the argument's record, and the builder reads it
+# from the record. A text that named a source position (the origin of the written name) would
+# change when a file's earlier lines moved; the declaration's place -- the chain of named
+# functions it is written in, each with which same-named declaration it is, and which same-named
+# local group of the innermost body it is -- is the same text in every process and after any
+# earlier line moves, and one group passed at two calls carries one text, so the two calls key one
+# instance (the run's `typecheck.instance.checked` counter does not grow, `cache_hit` does).
 
 [[tests]]
 name = "local_identity.cold_warm_moved"
-desc = "two bodies each passing their own same-named local overload group print their own results cold, on a warm reload, after the module's first lines moved, after the entry's first lines moved and with the cache off; the moved module is refused rather than a stale hit and its record carries no local identity text"
+desc = "two bodies each passing their own same-named local overload group print their own results cold, on a warm reload, after the module's first lines moved, after the entry's first lines moved and with the cache off; the moved module is refused rather than a stale hit and its record carries no local identity text; one group passed twice in one body keys one instance (no extra checked instance, a cache hit)"
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/module-cache-local-identity.test.mjs"

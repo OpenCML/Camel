@@ -847,76 +847,19 @@ node_handle_t Builder::inlineRestCall(
         }
         return std::holds_alternative<oper_group_ptr_t>(target);
     };
-    // The declaration identity a callable `with` argument names: a generic function's name gives
-    // its declaration (the module's identity and the template's qualified name; a group of
-    // generic overloads its group's name), an overload group the module the name is written in
-    // and the group's name, the shape `typeIdentityText` gives a named type. A group or template
-    // the body writes inside itself is that body's declaration: its identity text carries the
-    // name's stable place (`callableLocalIdentityText`: the chain of named declarations the call
-    // is written in, each with which same-named declaration it is, and which same-named name
-    // written in the innermost one this is), so two bodies' groups of one name (`bump` in `top`
-    // and `bump` in `first`) key two instances, and the text moves when neither the process nor
-    // the source's earlier lines do. One producer for the
-    // checker and the builder's key: the hidden `$template:` binding below carries this text and
-    // the instance key reads it, so `twice` and `thrice` (one signature) key two instances.
+    // The declaration identity a callable `with` argument names is the text the type checker
+    // wrote on the argument's record where it resolved the name: a generic template's or an
+    // overload group's identity (`module::name`), a local function or function group's own
+    // declaration identity (`module::name#<chain>.<ordinal>`: the chain of the named functions
+    // the declaration is written in, each with which same-named declaration it is, and which
+    // same-named local group of the innermost body it is), or the text a hidden `$template:`
+    // binding carried down. One identity per declaration: two calls writing one local group carry
+    // the same text and key one instance. The builder reads the record and computes no identity
+    // of its own.
     const auto callableIdentity = [&](const Argument &argument) -> std::string {
-        if (const auto known = callableIdentityTexts_.find(argument.node);
-            known != callableIdentityTexts_.end()) {
-            return known->second;
-        }
-        gct::node_ptr_t base = argument.expr;
-        for (int depth = 0; depth < 8 && base != nullptr; ++depth) {
-            if (base->type() != GCT::NodeKind::WITH || base->size() == 0) {
-                break;
-            }
-            base = base->at(0);
-        }
-        const std::string written =
-            base != nullptr && base->type() == GCT::NodeKind::DREF ? base->name() : std::string();
-        const bool local = !written.empty() && declaredLocally(written);
-        std::string identity;
-        if (const auto generic = genericDrefs_.find(argument.node);
-            generic != genericDrefs_.end() && generic->second.one() != nullptr) {
-            const GenericTemplate &declared = *generic->second.one();
-            const std::string moduleIdentity =
-                context_ != nullptr && declared.module != nullptr
-                    ? context_->moduleIdentity(*declared.module)
-                    : (declared.module != nullptr ? declared.module->name() : std::string());
-            if (local) {
-                identity = camel::compile::callableLocalIdentityText(
-                    moduleIdentity,
-                    written,
-                    gct::Tree::of(base),
-                    base,
-                    context_ != nullptr ? context_->sourceContext().get() : nullptr);
-            } else {
-                const std::string name =
-                    declared.decl != nullptr ? declared.decl->qualifiedName : declared.name;
-                identity = camel::compile::callableIdentityText(moduleIdentity, name);
-            }
-        } else {
-            std::string name = written;
-            if (name.empty()) {
-                if (const auto overloads = operatorOverloads_.find(argument.node);
-                    overloads != operatorOverloads_.end()) {
-                    name = overloads->second.name;
-                }
-            }
-            const std::string moduleIdentity =
-                context_ != nullptr && module_ != nullptr
-                    ? context_->moduleIdentity(*module_)
-                    : (module_ != nullptr ? module_->name() : std::string());
-            identity = local && base != nullptr
-                           ? camel::compile::callableLocalIdentityText(
-                                 moduleIdentity,
-                                 name,
-                                 gct::Tree::of(base),
-                                 base,
-                                 context_ != nullptr ? context_->sourceContext().get() : nullptr)
-                           : camel::compile::callableIdentityText(moduleIdentity, name);
-        }
-        callableIdentityTexts_[argument.node] = identity;
-        return identity;
+        const GCT::TypedTree::TypedNode *record =
+            argument.expr != nullptr ? typedRecordOf(argument.expr) : nullptr;
+        return record != nullptr ? record->callableIdentity : std::string();
     };
     const auto bindOne = [&](Type *pattern, Argument &argument, bool isWith, size_t index) {
         Type *actual = valueTypeOf(nodeTypeOf(argument.node));
