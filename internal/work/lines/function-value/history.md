@@ -592,3 +592,5 @@ amed.program==&program || named.program==previous（条件+说明改写）。pro
 - 规则 29 无（`.cml` 0、test/plans 0、moved-entries 0；只 2 个 cpp 注释改名）；规则 30 ①（B4 execute：`camel_pass_applier.cpp:63`、`pass.cpp:2597/2684`、`pass/base.h:303`；B3 runtime：`draft_session.h:174/180`、`draft_session.cpp:1562/1566`）②四计数 0 ③172 快照 identical=172、differ=0（底装 tree-2724191469 rev 2d9e85a9ac fp 053f11c5 vs 后装 rev 109b14aeb6 fp fd5a8fe3，rc/stdout/stderr 比、home 归一）。
 - guards/AST/traces（`6f15172c17`）：holders 56/56/0；guards 0/0/0/0；doc-links 54 文档 0 断；traces 4 提交 4 读 0 trace；AST 无 `.cml` 改动故未跑读（本机缺 python3、host 无 camel-parsecheck）如实报。B1：11 条运行期仍持有、只标 exempt 未改 → 归 S6（stream.h/block_programs.h/fastvm.h/hosted.h 等 11 条+原因）；B2/B5 豁免注解 +11/+19；base 28 → tip 58（+30）。
 - 还缺：批 37/38/39 码上未重量；`.nvm/.jit` 副本未读（默认后端）；3 条 load not-comparable；AST 未跑读。**入批 41**（批 40 落点后起、起前重核 merge-tree）；交回后接 1145。
+
+## 2026-12-30T08:15+08:00 不做 C-1216-1190：流像函数值一样指着自己的代码是合理的，跟踪好后无要解决的问题；为它改 recipe.program() 与跨程序区域不值得；以后按具体错或占内存读数再开（D-1230-43）。

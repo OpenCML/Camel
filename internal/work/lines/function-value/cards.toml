@@ -4,12 +4,6 @@ do = "S5 续（line.toml next）：整程序操作收函数值，遍的产物是
 done = "整程序操作以函数值为输入/输出、遍的产物是函数值；该四处计数到零；图与诊断逐例比快照不变；规则 29/30；guards/AST/traces；树净/枝尖/底/merge-tree。"
 
 [[card]]
-id = "C-1216-1190"
-do = "Stream 配方不再持 Program：只存图（GCGraph* 经 updateRefs relocate）＋打开时由运行方（RunPrograms::of/值闭包）得程序；动 openRegion/openJoin 的 recipe.program()、producerMayRunFirst、跨程序/闭包程序 region 语义。先只读半页定形状。"
-done = "Stream 无 Program*；打开/join 的 region 语义与现在逐例相同（跨程序/闭包程序用例四后端绿）；producerMayRunFirst 同一判据；读数不回退、对表 NEW 0。"
-after = ["C-1216-1188"]
-
-[[card]]
 id = "C-1216-1188"
 do = "S6：BIND 目标按名（bindTargets 并进 functionValueName，graph.cpp:1464 扩到 Func+Bind）；删 rebindProgramGraphRefs（program.cpp/program.h/builder_cache.cpp）；余 11 条运行期持有 program 的 exemptions 收掉。"
-done = "BIND 目标按名、rebindProgramGraphRefs 删净；余 11 条运行期持有：10 条收掉（ProgramHold/删/结构改）、Stream 经 updateRefs 跟踪留 1 条 heap-self-tracking 豁免（配方改造 C-1216-1190）；全层读数不回退、对表 NEW 0。"
+done = "BIND 目标按名、rebindProgramGraphRefs 删净；余 11 条运行期持有：10 条收掉、Stream 经 updateRefs 跟踪（同 Handle：图空间分配、relocate 写回、释放 unpin、cloneAt 取持有；配方唯一持有者中途回收用例四后端；计数 0 泄漏）；全层读数不回退、对表 NEW 0。"
