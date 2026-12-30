@@ -104,6 +104,8 @@ func check(z: int) => void sync {
 
 判据：状态除了程序自己，还有没有别人看到或改动。两者规则相同。`console`、`fs`、`clock`、`env`、`heap` 默认可见，其余由各自的模块声明。外部资源在两次程序自己的写之间视为不变，这是约定；跨次运行的缓存要把读过的外部资源的状态算进键里。
 
+`heap` 由内存与回收的操作访问：`std::mem::blocks` 与 `std::gc::snapshot`、`std::gc::verify`、`std::gc::config`、`std::gc::summary`、`std::gc::blocks` 读它；`std::mem::collect` 与 `std::gc::major`、`std::gc::foreign_resource` 写它。`std::gc` 的其余算子（如 `views`、`views_escape`）不碰 `heap`。
+
 ```
 resourceDecl : 'export'? 'resource' identDef ('=' '[' identList ']' | modifier*) tagUse*
 modifier     : 'readonly' | 'observed' | 'unordered' | 'idempotent' | 'overwriting'
@@ -363,7 +365,7 @@ let paid = each for order in orders do atomic {
 - **`each` 的早停**：结果确定之后不再开新轮（`repetition.cn.md`）。
 - **隔离的边界是块，块是自己的子图**：`try { … }` 在建图时成为自己的子图；效应不回滚，图上没有事务。
 - **终止之前保证清理**：刷新输出，释放外部资源，已释放资源的终结在退出之前做完。
-- **遍保留可能出故障的计算**：遍去掉可能出故障的计算的最后一个用处、又要保留它时，把这个用处交给一个 `GATE`（数据端口读新值，同步前驱是被换掉部分的根），故障照常沿依赖传播。写回源码是一个 `sync` 块。
+- **遍保留可能出故障的计算**：遍去掉可能出故障的计算的最后一个用处、又要保留它时，把这个用处交给一个 `GATE`（数据端口读新值，同步前驱是被换掉部分的根），故障照常沿依赖传播。写回源码是一个 `sync` 块，只含点名那一个值，不排别的语句。
 
 ## 12. 遍怎样对待效应
 

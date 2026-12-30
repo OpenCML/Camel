@@ -1533,7 +1533,7 @@ void ParserImpl::parseTypeParam() {
 }
 
 /// resourceDecl : 'export'? 'resource' identDef ('=' bracketIdents
-///   | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
+///   | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed')*)?
 ///
 /// A resource declaration (docs/design/evaluation/resources.cn.md 4, design principles 3.3):
 /// `resource fs` names an ambient resource of the module, `resource io = [console, fs]` a group of
@@ -1543,9 +1543,11 @@ void ParserImpl::parseTypeParam() {
 /// accepts -- which say which equalities an access to it satisfies (design principles 3.3,
 /// "资源修饰词说明写满足哪些等式"). They are written in any order and may be combined; a
 /// combination that cannot hold of one resource is reported by the semantic layer at the
-/// declaration, not here, so the parser accepts the words and nothing more. `resource` and those
-/// words are contextual: they are not reserved words, and a declaration starts with `resource` only
-/// when a name follows it.
+/// declaration, not here, so the parser reads the words and those five are all a declaration may
+/// carry. The table still holds `exclusive`, which the semantic layer refuses at the word
+/// (`ExclusiveResourceModifier`); the parser reads it only so that refusal can name it, and this
+/// production does not list it. `resource` and those words are contextual: they are not reserved
+/// words, and a declaration starts with `resource` only when a name follows it.
 void ParserImpl::parseResourceDecl() {
     const size_t m = mark();
     eat(TK::KwExport);

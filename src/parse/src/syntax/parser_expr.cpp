@@ -1833,9 +1833,9 @@ void ParserImpl::parseEachHeadStruct() {
     close(m, NK::EnumStructPattern);
 }
 
-/// loopExpr : 'loop' loopState (',' loopState)* loopFor loopWhile? loopIf? eachBy? 'do' loopBody
-///          | 'loop' loopState (',' loopState)* loopWhile loopIf? eachBy? 'do' loopBody
-///          | 'loop' loopFor loopWhile? loopIf? eachBy? 'do' loopBody
+/// loopExpr : 'loop' loopState (',' loopState)* loopFor loopWhile? loopIf? 'do' loopBody
+///          | 'loop' loopState (',' loopState)* loopWhile loopIf? 'do' loopBody
+///          | 'loop' loopFor loopWhile? loopIf? 'do' loopBody
 /// loopState : identDef (':' typeExpr)? '=' logicalOrExpr
 /// loopFor : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
@@ -1870,7 +1870,8 @@ void ParserImpl::parseEachHeadStruct() {
 /// whole segment into what the repetition hands out, where the round stands (
 /// docs/design/structures/join.cn.md 2). Only a loop whose head declares no state has that position
 /// -- a loop with a state hands on the next state, which is one value -- and the builder refuses
-/// the rest by name.
+/// the rest by name. `by` is not part of the loop head: it belongs to `each` (5.4), and the parser
+/// still reads it here so the builder refuses it by name (`ByOnlyWithEach`).
 void ParserImpl::parseLoop() {
     const size_t m = mark();
     bump();

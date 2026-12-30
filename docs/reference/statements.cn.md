@@ -199,6 +199,20 @@ try { 语句 … }
   ```
 
   多个条件依次判断时，把 `if … else if … else …` 连成一个表达式。`return null` 与不带值的 `return` 在臂里同样会报：臂不需要靠它来凑类型。
+- **`return` 之后的语句不可达**：`return e` 给出所在块的值，同一个块里写在它之后的语句永不执行，是编译错误 `StatementAfterReturn`，只报第一处（原则 8.3）。函数体、`sync` 块、`if` 与 `match` 的臂都是块，同一条规则：
+
+  <!-- camel-snippet: counter-example: the statements after the return are never reached and are refused -->
+  ```camel
+  // 错误的写法：println('b') 与第二个 return 写在 return 2 之后，永不执行
+  func g() => int sync {
+      println('a')
+      return 2
+      println('b')
+      return 1
+  }
+  ```
+
+  这个程序被拒绝，什么都不打印；把 `println('b')` 挪到 `return 2` 之前，或删掉它。
 - **臂里的 `return` 按臂所在的位置取类型**：`let v: float = if c then { return 1 } else { 2.0 }` 里 `1` 是 `float`（位置是 `v` 的声明），`let v = if c then { return 1 } else { 2 }` 里它是 `int`。
 - **交出错误值**就是 `return error('Kind', 'message')`：`error(…)` 构造的是一个普通的值，`return` 把它交出去，没有展开调用栈、没有"传播"与"捕获"；函数把返回类型声明为 `T!` 时，`error(…)` 进入这个位置就是失败那一臂。要让调用者自己接住错误或缺失，交给 `->`，或在调用处用 `??`、`!!`。要在函数体里产生故障写 `fail('Kind', '消息')`，类型是 `never`。
 - **函数体里没有 `return`** 时，函数的值是函数体最后一条语句的值；`println` 交回 `void`，所以 `func main() sync { println('a') }` 的值是 `void`。

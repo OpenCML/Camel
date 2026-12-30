@@ -211,7 +211,7 @@ Reference: `docs/reference/streams.cn.md`; design: `docs/design/streams/README.c
 
 ### 5.2 Advancing on demand
 
-- **The meaning of a stream is defined by the fused loop**: the producer goes on only when the consumer asks for the next position, which is where backpressure comes from, and infinite streams are legal; an executor may go faster, only where it cannot be observed. Resident execution keeps three rules: effects follow the order of the elements; the source is read only when pulled; when element k faults, all effects before k have happened and none after.
+- **The meaning of a stream is defined by the fused loop**: the producer goes on only when the consumer asks for the next position, which is where backpressure comes from, and infinite streams are legal; an executor may go faster, only where it cannot be observed. For a stream produced by `loop`, resident execution keeps three rules: effects follow the order of the elements; the source is read only when pulled; when element k faults, all effects before k have happened and none after. The rounds of `each` may start before the consumer asks, with no order among them (4.2).
 
 ### 5.3 Effects and consumption
 
@@ -479,7 +479,7 @@ Reference: `docs/reference/graph.cn.md`; design: `docs/design/graph-editing/READ
 
 - **Effects are facts derived from the graph and are not stored in the graph**: each commit recomputes them in the regions it touched and checks them against the signature, so a graph whose effects exceed the declaration cannot be committed.
 - **External accesses can be deleted only by naming them**: they are used by the `GATE` at the region exit (3.1) and cleanup cannot reach them; only an edit that names one (`erase`, `replace`, or a rule deleting it under the conditions of 11.2) makes it disappear, and no operator is set up separately for effects.
-- **Computations that may fault are kept**: when removing the last use of one and it is still to be kept, the use is handed to a `GATE`; written back to source it is a `sync` block.
+- **Computations that may fault are kept**: when removing the last use of one and it is still to be kept, the use is handed to a `GATE`; written back to source it is a `sync` block containing only the named value and ordering no other statements.
 - **Rules have no switch for deletion protection**: effects are protected by `GATE`, and the accesses matched are the responsibility of the rule (11.2). **The commit check and the preservation check are kept apart**: the commit check covers only well-formedness, effects within the declaration and conflicts being ordered; the comparison before and after a pass is done by an explicit comparison or by the library's own contract check.
 
 ### 11.2 Rules and facts

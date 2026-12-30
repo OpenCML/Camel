@@ -43,7 +43,7 @@
 |---|---|---|---|
 | `now() => float` | `uses [clock, var clock]` | 无 | 当前时刻。读时钟既是读也是写：两次调用是两次访问，不合并，也不因结果没人用而删除 |
 | `until(t: float) => float` | `uses clock` | 故障 `InvalidArgument`（`t` 不是数） | 等到时钟到 `t` 才到达，交回到达时的时刻（不早于 `t`）。等待由运行时持有，不占执行单元；不同轮里的等待可以重叠 |
-| `sleep(seconds: float) => void` | `uses [clock, var clock]`；函数体是 `sync` 块 | 故障 `InvalidArgument`（不是数） | `until(now() + seconds)`。负的时长表示已经过去的时刻，开始即结束；写在它之后的语句排在这次等待之后 |
+| `sleep(seconds: float) => void` | `uses [clock, var clock]`；函数体是 `sync` 块 | 故障 `InvalidArgument`（不是数） | `until(now() + seconds)`。负的时长表示已经过去的时刻，开始即结束；写在它之后、碰 `clock` 的语句排在这次等待之后，别的语句要排在它之后，把调用写在 `sync` 块里（`evaluation.cn.md` 第 10.2 节） |
 | `ticks(seconds: float) => float..` | `uses [clock, var clock]` | 故障 `InvalidArgument`（`seconds` 不是正数，在造流时报） | 时钟流。第一次被拉取的时刻记为 `t0`，第 k 个元素在时钟到 `t0 + k·seconds` 时到达，值是这个计划时刻；消费者慢于周期时，错过的时刻丢掉不补发。流不会自己结束，用 `->first`、取前几个、不再拉取或 `with_timeout` 停下 |
 
 ```camel
@@ -120,6 +120,7 @@ let lines = 'notes.txt'->read_lines->collect
 - `read_lines` 交出按行切开的流：用 `read_text` 读入整个文件后按 `str::lines` 切成行，文件在交出第一行前已经关闭；每个位置可以是错误值，种类同 `read_text`。
 - `write_lines` 消费一条流：先建空文件，每读到一行就追加该行和 `\n`（最后一行也有），流写完且数据落盘之后才交出值。
 - 文本写出的字节在各平台相同（UTF-8，不转换换行）。
+- 这些写没有声明可交换的规律（`unordered`、`idempotent`、`overwriting` 都不满足），所以同一个 `fs` 上的写按书写顺序发生，一次写做完才轮到下一次（`evaluation.cn.md` 第 6.3 节）。
 
 ```camel
 'done'->write_text<'out/log.txt'>
