@@ -68,11 +68,6 @@ done = "两例及最小例 count leak=0（Tuple/ArraySlots 归零）；-Changed 
 after = ["C-1216-1210"]
 
 [[card]]
-id = "C-1216-1304"
-do = "1263 遗留 10 条 BAD：7 条 read of empty slot 是 slot_check 臂/入口时刻（mode 2）回退 scope-0 段重跑 head 行；3 条是嵌套 region capture 与外层环 state 端口同 data slot 不同 node，scanStatePort 按 node 比漏读。各修一处带回归。"
-done = "10 条清零；-Check plan-slots 无新 BAD；read-empty 只改 check、capture 只改行表；规则 30。"
-
-[[card]]
 id = "C-1216-1305"
 do = "5 条 make into full slot（state_in_place_block 四形 + fold_view）：就地改状态环，下一 state 由旧 state 派生或原地增长，行仍把 make 写到还满的 state 槽。给出正确行序（读旧/派生/写新/移槽），或统一为有名字的 refusal。"
 done = "5 条清零或统一 refusal（5 图都报它、uncovered 单列）；-Check plan-slots 无新 BAD；其余环行逐字不变。"
