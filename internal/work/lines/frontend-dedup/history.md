@@ -1147,3 +1147,9 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 - 失败：`Error: the anonymous run is not spelled with the named type`；jgir 里 `{ x: float, y: float }` 出现 0 次；数值不变（兄弟 `loops.grad_struct_array_name` 仍 PASS）。
 - 归因 68e=1295：`builder_with.cpp` `visitWithNode` 新增 `if (typedArgumentExpectationRecorded(gct->at(i))) wanted = typedArgumentExpectedOf(gct->at(i));`——`acc->append<{ x: float(i) * w, y: 0.0 }>` 的 with 实参字面量按声明参数类型（P）建图。417 钉→418 钉只多 docs+1295。
 - 处置：开卡 **C-1319**（frontend-dedup；派 1295 原车道 lane-rule-engine-b 修：恢复匿名类型保留，最小改）；卡表 `internal/reports/2026-12-30-promotion-reds-cards.tsv` 加行（`linear.loops`/`loops.grad_struct_array_name_types`→C-1319）+ 注释；推尖后令晋级席 `promote.mjs publish --job 20261230-222929-35d9b1b8`（读尖上卡表重判、不重跑）发布 418；修落再起 419（含 68f）。
+
+## 2026-12-31T07:15+08:00 关卡 C-1216-1319（22787cddee）：落 68i（22787cddee，批合并 e78279aabb9e）；with 实参恢复旧路后 loops.grad_struct_array_name_types 与兄弟四后端 PASS、三组 185/185、-Changed 对 417 表 NEW 0、规则 29 未改、30 一处；1 文件 -7。真修（检查器记对、建图器只读）在 1301。
+
+## 2026-12-31T07:27+08:00 1319 落 68i、卡关；1301 判据加「检查器记对」
+- 1319 落 `22787cddee`、卡关（退回老路稳住 418 红；真修在 1301，D-1231-58）。1301 卡面加：「查清 append 带匿名结构体字面量时检查器为何把位置记成具名类型，改在检查器里；建图器只读记录（with 实参也只读）」、done 加「with 实参只读记录、`loops.grad_struct_array_name_types` 绿」；已通知 lane-fmt。
+- 1289 卡关（被 1298 取代，graph.h 收工）。

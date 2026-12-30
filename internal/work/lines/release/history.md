@@ -1510,3 +1510,9 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - **68h 落 1304**：落点 `e300f7ebebf2`（第一父 `74503891bf6b`、第二父批合并 `296854f1d9b8`；批合并父 `3102e1ea13`+`3d10d8afcb`）；build 114.5 s、首推被拒（到达 1286 step-four 记录 + 419 records）并入重推；moved 9220→9220；**1304 卡关**。
 - **1319 修复交回**（lane-rule-engine-b，`lane/C-1216-1319-with-literal-anon` @ `c1eb46709bc`，底 `7015cc76c5`，1 笔 −7 行 `builder_with.cpp`）：去掉 1295 的 with 实参 `typedArgumentExpectedOf` 读点、恢复 `argumentSignature->withTypeAt(slot)`；`typedArgumentExpectedOf`/`Recorded` 定义与普通实参读点保留（1301 删老路）；loops 全 plan（`-Tier all` 四后端）197：191 pass/2 fail（slow 既有 ONNX 红）/4 skip，`loops.grad_struct_array_name_types` 与兄弟 PASS；三组（with_arguments/rest_params/literal_context）185/185；`-Changed -ChangedBase 7015cc76c5` 6364：5 红全在 417 表、`[NEW] 0`；checks 3/0；merge-tree 对 `11eec5cd2d` rc=0 树 `cff2360b78b7`；规则 29 未改、30 为此一处。**发 68i 单条**。
 - lane-rule-engine-b 的 unbind 被拒（占 frontend-dedup 名额），仍挂 C-1319（已交回，卡待落点关）。
+
+## 2026-12-31T07:27+08:00 68i 落 1319（`22787cddee`）；1319 卡关、1289 卡关；420 起
+- 68i：1319@`c1eb46709b`（1 文件 `builder_with.cpp` −7）落 `22787cddee`（第一父 `ca7206b488`、第二父批合并 `e78279aabb9e`，批合并父 `a0ff117c67`+`c1eb46709bc`）；build 91.4 s、到达 2 笔（1301 卡加判据、1320 卡开）并入重推；moved 9220→9220；**1319 卡关**（真修在 1301：检查器记对、建图器 with 实参只读记录）。
+- 1289 卡关：被 1298 取代（落 `b73b37c168`），graph.h 收工。
+- 420 待发：1319 落点 `22787cddee` 已到，令晋级席起（钉=届时尖，含 68g`b73b37c168`、68h`e300f7ebebf2`、1319`22787cddee`）。
+- 1318：等决策者看改后 diff（读回整包校验、旧包不动+21 名单）后放行。

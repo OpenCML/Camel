@@ -9,11 +9,6 @@ do = "前端去重 A（1277 #1+#3）：泛型调用 bindings/instanceKey/instanc
 done = "主路径读 Selected/ResolutionRecord/typedExpected（0 处自算 key/绑定）；旧路删；1209 探针 key 异/instanceType 异/期望位 GIR 独有前后对比；点名 + faults + -Changed NEW 0；树净/底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1319"
-do = "418 新红 linear.loops loops.grad_struct_array_name_types：with 实参字面量 {x,y} 按声明参数类型建图、丢匿名类型（builder_with.cpp visitWithNode 的 typedArgumentExpectedOf 新用点，归因 1295）；恢复匿名类型保留，数值不变。"
-done = "该用例四后端绿、兄弟 loops.grad_struct_array_name 等仍绿；-Changed 对 417 表 NEW 0；规则 29/30；树净/底/尖。"
-
-[[card]]
 id = "C-1216-1301"
 do = "1288 续：检查器记解析器答案/结果类型/图上签名；数清缺记录的调用都记上；查清 append 带匿名结构体字面量时检查器为何记成具名类型，改检查器；建图器只读记录（with 实参也只读），删「按写出类型问一次、拒了再按记录实例问一次」段与上方填类型循环、推参数位置老路、旧读者分支；builder_operators/overload_resolver 去多余 cstdio/cstdlib。"
 done = "图与诊断逐例比快照；同一调用只解析一次（建图器不问解析器，grep 0）；推参数位置与旧读者分支已删（写明删多少行、哪几个函数没了）；with 实参只读记录、loops.grad_struct_array_name_types 绿；sum_axis_rank 语义不变；-Changed 对 418 表 NEW 0；点名；树净/底/尖/merge-tree；规则 29/30。"
