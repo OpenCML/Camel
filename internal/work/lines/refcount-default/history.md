@@ -1174,3 +1174,9 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 68h 落 1304（详见 release 07:13）；1304 卡关；plan-slots BAD 15→5、余 5 全归 1305。
 - 1319（418 新红修复）交回 `c1eb46709bc`（1 笔 −7，`builder_with.cpp` with 实参恢复旧路）；发 68i 单条；落点后起 420（含 68g+68h+1319）。
 - 850 按 D-1231-55 改行产生+nvm（Word），不入批；1254 已派 lane-exec-unify；1246 改派 lane-nvm-residual（1286 等待业主期间）；1154 换底；1286 等业主两文件。
+
+## 2026-12-31T08:14+08:00 850 阶段①（D-1231-61 开关）与 iterate_map 根因
+- `5647b8f17c`（fill.h/fill.cpp/shaped_operators.cpp，+34/−12）：`writeRuntimeFillSlots(..., countedByRows=false)` 默认写全（旧行为）；`runConstruction`/`runBind` 传 `rowsRunFor(graph)=layout && slotRowRefusal.empty()`，被拒图自己写计数成员/捕获——过渡开关，四后端接完后与被删旧路同枝删；规则 30 已记「不加不减期望」。
+- build#15 exit 0；读数：fill_slots (2,1)、fill_with_pack 3 4 / 2 1、neuro 0.869892、e1 [2,3,4]/[8,10]/[1,3,6]；**iterate_map 仍错**——其 plan 是**接受**的（main rows 154，无拒绝），真根因不在开关：`loop_frame.h` 退出行先 `move 计数组件槽→值元组成员`（源槽清空），`writeLastOnlyEntries` 又从已清空组件槽造 tape 条目 → 字符串成员 null（`(acc+"x", last+1)` → `null 2`；`(acc+"x", x)` 正常）。
+- 修法：`lastOnlyEntryOf/writeLastOnlyEntries` 加 `fromValue`，行路径退出从值元组成员读（`writeLastOnlyEntries(frame, loop, true)`），旧路仍读组件槽；build#16 在跑。决策者同意；旧路那份随阶段二（删 loop_frame.h 行路手写）删。
+- 1315 已交回（`lane/C-1216-1315-vmap-array-sum`@`0498026c1e`，底 `06386414d6`，2 笔；-Changed 6650/6619/18/13、NEW 0 vs 417、rulesets 99/49/0/50、慢例 8/8、点名 14 红全在表、规则 29 keys 191→195/金标 209→213、30 只加新键）；已进 68k（seat-2）；1316 已绑 `refcount-base` 起枝；1218 已绑 ree-recorded（refcount-default 第二车道）。

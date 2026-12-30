@@ -2845,3 +2845,9 @@ ode.h:319,873）先 check(EXEC) 再读 lags_ & kFlagB；release 不 assert，�
 - 细节 `D:\Temp\c1306-handback.md`；日志 `D:\Temp\c1306_*.log`。1306 关；会话转 1269（修 `Half::makeCopy` 的 `portOf` 映射）。
 
 ## 2026-12-31T07:25+08:00 关卡 C-1216-1309（ecb45fcbb6）：落 68j（ecb45fcbb685，快车道单合并提交，builds 0）；test/tools/selftest/run.mjs:1909 rerun/rerunPassed 2/2→3/3；-Changed slow 1 例 runner.backend_matrix PASS 376.01 s、total 1 pass 1、NEW 0 vs 419；规则 29 单列（fixture 4 条/3 次重跑、console 期望 re-run: 3、run-tests.mjs:8275-8281 语义、9a19996ec6 只改一半）。
+
+## 2026-12-31T08:12+08:00 1269 到期（v1 仍拒；停手、树净 @ `a258fc1343`；WIP 留 `D:\Temp\c1269_ruleA_wip.patch`）
+- 按 (a) 一版：build 760 s、run `20261231_071659_44024_ogx2`；`grad_capture_v1 x=1.0 d=1.0`（应 2.0）；`READING_REFUSAL {transform:split, function:jvp_closure_of___g_688____first_with_as_param, cause:backward, construct:"a capture's direction"}`；exit 0。
+- 嵌套 regrouped 切口（`jvp_of___g_693____closure_params`）在 (a) 下已过（闭包空、norm params (y,x,dy,dx)）；只剩顶层 lifted closure 切口（闭包 (x,dx) 是 closure-only 节点）。
+- 已问决策者二选一；D-1231-63 裁定：**不走 (i)（lin 参数不随捕获个数变）**；分两层：①切出来的内部代码：后一半收普通参数切线、方向捕获、残差；调用者也在被切时在调用者后一半接上（残差来自前一半输出、dx 来自调用者后一半 x 的切线；转置时方向捕获余切交回 x）；lin 不作为值越过切口；②对外 split(g)/vjp(g) 类型不变，lin 只收普通参数切线（g 已绑好，前一半可绑）。补齐三列端口表（内/外层 grad、调用者函数名、dx 是哪层方向）并判断该切口属哪层后动手。
+- 另开 C-1216-1321（defects）：READING_REFUSAL 却继续出数（exit 0、d=1.0）须改为报错停下并指出位置；先查 develop 上 7 个 grad_capture 用例。

@@ -378,3 +378,9 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-31T07:31+08:00 C-1320 头文件二轮改派 lane-moved-witness；1297/1235 待后
 - 1320 先派 lane-rule-engine-b 被名额闸拒（占 frontend-dedup 2 条、走后剩 1）；改派刚空出的 lane-moved-witness（`agree-red` 树、新枝 `lane/C-1216-1320-header-round-two`）；lane-rule-engine-b 留 frontend-dedup 接 1279。
 - 1289 卡关（被 1298 取代，graph.h 收工）。
+
+## 2026-12-31T07:39+08:00 关卡 C-1216-1273（9b8583e7ea）：绿部分落 68f（merge 9b8583e7ea4）；余段另开卡：1315（array:sum_f 批量规则；交回已进 68k）、1316（元组与数组形状）、1317（loop_to_each 多收集数组/反向归约循环），按序分别交；本卡关。
+
+## 2026-12-31T08:15+08:00 1318 第三、四笔（D-1231-60/62）；1315 已交回进 68k；1316 派工
+- 1318 第三笔 `288a38aebd`：.partial 写入、锁判活写者（flock）、条目数+	ar --compare 两闸、写 packed=1 后再 mv、删目录失败留包不写日志、下一 cap 续删、构建槽仍在时打包闸；自检 cleanup 213/0、fetch 81、clean-readings 43、host-slots 21/0、host-slots.test 6/0。D-1231-62 再改两处：.size 先写（packed=1）再 .partial→最终名；目录整改名同级 .removing-<run> 再 rm；收尾只认有标记包（清 .removing-*、有标记包旁完整目录改名再删；无标记包旁有目录两样不动只报名字）；计量/存档判断/读取不认 .removing-*；每次调用 2 分钟打包额度、过了不再开始压下一个并报还剩几个；策略 pply 不改。
+- 1315（lane/C-1216-1315-vmap-array-sum@`0498026c1e`）交回，进 68k（seat-2 预检 rc=0）；1316（lane-stream-s3-fuse，树 efcount-base）从届时尖起枝；只读结论：swap_rounds_rows 按行秩 permute、元组行批次与 RowsOf<tuple> 表示冲突、数组 fill 需走图 lift 并补装配。
