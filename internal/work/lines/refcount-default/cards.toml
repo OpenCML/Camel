@@ -57,11 +57,6 @@ do = "计数模式 `stdlib/hot.cml:64` `Profile.executed` 空数组而 `names` �
 done = "该四行 count 转绿；默认层不变红；基/尖两装 count 对照；-Changed 对 402 表 NEW 0；规则 29/30、guards/AST/traces、树净/枝底/尖/merge-tree。"
 
 [[card]]
-id = "C-1216-1210"
-do = "count 模式 loop/stream 轮状态与 each_by 泄漏：纯 loop-stream `make(n)` 在 base 漏 1 Tuple；EACH/map 常结果 lambda 漏句柄；`case_fuse_primitive`/`case_draft_facts` 余数。`stream_recipe_program.count_check` 三后端余 1 Tuple 归本卡。"
-done = "上述各例 count leak=0（含 EACH/map 常结果）；`stream_recipe_program.count_check` 三后端在 1188+1201+本枝合树转绿；最小例 leak=0；`-Changed` NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
-
-[[card]]
 id = "C-1216-1218"
 do = "构造小对象时不再另造临时数组：shaped_operators.cpp#runConstruction 一带与 fvm/bytecode_semantics.h 的构造直接写进新对象或用帧上定长缓冲（small-values-plan.cn.md 段 0）。"
 done = "alloc_small、spectral_norm、binary_trees 每次构造堆分配次数减一；四后端输出不变；-Changed NEW 0；树净/枝底/尖。"
@@ -85,3 +80,14 @@ done = "四步各一笔读数（N1、F1/F2、F3/F4、F5/N2）与 fib fvm/nvm 指
 id = "C-1216-1233"
 do = "循环结果只被 last/last_or 取最后一项时，应只留最后状态、分量照样拆槽，不为交付每轮造元组；先查 planStateComponents L488-497 为什么没走已有的 last-only 路；修在图上事实、不按函数名。与 850 同处；p6 在 850 后接或顺带。"
 done = "mandelbrot/a4_permute/alloc_small 重量（自动字节、纯执行、墙钟）；last 用法只留末状态的读数/规格依据；-Changed NEW 0；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1210"
+do = "count 模式 loop/stream 轮状态与 each_by 泄漏：纯 loop-stream make(n) 在 base 漏 1 Tuple；EACH/map 常结果 lambda 漏句柄；stream_recipe_program.count_check 三后端余 1 Tuple 归本卡。"
+done = "上述各例 count leak=0（含 EACH/map 常结果）；stream_recipe_program.count_check 三后端在 1188+1201+本枝合树转绿；最小例 leak=0；-Changed NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1234"
+do = "count 模式 view/edit 闭包捕获泄漏（1210 余数）：case_fuse_primitive 余 3 Tuple、case_draft_facts 余 2 Tuple+1 ArraySlots；最小例 edit 块 1 Tuple、view+nodes 1 ArraySlots。修到 leak=0。"
+done = "两例及最小例 count leak=0（Tuple/ArraySlots 归零）；-Changed NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
+after = ["C-1216-1210"]

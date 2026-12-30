@@ -1453,3 +1453,10 @@ extProgram = owner；given=graphIdsHeld(*program)=pass.cpp:2255–2263）；缺�
 - 旧 sha `597ff4f4420` 因提交主题带卡号 `(C-1216-1205)` 被过程痕迹门拒（merge-seat-2 定位 `[DC]-\d{4}-\d+`）；lane-fact-layer 改题目为 `docs: recheck the 0.3.0 feature table at the tip` 得 `715ab0de5452`，重跑即落。卡关在 docs 批 `21733404e5`；1205 卡 done 读数：单表 68 行 全56／部10／无1／待1／未核0。
 
 ## 2026-12-30T15:05+08:00 关卡 C-1216-1212（8985087c39）：批 53 落 8985087c39；枝叶 8892618bdc（合 ca414c35ca）是尖祖先；builds 1、368.0 s、total 921.2 s；卡关。
+
+## 2026-12-30T18:00+08:00 报点（10:00 UTC）
+- **批 56 落 `a42bc80bc7`**（17:00:36；1196+1203）。
+- **晋级 406**（pinned `d938c14548`，`20261230-082129-d938c145`）：fail 38、**2 new red**（`modules.graph` 两条，归 1232）→ **不发布**；两条已入 30 日卡表（`10a1c5b3225`：`anyof_callbacks_keep_their_instances`/`node_kinds_match_the_graph` → C-1216-1232，旧 `node_kinds_match_the_graph C-1216-1198` 行保留）。
+- **晋级 407**（`20261230-091512-24c36c8d`，pinned `24c36c8dcee`，17:15:12 起）：verdict **no new red** → 发布，**develop `21b9f038e`→`24c36c8dcee`**；记录枝 `1b49bf0e291b` 17:46:57 合入 integration（`297b4541c`）。
+- **批 57**：1159+1155 于 17:38:33 起（预检合批树 `41659ec26a61`）；17:46:57 记录枝合入移动尖 → 合并位重核/重编中；**批 58** 起头 1217（`b53d7b3543`），1232 走快车道。
+- 本地清理：删已合进 develop 枝 38 条 + 撤两棵完工树（rules-actions、jvp-split-forward-rules）；留 `docs/notes6`、`probe-before-base`。

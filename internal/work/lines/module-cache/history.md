@@ -828,3 +828,6 @@
 
 ## 2026-12-30T13:57+08:00 报点（06:00 UTC）
 - 1128 换底 `1ac1c981a7`（基 `9fe4d53924`）`-Changed` 重跑中（旧底读数只作参考）；1135 已落。
+
+## 2026-12-30T18:00+08:00 报点（10:00 UTC）
+- **1128**（lane-stream-s3-fuse）：build 7 后 verify8 9/9、`-Changed` **45 NEW**（modules.rules 40、opt.camel_optimize 3、module_cache_nested_graphs 1、tag_same_name_attr_key 1）同形 `GCT node has no child at this index`（pass 装载时）；**根因**：pass 是程序自己编的程序（`compileAsProgram`/`OwnProgramStart`，按设计不读缓存）从模块 GCT 树建图，记录里事实函数行只有 TYPE 无体（体在 body 段），`buildFuncBody at(1)` 抛；修：让 pass/宿主自己的程序能建体（取改动小且不破「不读不写」的那条）；第 8 次构建；交回顺延 **19:10–19:20**；**1231** 后接。
