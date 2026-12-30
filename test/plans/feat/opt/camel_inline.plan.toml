@@ -208,3 +208,93 @@ expect_diagnostic_name = "SemanticDiag::TopLevelVarMutable"
 expect_diagnostic_line = 15
 expect_output_contains = ["has nothing to rebind: write `let`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "camel_inline.zero_arg.by_cpp"
+desc = "The C++ inlining on a callee with no parameters: the call has nothing to bind, the return root is reconnected, and `main` keeps no call. The reading a zero-argument call pattern has to match."
+case = "../../../cases/opt/camel_inline/zero_arg.cml"
+args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
+verify_script = """
+({ input }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const fail = (why) => { throw new Error("std::cxx::inline, zero_arg: " + why) }
+    const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
+    const got = {}
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
+    // `answer` is inlined into `main` and nothing else names it, so it is no graph of the program.
+    const want = { __root__: 1, main: 0 }
+    for (const name of Object.keys(want)) {
+        if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
+    }
+    for (const g of doc.graphs || []) {
+        if (g.nodes.length > 64) fail(g.name + " holds " + g.nodes.length + " nodes")
+    }
+}
+"""
+
+[[tests]]
+name = "camel_inline.zero_arg.by_camel"
+desc = "The Camel inlining (`opt::inline`) on the same file: `unfold_0` matches `answer()`, the zero-argument call a rule per argument list must match, and the graphs are the C++ ones node for node."
+case = "../../../cases/opt/camel_inline/zero_arg.cml"
+args = ["${case}", "opt::inline", "std::jgir", "std::nop"]
+verify_script = """
+({ input }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const fail = (why) => { throw new Error("opt::inline, zero_arg: " + why) }
+    const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
+    const got = {}
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
+    const want = { __root__: 1, main: 0 }
+    for (const name of Object.keys(want)) {
+        if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
+    }
+    for (const g of doc.graphs || []) {
+        if (g.nodes.length > 64) fail(g.name + " holds " + g.nodes.length + " nodes: the pass grew a graph past the corpus' own shape")
+    }
+}
+"""
+
+[[tests]]
+name = "camel_inline.nine_args.by_cpp"
+desc = "The C++ inlining on a callee with nine parameters: the call binds all nine and `main` keeps no call. The arity past eight, where a rule per argument list ends unless the ninth is written."
+case = "../../../cases/opt/camel_inline/nine_args.cml"
+args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
+verify_script = """
+({ input }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const fail = (why) => { throw new Error("std::cxx::inline, nine_args: " + why) }
+    const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
+    const got = {}
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
+    // `sum9` is inlined into `main` and nothing else names it, so it is no graph of the program.
+    const want = { __root__: 1, main: 0 }
+    for (const name of Object.keys(want)) {
+        if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
+    }
+    for (const g of doc.graphs || []) {
+        if (g.nodes.length > 64) fail(g.name + " holds " + g.nodes.length + " nodes")
+    }
+}
+"""
+
+[[tests]]
+name = "camel_inline.nine_args.by_camel"
+desc = "The Camel inlining (`opt::inline`) on the same file: `unfold_9` binds nine arguments and expands the call, so the reading is the C++ one node for node."
+case = "../../../cases/opt/camel_inline/nine_args.cml"
+args = ["${case}", "opt::inline", "std::jgir", "std::nop"]
+verify_script = """
+({ input }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const fail = (why) => { throw new Error("opt::inline, nine_args: " + why) }
+    const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
+    const got = {}
+    for (const g of doc.graphs || []) got[g.name] = calls(g)
+    const want = { __root__: 1, main: 0 }
+    for (const name of Object.keys(want)) {
+        if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
+    }
+    for (const g of doc.graphs || []) {
+        if (g.nodes.length > 64) fail(g.name + " holds " + g.nodes.length + " nodes: the pass grew a graph past the corpus' own shape")
+    }
+}
+"""
