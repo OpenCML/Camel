@@ -699,3 +699,5 @@ D-1224-126 对（3）末句的补充：构建机 /tmp 里我们账号自己的�
 
 ## 2026-12-30T21:10+08:00 1236 交回
 - **1236 交回**（lane-nvm-residual；枝 `lane/C-1216-1236-test-cache-dirs` @ `04298a6aaf4`，底 `e7530d49a2`，3 文件 +66/−15，树净；merge-tree 对 `bf3571e0ef` `f76b871283f9…` rc=0）：`-Changed` fast 四后端 `18/18`、`[NEW] 0`；点名 slow 10 条 8 过 2 红（`every_fault_program_says_what_fvm_says` 旧慢红；`agree_with_fvm` 基上新慢红 → C-1216-1247）；③ `http_gateway` 1/1；`__cmc__` 0；C 归 1243；D 未动。**pin `04298a6aaf4`，merge-batch 判 no compile 则快车道，否则批 61**。
+
+## 2026-12-30T20:58+08:00 关卡 C-1216-1236（6b68bcafbb）：测试工具缓存目录：run.py/client.mjs 三处 cache-dir 可配；-Changed 18/18、__cmc__ 0
