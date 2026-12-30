@@ -1034,3 +1034,7 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-30T07:07+08:00 批 44 落 `7e551bea8ac3`：1179 前两块落，卡开
 - **落点** `7e551bea8ac37ec31d3495db399ba3a67362bb4c`（tree `d18fbf15a88b`；parents `e674db9a42da`＋`78815a298c`）；merge-batch `merged 2` 含 1179 `7e551bea8ac3`、`builds 1, 282.4 s`、`BATCH_EXIT=0`、moved-entries 9076→9077 +1。
 - 1179 前两块（`87e004dc01`＋`78815a298c`：`argument_positions.h` 321 行、`name_lookup.h` 267 行、`type_checker.cpp` 12994→12784）落；**卡保持开**：第三块规则侧 `65a7b844b4` 在 `lane/C-1216-1179-rule-side`（`typecheck/rule_side.h` 258 行、`checker_helpers.h` +23、`type_checker.cpp` 12784→12610），批 44 落点出来后换底、跑 `-Build release -Changed -Tier fast` 读数再交回；实例请求块未动。
+
+## 2026-12-30T10:00+08:00 1179 块 4 交回（814493cc74）；排批 48；1195 开卡（D-1230-51）
+- 枝 `lane/C-1216-1179-instance-request` @ `814493cc74`（父/底 `da66d76b0d`，树净；对 `a99af529f2` merge-tree rc0 树 `9318ff4907`）。读数 40940：30 targets、`6149: 6132/5/12`、5 红全在 402 表、NEW 0；四区（参数绑定/值名查找/规则侧/实例请求）全搬完、无下一块；规则 30 旧路删净表、共享门一处；guards 0/traces 0/AST 6599 0 stale/doc-links 54 无坏链。**排批 48**；落点后关 1179。
+- **C-1216-1195 开卡（D-1230-51）**：字面量里的函数名由构造树记原名（`literalRefNames_`/`literalRefName`/`literalRefPosition` 删净、`type_checker.cpp` 净减、默认值补齐 10 例逐字不变）；给 lane-kernel-tidy、基底 `814493cc74`。

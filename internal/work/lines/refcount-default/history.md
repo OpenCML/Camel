@@ -1006,3 +1006,6 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 ## 2026-12-30T09:47+08:00 不做 C-1216-551：并入 C-544 作废（未覆盖）；旧枝已存档
 
 ## 2026-12-30T09:52+08:00 关卡 C-1216-464（8a7a91d884）：枝 def0fce819 已入 1224-13（8a7a91d884）；done 余项已拆 C-544..551 且全部关/作废；卡关。
+
+## 2026-12-30T10:00+08:00 759 正式交回（fbf8322bf9bb）；排批 47
+- 枝 `lane/C-1216-759-counting-r4` @ `fbf8322bf9bb`（基 `98f5348aab`，3 笔，树净；对 `da66d76b0d` merge-tree rc0 树 `26fc6a12baf0`，behind 39；上游 `26578f1147` 只动 `camel_pass_applier.cpp` 收集/注释、无 retain/release 冲突）。读数：count 30496 `21: 20/1`（余 `tools.unitcache`＝默认层旧红、402 表第 41 行；基对照 27500 `21: 14/7`，6 条 count 产物红全绿）；默认 `-Changed` 66352 `10493: 6073/18/4402`，18/18 在 401 与 402 → NEW 0；`opt.camel_optimize` count 23/0；30×2 重复跑（基 30/30 错→尖 30/30 好）。**26732 归因**：`feat/opt/analysis` 不在 R4 的 13 targets/20 entries；`analysis.parallelism.{nvm,fvm}` → 763（loop-state 所有权族）；`hot_profile_file`/`hot_only_example` 4 行＝基上已有 count 值红（`stdlib/hot.cml:64` `Profile.executed` 空数组而 `names` 有项，`Index 1 is out of range for an array of length 0`；默认层正确）→ 另开 C-1216-1192（lane-p6-audit 763 后接）。759 未碰 `loop_driver.h`/`loop_frame.h`/`exec_plan_store.cpp`/`frame.h`（integration 自基起 0 笔）→ 763 继续修不撞车。**排批 47**（1174→1123→759）。
