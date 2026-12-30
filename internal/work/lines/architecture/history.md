@@ -220,3 +220,10 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 - ① **1213 只做两样**：① 足迹、交换、已知终止三个内置事实（`facts.cn.md` §3 列的；图、检查器、Camel 面读同一份）；② vmap 遇 LOOP 用三事实判一次，满足的照 EACH 的提升走，不满足的保留原拒绝，新拒绝点名是哪个条件。vmap 不需要先把图改写一遍。**不做** kernel 原语 `graph:unorder`、不做 `opt::unorder` 遍。
 - ② LOOP→EACH 改写＝`loops.cn.md` §2 的规则 `unorder`，**归 1216**，不先写 C++ 原语顶着。③ 1216 是 0.3.0 要的：体形参 `body e(x: X)`、规则两边能写 loop/each、`when` 里能写 `commute` 等事实；**先只读交一页**（parser/检查器/匹配/施加各缺什么、分几段、每段多大；`fuse`/`fuse_loops`/`unorder` 三例当验收；与任务池「多写法函数、多根与高阶模式」重叠处写明）。1213 交回后由 lane-nvm-residual 接 1216。④ 判据里"满足的改写成 EACH"移到 1216；1213 最小例只看 vmap。
 - 1213 卡面改为 128/173 字；1216 改为 171/144 字。
+
+## 2026-12-30T13:57+08:00 报点（06:00 UTC）
+- **新卡 1217**（D-1230-70/71/72）：拆影响最广的头文件，`architecture.cn.md` §6，量具 `scripts/header-coupling.mjs`；**第一段两条边**：`core/error/diagnostics.h`→`messages/index.h` 切断、`runtime/program.h`→`runtime/env_table.h` 前向声明（热路径内联体不动、不加转发头）；**第二段**（program.h/graph.h/context.h/gir/builder.h）拆法由 DM 侧只读给出，车道只做第一段、按 DM 拆法施工。卡 1217 排未开工活最前（下一条空出车道即给，常驻到第二段完），1215 同列其后，均先于 1206/1211。
+- **1216**（规则里写循环、when 写 commute）：只读清单由 DM 侧做，**暂不派车道**，等清单。
+- **D-1230-73 接口要求（转 1213）**：足迹/交换/已知终止三事实按"一段区域"问（图 + 节点集合或区域），节点查询是其特例、一份实现；同轮新建引用不算两轮共享；vmap 判 LOOP 亦用区域级函数；已写节点级则转调。
+- **1213**：形状裁 (b) 带批 EACH（`Lift<ArrayType<R>> = RowsOf<...>` 批在外；轮/空间不变、汇合按带批值放；空间/条件带批点名拒绝；`library.cn.md` §4 带批条件句不改）；机制已报备（`GCEachRef.reserved1` 标记 + `ExecLoop` + `loop_frame startEachValue/joinEachRound` + prl 顺序轮 + 发射/求导六处拒绝），同意，硬条件：普通 EACH 哈希/canonical GIR/字节码逐字节不变。
+- 1213 五份点名读数 13:44 首趟路径错（已重跑 13:49）。

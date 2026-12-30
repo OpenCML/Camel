@@ -2574,3 +2574,8 @@ ode scripts/check-clang-syntax.mjs（本地无 compile_commands 时经 camel-rem
 ## 2026-12-30T11:51+08:00 关卡 C-1216-1198（e1e3286034）：graph node_kinds_match_the_graph 随 1172 落 e48b324bfa 转绿（修 e1e3286034b；合并 c3c0d6bb34）
 
 ## 2026-12-30T12:06+08:00 关卡 C-1216-1200（572ceb0d4a）：split 先 foldLoopOf 再特化剩余调用；7 条 autodiff fold 红转绿、整 plan 30/30；批 49 落 6f34fd3b465b（合并 0eb66dba5d，第二父 572ceb0d4a）
+
+## 2026-12-30T13:57+08:00 报点（06:00 UTC）
+- **1204 开做**（lane-rule-engine-b，枝 `lane/C-1216-1204-math-jvp-rules`）：`math.cml` 初等函数 21 个 × float/f32 = 42 键；jvp 只覆 9 键（sqrt_d、exp_d、log_d、pow_d、tanh_d、erf/erfc 两宽），**缺 33 键**（sqrt/exp/log/pow/tanh 的 f32 + 14 函数两宽全缺）；transpose 同缺 33；两处 `sin` 例换 `floor`（`math:floor_d`，保持位置/列/exit 1/拒绝断言）；不可导 floor/ceil/round/trunc/sign，abs/clamp 经 max/min；is_nan/is_inf/is_finite、gcd/lcm 不列。同意，开工。
+- **1196**：jvp 读法 `wrap(wrap(sq))` nvm `y=36.0 d=24.0` 通过（改 `JvpLift::liftedCapturedFunction`：catch 值映射 + DATA 常量 + 护栏）；vjp 读法被 1177 的 split 还原挡住（`split_of_jvp_of___g_491___forward` 边不变量内部错）→ 先交 jvp 部分、vjp 待 1177 落再验；`liftCall` 覆盖拒文允许"已有 refusal 不覆盖"。
+- 1203 重跑/`-Changed` 进行中；1154 见 language；1206 排在 1217/1215 之后。
