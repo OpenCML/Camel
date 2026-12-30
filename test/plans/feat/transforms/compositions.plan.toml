@@ -46,12 +46,7 @@ verify_script_path = "./verify/gradient_values.mjs"
 [[tests]]
 name = "compositions.grad_vjp_g_linear"
 tier = "slow"
-desc = "`grad` of the pullback read at cotangent 1, first order: g(v) = sum(v*v), v = [1, 2, 3, 4], so `sum(vjp(g)(w).1(1.0).0)` is `2*sum(w)` and its gradient is [2, 2, 2, 2]."
-known_fail = ["nvm", "fvm"]
-known_fail_owner = "the transpose of the cut's backward half: the transposed graph has two calls whose effects it cannot order (`std::nvm` and `std::fvm` commit order check in `transpose_of_split_of_jvp_of___g_490____first_with_as_param_backward`, nodes 7 and 17)"
-known_fail_reason = "the cut's backward half rebuilds the lifted answer and calls the linear half it split at the call's tangents; transposing that half builds a transpose for the computed function value, but in the transposed graph the effect order check finds two calls of `transpose_of_split_of_jvp_of___g_490____first_with_as_param_backward` unordered in one region. The linear half's value is what the transpose would need to recompute; the wall the forward half would meet behind it -- `jvp` has no rule for `tensor:pick_at` -- is not reached yet."
-known_fail_msg = "committed a graph whose conflicting effects are not ordered"
-known_fail_ends_when = { prints = "2.0" }
+desc = "`grad` of the pullback read at cotangent 1, first order: g(v) = sum(v*v), v = [1, 2, 3, 4], so `sum(vjp(g)(w).1(1.0).0)` is `2*sum(w)` and its gradient is [2, 2, 2, 2]. The cut keeps the call through the lifted answer's function member in the value half: the value half calls the forward half of the member's lifted code at the call's values and the answer's captures, and the backward half calls its linear half at the call's tangents and the captures' directions."
 case = "../../../cases/trans/compositions/grad_vjp_g_linear.cml"
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
@@ -60,14 +55,48 @@ verify_script_path = "./verify/gradient_values.mjs"
 [[tests]]
 name = "compositions.grad_vjp_g_cube_scalar"
 tier = "slow"
-desc = "`grad` of the pullback read at cotangent 1 with a scalar g, first order: g(v) = v*v*v, so `vjp(g)(w).1(1.0).0` is `3*w*w` and its gradient is `6*w`: 12 at w = 2 and -6 at w = -1. The cut rebuilds the lifted answer in its backward half and calls the linear half it split at the call's tangents; transposing that half builds a transpose for the computed function value, but it reads a value the function's own body computes out of a loop or a branch, so carrying it means transposing that body, and the transpose refuses by name on all four back ends, before any number is printed."
-kind = "negative"
+desc = "`grad` of the pullback read at cotangent 1 with a scalar g, first order: g(v) = v*v*v, so `vjp(g)(w).1(1.0).0` is `3*w*w` and its gradient is `6*w`: 12 at w = 2 and -6 at w = -1. The cut keeps the call through the lifted answer's function member on the readable path: the member's lifted code is cut with its captures as parameters, the value half calls its forward half at the call's values and the answer's captures, and the backward half calls its linear half at the call's tangents and the captures' directions."
 case = "../../../cases/trans/compositions/grad_vjp_g_cube_scalar.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 1
-expect_output_contains = ["transforms: transpose has no transpose for this function", "the callee's transpose was built, but it reads a value the function's own body computes out of a loop or a branch", "carrying it means transposing that body"]
-expect_output_not_contains = ["12.0", "-6.0"]
+expect_stdout_contains = ["12.0", "-6.0"]
+
+[[tests]]
+name = "compositions.grad_vjp_g_runtime_choice"
+tier = "slow"
+desc = "Runtime-only function value: `g` is chosen by a runtime branch in a helper, so no edge carries a known function value to the call. The expected gradient of 3*w*w at w = 2 is 12; the lift must answer that or refuse by name, never silently answer 0.0."
+case = "../../../cases/trans/compositions/grad_vjp_g_runtime_choice.cml"
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["12.0"]
+known_fail = ["nvm", "fvm"]
+known_fail_owner = "lane-defects (runtime-only function value is refused by name, not computed)"
+known_fail_reason = "at the lift of `f`, `g` is a runtime branch result, so there is no known function value along any edge to specialize; the lift of `transforms:lift_split_transpose` refuses the member by name (`a call through a function value whose code is chosen at run time`) instead of leaving it to the run-time `Oper` path, which answered 0.0. The defects line's runtime-only-g card owns the repair: compute the value or keep refusing by name, never print 0.0."
+known_fail_ends_when = { prints = "12.0" }
+known_fail_note = "the expected gradient of 3*w*w at w = 2 is 12; the current branch refuses by name with a non-zero exit and empty stdout, which is the safe answer this entry keeps visible for the defects line."
+
+[[tests]]
+name = "compositions.grad_vjp_g_runtime_if"
+tier = "slow"
+desc = "Runtime-only function value chosen by a branch written in the differentiated body itself: `g` is `g0` or `g1` according to the runtime weight, and both compute v*v*v. The expected gradient of 3*w*w at w = 2 is 12; the lift must answer that or refuse by name, never silently answer 0.0."
+case = "../../../cases/trans/compositions/grad_vjp_g_runtime_if.cml"
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["12.0"]
+known_fail = ["nvm", "fvm"]
+known_fail_owner = "lane-defects (runtime-only function value is refused by name, not computed)"
+known_fail_reason = "at the lift of `f`, `g` is the arm result of a runtime branch, so no edge carries a known function value to the call; the lift of `transforms:lift_split_transpose` refuses the member by name (`a call through a function value whose code is chosen at run time`) instead of leaving it to the run-time `Oper` path, which answered 0.0. The defects line's runtime-only-g card owns the repair: compute the value or keep refusing by name, never print 0.0."
+known_fail_ends_when = { prints = "12.0" }
+known_fail_note = "the expected gradient of 3*w*w at w = 2 is 12; the current branch refuses by name with a non-zero exit and empty stdout, which is the safe answer this entry keeps visible for the defects line."
+
+[[tests]]
+name = "compositions.jvp_recursive_self_pass"
+tier = "slow"
+desc = "A recursive function passing itself as a function value: `rec` calls `apply_twice(rec, x - 1)`. The lift specializes the known function actual before lifting `rec`, and the call cycle `rec -> apply_twice(rec, ...) -> rec` must terminate through the existing call-cycle protection rather than unroll. rec(1.5) = -2 and rec'(1.5) = 4."
+case = "../../../cases/trans/compositions/jvp_recursive_self_pass.cml"
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_stdout_contains = ["recursion value=-2.0 tangent=4.0"]
 
 [[tests]]
 name = "compositions.pullback_read_at_a_cotangent"

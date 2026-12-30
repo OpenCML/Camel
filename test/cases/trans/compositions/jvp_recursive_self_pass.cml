@@ -1,0 +1,22 @@
+// A recursive function passing itself as a function value: `rec` calls `apply_twice(rec, x - 1)`.
+// The lift specializes the known function actual of `apply_twice` before it lifts `rec`; the call
+// cycle `rec -> apply_twice(rec, ...) -> rec` is the existing call-cycle protection's case and must
+// terminate, not unroll.
+//
+// For x > 0: rec(x) = 2 * rec(x - 1), and rec(x) = x for x <= 0, so rec(1.5) = 2 * 2 * (-0.5) = -2
+// and rec'(1.5) = 4.
+import rulesets.jvp
+import { jvp } from transforms
+
+func apply_twice(g: (y: float) => float pure, x: float) => float {
+    return g(x) + g(x)
+}
+
+func rec(x: float) => float {
+    if x > 0.0 then apply_twice(rec, x - 1.0) else x
+}
+
+func main() sync {
+    let (value, tangent) = jvp(rec)(1.5, 1.0)
+    'recursion value={} tangent={}'->format<value, tangent>->println
+}

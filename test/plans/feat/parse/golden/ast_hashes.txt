@@ -6321,11 +6321,14 @@ e3d42d41ad0c7026 ok test/cases/trans/cml/refuse/inline_region.cml
 5b9e8a98c824bcf5 ok test/cases/trans/cml/refuse/partial_value.cml
 c98485f662a7915e ok test/cases/trans/cml/refuse/tagged_node.cml
 c7afd3d018aaf0bd ok test/cases/trans/compositions/grad_of_grad_quartic.cml
-070ab98df629ac61 ok test/cases/trans/compositions/grad_vjp_g_cube_scalar.cml
+ab7a4d87153c456e ok test/cases/trans/compositions/grad_vjp_g_cube_scalar.cml
 add4bd87b3a4781d ok test/cases/trans/compositions/grad_vjp_g_linear.cml
+14ba04a7eb1fc737 ok test/cases/trans/compositions/grad_vjp_g_runtime_choice.cml
+c529d085403c7e4f ok test/cases/trans/compositions/grad_vjp_g_runtime_if.cml
 9882fb107f754f3d ok test/cases/trans/compositions/grad_vmap_f.cml
 b1765e2213a31308 ok test/cases/trans/compositions/hessian_of_a_quadratic.cml
 4be1da55b584714d ok test/cases/trans/compositions/hessian_with_an_int_with.cml
+0e5447acd293add6 ok test/cases/trans/compositions/jvp_recursive_self_pass.cml
 f1c4cfb37fba6471 ok test/cases/trans/compositions/jvp_vjp_f.cml
 31b4acbcf0f621c8 ok test/cases/trans/compositions/nested_grad_min.cml
 e46fc346a5c8e646 ok test/cases/trans/compositions/nested_grad_through_a_binding.cml
