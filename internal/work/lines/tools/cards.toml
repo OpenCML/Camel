@@ -11,4 +11,4 @@ done = "所列条目在安静宿主点名绿；规则 29 每条原文/新文/规
 [[card]]
 id = "C-1216-1271"
 do = "检查器两处漏跟：① check-plan-slots 正则不含 850 的 spread 列（checked=0/uncovered=345703 空绿仍 exit 0）→ 补列恢复；② check-plan-refs 派生 camel 不带 --cache-dir，75 个 test/cases/**/__cmc__ 留树致 tree 闸红 → 固定缓存目录/关缓存。"
-done = "两脚本修后：check-plan-slots 恢复（checked≈173k、0 failed/silent）；plan_refs_sweep 4/4 PASS 且 TREE clean；规则 29 无；树净/底/尖/merge-tree。"
+done = "两脚本修后：check-plan-slots 有真检查（checked≈345.7k；failed 逐类列出、silent 0；既有 12 条→1263 表债，1262 落点后 +62）；plan_refs_sweep 4/4 PASS 且 TREE clean；规则 29 无；树净/底/尖/merge-tree。"

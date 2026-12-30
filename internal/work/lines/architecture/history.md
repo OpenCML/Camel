@@ -315,3 +315,9 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 
 ## 2026-12-31T01:52+08:00 C-1216-1249 收下（nvm-residual）
 - 枝 `628270d10c`（`ff8204a26a` step 3 context 头 + `628270d10c` step 4 program 头；底 `8d0d3ccf13`；353 files +694/−380；树净、merge-tree 对 `51208b1b25` 干净）。`-Changed base 5fd0d10890` 366 files：total 10835/pass 10709/fail 39/skip 59/skippedByBuild 41/known 28；`[NEW] 0 vs 411`；39=36（410 表）+3（411-only：no_env_switches→1259、int_array_state_last×2→1260）。**认 `program.h` 180**（目标 179 为模型：178 实测 TU＋未编译 probe `repro.cpp`；实际 180=178+`fvm/eachrangevm.cpp`、`fvm/inspectvm.cpp` 文本 include `gotovm.cpp`；不再追 1）；`context.h` 233（底 469）、`runtime/graph.h` 407、`context_fwd.h` 483、`program_fwd.h` 35 文件 368 TUs；gauge failed 0、units 894/headers 960。规则 29 无（test 只改 include）；规则 30：step 3 五处内联体搬家（`tagParameterType`/`collectFieldTagUse`/`declaringModuleIdentityOf`/`gct::Builder`/`gir::Builder`），step 4 `RunPrograms::of` 一处（声明 `graph_runtime_support.h:102`、定义 `graph_runtime_support.cpp:95`，旧内联体删）。进批 65。
+## 2026-12-31T01:59+08:00 关卡 C-1216-1248（a2591540cd）：合进 429e51cddd（批 65）：S3 one-builder：assembleProgram 唯一拼顶层、按入口单位闭包选图取代 freeze/prune；−3 module_cache_numbers 旧读数删；10 验收 plan 绿；-Changed NEW 0；规则 29/30。
+
+## 2026-12-31T01:59+08:00 关卡 C-1216-1249（59b2f12cd7）：合进 429e51cddd（批 65）：头文件第 3–4 段；program.h 376→180（179 为模型：178 实测 TU＋未编译 probe；+2 gotovm 文本 include，认 180）、context.h 469→233（卡面 195 未达、差 38 记后续）、runtime/graph.h 407；-Changed 0 new 对 411；规则 29 无、30 搬家 8 处。
+
+## 2026-12-31T02:00+08:00 批 65 落：1248/1249 合；1220 与 1249 冲突拿掉待 66
+- 批 65 落 **`429e51cddd`**（基 `64e2d7002d`）：1249 `59b2f12cd733`（头文件 3–4 段，见 defects 02:00 条）、1248 重做 `a2591540cd`（S3 one-builder）合；1220 `8d338ec214` 在 `builder_cache.cpp` 与 1249 文本冲突被拿掉 → 批 66 换底重做（reds-448 先做，再回 1275）。moved 9197→9201。1249 结果记：`program.h` 180（认）、`context.h` 233（卡面 195、差 38 记后续）、`graph.h` 407 不降。卡 1248/1249 关。
