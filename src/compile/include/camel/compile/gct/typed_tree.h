@@ -413,6 +413,13 @@ class TypedTree {
         Type *type = nullptr;
         /// The type the node's position expects; null where the position expects none.
         Type *expected = nullptr;
+        /// Whether a call recorded the position of this node as one of its arguments: absent for
+        /// a node that is no call argument, none where the declaration stated no position, stated
+        /// where the position is the one in `expected`. A call's argument position is read from
+        /// this record, not inferred by the graph builder; a none record keeps the builder from
+        /// reading a position the argument never had.
+        enum class ArgumentExpected : std::uint8_t { Absent, None, Stated };
+        ArgumentExpected argumentExpected = ArgumentExpected::Absent;
         /// The declaration a name or a call selected; empty when nothing was selected.
         SelectedDecl selected{};
         /// The binding a name use resolved to, or (on a binding declaration) the binding it

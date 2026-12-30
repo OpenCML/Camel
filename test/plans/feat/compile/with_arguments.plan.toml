@@ -132,3 +132,15 @@ backends = ["nvm", "fvm", "jit", "prl"]
 args = ["${case}", "${backend}"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_stdout_exact = "(2, 1)\n"
+
+[[tests]]
+name = "with_arguments.nullable_argument"
+desc = "A coalescing expression as an ordinary argument and as a `with` argument keeps its own nullable position: `first(xs, 5) ?? -1` is 5, and `format<v ?? -1>('{}')` prints -1 for null and 5 for 5."
+case = "../../../cases/compile/with_arguments/nullable_argument.cml"
+expect_stdout_exact = "5\n-1\n5\n"
+
+[[tests]]
+name = "with_arguments.failed_argument"
+desc = "A failed call passed as an argument keeps its own `!!`: `safe(6) !! -1` is 6 and `safe(0) !! -1` is -1, in `println`'s arguments where the outer call's `T` is the type the first argument binds."
+case = "../../../cases/compile/with_arguments/failed_argument.cml"
+expect_stdout_exact = "6 -1\n"

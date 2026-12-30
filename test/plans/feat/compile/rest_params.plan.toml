@@ -273,3 +273,10 @@ desc = "A `with` pack that the substitution settles is the members it settled to
 case = "../../../cases/compile/rest_params/with_pack_lambda_is_a_value.cml"
 expect_stdout_contains = ["with_pack_lambda one=9.0 none=5.0", "with_pack_lambda same_one=true same_none=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "rest_params.arguments_have_no_position"
+desc = "The arguments a rest pack takes after the fixed parameter have no position of their own: the first argument fixes `T`, while the arguments left over keep the types they are written with (a string, a float and a bool; then an int and a bool under a string `T`)."
+case = "../../../cases/compile/rest_params/rest_arguments_no_position.cml"
+args = ["${case}", "std::nvm"]
+expect_stdout_exact = "1 x 2.0 true\ny 1 false\n"

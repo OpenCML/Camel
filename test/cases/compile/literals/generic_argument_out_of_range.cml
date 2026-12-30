@@ -1,0 +1,12 @@
+/**
+ * A generic call gives its argument no position before the argument itself names the type
+ * variable: `echo`'s `T` is not fixed when 9223372036854775808 is built, so the literal keeps
+ * its own default type and does not fit an int.
+ */
+func echo::<T>(x: T) => T {
+    return x
+}
+
+func main() sync {
+    println(echo(9223372036854775808))
+}
