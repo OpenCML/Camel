@@ -1691,6 +1691,329 @@ void GCGraphManager::freeEnvTable(const EnvTable *table) {
     mm::graphSpace().freeRecorded(plain);
 }
 
+Program &Program::operator=(const Program &other) {
+    GUARD(!queryable_ && !factsVisible_, "A finished program is read-only; it cannot be assigned.");
+    // An assigned program is a draft (a working table, a satellite, a commit's whole-program
+    // copy): it is not in the manager's query list, and only the thread that builds it writes
+    // this table. A reader of `programOf` reaches only published programs, which are immutable;
+    // the collector's own trace is taken by the graph space with the mutators stopped. So the
+    // manager's lock is not what makes this write safe.
+    byId_            = other.byId_;
+    own_             = other.own_;
+    satellite_       = other.satellite_;
+    version_         = other.version_ + 1;
+    count_           = other.count_;
+    root_            = other.root_;
+    specializations_ = other.specializations_;
+    context_         = other.context_;
+    // The tables belong to the load that made the other program; an assigned copy is a
+    // different program and attaches its own when (if) it is loaded.
+    if (manager_ != nullptr) {
+        manager_->forgetEnvTableAttachment(this);
+    }
+    // A copy is a new program and made nothing itself: the commit that produces one records
+    // that it recorded made graphs (`recordMadeCommit`). Carrying the source's record would
+    // let a work table or a satellite claim graphs it did not make. What the graphs
+    // themselves carry (`GCGraph::madeByPass`) is the graph value's own and stays with
+    // them.
+    madeRecorded_ = false;
+    if (manager_ != nullptr) {
+        noteAll();
+    }
+    return *this;
+}
+
+const EnvTable *Program::rootTable() const {
+    return manager_ != nullptr ? manager_->envTableRootOf(this) : nullptr;
+}
+
+const EnvTable *Program::valueTable(const GCGraph *graph) const {
+    if (const EnvTable *table = enclosingTable(graph)) {
+        return table;
+    }
+    return rootTable();
+}
+
+std::vector<GCGraph *> Program::resolve(std::span<const GraphId> ids) const {
+    std::vector<GCGraph *> graphs;
+    graphs.reserve(ids.size());
+    for (GraphId id : ids) {
+        if (GCGraph *found = this->graph(id)) {
+            graphs.push_back(found);
+        }
+    }
+    return graphs;
+}
+
+std::vector<GCGraph *> Program::dependencies(const GCGraph &graph) const {
+    std::vector<GCGraph *> resolved = graph.dependencies();
+    const GCGraph *held             = dynamic_cast<const GCGraph *>(&graph);
+    const EnvTable *table           = enclosingTable(held);
+    const auto names                = graph.refNames();
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (names[i] == camel::core::kEmptySym || (graph.refRoles(i) & kGraphRefCallee) == 0) {
+            continue;
+        }
+        GCGraph *callee = calleeOfName(table, names[i]);
+        if (callee != nullptr &&
+            std::find(resolved.begin(), resolved.end(), callee) == resolved.end()) {
+            resolved.push_back(callee);
+        }
+    }
+    if (!graph.hasNodePayload()) {
+        return resolved;
+    }
+    for (auto it = graph.nodes().begin(); it != graph.nodes().end(); ++it) {
+        if (graph.calleeNameOf(it.ref()) == camel::core::kEmptySym) {
+            continue;
+        }
+        GCGraph *callee = calleeOf(table, graph, it.ref());
+        if (callee != nullptr &&
+            std::find(resolved.begin(), resolved.end(), callee) == resolved.end()) {
+            resolved.push_back(callee);
+        }
+    }
+    return resolved;
+}
+
+std::vector<GCGraph *> Program::subGraphs(const GCGraph &graph) const {
+    return graph.refsWithRole(0);
+}
+
+std::vector<GCGraph *> Program::staticGraphRefs(const GCGraph &graph) const {
+    std::vector<GCGraph *> refs = graph.staticGraphRefs();
+    // A function value written by name holds its graph through a by-name static reference
+    // entry: the graph is the one the key resolves to in this program's tables, the same
+    // answer a by-name direct call gets.
+    const auto names = graph.refNames();
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (names[i] == camel::core::kEmptySym || (graph.refRoles(i) & kGraphRefStatic) == 0) {
+            continue;
+        }
+        GCGraph *target =
+            calleeOfName(enclosingTable(dynamic_cast<const GCGraph *>(&graph)), names[i]);
+        if (target != nullptr && std::find(refs.begin(), refs.end(), target) == refs.end()) {
+            refs.push_back(target);
+        }
+    }
+    return refs;
+}
+
+std::vector<GCGraph *> Program::ruleGraphs(const GCGraph &graph) const {
+    std::vector<GCGraph *> rules;
+    const auto names = graph.refNames();
+    for (size_t i = 0; i < graph.refs().size(); ++i) {
+        if ((graph.refRoles(i) & kGraphRefRule) == 0) {
+            continue;
+        }
+        GCGraph *target = graph.refs()[i];
+        if (names[i] != camel::core::kEmptySym) {
+            target = calleeOfName(enclosingTable(dynamic_cast<const GCGraph *>(&graph)), names[i]);
+        }
+        if (target != nullptr && std::find(rules.begin(), rules.end(), target) == rules.end()) {
+            rules.push_back(target);
+        }
+    }
+    return rules;
+}
+
+std::vector<GCGraph *> Program::reachableFrom(std::span<GCGraph *> roots, bool followRules) const {
+    std::vector<GCGraph *> graphs;
+    std::unordered_set<const GCGraph *> seen;
+    std::vector<GCGraph *> worklist(roots.begin(), roots.end());
+    while (!worklist.empty()) {
+        GCGraph *graph = worklist.back();
+        worklist.pop_back();
+        if (graph == nullptr || !seen.insert(graph).second) {
+            continue;
+        }
+        graphs.push_back(graph);
+        for (const GraphEdge &edge :
+             graphEdges(this, *graph, {kEdgeStatic, kEdgeRule, kEdgeDecl})) {
+            if (!followRules &&
+                (edge.target->ruleSide() != GraphRuleSide::None ||
+                 ((edge.roles & kGraphRefRule) != 0 && (edge.roles & ~kGraphRefRule) == 0))) {
+                continue;
+            }
+            worklist.push_back(edge.target);
+        }
+        if (followRules) {
+            for (const GraphEdge &edge : graphEdges(this, *graph, {kEdgeStatic, kEdgeRule})) {
+                if ((edge.roles & kGraphRefRule) != 0) {
+                    worklist.push_back(edge.target);
+                }
+            }
+        }
+        for (const GraphEdge &edge : graphEdges(this, *graph, {kEdgeCall, kEdgeCallValue})) {
+            worklist.push_back(edge.target);
+        }
+    }
+    return graphs;
+}
+
+std::vector<GCGraph *> Program::heldGraphs(GCGraph *root) const {
+    if (root == nullptr) {
+        return {};
+    }
+    const std::span<GCGraph *> roots(&root, 1);
+    return reachableFrom(roots);
+}
+
+std::vector<GCGraph *> Program::keptGraphs() const {
+    std::vector<GCGraph *> roots = holders();
+    return reachableFrom(roots);
+}
+
+std::vector<GCGraph *> Program::graphs() const {
+    std::vector<GCGraph *> graphs;
+    graphs.reserve(count_);
+    for (GCGraph *graph : byId_) {
+        if (graph != nullptr) {
+            graphs.push_back(graph);
+        }
+    }
+    return graphs;
+}
+
+std::vector<GCGraph *> Program::implBodies() const {
+    std::vector<GCGraph *> bodies;
+    for (GCGraph *graph : byId_) {
+        if (graph != nullptr && graph->isImplBody()) {
+            bodies.push_back(graph);
+        }
+    }
+    return bodies;
+}
+
+bool Program::owns(GraphId id) const {
+    if (!isValid(id)) {
+        return false;
+    }
+    if (!satellite_) {
+        return graph(id) != nullptr;
+    }
+    const size_t index = toValue(id);
+    return index < own_.size() && own_[index] != 0;
+}
+
+void Program::bindOwn(GraphId id, GCGraph *graph) {
+    satellite_ = true;
+    bind(id, graph);
+    markOwn(id, kOwnAddedHere);
+    if (graph != nullptr) {
+        graph->recordMadeByPass();
+    }
+}
+
+void Program::bindTaken(GraphId id, GCGraph *graph, bool made) {
+    bind(id, graph);
+    if (satellite_) {
+        markOwn(id, kOwnTakenIn);
+    }
+    if (made && graph != nullptr) {
+        graph->recordMadeByPass();
+    }
+}
+
+void Program::bindTakenIfMissing(GCGraph *graph, bool made) {
+    if (graph == nullptr || holdsId(graph->id())) {
+        return;
+    }
+    bindTaken(graph->id(), graph, made);
+}
+
+GCGraph *Program::bindIfMissing(GCGraph *graph, bool *bound) {
+    if (bound != nullptr) {
+        *bound = false;
+    }
+    if (graph == nullptr) {
+        return nullptr;
+    }
+    if (GCGraph *held = this->graph(graph->id())) {
+        return held;
+    }
+    bind(graph->id(), graph);
+    if (bound != nullptr) {
+        *bound = true;
+    }
+    return graph;
+}
+
+void Program::makeSatellite() {
+    GUARD(!queryable_, "A published program is read-only; it cannot become a satellite.");
+    satellite_ = true;
+}
+
+void Program::bind(GraphId id, GCGraph *graph) {
+    GUARD(
+        isValid(id),
+        "A graph was bound under GraphId::Invalid (0); a bind needs an allocated graph id.");
+    GUARD(!queryable_, "A published program is read-only; a graph cannot be bound into it.");
+    if (manager_ != nullptr && graph != nullptr) {
+        note(graph, id);
+    }
+    // This program is a draft: the manager registers it with the collector at `reserve`, but
+    // only `publish`, once the tables, graphs and root are complete, makes it an answer to
+    // `programOf`. A published program is immutable and a reader that finds it through
+    // `programOf` reads its table without another writer; a draft is written only by the thread
+    // that builds it, and the collector traces it with the mutators stopped. So no manager
+    // lock is taken around this write. The note above must still come first: telling the facts
+    // store about a graph takes that store's lock and may wait on a facts reader.
+    ++version_;
+    const size_t index = toValue(id);
+    if (index >= byId_.size()) {
+        byId_.resize(index + 1, nullptr);
+    }
+    GCGraph *old = byId_[index];
+    if (old == nullptr && graph != nullptr) {
+        ++count_;
+    } else if (old != nullptr && graph == nullptr) {
+        --count_;
+    }
+    byId_[index] = graph;
+}
+
+void Program::setRoot(GCGraph *root) {
+    GUARD(!queryable_, "A published program is read-only; its root cannot be set.");
+    root_ = root;
+}
+
+void Program::recordMadeCommit() {
+    GUARD(!queryable_, "A published program is read-only; its made record cannot be set.");
+    madeRecorded_ = true;
+}
+
+void Program::setContext(const std::shared_ptr<camel::core::context::Context> &context) {
+    GUARD(!queryable_, "A published program is read-only; its context cannot be set.");
+    context_ = context;
+}
+
+const EnvTableSet *Program::envTables() const {
+    return manager_ != nullptr ? manager_->envTableSetOf(this) : nullptr;
+}
+
+void Program::recordGraphTableModule(GraphId graph, std::string module) {
+    if (!module.empty()) {
+        graphTableModules_[graph] = std::move(module);
+    }
+}
+
+const GCGraph *Program::heldGraph(const GCGraph &graph) const {
+    if (!isValid(graph.id())) {
+        return nullptr;
+    }
+    const size_t index = toValue(graph.id());
+    return index < byId_.size() && byId_[index] == &graph ? &graph : nullptr;
+}
+
+void Program::markOwn(GraphId id, uint8_t how) {
+    const size_t index = toValue(id);
+    if (index >= own_.size()) {
+        own_.resize(index + 1, 0);
+    }
+    own_[index] = how;
+}
+
 } // namespace camel::runtime
 
 // The three things a heap value does with a program it holds by a raw pointer; the declarations
