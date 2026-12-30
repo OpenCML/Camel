@@ -1595,8 +1595,7 @@ void FastVMSchedPass::runFaultBoundaryNested(
                 return callElement(
                     HigherOrderCallSite{
                         .runtimeGraph = calleeGraph,
-                        .entryPc      = graphEntryPc(calleeGraph, program),
-                        .program      = program},
+                        .entryPc      = graphEntryPc(calleeGraph, program)},
                     calleeFrame);
             } catch (...) {
                 faulted = true;
@@ -3233,10 +3232,7 @@ FastVMSchedPass::higherOrderCallSite(Function *func, const camel::runtime::Progr
     GUARD(
         runtimeGraph != nullptr,
         "FastVM higher-order runtime call requires a materialized runtime graph.");
-    return {
-        .runtimeGraph = runtimeGraph,
-        .entryPc      = graphEntryPc(runtimeGraph, closure),
-        .program      = closure};
+    return {.runtimeGraph = runtimeGraph, .entryPc = graphEntryPc(runtimeGraph, closure)};
 }
 
 size_t FastVMSchedPass::graphEntryPc(

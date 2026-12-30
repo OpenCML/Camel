@@ -599,9 +599,9 @@ struct BytecodeHandoff::EachRun {
     bool arrived                                 = false;
     uint32_t parentDepth                         = 0;
     FaultDomain *parentDomain                    = nullptr;
-    // program-holder-exempt: kept-by-another-root -- the program the parent run's thread runs
-    // in, captured for the handoff; the parent run roots it (RunPrograms::beginAt).
-    const camel::runtime::Program *parentProgram = nullptr;
+    /// The program the each's rounds run in, rooted by the run for as long as it runs them: the
+    /// recipe's value may be consumed after the run that made it ended.
+    camel::runtime::ProgramHold parentProgram;
     std::vector<camel::runtime::gc_data_idx_t> carriedSlots;
     std::atomic<size_t> faultRound{std::numeric_limits<size_t>::max()};
     std::atomic<uint64_t> arrivalSequence{0};
@@ -617,8 +617,14 @@ struct BytecodeHandoff::EachRun {
         bool givesNothing, bool arrived)
         : owner(owner), region(region), frame(frame), loop(loop), pcs(pcs), frames(frames),
           rounds(rounds), collects(collects), givesNothing(givesNothing), arrived(arrived),
-          parentDepth(region.thread().callDepth), parentDomain(region.thread().faultDomain),
-          parentProgram(region.thread().program) {}
+          parentDepth(region.thread().callDepth), parentDomain(region.thread().faultDomain) {
+        // The each's rounds run in the program the thread is in: the run is an explicit root of
+        // it, so a retaken range does not depend on the run that started the thread still being
+        // there.
+        if (owner->context_ != nullptr) {
+            parentProgram = camel::runtime::ProgramHold(*owner->context_, region.thread().program);
+        }
+    }
 
     EachRange *add(uint64_t begin, uint64_t end) {
         auto range   = std::make_unique<EachRange>();
