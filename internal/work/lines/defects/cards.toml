@@ -64,3 +64,13 @@ done = "四后端 d=2/逐行一致；新建/改动用例与规则 29（含 1225 
 id = "C-1216-1272"
 do = "gpu.tiles_transfer/tree_expansion_autodiff_and_device_update 红：grad(loss) 宏求值 MacroEvaluationFailed，GATE 80 无等待；12-29 绿、84e3 已红，候选 c76031154f/b4ceb2497d/3c356c81a9；先二分再按回归修（或按 1177 类写预期）。"
 done = "定位引入提交并修（或给出预期变化依据、规则 29）；点名 gpu.tiles_transfer 绿；-Changed NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1275"
+do = "Windows python_stack 栈守卫失配：usable=min(stack/5,2MiB) 隐含 U/F≤4.0；80b715c4112 后 NVM 层帧变 984+1880、触发深度 93→~150、U/F≈4.0–4.4 → 1 MiB 0xC00000FD、8 MiB 0xE06D7363。修 limits.cpp 余量公式并 Windows 验两例绿。"
+done = "Windows 上 feat.bindings.python_stack 两例绿（one_mib/eight_mib 皆出 MaxRecursionDepthExceeded 且宿主活）；公式注释与 U/F 依据写明；-Changed NEW 0；树净/底/尖。"
+
+[[card]]
+id = "C-1216-1276"
+do = "macOS-only CI 红 4 条（attempt.library.inline_opt / attempt.pipeline.inline SIGSEGV、probe.t345_blocks_inline SIGBUS / _opt SIGSEGV）：小例无递归、linux/win 绿、12-17 已红且死法变 3 条；无栈可取 → 在 macOS 带崩溃报告复跑取栈后归因修。"
+done = "4 条在 macOS 复跑取到崩溃点/栈或给出平台限定结论；修或立卡；-Changed NEW 0；树净/底/尖。"
