@@ -854,6 +854,13 @@ void planSlotRows(
         if (uses.incomingFormal[at] || uses.externalValue[at]) {
             continue; // a formal or capture port: seeded before the fold, not this graph's value
         }
+        if (terminalFillAt[at] != UINT32_MAX) {
+            // A join's terminal gate has no input of its own: the join writes the terminal the
+            // segment before it ended with into the gate's slot before the segment that reads it
+            // runs, so the gate is the value its readers read (above). Laying its chain again from
+            // its inputs would drop the value it holds.
+            continue;
+        }
         if (calleeOf && runtime::handedBackPlaceOf(graph, at, calleeOf).has_value()) {
             // The walk folded the part into its place, and what the walk keeps for a tail it read
             // as the place's: the part is kept by the program exactly when what it folded to was.
@@ -1623,11 +1630,31 @@ void planSlotRows(
                         continue;
                     }
                     const camel::graph::NodeKind kind = graph.view().kindOf(at);
+                    if (kind == camel::graph::NodeKind::Bind) {
+                        // A closure's construct installs what it captures: its inputs are the
+                        // captured values, in the aggregate's own order.
+                        uint32_t ordinal   = 0;
+                        const auto install = [&](gc_node_ref_t pred) {
+                            if (pred < nodeCount && valueBehindGates(graph, pred) == portNode) {
+                                found.push_back(
+                                    Use{.position = pos,
+                                        .install  = true,
+                                        .target   = holderRef(Holder::Aggregate, ordinal)});
+                            }
+                            ++ordinal;
+                        };
+                        for (const gc_node_ref_t pred : graph.normInputsOf(at)) {
+                            install(pred);
+                        }
+                        for (const gc_node_ref_t pred : graph.withInputsOf(at)) {
+                            install(pred);
+                        }
+                        continue;
+                    }
                     if (kind == camel::graph::NodeKind::Data ||
                         kind == camel::graph::NodeKind::Gate ||
                         kind == camel::graph::NodeKind::Port ||
-                        kind == camel::graph::NodeKind::Pick ||
-                        kind == camel::graph::NodeKind::Bind) {
+                        kind == camel::graph::NodeKind::Pick) {
                         continue;
                     }
                     if (kind == camel::graph::NodeKind::Loop) {
@@ -2852,8 +2879,28 @@ void planSlotRows(
                         if (!countedInit[j]) {
                             continue;
                         }
-                        // The body's state port: placed by the walk under the round's scope, so
-                        // a branch in the body reads it the way it reads any value.
+                        // The body's state port: a state port is a region's port, not a value the
+                        // graph makes, so the walk records no uses for it; a state component the
+                        // body reads is listed here and placed under the round's scope, so a
+                        // branch in the body reads it the way it reads any value.
+                        if (usesOf[bodyPortNode[j]].empty()) {
+                            std::vector<Use> bodyUses;
+                            bool bodyUsesOk = true;
+                            scanStatePort(
+                                bodyPortNode[j],
+                                bodyFrom,
+                                loop.position,
+                                bodyUses,
+                                bodyUsesOk);
+                            if (!bodyUsesOk) {
+                                refuseDeliver("loop-deliver-state-use");
+                                return;
+                            }
+                            scanArmInstalls(bodyPortNode[j], bodyFrom, loop.position, bodyUses);
+                            for (const Use &use : bodyUses) {
+                                usesOf[bodyPortNode[j]].push_back(use);
+                            }
+                        }
                         placePort(
                             bodyPortNode[j],
                             bodyState[j],
@@ -3095,9 +3142,26 @@ void planSlotRows(
                                 .to    = slotRef(bodyStateSlot),
                                 .scope = roundScope});
                     }
-                    // The body's state port: the walk places its uses under the round's scope with
-                    // the branch rules of §4, so a branch in the body reads it the way it reads
-                    // any value, and a port nothing reads comes back at the test.
+                    // The body's state port: a state port is a region's port, not a value the graph
+                    // makes, so the walk records no uses for it; a state the body reads is listed
+                    // here and placed under the round's scope with the branch rules of §4, so a
+                    // branch in the body reads it the way it reads any value, and a port nothing
+                    // reads comes back at the test.
+                    if (usesOf[bodyStatePort].empty()) {
+                        const uint32_t bodyFrom =
+                            loop.hasFilter ? loop.condEnd + 1 : loop.testAt + 1;
+                        std::vector<Use> bodyUses;
+                        bool bodyUsesOk = true;
+                        scanStatePort(bodyStatePort, bodyFrom, loop.position, bodyUses, bodyUsesOk);
+                        if (!bodyUsesOk) {
+                            refuseDeliver("loop-deliver-state-use");
+                            return;
+                        }
+                        scanArmInstalls(bodyStatePort, bodyFrom, loop.position, bodyUses);
+                        for (const Use &use : bodyUses) {
+                            usesOf[bodyStatePort].push_back(use);
+                        }
+                    }
                     placePort(
                         bodyStatePort,
                         bodyStateSlot,
