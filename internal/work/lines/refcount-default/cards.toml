@@ -63,8 +63,8 @@ done = "count 模式 `graph/read.cpp` 各读路径 leak=0（含 `view` 与 draft
 
 [[card]]
 id = "C-1216-1202"
-do = "`modules.tiles` `gpu_scope.sgd_tree` count 红、默认绿：`sgd_tree.cml:14:1` `precise` 的 `#on(tiles::gpu(0))` Foreign 设备句柄在后续图仍要用时被 dispose（新底 `79958358986e` 上 `s763_prec` 绿；删第二 step/precise 仍红）。修 count 漏 0。"
-done = "`gpu_scope.sgd_tree` count 转绿（leak 0、premature 0）；最小复现（归档 `D:/Temp/1108/probe763`）leak 0；N6 另两条与默认模式不回退；`-Changed` 对届时表 NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
+do = "`modules.tiles` `gpu_scope.sgd_tree` count 红、默认绿：`sgd_tree.cml:14:1` `precise` 的 `#on(tiles::gpu(0))` Foreign 设备句柄在后续图仍要用时被 dispose；`foreign.cpp` `retainTracedCount`/`giveBackTracedCount` 对无 counted 块 Foreign 在 Count 模式走包装头计数；`releaseExternal()` 不动。"
+done = "`gpu_scope.sgd_tree` count 转绿（exit 0、dispose 消失、premature 0、Foreign 漏 3→0；非 Foreign 余 76 归 1201/1210/1211 族）；三探针绿；N6 另两条与默认模式不回退；`-Changed` 对届时表 NEW 0；guards/AST/traces；树净/枝底/尖/merge-tree。"
 
 [[card]]
 id = "C-1216-1211"

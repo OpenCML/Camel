@@ -1020,3 +1020,9 @@ lane-reds-448 交回（枝 `lane/C-1216-521-rewrite-metric-match` @ `6b94e3dfa7`
 - 1201 卡 done 改为「count_check 三行余 1 Tuple 归 C-1216-1210」（已认领）；card table 138–140 行改归 1210；401/1202 不动。
 - 1210 开卡（refcount-default）：loop/stream 轮状态与 each_by 泄漏（1 Tuple、EACH/map 常结果、两探针余数；count_check 三后端在 1188+1201+本枝合树转绿）；1211 开卡（refcount-default）：捕获故障错误信息 3 String＋1 Struct。
 - 1201 进批 52（待 1188/1155/1187/1154 批 51 落点）。
+
+## 2026-12-30T12:52+08:00 1202 A 落地（Foreign 结果槽 Count 模式按包装头计数）；交回读数
+- 机制（trace 原文）：`access_key` 结果槽对 Foreign 句柄不持有（`retainTracedCount` 对无 counted 块 Foreign 返回 false）→ record 先死 → 包装对象 free → 后续 `download_block` 读 disposed。通用 Foreign 别名问题（不只 tiles::Device）。
+- 裁：同意 A（仅 Count 模式：`retainTracedCount`/`giveBackTracedCount` 按包装头计数 retain/drop、零时 `release()`；MarkSweep 仍 false；`releaseExternal()` 不动）。
+- 枝 `lane/C-1216-1202-gpu-handle-count` @ `b0110baf80`（基 `8cd8e6d52b7`，2 文件 +25/−8：`foreign.cpp`/`foreign.h`；临时 trace 已 revert）。读数：count plan（sgd_tree＋N6 另两条）全 PASS、exit 0；三探针 `s763_prec`/`s763_both`/`v_both_noprint` RC=0；leak：sgd_tree 77→76（Foreign 3→0，非 Foreign 逐 kind 与基相同，仅 Struct +2 为修好后走到结尾）；三探针 Foreign 归 0；`std::gir std::nvm` trivial count leak 0。剩余 76 全非 Foreign（ArrayData/Tuple/Struct/Function）→ 1201/1210/1211 族，不在 1202；卡面 done 已据此改写。
+- 1201 对尖 merge-tree rc=0（tree `8087851d`），进批 52；1210 起枝在量最小例。
