@@ -261,3 +261,11 @@ ode_kind.h 里"a for takes a finite sequence"的话一并改准。EACH 走不了
 ## 2026-12-30T21:45+08:00 D-1230-149：1217 第二段只做了步 1–2；开 C-1216-1249（第三段），排 1220 前
 - 1217 第二段两笔：`51599e307e`（program.h 装载/修改函数体回 program.cpp，步 1）、`e9b3eb5958`（graph.h 拆 graph_manager.h/freed_graph_watch.h/program_hold.h，步 2）。批 60 后能量：graph.h 408、context.h 471、program.h 377 未降——因**步 3（context_fwd.h＋executor.h＋生成器）、步 4（program.h 换前向声明、补 include、RunPrograms::of 回 .cpp）、步 5（builder.h 拆 effect_analysis.h/unit_manifest.h、单文件嵌套类型下放）未做**。
 - **开 C-1216-1249（第三段，header-split.cn.md 步 3–5）**，`1220` 的 `after` 加 `C-1216-1249`（排在 1220 前）。判据数字：context.h 471→**195**；program.h 377→**179**；builder.h 44→**41**（或更低）；**graph.h 408 不降**（步 2 已拆走管理器：改 graph_manager.h 只重编 2 个单元、回放 407→约 265；剩 408 是记录+GCGraph 被 209 个 .cpp 直调，拆法写明减不到一半；要降得另开记录拆出/只读视图，属接口改造）。**派 lane-nvm-residual**（空手），枝 `lane/C-1216-1249-header-stage3` 从届时尖，自绑；先只读交分段计划（每步文件面、与在飞枝的冲突面、每步读数形态）再动；步 3、4 碰约 240 个文件、宜单独快速合。
+
+## 2026-12-30T21:55+08:00 D-1230-151：1249 三个数同意、graph.h 不另开卡；1249 只读计划与 a/b/c 口径
+- D-151 [architecture]：1249 的三个数同意；**`graph.h` 不另开卡**（拆不到一半的理由已写明，改接口换这个数不值得）；**第三段合入后按「受影响单元数 × 两周改动次数」重排前十报一次**（并进 1249 随访要求，不新起量具）。
+- 1249 只读计划（lane-nvm-residual）：步 3 新 `context_fwd.h`（前向＋`context_ptr_t`/`module_ptr_t`＋`loadingModuleName` 自由函数）＋`executor.h` 改前向/构造回 .cpp＋生成器 `gen-registrations.mjs:79` 一行；context.h 实测直接包含 **237**（头 88/cpp 149），约 151 换＋91 补；步 4 27 个头降前向、4 留、`RunPrograms::of` 移出（全树 5 处回退、非热、fvm/nvm 不调）、~119 补 include、12 删；步 5 `effect_analysis.h`＋`unit_manifest.h`＋嵌套类型下放，**量具 builder.h 单元 44 全需完整定义、降不到 41**（41 是 §四 回放均值 44.0→41.7→41.2）。**a/b/c 点头**：a 步 4 按卡面 179（>179 同步内加 free/edges 一笔，可两笔）；b 量具报 `builder.h` 44→44＋原因＋新头单元数＋回放均值 44.0→约 41.2（卡面 done 那格已改「44→44（回放均值约 41.2 另报）」）；c 量具用 `-Changed` 构建树 `--build-dir build --config Release --top 0 --json`、baseline 不动。
+- 冲突面：1154/1177/1219/1224/1238/1230/1246/1248/1128 先落即不算；`1193` wait-fallback 脏枝（context.h 一处、10.8h 未动）另清，1249 不动。
+
+## 2026-12-30T21:57+08:00 D-1230-152：1249 只做步 3、4，步 5 去掉
+- 步 5（effect_analysis.h/unit_manifest.h/嵌套类型）不做：builder.h 的 44 个单元都是 Builder 自己的实现文件，拆两个头平均只省 3 个，不值得动，也会和建图器去重线相撞。**卡面 1249 删 builder.h 那格，判据只留量具数 `context.h` 471→195、`program.h` 377→179（`graph.h` 408 不降写明）**；`RunPrograms::of` 移出不另跑计时。步 4 的 179 仍按 a 口径（>179 同步内加 free/edges 一笔）。已转 lane-nvm-residual。

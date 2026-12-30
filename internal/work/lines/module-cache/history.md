@@ -849,3 +849,7 @@
 ## 2026-12-30T21:45+08:00 批 60 落点；daily-all 修复已落；1219 `-Changed` 自引 5 红（D-1230-149 口径）
 - 批 60 落 `77cb16e3f2`（21:11:44；1229/1230/1217/1242/1206；builds 1, 551.9 s）；daily-all 修复快车道落 `dae8de82f6`（`8d07fb86b6 daily-all: name the release build in the slow command`）。
 - 1219 `-Changed`（run `20261230_211602_2088_dvgm`，尖 `54069dcb52`，底 `e753`）：`total 7022, pass 6987, fail 14, skip 21`；`[NEW] 6`＝**1242**（底缺批 60）＋**自引 5**：`compile.effects_syntax source.declared_resources`、`compile.inferred_resources inference.unreachable_declaration.with` / `.without`、`compile.stream stream.type_resources_each_footprint` / `stream.type_resources_footprint`。**D-1230-149 口径**：先看归一写在哪（apply 返回整数，期望本来就是 result fresh）——多半归一把「没有结果」（void、流）也写成 Fresh、或在声明了资源的函数上多印/少印一行；**期望一条不改**。修后重读（自引 0、对现尖）再交回 → 单枝快合 → 410。
+
+## 2026-12-30T21:55+08:00 D-1230-150/151：1219 改点名读数 + (a) 更新期望三条件
+- D-150：1219 不必整趟 `-Changed`——点名 5 条 + `module_cache_result_alias`/`module_cache_invalidation` 两计划 + 21 module_cache 计划 + `tools.unitcache` + `resources` 组四后端，绿了单独合，其余 410 读。
+- D-151：选 **(a) 更新期望**（DM 认自猜原因错：这几处都是返回整数的函数，旧印 `result unknown`/漏印，归一后同一条规则即 fresh）。三条件：① 只许改返回类型不带身份的行、逐行列旧/新/返回类型，带身份（数组/句柄/流/引用）的行就是代码错不改期望；② 归一只在事实产出处一处，`test/passes/test/resources.cpp` 为何改要写明，若打印处又判一次类型则撤；③ 改完只点名相关组、绿了单独合、410 随后。规则 29 逐条单列。

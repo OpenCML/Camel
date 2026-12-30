@@ -1082,3 +1082,6 @@ arrow_argmax；opt.camel_inline_order_edge camel_inline.fs_copies_order；module
 ## 2026-12-30T21:15+08:00 1247 派 lane-moved-witness / 1214 只读与修法批准
 - **1247 派 lane-moved-witness**：枝 `lane/C-1216-1247-numeric-array-print`，先按 reference 数值数组打印写法定 fvm `u8 [9, 8, 11]` 与 cpp `u8 Bytes[09 08 0b]` 哪边对、改不符规格那端（不为一致改 fvm），最小例 + `agree_with_fvm` 点名绿 + `-Changed` NEW 0。
 - **1214 只读归因**（lane-loop-delivery）：`overload_resolver.cpp` `fitCall.enters` (:1948-1963) 与 `askRuleResolver.enteredType` (:2350-2366) 两处共享「能否进入」判断都缺 `entersImplicitly`；`argumentFitsParameter` (:787-818)、builder `enteringTypes` (:1773-1809)/`enter` (:1963-2002) 已有；`acceptsArgument` 不能加。**修法批准**：两处各加一句 `entersImplicitly`、不给 with 单加分支、不动 `acceptsArgument`/builder、装入仍 `coerceTo` 一处；**slice 纳入**（`xs: int[]; xs->slice<0,2>`，验 builder 规则路径）；等 1224 落点再动 `overload_resolver.cpp`。
+
+## 2026-12-30T21:55+08:00 1214 放行先起草（1224 未交回）
+- 1224 车道枝现 `ac16564e6b`（21:26「checker: resolve a callable value's overload group」），未交回；放行 1214 在现尖（`47760e1102`）起自己的枝 `lane/C-1216-1214-with-args-enter` 先起草（可动 `overload_resolver.cpp` 两处 `:1948-1963`/`:2350-2366`），先做表 8 格＋`slice<0,2>`＋反向例、`-UpdateAstHashes`、自测；1224 落点一到换底到新尖→四后端 `-Changed` 终读再交回；同段冲突停下报、按 1224 语义优先不硬合。表/反向例在 `D:\Temp\probe1214\final\`（不进树）。
