@@ -78,6 +78,18 @@ namespace camel::facts {
 } // namespace camel::facts
 
 namespace camel::facts {
+::camel::facts::KindId footprintKind(); // src/kernel/runtime/core_facts.cpp
+} // namespace camel::facts
+
+namespace camel::facts {
+::camel::facts::KindId commuteKind(); // src/kernel/runtime/core_facts.cpp
+} // namespace camel::facts
+
+namespace camel::facts {
+::camel::facts::KindId terminatesKind(); // src/kernel/runtime/core_facts.cpp
+} // namespace camel::facts
+
+namespace camel::facts {
 ::camel::facts::KindId loopDomainKind(); // src/kernel/runtime/core_facts.cpp
 } // namespace camel::facts
 
@@ -92,7 +104,7 @@ namespace camel::facts {
 namespace camel::registrations::kernel {
 
 /// The number of fact kinds this table carries.
-constexpr ::std::size_t factKindCount() { return 18; }
+constexpr ::std::size_t factKindCount() { return 21; }
 
 /// Registers every fact kind this table carries, in the order the macros are written, and returns how
 /// many that was. Called from camel_install_kernel_analysis(); nothing here registers while the library loads.
@@ -114,6 +126,9 @@ inline ::std::size_t installFactKinds() {
     ::camel::facts::nodeEffectsKind();
     ::camel::facts::regionEffectsKind();
     ::camel::facts::operatorEffectsKind();
+    ::camel::facts::footprintKind();
+    ::camel::facts::commuteKind();
+    ::camel::facts::terminatesKind();
     ::camel::facts::loopDomainKind();
     ::camel::facts::resourcesKind();
     ::camel::facts::portNeedsWholeSequenceKind();

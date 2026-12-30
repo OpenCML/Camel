@@ -2382,6 +2382,15 @@ void ForwardRewrite::run() {
         }
     }
     for (gc_node_ref_t each : eaches) {
+        if (draft().eachBodyOf(each).batched) {
+            // A batched EACH is a loop a transform lifted: its rounds answer rows of a batch and
+            // its value is the rows' collected arrays. It is not an identity of its space (the
+            // element is not what the body hands out), and no tape below reads it.
+            failAt(
+                draft().nodeOrigin(each),
+                "a batched 'each' (the rounds' results are rows of a batch) has no derivative "
+                "rule");
+        }
         if (eachIsTheElement(draft().view(), each)) {
             // A body that hands out the element itself is the identity only when its space is one
             // array or stream and its rounds are that space's positions in order. A Keep- or
@@ -3552,6 +3561,11 @@ void ForwardRewrite::refuseFilteredOrArrivedEach(gc_node_ref_t each) {
 }
 
 void ForwardRewrite::rewriteEach(gc_node_ref_t each) {
+    if (draft().eachBodyOf(each).batched) {
+        failAt(
+            draft().nodeOrigin(each),
+            "a batched 'each' (the rounds' results are rows of a batch) has no derivative rule");
+    }
     EachBodyPlan &plan = engine_.eachBodyPlanFor(transaction_, each);
     if (plan.dyType == nullptr || plan.tapeElementType == nullptr) {
         return;

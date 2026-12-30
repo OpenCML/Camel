@@ -58,6 +58,7 @@ export type Tag
 export type NodeKind
 export type RegionKind
 export type Effects
+export type Footprint
 export type Value = Node
 /// The bounds of a value as the range fact reads them: an interval of the node's value type.
 export type Interval<T> = { lo: T, hi: T }
@@ -564,6 +565,31 @@ export native func effects(g: Graph) => Effects uses [g, graph] from 'graph:effe
 // The handle form of `effects` reads the draft it is handed, so it stays before the commit. A
 // function value has no draft, so its read is an operator of its own naming only the graph.
 export native func effects::<F>(f: F) => Effects uses graph when is_function::<F>() from 'graph:effects_function'
+
+/// What the code a node stands for does to the resources it reaches: for a LOOP or an EACH the
+/// nodes of the regions it owns -- one round -- and for any other node itself. The summary is the
+/// same footprint `commute` and `terminates` are judged on (`core.footprint`, one reading:
+/// `footprintOfNode` of `camel/runtime/resources.h`); the region question is that reading over the
+/// nodes a region holds, and a node is its special case. A draft is refused: the fact is kept at a
+/// published graph's node.
+/// @example-fragment n is a node of the surrounding pass
+/// @example footprint(loop).writes
+export native func footprint(n: Node) => Footprint uses [n, graph] from 'graph:footprint'
+
+/// Whether two copies of the node's code commute: the rounds of a loop (`commute(e, e)`), the
+/// accesses of any other node. The two operands name the same node; a question about two different
+/// nodes is a region question (`footprintsCommute`, `camel/runtime/resources.h`) and is refused
+/// here with that sentence. A draft is refused: the fact is kept at a published graph's node.
+/// @example-fragment n is a node of the surrounding pass
+/// @example commute(n, n)
+export native func commute(a: Node, b: Node) => bool uses [a, b, graph] from 'graph:commute'
+
+/// Whether running the node is known to end: a `while` may not, a `for` over a stream may not, a
+/// call through a value may run for ever, and a loop's rounds are its regions'. It is the one
+/// answer `core.nodeEffects` states (`mayNotTerminate`), read at the node (`core.terminates`).
+/// @example-fragment n is a node of the surrounding pass
+/// @example terminates(n)
+export native func terminates(n: Node) => bool uses [n, graph] from 'graph:terminates'
 
 /// The shape of the node's value as text, null when its value is no array of known element type.
 /// @example-fragment n is a node of the surrounding pass

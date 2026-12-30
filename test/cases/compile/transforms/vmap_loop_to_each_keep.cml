@@ -1,0 +1,21 @@
+import { max } from array
+import { abs } from tensor
+import rulesets.vmap
+import { vmap } from transforms
+
+// A comprehension with a condition: the condition reads the round's element (`i`), which every
+// row reads the same, so the rounds the condition keeps are one condition for the whole batch.
+// The batched value is the transpose of the row-wise `map` of the same function: `[4, 2]`, read a
+// row at a time; each row is cast to the `[2]` the loop collects.
+func keepf(x: f32) => f32[] {
+    return [x * 2.0 for i in 0..3 if i > 0]
+}
+
+func main() sync {
+    let xs: f32[4] = [-2.0, -0.5, 0.0, 1.5]
+    let batched = vmap(keepf)(xs)
+    let looped = xs->map<func (y: f32) => f32[] { keepf(y) }>
+    let diff: f32[] = [max(abs((batched[i] as f32[2]) - (looped[i] as f32[2]))) for i in 0..4]
+    println(`rows ${len(batched)}x${len(batched[0])}`)
+    println(`maxdiff ${max(diff)}`)
+}

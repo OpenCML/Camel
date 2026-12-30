@@ -1,0 +1,13 @@
+// The value a round answers comes through a branch of its own: a lifted round is one lifted
+// expression, so `vmap` names the loop and refuses.
+import rulesets.vmap
+import { vmap } from transforms
+
+func branchy(x: f32) => f32[2] {
+    return [(if x > 1.0 then x else x * 2.0) for i in 0..2] as f32[2]
+}
+
+func main() sync {
+    let xs: f32[2] = [1.0, 2.0]
+    println(vmap(branchy)(xs))
+}

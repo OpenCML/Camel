@@ -285,6 +285,9 @@ bool MemberWalk::nodeEach(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     const uint32_t regionOrigin =
         static_cast<uint32_t>(function->region(function->nodeRegion(ref))->origin);
     const rt::GCEachBody each = function->eachBodyOf(ref);
+    if (each.batched) {
+        refuse(TransposeRefusalCause::EachBatched);
+    }
 
     // ---- the shape of the node, refused by name before a node is built ----
     uint32_t bodyRegionOld = 0;

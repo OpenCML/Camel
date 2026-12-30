@@ -6255,6 +6255,12 @@ std::optional<bool> JvpLift::liftEach(
         return std::optional<bool>(fail(refusal));
     };
     const rt::GCEachBody each = function.eachBodyOf(ref);
+    if (each.batched) {
+        return refuseEach(
+            "a batched EACH",
+            "the rounds of this EACH answer rows of a batch (a lifted loop), and the forward "
+            "lift has no rule for a repetition whose rounds are a batch");
+    }
     uint32_t bodyRegion       = 0;
     uint32_t condRegion       = 0;
     bool keyed                = false;

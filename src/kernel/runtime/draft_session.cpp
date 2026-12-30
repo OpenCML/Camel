@@ -145,7 +145,9 @@ void visitGraphsInStaticSlot(
         if (!shouldTraverseStaticSlotType(arrayType->elemType())) {
             return;
         }
-        for (size_t i = 0; i < array->size(); ++i) {
+        // A flat read indexes the elements the array holds (`numel`), not its first extent
+        // (`size`): a later extent zero leaves no element while the first stays positive.
+        for (size_t i = 0; i < array->numel(); ++i) {
             visitGraphsInStaticSlot(
                 context,
                 array->get<slot_t>(i),

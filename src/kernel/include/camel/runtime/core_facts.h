@@ -24,6 +24,15 @@
  *   core.operatorEffects Node, (ii) the effect of the operator a node runs, read at the node: the
  *                                 accesses its record states united with the ones its function
  *                                 operand brings. What `graph.is_pure` asks for.
+ *   core.footprint    Node, (ii)  what the code a node stands for does to resources: a LOOP or an
+ *                                 EACH is the nodes of the regions it owns -- one round -- and any
+ *                                 other node is itself (resources.h, footprintOfNode). The region
+ *                                 question is the same reading over `regionNodes`. Read on demand.
+ *   core.commute      Node, (ii)  whether two copies of that code commute: `accessesConflict` over
+ *                                 the one footprint, each access meeting another only where the
+ *                                 resources are shared (`footprintsCommute`). Read on demand.
+ *   core.terminates   Node, (ii)  whether running the node is known to end: the negation of
+ *                                 `mayNotTerminate` in `core.nodeEffects`. Read on demand.
  *   core.loopDomain   CrossGraph, (ii)  a LOOP node and its body graph (design 11.3): the form,
  *                                 the Sequential dim of For/ForWhile, `t < len(xs)`, with the
  *                                 extent — `shape[0]`, the rows of a constant array — and the
@@ -128,6 +137,25 @@ EffectSummary graphEffects(camel::facts::Store &facts, const GCGraph *graph);
 /// body may fault. A branch, and a loop's body, are regions of this graph, so what runs inside
 /// them is in `regionEffectsOf` and not here.
 EffectSummary nodeEffects(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
+
+/// What the code a node stands for does to resources: the `core.footprint` fact (camel/runtime/
+/// resources.h, `footprintOfNode`). A LOOP or an EACH is the nodes of the regions it owns -- one
+/// round; any other node is itself. A region is not an anchor a fact can name, so the answer is
+/// kept at the node that owns it and the region question is the same reading asked of the nodes
+/// the region holds (`footprintOfRegion`). It is always answered, empty when the code touches
+/// nothing: the negative answer is the fact's.
+RegionFootprint
+footprintOfNode(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
+
+/// Whether two copies of the node's code commute -- the rounds of a repetition, the accesses of any
+/// other node: the `core.commute` fact. It is `footprintsCommute` over the node's own footprint
+/// read once, so a reader and `footprintOfNode` cannot disagree about what the node does.
+bool nodeCommutesWithItself(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
+
+/// Whether running the node is known to end: the `core.terminates` fact, the negation of the one
+/// flag of `core.nodeEffects` (`mayNotTerminate`: a `while` may not end, a `for` over a stream may
+/// not end, a call through a value may run for ever, and a loop's rounds are its regions').
+bool nodeTerminates(camel::facts::Store &facts, const GCGraph &graph, gc_node_ref_t node);
 
 /// What running one node of `graph` does to the resources it reaches: the `core.resources` fact
 /// (camel/runtime/resources.h, `resourcesOf`). Absent means the node touches no resource at all --
@@ -255,6 +283,7 @@ std::string toString(const TensorShape &shape);
 std::string toString(const Reorder &reorder);
 std::string toString(const EffectSummary &effects);
 std::string toString(const RegionEffects &effects);
+std::string toString(const RegionFootprint &footprint);
 std::string toString(const LoopDomain &domain);
 
 /// The portable text form of a shape ("float32|2,3", "-|2,-1", "float32|?") and of a reorder

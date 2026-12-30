@@ -104,6 +104,73 @@ slot_t effectsKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     return effectsOfGraph(graphOf(handle, "graph.effects"), ctx);
 }
 
+/// What the code the node stands for does to resources: the `core.footprint` fact of the published
+/// graph the handle names. A draft is refused, as `effects` refuses one: the footprint is kept at a
+/// published node, and a draft's answer would be the one of the graph before the edits.
+slot_t footprintKernel(ArgsView &, ArgsView &norm, Context &ctx) {
+    const Handle *handle = norm.get<Handle *>(0);
+    const NodeView node  = viewOf(handle, "graph.footprint");
+    if (node.isDraft()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.footprint",
+            "the footprint of a draft is not computed: a draft has no published graph to read");
+    }
+    const camel::runtime::GCGraph &graph = graphOf(handle, "graph.footprint");
+    const camel::runtime::RegionFootprint footprint =
+        camel::runtime::fact::footprintOfNode(ctx.factsStore(), graph, handle->index());
+    StructType *type = footprintType();
+    ::Struct *out    = ::Struct::create(type->size(), mm::autoSpace());
+    out->set<bool>(0, footprint.writes, type);
+    out->set<bool>(1, footprint.unknown, type);
+    out->set<bool>(2, footprint.external, type);
+    return toSlot(out);
+}
+
+/// Whether two copies of the node's code commute: the `core.commute` fact of the published graph.
+/// The two handles must name the same node of one graph -- the rounds of a loop are the question
+/// the fact answers; two different nodes are two pieces of code, a region question with no answer
+/// at a node.
+slot_t commuteKernel(ArgsView &, ArgsView &norm, Context &ctx) {
+    const Handle *a  = norm.get<Handle *>(0);
+    const Handle *b  = norm.get<Handle *>(1);
+    const NodeView x = viewOf(a, "graph.commute");
+    const NodeView y = viewOf(b, "graph.commute");
+    if (x.isDraft() || y.isDraft()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.commute",
+            "the commutation of a draft is not computed: a draft has no published graph to read");
+    }
+    const camel::runtime::GCGraph &ga = graphOf(a, "graph.commute");
+    const camel::runtime::GCGraph &gb = graphOf(b, "graph.commute");
+    if (&ga != &gb || a->index() != b->index()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.commute",
+            "commute is asked of one node and itself: whether two different pieces of code commute "
+            "is a question about two regions, and a fact at a node answers only what that node's "
+            "own code does");
+    }
+    return toSlot<Bool>(
+        camel::runtime::fact::nodeCommutesWithItself(ctx.factsStore(), ga, a->index()));
+}
+
+/// Whether running the node is known to end: the `core.terminates` fact of the published graph.
+slot_t terminatesKernel(ArgsView &, ArgsView &norm, Context &ctx) {
+    const Handle *handle = norm.get<Handle *>(0);
+    const NodeView node  = viewOf(handle, "graph.terminates");
+    if (node.isDraft()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.terminates",
+            "the termination of a draft is not computed: a draft has no published graph to read");
+    }
+    const camel::runtime::GCGraph &graph = graphOf(handle, "graph.terminates");
+    return toSlot<Bool>(
+        camel::runtime::fact::nodeTerminates(ctx.factsStore(), graph, handle->index()));
+}
+
 /// The tensor shape of the node's value as text (`f32[2, 3]`), null when its value is no tensor.
 slot_t shapeKernel(ArgsView &, ArgsView &norm, Context &) {
     const Handle *handle = norm.get<Handle *>(0);
@@ -312,6 +379,9 @@ const std::vector<FactOp> &factOps() {
         // handle read orders itself before the commit that writes the draft, which a function
         // value has no part in.
         {"effects_function", effectsKernel},
+        {"footprint", footprintKernel},
+        {"commute", commuteKernel},
+        {"terminates", terminatesKernel},
         {"shape_text", shapeKernel},
         {"shape_dims", shapeDimsKernel},
         {"permissions", permissionsKernel},
@@ -329,6 +399,17 @@ StructType *effectsType() {
         factory.add("writes_variables", Type::Bool());
         factory.add("may_fault", Type::Bool());
         factory.add("may_not_terminate", Type::Bool());
+        return factory.build();
+    }();
+    return type;
+}
+
+StructType *footprintType() {
+    static StructType *type = [] {
+        StructTypeFactory factory;
+        factory.add("writes", Type::Bool());
+        factory.add("unknown", Type::Bool());
+        factory.add("external", Type::Bool());
         return factory.build();
     }();
     return type;

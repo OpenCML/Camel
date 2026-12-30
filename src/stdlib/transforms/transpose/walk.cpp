@@ -143,6 +143,8 @@ const char *transposeRefusalWord(TransposeRefusalCause cause) {
         return "each-filtered";
     case TransposeRefusalCause::EachArrived:
         return "each-arrived";
+    case TransposeRefusalCause::EachBatched:
+        return "each-batched";
     case TransposeRefusalCause::EachSpace:
         return "each-space";
     case TransposeRefusalCause::EachResults:

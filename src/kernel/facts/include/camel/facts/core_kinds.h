@@ -76,6 +76,13 @@ KindId nodeEffectsKind();
 KindId regionEffectsKind();
 /// The effect of the operator a node runs (`core.operatorEffects`).
 KindId operatorEffectsKind();
+/// What the code a node stands for does to resources: one round of a repetition, the node itself
+/// otherwise (`core.footprint`).
+KindId footprintKind();
+/// Whether two copies of that code commute (`core.commute`).
+KindId commuteKind();
+/// Whether running the node is known to end (`core.terminates`).
+KindId terminatesKind();
 /// The loop domain of a LOOP node and its body graph (`core.loopDomain`).
 KindId loopDomainKind();
 /// What a node does to resources (`core.resources`).

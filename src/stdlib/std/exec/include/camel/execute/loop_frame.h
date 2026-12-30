@@ -388,6 +388,32 @@ CAMEL_ALWAYS_INLINE void loopPortSet(
     frame.set(slot, value);
 }
 
+/// One row as a one-row batch: `row`, a value of the row type `portType`'s element, wrapped in the
+/// array the port declares (`RowsOf<rowType>`) with one row. A value that does not vary with the
+/// row of the batch -- a round's number, or the element of a round of a space that is not batched
+/// -- is read by every row, and a lifted body reads it as a batch of one row, which broadcasts the
+/// way a constant does. The row type's dimensions are the space's own, which a batched space keeps
+/// the same for every row.
+CAMEL_ALWAYS_INLINE slot_t batchOfOneRow(camel::core::type::Type *portType, slot_t row) {
+    const auto *arrayType = dynamic_cast<const camel::core::type::ArrayType *>(portType);
+    GUARD(
+        arrayType != nullptr,
+        "A batched port's declared type is a batch -- an array type -- and this one is not.");
+    std::vector<int64_t> extents;
+    extents.push_back(1);
+    for (size_t i = 1; i < arrayType->rank(); ++i) {
+        const camel::core::type::ExtentForm &extent = arrayType->extents()[i];
+        GUARD(
+            extent.isConstant(),
+            "A batched round binds a value whose batch is one row, and the row type it has must "
+            "have known dimensions.");
+        extents.push_back(extent.constant());
+    }
+    ::Array *batch = ::Array::create(camel::core::mm::autoSpace(), arrayType, extents);
+    batch->setSlot(0, row, arrayType);
+    return camel::core::rtdata::toSlot(batch);
+}
+
 /// The integer one bound of an interval iterable has: the constant the plan holds, or the value
 /// the graph computed, read from its slot (ExecLoop::IntervalBound).
 CAMEL_ALWAYS_INLINE int64_t intervalBoundValue(
@@ -583,6 +609,18 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
     if (count == 0) {
         return;
     }
+    // A batched EACH's condition reads the ports of its round the way its body does: the element
+    // and the round's number are one-row batches of the batch the rows read (`batchOfOneRow`), and
+    // the row the condition answers is the one row every row of the batch has (`eachCondHolds`).
+    const auto bindElement = [&](uint32_t port, slot_t value) {
+        loopPortSet(
+            frame,
+            loop,
+            port,
+            loop.batched
+                ? batchOfOneRow(frame.typeAt<camel::core::type::Type>(loop.slots[port]), value)
+                : value);
+    };
     // The element of the round: an array's element, or -- for a space that is a range -- the
     // integer its two bounds and the round's number give, with no array of the range ever built
     // (design principles 6.2). The two forms are read here the way the round loop reads them, so a
@@ -592,7 +630,7 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
         // (`loopBegin` for the first round, `loopEnd` for every later one), and it sits in the
         // port the body reads. The condition's port is given the same value, so the condition and
         // the body are about one element and the space is pulled once a round.
-        loopPortSet(frame, loop, first, frame.get<slot_t>(loop.slots[loop.bodyPortsOffset]));
+        bindElement(first, frame.get<slot_t>(loop.slots[loop.bodyPortsOffset]));
     } else if (loop.intervalIterates) {
         const int64_t from = intervalBoundValue(frame, loop.intervalFrom);
         const int64_t to   = intervalBoundValue(frame, loop.intervalTo);
@@ -601,11 +639,7 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
         if (static_cast<uint64_t>(round) >= elements) {
             return;
         }
-        loopPortSet(
-            frame,
-            loop,
-            first,
-            camel::core::rtdata::toSlot(from + static_cast<int64_t>(round)));
+        bindElement(first, camel::core::rtdata::toSlot(from + static_cast<int64_t>(round)));
     } else {
         // Checked at the loop's start (eachIterableArray).
         ::Array *array = frame.get<::Array *>(loop.iterableSlot);
@@ -615,18 +649,12 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
             // bind.
             return;
         }
-        loopPortSet(
-            frame,
-            loop,
+        bindElement(
             first,
             loopRoundValue(array, round, frame.typeAt<camel::core::type::Type>(loop.slots[first])));
     }
     if (count > 1) {
-        loopPortSet(
-            frame,
-            loop,
-            first + 1,
-            camel::core::rtdata::toSlot(static_cast<int64_t>(round)));
+        bindElement(first + 1, camel::core::rtdata::toSlot(static_cast<int64_t>(round)));
     }
     if (count > 2) {
         // A space of several sequences one of which is a stream: the ports after the round's number
@@ -1170,6 +1198,28 @@ eachGivesNothing(camel::core::context::Frame &frame, const camel::runtime::ExecL
     return valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Void;
 }
 
+/// Whether an EACH's condition holds for this round. A condition that does not vary with the row of
+/// the batch is read as the one answer every row has. A batched EACH's condition is not batched: it
+/// is a one-row batch of the rows' answer (`RowsOf<bool>`), and the answer is its one row. What a
+/// condition that varies with the row would mean is refused where the loop is lifted, not read
+/// here.
+inline bool
+eachCondHolds(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (!loop.hasCond) {
+        return true;
+    }
+    const slot_t answer = frame.get<slot_t>(loop.condResultSlot);
+    if (!loop.batched) {
+        return camel::core::rtdata::fromSlot<bool>(answer);
+    }
+    auto *rows = camel::core::rtdata::fromSlot<::Array *>(answer);
+    GUARD(
+        rows != nullptr && rows->numel() == 1,
+        "A batched EACH's condition is a one-row batch of the rows' answer, and this one does not "
+        "hold exactly one row.");
+    return camel::core::rtdata::fromSlot<bool>(rows->getSlot(0));
+}
+
 /// Whether the round that just ended hands its element out. A filter that refused it hands nothing
 /// out. For an EACH the condition's verdict is part of this check: a round whose condition did not
 /// hold still reaches the end of its round and joins nothing. A LOOP's condition-false round is
@@ -1182,8 +1232,7 @@ inline bool roundKept(camel::core::context::Frame &frame, const camel::runtime::
         return false;
     }
     if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
-        return !loop.hasCond ||
-               camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot));
+        return eachCondHolds(frame, loop);
     }
     return true;
 }
@@ -1270,6 +1319,26 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
         return;
     }
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+    if (loop.batched) {
+        // A batched EACH's value is the batch of the rows' collected arrays: one dimension in front
+        // of the array the source loop made (`RowsOf<ArrayType<R>>`). The rows and -- for a filter
+        // -- the kept rounds are not known before a round ends, so the value starts with no rows
+        // and no columns, the row's own known dimensions taken from the value's type; the first
+        // round that joins makes it (`joinBatchedRound`). With no round at all the value is that
+        // zero-row array: `[0, 0]` for a `Position` join and `[0, 0]` for a `Keep`, since the body
+        // never ran to say how many rows the batch has.
+        std::vector<int64_t> extents;
+        extents.push_back(0);
+        extents.push_back(0);
+        for (size_t i = 2; i < arrayType->rank(); ++i) {
+            const camel::core::type::ExtentForm &extent = arrayType->extents()[i];
+            extents.push_back(extent.isConstant() ? extent.constant() : int64_t{0});
+        }
+        frame.set(
+            loop.stateSlot,
+            ::Array::create(camel::core::mm::autoSpace(), arrayType, extents));
+        return;
+    }
     // The number of rounds is the number of elements of the space: the array's length, or -- for a
     // range -- the difference of its two bounds, taken the way the round loop takes it, so no
     // array of the range is ever built (design principles 6.2).
@@ -1311,6 +1380,111 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
 /// (`[x for x in xs if p(x)]`) are the two the same value
 /// (docs/design/structures/repetition.cn.md,
 /// "按位置保留：留下条件为真的那几轮的结果，保持原来的顺序，对应带 `if` 的推导式").
+/// How many rounds a `Position` join has: a batched EACH's value needs its columns before its first
+/// round joins, and the value's type states them only when they are a number. The space's own
+/// reading (an array's first dimension, or a range's two bounds), the one `startEachValue` and
+/// `loopTest` take.
+inline size_t
+eachPositionRoundCount(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (loop.intervalIterates) {
+        const int64_t from = intervalBoundValue(frame, loop.intervalFrom);
+        const int64_t to   = intervalBoundValue(frame, loop.intervalTo);
+        return to > from
+                   ? static_cast<size_t>(static_cast<uint64_t>(to) - static_cast<uint64_t>(from))
+                   : size_t{0};
+    }
+    ::Array *iterated = frame.get<::Array *>(loop.iterableSlot);
+    requireFirstDimension(iterated, loop.origin);
+    return iterated->size();
+}
+
+/// One round of a batched EACH ended: the round's result is a batch with one row per row of the
+/// batch (`RowsOf<R>`) and the node's value is the batch of the rows' collected arrays, one more
+/// dimension in front (`RowsOf<ArrayType<R>>`): along that dimension the row is the array one row's
+/// rounds made. The `Position` join writes the round's results at the column its round names; the
+/// `Keep` join appends the round's column. The condition is not batched, so a kept round is kept by
+/// every row and the rows stay the same length. A batched space is an array or a range: a stream
+/// space is refused where the loop is lifted, and a batched EACH never hands out a run, delivers
+/// its rounds or keeps a terminal record.
+inline void joinBatchedRound(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, int64_t round) {
+    const auto *valueType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+    ::Array *batch        = frame.get<::Array *>(loop.bodyResultSlot);
+    GUARD(batch != nullptr, "A batched round's result is a batch, and this round gave none.");
+    requireFirstDimension(batch, loop.origin);
+    const size_t rows = batch->size();
+    // The row's own dimensions: the round's result is `[rows, ...R]` and the value is
+    // `[rows, columns, ...R]`, so one element of the batch's row is `rowDims` flat elements of the
+    // value's element type.
+    size_t rowDims = 1;
+    for (size_t i = 1; i < batch->rank(); ++i) {
+        rowDims *= static_cast<size_t>(batch->dim(i));
+    }
+    ::Array *value = frame.get<::Array *>(loop.stateSlot);
+    GUARD(value != nullptr, "A batched EACH's value is an array before its first round joins.");
+    const bool byPosition =
+        loop.join == camel::runtime::ExecLoop::Join::Position && loop.cursorSlot == UINT32_MAX;
+    if (value->dim(1) == 0) {
+        // The first round that joins: the value starts with no rows and no columns, and the rows
+        // and the columns are the round's (the rounds of the space, or none for a `Keep`).
+        std::vector<int64_t> extents;
+        extents.push_back(static_cast<int64_t>(rows));
+        extents.push_back(
+            static_cast<int64_t>(byPosition ? eachPositionRoundCount(frame, loop) : size_t{0}));
+        for (size_t i = 1; i < batch->rank(); ++i) {
+            extents.push_back(batch->dim(i));
+        }
+        GUARD(
+            static_cast<size_t>(valueType->rank()) == extents.size(),
+            "A batched EACH's value has the rank of the batch of the rows' arrays.");
+        value = ::Array::create(camel::core::mm::autoSpace(), valueType, extents);
+        frame.set(loop.stateSlot, camel::core::rtdata::toSlot(value));
+    } else {
+        GUARD(
+            static_cast<size_t>(value->dim(0)) == rows,
+            "A batched EACH's rounds are batches of the same rows.");
+    }
+    const size_t columns = static_cast<size_t>(value->dim(1));
+    if (byPosition) {
+        for (size_t i = 0; i < rows; ++i) {
+            for (size_t k = 0; k < rowDims; ++k) {
+                value->setSlot(
+                    (static_cast<uint64_t>(i) * columns + static_cast<uint64_t>(round)) * rowDims +
+                        k,
+                    batch->getSlot(i * rowDims + k),
+                    valueType);
+            }
+        }
+        return;
+    }
+    // `Keep`: the value's rows grow by one column. The rows are copied into the grown value and the
+    // round's column is the batch's rows.
+    std::vector<int64_t> extents;
+    extents.push_back(static_cast<int64_t>(rows));
+    extents.push_back(static_cast<int64_t>(columns + 1));
+    for (size_t i = 1; i < batch->rank(); ++i) {
+        extents.push_back(batch->dim(i));
+    }
+    ::Array *grown = ::Array::create(camel::core::mm::autoSpace(), valueType, extents);
+    for (size_t i = 0; i < rows; ++i) {
+        for (size_t t = 0; t < columns; ++t) {
+            for (size_t k = 0; k < rowDims; ++k) {
+                grown->setSlot(
+                    (static_cast<uint64_t>(i) * (columns + 1) + t) * rowDims + k,
+                    value->getSlot((static_cast<uint64_t>(i) * columns + t) * rowDims + k),
+                    valueType);
+            }
+        }
+        for (size_t k = 0; k < rowDims; ++k) {
+            grown->setSlot(
+                (static_cast<uint64_t>(i) * (columns + 1) + columns) * rowDims + k,
+                batch->getSlot(i * rowDims + k),
+                valueType);
+        }
+    }
+    frame.set(loop.stateSlot, camel::core::rtdata::toSlot(grown));
+}
+
 inline void joinEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, int64_t round) {
     if (loop.terminalRecord) {
@@ -1360,6 +1534,10 @@ inline void joinEachRound(
                 loopRoundValue(run, i, arrayType->firstDimensionElement()),
                 arrayType);
         }
+        return;
+    }
+    if (loop.batched) {
+        joinBatchedRound(frame, loop, round);
         return;
     }
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
@@ -1761,13 +1939,23 @@ inline bool loopTest(
                 stop = true;
             } else {
                 // The round's value: what a round hands over follows the type its port declares,
-                // and that port is the element port (loopRoundValue).
+                // and that port is the element port (loopRoundValue). A batched EACH's port
+                // declares the batch of the element (`RowsOf<element>`): the round hands over the
+                // element, and the batch of one row the body reads is made when the port is bound.
                 if (!each && round == 0)
                     array->requireHostElements("for");
+                const camel::core::type::Type *elementPortType =
+                    frame.typeAt<camel::core::type::Type>(loop.slots[first]);
+                const auto *batchedRowType =
+                    loop.batched
+                        ? dynamic_cast<const camel::core::type::ArrayType *>(elementPortType)
+                        : nullptr;
                 element = loopRoundValue(
                     array,
                     static_cast<size_t>(round),
-                    frame.typeAt<camel::core::type::Type>(loop.slots[first]));
+                    batchedRowType != nullptr
+                        ? batchedRowType->firstDimensionElement()
+                        : const_cast<camel::core::type::Type *>(elementPortType));
             }
         }
     }
@@ -1775,7 +1963,7 @@ inline bool loopTest(
         detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(int64_t{-1}));
         return true;
     }
-    if (each && loop.hasCond && !fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) {
+    if (each && loop.hasCond && !detail::eachCondHolds(frame, loop)) {
         // The round's `if` did not hold: the round produces no result and its body does not run, so
         // the interpreter jumps to the node that ends the round, which moves on to the next one.
         // The round number stays as it is -- this is a round skipped, not the repetition stopped.
@@ -1798,17 +1986,34 @@ inline bool loopTest(
                     frame.typeAt<camel::core::type::Type>(loop.slots[first]));
                 detail::ownPulledStreamElement(frame, loop.slots[first], element);
             }
-            detail::loopPortSet(frame, loop, first, element);
+            if (loop.batched) {
+                // A batched EACH's body is lifted: its element port declares the batch of the
+                // element, and the round's element is one row every row of the batch reads.
+                detail::loopPortSet(
+                    frame,
+                    loop,
+                    first,
+                    detail::batchOfOneRow(
+                        frame.typeAt<camel::core::type::Type>(loop.slots[first]),
+                        element));
+            } else {
+                detail::loopPortSet(frame, loop, first, element);
+            }
         }
         if (loop.indexPortSlot != 0) {
             // The body's second port is the round's index (an EACH; a LOOP's body has no such
             // port): the round number itself, which is what `map` and `filter` hand their element
-            // functions when they want to know where the round is.
+            // functions when they want to know where the round is. A batched EACH's body reads the
+            // round number as a one-row batch too: the number does not vary with the row.
             detail::loopPortSet(
                 frame,
                 loop,
                 loop.bodyPortsOffset + 1,
-                toSlot(static_cast<int64_t>(round)));
+                loop.batched ? detail::batchOfOneRow(
+                                   frame.typeAt<camel::core::type::Type>(
+                                       loop.slots[loop.bodyPortsOffset + 1]),
+                                   toSlot(static_cast<int64_t>(round)))
+                             : toSlot(static_cast<int64_t>(round)));
         }
     }
     // A space of several sequences has already given the round its ports -- the number and the
@@ -2145,13 +2350,15 @@ inline bool loopEnd(
         }
         if ((loop.join == camel::runtime::ExecLoop::Join::Keep ||
              loop.join == camel::runtime::ExecLoop::Join::Arrived) &&
-            !loop.delivers && !loop.terminalRecord && !detail::eachGivesNothing(frame, loop)) {
+            !loop.delivers && !loop.terminalRecord && !detail::eachGivesNothing(frame, loop) &&
+            !loop.batched) {
             // The kept elements were appended a round at a time, so the value's last array has the
             // room the rounds that kept nothing did not use: the same call `filter`'s kernel makes
             // when its rounds are over. An EACH whose value is `void` kept nothing and has no array
             // to trim -- its rounds wrote no value at all -- and one that delivers its rounds as a
             // stream has no array either: its slot holds one round's element at a time, and the
-            // consumer's pulls are what read them.
+            // consumer's pulls are what read them. A batched EACH's value is made with its columns
+            // the kept rounds name, so it has no room to trim.
             frame.get<::Array *>(loop.stateSlot)
                 ->shrinkToFit(frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot));
         }
@@ -2185,7 +2392,7 @@ inline bool loopEnd(
         // There is no state to hand over. A round whose condition did not hold was jumped over by
         // `loopTest` and the body never ran, so there is no result to join: the condition's verdict
         // is what says which of the two this round was.
-        if (!loop.hasCond || fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) {
+        if (detail::eachCondHolds(frame, loop)) {
             detail::joinEachRound(frame, loop, round);
         }
         detail::loopScalarSlotSet(frame, loop.roundSlot, toSlot(round + 1));

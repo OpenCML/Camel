@@ -3954,6 +3954,16 @@ class CmlPrinter {
     /// shares rather than a bracket form it cannot know the node came from.
     Expr eachExpression(gc_node_ref_t ref) {
         const camel::runtime::GCEachBody each = graph_->eachBodyOf(ref);
+        if (each.batched) {
+            // The body and the condition of a batched EACH read and write rows of a batch: the
+            // words that lower to an EACH of the source language describe rounds of one value, and
+            // a lifted body is not that text. Refused by name rather than printed as an EACH the
+            // source language would not lift the same way.
+            fail(
+                ref,
+                "a batched EACH (the rounds' results are rows of a batch, the repetition a "
+                "transform lifted a loop into) has no source text here yet");
+        }
         if (each.spaceForm != 0) {
             // A range's space walks its integers and builds no array (design principles 6.2):
             // the round reads the range's number, and this printer has no text for that read.

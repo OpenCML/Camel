@@ -1,0 +1,13 @@
+// A row walks the array it is given: the space is a value of the batch, so the rows would walk a
+// space each. `vmap` names the loop and refuses before the walk.
+import rulesets.vmap
+import { vmap } from transforms
+
+func walk(r: f32[3]) => f32[3] {
+    return [v * 2.0 for v in r] as f32[3]
+}
+
+func main() sync {
+    let rows: f32[2, 3] = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
+    println(vmap(walk)(rows))
+}
