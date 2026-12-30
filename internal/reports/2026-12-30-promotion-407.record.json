@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 402,
-  "tip": "eb37d71f905b935b9da30dd81e2284fea92a948d",
+  "promotion": 407,
+  "tip": "24c36c8dceec4da72c7ab9db5ccf8521a7076589",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/cxx/opt/opt/opt.cpp (cxx) and 18 more changed)",
-    "note": "1611 entries of the fast layer declare more than one back end (5425 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1611,
-    "copies": 5425,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/fvm/hosted.h (fvm) and 37 more changed)",
+    "note": "1625 entries of the fast layer declare more than one back end (5480 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1625,
+    "copies": 5480,
     "names": [
       "fvm",
       "inline_fvm",
@@ -162,6 +162,7 @@
       "test/plans/feat/compile/refwrite.plan.toml",
       "test/plans/feat/compile/region_effects_each.plan.toml",
       "test/plans/feat/compile/region_roots.plan.toml",
+      "test/plans/feat/compile/resource_rules.plan.toml",
       "test/plans/feat/compile/rest_params.plan.toml",
       "test/plans/feat/compile/return_after.plan.toml",
       "test/plans/feat/compile/return_type.plan.toml",
@@ -240,6 +241,7 @@
       "test/plans/feat/effects/function_value_clause.plan.toml",
       "test/plans/feat/effects/masking_transition.plan.toml",
       "test/plans/feat/effects/open_resource_members.plan.toml",
+      "test/plans/feat/effects/rng_clause.plan.toml",
       "test/plans/feat/format/comments.plan.toml",
       "test/plans/feat/format/core.plan.toml",
       "test/plans/feat/format/tags.plan.toml",
@@ -327,6 +329,7 @@
       "test/plans/feat/modules/import_unused_error.plan.toml",
       "test/plans/feat/modules/index_semantics.plan.toml",
       "test/plans/feat/modules/install_diag.plan.toml",
+      "test/plans/feat/modules/instance_arg_order.plan.toml",
       "test/plans/feat/modules/interpreter_first_use.plan.toml",
       "test/plans/feat/modules/io.plan.toml",
       "test/plans/feat/modules/jax_alignment.plan.toml",
@@ -520,6 +523,7 @@
       "test/plans/feat/runtime/range_rounds.plan.toml",
       "test/plans/feat/runtime/reach_readback.plan.toml",
       "test/plans/feat/runtime/resource_closure_revision.plan.toml",
+      "test/plans/feat/runtime/stream_recipe_program.plan.toml",
       "test/plans/feat/runtime/timed.plan.toml",
       "test/plans/feat/runtime/write_fault_read.plan.toml",
       "test/plans/feat/tools/argv.plan.toml",
@@ -575,38 +579,36 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 546,
-    "hash": "84df14130f6b85dee56184f57b8223f7c8d7846a0f1872cd0e2febff7eb29bff"
+    "count": 550,
+    "hash": "ca89e789e58a80a61e9a8404f33856ce5d889cb9e9a56cc1154708b44d17f064"
   },
   "jobs": 16,
-  "measured_at": "2026-12-30T00:44:59.866Z",
+  "measured_at": "2026-12-30T09:41:01.364Z",
   "readings": {
-    "total": 10564,
-    "pass": 10461,
-    "fail": 39,
-    "red": 39,
+    "total": 10634,
+    "pass": 10536,
+    "fail": 38,
+    "red": 38,
     "not_run": 0,
-    "skip": 59,
+    "skip": 56,
     "known": 4,
     "host": "tangshan88",
     "known_names": [
-      "jvp_closure_call jvp_closure_call.tuple_closure_pair_same_signature.fvm",
-      "jvp_closure_call jvp_closure_call.tuple_closure_pair_same_signature.jit",
-      "jvp_closure_call jvp_closure_call.tuple_closure_pair_same_signature.nvm",
-      "jvp_closure_call jvp_closure_call.tuple_closure_pair_same_signature.prl"
+      "jvp_closure_call jvp_closure_call.vjp_wrapped_closure_composition.fvm",
+      "jvp_closure_call jvp_closure_call.vjp_wrapped_closure_composition.jit",
+      "jvp_closure_call jvp_closure_call.vjp_wrapped_closure_composition.nvm",
+      "jvp_closure_call jvp_closure_call.vjp_wrapped_closure_composition.prl"
     ]
   },
   "comparison": {
-    "against": "2026-12-30-promotion-401-reds.tsv",
+    "against": "2026-12-30-promotion-404-reds.tsv",
     "baseline_note": null,
-    "new_reds": 1,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "tools.unitcache tools.unitcache.body_bytes_survive_a_write_and_a_read"
-    ],
+    "unattributed_reds": [],
     "vanished_reds": 0,
     "unread_reds": 2,
     "unread_red_names": [
@@ -616,9 +618,27 @@
     "unread_note": "baseline read all, this reading read all; 2 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-30-promotion-402-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "modules.graph anyof_callbacks_keep_their_instances",
+        "card": "C-1216-1232"
+      },
+      {
+        "case": "modules.graph node_kinds_match_the_graph",
+        "card": "C-1216-1232"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "modules.graph anyof_callbacks_keep_their_instances",
+        "card": "C-1216-1232"
+      },
+      {
+        "case": "modules.graph node_kinds_match_the_graph",
+        "card": "C-1216-1232"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-30-promotion-407-reds.tsv"
   },
   "gpu": {
     "read": true,
@@ -626,87 +646,53 @@
     "not_run": [],
     "total": 212,
     "skipped": 12,
-    "against": 401,
+    "against": 404,
     "new_reds": [],
     "no_longer_red": []
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 22,
+    "count": 1,
     "run_alone": true,
     "limit_factor": 2,
     "green": [
-      "opt.camel_optimize/camel_optimize.rounds.by_camel",
-      "opt.camel_optimize/camel_optimize.rounds.one_round_is_not_enough",
-      "opt.camel_optimize/camel_optimize.growth_budget_reaches_the_inliner",
-      "opt.camel_optimize/camel_optimize.rules_omitted",
-      "opt.camel_optimize/camel_optimize.rules_pair_identical",
-      "opt.camel_optimize/camel_optimize.pass_word_rules_empty",
-      "opt.camel_optimize/camel_optimize.in_program_fold.nvm",
-      "opt.camel_optimize/camel_optimize.in_program_fold.fvm",
-      "opt.camel_optimize/camel_optimize.in_program_fold.jit",
-      "opt.camel_optimize/camel_optimize.in_program_fold.prl",
-      "compile.var_param_function/var_param.hot_stages_timed_permute",
-      "opt.generic/arm_tail_gate.simplify.nvm",
-      "opt.generic/shape_unroll.fold_fuse_cse_simplify_specialize.nvm",
-      "opt.generic/arms_laid_out_whole.simplify",
-      "opt.generic/specialization_survives_the_round.copy_is_reused_in_a_later_round",
-      "opt.budget_bound/budget_bound.1024",
-      "opt.budget_bound/budget_bound.2048",
-      "modules.onnx/pass_export_fold",
-      "modules.onnx/export_train_step.fuse_simplify",
-      "compile.integer_widths/integers.constant_pow_zero_negative.prl",
-      "transforms/vjp_arities.nvm",
-      "transforms/transforms.split_of_a_call_through_a_value"
+      "opt.generic/specialization_survives_the_round.results_are_unchanged"
     ],
     "still_red_not_timeout": []
   },
+  "renamed_cases": [
+    "compile.static_expansion/indices_graph_matches_unrolled -> compile.static_expansion/indices_graph_builds_sequence",
+    "compile.static_expansion/static_loop_graph_matches_unrolled -> compile.static_expansion/static_loop_graph_builds_sequence",
+    "compile.static_expansion/static_loop_sequence_graph_matches_unrolled -> compile.static_expansion/static_loop_sequence_graph_builds_sequence"
+  ],
   "compile": {
     "config": "RelWithDebInfo",
     "exit": 0,
-    "seconds": 3456
+    "seconds": 463
   },
-  "red_table": "internal/reports/2026-12-30-promotion-402-reds.tsv",
-  "red_table_rows": 39,
-  "durations_file": "internal/reports/2026-12-30-promotion-402-durations.tsv",
-  "durations_on": "record/promotion-402-eb37d71f905b",
-  "next_promotion_compares_against": "internal/reports/2026-12-30-promotion-402-reds.tsv",
-  "new_red_names": [
-    "tools.unitcache tools.unitcache.body_bytes_survive_a_write_and_a_read"
-  ],
-  "merges_in_range": [
-    "eb37d71f90 the unitcache reading expectation gets its card and the card table carries the block version gap",
-    "f3f40e362e the read dependency work is handed back as it stands and the narrow pass list and the snapshot gap are recorded",
-    "6fd698a0b6 the closure pair case and the name lookup split reach the tree and their landing is recorded",
-    "7e551bea8a Merge lane/C-1216-1179-typechecker-split into integration",
-    "e674db9a42 Merge lane/C-1216-1176-closure-pair-jvp into integration",
-    "aa05b3d635 the output closure constants reach the tree and the cross graph callee fault and named parameter case land with them",
-    "ce9da832b1 Merge the batch built at 1d880bc1f249: lane/C-1216-1181-prl-jit-chain-scope, lane/C-1216-1184-named-param-jvp, lane/C-1216-1040-output-closure-one",
-    "b95dd6c7ac the runtime function value cases land on the fast lane and their card closes",
-    "0decc90d44 Merge lane/C-1216-1178-runtime-function-value into integration",
-    "26528e99f0 the promotion lands and the latest handbacks and dispatches are recorded",
-    "4082b61d6c Merge record/promotion-401-3de43bfdd8b1 into integration",
-    "d49ff27b94 the counting mode crashes fold into the heap family and their cause is recorded",
-    "1ff836a84b a cross space release gets a card and the latest handbacks are recorded",
-    "647f992c74 the leak producers stop at their roots and the refcount line records the landing",
-    "29e6b59f76 Merge the batch built at 11ab167705e3: lane/C-1216-1168-leak-producers",
-    "15bce16190 the resolve stage card closes on the operator overload rule already in the tree",
-    "418625079d the handbacks of the jit chain scope, the parameter function case and the checker split are recorded"
-  ],
-  "cards_read_at": "21866537b43de19112b36555c6fa035b81746274",
+  "red_table": "internal/reports/2026-12-30-promotion-407-reds.tsv",
+  "red_table_rows": 38,
+  "durations_file": "internal/reports/2026-12-30-promotion-407-durations.tsv",
+  "durations_on": "record/promotion-407-24c36c8dceec",
+  "next_promotion_compares_against": "internal/reports/2026-12-30-promotion-407-reds.tsv",
+  "cards_read_at": "24c36c8dceec4da72c7ab9db5ccf8521a7076589",
   "cards_at_publish": {
-    "read_at": "21866537b43de19112b36555c6fa035b81746274",
+    "read_at": "24c36c8dceec4da72c7ab9db5ccf8521a7076589",
     "known_by_card": [
       {
-        "case": "tools.unitcache tools.unitcache.body_bytes_survive_a_write_and_a_read",
-        "card": "C-1216-1186"
+        "case": "modules.graph anyof_callbacks_keep_their_instances",
+        "card": "C-1216-1232"
+      },
+      {
+        "case": "modules.graph node_kinds_match_the_graph",
+        "card": "C-1216-1232"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "3de43bfdd8b11e5f6fd69e2beaa460c1c7368efd",
-  "pushed_develop_sha": "eb37d71f905b935b9da30dd81e2284fea92a948d",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "21b9f038ede32d5210b109206de5462240328a93",
+  "pushed_develop_sha": "24c36c8dceec4da72c7ab9db5ccf8521a7076589",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
