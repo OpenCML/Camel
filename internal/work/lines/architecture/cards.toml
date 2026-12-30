@@ -29,3 +29,8 @@ done = "两例（带循环）出正确值；int_array_state_last 改以中心差
 id = "C-1216-1286"
 do = "慢层老红 S7：graph_draft_ledger.never_rises——[LEDGER] 18 entered 0 left（builder_cache/captures/program/resource_owner 等 10 src + 8 test；清单见 411 表）；查首红 160 前后哪笔直连带进来，能摘摘掉、需留则 --record --force 写明。"
 done = "18 个文件直连账归零或逐条记录依据；该条绿；-Changed NEW 0；树净/底/尖/merge-tree。"
+
+[[card]]
+id = "C-1216-1289"
+do = "graph.h（408 单位）拆法一页：改哪些内联体、预计降到多少、fvm 热路径怎么保证不慢；先交页给决策者，看过再动手（动手另卡）。"
+done = "一页拆法（内联体清单/预计单位数/fvm 热路径保证/风险）交回通道；未动代码。"
